@@ -6,6 +6,7 @@
  * 1   | maintainer@emeraldcoastsystemsgroup.com     | The first screen and the action gating of the actual Scene Studio page, driven in Chromium over the compiled routes with the package's shared fixture (owner-keyed in-memory pool and the fake wire-protocol engine bridge, tests/scene.fixture.cjs). Before a project is open, and again once it is closed, nothing that needs one is enabled and nothing is posted to /projects/null; New offers the three types and creates an untitled project that renders its first preview at once; with projects the first screen is their list, newest first, with one New at the bottom right; an open project has Render preview as its one primary, the scene tree is 240px with one line per node, keyframes sit in Properties, the Script & build tab holds the source editor and the engine tools, and on a phone Revision history and Help are in More with nothing fixed over the work. UX audit 2026-11-06 (scene-studio--scene-studio, FIX-BROKEN + FIX-LAYOUT + SPLIT).
  * 2   | maintainer@emeraldcoastsystemsgroup.com | + New carries data-ef-floating, so the shell orb rests above it on a phone.
  * 3   | maintainer@emeraldcoastsystemsgroup.com | 0.4.2 (Roger F13): a concierge turn begun with no project open, through the shared document handoff the concierge uses, opens the one project the turn made; two made are listed and none is opened.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Hold an exact project read while the editor receives a newer shared document revision.
  *
  * Runs with the store toolchain (express, multer, Playwright's Chromium: STORE_CI_TOOLCHAIN or scripts/toolchain) and the
  * kernel platform tree for the shared editor (OSHAL_PLATFORM_ROOT). No model, no real engine, no database server.
@@ -93,7 +94,9 @@ async function open(origin, { width = 1440, height = 900, phone = false, query =
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => {
     try { localStorage.setItem('cockpit-theme', 'light-blue'); } catch { /* storage is optional */ }
-    const original = window.setInterval; window.setInterval = (fn, delay, ...rest) => original(fn, delay >= 4000 ? 3600000 : delay, ...rest);
+    const interval = window.setInterval, timeout = window.setTimeout;
+    window.setInterval = (fn, delay, ...rest) => interval(fn, delay >= 4000 ? 3600000 : delay, ...rest);
+    window.setTimeout = (fn, delay, ...rest) => timeout(fn, delay === 4000 ? 3600000 : delay, ...rest);
   });
   if (SHOTS) {
     const art = reviewArt();
@@ -122,6 +125,47 @@ function reviewArt() {
 const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name) }); } };
 const disabled = (page, selector) => page.locator(selector).evaluate((el) => el.disabled);
 const nullPosts = (requests) => requests.filter((r) => /\/projects\/(null|undefined)(\/|$)/.test(r.path));
+
+test('a slow project read does not overlap and cannot replace a newer explicit refresh', { timeout: 15000 }, async () => {
+  const { origin, call } = await studio();
+  const { project } = await call('POST', '/projects', { kind: 'godot', title: 'Polling QA', template: '3d' });
+  const target = '/projects/' + project.projectId;
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.clock.install();
+  let reads = 0, release, heldReady;
+  const held = new Promise((resolve) => { release = resolve; });
+  const started = new Promise((resolve) => { heldReady = resolve; });
+  await page.route(origin + '/api/scene-studio' + target, async (route) => {
+    if (++reads !== 2) { await route.continue(); return; }
+    const original = await route.fetch();
+    heldReady(); await held;
+    await route.fulfill({ response: original });
+  });
+  try {
+    await page.goto(`${origin}/api/scene-studio/app?project=${project.projectId}`);
+    const shown = page.locator('#project-rev');
+    await shown.filter({ hasText: 'revision 1' }).waitFor();
+    await page.clock.runFor(4100);
+    await started;
+    await page.clock.runFor(8200);
+    assert.equal(reads, 2, 'the initial read and one pending background read are the only requests');
+    await call('PUT', target + '/files', { path: 'main.tscn', text: '[gd_scene format=3]\n[node name="Newer" type="Node3D"]\n' });
+    await page.evaluate(async () => {
+      const handoff = await import('/shared/ui/js/document-handoff.js');
+      await handoff.refreshOpenDocument({ app: 'scene-studio' });
+    });
+    assert.equal(await shown.innerText(), 'revision 2');
+    const reply = page.waitForResponse((res) => res.url().endsWith(target));
+    release(); await (await reply).finished();
+    await page.clock.runFor(300);
+    assert.equal(await shown.innerText(), 'revision 2', 'the late revision 1 reply cannot repaint the editor');
+    const nextRead = page.waitForRequest((request) => request.url().endsWith(target), { timeout: 6000 });
+    await page.clock.runFor(4500);
+    await (await nextRead).response();
+    assert.equal(reads, 4, 'serial polling resumes once the old request settles');
+  } finally { release(); await context.close(); }
+});
 
 test('before a project is open every project action is disabled and Render preview never posts to /projects/null', { timeout: 120000 }, async () => {
   const { origin, requests } = await studio();

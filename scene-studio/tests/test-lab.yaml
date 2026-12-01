@@ -12,6 +12,7 @@
 # 7 | maintainer@emeraldcoastsystemsgroup.com | Register actual model-visible Blender read/write example execution through owned SQL and a real isolated engine.
 # 8 | maintainer@emeraldcoastsystemsgroup.com | Register first-screen (UX audit 2026-11-06): the page's action gating with no project open, New's three types with the first preview rendered at once, the projects list with one New, the Scene and Script & build views and the phone layout, in Chromium over the compiled routes and the shared fixture.
 # 9 | maintainer@emeraldcoastsystemsgroup.com | 0.4.5: register phone-first-screen (lane mobilesweep2).
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Register paced project polling and protection against stale replies repainting a newer revision.
 version: 1
 cases:
   - id: safe-object-operations
@@ -378,6 +379,7 @@ cases:
       - One press on 3D scene posts a godot/3d project titled Untitled scene and one preview; the preview line shows the revision, never "No preview yet".
       - The list is newest first with exactly one New, at the bottom right of the work on desktop and above the bottom bar on a phone.
       - A concierge turn begun with no project open opens the one project it made; with two made the list shows them and none is opened.
+      - MEDIA-SCENE-PROJECT-POLL-001: A held project read prevents overlapping polls. A newer explicit refresh stays visible when the older reply arrives.
     prerequisites:
       - runner:node
       - runtime:playwright

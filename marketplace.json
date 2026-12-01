@@ -2709,7 +2709,7 @@
       "suite": "ai-creative",
       "displayName": "Scene Studio",
       "description": "Edit Blender objects, materials and keyframes, and Godot scene-node transforms, within saved native projects.",
-      "version": "0.4.6",
+      "version": "0.4.7",
       "dependencies": {
         "apps": [],
         "tools": [],

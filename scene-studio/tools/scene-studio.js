@@ -40,12 +40,14 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com   | 0.4.3 (UX audit sweep, scene-studio--scene-studio, D1=glass, D2=c): replace browser
  *                     |                             | confirm() and prompt() dialogs with an in-page sheet (#action-sheet) and wire popstate Back
  *                     |                             | dismissal across #new-sheet, #action-sheet, and header disclosures.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Pace background reads and reject a late project snapshot after a newer editor refresh.
  */
 (function () {
   'use strict';
   const BASE = '/api/scene-studio';
   const $ = (id) => document.getElementById(id);
   const state = { projects: [], project: null, detail: null, caps: null, viewer: null, filePath: '', epoch: 0, pollTimer: null, busy: false, acting: null, previewShown: '', fileBaseline: '', listed: false, pendingFirst: null };
+  let projectRead = 0, appliedProjectRead = 0;
   /** The three things New makes; each opens untitled and ready, with its first preview. */
   const TYPES = [
     { key: 'scene3d', label: '3D scene', note: 'Ground, sun and camera, ready to build on', icon: 'scene', kind: 'godot', template: '3d', title: 'Untitled scene' },
@@ -253,11 +255,13 @@
   /** Re-read the open project; repaint only when something changed (the concierge may be editing it). */
   async function refreshProject(force) {
     if (!state.project) return;
-    const intent = selection();
+    const intent = selection(), request = ++projectRead;
     const detail = await api('GET', '/projects/' + encodeURIComponent(state.project.projectId));
-    if (!current(intent)) return;
+    if (!current(intent) || request < appliedProjectRead) return;
     const before = state.project;
     const after = detail.project;
+    if (after.revision < before.revision) return;
+    appliedProjectRead = request;
     const changed = force || after.revision !== before.revision || JSON.stringify(after.preview) !== JSON.stringify(before.preview) || JSON.stringify(after.lastRun) !== JSON.stringify(before.lastRun) || after.title !== before.title;
     state.project = after;
     if (changed) {
@@ -694,13 +698,19 @@
 
   function startPoll() {
     stopPoll();
-    state.pollTimer = setInterval(() => {
-      if (document.hidden || state.busy) return;
-      refreshProject(false).catch(() => undefined);
-    }, 4000);
+    const intent = selection();
+    const poll = async () => {
+      if (!current(intent) || state.pollTimer === null) return;
+      if (!document.hidden && !state.busy) await refreshProject(false).catch(() => undefined);
+      if (current(intent) && state.pollTimer !== null) state.pollTimer = setTimeout(poll, 4000);
+    };
+    state.pollTimer = setTimeout(poll, 4000);
   }
 
-  function stopPoll() { if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; } }
+  function stopPoll() {
+    clearTimeout(state.pollTimer);
+    state.pollTimer = null;
+  }
 
   function formatBytes(n) {
     if (n < 1024) return n + ' B';
