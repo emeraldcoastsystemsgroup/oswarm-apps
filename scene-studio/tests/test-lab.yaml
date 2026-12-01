@@ -1,0 +1,470 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | 0.1.0: register every shipped package test with its runner, prerequisites and boundaries — the file and tool contracts (Node against the engine's Python), the engine transport against a fake bridge, the engine sandbox and plumbing under python3, the audience view, the compiled routes over loopback HTTP, the project store against a disposable PostgreSQL, and the engine's own end-to-end self-test inside its container.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 0.1.1: the tool contract also proves the director's persona authorizes exactly the manifest's tools; the sandbox suite proves create_scene refuses an existing scene.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 0.2.0: the director's tools are in-process package tools bound by an ADR-149 catalog. The tool contract now guards the package-tool declaration and the persona's protected-turn opt-in; register the package-tool suite (the real handlers against the fake bridge), the catalog binding guard, and the framework-coupled suite that runs the tools, the HTTP guard and the catalog migration through the real core seam. The route suite names its shared fixture.
+# -----------------------------------------------------------------------------
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register bounded native transport and held revision transaction compatibility proof.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Register director-rules (persona and tool usage rules: named project, read before edit, BoxMesh sub_resources, no capabilities-first read); package-tools also proves scene-get-project reports the live engine.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Register document-handoff: the person and the concierge edit the same project file in turn through the shared document handoff, over the compiled routes and the package's shared fixture.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Register actual model-visible Blender read/write example execution through owned SQL and a real isolated engine.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Register first-screen (UX audit 2026-11-06): the page's action gating with no project open, New's three types with the first preview rendered at once, the projects list with one New, the Scene and Script & build views and the phone layout, in Chromium over the compiled routes and the shared fixture.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 0.4.5: register phone-first-screen (lane mobilesweep2).
+version: 1
+cases:
+  - id: safe-object-operations
+    name: Closed Blender editing without arbitrary-run rights
+    purpose: Guard typed request closure, JSON-only executable boundaries, native linkage/shared-data checks, editor permissions, and original-owner CAS before engine dispatch.
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/safe-object-operations.test.js]}
+    expected: [Caller code and metadata are refused, Only the closed native operation reaches dispatch, Foreign/stale edits never reach the engine, Editor role has no run permission]
+    prerequisites: [runner:node-test, runtime:python3]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Remove only the test's private source-revision directory; synthetic SQL/datablocks, no actual engine or provider."}
+    limits: {timeoutMs: 15000, maxMemoryMb: 256}
+    installation: never
+  - id: director-rules
+    name: The director's working rules
+    purpose: The persona and the tool usage text carry the rules the sweep found broken - create a project only when asked, read a scene before editing it, keep meshes as BoxMesh sub_resources inside the .tscn, and read scene-capabilities only when the engine is reported disconnected.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/director-rules.test.js] }
+    expected: [The persona carries each rule, The tool usage text carries the same rules]
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Reads package source files only; no engine or database."}
+    limits: { timeoutMs: 15000, maxMemoryMb: 128 }
+    installation: never
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify the existing metadata-only readiness probe without provider or user-data access.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed scene-studio package identity satisfies its manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+  - id: contract-files
+    name: Project file contract (api and engine agree)
+    purpose: Prove the api's validatePath and the engine's validate_path accept and refuse exactly the same project paths and normalise them the same way, that their limits agree, that the file-map helpers keep sorted bounded maps, and that a revision blob round-trips under a name no other write can share.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/contract-files.test.js
+    expected:
+      - Thirty paths get the same verdict from Node and Python; the ten safe ones normalise identically (res:// dropped).
+      - Two writes of one revision produce two blob names; a traversal blob name is refused.
+    prerequisites:
+      - runner:node-test
+      - python3
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: contract-tools
+    name: Tool contract (manifest, package tools, engine, persona)
+    purpose: Prove the api's godot-mcp and Blender Lab MCP allowlists, templates and export formats equal the engine's tables, that a tool body's framework fields are dropped and an engine-owned argument (projectPath, blend_file) is refused, that all 22 manifest tools are in-process package tools whose handler specs name exactly the manifest's tools, and that the director's persona authorizes exactly those tools and opts in to protected node turns.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/contract-tools.test.js
+    expected:
+      - All 22 manifest tools declare exactly { executorType builtin, builtinKey package }, auto and authGroup scene-studio, with no route, type, timeoutMs or additionalProperties, and each description plus usage fits the node bridge's 1024-character budget.
+      - The handler specs name the 22 tools in manifest order; the godot targets cover the 7 allowlisted godot-mcp tools; deleting a project is not a tool.
+      - The persona's perspective names only tools it authorizes auto, with no shell, script or secret instruction.
+    prerequisites:
+      - runner:node-test
+      - python3
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-client
+    name: Engine transport against a fake bridge
+    purpose: Prove the api's engine client over the real wire protocol on loopback — hello verification (protocol, build hash, busy), serialised ops answered by id, the bridge's error codes mapped, a timeout dropping the connection and the next request reconnecting, a dropped bridge failing the queue, a multi-megabyte reply arriving whole, an oversized line refused, and the bounded queue.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-client.test.js
+    expected:
+      - A stale build hash is capability_unavailable naming install-engine.sh; a 6 MB reply split into 4 kB chunks parses whole.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 512
+    installation: never
+  - id: engine-sandbox
+    name: Engine sandbox and plumbing (python3, Linux)
+    purpose: Prove the job sandbox through the real sandbox_exec.py — no IP sockets, ptrace or io_uring while AF_UNIX works, a malformed launch refused before anything runs, a well-formed seccomp program for both syscall tables — plus the scrub's victim selection, symlink-free project collection, refused file maps and engine-owned arguments, the Node/Python build-hash agreement and the MCP client against a fake stdio server.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-sandbox.test.js
+    expected:
+      - A sandboxed job gets EACCES for AF_INET, AF_INET6 and netlink sockets and EPERM for ptrace and io_uring_setup.
+      - The scrub kills job processes and orphans and spares PID 1, the bridge and docker-exec sessions.
+    prerequisites:
+      - runner:node-test
+      - python3
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its company (Business shell) and family (Home shell) audience views through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.js
+    expected:
+      - The boot names scene-studio and exactly the company and family audiences; the head block reads only /api/scene-studio.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: routes-http
+    name: Packaged routes over loopback HTTP
+    purpose: Drive the compiled routes with express and multer from a framework checkout and the real engine client against a fake bridge that records every request — caller gate, owner isolation, files as revisions with path refusals, godot-mcp and Blender Lab MCP calls (projectPath never reaches the engine), run/preview/export artifacts, restore, Blender-to-Godot import, a concurrent write answered 409, pruning, delete behind confirm, and the 503 with the install command when the bridge is gone.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/routes.core.test.js
+    expected:
+      - 401 without a caller, 404 across owners, 400 for unsafe paths, the wrong project kind and engine-owned arguments, 413 for an oversized write, 409 for a lost race, 428 for an unconfirmed delete, 503 naming install-engine.sh.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/scene.fixture.cjs
+      cleanup: Close the loopback HTTP servers and the fake engine bridge and remove the temporary project directory; module hooks stay confined to the disposable Node process, with no real database or engine.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: package-tools
+    name: The director's package tools against a fake bridge
+    purpose: Drive the 22 in-process package tool handlers with the real engine client against a fake bridge that records every request and an owner-keyed in-memory pool - registration once, the verified actor required before any query or engine request, identity never an input, closed inputs, revisions shaped like the route replies, godot-mcp arguments without framework fields, Blender save defaults, the 192 KiB reply budget and the 96 KiB read cut, the 285 s deadline, the engine-down answer and the route's failure codes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/package-tools.test.js
+    expected:
+      - Each of the 22 tools registers once; a missing, inactive or issuer-less actor is refused signed_in_owner_required with no query and no engine request.
+      - userSub, tenantId, projectPath, blend_file and any other undeclared key are refused invalid_tool_input; another owner's project is project_not_found.
+      - A 2 MB file reads back at most 96 KiB on a character boundary; a 600-file project with 4,000-path deltas and a 1,200-project list each stay within 192 KiB with honest counts.
+      - A stuck engine is refused tool_deadline_exceeded at the deadline and its late failure is logged; a down engine names install-engine.sh.
+      - scene-get-project from a process with no engine request yet pings once and reports the engine connected; a down engine is reported disconnected with its reason.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/scene.fixture.cjs
+      cleanup: Close the fake engine bridges and the engine clients and remove the temporary project directory; the pool is in memory, with no real database or engine.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: catalog-bindings
+    name: Authorization catalog covers every route, tool and bot
+    purpose: Prove the ADR-149 catalog binds the package exactly - every literal route under every manifest mount matches one http binding under the kernel's segment rule and every binding serves a route, every manifest tool has one tools binding, the director is the one bound bot, exactly the 7 read tools are read-only, and the creator role grants every bound permission at scope own.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/catalog-bindings.test.js
+    expected:
+      - 24 mounted routes each match exactly one of the 23 http bindings; GET / serves the Home summary and the readiness smoke with scene.read.
+      - The 22 tool bindings equal the manifest's tools and the bots binding is the director with scene.read; the read-only tools are exactly the 7 read tools.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+      fixtures:
+        - tests/catalog.fixture.cjs
+    limits:
+      timeoutMs: 15000
+      maxMemoryMb: 128
+    installation: never
+  - id: package-tools-core
+    name: Package tools, HTTP guard and catalog migration through the real core seam
+    purpose: Load the framework's manifest reader, package-tool registry, authorization service and runtime, route mounter and tool executor from the core root, mount this package against a fake bridge answering with the package's real engine build hash, and prove a creator runs all 22 tools, the refusals for no role, a narrower permit, an explicit deny and another owner, the HTTP guard, unmount without fallback, and the @app-admin to catalog migration review.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/tools.core.test.js
+    expected:
+      - The kernel's resolveOperationPermissions agrees with the bare binding mirror for all 24 routes, 22 tools and the director; activation publishes 22 handlers and the 7 read tools are the auto-proposable ones.
+      - A creator granted through the real preview and apply runs all 22 tools; no role is authorization_tier_denied, a permit without scene.edit is authorization_executor_scope_denied, an explicit deny wins.
+      - An @app-admin grant makes the catalog-adopting prepare refuse authorization_catalog_migration_required (breaking); after approval the next start removes @app-admin and the former admin needs creator.
+    prerequisites:
+      - runner:node-test
+      - core:dependencies
+      - harness:oshal-core-root
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/scene.fixture.cjs
+        - tests/catalog.fixture.cjs
+      cleanup: Unmount the package, close the loopback server and the fake engine bridge, and remove the temporary project directory; the authorization store and the pool are in memory and end with the process.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: store-postgres
+    name: Project store against a disposable PostgreSQL
+    purpose: Run the compiled project store's SQL against a real PostgreSQL 16 whose tables are owned by a non-superuser, non-BYPASSRLS role — forced row security hides and refuses other owners' rows, an unstamped session sees nothing, a spoofed owner fails WITH CHECK, a revision commits only from the revision its writer read (one winner of a real four-way race), and pruning, records and the cascading delete behave.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/store.pg.test.js
+    expected:
+      - Both tables are owned by the app role with relforcerowsecurity; exactly one of four concurrent commits from revision 0 lands.
+    prerequisites:
+      - runner:node-test
+      - harness:oshal-core-root
+      - core:dependencies
+      - service:docker
+      - image:postgres-16-alpine-local
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove the uniquely named PostgreSQL container (tmpfs data, no published port beyond 127.0.0.1) and end both pools.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 512
+    installation: never
+  - id: engine-selftest
+    name: Engine end-to-end self-test (engine container)
+    purpose: Prove the RUNNING engine over its own TCP protocol inside its container — the hello names this engine tree, the sandbox probe passed, both MCP servers list their tools, code a person writes cannot open a network connection, godot-mcp edits a Godot project that is then previewed (glTF + STL + Cycles still) and run headless, the Blender Lab MCP edits, reads back, previews and exports a model, and the model is imported into the Godot project. The installer runs it after every install.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - engine/container/scene_engine_bridge.py
+    expected:
+      - '`docker exec oshal-scene-studio-engine python3 /opt/scene-studio/engine/container/scene_engine_bridge.py --selftest` ends with {"selftest": "pass"} (19 checks).'
+    prerequisites:
+      - engine-container:oshal-scene-studio-engine
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 300000
+      maxMemoryMb: 4096
+    installation: never
+
+  - id: native-bridge
+    name: Native Scene client and atomic adapter contract
+    purpose: Verify actual native proof and finite limits, standalone revision refusal, stale expected revision and unchanged legacy CTE.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/native-bridge.test.js]
+    expected:
+      - No package network socket is opened for native requests.
+      - Invalid proof and absent held transaction refuse without completed revision success.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: {mode: disposable}
+    limits: {timeoutMs: 30000, maxMemoryMb: 256}
+    installation: never
+  - id: document-handoff
+    name: Manual and concierge project file handoff
+    purpose: >-
+      Drive the actual Scene Studio page and the shared document-handoff module over the compiled routes with the package's
+      shared fixture (owner-keyed in-memory pool, fake wire-protocol engine bridge): the handoff saves the person's unsaved
+      file edit before an assistant reads, and refresh draws the concierge's saved change in the open editor.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/document-handoff.core.spec.mjs
+    expected:
+      - An unsaved edit to main.tscn is saved as the next revision before reading; the context carries the project id, that revision and the open file.
+      - A file written through PUT /files is drawn in the editor by refresh; the next unsaved edit reaches the next revision and the next context.
+      - Text the person is still editing survives refresh and the status line says it is kept; a refused path keeps the editor and writes nothing.
+    prerequisites:
+      - runner:playwright
+      - harness:oshal-core-root
+      - browser:chromium
+      - core:dependencies
+      - harness:core-test-fixtures
+      - core:shared-theme-assets
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/scene.fixture.cjs
+      cleanup: Close the loopback server, the fake engine bridge and the owned Chromium, and remove the temporary project directory; the pool is in memory and ends with the process.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1536
+    installation: never
+  - id: first-screen
+    name: First screen, action gating and the two views
+    purpose: >-
+      Drive the actual Scene Studio page in Chromium over the compiled routes with the package's shared fixture (owner-keyed
+      in-memory pool, fake wire-protocol engine bridge): with no project open every project action is disabled and a forced
+      Render preview posts nothing to /projects/null; New offers 3D scene, Godot game and Blender model, creates an untitled
+      project at once and renders its first preview; with projects the first screen is their list newest first with one New
+      at the bottom right; an open project has Render preview as its one primary, a 240px scene tree, keyframes in Properties
+      and a Script & build tab; on a phone Revision history and Help are in More and nothing is fixed over the work.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/first-screen.browser.test.mjs
+    expected:
+      - Render preview, Run, Run Blender, Call, Import, Undo, Save and Set keyframe are disabled before a project is open; no request names a missing project.
+      - One press on 3D scene posts a godot/3d project titled Untitled scene and one preview; the preview line shows the revision, never "No preview yet".
+      - The list is newest first with exactly one New, at the bottom right of the work on desktop and above the bottom bar on a phone.
+      - A concierge turn begun with no project open opens the one project it made; with two made the list shows them and none is opened.
+    prerequisites:
+      - runner:node
+      - runtime:playwright
+      - runtime:kernel-shared-ui
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/scene.fixture.cjs
+      cleanup: Close the loopback servers, the fake engine bridge and Chromium, and remove the temporary project directory; the pools are in memory and end with the process.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1536
+    installation: never
+  - id: scene-object-model
+    name: Exact native node transforms and object commands
+    purpose: Verify source-preserving Godot transform/text edits and bounded native Blender object commands, including material sharing and executable-name refusal.
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/scene-object-model.test.mjs]}
+    expected: [Untouched native resources and siblings remain intact, Unsupported native properties refuse, Names remain JSON data]
+    prerequisites: [runner:node-test, runtime:python3]
+    sideEffects: none
+    isolation: {mode: disposable, cleanup: "No database or engine; close the bounded Python name-decoding subprocess."}
+    limits: {timeoutMs: 15000, maxMemoryMb: 256}
+    installation: never
+  - id: common-editor-native
+    name: Shared editor with real Blender and Godot
+    purpose: Prove native object selection, transforms/material/keyframes and Godot node edits using isolated reviewed native engines and forced-owner PostgreSQL, with genuine PNG/GLB and stale-revision refusal.
+    level: integration
+    runner: {kind: external, scope: package, files: [tests/editor-foundation.native.test.mjs]}
+    expected: [Selected native edits persist without replacing the source scene, Shared materials remain scoped to the selected object, Genuine render/export and revisions survive reopen, Stale inspector edits refuse under the project lock]
+    prerequisites: [runner:node, runtime:docker-existing-reviewed-scene-image, service:postgres-disposable-35689, runtime:kernel-shared-ui, runtime:playwright]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Remove only the labelled fixture engine container, temporary artifacts and unique SQL schema/role; preserve shared services."}
+    limits: {timeoutMs: 300000, maxMemoryMb: 4096}
+    installation: never
+  - id: native-fixture-parity
+    name: Package-contained native fixture provenance
+    purpose: Verify the Scene fixture's pinned source and optional monorepo canonical parity without requiring another package in an archived Test Lab run.
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/native-fixture-parity.test.mjs]}
+    expected: [The fixture exists inside this package and matches its reviewed source hash]
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: {mode: disposable, cleanup: "Read package fixture source only."}
+    limits: {timeoutMs: 15000, maxMemoryMb: 128}
+    installation: never
+
+  - id: blender-source-guidance
+    name: Executable Blender source observations
+    purpose: Keep the actual model-visible native text read/write examples executable and truthful after source changes.
+    level: integration
+    runner: {kind: external, scope: package, files: [tests/blender-source-guidance.test.mjs]}
+    expected:
+      - A readonly native query returns existing Unicode text without a revision.
+      - The actual write example changes only text and keeps geometry, typography and other objects.
+      - A fresh readonly query observes the new source revision rather than a literal or page context.
+      - Controlled engine execution is separate from live provider or installed interaction acceptance.
+    prerequisites: [runner:node, service:postgres-disposable-35689, engine:scene-studio-engine]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/native-editor-fixture.mjs]
+      cleanup: Remove only this fixture's container, data root, PostgreSQL schema and role.
+    limits: {timeoutMs: 300000, maxMemoryMb: 1536}
+    installation: never
+  - id: phone-first-screen
+    name: Scene Studio shows its type cards near the top on a phone
+    purpose: "Guard 0.4.5 (lane mobilesweep2): the real page with the kernel's shared editor in a stand-in for Today, a role that edits sources but does not run project code (the execution note shows) and no project yet, at 412x915, 390x844 and 360x780 with touch and at 1440x900."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/scene-phone-first-screen.browser.test.cjs
+    expected:
+      - On a phone the first type card starts within the top 30% of the screen (it was 280 px, 31%); the execution note follows the cards and New's prompt steps aside.
+      - Nothing scrolls sideways and nothing to tap is under the floating Jarvis button at the end; the desktop keeps the note above the cards and the prompt.
+      - Opening Scene Studio writes nothing and raises no page error.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+      - runtime:kernel-shared-ui
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never

@@ -1,0 +1,442 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com   | Marketing Engine v0.1.0: campaign board, per-channel
+#     consent (default OFF), deterministic metrics ingest, weekly backlog-gated review tickets,
+#     four inline concierge bots. Per oshal docs/business/marketing-engine-spec.md + ADR-131.
+#     Publishing rides existing rails (LinkedIn action, Mastodon action, Bluesky fixed op, Resend
+#     action); campaign import NEVER arms spend or consent (the series-pump import rule).
+# 2 | maintainer@emeraldcoastsystemsgroup.com   | 0.4.1: every bot declares a one-line
+#     selectorDescriptor + natural-language routingKeywords on its manifest entry (ADR-083
+#     DECLARED precondition). The loader resolves persona paths from the server cwd, so for a
+#     store package only the manifest fields reach agents.base_selector_descriptor; without them
+#     routing fell back to hyphenated capability tags and Jarvis described the app generically.
+#     Keywords carry no bare cross-domain collision term (post, linkedin, budget, target) and no
+#     phrase already owned by another active bot (go-to-market, press release).
+#     Home summary footnote now fits the core 120-char item cap. Guarded by
+#     tests/marketing-manifest.test.mjs and tests/home-summary.test.mjs.
+
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Register every shipped test suite with explicit sealed-runner prerequisites; preserve readiness smoke (0.4.2).
+# 4 | maintainer@emeraldcoastsystemsgroup.com   | 0.5.0, marketing suite P0: three per-user
+#     readiness probes (first campaign, an armed channel, a configured sender) behind a new
+#     session-authenticated route, so the Marketing Suite group's setup dashboard reads this app's
+#     own store instead of guessing. "Armed" means enabled AND a daily cap of at least one — a cap
+#     of zero means never, and an enabled channel with cap 0 is the trap the probe surfaces.
+#     marketing-routes.ts (974 code lines, over the 800-line plan threshold) split verbatim into
+#     support/bots/publish/campaigns/measure modules; the mount, factory and all 20 routes are
+#     unchanged, guarded by a route-table parity check.
+# 5 | maintainer@emeraldcoastsystemsgroup.com   | 0.5.1, ADR-157 S3: both scheduled services declare
+#     runsAs: system. Each one opens runWithSystemIdentity and enumerates owners from the store —
+#     ingestUserSubs (active campaigns UNION channel authorizations) and activeCampaignOwners —
+#     then works per owner. Neither reads the caller, so a per-person activation would sweep every
+#     other owner under one person's name. No `requires:` is declared: this package imports no
+#     ADR-149 authorization catalog, and the loader refuses a `requires` naming a permission no
+#     catalog defines. The classification widens nothing — per-channel consent still gates every
+#     outward action and the weekly review still opens a backlog ticket a human must approve.
+# 6 | maintainer@emeraldcoastsystemsgroup.com   | 0.5.2, ADR-164 D6: tools/marketing-engine.html
+#     provides the company audience view the Business shell requests with ?audience=company —
+#     campaigns, pending approvals and drafts, setup readiness, the latest scorecard week, channel
+#     consent and recent publish outcomes over the existing GET routes, read-only. No route,
+#     schema or permission change. Guarded by tests/audience-view.test.cjs (test-lab.yaml).
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 0.5.4: campaign-director declares its core word (campaign) and email-campaign phrases (marketing email campaign, marketing email, email campaign, newsletter, drip campaign): "Draft a marketing email campaign" went to Intelligent Communication, which said it could not. Guarded by the kernel's jarvis_routing_store_tests sweep_requests_reach_the_application_that_does_the_work.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Roger, 2026-11-04: the default look is now Light Blue, "the white background blue highlights"; this package declared midnight, so it now declares light-blue. A person's saved theme still wins.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 0.5.7 (UX audit 2026-11-06): the UTM builder is on the Channels tab with labelled fields and checks itself before any request; one refresh only; the imports note is a plain line. Guard: tests/ux-utm.test.mjs.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 0.5.8 (UX audit 2026-11-06): add Board status filter chips (Active, Draft, Archived, All, default Active) and campaign search input updating the Board count, make primary buttons solid without gradient or glow, and on phone move the tab bar to a fixed opaque bottom bar (Board, Scorecard, Channels, Approvals, More -> Experiments) while stacking campaign rows as cards.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 0.5.9: person-facing and model-facing product references name Open Swarm; technical identifiers and URLs keep their forms. Guard: tests/product-name.test.mjs.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 0.5.10 (lane mobilesweep1, the phone first-screen sweep of 2026-11-16): on a phone the campaign list starts at 176 px (19%) instead of 357 px (39%): the page's title and tagline step aside (Today's bar names the page), and the Board's controls are two rows, search with Import (its icon) and + New, then the four status chips. Desktop unchanged. Presentation only (tools/marketing-engine.html, CSS in its 760 px phone block).
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 0.5.11: declare `approvals:` (`/api/marketing/budget/proposals`, `/approvals`) so proposed budget changes appear in the cross-application Approvals screen (`/cockpit/?screen=approvals`) and execute through the existing confirmed `/decide` route.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | 0.6.0, P1 audience store: add migration 003-marketing-audience.sql (`oshal_marketing_contacts`, `oshal_marketing_consents`, `oshal_marketing_lists`, `oshal_marketing_list_members`, `oshal_marketing_suppressions`, all exact-owner FORCE RLS), owner-scoped `/api/marketing/audience/*` routes (contacts list & segmentation, consent evidence capture/export, export-first contact delete, lists & memberships, normalized-hash suppressions), pure model unit tests, and enforcing-role PostgreSQL RLS proof.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | 0.6.1, P1 CSV import with consent attestation: add pure RFC-4180 CSV parser (`marketing-audience-csv`) and `POST /api/marketing/audience/contacts/import-csv` enforcing mandatory consent source per contact (atomic 400 refusal when missing), pending-by-default unless documented prior consent (`confirmed` + non-empty evidence + valid ISO-8601 timestamp) is present, strict refusal to re-subscribe suppressed addresses, and owner-scoped list attachment; proven by `tests/marketing-audience-csv.test.mjs` and extended enforcing-role PostgreSQL 16 FORCE RLS tests.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | 0.6.2, P1 HTML email templates & Compliance pane: add migration 004-marketing-compliance.sql (`oshal_marketing_compliance_settings` with exact-owner FORCE RLS plus idempotent `template_id`/`html_body`/`text_body` columns on `oshal_marketing_content`), pure HTML + plain-text template engine and compliance linter (`announcement`, `newsletter`, `launch` with XSS escaping, http(s)-only URLs, unremovable sender identity, physical postal address, and unsubscribe link), owner-scoped `/compliance`, `/templates`, `/templates/render`, and `/content/:id/approve` routes under `/api/marketing`, fail-closed compliance refusal (`422` + `skipped_compliance` ledger row) before Resend email publishing, and the Compliance pane in `tools/marketing-engine.html`.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | 0.6.3, P1 double opt-in sign-up forms: add migration 005-marketing-double-optin.sql (`oshal_marketing_signup_forms` and `oshal_marketing_optin_tokens` with exact-owner FORCE RLS), pure double opt-in model (`marketing-optin-model`: form validation, bounded sliding-window per-IP/per-form rate limiter, HMAC-SHA256 signed single-use expirable confirmation tokens, honeypot screening, UTM capture, static-site HTML/JS embed snippet builder), owner-scoped `/audience/signup-forms*` and `/audience/opt-in/confirm` routes under `/api/marketing`, and the Sign-up forms & double opt-in card in the Compliance pane.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | 0.6.4 (NAV-02): keep phone (<=760px) navigation and filter strips (.tabs, .chips, .stages) strictly single-row with horizontal scrolling, nowrap 44px+/48px+ touch targets, active-item reveal, and zero page-level overflow. Presentation only (tools/marketing-engine.html); guarded by tests/marketing-nav-phone.test.mjs.
+# 19 | maintainer@emeraldcoastsystemsgroup.com | 0.6.5, P1 one-click unsubscribe and broadcast pipeline: add migration 006-marketing-broadcasts.sql (`oshal_marketing_messages` and `oshal_marketing_deliveries` with exact-owner FORCE RLS), pure broadcast gate engine (`marketing-broadcast-model`: signed per-recipient/per-list HMAC-SHA256 unsubscribe tokens, RFC 8058 List-Unsubscribe/List-Unsubscribe-Post headers, full send gate chain), owner-scoped `/broadcasts*`, `/audience/unsubscribe`, and `/audience/preferences/:contactId` routes under `/api/marketing`, and the Broadcasts & One-Click Unsubscribe card in the Compliance pane.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | 0.6.6, P3 sequences and strict per-sequence standing authorization: add migration 007-marketing-sequences.sql (`oshal_marketing_sequences`, `oshal_marketing_sequence_steps`, `oshal_marketing_enrollments` with exact-owner FORCE RLS), pure sequence model (`marketing-sequence-model`: strict boolean-only standing authorization default OFF bounded by daily cap with one-click disarm, deterministic step advancement re-checking consent and suppression before every step), owner-scoped `/sequences*` routes under `/api/marketing`, welcome-sequence auto-enrollment on double opt-in confirmation, and the Sequences & Standing Authorization card in the Compliance pane.
+# 21 | maintainer@emeraldcoastsystemsgroup.com | 0.6.7, P3 launch plans, grounded retros, and unified marketing calendar: add migration 008-marketing-launch-plans.sql (`oshal_marketing_launch_plans` with exact-owner FORCE RLS plus idempotent `scheduled_for` column on `oshal_marketing_content`), pure launch plan/calendar/retro model (`marketing-launch-model`: dated milestones, default launch-coordinator asset checklist, deduplicated chronological unified calendar across engine content, milestones, broadcasts, and optional Switchboard posts, and strictly recorded-numbers-only campaign retro emitting NO DATA where unrecorded), owner-scoped `/launch-plans*` and `/calendar` routes under `/api/marketing`, and Launch Plans & Unified Calendar cards in `#pane-experiments`.
+# 22 | maintainer@emeraldcoastsystemsgroup.com | 0.6.8, P2 campaign-to-finance-project link and atomic channel-allocation proposals: add migration 009-marketing-finance-link.sql (`finance_project_id` and `channel_allocations` on `oshal_marketing_campaigns`), declare `create-budget-project` offer to `finance` (optional app, zero change to `dependencies.required`), add owner-scoped `/campaigns/:id/finance-project`, `/campaigns/:id/budget-summary`, and `/campaigns/:id/reallocation-proposals` under `/api/marketing`, wire `reallocationProposals()` into the weekly review, extend `decideBudgetProposal` to apply `channel_allocation` atomically across campaign/Finance lines and budget ledger in one transaction, and add the Create budget in Finance hand-off and live Finance summary in campaign detail.
+# 23 | maintainer@emeraldcoastsystemsgroup.com | 0.6.9, P5 attribution and per-campaign engagement: add migration 010-marketing-attribution.sql (`oshal_marketing_conversions` with exact-owner FORCE RLS plus idempotent `clicked_at`/`bounced_at`/`complained_at`/`unsubscribed_at` columns on `oshal_marketing_deliveries`), populate `campaign_slug` and `medium` on every `oshal_marketing_events` ingest INSERT via `extractEventAttribution`, capture automatic first-touch `signup` conversions on UTM sign-ups, add owner-scoped `/attribution/funnel`, `/attribution/conversions`, and `/deliveries/:deliveryId/event` routes under existing `/api/marketing`, and add the Campaign Attribution & Engagement Funnel card to `#pane-scorecard`.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | 0.6.10, P4 SMS TCPA/CTIA consent and recipient-local quiet hours: add migration 011-marketing-sms-consent.sql (`oshal_marketing_sms_queue` with exact-owner FORCE RLS plus idempotent `phone_e164`/`phone_hash`/`timezone`/`timezone_inferred` columns on `oshal_marketing_contacts`), pure SMS consent/E.164/area-code timezone/DST-aware quiet-hours/STOP-HELP keyword model (`marketing-sms-model`), owner-scoped `/audience/sms-opt-in`, `/audience/sms/schedule`, `/audience/sms/queue`, and `/audience/sms/keyword` routes under existing `/api/marketing`, and the SMS Consent & Quiet Hours card in `#pane-compliance`.
+
+name: marketing-engine
+displayName: Marketing Engine
+description: >-
+  Takes a built Open Swarm product to traffic, users, and revenue: campaign board with stage-gated
+  intake, per-channel consent (explicit opt-in, default OFF), UTM-tagged links, a deterministic
+  metrics scorecard, experiment registry, budget proposals a human approves, and weekly review
+  tickets worked by inline concierge bots only after human approval.
+version: 0.6.10
+status: active
+suite: ai-productivity
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: channel-post-draft
+      unit: channel post draft
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: icp-research
+      unit: ideal customer profile refinement
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: launch-kit
+      unit: launch kit
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: weekly-campaign-review
+      unit: weekly review ticket
+      tier: T3
+      generation: none
+      degrade: disable
+theme: light-blue
+scope: public
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: marketing-engine
+  ref: main
+
+uses:
+  - test-catalog
+  - notifications
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [finance]
+    tools: []
+    # The complete connector allow-list this app's surfaces may offer (ADR-133).
+    # twitter + meta-business are offered for account connection and measurement context only —
+    # publishing to X/Facebook stays on the Switchboard desk; no marketing-engine code path posts there.
+    connectors:
+      - linkedin
+      - mastodon
+      - bluesky
+      - resend
+      - google
+      - google-search-console
+      - posthog
+      - twitter
+      - meta-business
+
+guestTier: blocked
+
+bots:
+  # All four are INLINE concierges: no container key on purpose (reasoning rides the caller's
+  # hosted/BYO brain via executeBotOrInline; connector reads/writes happen in routes, never on
+  # the bot). capabilities lists are the FULL identity — manifest reload clobbers the array.
+  # selectorDescriptor + routingKeywords are declared HERE, not in the persona: the loader reads
+  # persona routing fields from a server-cwd path a store package never lives at (ADR-083).
+  - agentId: cadf0000-0000-4000-8000-000000000001
+    name: campaign-director
+    persona: personas/campaign-director.yaml
+    role: marketing/campaign-strategy
+    selectorDescriptor: "Select when the user wants to plan, review, or steer a marketing campaign: stage-gate reviews, the weekly marketing scorecard, campaign copy from a brief, experiments, or a budget reallocation proposal. Drafts and proposes only; never publishes or spends."
+    routingKeywords:
+      - campaign draft
+      - marketing email campaign
+      - campaign email
+      - campaign
+      - marketing email
+      - email campaign
+      - email marketing
+      - newsletter
+      - drip campaign
+      - marketing copy
+      - marketing campaign
+      - campaign plan
+      - campaign review
+      - weekly marketing review
+      - campaign brief
+      - channel copy
+      - marketing experiment
+      - a/b test
+      - marketing budget
+      - ad spend
+      - budget reallocation
+    capabilities:
+      - campaign-planning
+      - marketing-scorecard-review
+      - budget-proposals
+      - experiment-review
+      - content-briefing
+  - agentId: cadf0000-0000-4000-8000-000000000002
+    name: market-analyst
+    persona: personas/market-analyst.yaml
+    role: marketing/market-research
+    selectorDescriptor: "Select when the user wants market research for a campaign: an ideal customer profile (ICP), where that audience gathers, competitor positioning, SEO keyword research, or pricing comparables. Researches and structures only; never contacts anyone."
+    routingKeywords:
+      - ideal customer profile
+      - icp card
+      - audience research
+      - market research
+      - competitor scan
+      - competitive positioning
+      - keyword research
+      - seo keywords
+      - pricing comparables
+      - buyer objections
+      - message angles
+    capabilities:
+      - icp-research
+      - competitor-scan
+      - keyword-research
+      - pricing-comparables
+  - agentId: cadf0000-0000-4000-8000-000000000003
+    name: growth-analyst
+    persona: personas/growth-analyst.yaml
+    role: marketing/measurement
+    selectorDescriptor: "Select when the user wants marketing numbers explained: a weekly scorecard narrative from Search Console, PostHog, or GitHub traffic, funnel analysis, or traffic and signup anomalies. Reads and explains only; never changes a campaign."
+    routingKeywords:
+      - scorecard narrative
+      - growth metrics
+      - funnel analysis
+      - conversion funnel
+      - traffic trends
+      - search console
+      - posthog
+      - github traffic
+      - signup trends
+      - week-over-week change
+      - traffic anomaly
+    capabilities:
+      - funnel-analysis
+      - scorecard-narrative
+      - anomaly-flagging
+  - agentId: cadf0000-0000-4000-8000-000000000004
+    name: launch-coordinator
+    persona: personas/launch-coordinator.yaml
+    role: marketing/launches
+    selectorDescriptor: "Select when the user is preparing a product launch: a launch checklist, Hacker News, Reddit, or Product Hunt drafts a human posts by hand, press outreach drafts, or a launch retrospective. Drafts only; never posts or submits."
+    routingKeywords:
+      - product launch
+      - launch checklist
+      - launch plan
+      - launch day
+      - show hn
+      - hacker news
+      - reddit launch
+      - product hunt
+      - press outreach
+      - media pitch
+      - launch retro
+      - community launch drafts
+    capabilities:
+      - launch-checklists
+      - community-post-drafts
+      - press-outreach-drafts
+      - launch-retro
+
+chatBot: campaign-director
+
+# ONE ticket queue: the weekly review + any ad-hoc campaign work. NO autoStart — tickets wait in
+# backlog until a human approves them (the front gate for bot work; operator directive 2026-07-24).
+ticketType: marketing-campaign
+workflow:
+  name: marketing-campaign-review
+  workerBot: campaign-director
+
+schedules:
+  # Deterministic, no-LLM. Consent rows gate every outward action; ingest only READS sources.
+  #
+  # ADR-157: both are SYSTEM services. Each opens runWithSystemIdentity and enumerates the owners
+  # it serves from this app's own store, then works per owner — the caller never selects the set.
+  # A per-person activation would therefore reach into every other owner's data under one person's
+  # identity, which is exactly what the class exists to prevent, so a swarm administrator activates
+  # them once for the application instead.
+  - id: daily-metrics-ingest
+    cron: "20 6 * * *"
+    scope: framework
+    runsAs: system
+    description: Pull configured metrics sources (Search Console, PostHog, GitHub traffic) into the owner-scoped marketing_events store. Reads only; sources missing config are recorded as NO DATA, never invented.
+    target: service-route
+    route: /api/marketing-ops/ingest
+    handler: runMarketingDailyIngest
+  - id: weekly-campaign-review
+    cron: "0 12 * * 1"
+    scope: framework
+    runsAs: system
+    description: Roll up the weekly scorecard and open ONE backlog review ticket per owner with active campaigns. No bot runs and nothing publishes until a human approves the ticket in the cockpit.
+    target: service-route
+    route: /api/marketing-ops/weekly
+    handler: runMarketingWeeklyReview
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/marketing-engine/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/marketing-routes.js
+    factory: createMarketingRoutes
+    mountPath: /api/marketing
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+  - module: routes/marketing-ops-routes.js
+    factory: createMarketingOpsRoutes
+    mountPath: /api/marketing-ops
+    auth: service
+    requiresContext: true
+  - module: routes/marketing-readiness.js
+    factory: createMarketingReadinessRoutes
+    mountPath: /api/marketing-engine/readiness
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/marketing-engine/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+# Per-user setup probes the Marketing Suite group's setup dashboard reads (ADR-141). Session-
+# authenticated siblings of smoke:, answered from THIS package's own owner-scoped store — a group
+# step is done only when this app says so. Read-only; they arm nothing.
+readiness:
+  - name: campaign
+    path: /api/marketing-engine/readiness
+    readyPointer: /campaign/ready
+    detailPointer: /campaign/detail
+  - name: channels
+    path: /api/marketing-engine/readiness
+    readyPointer: /channels/ready
+    detailPointer: /channels/detail
+  - name: sender
+    path: /api/marketing-engine/readiness
+    readyPointer: /sender/ready
+    detailPointer: /sender/detail
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/marketing-engine/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+ui:
+  static:
+    - toolName: marketing-engine
+      label: Marketing
+      icon: codicon codicon-megaphone
+      iframeUrl: /api/marketing
+      section: top
+    - toolName: marketing-content-studio
+      label: Content Studio
+      icon: codicon codicon-edit
+      iframeUrl: /api/content/studio
+      section: top
+    - toolName: marketing-linkedin-assistant
+      label: LinkedIn Assistant
+      icon: codicon codicon-comment-discussion
+      iframeUrl: /api/linkedin-assistant/panel
+      section: top
+
+ribbon:
+  defaultView: marketing-engine
+
+migrations:
+  - migrations/001-marketing-core.sql
+  - migrations/002-marketing-metrics.sql
+  - migrations/003-marketing-audience.sql
+  - migrations/004-marketing-compliance.sql
+  - migrations/005-marketing-double-optin.sql
+  - migrations/006-marketing-broadcasts.sql
+  - migrations/007-marketing-sequences.sql
+  - migrations/008-marketing-launch-plans.sql
+  - migrations/009-marketing-finance-link.sql
+  - migrations/010-marketing-attribution.sql
+  - migrations/011-marketing-sms-consent.sql
+
+integrations:
+  accepts:
+    - id: prepare-brief
+      contextType: research-brief
+      version: 1
+      surface: marketing-engine
+      fields:
+        - title
+        - notes
+        - sourceUrl
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-post
+      label: Prepare a post
+      targetApp: switchboard
+      targetAction: prepare-post
+      contextType: communication-brief
+      version: 1
+    - id: prepare-social
+      label: Prepare a social draft
+      targetApp: social
+      targetAction: prepare-post
+      contextType: communication-brief
+      version: 1
+    - id: prepare-video
+      label: Prepare a video clip
+      targetApp: vids
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-episode
+      label: Prepare a video episode
+      targetApp: video
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-brand
+      label: Prepare a brand graphic
+      targetApp: brand-graphics
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: create-budget-project
+      label: Create budget in Finance
+      targetApp: finance
+      targetAction: create-budget-project
+      contextType: budget-project
+      version: 1
+
+summary:
+  path: /api/marketing-engine/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+approvals:
+  path: /api/marketing/budget/proposals
+  itemsPointer: /approvals
+  approve:
+    method: POST
+    path: /api/marketing/budget/proposals/{id}/decide
+  decline:
+    method: POST
+    path: /api/marketing/budget/proposals/{id}/decide
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml

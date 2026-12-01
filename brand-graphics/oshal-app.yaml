@@ -1,0 +1,365 @@
+# CHANGE LOG: request-key | maintainer@emeraldcoastsystemsgroup.com | 1.2.3: issue fresh contract request keys and reject edit keys outside the existing backend UUID contract.
+# 1.2.2 | maintainer@emeraldcoastsystemsgroup.com | Admit own source editing through named grants; keep generation and optional Vids authority separate.
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | 1.1.3: declare brand-graphics as the chatBot, so a request from Jarvis that asks to make, build, order or plan something reaches it. A workflow application with no chatBot keeps every creation request with the assistant (jarvis_creation_kept), which answered without this application's tools.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.1.5: the review page paints with the portal theme tokens instead of its own fixed dark palette (page, panels, fields, buttons, accent ink), so it follows every portal theme; found when Today's calendar tile stayed dark on a light theme.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Roger, 2026-11-04: the default look is now Light Blue, "the white background blue highlights"; this package declared midnight, so it now declares light-blue. A person's saved theme still wins.
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — brand-graphics (carved out of core 2026-07-17, ADR-085 Wave 1)
+#
+# A specialist bot that turns a short brief into an ON-BRAND OSHAL motion graphic
+# (the validated electric-"oshal" intro look) by driving Google Vids — REUSING the
+# vids app's @oshal/vids-operator package and its signed-in remote Chrome. The look
+# + the filter-safe rules live with the vids app (BRAND-THEME.md in the framework's
+# packages/oshal-vids-operator/); the builder is that package's src/brand/graphics.js
+# (makeIntro / makeBrandGraphic), exposed by the same Vids worker.
+#
+# STATUS: inactive (parity with how it shipped in core). Activation needs the vids
+# app's /api/vids routes live (they are, in today's kernel) and a registered Vids
+# worker; toggle active via the swarm-apps API or cockpit when a worker is signed in.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.2.0: durable original-owned editable source projects, typed operations, saved AI selection and compact shared editor.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.3.0: the design standard (docs/ux/design-standard.md; UX audit decision brand-graphics--brand-graphics; REFP CONVENTIONS §5.6). The brief is the work under one app row (Undo, Redo, Comment, Save source, the one primary, ⋯ More); the page declares its contract; the name is not repeated under the Today bar; Brand intro and Graphic bumper are the design-type choice above the brief; one copy of each field; scenes are list rows with a ⋯ row menu; the counters are one meta line; menus are opaque top-layer popovers that the browser's Back closes; "discard unsaved changes?" asks in the page. Render is withheld where Vids does not answer this person (Open episode workflow is then the one primary) and, with no render computer online, stays the primary and says why when pressed; the set-up sentence about administrators is gone. The seven reference-product functions are greyed "Not available yet" controls in their reference places (RP-BRG-01 to -07).
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.3.1: the review page's buttons are on the design standard's scale (docs/ux/design-standard.md §4.1; Roger F14, 2026-11-06: "not following the general sizing of objects"): body-size labels at 600 (15px on a desktop with a fine pointer), 44px tall with 16px sides, radius m, a solid secondary fill with the control edge, and the label on one line, so a button hugs its label instead of wrapping into a two-line bubble. The app row is a toolbar: 36px with 12px sides on a desktop with a fine pointer and 4px gaps on a phone, so the one primary keeps its label on one line; Undo, Redo and More are icon buttons with no fill or edge; a saved source project is a list row, not a bordered button three lines tall.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.3.2: the Saved pane is 180px beside an open concierge and under 1100px, narrower than "Refresh evidence" at 15px, so a page button now ends in an ellipsis instead of running past the pane (found on the trial at 1440x900 with the concierge open: the button ran over the pane's edge). The browser case at 1080x800 guards it.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0 (open-work audit 2026-11-10, RP-BRG-01..07): the seven greyed "Not available yet" controls work. Templates opens six prefilled briefs with storyboards as a new editable source. Brand kit writes the person's Create brand kit into the brief the render reads (create becomes an optional dependency; without Create the control is not shown). Comment keeps threads with replies and Resolve inside the owner-scoped source revisions (new typed operations, no new table, route or permission). Download links a finished build's file from Vids (home-summary now carries each build's job id and status). Resize keeps 16:9 here and hands 9:16 or 1:1 to Video Studio. Schedule or post hands the brief to Switchboard Compose (new offer prepare-post), which posts now or on its calendar after a confirmation. A scene's Edit on canvas opens it on AI Office's canvas. authorization.yaml is unchanged.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Release 1.4.1 (concierge audit batch 1, store PR of 2026-11-12): the side-chat bot runs inline and its persona follows Create's create-editor (plain-prose rule, ```tool_call fence, runtime harness claude-code). This entry was missing from that release.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 1.4.2: what a person reads or hears in Brand Graphics names the product Open Swarm and retires the Oh-shal pronunciation rule; technical identifiers keep their forms.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 1.4.3 (tool parity CREATE-TOOL-BRAND-04, -05, -06, -07): replace the cli executor on brand_graphic with an api executor on POST /api/brand-graphics/renders (held for approval) and add read tool brand-graphics-job-status on GET /api/brand-graphics/renders; enable lastingStorage for per-owner rendered MP4 clips and job records under OSHAL_PACKAGE_DATA_DIR; send title, sourceLink, voiceover, music, brandStyle (my-brand or oshal look), durationSec, aspect (16:9, 9:16, 1:1), and format (mp4) with in-app video preview and MP4 download.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 1.4.4: Register independent decoded motion and script-sensitive audio acceptance with explicit known-output backlog items.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 1.4.6: save render options in the owned editable brief and restore them on reopen.
+name: brand-graphics
+suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: brand-graphic
+      unit: brand motion graphic
+      tier: T2
+      generation: hosted
+      degrade: disable
+displayName: Brand Graphics
+description: "Edit and save brand briefs with an AI partner, render motion clips in your brand kit or the Open Swarm look, preview and download MP4s, and hand source into document and video editing."
+version: 1.4.6
+lastingStorage: true
+authorization:
+  version: 1
+  catalog: authorization.yaml
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: inactive
+
+theme: light-blue
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: brand-graphics
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+routes:
+  - module: routes/source-projects.mjs
+    factory: createSourceProjectRoutes
+    mountPath: /api/brand-graphics
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/brand-graphics
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/brand-graphics/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/brand-graphics/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/brand-graphics/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# Rendering uses the separately authorized optional Vids integration; source editing is self-contained.
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [vids, create]   # create: the person's brand kit (GET /api/create/brand-kit), read only when Create answers
+    tools: []
+    connectors: []
+
+# Kernel skills this app declares (ADR-090 uses: contract, fail-closed at load).
+# `app-dependencies` is the compatibility floor for the tiered dependencies block above: a core
+# that predates required/optional refuses this package instead of installing it without its
+# required dependencies and without its connector allow-list.
+uses:
+  - app-dependencies
+  - application-authorization
+  - test-catalog
+
+# The brand specialist bot — upserted + registered in the ACTIVE bot registry by the
+# loader from this manifest (ADR-085; zero core-registry edits).
+#
+# THE agentId IS THIS PACKAGE'S OWN AND MUST STAY UNIQUE. Until 1.1.1 this block declared
+# a bot named `brand-graphics` under b00f0000-...-0001, which is the drone package's
+# `drone-operator`. The loader upserts a declared bot BY agentId, so activating this package
+# would have renamed drone-operator to brand-graphics and taken the drone app's bot with it —
+# the same displacement that put portrait-studio on top of drone-operator during the ADR-085
+# carve. Never reuse another package's agentId to reach its bot; declare `workflow.workerBot`
+# by NAME, which the loader resolves, or `uses:` a kernel skill.
+bots:
+  - agentId: b0110000-0000-0000-0000-000000000001
+    name: brand-graphics
+    posture: inline
+    persona: personas/brand-graphics.yaml
+    role: media/brand-graphics
+    capabilities:
+      - brand-graphics
+      - veo-prompt-craft
+      - vids-generate
+      - vids-operate
+
+# CLI tool (backs the brand_graphic registered tool). Enqueues a brand-graphic job
+# to the registered Vids worker via the LOCAL /api/vids API (same container), which
+# hands it to the vids-operator's src/brand/graphics.js on the worker's Chrome.
+# {packageDir} resolves to this package's install directory at activation — the
+# script ships IN the package, nothing in core scripts/.
+tools:
+  - name: brand-graphics-source-list
+    displayName: Source List
+    type: api
+    category: creative
+    description: List this original owner’s saved editable source projects.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/brand-graphics/source-projects
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      required: []
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, storyboard, source]
+  - name: brand-graphics-source-contract
+    displayName: Source Contract
+    type: api
+    category: creative
+    description: Read the typed source edit contract before changing briefs or storyboard scenes.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/brand-graphics/source-projects/contract
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      required: []
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, storyboard, source]
+  - name: brand-graphics-source-read
+    displayName: Source Read
+    type: api
+    category: creative
+    description: Read the actual owned source project, stable scene IDs, current revision and immutable history.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/brand-graphics/source-projects/{input.id}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {id: {type: string, minLength: 36, maxLength: 36}}
+      required: [id]
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, storyboard, source]
+  - name: brand-graphics-source-edits
+    displayName: Source Edits
+    type: api
+    category: creative
+    description: >-
+      Apply bounded typed source operations to an owned project at the exact revision.
+      A scene text change uses {"op":"set-scene","id":"actual scene UUID","values":{"text":"requested text"}} in operations.
+      Use op, never type, and substitute the actual source-read ID. Never renders or changes generated evidence.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/brand-graphics/source-projects/{input.id}/edits
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties: {id: {type: string, minLength: 36, maxLength: 36}, baseRevision: {type: integer, minimum: 1, maximum: 99}, requestKey: {description: "Copy requestKey unchanged from the just-read editing contract response for this new edit; never invent it. Read a fresh contract for each new intent; retry an uncertain result with the identical key and body.", type: string, format: uuid, pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$', minLength: 36, maxLength: 36}, operations: {type: array, minItems: 1, maxItems: 16, items: {type: object}}}
+      required: [id, baseRevision, requestKey, operations]
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, storyboard, source]
+  - name: brand_graphic
+    displayName: Make an Open Swarm brand graphic
+    type: api
+    category: media
+    description: >-
+      Create an on-brand Open Swarm motion graphic / intro clip from a short brief
+      (e.g. "intro for daily trade recap"). Renders an MP4 clip in the signed-in
+      person's brand kit or the Open Swarm look, preserving title, sourceLink,
+      voiceover, music, durationSec, aspect (16:9, 9:16, 1:1), and format (mp4),
+      and records the completed job under Recorded work.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/brand-graphics/renders
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Render a brand motion clip
+    timeoutMs: 120000
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        brief: { type: string, minLength: 1, maxLength: 2000, description: "Short brief, e.g. '10-second intro for daily recap'" }
+        title: { type: string, maxLength: 120, description: "Clip title shown on screen and in Recorded work" }
+        sourceLink: { type: string, maxLength: 2000, description: "Optional http(s) source attribution link" }
+        brandMode: { type: string, enum: [intro, graphic], description: "intro (Brand intro) or graphic (Graphic bumper)" }
+        voiceover: { type: string, maxLength: 1000, description: "Optional spoken voiceover line" }
+        music: { type: string, enum: [none, clean-pulse, warm-ambient, broadcast-sting], description: "Music choice (default broadcast-sting for intro, none for graphic)" }
+        brandStyle: { type: string, enum: [my-brand, oshal], description: "my-brand uses the signed-in person's brand kit; oshal uses the Open Swarm look" }
+        durationSec: { type: integer, minimum: 5, maximum: 60, description: "Clip length in seconds (5-60, default 10)" }
+        aspect: { type: string, enum: ["16:9", "9:16", "1:1"], description: "Aspect ratio: 16:9, 9:16, or 1:1" }
+        format: { type: string, enum: [mp4], description: "Output format (mp4)" }
+      required: [brief]
+    usageInstructions: >-
+      Call with {brief} and optional title, sourceLink, brandMode, voiceover, music,
+      brandStyle, durationSec, aspect, and format. Keep any spoken finance line
+      filter-safe: percentages and industry names only — never company names, never
+      the words "dollars" or "trades". Requires explicit approval; when no renderer
+      or worker is available it refuses honestly and queues nothing.
+    routingTags: [brand, graphics, intro, motion-graphic, render, mp4]
+    skills: [brand-graphics, veo-prompt-craft]
+    tags: [brand-graphics]
+  - name: brand-graphics-job-status
+    displayName: Brand Graphics Job Status
+    type: api
+    category: media
+    description: Check the signed-in owner's saved brand motion clip builds, their status, settings, and download URLs.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/brand-graphics/renders
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      required: []
+      additionalProperties: false
+    usageInstructions: Call when asked how the last build went or to inspect past brand clip renders and download links. Read-only; never starts a render.
+    routingTags: [brand, graphics, status, jobs, history]
+
+# Cockpit ribbon tile + embedded surface. Reuses the Vids Studio job-queue surface
+# (the brand jobs run through the same worker), served by the vids app's routes.
+ui:
+  static:
+    - toolName: brand-graphics
+      label: Brand Graphics
+      icon: codicon codicon-symbol-color
+      iframeUrl: /api/brand-graphics/review
+      section: top
+
+# Tickets of type 'brand-graphics' route to the brand specialist bot.
+# The bot a Jarvis creation request goes to (its own workflow bot).
+chatBot: brand-graphics
+
+ticketType: brand-graphics
+workflow:
+  name: Brand Graphics Pipeline
+  pipeline: brand-graphics
+  workerBot: brand-graphics
+  phases:
+    - intake     # scope the brief into an on-brand graphic
+    - plan       # shape it onto the brand templates (filter-safe)
+    - generate   # drive the remote Chrome to render + place the layers
+    - deliver    # report the project URL + what was built
+
+ribbon:
+  hideFrameworkItems:
+    - addressbook
+    - logs
+    - operations
+  defaultView: brand-graphics
+
+summary:
+  path: /api/brand-graphics/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-episode
+      label: Prepare a video episode
+      targetApp: video
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    # Schedule or post (RP-BRG-05): Switchboard Compose posts now or on its calendar, after an explicit confirmation.
+    - id: prepare-post
+      label: Schedule or post
+      targetApp: switchboard
+      targetAction: prepare-post
+      contextType: communication-brief
+      version: 1
+  accepts:
+    - id: prepare-brief
+      contextType: research-brief
+      version: 1
+      surface: brand-graphics
+      fields:
+        - title
+        - notes
+        - sourceUrl
+
+# Source projects require explicit named grants and retain the exact original owner.
+migrations:
+  - migrations/006-editor-source-projects.sql
+  - migrations/native/006-editor-source-projects.sql
+nativeMigrations:
+  - id: migrations/006-editor-source-projects.sql
+    native: skip
+    reason: Native final schema retains physical original-person scope; PostgreSQL additionally forces owner RLS.

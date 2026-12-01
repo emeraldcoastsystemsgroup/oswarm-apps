@@ -1,0 +1,996 @@
+<!doctype html>
+<!--
+  CHANGE LOG
+  19 | maintainer@emeraldcoastsystemsgroup.com | Show selected additional experience alongside the core and job-specific resume bank.
+  -----------------------------------------------------------------------------
+  SEQ | AUTHOR | DESCRIPTION
+  -----------------------------------------------------------------------------
+  3 | maintainer@emeraldcoastsystemsgroup.com | Put editor input beside its heading so the shell assistant cannot intercept Send.
+  2 | maintainer@emeraldcoastsystemsgroup.com | Bind document loads, guided edits and saves to the selected resume; reject stale or malformed edits, close bridge editing while busy, and preserve packet deep links.
+  1 | maintainer@emeraldcoastsystemsgroup.com | Follow the shared portal palette and scoped Career branding without changing screen workflows or document paper.
+  2 | maintainer@emeraldcoastsystemsgroup.com | Register the open resume with the shared document handoff: before Jarvis or a concierge reads, edits not yet saved are saved through POST /resume/save and the context carries the resume id and a fingerprint of the saved document; after the turn the studio re-reads GET /resume/doc and redraws the assistant's saved change, or keeps the person's unsaved edits and says so in the status line.
+  20 | maintainer@emeraldcoastsystemsgroup.com | Merged: the shared document handoff on the 1.47 document binding, as already live.
+  21 | maintainer@emeraldcoastsystemsgroup.com | Show the reason a save failed in the editor log again; the 1.47.2 merge had dropped it.
+  22 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (grade D): with no career profile the page showed only the word "Resume" and an enabled "Save master resume" answered 422 "no career profile yet — upload a resume first" while the screen offered no upload. Now, with no résumé indexed (GET /resume/state), the page is an empty state whose one primary uploads the résumé through the same route the Job Board onboarding uses (POST /resume/upload, field "resume"), then follows the indexing until the master opens. Save is a secondary button, hidden until a résumé exists and enabled only with an unsaved change; a failed load or save is told beside the action (role=alert) with its fix. The résumé paper carries data-no-glass, so the platform's automatic glass can no longer paint it charcoal in Graphite (it stays white paper with dark ink in every theme). The two raw cross-links moved into a More menu; the empty picker option reads "No tailored résumés yet"; on a phone the Resume Editor opens as a sheet from one "Edit with AI" bar. Guard: tests/career-resume-studio-screen.test.mjs.
+  23 | maintainer@emeraldcoastsystemsgroup.com | Roger, 2026-11-06: the master resume opens as an editable Word document in AI Office's own editor (tools/career-resume-office.js), with AI Office's standard Concierge beside it in place of Career's resume editor panel. Save to master resume is the one main button; it saves the document's text back through the same whitelisted master save. Tailored job packets keep the classic preview and editor. Without AI Office the master opens in the classic view and says why.
+  24 | maintainer@emeraldcoastsystemsgroup.com | The design standard audit on production (412x743, 1440x900): the page declares its contract (editor, first action type, the preview as its work surface; DS-00), contains overscroll (DS-37), and the document frame's radius is on the scale (10px, DS-17).
+  25 | maintainer@emeraldcoastsystemsgroup.com | UX Design Standard sweep: move Add career materials (work samples, LinkedIn exports, job emails) into Resume Studio (#materialsSheet + #materials deep-link) with drop-zone upload and Back dismissal; use 100dvh geometry and scale radii/typography.
+  26 | maintainer@emeraldcoastsystemsgroup.com | More gains "Master record (everything saved)" (1.51.0): the read-only page with every role, bullet, skill and history record Career keeps, with Download and Print.
+  27 | maintainer@emeraldcoastsystemsgroup.com | Career opens as its own application: load the page frame (career-frame.js and its stylesheet), which draws Career's top bar and takes the whole window when the page is the top window or the cockpit frames it.
+  28 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, changes 1, 5 and 12. With no résumé the page showed an editing panel, a Send button and a lone "⋯" beside "No résumé yet", with nothing to edit. The editor panel, the phone's Edit with AI bar and the More button now stay hidden until a résumé exists (a loaded document with content, or GET /resume/state saying so; when that read gives no answer the page shows them as before). The line "Editing your MASTER resume — changes here update the durable profile…" reads "This is your main résumé. Each application starts from it."; the editor's heading and the opening text are in plain words; the guidance example is an ordinary one; résumé carries its accents in every line a person reads (the AI Office document keeps its stored title). Guard: tests/career-resume-studio-screen.test.mjs.
+  30 | maintainer@emeraldcoastsystemsgroup.com | 1.61.0 (Roger, 2026-11-13: on the phone "everything is too bunched up to use the concierge", and on the computer the concierge "said that it couldnt change my dates and i needed to go to career profile"). Career's concierge is this page's one assistant (the Concierge button in Career's bar; AI Office's editor opens with assistant=host, so its own is off). Before each turn the page saves the document into the main résumé as before; the concierge proposes a change as an approval card, and once approved the page puts it into the document at once and shows it with Undo (POST /resume/master-undo through career-change-bar.js). A document whose jobs are behind Work history is brought up to date when nothing typed would be lost, or says so with a Use my work history button. On a phone the page is one column: the résumé picker, Save and More on one row with the status one line under it, and the document edge to edge down to Career's bottom bar.
+  31 | maintainer@emeraldcoastsystemsgroup.com | 1.62.0 (Roger, 2026-11-14: "i cant use the tools to update my resume and see it in the resume tab after adding experience"). The document follows the main résumé: opening it, the save before a concierge turn, an approved change and Undo all go through the document host's one settle (tools/career-resume-office.js), so a job or bullet added on Work history or by a card anywhere is in the document with no press, typed text is saved into the main résumé and never replaced, and a document that is only behind is never saved back. Only a document Career cannot place (it differs and names no version) shows the note with Use my work history; the save before a concierge turn leaves it alone.
+  29 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, changes 4, 12, 13 and 14: one name for each page. The page is titled My résumé (was Resume Studio). The picker, the Save button and every status line say main résumé, the words the page already used when it opened it (was master résumé); the More menu says Download my data and Other experience, and the empty line says My jobs. The value the picker and the routes carry is still `master`. Guard: tests/career-page-names.test.mjs.
+  32 | maintainer@emeraldcoastsystemsgroup.com | 1.65.1 (Roger, from his phone, 2026-11-14: "in edit and then concierge the screen is putting the text box at the top above the thread"). The résumé editor's conversation reads as every chat does: its heading, the thread filling the panel and scrolling, and the text box with Send last, under the newest message. Entry 3 had put the text box beside the heading, above the thread. On a phone the editor is a sheet between Career's bars (the frame's two measures), no longer one that began under the row of tabs and hid its own heading there; Close the editor is in the sheet's heading, where this page's other sheet has its close, and the Edit with AI bar is away while the sheet is open, so the text box rests on Career's bottom bar. The thread shows the newest message when the sheet opens, after Send, when a reply arrives and when the window changes height (a phone keyboard, a turned screen), unless the person has scrolled up to read. Guard: tests/career-resume-editor-composer.test.mjs.
+  33 | maintainer@emeraldcoastsystemsgroup.com | 1.67.0: Add an unmistakable active-document identity banner (#docIdentity) above the résumé showing Main résumé (Synced with Work history · revision) vs Tailored résumé (For <Role> · <Company>, with a one-click Back to main résumé button).
+  34 | maintainer@emeraldcoastsystemsgroup.com | 1.67.2 (Roger, 2026-11-16, from his phone: "Half of this page on mobile is taken by the header"; the résumé began half way down a 412 px screen under Career's bar, two lines of tabs, the picker row, a status line, the banner and AI Office's own app row). On a phone the main résumé's document has ONE bar of 52 px, as Google Docs and Word give it: the résumé's name (the picker) with its save state in small type under it, Edit while the document is open to read (Undo and Redo once editing), Save, then More. AI Office draws no app row of its own here (it opens with ?header=host, AI Office 2.20.6): the bar presses that row's buttons, "Unsaved changes" from it shows under the name, and More holds its Export, its document menu (version history, rename and the rest) and Your AI Office documents, each one tap further than before. The banner's words for the main résumé (Synced with Work history, its revision) are the top of More on a phone; a tailored résumé keeps its banner with Back to main résumé, and a computer or tablet keeps the page as it was. Once the person scrolls into the résumé, Career's bar and the row of pages slide away and the document has the screen under its own bar; scrolling back up brings them back. Guard: tests/browser/career-resume-header-phone.test.cjs.
+  35 | maintainer@emeraldcoastsystemsgroup.com | 1.68.7 (Roger, 2026-11-16, "for the last time": every chat surface is the core Jarvis chat window, with its model menu, New conversation, Recent conversations, Files, Tap to talk and Keep trying). The page no longer draws a résumé editor of its own (its heading, transcript, text box and Send, each turn sent to POST /resume/guide). A job's tailored résumé, and the main résumé where AI Office is not available, are changed by asking Career's concierge, the kernel's one chat window: Career's Concierge in its bar on a computer (no longer hidden on this view), Edit with AI on a phone, which opens that concierge (mounting it first where Career's frame did not). The page declares the open document on <html data-career-record>, so the window opens that document's own conversation; its registered handoff saves an edit not yet saved before each turn and reads the résumé again after the turn and after an approved card; a tailored résumé's context names the tools that read and change it (career_documents, and career_resume_save on a card). The notes the editor's thread carried are in the status line or beside Save. After the save before a turn, Save follows what is still unsaved (it was left on with nothing to save). Guard: tests/career-hunter-one-chat-window.test.mjs.
+  36 | maintainer@emeraldcoastsystemsgroup.com | Preserve explicit employer/client hierarchy, independent dates/bullets and consistent editor/export identity.
+  37 | maintainer@emeraldcoastsystemsgroup.com | Keep the existing main résumé Export location, offer its professional style from More, and download saved packet and cover formats without saving or generating.
+  38 | maintainer@emeraldcoastsystemsgroup.com | 1.68.17: make tailored job résumés, cover letters, and classic fallback previews directly editable in place (tools/career-tailored-editor.js), highlighting Save & return to application as soon as an edit is made.
+  39 | maintainer@emeraldcoastsystemsgroup.com | 1.68.18: guard openOffice(j, epoch) against late master-load races, always close officeView(false) immediately when switching from main résumé to a tailored job, and wire Undo/Redo restoration on the direct tailored editor toolbar.
+  40 | maintainer@emeraldcoastsystemsgroup.com | 1.68.19: always show a Review documents button in #docIdentity for any open tailored job (whether opened from Prepare application or picked in My résumé), saving unsaved edits first so users can always return to Review documents without forced regeneration.
+-->
+
+<html lang="en" data-theme="midnight" data-career-surface="resume-studio" data-ds-category="editor" data-ds-first-action="type">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>My résumé</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<style>
+  /* Follow the operator's cockpit theme: every alias DERIVES from a framework token carried by
+     surface-themes.css above. No hex fallbacks — a fallback here can never fire from the parent
+     (custom properties do not cross an iframe boundary), it only pins the surface to one palette. */
+  :root {
+    --bg: var(--bg-primary); --panel: var(--bg-secondary);
+    --card: var(--bg-tertiary); --line: var(--border-color);
+    --text: var(--text-primary); --muted: var(--text-secondary);
+    --accent: var(--accent-primary); --danger: var(--status-error);
+    /* Ink for text sitting ON the accent fill. Every theme pairs a bright accent with a dark page
+       (or the inverse), so the page background is the one ink that contrasts in all supported. */
+    --on-accent: var(--bg-primary);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.5 Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  /* One column and one row, the window's height: the résumé scrolls inside it. Career's concierge, the one chat window,
+     is beside it on a computer and over it on a phone. */
+  .wrap { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100dvh; }
+  /* minmax(0, …) and the select's max-width keep a long resume name from widening the page past a phone's edge
+     (the select ran to 487 px in a 412 px viewport). */
+  .preview { min-width: 0; }
+  #pick { flex: 1 1 200px; min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+  /* Preview pane */
+  .preview { overflow: auto; padding: 24px; }
+  .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+  select, button { font: inherit; color: var(--text); background: var(--card);
+    border: 1px solid var(--line); border-radius: 10px; min-height: 44px; padding: 8px 12px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
+  button:disabled { cursor: default; }
+  /* The .sheet block below is a simulated sheet of PAPER — the printed resume preview. It stays
+     white with print inks in every theme, on purpose: it is what the PDF looks like, not chrome. */
+  /* data-no-glass keeps the platform's automatic glass off the paper; the guard below holds if a marker lands anyway. */
+  .sheet[data-oshal-glass] { background: #fff !important; background-image: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  .sheet { background: #fff; color: #14202e; max-width: 760px; margin: 0 auto; padding: 40px 48px;
+    border-radius: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+  .sheet h1 { font-size: 22px; margin: 0 0 2px; }
+  .sheet .headline { font-size: 13px; color: #5b6b7d; margin: 0 0 14px; font-weight: 600; }
+  .sheet h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #2f7d5f;
+    border-bottom: 1.5px solid #cfe4d9; padding-bottom: 3px; margin: 18px 0 8px; }
+  .sheet .summary { margin: 0 0 6px; }
+  .sheet .comp { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sheet .comp span { background: #eef4f0; color: #2f7d5f; border-radius: 10px; padding: 2px 9px; font-size: 12px; }
+  .sheet .exp { margin: 0 0 12px; }
+  .sheet .exp-child { margin-left: 0.25in; }
+  .sheet .exp-child ul { padding-left: 0.175in; }
+  .sheet .engagement-label { margin-left: 0.25in; font-weight: 600; break-after: avoid; }
+  .sheet .exp .er { display: flex; justify-content: space-between; font-weight: 600; }
+  .sheet .exp .org { color: #5b6b7d; font-size: 13px; margin-bottom: 4px; }
+  .sheet ul { margin: 4px 0 0; padding-left: 18px; }
+  .sheet li { margin: 2px 0; }
+  /* ADR-141 D7: the evidence sits under the claim it proves, visibly secondary to it. */
+  .sheet li.story { list-style: none; margin: 2px 0 6px -8px; padding: 4px 8px;
+    border-left: 2px solid #c9d6e4; color: #45566a; font-size: 12px; }
+  .cover-preview { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+  .empty { color: var(--muted); padding: 40px; text-align: center; }
+  #err { flex-basis: 100%; margin: 0; padding: 10px 12px; border: 1px solid var(--ds-bad); border-radius: var(--ds-radius-m); color: var(--ds-ink); background: var(--ds-surface); }
+  #err[hidden] { display: none; }
+  .ck-menu :is(a, button) { display: flex; width: 100%; align-items: center; min-height: 44px; padding: 0 12px; border: 0; background: transparent; border-radius: var(--ds-radius-m); color: var(--ds-ink); text-decoration: none; text-align: left; }
+  .ck-menu :is(a, button):hover { background: var(--ds-surface-3); }
+  .ck-menu button[hidden] { display: none; }
+  #pick { min-height: 44px; }
+  #aiBar { display: none; }
+  #aiBar[hidden] { display: none !important; }
+  #noProfile[hidden] { display: none; }
+  /* Until a résumé exists there is nothing to edit: no Edit with AI bar, no More menu. */
+  body:not([data-resume=ready]) :is(#aiBar, #moreBtn, #docIdentity) { display: none !important; }
+  .doc-identity { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+    max-width: 760px; margin: 0 auto 12px; padding: 8px 12px; border-radius: var(--ds-radius-m, 10px);
+    border: 1px solid var(--ds-edge, var(--line)); background: var(--ds-surface-2, var(--panel)); color: var(--ds-ink, var(--text)); font-size: 14px; }
+  .doc-identity[data-doc-kind=tailored] { border-color: color-mix(in srgb, var(--ds-warn, var(--accent)) 50%, var(--ds-edge, var(--line)));
+    background: color-mix(in srgb, var(--ds-warn, var(--accent)) 10%, var(--ds-surface, var(--panel))); }
+  .doc-identity[hidden], #backToMaster[hidden], #reviewApplication[hidden] { display: none !important; }
+  .doc-identity-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .doc-identity-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; flex: 1 1 220px; }
+  .doc-identity-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--ds-radius-s, 6px);
+    font-size: 12px; font-weight: 700; background: color-mix(in srgb, var(--accent) 16%, var(--ds-surface, var(--card))); color: var(--ds-accent-ink, var(--accent)); white-space: nowrap; }
+  .doc-identity[data-doc-kind=tailored] .doc-identity-badge { background: color-mix(in srgb, var(--ds-warn, var(--accent)) 18%, var(--ds-surface, var(--card)));
+    color: color-mix(in srgb, var(--ds-warn, var(--accent)) 72%, var(--ds-ink, var(--text))); }
+  body[data-view=office] .doc-identity { max-width: none; margin: 0 0 8px; }
+  /* The main résumé as a Word document: AI Office's editor fills the page under one app row, and Career's
+     Concierge in its bar is the assistant (Edit with AI is not offered here). */
+  html, body { overscroll-behavior: contain; }
+  .office-host[hidden] { display: none; }
+  body[data-view=office] .wrap { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100dvh; }
+  body[data-view=office] #aiBar { display: none !important; }
+  body[data-view=office] .preview { display: flex; flex-direction: column; overflow: hidden; padding: 8px 12px 0; }
+  body[data-view=office] .toolbar { margin-bottom: 8px; flex-wrap: nowrap; }
+  body[data-view=office] #pick { min-width: 0; flex: 0 1 auto; }
+  .office-host { flex: 1; min-height: 0; background: var(--ds-surface, #fff); border: 1px solid var(--ds-hairline, var(--line)); border-radius: 10px 10px 0 0; overflow: hidden; }
+  #officeFrame { display: block; width: 100%; height: 100%; border: 0; }
+  @media (max-width: 880px) {
+    /* Room at the foot for Edit with AI, which opens Career's concierge (the one chat window) on this résumé. */
+    .wrap { height: calc(100dvh - 64px); }
+    #aiBar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; height: 64px; padding: 10px 12px; gap: 8px; z-index: 21;
+      background: var(--ds-page); border-top: 1px solid var(--ds-hairline); }
+    #aiBar .ck-btn { flex: 1; }
+    .preview { padding: 14px; }
+    .sheet { padding: 24px 20px; }
+  }
+  /* The bar is away while the concierge is open: the concierge is over the résumé, between Career's bars. */
+  html[data-career-concierge=open] #aiBar { display: none; }
+  #historyNote { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; color: var(--ds-ink); }
+  #historyNote[hidden] { display: none; }
+  /* What the banner says about the open résumé, at the top of More where the document's one bar holds it (a phone). */
+  .ck-menu .doc-facts:not([hidden]) { display: block; margin: 0 0 4px; padding: 8px 12px 10px; max-width: min(320px, calc(100vw - 32px)); border-bottom: 1px solid var(--ds-hairline, var(--line));
+    color: var(--ds-ink-2, var(--muted)); font-size: 13px; line-height: 18px; }
+  .ck-menu .doc-facts b { display: block; color: var(--ds-ink, var(--text)); font-size: 14px; line-height: 20px; }
+  /* A phone (the frame's 720 px): the document's ONE bar, as Google Docs and Word give a document on a phone. The résumé's
+     name (the picker) with its save state in small type under it, Edit while the document is open to read (Undo and Redo
+     once editing), Save, then More. AI Office draws no app row of its own here (?header=host): the bar presses its
+     buttons, and More holds the rest of them and what the banner said. The document runs edge to edge to the bottom bar. */
+  @media (max-width: 720px) {
+    body[data-view=office] .preview { padding: 0; background: var(--bg); }
+    body[data-view=office] .toolbar { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, auto); grid-template-rows: 44px; column-gap: 0; row-gap: 4px;
+      align-items: center; margin: 0; padding: 4px 8px 4px 4px; }
+    body[data-view=office] :is(#docEdit, #docUndo, #docRedo, #save, #moreBtn) { grid-row: 1; margin-left: 4px; }
+    body[data-view=office] #docEdit { grid-column: 2; padding: 0 12px; }
+    body[data-view=office] #docUndo { grid-column: 3; }
+    body[data-view=office] #docRedo { grid-column: 4; }
+    body[data-view=office] #save { grid-column: 5; padding: 0 14px; }
+    body[data-view=office] #moreBtn { grid-column: 6; }
+    body[data-view=office] #pick { grid-area: 1 / 1; align-self: stretch; width: 100%; height: 44px; padding: 2px 22px 20px 8px; border-color: transparent; appearance: none;
+      background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%235b6b80' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 6px top 7px / 12px 12px;
+      color: var(--text); font-size: 16px; font-weight: 650; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    body[data-view=office] :is(#status, #docState) { grid-area: 1 / 1; align-self: end; min-width: 0; margin: 0 22px 3px 9px; pointer-events: none;
+      font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    body[data-view=office] #status:empty { display: none; }
+    body[data-view=office] .toolbar:has(#docState:not([hidden])) #status { visibility: hidden; }
+    body[data-view=office] :is(#err, #historyNote) { grid-column: 1 / -1; margin: 0 4px 4px; }
+    body[data-view=office] #docIdentity { display: none !important; }
+    body[data-view=office] .office-host { border-radius: 0; border-left: 0; border-right: 0; }
+  }
+  /* The narrowest phones (360 px): a little less room around the buttons, so the résumé's name keeps its words. */
+  @media (max-width: 380px) {
+    body[data-view=office] .toolbar { padding-right: 4px; }
+    body[data-view=office] #docEdit { padding: 0 10px; }
+    body[data-view=office] #save { padding: 0 12px; }
+    body[data-view=office] #pick { font-size: 15px; padding-right: 18px; background-position: right 4px top 7px; }
+    body[data-view=office] :is(#status, #docState) { margin-right: 18px; }
+  }
+</style>
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<link rel="stylesheet" href="/api/career-hunter/static/career-theme.css">
+<link rel="stylesheet" href="/api/career-hunter/static/career-frame.css"><script src="/api/career-hunter/static/career-frame.js"></script></head>
+<body data-resume="checking">
+<div class="wrap">
+  <div class="preview" data-ds-work>
+    <nav class="toolbar" id="docbar">
+      <select id="pick" aria-label="Résumé"><option value="">Pick a résumé…</option><option value="master">⭐ Main résumé</option></select>
+      <button type="button" class="ck-btn" id="docEdit" hidden>Edit</button>
+      <button type="button" class="ck-icon" id="docUndo" aria-label="Undo" title="Undo" hidden>↶</button>
+      <button type="button" class="ck-icon" id="docRedo" aria-label="Redo" title="Redo" hidden>↷</button>
+      <button id="save" class="ck-btn" disabled hidden>Save &amp; re-render PDF</button>
+      <a id="pdf" href="#" target="_blank" rel="noopener" style="display:none">Open résumé PDF</a>
+      <a id="coverPdf" href="#" target="_blank" rel="noopener" style="display:none">Open cover PDF</a>
+      <span id="status" class="ck-saved" title=""></span>
+      <span id="docState" class="ck-saved" hidden>Unsaved changes</span>
+      <button type="button" class="ck-icon" id="moreBtn" aria-haspopup="menu" aria-label="More" popovertarget="moreMenu">⋯</button>
+      <p id="err" role="alert" hidden></p>
+      <p id="historyNote" hidden><span id="historyText"></span><button type="button" class="ck-btn" id="useHistory">Use my work history</button></p>
+    </nav>
+    <div id="packetDownloads" data-career-downloads hidden></div>
+    <div class="ck-menu" id="moreMenu" popover role="menu" aria-describedby="docFacts">
+      <p id="docFacts" class="doc-facts" role="none" hidden></p>
+      <a role="menuitem" data-career-tool="career-master-record" href="/api/career-hunter/master-record-ui">Download my data (everything saved)</a>
+      <a role="menuitem" data-career-tool="career-experience-library" href="/api/career-hunter/experience-library">Other experience</a>
+      <a role="menuitem" data-career-tool="career-board" href="/api/career-hunter/board-native?view=queue">Prepare &amp; submit</a>
+      <button type="button" role="menuitem" id="openMaterials">Add career materials…</button>
+      <button type="button" role="menuitem" id="replaceMaster" hidden>Replace with the saved main résumé</button>
+      <button type="button" role="menuitem" id="docExport" hidden>Export this document…</button>
+      <button type="button" role="menuitem" id="professionalDownload" hidden>Professional résumé (Word / PDF)…</button>
+      <button type="button" role="menuitem" id="docMenu" hidden>Version history, rename, more…</button>
+      <button type="button" role="menuitem" id="docList" hidden>Your AI Office documents</button>
+    </div>
+    <dialog id="professionalDialog" aria-labelledby="professionalTitle" style="max-width:min(36rem,90vw);max-height:85dvh;overflow:auto;padding:24px;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:12px">
+      <button type="button" id="closeProfessional" style="float:right">Close</button><h2 id="professionalTitle">Professional résumé</h2>
+      <div id="professionalDownloads"></div>
+    </dialog>
+    <section id="noProfile" class="ck-empty" hidden>
+      <div class="ck-empty-icon" aria-hidden="true">📄</div>
+      <h2 id="noProfileTitle">No résumé yet</h2>
+      <p id="noProfileText">Upload your résumé and Career builds your profile from it.</p>
+      <input type="file" id="resumeFile" accept=".pdf,.docx,.txt,.md" hidden>
+      <button type="button" class="ck-primary" id="uploadBtn">Upload your résumé (PDF or DOCX)</button>
+    </section>
+    <div id="docIdentity" class="doc-identity" role="region" aria-label="Active résumé" hidden>
+      <div class="doc-identity-copy"><strong id="docIdentityBadge" class="doc-identity-badge"></strong><span id="docIdentityDetail"></span></div>
+      <div class="doc-identity-actions"><button type="button" class="ck-btn" id="reviewApplication" hidden>Review documents →</button><button type="button" class="ck-btn" id="backToMaster" hidden>Back to main résumé</button></div>
+    </div>
+    <div id="sheet" class="sheet" data-no-glass hidden></div>
+    <div id="officeHost" class="office-host" hidden></div>
+    <div id="empty" class="empty">Pick a résumé to start editing. The ⭐ main résumé is the one each application
+      starts from, and you can always edit it. A résumé written for one job comes from My jobs.
+      Then ask the concierge for a change ("tighten the summary", "lead the third bullet with the outcome"),
+      approve it, and see it here.</div>
+  </div>
+</div>
+<div id="aiBar"><button type="button" class="ck-btn" id="aiOpen" aria-expanded="false">Edit with AI</button></div>
+<dialog class="ck-sheet" id="materialsSheet" data-ds-sheet data-no-glass aria-labelledby="materialsSheetTitle">
+  <header><h2 id="materialsSheetTitle">Add career materials</h2><button type="button" class="ck-icon" id="closeMaterials" aria-label="Close">✕</button></header>
+  <div class="ck-sheet-body" style="display:grid;gap:12px">
+    <p style="margin:0;color:var(--muted);font-size:14px">Add work samples, status reports, LinkedIn data exports or job emails to enrich your profile without overwriting existing facts.</p>
+    <label style="display:grid;gap:6px;font-size:14px">Material type
+      <select id="matKind">
+        <option value="work-sample">Work sample</option>
+        <option value="status-report">Status report</option>
+        <option value="linkedin-export">LinkedIn export</option>
+        <option value="email">Job email(s)</option>
+        <option value="resume-extra">Another résumé</option>
+        <option value="other">Other</option>
+      </select>
+    </label>
+    <label class="ck-dropzone" id="matDropzone" for="matFiles">
+      <span id="matDropLabel">Drop files here, or tap to choose (.pdf, .docx, .txt, .md, .csv, .zip)</span>
+      <input type="file" id="matFiles" multiple accept=".pdf,.docx,.txt,.md,.csv,.tsv,.html,.htm,.eml,.json,.zip">
+    </label>
+    <p id="matOut" role="status" aria-live="polite" style="margin:0;white-space:pre-wrap;font-size:14px;color:var(--muted)"></p>
+  </div>
+  <footer><button type="button" class="ck-tertiary" id="cancelMaterials">Done</button><button type="button" class="ck-primary" id="matUpload">Add to my profile</button></footer>
+</dialog>
+<!-- Surface bridge: publish WHAT IS OPEN so the floating Jarvis can talk about this resume, and
+     accept the edits he sends back. Jarvis drives edits as custom{name:'resume_action'} carrying
+     the whitelisted action shape applyAction() below takes, into the draft, which Save keeps.
+     Career's concierge changes a saved résumé by its own tools, on a card, and the page reads it
+     again (the document handoff below). ES module; hands the client to the main script through
+     window. Degrades silently: if the bridge module is unavailable the studio behaves exactly as
+     it did before. -->
+<script type="module">
+  import { createSurfaceBridgeClient } from '/shared/ui/js/surface-bridge-client.js';
+  const bridge = createSurfaceBridgeClient({ app: 'career-hunter' });
+  bridge.attach();
+  window.__bridge = bridge;
+  window.dispatchEvent(new Event('bridge-ready'));
+</script>
+<script src="/api/career-hunter/static/career-job-actions.js"></script>
+<script src="/api/career-hunter/static/career-navigation.js"></script>
+<script src="/api/career-hunter/static/career-role-hierarchy.js"></script>
+<script src="/api/career-hunter/static/career-resume-office.js"></script>
+<script src="/api/career-hunter/static/career-export-model.js"></script>
+<script src="/api/career-hunter/static/career-resume-downloads.js"></script>
+<script src="/api/career-hunter/static/career-change-bar.js"></script>
+<script src="/api/career-hunter/static/career-tailored-editor.js"></script>
+<script>
+// Theming is handled by /shared/ui/js/surface-theme.js in <head> — it reads the operator's saved
+// cockpit theme from localStorage, sets data-theme before paint, and live-follows changes.
+const API = '/api/career-hunter';
+let state = { postingId: null, resume: null, cover: null };
+let professionalDownloads = null, packetDownloads = null;
+let documentEpoch = 0;
+/* Why the main résumé opened in the classic view, said once it is open (AI Office's Word editor was not available). */
+let classicReason = '';
+let documentBusy = '';
+// Shared document handoff: the saved document's fingerprint, the count of edits applied in this page,
+// whether any of them is not yet saved, and the load or save in flight.
+let docRevision = null, edits = 0, dirty = false, opening = null, saving = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+function setStatus(t){ $('status').textContent = t || ''; $('status').title = t || ''; }
+/* The document this page has open, declared for Career's concierge (career-concierge.mjs): its window opens that
+   document's own conversation, the main résumé's or a job's tailored résumé's. '' when none is open. */
+function declareRecord(id){
+  if (id) document.documentElement.dataset.careerRecord = String(id); else delete document.documentElement.dataset.careerRecord;
+}
+// The main résumé's exact revision (GET /resume/doc answers it): the change the concierge makes is undone back to it.
+let masterRevision = '';
+const PHONE = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 720px)') : { matches: false, addEventListener() {} };
+/* The phone's row has room for "Save"; the button's name stays whole for a screen reader. */
+function saveLabel(text){ if (text) $('save').dataset.label = text; if (!officeOpen()) return;
+  const full = $('save').dataset.label || $('save').textContent;
+  $('save').textContent = PHONE.matches ? 'Save' : full; $('save').setAttribute('aria-label', full); }
+PHONE.addEventListener('change', () => { saveLabel(); if (office && office.active()) office.rowOwner(PHONE.matches ? 'host' : 'editor'); paintRow(); });
+
+// ── The master resume as a Word document (AI Office's editor and its standard Concierge) ───────
+// Career owns only the mapping and the save into the profile; the editing, undo, revision history
+// and the Concierge's approved edits are AI Office's own (tools/career-resume-office.js).
+const office = window.CareerResumeOffice && window.CareerResumeOffice.createHost({ host: document.getElementById('officeHost'),
+  readMaster: () => fetchDoc('master'),
+  saveMaster: async (resume) => {
+    const res = await fetch(`${API}/resume/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ postingId: 'master', resume }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !j.ok) throw new Error('Save failed' + (j.error ? ': ' + j.error : '.'));
+    return j;
+  },
+  status: (t) => setStatus(t),
+  // On a phone this page draws the document's one bar, and AI Office's app row is folded into it (AI Office 2.20.6).
+  header: () => (PHONE.matches ? 'host' : 'editor'), onRow: () => paintRow(), onScroll: (top) => followScroll(top) });
+if (window.CareerResumeDownloads) {
+  professionalDownloads = window.CareerResumeDownloads.mount($('professionalDownloads'), { fixedStyle: 'professional', expanded: true,
+    key: () => documentEpoch + ':' + state.postingId + ':' + office?.documentId(),
+    source: () => ({type: 'office', documentId: office?.documentId()}) });
+  packetDownloads = window.CareerResumeDownloads.mount($('packetDownloads'), {
+    key: () => documentEpoch + ':' + state.postingId,
+    parts: () => coverHtml(state.cover) ? ['resume', 'cover'] : ['resume'],
+    source: (part) => ({type: 'packet', id: Number(state.postingId), part}) });
+}
+$('professionalDownload').addEventListener('click', () => { try { $('moreMenu').hidePopover(); } catch (_) {} professionalDownloads?.refresh(); $('professionalDialog').showModal(); });
+$('closeProfessional').addEventListener('click', () => $('professionalDialog').close());
+$('professionalDialog').addEventListener('close', () => professionalDownloads?.cancel());
+function officeOpen(){ return Boolean(office && office.active() && state.postingId === 'master'); }
+function officeView(on){
+  document.body.dataset.view = on ? 'office' : '';
+  $('replaceMaster').hidden = !on;
+  if (on) window.CareerTailoredEditor?.reset?.($('sheet'));
+  else { if (office) office.close(); $('officeHost').hidden = true; $('historyNote').hidden = true; $('save').removeAttribute('aria-label'); }
+  syncSave(); paintRow();
+}
+/* Whether the document's one bar is this page's: the main résumé's Word document, on a phone. */
+function rowHere(){ return Boolean(PHONE.matches && officeOpen()); }
+/* The bar follows AI Office's row it holds: Edit while the document is open to read, Undo and Redo once editing,
+   "Unsaved changes" under the name while the document has them; More holds Export, the document's menu, Your
+   documents, and what the banner says. Nothing shows until the editor has the document open. */
+function paintRow(){
+  const here = rowHere(), row = here && office.row() && office.row().ready ? office.row() : null;
+  document.body.toggleAttribute?.('data-office-row', here);
+  $('docEdit').hidden = !(row && row.edit);
+  for (const [id, key] of [['docUndo', 'undo'], ['docRedo', 'redo']]) { $(id).hidden = !row || row.reading; $(id).disabled = !(row && row[key]); }
+  $('docState').textContent = row && row.conflict ? 'Revision conflict' : 'Unsaved changes';
+  $('docState').hidden = !(row && (row.dirty || row.conflict));
+  for (const id of ['docExport', 'docMenu', 'docList']) $(id).hidden = !row;
+  $('docExport').disabled = !(row && row.export);
+  $('professionalDownload').hidden = !(officeOpen() && professionalDownloads);
+  updateDocFacts();
+  if (!here) setFull(false);
+}
+function press(command){ try { $('moreMenu').hidePopover(); } catch (_) { /* not open */ } if (office && office.active()) office.press(command); }
+$('docEdit').addEventListener('click', () => press('edit'));
+$('docUndo').addEventListener('click', () => press('undo'));
+$('docRedo').addEventListener('click', () => press('redo'));
+$('docExport').addEventListener('click', () => press('export'));
+$('docMenu').addEventListener('click', () => press('document'));
+$('docList').addEventListener('click', () => press('documents'));
+/* Once the person scrolls into the résumé on a phone, it takes the screen under its own bar (Career's bar and the row of
+   pages slide away, as a phone browser's own bar does); scrolling back up, or to the top, brings them back. */
+let full = false, scrollMark = 0, scrollQuiet = 0;
+function setFull(on){
+  const next = Boolean(on) && rowHere();
+  if (next === full) return;
+  full = next; document.documentElement.toggleAttribute('data-resume-full', full);
+  // The frame changes height while the bars move, and the document's scroll then says nothing about the person.
+  scrollQuiet = Date.now() + 300;
+}
+function followScroll(top){
+  if (!rowHere()) { setFull(false); scrollMark = top; return; }
+  if (Date.now() < scrollQuiet) { scrollMark = top; return; }
+  if (top <= 8) { setFull(false); scrollMark = top; return; }
+  if (full) { scrollMark = Math.max(scrollMark, top); if (scrollMark - top >= 24) { setFull(false); scrollMark = top; } }
+  else { scrollMark = Math.min(scrollMark, top); if (top - scrollMark >= 24 && top >= 48) { setFull(true); scrollMark = top; } }
+}
+document.addEventListener('focusin', (e) => { if (full && e.target.closest && e.target.closest('.cf-topbar, .cf-subnav')) setFull(false); });
+/* A document Career cannot bring up to date by itself (its jobs do not line up, or it differs and names no version):
+   say so, and offer the one press that puts the main résumé in it. Every other document follows by itself. */
+function historyNote(){
+  const behind = Boolean(office && office.active() && ['jobs', 'unsure'].includes(office.state()));
+  $('historyNote').hidden = !behind;
+  if (behind) $('historyText').textContent = $('status').textContent;
+}
+/* The main résumé as the document host last read it: opening or saving may have saved typed text into it. */
+function takeMaster(fresh){
+  if (!fresh || !fresh.resume) return;
+  state.resume = fresh.resume; docRevision = revisionOf(fresh); dirty = false; masterRevision = fresh.revision || masterRevision;
+  updateDocIdentity();
+}
+function updateDocIdentity(){
+  const bar = $('docIdentity'); if (!bar) return;
+  if (!state.postingId || !state.resume) { bar.hidden = true; updateDocFacts(); return; }
+  const isMaster = state.postingId === 'master';
+  bar.hidden = false; if (bar.dataset) bar.dataset.docKind = isMaster ? 'main' : 'tailored';
+  $('docIdentityBadge').textContent = isMaster ? 'Main résumé' : 'Tailored résumé';
+  if (isMaster) {
+    const rev = String(masterRevision || docRevision || '').slice(0, 8), revNote = rev ? ` · revision ${rev}` : '';
+    const oState = office && office.active() ? office.state() : '';
+    $('docIdentityDetail').textContent = ['jobs', 'unsure'].includes(oState)
+      ? `Needs review against Work history${revNote}`
+      : (dirty || oState === 'typed') ? `Unsaved edits on this screen${revNote} — Save updates Work history.`
+      : `Synced with Work history${revNote} · every new application starts here.`;
+    $('backToMaster').hidden = true; $('reviewApplication').hidden = true;
+  } else {
+    const meta = window.__meta || {}, title = String(meta.title || '').trim(), co = String(meta.company || '').trim();
+    const jobLabel = title && co ? `${title} · ${co}` : title || co || `Job #${state.postingId}`;
+    $('docIdentityDetail').textContent = `For ${jobLabel} — click any text below to edit directly. Changes apply only to this job, not your main résumé.`;
+    $('backToMaster').hidden = false; $('backToMaster').disabled = Boolean(documentBusy);
+    $('reviewApplication').hidden = false; $('reviewApplication').disabled = Boolean(documentBusy);
+  }
+  updateDocFacts();
+}
+/* Where the document's one bar is this page's (a phone), the banner's words are the top of More, not a card over the page. */
+function updateDocFacts(){
+  const facts = $('docFacts'), shown = rowHere() && !$('docIdentity').hidden;
+  facts.hidden = !shown;
+  if (shown) facts.innerHTML = `<b>${esc($('docIdentityBadge').textContent)}</b>${esc($('docIdentityDetail').textContent)}`;
+}
+async function openOffice(j, epoch){
+  try {
+    masterRevision = j.revision || ''; await office.open(j);
+    if (epoch !== documentEpoch) { if (office) office.close(); return false; }
+    takeMaster(office.master()); officeView(true); $('sheet').hidden = true; $('empty').hidden = true; historyNote(); return true;
+  } catch (e) {
+    if (epoch !== documentEpoch) return false;
+    officeView(false); classicReason = 'AI Office\u2019s Word editor is not available to you here (' + e.message + '), so your main résumé opens in this classic view.'; return false;
+  }
+}
+/* Save to main résumé: AI Office saves the document, and Career brings it and the main résumé together (what was typed
+   is saved through the master whitelist; a document that is only behind is brought up to date and never saved back).
+   quiet is the save before a concierge turn: a document Career cannot place is then left for the person to decide. */
+async function saveOffice(quiet){
+  const j = await office.saveToMaster(!quiet);
+  takeMaster(await fetchDoc('master'));
+  if (!quiet) {
+    showError('');
+    if (j.state === 'saved') setStatus('Saved to your main résumé' + (j.notes.length ? '. ' + j.notes.join(' ') : ''));
+  }
+  historyNote(); publishContext();
+  return j;
+}
+/* DS-41: a failure is told beside the action, with its fix; '' clears it. */
+function showError(t){ $('err').textContent = t || ''; $('err').hidden = !t; }
+/* Save is secondary until an edit makes it the clear primary action (never enabled without a résumé). */
+function syncSave(){
+  $('save').disabled = Boolean(documentBusy) || !state.postingId || (!dirty && !officeOpen());
+  $('save').className = (dirty || officeOpen()) ? 'ck-primary' : 'ck-btn';
+}
+function markEdited(){ edits += 1; dirty = true; syncSave(); updateDocIdentity(); }
+// The resume routes carry no revision, so the handoff names the saved document by a fingerprint of
+// its content (a 64-bit string hash that works on plain http, where crypto.subtle is unavailable).
+function revisionOf(doc){
+  const text = JSON.stringify({ resume: doc.resume || {}, cover: doc.cover || {} });
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (b >>> 0).toString(16).padStart(8, '0') + (a >>> 0).toString(16).padStart(8, '0');
+}
+async function fetchDoc(id){
+  const res = await fetch(`${API}/resume/doc?id=${encodeURIComponent(id)}`);
+  if (!res.ok) throw new Error('This résumé could not be read (HTTP ' + res.status + ').');
+  return res.json();
+}
+// One document owns each in-flight read or save; a loading picker may move on,
+// while a save keeps the current selection until its reply settles.
+function setDocumentBusy(phase){
+  documentBusy = phase;
+  syncSave();
+  $('pick').disabled = Boolean(phase && phase !== 'loading');
+  publishContext();
+}
+function readyDocument(){ return Boolean(state.postingId && state.resume && !documentBusy); }
+function selectLoadedDocument(){
+  const id = String(state.postingId), sel = $('pick');
+  if (![...sel.options].some(o => o.value === id)) {
+    const o = document.createElement('option'); o.value = id;
+    o.textContent = id === 'master' ? '⭐ Main résumé'
+      : `${window.__meta.title || 'Selected job packet'} — ${window.__meta.company || ''}`;
+    sel.appendChild(o);
+  }
+  sel.value = id;
+}
+
+// ADR-141 D7: a bullet asserts, a story proves. The review records every story against the bullet
+// it supports, so the preview shows it THERE — under the claim — instead of in a separate list the
+// reader has to reconcile. A story whose bullet has since been rewritten is NOT dropped: it falls to
+// the end of its role, where the candidate can see the evidence an edit is about to strand.
+// Pure and DOM-free on purpose, so the layout this function decides is provable without a browser.
+function expHtml(experience){
+  const story = (s) => `<li class="story">${s.title ? `<b>${esc(s.title)}</b> ` : ''}${esc(s.story)}</li>`;
+  const rows = typeof CareerRoleHierarchy === 'object' ? CareerRoleHierarchy.ordered(experience || [])
+    : (experience || []).map(role => { if (role.parent_role_id) throw Error('Load the résumé relationship view again.'); return {role}; });
+  return rows.map(({role:e,child,heading}) => {
+    const stories = (e.stories || []).filter((s) => s && s.story);
+    const placed = new Set();
+    const items = (e.bullets || []).map((b) => {
+      const mine = stories.filter((s) => s.bullet === b);
+      mine.forEach((s) => placed.add(s));
+      return `<li>${esc(b)}</li>` + mine.map(story).join('');
+    }).join('');
+    const stranded = stories.filter((s) => !placed.has(s)).map(story).join('');
+    return (heading ? `<div class="engagement-label">${esc(heading)}</div>` : '')
+      + `<div class="exp${child ? ' exp-child' : ''}"><div class="er"><span>${esc(e.title)}</span><span>${esc(e.span)}</span></div>`
+      + `<div class="org">${esc(e.org)}</div><ul>${items}${stranded}</ul></div>`;
+  }).join('');
+}
+
+function qualificationHtml(label,value){
+  const items = Array.isArray(value) ? value.filter(item => typeof item === 'string') : [];
+  return items.length ? `<h2>${label}</h2><ul>${items.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : '';
+}
+function coverHtml(cover){
+  if (state.postingId === 'master' || !cover) return '';
+  const paragraphs = Array.isArray(cover.paragraphs) ? cover.paragraphs.filter(p => typeof p === 'string') : [];
+  const text = [cover.greeting,...paragraphs,cover.closing].filter(p => typeof p === 'string' && p);
+  return text.length ? `<section class="cover-preview"><h2>Cover letter</h2>${text.map(p => `<p>${esc(p)}</p>`).join('')}</section>` : '';
+}
+
+function renderPreview(preserveHistory){
+  const r = state.resume || {};
+  const exp = expHtml(r.experience);
+  const comp = (r.competencies || []).map((c) => `<span>${esc(c)}</span>`).join('');
+  const name = ((window.__meta && window.__meta.name) || (window.__contact && window.__contact.name) || 'Résumé');
+  $('sheet').innerHTML =
+    `<h1>${esc(name)}</h1><p class="headline">${esc(r.headline)}</p>`
+    + (r.summary ? `<h2>Summary</h2><p class="summary">${esc(r.summary)}</p>` : '')
+    + (comp ? `<h2>Core Competencies</h2><div class="comp">${comp}</div>` : '')
+    + (exp ? `<h2>Experience</h2>${exp}` : '')
+    + ((r.additional_experience||[]).length?`<h2>Additional Experience</h2>${expHtml(r.additional_experience)}`:'')
+    + ((r.open_source||[]).length?`<h2>Independent project work</h2>${expHtml(r.open_source)}`:'')
+    + ((r.skills || []).length ? `<h2>Skills</h2><p>${esc((r.skills || []).join(' · '))}</p>` : '')
+    + qualificationHtml('Education',r.education)
+    + qualificationHtml('Certifications',r.certifications)
+    + (r.clearance ? `<h2>Clearance</h2><p>${esc(r.clearance)}</p>` : '')
+    + coverHtml(state.cover);
+  $('sheet').hidden = false; $('empty').hidden = true;
+  if (window.CareerTailoredEditor && typeof window.CareerTailoredEditor.bind === 'function') {
+    const editedNote = () => setStatus(applicationContext ? 'Unsaved edits — press Save & return to application' : 'Unsaved edits');
+    window.CareerTailoredEditor.bind($('sheet'), { state, isMaster: state.postingId === 'master', preserveHistory: Boolean(preserveHistory),
+      onEdit: () => { markEdited(); editedNote(); }, onCommit: () => publishContext(),
+      onRestore: () => { markEdited(); renderPreview(true); publishContext(); editedNote(); } });
+  }
+}
+// Apply one whitelisted bot action to the in-memory resume/cover, then re-render.
+function applyAction(a){
+  const r = state.resume; if (!r || !a) return false;
+  const texts = {set_headline:'headline',set_summary:'summary',set_clearance:'clearance'};
+  const list = value => Array.isArray(value) && value.every(item => typeof item === 'string');
+  if (Object.hasOwn(texts,a.op) && typeof a.text === 'string') r[texts[a.op]] = a.text;
+  else if (a.op === 'set_competencies' && list(a.items)) r.competencies = a.items;
+  else if (a.op === 'set_skills' && list(a.items)) r.skills = a.items;
+  else if (a.op === 'set_cover_paragraphs' && state.postingId !== 'master' && list(a.items)) {
+    state.cover = state.cover || {}; state.cover.paragraphs = a.items;
+  } else if (a.op === 'update_experience' && Number.isInteger(a.index) && a.index > 0) {
+    const e = (r.experience || [])[a.index - 1]; if (!e) return false;
+    if (state.postingId === 'master' && ['title','org','span'].some(key => a[key] != null)) return false;
+    if (['title','org','span'].some(key => a[key] != null && typeof a[key] !== 'string')
+      || (a.bullets != null && !list(a.bullets))) return false;
+    const keys = ['title','org','span','bullets'].filter(key => a[key] != null);
+    if (!keys.length) return false;
+    keys.forEach(key => { e[key] = a[key]; });
+  } else return false;
+  return true;
+}
+
+// ── Surface bridge: tell the floating assistant what is on this screen ──────────────────────
+// A DIGEST, not a document dump: enough for Jarvis to discuss the resume specifically (and to
+// name a bullet by index when proposing an edit) while staying inside the contract's 4000-char
+// cap. The full document stays owned by the career bot, which is the one that edits it.
+function resumeDigest(){
+  const r = state.resume || {};
+  const lines = [];
+  if (r.headline) lines.push(`Headline: ${r.headline}`);
+  if (r.summary) lines.push(`Summary: ${r.summary}`);
+  if ((r.competencies || []).length) lines.push(`Core competencies: ${r.competencies.join(', ')}`);
+  if ((r.skills || []).length) lines.push(`Skills: ${r.skills.join(', ')}`);
+  if (r.clearance) lines.push(`Clearance: ${r.clearance}`);
+  (r.experience || []).forEach((e, i) => {
+    // 1-based to match update_experience's index, so an edit Jarvis proposes addresses the role
+    // the user is actually looking at.
+    lines.push(`Role ${i + 1}: ${e.title || ''} — ${e.org || ''} (${e.span || ''})`);
+    (e.bullets || []).forEach((b, bi) => lines.push(`  bullet ${bi + 1}: ${b}`));
+    // The evidence behind the bullets, so the assistant argues from what the candidate actually
+    // told the review rather than restating the bullet back at them.
+    (e.stories || []).forEach((s) => {
+      if (s && s.story) lines.push(`  story (${s.bullet ? `supports: ${s.bullet}` : 'role-level'}): ${s.story}`);
+    });
+  });
+  const text = lines.join('\n');
+  return text.length > 3900 ? text.slice(0, 3900) + '\n…(truncated)' : text;
+}
+function publishContext(){
+  updateDocIdentity();
+  if (!window.__bridge) return;
+  if (!readyDocument()) {
+    try { window.__bridge.emitContext({surface:'resume-studio',title:'Résumé editor unavailable',
+      recordId:String(state.postingId || 'unselected'),
+      digest:documentBusy ? 'Wait for the selected document operation to finish before editing.' : 'Choose a résumé to edit.',
+      fields:{busy:Boolean(documentBusy)},can:['notify'],customOps:[]}); } catch (_) { /* optional bridge */ }
+    return;
+  }
+  const isMaster = state.postingId === 'master';
+  try {
+    window.__bridge.emitContext({
+      surface: 'resume-studio',
+      title: isMaster ? 'Main résumé (the durable career profile)'
+        : `Tailored résumé — ${(window.__meta && window.__meta.title) || ''} at ${(window.__meta && window.__meta.company) || ''}`,
+      recordId: String(state.postingId),
+      digest: resumeDigest(),
+      fields: { master: isMaster, roles: (state.resume && state.resume.experience || []).length },
+      can: officeOpen() ? ['notify'] : ['custom', 'notify'],
+      // The assistant has to know the EXACT name our handler matches on, and the action vocabulary
+      // inside it. Without this it invents a plausible name (observed: update_master_resume_summary)
+      // and the edit is relayed, delivered, then silently dropped while the user is told it worked.
+      customOps: [{
+        name: 'resume_action',
+        description: 'Edit this résumé. data = {"actions":[...]} using ONLY these ops: '
+          + '{"op":"set_headline","text"} {"op":"set_summary","text"} {"op":"set_clearance","text"} '
+          + '{"op":"set_competencies","items":[]} {"op":"set_skills","items":[]} '
+          + '{"op":"update_experience","index":<1-based role number>,"bullets":[]}'
+          + (isMaster ? '. Main résumé: bullets only, never a title/org/span.'
+            : ' {"op":"set_cover_paragraphs","items":[]}')
+          + ' Edit only facts already present — never invent an employer, title, date, or metric.',
+      }],
+    });
+  } catch (_) { /* the studio must never break because the assistant is unavailable */ }
+}
+
+// Jarvis's edits arrive as a custom op re-dispatched by the bridge client as a DOM event. They go
+// through applyAction into the draft, and need Save (or the save before an assistant's next turn) to persist.
+document.addEventListener('surface-bridge:custom', (evt) => {
+  const detail = evt.detail || {};
+  // The floating assistant's panel iframe is created lazily, so it asks for a snapshot when it
+  // opens — by then our load-time publish has already been and gone.
+  if (detail.name === 'request_context') { publishContext(); return; }
+  if (detail.name !== 'resume_action' || !readyDocument()) return;
+  if (officeOpen()) { setStatus('Edit the main résumé in the document, or ask its Concierge.'); return; }
+  const actions = Array.isArray(detail.data && detail.data.actions)
+    ? detail.data.actions
+    : [detail.data];
+  let applied = 0;
+  for (const a of actions) {
+    if (a && typeof a.op === 'string' && applyAction(a)) applied += 1;
+  }
+  if (!applied) return;
+  markEdited();
+  renderPreview();
+  publishContext();                                   // the assistant's next turn sees its own edit
+  setStatus('edited by Jarvis — Save to re-render the PDF');
+});
+// The job-packet feed can take seconds on a large corpus, so the picker NEVER waits on it:
+// the master entry is static in the markup and this only appends/refreshes the packet entries.
+async function loadList(){
+  const sel = $('pick');
+  let jobs = [];
+  try {
+    const res = await fetch(`${API}/jobs?status=generated&per=80&sort=generated`);
+    const j = await res.json(); jobs = (j.jobs || []).filter((x) => x.has_resume);
+  } catch (e) { /* the master resume stays editable even when the job list is unavailable */ }
+  const keep = sel.value || (state.postingId ? String(state.postingId) : '');
+  sel.innerHTML = '<option value="">' + (jobs.length ? 'Pick a résumé…' : 'No tailored résumés yet') + '</option>';
+  // The master is ALWAYS the first real entry: it is the durable profile packets are generated from.
+  const master = document.createElement('option');
+  master.value = 'master'; master.textContent = '⭐ Main résumé';
+  sel.appendChild(master);
+  jobs.forEach((x) => { const o = document.createElement('option'); o.value = x.id; o.textContent = `${x.title} — ${x.company}`; sel.appendChild(o); });
+  if (state.postingId && String(state.postingId) === keep) selectLoadedDocument();
+  else if (keep) sel.value = keep;
+}
+
+function openDoc(id){ opening = loadDoc(id); return opening; }
+/* An empty master is what a person with no indexed résumé gets; /resume/state says which. */
+function hasContent(r){ return Boolean(r && (r.headline || r.summary || (r.experience || []).length || (r.skills || []).length || (r.competencies || []).length)); }
+/* Nothing to edit until a résumé exists: the Edit with AI bar and the More menu wait for it. */
+function setResumeReady(on){ document.body.dataset.resume = on ? 'ready' : 'none'; $('packetDownloads').hidden = !on || state.postingId === 'master'; }
+/* An empty master is either no résumé yet (the empty state) or, when /resume/state says otherwise or gives no answer, an editable one as before. */
+function checkProfile(){ resumeState().then((s) => { if (s && (!s.hasResume || s.indexing)) watchIndexing(); else setResumeReady(true); }); }
+
+async function loadDoc(id){
+  if (documentBusy && documentBusy !== 'loading') return;
+  const epoch = ++documentEpoch, isMaster = id === 'master';
+  if (!isMaster) officeView(false); window.CareerTailoredEditor?.reset?.($('sheet'));
+  professionalDownloads?.cancel(); packetDownloads?.cancel(); $('packetDownloads').hidden = true;
+  if ($('professionalDialog').open) $('professionalDialog').close();
+  state = {postingId:null,resume:null,cover:null}; window.__meta = {}; classicReason = '';
+  $('sheet').hidden = true; $('sheet').innerHTML = ''; $('empty').hidden = false;
+  $('empty').textContent = id ? 'Loading the selected résumé…' : 'Choose a résumé to edit.';
+  for (const link of ['pdf','coverPdf']) { $(link).style.display = 'none'; $(link).removeAttribute('href'); }
+  setDocumentBusy(id ? 'loading' : ''); setStatus(id ? 'loading…' : '');
+  if (!id) { declareRecord(''); return; }
+  try {
+    const j = await fetchDoc(id); if (epoch !== documentEpoch) return;
+    state = {postingId:isMaster ? 'master' : Number(id),resume:j.resume || {},cover:j.cover || {}};
+    packetDownloads?.refresh();
+    docRevision = revisionOf(j); dirty = false; if (isMaster) masterRevision = j.revision || '';
+    window.__meta = j.meta || {}; selectLoadedDocument(); declareRecord(state.postingId);
+    // The banner above the résumé names it: the main résumé, or the job a tailored résumé is for.
+    renderPreview(); publishContext(); showError(''); $('save').hidden = false;
+    if (isMaster && !hasContent(state.resume)) checkProfile(); else setResumeReady(true);
+    $('save').textContent = isMaster ? 'Save main résumé' : applicationContext ? 'Save & return to application' : 'Save & re-render PDF';
+    if (isMaster && office && hasContent(state.resume)) {
+      if (await openOffice(j, epoch)) { if (epoch === documentEpoch) { saveLabel('Save to main résumé'); publishContext(); } return; }
+    } else officeView(false);
+    if (!isMaster) {
+      $('pdf').href = `${API}/resume?id=${encodeURIComponent(id)}`; $('pdf').style.display = 'inline-block';
+      if (coverHtml(state.cover)) { $('coverPdf').href = `${API}/resume?id=${encodeURIComponent(id)}&kind=cover`; $('coverPdf').style.display = 'inline-block'; }
+    }
+    setStatus(classicReason);
+  } catch (_) {
+    if (epoch === documentEpoch) {
+      $('empty').textContent = 'The selected résumé could not be loaded.';
+      setStatus(''); declareRecord('');
+      showError('Couldn\u2019t load this résumé. Choose it again in the list to retry.');
+    }
+  } finally { if (epoch === documentEpoch) setDocumentBusy(''); }
+}
+
+// Save through the one existing route, then re-read the saved document so the page and the handoff
+// name what is actually stored. An edit applied while the save was running stays unsaved.
+async function persist(){
+  const id = state.postingId, isMaster = id === 'master', mark = edits;
+  const body = isMaster ? { postingId: 'master', resume: state.resume } : { postingId: id, resume: state.resume, cover: state.cover };
+  const res = await fetch(`${API}/resume/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body) });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.ok) throw new Error('Save failed' + (j.error ? ': ' + j.error : '.'));
+  const fresh = await fetchDoc(id);
+  if (state.postingId !== id) return j;
+  docRevision = revisionOf(fresh);
+  if (edits === mark) { state.resume = fresh.resume || {}; state.cover = fresh.cover || {}; dirty = false; renderPreview(); publishContext(); }
+  return j;
+}
+
+async function save(){
+  if (!readyDocument()) return;
+  if (officeOpen()) {
+    setDocumentBusy('saving'); setStatus('saving your main résumé…');
+    try { saving = saveOffice(false); await saving; }
+    catch (e) { setStatus(''); showError('Couldn\u2019t save to your main résumé. ' + e.message); }
+    finally { saving = null; setDocumentBusy(''); }
+    return;
+  }
+  const doc = state, epoch = documentEpoch, isMaster = doc.postingId === 'master';
+  setDocumentBusy('saving');
+  setStatus(isMaster ? 'saving your main résumé…' : 'saving + re-rendering…');
+  try {
+    saving = persist();
+    const j = await saving; if (state !== doc || epoch !== documentEpoch) return;
+    if (isMaster) {
+      const log = (j.changelog || []).join('; ');
+      showError(''); setStatus(j.changed ? 'Saved' : 'no changes to save');
+      if (j.changed && log) $('status').title = 'Updated your main résumé: ' + log;
+    } else {
+      showError(j.ok ? '' : 'Couldn\u2019t save. Try again.'); setStatus(j.ok ? 'Saved — PDF re-rendered' : '');
+      if(j.ok&&window.parent!==window&&typeof window.parent?.postMessage==='function')window.parent.postMessage({type:'career-documents-saved',postingId:doc.postingId},location.origin);
+      if(j.ok&&applicationContext)CareerJobActions.openApplication(Number(doc.postingId),false,'documents');
+    }
+  } catch (e) {
+    setStatus('');
+    showError(/no career profile/i.test(e.message) ? 'Couldn\u2019t save: there is no career profile yet. Upload your résumé first.' : 'Couldn\u2019t save. ' + e.message + ' Try again.');
+  }
+  finally { saving = null; if (state === doc && epoch === documentEpoch) setDocumentBusy(''); }
+}
+// ── Shared document handoff: Jarvis and the concierge read the SAVED resume ──────────────────
+// prepare saves every edit applied here but not yet saved, through the same save path as the Save
+// button, and names the saved document; refresh re-reads it after the turn and redraws the
+// assistant's saved change, unless the person has unsaved edits, which are kept.
+async function settle(){
+  if (opening) await opening;
+  if (saving) await saving.catch(() => {});
+}
+
+async function prepareDocumentHandoff(){
+  await settle();
+  if (!state.postingId || !state.resume) return null;
+  if (officeOpen()) { setStatus('saving the document into your main résumé before the assistant reads…'); await saveOffice(true); setStatus('saved for the assistant'); }
+  for (let attempt = 0; dirty && attempt < 3; attempt++) {
+    $('save').disabled = true; setStatus('saving your edits before the assistant reads…');
+    try { saving = persist(); await saving; } finally { saving = null; syncSave(); }
+    setStatus('saved for the assistant');
+  }
+  if (dirty) throw new Error('Your latest résumé edits could not be saved, so the assistant was not given this résumé.');
+  const isMaster = state.postingId === 'master', meta = window.__meta || {};
+  return { app: 'career-hunter', screen: 'surface', surface: 'resume-studio', recordId: String(state.postingId),
+    title: (isMaster ? 'Main résumé' : `Tailored résumé — ${meta.title || ''} at ${meta.company || ''}`).slice(0, 200),
+    fields: { revision: docRevision, readOnly: false, draft: false, master: isMaster, roles: (state.resume.experience || []).length,
+      ...(officeOpen() ? { officeDocument: office.documentId(), mainRevision: masterRevision,
+        document: ['jobs', 'unsure'].includes(office.state()) ? 'differs from the main résumé; the person chooses Use my work history or Save to main résumé on this page' : 'shows the main résumé',
+        editWith: 'career_resume_patch; this screen saved what was typed in the document into the main résumé just now and puts the approved change into the document at once' } : {}),
+      // A job's tailored résumé is read and changed by the concierge's own tools, as its persona says (the page reads it again after).
+      ...(isMaster ? {} : { tools: 'career_documents career_resume_save',
+        editWith: 'career_documents reads this job\'s saved résumé and cover letter; career_resume_save with this posting id and both whole changes them on a card and makes the PDF again' }) } };
+}
+
+async function refreshDocumentHandoff(expected){
+  await settle();
+  const id = state.postingId;
+  if (!id || (expected && expected.recordId && expected.recordId !== String(id))) return;
+  const fresh = await fetchDoc(id);
+  if (state.postingId !== id) return;
+  const revision = revisionOf(fresh);
+  if (revision === docRevision) return;
+  if (officeOpen()) {
+    const before = masterRevision;
+    state.resume = fresh.resume || {}; docRevision = revision; masterRevision = fresh.revision || '';
+    // The document follows the main résumé; anything typed since the turn began is saved into it, never replaced.
+    const followed = await office.follow(); takeMaster(office.master()); publishContext(); historyNote();
+    if (followed.state === 'updated') setStatus('Updated with the change you approved.');
+    showChange('The change you approved is in your résumé.', before, fresh.revision || '');
+    return;
+  }
+  if (dirty) throw new Error('The assistant saved a change to this résumé while you were editing. Your unsaved edits are still here: Save keeps yours, or pick the résumé again to load the saved version.');
+  state.resume = fresh.resume || {}; state.cover = fresh.cover || {}; window.__meta = fresh.meta || window.__meta; docRevision = revision;
+  renderPreview(); publishContext();
+  setStatus('updated from the assistant');
+}
+
+/* Undo of a change the concierge made: only while the document still says what that change left (nothing typed since). */
+function showChange(text, before, after){
+  if (!window.CareerChangeBar) return;
+  CareerChangeBar.show({ text, undo: before && after && before !== after ? async () => {
+    if (!officeOpen()) throw new Error('Open your main résumé to undo this change.');
+    if (!(await office.inSync())) throw new Error('You typed in the document after that change. Save to main résumé, then ask the concierge to change it back.');
+    await CareerChangeBar.undoRequest(before, after);
+    takeMaster(await fetchDoc('master'));
+    await office.follow(); publishContext(); setStatus('Put back.');
+    CareerChangeBar.show({ text: 'Put back. Your résumé is as it was.' });
+  } : null });
+}
+$('useHistory').addEventListener('click', async () => {
+  if (!officeOpen() || documentBusy) return;
+  setDocumentBusy('saving'); setStatus('bringing the document up to date with your work history…');
+  try { await office.replaceFromMaster(); $('historyNote').hidden = true; setStatus('Updated with your work history (the earlier text is in Revision history).'); }
+  catch (e) { setStatus(''); showError('Couldn\u2019t update the document. ' + e.message); }
+  finally { setDocumentBusy(''); }
+});
+import('/shared/ui/js/document-handoff.js').then(({ registerDocumentSession }) => registerDocumentSession({ app: 'career-hunter',
+  prepare: async () => { try { return await prepareDocumentHandoff(); } catch (e) { setStatus(e.message); throw e; } },
+  refresh: async (expected) => { try { await refreshDocumentHandoff(expected); } catch (e) { setStatus(e.message); throw e; } },
+})).catch((e) => setStatus('The assistant cannot synchronize this résumé: ' + e.message));
+
+async function openReviewDocuments(){
+  if (documentBusy || !state.postingId || state.postingId === 'master') return;
+  const target = Number(state.postingId); if (!Number.isSafeInteger(target) || target < 1) return;
+  if (dirty) { await save(); if (dirty || applicationContext) return; }
+  CareerJobActions.openApplication(target, false, 'documents');
+}
+$('reviewApplication').addEventListener('click', openReviewDocuments);
+$('pick').addEventListener('change', (e) => { openDoc(e.target.value); });
+$('backToMaster').addEventListener('click', () => {
+  if (documentBusy) return;
+  if (applicationContext) { $('pick').hidden = false; $('pick').disabled = false; }
+  try { history.replaceState(null, '', location.pathname); } catch (_) {}
+  $('pick').value = 'master'; openDoc('master');
+});
+$('save').addEventListener('click', save);
+$('replaceMaster').addEventListener('click', async () => {
+  if (!officeOpen() || documentBusy) return;
+  setDocumentBusy('saving'); setStatus('replacing the document with your saved main résumé…');
+  try { await office.replaceFromMaster(); setStatus('Replaced with your saved main résumé (the earlier text is in Revision history).'); }
+  catch (e) { setStatus(''); showError('Couldn\u2019t replace the document. ' + e.message); }
+  finally { setDocumentBusy(''); }
+});
+loadList();
+const pre = new URLSearchParams(location.search).get('id'), initial = pre || 'master';
+const applicationContext = new URLSearchParams(location.search).get('application') === '1' && /^[1-9]\d{0,14}$/.test(initial);
+if (applicationContext) {
+  $('pick').hidden = true; $('pick').disabled = true;
+  const nav = document.querySelector('.preview>nav'), back = document.createElement('button');
+  back.className = 'ck-btn'; back.textContent = '← Return to application';
+  back.onclick = () => (state.postingId && state.postingId !== 'master' ? openReviewDocuments() : CareerJobActions.openApplication(Number(initial), false, 'documents'));
+  nav.replaceChildren(back, ...Array.from(nav.children)); $('save').textContent = 'Save & return to application';
+}
+$('pick').value = initial;
+/* No résumé indexed: the page is one empty state whose primary uploads it (the route the Job Board onboarding uses). */
+async function resumeState(){
+  try { const r = await fetch(`${API}/resume/state`, { cache: 'no-store' }); return r.ok ? r.json() : null; } catch (_) { return null; }
+}
+function showNoProfile(indexing, failed){
+  setResumeReady(false);
+  $('noProfile').hidden = false; $('sheet').hidden = true; $('empty').hidden = true;
+  $('save').hidden = true; $('pick').hidden = true; $('aiBar').hidden = true;
+  $('noProfileTitle').textContent = indexing ? 'Indexing your résumé…' : failed ? 'Résumé indexing failed' : 'No résumé yet';
+  $('noProfileText').textContent = indexing ? 'This usually takes 2 to 3 minutes. Your main résumé opens here when it is ready.'
+    : failed ? 'Upload it again to retry.' : 'Upload your résumé and Career builds your profile from it.';
+  $('uploadBtn').hidden = indexing;
+}
+async function watchIndexing(){
+  const s = await resumeState();
+  if (s && s.hasResume && !s.indexing) { $('noProfile').hidden = true; $('aiBar').hidden = false; $('pick').hidden = applicationContext; openDoc('master'); return; }
+  showNoProfile(Boolean(s && s.indexing), Boolean(s && s.ingest && s.ingest.state === 'failed'));
+  if (s && s.indexing) setTimeout(watchIndexing, 6000);
+}
+$('uploadBtn').addEventListener('click', () => $('resumeFile').click());
+$('resumeFile').addEventListener('change', async (event) => {
+  const file = event.target.files && event.target.files[0]; if (!file) return;
+  $('uploadBtn').disabled = true; $('uploadBtn').textContent = 'Uploading…'; showError('');
+  try {
+    const fd = new FormData(); fd.append('resume', file);
+    const r = await fetch(`${API}/resume/upload`, { method: 'POST', body: fd });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.error) throw new Error(d.error || ('HTTP ' + r.status));
+    showNoProfile(true, false); setTimeout(watchIndexing, 6000);
+  } catch (e) {
+    showError('Couldn\u2019t upload your résumé: ' + e.message + '. Choose a PDF or DOCX and try again.');
+  } finally { $('uploadBtn').disabled = false; $('uploadBtn').textContent = 'Upload your résumé (PDF or DOCX)'; event.target.value = ''; }
+});
+/* Edit with AI (a phone's way to the concierge on this page) opens Career's concierge, the one chat window, on the
+   résumé that is open: the page hands it over (registerDocumentSession above), so an edit not yet saved is saved
+   before each turn and an approved change is read back. Where Career's frame did not give the page its concierge (a
+   host that frames it without Career's bar), it is mounted first. The focus comes back here when it closes. */
+$('aiOpen').addEventListener('click', async () => {
+  try {
+    const { openCareerConcierge } = await import('/api/career-hunter/static/career-concierge.mjs');
+    if (!(await openCareerConcierge(window, $('aiOpen')))) setStatus('The concierge could not open here. Reload this page to try again.');
+  } catch (_) { setStatus('The concierge could not load. Press Edit with AI to try again, or reload this page.'); }
+});
+(function wireMaterialsSheet(){
+  const sheet = $('materialsSheet'), openBtn = $('openMaterials'), fileIn = $('matFiles'), dropLabel = $('matDropLabel'), out = $('matOut');
+  if (!sheet || !openBtn || typeof sheet.showModal !== 'function') return;
+  let pushed = false, selectedFiles = [];
+  function showFiles(list){
+    selectedFiles = Array.from(list || []);
+    dropLabel.textContent = selectedFiles.length ? selectedFiles.map((f) => f.name).join(', ') : 'Drop files here, or tap to choose (.pdf, .docx, .txt, .md, .csv, .zip)';
+  }
+  function openMaterials(){
+    try { $('moreMenu')?.hidePopover?.(); } catch (_) {}
+    if (!sheet.open) {
+      sheet.showModal();
+      try { history.pushState({ dsSheet: 'materials' }, ''); pushed = true; } catch (_) {}
+    }
+  }
+  function closeMaterials(){ if (sheet.open) sheet.close(); }
+  openBtn.addEventListener('click', openMaterials);
+  $('closeMaterials').addEventListener('click', closeMaterials);
+  $('cancelMaterials').addEventListener('click', closeMaterials);
+  sheet.addEventListener('click', (e) => { if (e.target === sheet) closeMaterials(); });
+  sheet.addEventListener('close', () => {
+    if (pushed) { pushed = false; if (history.state && history.state.dsSheet === 'materials') { try { history.back(); } catch (_) {} } }
+    if (location.hash === '#materials') { try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {} }
+  });
+  window.addEventListener('popstate', () => { if (sheet.open) { pushed = false; sheet.close(); } });
+  fileIn.addEventListener('change', () => showFiles(fileIn.files));
+  const dz = $('matDropzone');
+  dz.addEventListener('dragover', (e) => { e.preventDefault(); });
+  dz.addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer?.files?.length) showFiles(e.dataTransfer.files); });
+  $('matUpload').addEventListener('click', async () => {
+    const files = selectedFiles.length ? selectedFiles : Array.from(fileIn.files || []);
+    if (!files.length) { out.textContent = 'Choose one or more files first.'; return; }
+    $('matUpload').disabled = true; out.textContent = 'Reading your materials…';
+    const fd = new FormData(); fd.append('kind', $('matKind').value); for (const f of files) fd.append('files', f);
+    try {
+      const r = await fetch(`${API}/artifacts/upload`, { method: 'POST', body: fd });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.started) { out.textContent = 'Upload failed' + (j.error ? ': ' + j.error : '.'); return; }
+      fileIn.value = ''; showFiles([]);
+      out.textContent = 'Added ' + (j.accepted?.length || 0) + ' file(s). Absorbing into your profile…';
+      let tries = 0;
+      const poll = setInterval(async () => {
+        tries += 1;
+        const s = await fetch(`${API}/artifacts`).then((x) => x.json()).catch(() => ({ learned: [] }));
+        const recent = (s.learned || []).flatMap((e) => e.changelog || []).slice(-6);
+        if (recent.length) out.textContent = 'Learned:\n• ' + recent.join('\n• ');
+        if (tries >= 8) { clearInterval(poll); if (!recent.length) out.textContent = 'Materials saved and queued for profile enrichment.'; }
+      }, 3500);
+    } catch (e) { out.textContent = 'Upload failed: ' + e.message; }
+    finally { $('matUpload').disabled = false; }
+  });
+  if (location.hash === '#materials') setTimeout(openMaterials, 0);
+  window.addEventListener('hashchange', () => { if (location.hash === '#materials') openMaterials(); });
+})();
+openDoc(initial);
+// The bridge is a module script, so it can resolve AFTER loadDoc's publish attempt. Publish again
+// once it is ready (no-op when the document hasn't loaded yet — loadDoc publishes on its own).
+window.addEventListener('bridge-ready', publishContext);
+</script>
+</body>
+</html>

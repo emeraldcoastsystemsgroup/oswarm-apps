@@ -1,0 +1,217 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR                                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1   | maintainer@emeraldcoastsystemsgroup.com     | 1.1.1: register the audience view contract of the Camera Ops page (ADR-164 D6) with its runner and isolation boundaries: the family view for the Home shell reads only GET /fleet, /captures for each online camera and /home-summary on open, never sends a camera command or loads a thumbnail or feed from a camera, names a captures or command-log read that failed on its own, a refusal and a failure for what they are, and leaves the full page's own start (controls, laptop camera, polling, connected actions) to run only when no audience view renders.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.1.2: the company audience view registered beside the family one (ADR-164 D6); the audience-view case covers both and the browser fixture expects the same card under each.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | The concierge chat case: POST /chat asks the declared camera-operator through the bot turn and answers a camera-less runtime's own reason.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register fleet-hint-native: the Fleet hint names no retired npm script or swarm secret and says no camera node ships with this installation.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Register screen-buttons: the kernel's screen snapshot reads the laptop Connect as enabled and the Control panel's Connect as disabled with its hint (sweep 9).
+# 6 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06: screen-buttons now expects Turn on camera enabled and no fleet control with no camera node; register capture-screen, the browser proof of the split Camera / Cameras screens (shutter, modes, strip, refused-camera alert, in-page confirms, the diagnostic brief sheet).
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Quote the case camera-bot-tools-contract purpose in single quotes. The plain value held ": ", so the kernel's serde_yaml refused the whole catalog ("the catalog is not valid YAML") and this package's Test Lab showed no case; js-yaml and PyYAML refused it too. The text is unchanged and no case was added or removed.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.2.3: release the already-quoted Test Lab catalog so installed cases are visible in production.
+# -----------------------------------------------------------------------------
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Register installed native desktop/touch generated-camera acceptance with independent download decoding and exact session revocation.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Register slow fleet reads and visibility-aware remote discovery in the Camera browser suite.
+version: 1
+cases:
+  - id: installed-generated-capture
+    name: Installed Camera generated-device capture on desktop and phone
+    purpose: >-
+      Run node camera/tests/installed-capture-acceptance.mjs --execute with
+      OSHAL_CAMERA_ACCEPTANCE_BASE_URL, OSHAL_CAMERA_ACCEPTANCE_TOKEN,
+      OSHAL_CAMERA_ACCEPTANCE_OUTPUT and STORE_CI_TOOLCHAIN. Use an existing
+      authorized actor, a real native session and explicitly generated Chromium
+      camera input. Require an empty remote fleet; no physical camera or remote
+      command, provider, new person or role grant is involved.
+    level: live
+    runner:
+      kind: external
+      scope: package
+      files: [tests/installed-capture-acceptance.mjs]
+    expected:
+      - Actual desktop and touch-phone controls save PNG photos and real video/timelapse files; FFprobe and FFmpeg independently decode nonempty image content and multiple recorded frames.
+      - The temporary strip clears only after in-page confirmation, tracks stop, no remote-camera command or page/native dialog error occurs, and the exact minted native session is revoked and then refused.
+    prerequisites: [runner:node, credential:camera-acceptance-actor, install:camera, runtime:chromium, runtime:ffmpeg-ffprobe]
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: Stop generated camera tracks, clear only each new context's temporary strip, revoke only the minted native session and close contexts/browser. Retain uniquely named downloaded evidence. No production camera data is changed.
+    limits: {timeoutMs: 180000, maxMemoryMb: 1024}
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its family (Home shell) and company (Business shell) audience views through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - On open the family view reads only GET /fleet, /captures for each online camera (at most six) and /home-summary; it writes nothing, never reads an offline camera, and never names a control, chat, state, event, heartbeat, laptop-camera, thumbnail, feed or connected-actions route.
+      - The stats, title and lede name the cameras; each camera reads as its state in plain words, simulated cameras as practice cameras; photos and videos read newest first with length, file name and camera and no image; logged commands read as what was asked with Accepted or Refused; no item links out.
+      - A captures or command-log read failing on its own is named while the cameras still show; a 401, a 403, a 5xx, a non-JSON failure and a failure with its own error each read as what they are.
+      - Under an audience view the page's main script wires, enumerates, fetches and polls nothing and its connected-actions script loads, mounts and binds nothing; without the audience both still run every start step.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: concierge-chat-native
+    name: Concierge chat on the declared bot
+    purpose: >-
+      Verify POST /chat asks this package's own camera-operator through the bot turn rather than the platform
+      orchestrator, runs at most one interpreted command, and answers a runtime with no camera with its own
+      availability reason and no model call.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/camera-chat-native.test.cjs
+    expected:
+      - With no camera the reply is the runtime's own detail, available is false, no bot turn runs and no command executes.
+      - With a camera exactly one bot turn names b0200000-0000-0000-0000-000000000001 and the interpreted command runs once.
+      - The manifest declares camera-operator with that identity.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: fleet-hint-native
+    name: Fleet hint says what this installation sucameraorts
+    purpose: The Camera Ops page must not tell a person to run the retired platform's npm run camera:node; the native kernel ships no camera node.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fleet-hint-native.test.cjs
+    expected:
+      - The visible page names no npm script, camera:node or swarm secret.
+      - The Fleet hint says no camera node ships with this installation, so none can be added here.
+      - An empty fleet shows the fleet route's own detail, not "start a camera node".
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: kind-pill
+    name: Header kind pill only names a selected camera
+    purpose: >-
+      Run the shipped renderKindPill: with no camera selected the header pill is hidden (it read 'SIM' beside 'select a
+      camera' on an installation with no camera), and a selected camera shows only its own kind and NODE.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/kind-pill.test.cjs
+    expected:
+      - The page ships the pill empty and hidden; renderKindPill(null) keeps it hidden.
+      - A remote GoPro reads 'GOPRO · NODE'; a camera with no recorded kind is not called SIM.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: screen-buttons
+    name: The concierge reads each Connect button's own state
+    purpose: >-
+      Load the shipped camera-ops.html in the shell's application frame in Chromium at 412x915 and read it with the kernel's
+      real screen snapshot (crates/api/src/shell_screen_state.js), the text the concierge receives.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/camera-screen-buttons.test.cjs
+    expected:
+      - The button Turn on camera is read as enabled, and the shutter as disabled until the camera is on.
+      - With no camera node no Fleet, Control, Telemetry, Event log, Connect, Disconnect, Concierge, Delete all media or diagnostic brief is read at all.
+      - The persona says a disabled mark belongs only to its own button and names Turn on camera.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+      - fixture:kernel-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: capture-screen
+    name: Camera and Cameras screens
+    purpose: >-
+      Drive the shipped camera-ops.html in headless Chromium with a fake camera through tests/capture-screen.fixture.cjs, at
+      412x915 and 1440x900: with no camera node only this device's capture screen shows; with one the Cameras screen brings
+      the fleet panels back.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/camera-capture-screen.test.cjs
+    expected:
+      - With no camera node no Fleet, Control, Telemetry, Event log, Connect, Disconnect or inline Concierge is shown, and the Cameras tab is withheld.
+      - MEDIA-CAMERA-FLEET-POLL-001: One slow fleet read blocks subsequent polls. Discovery pauses while hidden and refreshes when visible again. No control request is sent.
+      - The live preview takes the width; one round shutter of at least 64px sits centred below it; Photo, Video and Timelapse are beside it; every control is at least 44px.
+      - A photo, a video and a timelapse each save a non-empty file to this computer and land in the captures strip, newest first.
+      - Clear the captures list and Delete all media confirm in the page; no window.alert, confirm or prompt opens.
+      - A refused camera, pressed or already blocked, shows role="alert" saying how to allow the camera.
+      - With a camera node the Cameras screen shows Fleet, Control, Telemetry and Event log, Connect and Disconnect, and Delete all media in More sends confirm:true only after the in-page confirm.
+      - The diagnostic brief is withheld under the kernel's mountConnectedActions (no offer) and opens from More as a sheet painted with theme tokens when an action is offered.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - dependency:express
+      - browser:chromium
+      - fixture:kernel-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 90000
+    installation: never
+
+  - id: camera-bot-tools-contract
+    name: Inline concierge posture, tool schemas, plain-prose rule, and tool_call fence
+    purpose: 'Verify camera-operator declares explicit inline posture, chatBot binding, object inputSchemas on all four tools, and plain-prose + ```tool_call {"tool": ...} instructions for oshald.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/camera-bot-tools-contract.test.cjs
+    expected:
+      - camera-operator declares posture inline and chatBot camera-operator with explicit object inputSchemas on all four tools.
+      - personas/camera-operator.yaml teaches plain prose for direct chat and the ```tool_call fence using "tool" for all four declared tools.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never

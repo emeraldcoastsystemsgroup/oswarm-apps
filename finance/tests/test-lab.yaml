@@ -1,0 +1,859 @@
+# CHANGE LOG
+# 21 | maintainer@emeraldcoastsystemsgroup.com | 1.8.0: register recurring; record-pages-browser also drives Recurring.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | 1.8.0: register mail-parse, mail-bills and mail-bills-browser (bills from the person's own mail against a stand-in Gmail server).
+# 19 | maintainer@emeraldcoastsystemsgroup.com | 1.8.0: register day-corrections (VER2's three observations and the deletes); record-pages-browser expects the deletes and the corrected lists; finance-app-browser expects Where you stand read again on coming back to Home.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | 1.7.0: register the ledger suites, day-records, record-pages and record-pages-browser; finance-app-browser expects the new bar and Where you stand.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | analysis-background also expects the cached saved read to answer exactly as before when the request's state cannot be read (the store gate's home-summary job read 502 for 404), and to only read while a request is working.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | 1.6.5: register analysis-background; bank-snapshot-browser expects the working notice above the earlier analysis, the new analysis once saved, and a failure in words.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | 1.6.4: register analysis-deadline; bank-snapshot-browser expects the kernel's 60 s cut and categories in words; finance-app-browser expects the Concierge to open inside the cockpit.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | Verify partial and unknown transaction coverage, strict saved readers and analysis quote permissions across bank audiences.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | Keep specialist holdings count/value unknown for incomplete or absent inventories and retain known zero controls.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Cover unknown and mixed-currency saved balances, independently dated analysis and concurrent Sync refusal.
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Register bank-snapshot-browser for the recovered experience and its actual data contracts.
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register all shipped package tests with explicit runner and fixture boundaries; retain readiness smoke identity.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Register finance-facts: the analyst's specialist-context facts and its Jarvis routing words.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Register plaid-link: real Plaid Link request shape, paged sync, Plaid-side disconnect and the page's add/disconnect/OAuth-return controls.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register brief-refresh: Re-analyze is POST /brief/refresh (GET /brief never writes or asks the analyst), exact totals in the brief and review prompts, and person-facing payment-rail copy.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Register accounts-phone: at 412 px the Accounts table fits its card with every Balance whole (sweep 8 cut it at the card edge).
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Register brief-figures (sweep 11): the brief's figures are written in code from the stored accounts; the analyst's commentary may quote only listed amounts.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | brief-figures also expects a sentence left out after "Inc." to go whole, never leaving its tail (sweep 14).
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Register summary-tool: finance-summary reads the caller's saved aggregate for spending questions through the compiled route.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Register overview-layout (UX audit 2026-11-05): the read-only overview, the brief under the tiles, Assets and Liabilities, Linked banks as its own screen.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Register finance-app and finance-app-browser (1.5.0): Finance opens as its own application - its own bar, the menu's sections inside the page, and a Home that shows each finance application's summary and the finance jobs with last run, result and next run.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 1.8.2: register phone-orb (lane mobilesweep1).
+# 22 | maintainer@emeraldcoastsystemsgroup.com | 1.8.3: existing application/record browser cases cover source-separated saved bank activity, explicit units/window coverage/cap 25, nested navigation and held-read recovery with no bank-to-ledger posting.
+# 23 | maintainer@emeraldcoastsystemsgroup.com | 1.8.4: register finance-routes-no-ddl (no HTTP request runs DDL or schema bootstrap, PostgreSQL catalog check issues zero DDL when schema matches, bounded lock_timeout rolls back cleanly); plaid-link and bank-snapshot-browser cover 409 plaid_reconnect_needed on Sync, preserved saved snapshot, direct reconnect link and Last synced freshness on ?view=banks.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | Register bill-event-actions covering finance-dismiss-bill, finance-bill-skip, and finance-bill-unpaid over disposable PostgreSQL.
+# 25 | maintainer@emeraldcoastsystemsgroup.com | Register all 23 Tier-B finance tools across ledger, day-records, day-corrections, mail-bills, and recurring so tool-level searches find their compiled route suites.
+# -----------------------------------------------------------------------------
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify the existing metadata-only readiness probe without provider or user-data access.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed finance package identity satisfies its manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+  - id: session-crypto
+    name: Token encryption contract
+    purpose: Exercise the compiled encryption helper with synthetic secrets and inspect finance route wiring.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/session-crypto.test.mjs
+    expected:
+      - Missing SESSION_SECRET fails closed and randomized authenticated envelopes round-trip.
+      - Compiled token writes and reads use the fail-closed helper.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its family (Home shell) and company (Business shell) audience view through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: finance-facts
+    name: Analyst facts and Jarvis routing words
+    purpose: >-
+      Read the compiled specialist-context reader against an in-memory pool and the shipped manifest and
+      persona: the finance-analyst answers a Jarvis question from the caller's saved finance state, and a
+      question about the person's own money carries a declared Finance word. No model, Plaid or database
+      is reached; the live hand-off is checked separately with POST /api/jarvis/ask.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/finance-facts.test.cjs
+    expected:
+      - Missing, malformed or explicitly incomplete holdings inventory yields unknown count and value; complete empty or reported zero stays zero, with original-owner read-only queries preserved.
+      - The reader returns exactly the declared scalar keys, owner-scoped by the principal sub, for no link, linked but unsynced, a synced snapshot and a mixed-currency snapshot.
+      - A failed read returns every fact null with facts.complete false and reports the error, never throwing.
+      - The manifest declares uses specialist-context, the finance_facts tool and the finance-analyst bot, and the route factory registers the reader.
+      - The persona authorizes finance_facts, answers a conversation from the facts without asking for data, and declares finance, my finances, my money, my accounts, my spending and my budget.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: plaid-link
+    name: Plaid Link, sync and disconnect
+    purpose: >-
+      Exercise the compiled Plaid module and finance routes against recorded doubles shaped like Plaid's
+      documented responses: the Link request, a paged transaction sync, the Plaid-side disconnect and the
+      per-person linked-institution list. No credential, network or database is used; the live link-token
+      creation against the installation's configured Plaid environment is checked separately with POST /api/finance/link-token.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/plaid-link.test.cjs
+    expected:
+      - Link asks for transactions with investments optional and sends PLAID_REDIRECT_URI only when it is set.
+      - Partial, malformed, repeated or missing transaction evidence retains available rows and coverage notices while withholding full-window spending and income.
+      - Complete empty and exact-page controls retain known zero; saved summaries, analysis and specialist facts enforce the same coverage boundary.
+      - Sync reads /accounts/get and at most four transaction pages; only consistent complete coverage permits full-window totals. Missing balances or inventory remain unknown, and reported zero stays known.
+      - removeItem treats an already-gone item as removed and surfaces any other Plaid refusal.
+      - GET /status lists only the caller's linked institutions with their item ids.
+      - DELETE /items/:itemId disconnects at Plaid before deleting the row, clears the saved snapshot, keeps the row on a Plaid refusal, removes an unreadable legacy link locally and does not find another person's link.
+      - The page offers Add account, Disconnect per institution and resumes an OAuth redirect with the saved link token.
+      - ITEM_LOGIN_REQUIRED and INVALID_ACCESS_TOKEN abort fetchFinanceAggregate and POST /sync answers 409 plaid_reconnect_needed naming the institution while leaving saved snapshots untouched.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: hand-on-notice
+    name: The hand-on notice clears once the review draft is filled
+    purpose: >-
+      Run the shipped settleHandOnNotice from the Finance page: the 'Nothing on this screen to hand on yet' notice is
+      replaced once the review title and evidence are both filled (it stayed on screen), and no other status changes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/hand-on-notice.test.cjs
+    expected:
+      - With title and evidence the notice reads 'Ready to hand on. Choose the action again.'; with one missing it stays.
+      - A different status, or no status element, is left alone.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: brief-refresh
+    name: Re-analyze writes on POST; reads never write
+    purpose: >-
+      Exercise the compiled finance routes with a pool double that refuses any mutation during a GET using the native
+      kernel's own refusal text: GET /brief only reads the saved brief, Sync preserves its original date, and POST /brief/refresh runs the analyst and returns the persisted saved date.
+      The analyst double records the prompt so the exact totals it is given can be checked. The live re-drive on the
+      installed kernel (Re-analyze at 412x915) is the companion proof for the kernel's read admission.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/brief-refresh.test.cjs
+    expected:
+      - A concurrent Sync cannot publish analysis for an older aggregate as current; the previous saved analysis date is preserved.
+      - GET /brief, with or without ?refresh=1, returns the saved brief or 404 no_saved_brief and never asks the analyst or issues a mutation.
+      - POST /brief/refresh runs the analyst once, saves the brief with one UPDATE and the next GET returns it; before any sync it answers 409 no_data.
+      - Totals are summed in cents by account group (Plaid Sandbox accounts give cash and deposits 62589 and total assets 86541.74); the saved brief opens with them written in code and the review prompt carries them as VERIFIED TOTALS.
+      - A missing payment rail names Connections and Payments and never an environment variable.
+      - The page reads with GET /brief?cached=1, requests analysis with POST /brief/refresh, shows no saved brief as a notice and keeps older analysis visibly dated after Sync.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: analysis-deadline
+    name: Request analysis answers before the kernel ends the request
+    purpose: >-
+      Drive the compiled POST /brief/refresh on a simulated clock against the native kernel's 60-second package call
+      (host CALL_DEADLINE). The analyst and the pool are doubled; the budget, the rewrite rule and the words the person
+      reads are the code under test. The judge read "HTTP 503" after 60 s on blue, twice, with nothing saved.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/analysis-deadline.test.cjs
+    expected:
+      - A silent analyst gives 504 analysis_timeout within 45 simulated seconds, in words, with nothing saved and the earlier analysis kept.
+      - A first answer that took 35 seconds is saved without a rewrite; a sentence with an unlisted amount is left out with the visible note.
+      - A quick answer with an unlisted amount is still asked once to rewrite.
+      - A refused analyst gives 502 analyst_unavailable in words without the engine's text, and nothing is saved.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: analysis-background
+    name: Request analysis runs after the press has answered
+    purpose: >-
+      Drive the compiled POST /brief/refresh, POST /brief/analysis-result, GET /brief/analysis and GET /brief with the
+      store and the kernel's background-run port doubled. One turn of a slow model takes longer than the 60 seconds a
+      package request may last, so the kernel is asked for the analyst's turn and hands the answer back as the same
+      person. The request row, the fence to the snapshot and the words the person reads are the code under test.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/analysis-background.test.cjs
+    expected:
+      - The press records the request as working with the exact snapshot it read, asks the kernel for one turn of the analyst and answers 202; the analyst is not asked inside the request and the earlier analysis is untouched.
+      - The kernel's hand-over saves the analysis over that snapshot with the figures written in code and an unlisted amount left out; the request then reads done.
+      - A hand-over without the kernel's header, for another run or for a closed request is refused and saves nothing.
+      - A late, refused or empty answer and a changed snapshot save nothing and read as failed in words, without the kernel's own text.
+      - A second press while one is working starts nothing; a kernel still holding an earlier turn of the person is said in words.
+      - A request the kernel no longer holds, or one past its time, reads as not finished and the person can ask again.
+      - Without the kernel's port, without its function, or when it cannot start the turn, the 45 second path answers in the same press as before.
+      - The cached saved read answers exactly as before (a plain 404 or the saved analysis) when the request's module or table cannot be read, and with a request working it only reads and initialises nothing.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: brief-figures
+    name: The brief's figures come from the accounts, never the model
+    purpose: >-
+      Drive the compiled POST /brief/refresh with the real finance-brief module and a recorded analyst answering the
+      sweep-11 commentary (a misread loan balance, invented totals and its own working). The kernel and the model are
+      doubled; the figure check itself is the code under test.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/brief-figures.test.cjs
+    expected:
+      - Unknown or different currency units are not combined or relabeled by commentary; known per-account units and signed asset balances remain visible.
+      - The saved brief opens with net worth, total assets, total owed and every account's balance written in code from the stored accounts (Plaid Student Loan $65,262.00 owed).
+      - A commentary that states an amount not listed ($6,526.20, $99,540.09, ~$105k) or narrates its working is asked once to rewrite, and a clean rewrite is saved after the figures.
+      - When it repeats them, each offending sentence is left out with a visible note while correct sentences stay.
+      - A sentence left out after an abbreviation ("Inc.") goes whole; its tail is never kept as a fragment (sweep 14).
+      - A commentary quoting listed amounts, whole dollars or a listed amount at its scale is saved as written; mixed currencies are never summed; missing account amounts stay unavailable in code-written figures and are not admitted as quotable zero.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: accounts-phone
+    name: Accounts table at phone width in Chromium
+    purpose: Render the page's own stylesheet and renderAccounts in headless Chromium at 412 x 915 and at 1280 px - no server, database or provider.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/accounts-phone.core.spec.mjs
+    expected:
+      - At 412 px the Accounts table fits inside its card and every Balance cell shows whole ($110, $210, $410, $43,200, $1,000).
+      - At 412 px the Institution column is hidden and each institution reads under its account name.
+      - At 1280 px the Institution column shows as before.
+    prerequisites:
+      - runner:playwright
+      - harness:oshal-core-root
+      - browser:chromium
+      - core:dependencies
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the owned Chromium process; the page is set from the packaged file with no network.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: summary-tool
+    name: Spending questions read the saved aggregate
+    purpose: finance-summary is an authorized automatic read onto GET /api/finance/summary; the compiled route answers the caller's
+      own aggregate, 404 when nothing is synced and 401 without a caller.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/finance-summary-tool.test.cjs
+    expected:
+    - The caller's categorized transactions, never another person's; 404 and 401 as stated.
+    prerequisites:
+    - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: demo-data
+    name: Demo installations get a labelled sample household
+    purpose: POST /api/finance/demo-data answers 404 until the installation sets FINANCE_DEMO_DATA, requires a signed-in
+      caller, and writes that caller's sample aggregate - positive net worth, named banks (never a Plaid placeholder),
+      a note saying it is sample data, dates relative to now, the saved brief cleared so Re-analyze runs the real analyst.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/demo-data.test.cjs
+    expected:
+    - 404 with nothing written when the setting is off; 401 unauthenticated; the recorded INSERT carries the labelled solvent aggregate.
+    prerequisites:
+    - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: overview-layout
+    name: Finance overview is read only with the brief under the tiles
+    purpose: The shipped finance page (UX audit 2026-11-05, a live trial door) - the brief directly under the four tiles, no money-sending form or typed payment-method id, Accounts as Assets and Liabilities with owed amounts negative, one primary, Linked banks as its own screen, two columns from 1040 px.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/overview-layout.test.cjs
+    expected:
+    - The brief panel follows the tiles and precedes Accounts, Holdings and Spending; Request analysis explicitly posts /brief/refresh.
+    - No pm_ text, no transfer form and no POST /pay anywhere; liabilities read negative in their own group; Linked banks holds Add account and the transfer history.
+    prerequisites:
+    - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: finance-app
+    name: Finance opens as its own application
+    purpose: The manifest opens Finance on the application page (finance-app first and the default view, Money, Trades, World, Markets and
+      the Daily recap after it), the compiled route serves the page at GET /api/finance/app, and the page's own code words a job's
+      schedule, a net worth and a job's name the way a person reads them. The page only reads.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/finance-app.test.cjs
+    expected:
+    - finance-app is the first tool and ribbon.defaultView; the route serves tools/finance-app.html.
+    - The real crons of the finance jobs read as words; text that is not a schedule reads as "On its own schedule".
+    - A stored net worth reads as money with what is owned and owed; the page holds no POST, PUT, PATCH or DELETE.
+    prerequisites:
+    - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: finance-app-browser
+    name: The Finance application in a browser, desktop and phone
+    purpose: Open tools/finance-app.html in Chromium with stand-in answers in the shapes the kernel gives (the menu profile, the jobs list,
+      the four home summaries, the signed-in person) - no server, bank, exchange or order. Desktop 1280 x 900, phone 390 x 844, and
+      inside a cockpit-like page.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/browser/finance-app.browser.test.cjs
+    expected:
+    - The bar reads Home, Accounts, Transactions, Bills, Spending, Goals, Trades, More; Bank accounts and the authorized optional applications are in More; a phone's bar reads Home, Accounts, Bills, Spending, More. Home shows account summaries and finance jobs grouped by application
+      with last run, result, next run and run counts, another application's job left out, and what needs attention first.
+    - A section opens inside the page, the address keeps it across a reload, and Bank accounts keeps its Overview and Linked banks views.
+    - A phone gets a bottom bar with controls at least 44 x 44 and no sideways scroll; inside the cockpit the cockpit's header and menu are hidden for this frame and restored when it is removed.
+    - The page makes GET requests only.
+    - Home names Statement and manual records separately from the dated bank snapshot; an empty ledger offers statement/manual entry, and View saved bank activity opens Transactions inside Finance. Missing bank currency stays unknown. Existing day figures and buttons retain their source and date.
+    - A summary that does not answer is said in words and the other summaries and the jobs still show.
+    - Inside a page with the cockpit's own layout the Concierge's chat panel is hidden only while closed; opened, it sits beside Finance on a computer (at least 300 px, the page keeps the rest) and covers the screen as a sheet on a phone.
+    prerequisites:
+    - runner:node-test
+    - dependency:playwright
+    - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+      cleanup: Each case closes its browser context; pages and answers are synthetic and served inside the browser with no network or server.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: bank-snapshot-browser
+    name: Dated bank snapshot, explicit Sync and saved analysis
+    purpose: Exercise the actual bank page with independent persisted snapshot and analysis dates, synthetic Link callbacks and explicit failures.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/browser/finance-bank-snapshot.browser.test.cjs
+    prerequisites:
+    - runner:node-test
+    - dependency:playwright
+    - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Synthetic browser contexts close after every case; no real person, provider or device is contacted.
+    limits:
+      timeoutMs: 90000
+      maxMemoryMb: 1024
+    installation: never
+    expected:
+      - Withheld totals remain Unknown, reported zero remains zero, and an analysis conflict preserves the previous dated analysis with a visible retry.
+      - Opening reads only; source and snapshot dates stay visible and unknown amounts differ from known zero.
+      - Sync preserves the older dated analysis; Request analysis returns the actual saved date and reload retains it.
+      - Link and OAuth never silently request analysis; failures preserve context and phone controls remain usable.
+      - When the kernel ends a slow analysis with only a status code (empty or store_unavailable), the panel says in words that nothing was saved and the earlier analysis is unchanged, never HTTP 503; the wait says up to a minute and a second press cannot start meanwhile.
+      - Spending categories read as words (Transfers out, Loan payments, Food and drink); an unknown all-capitals code reads in sentence case and other names stay as they came.
+      - When Request analysis is answered at once, the panel says the analyst is working above the earlier analysis, the button and Sync wait, and the page asks every five seconds until the new analysis is saved and shown.
+      - An analysis that fails after the press is said in words with the earlier analysis kept; opening the page during a request shows it without pressing anything; a failure newer than the saved analysis is said on opening and an older one is not; a phone's width holds the working notice.
+      - A 409 plaid_reconnect_needed on Sync keeps saved accounts visible, offers a direct Reconnect in Bank connections link to ?view=banks, and ?view=banks shows Last synced freshness and expired-login reconnect guidance.
+  - id: finance-routes-no-ddl
+    name: HTTP request paths never run DDL or hold schema locks
+    purpose: >-
+      Exercise every HTTP route handler in compiled finance-routes.js against a query spy that rejects any DDL statement
+      or schema bootstrap, and test ensureFinanceSchema against PostgreSQL pool doubles for zero-DDL catalog verification
+      and bounded lock_timeout rollback.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/finance-routes-no-ddl.test.cjs
+    expected:
+      - Every HTTP route handler in finance-routes answers from data queries without calling runRuntimeSchemaBootstrap or issuing CREATE, ALTER, DROP or TRUNCATE statements.
+      - ensureFinanceSchema issues zero DDL and checks out no transaction client on PostgreSQL when information_schema and pg_class already match all four tables and forced RLS.
+      - ensureFinanceSchema sets a bounded 2s lock_timeout on PostgreSQL and rolls back and releases the client cleanly when a concurrent lock holds a table.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: ledger
+    name: Finance's own records and statement import on a disposable PostgreSQL
+    purpose: >-
+      Drive the compiled ledger routes (accounts, transactions, statement preview, apply and undo) and the snapshot rebuild over
+      Finance's declared migrations on a disposable database, with synthetic CSV, OFX, QFX and text statements. Only
+      Express's Router, the logger and the artifact relay are doubled.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/ledger-import-csv.test.cjs
+      - tests/ledger-import-ofx.test.cjs
+      - tests/ledger-import-text.test.cjs
+      - tests/ledger-dedupe.test.cjs
+      - tests/ledger-undo.test.cjs
+      - tests/ledger-records.test.cjs
+      - tests/ledger-artifact-import.test.cjs
+      - tests/ledger-no-ddl.test.cjs
+      - tests/ledger-aggregate-fold.test.cjs
+      - tests/sample-ledger.test.cjs
+    expected:
+    - A CSV, OFX, QFX or text statement previews before anything is added; applying adds only new lines, the same file twice adds nothing, and undo takes them out.
+    - Only the last four digits of an account number are kept; an unknown balance is null with Not known yet, never zero; every amount names its source and date.
+    - A linked bank's saved snapshot and its analysis are never rewritten by an import or a typed entry; without a link the snapshot is the records' own with balancesComplete and transactionsComplete false.
+    - Demo data writes 1.6.5's sample snapshot and the same household as sample records; a person's own records survive its removal.
+    - No ledger module creates a table; every statement names the owner and keeps the kernel's plain shapes.
+    - Tool endpoints finance-add-account, finance-add-transaction, finance-change-transaction, finance-statement-preview, finance-statement-add, and finance-statement-undo enforce owner isolation, deduplication, and confirmation rules.
+    prerequisites:
+    - runner:node-test
+    - fixture:disposable-postgres
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+      - tests/ledger.fixture.cjs
+      cleanup: Each case creates its own uniquely named database on the loopback test server named by OSHAL_TEST_POSTGRES and drops it when the case ends.
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: day-records
+    name: Bills, goals, the month and the day over a person's own records
+    purpose: >-
+      Drive the compiled bills, goals, month and day routes on a disposable database after a synthetic statement is
+      applied through the ledger routes.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/day-records.test.cjs
+    expected:
+    - The day before any account is a first run, and every GET writes nothing.
+    - A charge repeating monthly is proposed as a bill when the statement is applied; it becomes a bill only with confirm true, and Mark paid says it pays nothing.
+    - A typed bill is a bill at once; Set aside says no money moved and progress is what was set aside; taking back more than is held is refused in words.
+    - The month answers money in and out with sources and dates and has no left to spend without a plan; closing a month needs confirmation.
+    - Another person sees and answers none of it; migration 004 is plain and the day modules create no table and move no money.
+    - Tool endpoints finance-add-bill, finance-confirm-bill, finance-bill-paid, finance-set-plan, finance-add-goal, finance-set-aside, and finance-take-back enforce validation, confirmation, and owner isolation.
+    prerequisites:
+    - runner:node-test
+    - fixture:disposable-postgres
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+      - tests/ledger.fixture.cjs
+      cleanup: Each case creates its own uniquely named database on the loopback test server named by OSHAL_TEST_POSTGRES and drops it when the case ends.
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: day-corrections
+    name: What VER2 saw on the test slot, each as a guard, and the deletes
+    purpose: >-
+      Drive the compiled ledger, bills and goals routes on a disposable database for the three things the 1.7.0
+      acceptance check saw and for deleting an ended bill or a closed goal.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/day-corrections.test.cjs
+    expected:
+    - Undo of a statement puts back to due every due date its payments had paid by matching; a due date the person marked paid keeps the mark without the payment's amount.
+    - A second preview of the same file is not listed among the statements brought in, and is still read by its id.
+    - An ended bill is deleted only with confirm true, its due dates go, and a bill found in payments is not proposed again from the same charges; a typed bill is removed outright.
+    - A closed goal is deleted with what was set aside for it; an open goal is refused in words; another person can delete nothing.
+    - Tool endpoints finance-end-bill, finance-delete-bill, finance-change-goal, and finance-delete-goal enforce state preconditions, confirmation, and owner isolation.
+    prerequisites:
+    - runner:node-test
+    - fixture:disposable-postgres
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+      - tests/ledger.fixture.cjs
+      cleanup: Each case creates its own uniquely named database on the loopback test server named by OSHAL_TEST_POSTGRES and drops it when the case ends.
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: mail-parse
+    name: Reading one mail message for a bill
+    purpose: Read synthetic Gmail messages (format=full) for a bill through the compiled finance-mail-parse module, by fixed patterns.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/mail-parse.test.cjs
+    expected:
+    - A utility bill, a card statement and an HTML invoice give the payee, the amount due (the whole balance, not the minimum payment) and the due date.
+    - A payment receipt, mail with no amount due and mail with no due date give no bill; a due date far from the mail is not believed.
+    prerequisites:
+    - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: mail-bills
+    name: Bills from a made-up person's mail, against a stand-in Gmail server
+    purpose: >-
+      Drive the compiled mail and bills routes on a disposable database against a stand-in Gmail API on loopback, the
+      kernel's egress stood in by a fetch that sends Finance's requests to it unchanged.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/mail-bills.test.cjs
+      - tests/mail-stand-in.fixture.cjs
+    expected:
+    - The mail check is off until the person turns it on with a yes; while it is off no request reaches the mailbox.
+    - A check sends one search for bill-like mail of the last 45 days and reads each message once, GET only and with no credential of Finance's own; no message text is stored.
+    - Add with a yes makes a bill or brings the person's bill for that payee up to date; Not a bill keeps that payee from being proposed again.
+    - A check reads at most 20 messages and the next continues; no connection, an expired one and a refused permission are said in words; another person sees and answers nothing.
+    - Migration 005 is plain and the mail module creates no table, sends no mail and moves no money.
+    - Tool endpoints finance-mail-switch, finance-mail-check, finance-mail-add, and finance-mail-dismiss enforce opt-in confirmation, bounded message reads, and owner isolation.
+    prerequisites:
+    - runner:node-test
+    - fixture:disposable-postgres
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+      - tests/ledger.fixture.cjs
+      - tests/mail-stand-in.fixture.cjs
+      cleanup: Each case creates its own uniquely named database on the loopback test server named by OSHAL_TEST_POSTGRES and drops it when the case ends; each stand-in mail server listens on a loopback port of its own and is closed when the case ends.
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: recurring
+    name: Every payment that repeats, what it costs a year, and the person's answer
+    purpose: >-
+      Drive the compiled recurring and bills routes on a disposable database after a synthetic statement with a
+      streaming service, a gym whose price went up and a utility is applied through the ledger routes.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/recurring.test.cjs
+    expected:
+    - Every monthly charge is listed with what it costs a year as an estimate with its source and date; a price that went up says so; a GET writes nothing.
+    - Keep is recorded; Track as a bill needs confirm true and makes it a bill; Mark to cancel says Finance cancels nothing and leaves it out of the totals; Review again takes the answer back.
+    - A payment marked to cancel that is charged again says so; another person sees and answers nothing; migration 006 is plain and the module creates no table and moves no money.
+    - Tool endpoints finance-recurring-answer and finance-recurring-clear persist recurring decisions and clear prior answers strictly within the caller's own scope.
+    prerequisites:
+    - runner:node-test
+    - fixture:disposable-postgres
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+      - tests/ledger.fixture.cjs
+      cleanup: Each case creates its own uniquely named database on the loopback test server named by OSHAL_TEST_POSTGRES and drops it when the case ends.
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: record-pages
+    name: The record pages and the route that serves them
+    purpose: Read the five record pages and their shared files from the package and serve them through the compiled page route.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/record-pages.test.cjs
+    expected:
+    - The route serves Accounts, Transactions, Bills, Spending and Goals and their two shared files, and refuses any other name or a path outside tools.
+    - Each page carries its manifest label in its title and heading, has one filled button, and reaches only Finance's record routes, never a pay, transfer, order, sync or bank-link route.
+    - An unknown amount reads Not known yet, a figure names its source and date, and typed amounts are read as whole cents.
+    prerequisites:
+    - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: mail-bills-browser
+    name: A person finds bills in their mail on Bills, in a browser
+    purpose: >-
+      Chromium against the real compiled mail, bills and page routes over a disposable database and a stand-in Gmail API on
+      loopback, a made-up person signed in, desktop 1280 x 900 and phone 390 x 844.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/browser/mail-bills.browser.test.cjs
+    expected:
+    - No mail is read before the person presses Look for bills in my mail; the press turns the check on and the two bills found show with who, the amount, the due date and the mail's date.
+    - Add to Bills makes one a bill and says it does not pay the bill; Not a bill turns the other down; Stop looking in my mail turns the check off.
+    - With no Gmail connected the page says so and Open Connections goes to the connections page; on a phone nothing scrolls sideways and every button is at least 44 px tall.
+    prerequisites:
+    - runner:node-test
+    - dependency:playwright
+    - browser:chromium
+    - fixture:disposable-postgres
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+      - tests/ledger.fixture.cjs
+      - tests/mail-stand-in.fixture.cjs
+      cleanup: Each case creates its own uniquely named database and stand-in mail server and removes both when the case ends.
+    limits:
+      timeoutMs: 180000
+    installation: never
+  - id: record-pages-browser
+    name: A person brings in a statement and works the money day in a browser
+    purpose: >-
+      Chromium against the real compiled record routes over a disposable database, a made-up person signed in, desktop
+      1280 x 900 and phone 390 x 844.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/browser/record-pages.browser.test.cjs
+    expected:
+    - On Accounts a statement file is previewed with nothing added, then added; the account and its dated balance show and the same file again would add nothing.
+    - Bills proposes the utility charged every month; Add to Bills keeps it and Mark paid says it does not pay the bill.
+    - Spending shows the month's money out with its source; a goal is added and Set aside says no money moved; a transaction is marked looked at; Undo takes the statement out.
+    - Recurring lists the utility with what it costs a year and that it is in Bills; Mark to cancel says Finance cancels nothing; Review again and Keep answer it.
+    - A second preview of the same file is not listed among the statements brought in; a closed goal is deleted from Closed goals; after Undo Paid lists no matching payment, and the bill is stopped with No longer due and deleted from Ended, each asked twice.
+    - On a phone no record page scrolls sideways and every button is at least 44 px tall.
+    - Saved bank activity uses the real compiled saved-summary route, independently of editable statement/manual rows; shows source/date/provider-window coverage and at most 25 recent rows; refuses missing amounts or units, distinguishes complete-empty from unknown/partial, and never posts bank rows to the ledger or relabels a statement-built summary as bank activity.
+    - A held reply cannot paint after pagehide; a 15-second saved-read timeout restores manual refresh without Sync or automatic retry.
+    prerequisites:
+    - runner:node-test
+    - dependency:playwright
+    - browser:chromium
+    - fixture:disposable-postgres
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+      - tests/ledger.fixture.cjs
+      cleanup: Each case drops its own database and closes its loopback server and browser.
+    limits:
+      timeoutMs: 180000
+    installation: never
+  - id: phone-orb
+    name: On a phone in Today the floating Jarvis button leaves Finance's bottom bar free
+    purpose: "Guard 1.8.2 (lane mobilesweep1): the real Finance page in a stand-in for Today that places the button as Today does on a phone, at 412x915, 390x844 and 360x780 with touch and at 1440x900."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/browser/finance-phone-orb.browser.test.cjs
+    expected:
+      - On a phone the floating button rests above the bottom bar and covers none of its tabs (it sat on More), and nothing to tap is under it at the end of Home.
+      - A desktop has no bottom bar and Finance sets no inset.
+      - Opening Finance writes nothing and raises no page error.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: finance-projects-unit
+    name: Finance projects integer-cents math and owner-scoped routes
+    purpose: "Verify integer-cents project budget, allocation line, multi-source actuals (manual, plaid, ads, sms, email, invoice), variance rollups, invalid source refusal, cross-project line refusal, and two-owner 404 isolation."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/finance-projects.test.mjs
+    expected:
+      - Integer-cents arithmetic computes exact budget, committed, actual, and variance totals with zero float drift and flags over-budget projects and lines.
+      - Invalid actual sources return 400 and foreign or cross-project line references return 404.
+      - Two owners remain strictly isolated across list, summary, update, delete, line, and actual routes with zero per-request DDL.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: finance-projects-rls
+    name: Finance projects enforcing-role PostgreSQL 16 FORCE RLS isolation
+    purpose: "Apply migration 007-finance-projects.sql as a NOSUPERUSER NOBYPASSRLS role on disposable PostgreSQL 16 and verify exact-owner FORCE RLS isolation across projects, lines, and actuals."
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/finance-projects-rls.test.mjs
+    expected:
+      - Owner A cannot read, update, or delete Owner B rows on oshal_finance_projects, oshal_finance_project_lines, or oshal_finance_project_actuals.
+      - Absent oshal.current_sub returns zero rows even for the table-owning role because FORCE ROW LEVEL SECURITY is active.
+      - End-to-end route lifecycle persists and rolls up integer-cent totals accurately on PostgreSQL 16.
+    prerequisites:
+      - runner:node-test
+      - fixture:disposable-postgres
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Drops the temporary database and enforcing role (or removes the disposable container) after the suite ends.
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: finance-projects-browser
+    name: Finance projects pane desktop and phone browser contract
+    purpose: "Exercise the Finance Projects pane on tools/finance.html in headless Chromium at 1440x900 and 412x915 with zero page errors and zero horizontal overflow."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/finance-projects-browser.test.mjs
+    expected:
+      - Creating a project, adding allocation lines, recording actuals, and removing an actual via two-click in-page confirm updates budget, committed, actual, and variance displays accurately.
+      - Desktop (1440x900) and phone (412x915) viewports render with zero page errors and zero horizontal overflow.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: bill-event-actions
+    name: Bill dismiss, skip, and unpaid tool routes
+    purpose: >-
+      Drive POST /:billId/dismiss, POST /events/:eventId/skip, and POST /events/:eventId/unpaid behind
+      finance-dismiss-bill, finance-bill-skip, and finance-bill-unpaid on disposable PostgreSQL.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/bill-event-actions.test.cjs
+    expected:
+      - Manifest declares finance-dismiss-bill, finance-bill-skip, and finance-bill-unpaid with their compiled bill route endpoints.
+      - Dismissing a proposed bill marks it dismissed and removes it from proposals; dismissing a non-proposed bill refuses 409 already_answered.
+      - Skipping a due event marks it skipped and marking it unpaid restores due state; anonymous callers receive 401 and another person receives 404.
+    prerequisites:
+      - runner:node-test
+      - fixture:disposable-postgres
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/ledger.fixture.cjs
+      cleanup: Each case creates its own uniquely named database on OSHAL_TEST_POSTGRES and drops it when the case ends.
+    limits:
+      timeoutMs: 120000
+    installation: never

@@ -1,0 +1,242 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR                                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1   | maintainer@emeraldcoastsystemsgroup.com     | Register the package's audience view contract test (ADR-164 D6) with its runner and isolation boundaries.
+# 2   | maintainer@emeraldcoastsystemsgroup.com     | Register the design-standard browser case (contract, one primary, Back closes layers, in-page asks, planned controls).
+# 3 | maintainer@emeraldcoastsystemsgroup.com | The design-standard browser case also measures the buttons (Roger F14, 2026-11-06): one-line labels they hug, 44px and 16px on a phone, a 36px toolbar and 15px on a desktop, icon buttons with no fill or edge, saved projects as list rows.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0 (open-work audit 2026-11-10, RP-BRG-01..07): the design-standard case asserts working Templates, Brand kit, Comment, Download, Resize, Schedule or post and Edit on canvas instead of greyed planned controls; the source-handoff case covers the three hand-offs; the durable-source case covers comment threads through real SQL; the contract case covers the comment operations.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.4.2: register product-name guard (tests/product-name.test.cjs) over the manifest, persona, routes, TypeScript route sources and tools.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.4.3: register tool-parity suite (tests/tool-parity.test.mjs) covering CREATE-TOOL-BRAND-04, -05, -06, -07.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Name Tier-B API tools brand-graphics-source-list, brand-graphics-source-read, and brand-graphics-source-contract on their backing endpoint cases (AGY-24).
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Register independently decoded motion and script-sensitive audio acceptance; retain known output failures with same-change backlog criteria.
+# -----------------------------------------------------------------------------
+version: 1
+cases:
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its family (Home shell) audience view through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: review-links
+    name: Review page hands off to other apps through the cockpit
+    purpose: >-
+      Read the shipped review page: Open Vids Studio goes to /cockpit/?app=vids at the top level (it loaded Vids inside
+      the Brand Graphics frame), and no link opens another app's screen inside this frame.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/review-links.test.cjs
+    expected:
+      - Open Vids Studio has href /cockpit/?app=vids and target _top.
+      - No same-origin link points at another package's /api/ screen, and every /cockpit/ link targets _top.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+
+  - id: workspace-foundation
+    name: Brief controls and catalog-checked source handoffs
+    purpose: Exercise the actual shared editor shell and package source controls in real Chromium on isolated fixtures.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/workflow-foundation.test.mjs]}
+    expected:
+      - Shared properties edit the actual source controls and preserve the native domain command path.
+      - Phone navigation and inspector remain usable without horizontal overflow or provider calls.
+      - Resize hands 9:16 to Video Studio with the format first in the brief, Schedule or post hands the brief to Switchboard Compose, and a scene's Edit on canvas hands that scene to AI Office, each through the cockpit's hand-off with no POST.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the exact owned browser and loopback fixture. Only synthetic data is used.
+    limits: {timeoutMs: 120000, maxMemoryMb: 1536}
+    installation: never
+
+  - id: durable-source-projects
+    name: Durable owned source and assistant handoff
+    purpose: Drive real Chromium through the package typed HTTP routes (including brand-graphics-source-list and brand-graphics-source-read) into disposable application-owned FORCE-RLS PostgreSQL.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/source-projects-browser.test.mjs]}
+    expected:
+      - The saved brief restores its spoken line, music, brand look, clip length and aspect ratio in the browser.
+      - Focused edits save and reopen with stable source object IDs and immutable revisions, covering brand-graphics-source-list (GET /api/brand-graphics/source-projects) and brand-graphics-source-read (GET /api/brand-graphics/source-projects/{id}).
+      - Assistant edits refresh the same document while concurrent browser drafts remain untouched.
+      - The AI panel sends actual saved identity and selection and reports an unavailable provider honestly.
+      - Original grants and owner isolation remain enforced; generation is never invoked by saving source.
+      - A comment on a scene, its reply and Resolve each save one owner-scoped SQL revision; Undo keeps a posted comment; a reload reopens the resolved thread; the assistant's add-comment operation goes through the edits route; another owner reads nothing.
+    prerequisites: [runner:node, browser:chromium, runtime:canonical-store-toolchain, service:docker-local-postgres16, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/fixtures/editor-source-postgres.fixture.mjs]
+      cleanup: Close Chromium and pools; verify the fixture container label before removing that exact disposable container.
+    limits: {timeoutMs: 120000, maxMemoryMb: 2048}
+    installation: never
+
+  - id: bounded-source-contract
+    name: Bounded native source operation contract
+    purpose: Execute the actual closed operation examples and brand-graphics-source-contract (GET /api/brand-graphics/source-projects/contract) while keeping model-facing contract responses within an 8KiB observation budget.
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/source-contract.test.mjs]}
+    expected:
+      - Contract (brand-graphics-source-contract) and native held-tool description examples execute through the actual package validator.
+      - Invented operation aliases, type discriminators and unrelated fields remain refused.
+      - Comment threads add, reply, resolve, reopen, remove and replace as typed operations; an older model without comments validates; duplicates, blank text, bad times, unknown fields and the limits are refused.
+    prerequisites: [runner:node, runtime:canonical-store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: none
+    limits: {timeoutMs: 15000, maxMemoryMb: 256}
+    installation: never
+
+  - id: source-editor-authority
+    name: Owned source editor authority
+    purpose: Exercise the actual source access guard with explicit named decision seams and compare privileged operation bindings.
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/authorization-catalog.test.mjs]}
+    expected:
+      - Source edits require the original active owner and current named permissions.
+      - Provider generation, training, printer control and sending are not conferred by the source editor role.
+      - Existing privileged roles retain their reviewed operations.
+    prerequisites: [runner:node, runtime:canonical-store-toolchain]
+    sideEffects: none
+    isolation: {mode: none}
+    limits: {timeoutMs: 15000, maxMemoryMb: 512}
+    installation: never
+
+  - id: design-standard
+    name: The design standard on the brief editor
+    purpose: >-
+      Drive the real page in real Chromium inside a Today-like frame at 1440x900 and 412x743, with the real shared editor
+      and loopback stand-ins for the routes: the declared contract, one primary in one app row, the name once, one copy of
+      each field, layers the browser's Back closes, in-page asks, and the seven reference functions as working controls.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/design-standard-browser.test.mjs]}
+    expected:
+    - MEDIA-BRAND-DURATION-FEEDBACK-001 shows an inline length error, checks scene totals, and sends ordered scene data only once the duration is valid.
+      - The page declares category editor and first action type, and the brief text is inside data-ds-work.
+      - Exactly one primary is visible and the app row is one row; the Today bar's name is not repeated.
+      - With no render computer online a Render press says why and sends no render request.
+      - The More menu, a scene's row menu and a phone pane close on the browser's Back and stay in the app.
+      - Replacing an unsaved brief asks in the page; no native alert, confirm or prompt opens.
+      - No control is greyed as not available yet; Templates, Comment, Resize for other formats, Schedule or post and Edit on canvas are enabled controls.
+      - Templates opens six prefilled briefs; a choice becomes a new unsaved brief with its storyboard and build kind, sends nothing, and Back closes the gallery.
+      - Brand kit writes the person's Create kit into the brief once and Undo removes it; without a kit it offers Make a brand kit; refused by Create it is not drawn.
+      - Download appears only for a finished build whose file Vids holds and downloads it; where Vids keeps no file the page says why.
+      - Posting a comment saves it with the source and the app row counts the open thread.
+      - At 412x915 with touch every button keeps its label on one line and hugs it at 44px, 16px, weight 600 and radius 10, the one primary included; Undo, Redo and More have no fill or edge.
+      - At 1440x900 the app row is a 36px toolbar at 15px, content buttons are 44px at 15px with Refresh evidence on one line, and a saved source project is a list row.
+      - At 1080x800, where the Saved pane is 180px, every page button keeps one line and stays inside its pane.
+    prerequisites: [runner:node, browser:chromium, runtime:canonical-store-toolchain, source:kernel-shared-ui]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the exact owned browser and loopback fixture. Only synthetic data is used.
+    limits: {timeoutMs: 120000, maxMemoryMb: 1536}
+    installation: never
+  - id: product-name
+    name: Person-facing Brand Graphics text names the product Open Swarm
+    purpose: Check the manifest tool labels, persona role and naming rules, routes, TypeScript route sources and tools outside comments.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/product-name.test.cjs
+    expected:
+      - Manifest tool labels and descriptions name Open Swarm and retire the Oh-shal pronunciation rule.
+      - The persona role, look, naming section and routing keywords name Open Swarm and carry no Oh-shal rule.
+      - Shipped manifest, persona, routes, TypeScript route sources and tools files contain no product-name OSHAL or oshal outside comments.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: tool-parity
+    name: Tool parity for API render, job status, brand kits, and MP4 preview
+    purpose: >-
+      Verify CREATE-TOOL-BRAND-04, -05, -06, and -07 across the manifest, authorization catalog, real ffmpeg
+      rendering with ffprobe checks, two-owner brand-kit isolation, no-worker refusal queuing nothing, and
+      real Chromium 1440x900 and 412x915 rendering of controls, inline video preview, and MP4 download.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/tool-parity.test.mjs
+    expected:
+      - "Manifest declares api brand_graphic (held for approval) and read-only brand-graphics-job-status with lastingStorage."
+      - "Without a renderer or worker, POST /api/brand-graphics/renders returns 503 worker_unavailable and queues nothing."
+      - "A 9x16 10-second render saves title, sourceLink, voiceover, and music and produces a valid 720x1280 MP4 verified by ffprobe."
+      - "Two owners with distinct brand kits produce distinct branded clips with strict per-owner isolation."
+      - "Real Chromium at 1440x900 and 412x915 renders all new controls, inline video preview, and Download MP4 with zero overflow."
+    prerequisites:
+      - runner:node
+      - browser:chromium
+      - runtime:canonical-store-toolchain
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the exact owned browser and loopback fixture and delete temporary data directories.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1536
+    installation: never
+  - id: render-output-semantics
+    name: Decoded clip visibly moves and responds to its voiceover script
+    purpose: Run node brand-graphics/tests/render-output-acceptance.mjs --execute. Actual local package rendering
+      creates two script variants and a silent control; independent FFmpeg decoding compares RGB frames and PCM. OSHAL_BRAND_ACCEPTANCE_OUTPUT
+      optionally retains unique artifacts. Covers MEDIA-BRAND-MOTION-001 and MEDIA-BRAND-VOICEOVER-001. Audio sensitivity detects ignored text, not correct spoken words.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+      - tests/render-output-acceptance.mjs
+    expected:
+    - The first card holds until its declared scene boundary and the second card changes the decoded frame.
+    - Changing the voiceover words changes decoded PCM; no voiceover or music stays silent.
+    - Actual decoded output sizes are validated and any failure remains nonzero. Correct spoken words still need independent
+      recognition or native listening.
+    prerequisites:
+    - runner:node
+    - runtime:ffmpeg
+    - runtime:ffprobe
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only the unique temporary directory unless an explicit output root retains its new unique child.
+        No account, database or provider is used.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never

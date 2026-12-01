@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Monsters — Lecture Recorder</title>
+<!--
+  CHANGE LOG
+  ---------------------------------------------------------------------------
+  DATE           | AUTHOR                    | DESCRIPTION
+  ---------------------------------------------------------------------------
+  2026-04-19     | roger.murphy@emeraldcoastsystemsgroup.com    | Initial creation — lecture recorder UI
+  2026-04-22     | roger.murphy@agenticfederal.us   | Follow parent cockpit theme via theme-sync.js so the iframe recolors when the operator cycles themes instead of being pinned to midnight
+  2026-06-12     | roger.murphy@agenticfederal.us   | Student-flow rework: record button now drives browser STT directly (auto-restarting captions that survive a full class period) instead of the unconfigured server-audio path; one-tap "Make my study stuff"; results screen with Play Presentation + Study Flashcards deep links, rendered notes, friendly card lists; audio-file upload demoted to a collapsed fallback
+  2026-06-12     | roger.murphy@agenticfederal.us   | Recording durability: transcript auto-saves to localStorage (resume banner on reload); MediaRecorder captures real audio in 10s chunks persisted to IndexedDB (crash-safe), saved server-side after generation (POST /lectures/:id/audio) with listen/download links
+  2026-09-26     | maintainer@emeraldcoastsystemsgroup.com     | Little Monsters design system: shared theme bootstrap (classroom default), package stylesheet and page frame replace the per-page theme reader, cockpit theme links and glass; hero, step cards, draft callout, tabs, result lists and the upload zone use the system with tokens only. Role truth: lecture writes are teacher/admin only, so a student sees a calm "your teacher records the lecture" state with a dashboard button instead of a record button that the routes would refuse; the false "audio stays on your device" wording is gone (the recording is uploaded to the lecture); exit goes through the page frame
+  2026-10-18     | maintainer@emeraldcoastsystemsgroup.com     | A student records into a class they own (their private class); the routes admit the class owner. Without live captions (a browser with no speech recognition, or captions that never arrive) the audio is still recorded, and "Make the study materials" first transcribes it on the kernel's local speech recognition (POST /process-lecture with transcribeOnly) and then makes the materials from that text.
+  2026-11-06     | maintainer@emeraldcoastsystemsgroup.com     | UX audit 2026-11-06 (lm-recorder): the hero block and the orphan '← Back' are gone (the bottom bar is the way back); the class picker is one row at the top and the round record button is the one primary on the first screen. While recording: a live input-level meter, Pause and Finish; after Finish 'Make the study materials' is the sticky bottom primary. FIX-BROKEN: with no microphone the timer ran and the page said 'Nice!'; now a refused getUserMedia, or no sound within 2 s, stops the recording and shows role="alert" 'No microphone sound — allow the microphone and try again'. An optional lesson title (default: class + date) names the generated lecture; Recent lectures lists GET /lectures/recent below the recorder; the audio-file upload is a closed disclosure under the record button. Guarded by tests/lm-ux-recorder.test.cjs.
+  ---------------------------------------------------------------------------
+-->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js" data-theme-default="classroom"></script>
+<link rel="stylesheet" href="/api/education/education.css">
+<style>
+  /* The record ring and its button are the one page-specific control. */
+  .rec-stage { text-align: center; }
+  .rec-ring {
+    width: 116px; height: 116px; border-radius: 50%; margin: 6px auto 12px;
+    border: 3px solid var(--lm-line-strong); display: flex; align-items: center; justify-content: center;
+    transition: border-color 0.3s, box-shadow 0.3s;
+  }
+  .rec-ring.recording { border-color: var(--lm-danger); box-shadow: 0 0 0 10px color-mix(in srgb, var(--lm-danger) 12%, transparent); animation: rec-pulse 1.5s infinite; }
+  .rec-ring.done { border-color: var(--lm-success); box-shadow: 0 0 0 10px color-mix(in srgb, var(--lm-success) 12%, transparent); }
+  @keyframes rec-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+  .rec-btn { width: 72px; height: 72px; border-radius: 50%; border: 0; cursor: pointer; background: var(--lm-danger); box-shadow: var(--lm-shadow-soft); transition: transform 0.15s, border-radius 0.3s, width 0.3s, height 0.3s; }
+  .rec-btn:hover { transform: scale(1.05); }
+  .rec-btn.recording { border-radius: 10px; width: 36px; height: 36px; }
+  .rec-timer { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.5px; margin: 4px 0 2px; }
+  .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--lm-danger); margin-right: 6px; animation: rec-pulse 1.5s infinite; vertical-align: 1px; }
+  .transcript-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; color: var(--lm-muted); margin-bottom: 6px; }
+  .save-badge { color: var(--lm-success); opacity: 0; transition: opacity 0.4s; }
+  .save-badge.show { opacity: 1; }
+  .btn-block { width: 100%; }
+  .rec-title { font-size: 20px; font-weight: 800; margin: 0 0 12px; }
+  .rec-class-row { display: flex; align-items: center; gap: 10px; }
+  .rec-class-row label { flex: 0 0 auto; margin: 0; font-weight: 700; color: var(--lm-ink-2); font-size: 14px; }
+  .rec-class-row select { flex: 1 1 auto; min-width: 0; }
+  .rec-level { height: 10px; max-width: 240px; margin: 10px auto 4px; border-radius: 999px; background: var(--lm-accent-soft); overflow: hidden; }
+  .rec-level span { display: block; height: 100%; width: 0; background: var(--lm-success); transition: width 0.1s linear; }
+  .rec-controls { display: flex; gap: 10px; justify-content: center; margin-top: 12px; }
+  .rec-alert { margin-top: 10px; text-align: left; }
+  /* After Finish the one action that matters stays on screen, clear of the frame's bottom bar and the floating assistant. */
+  .gen-bar { position: sticky; bottom: calc(var(--lm-bottom-bar, 0px) + 8px); z-index: 5; margin-top: 14px; padding-top: 8px; background: linear-gradient(transparent, var(--lm-card) 35%); }
+  .recent-date { flex: 0 0 auto; font-size: 12.5px; color: var(--lm-muted); }
+  #recentList a.lm-item { text-decoration: none; color: inherit; }
+
+  /* Generation progress: four calm steps that light up while the one model pass runs. */
+  .gen-steps { display: grid; gap: 4px; margin-top: 14px; font-size: 14px; color: var(--lm-muted); text-align: left; }
+  .gen-steps div { padding: 4px 0; opacity: 0.45; transition: opacity 0.3s; }
+  .gen-steps div.active { opacity: 1; color: var(--lm-ink); }
+  .gen-steps div.done { opacity: 1; color: var(--lm-success); }
+
+  /* Results */
+  .action-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0 12px; }
+  .action-row .lm-btn { flex: 1 1 200px; flex-direction: column; gap: 2px; }
+  .action-row .count { display: block; font-size: 12px; font-weight: 600; opacity: 0.8; }
+  .result-content { margin-top: 12px; max-height: 420px; overflow-y: auto; font-size: 14.5px; line-height: 1.6; }
+  .result-content h2, .result-content h3, .result-content h4 { margin: 12px 0 6px; font-size: 16px; }
+  .result-content ul { margin: 6px 0; padding-left: 20px; }
+  .result-content code { background: var(--lm-input-bg); border-radius: 6px; padding: 1px 5px; }
+  .result-content .lm-item small { white-space: normal; }
+
+  /* Fallback upload */
+  .upload-fallback summary { cursor: pointer; font-weight: 700; color: var(--lm-ink-2); min-height: var(--lm-touch); display: flex; align-items: center; }
+  .upload-zone {
+    border: 2px dashed var(--lm-line-strong); border-radius: var(--lm-radius-md); padding: 22px 16px; margin-top: 8px;
+    cursor: pointer; text-align: center; color: var(--lm-muted); font-size: 14px; background: var(--lm-accent-wash);
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .upload-zone:hover, .upload-zone.dragover { border-color: var(--lm-accent); background: var(--lm-accent-soft); color: var(--lm-ink); }
+
+  @media (max-width: 640px) {
+    .gen-bar { padding-right: 64px; }
+    .action-row { flex-direction: column; }
+    .action-row .lm-btn { flex-basis: auto; }
+  }
+</style>
+</head>
+<body>
+<main class="lm-page is-narrow">
+  <h1 class="rec-title" id="heroTitle">Record a lecture</h1>
+
+  <div id="roleCheck" class="lm-loading">Checking who's signed in…</div>
+
+  <!-- Learners without a class of their own: lecture writes are accepted only from a class's owner, so say so calmly. -->
+  <div id="studentState" class="lm-empty hide">
+    <div class="lm-empty-icon">🎧</div>
+    <strong>Record into your own class.</strong>
+    Create a class of your own from your dashboard to record lectures into it. Your teachers record the lectures of their classes; replays, flashcards and notes appear when they are ready.
+    <div><button type="button" class="lm-btn lm-btn-primary" id="studentHome">Go to my dashboard</button></div>
+  </div>
+
+  <div id="recorder" class="lm-stack hide">
+    <!-- Draft restore (shown when an unsaved lecture survives a reload/crash) -->
+    <div class="lm-callout lm-row is-wrap hide" id="draftBanner">
+      <span id="draftInfo" class="lm-spacer">📂 We saved your last lecture.</span>
+      <button type="button" class="lm-btn lm-btn-soft" onclick="resumeDraft()">Resume</button>
+      <button type="button" class="lm-btn lm-btn-ghost" onclick="discardDraft()">Discard</button>
+    </div>
+
+    <section class="lm-card rec-stage">
+      <div class="rec-class-row">
+        <label for="classSelect">Class</label>
+        <select id="classSelect" class="lm-input">
+          <option value="">Choose a class…</option>
+        </select>
+      </div>
+      <div class="rec-ring lm-mt-md" id="recorderRing">
+        <button type="button" class="rec-btn" id="recBtn" onclick="toggleRecording()" title="Record" aria-label="Start or finish recording"></button>
+      </div>
+      <div class="rec-timer" id="timer">00:00</div>
+      <div class="lm-status" id="status">Tap the red button to start listening</div>
+      <div class="rec-level hide" id="levelMeter" role="meter" aria-label="Microphone level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="levelFill"></span></div>
+      <div class="rec-controls hide" id="recControls">
+        <button type="button" class="lm-btn lm-btn-ghost" id="pauseBtn" onclick="togglePause()">Pause</button>
+        <button type="button" class="lm-btn lm-btn-soft" id="finishBtn" onclick="toggleRecording()">Finish</button>
+      </div>
+      <div class="lm-callout is-danger rec-alert hide" id="micAlert" role="alert"></div>
+
+      <!-- Fallback: audio file upload (server pipeline) -->
+      <details class="upload-fallback lm-mt-md" style="text-align:left">
+        <summary>Have a recording file instead? Upload it</summary>
+        <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+          Drag &amp; drop an audio file here, or click to choose
+        </div>
+        <input type="file" id="fileInput" accept="audio/*,.mp3,.m4a,.wav,.webm,.ogg,.mp4" class="hide">
+        <div class="lm-status lm-mt-md" id="uploadStatus"></div>
+      </details>
+
+      <div class="lm-field" style="text-align:left;margin:14px 0 0">
+        <div class="transcript-meta">
+          <span id="liveIndicator"></span>
+          <span><span class="save-badge" id="saveBadge">✓ saved&nbsp;&nbsp;</span><span id="wordCount">0 words</span></span>
+        </div>
+        <textarea id="transcriptBox" rows="5" aria-label="Lecture transcript" placeholder="The lecture appears here while you record — or paste or type it yourself."></textarea>
+      </div>
+      <div class="lm-field" style="text-align:left;margin:12px 0 0">
+        <label for="lessonTitle">Lesson title (optional)</label>
+        <input id="lessonTitle" class="lm-input" maxlength="200" autocomplete="off">
+      </div>
+
+      <!-- After Finish: make the study materials (the sticky bottom primary) -->
+      <div class="gen-bar hide" id="genBar">
+        <button type="button" class="lm-btn lm-btn-primary lm-btn-lg btn-block" id="genMaterialsBtn" onclick="generateFromTranscript()">✨ Make the study materials</button>
+      </div>
+      <div class="gen-steps hide" id="genSteps">
+        <div id="gs1">📖 Reading the lecture…</div>
+        <div id="gs2">📝 Writing the notes…</div>
+        <div id="gs3">🃏 Making flashcards…</div>
+        <div id="gs4">🎬 Building the presentation…</div>
+      </div>
+      <div class="lm-status lm-mt-md" id="genStatus"></div>
+    </section>
+
+    <!-- Results -->
+    <section class="lm-card is-feature hide" id="results">
+      <div class="lm-card-kicker">Ready for the class</div>
+      <h3 id="readyBanner">🎉 The study materials are ready!</h3>
+      <div class="action-row" id="actionRow"></div>
+      <div class="lm-help" id="audioStatus"></div>
+      <div class="lm-tabs lm-mt-md" role="tablist" aria-label="Generated materials">
+        <button type="button" class="lm-tab result-tab active" data-tab="notes" onclick="showTab('notes')">Notes</button>
+        <button type="button" class="lm-tab result-tab" data-tab="flashcards" onclick="showTab('flashcards')">Flashcards</button>
+        <button type="button" class="lm-tab result-tab" data-tab="assignments" onclick="showTab('assignments')">Assignments</button>
+        <button type="button" class="lm-tab result-tab" data-tab="transcript" onclick="showTab('transcript')">Transcript</button>
+      </div>
+      <div class="lm-card is-flat result-content" id="resultContent"></div>
+    </section>
+
+    <section class="lm-card" id="recentSection" aria-labelledby="recentTitle">
+      <div class="lm-section-head"><h2 id="recentTitle">Recent lectures</h2></div>
+      <div id="recentList"><div class="lm-loading">Loading…</div></div>
+    </section>
+  </div>
+</main>
+
+<div id="mascot-container"></div>
+
+<script src="/api/artifacts/send-to.js" defer></script>
+<script src="/api/education/mascot.js?v=4"></script>
+<script>
+/**
+ * Lecture Recorder — teacher/admin flow:
+ *   pick class → record (browser SpeechRecognition writes live captions,
+ *   auto-restarting so it survives a whole class period) → one tap turns the
+ *   transcript into notes + flashcards + assignments + a replay presentation.
+ * The microphone audio is also captured (MediaRecorder, crash-safe in IndexedDB)
+ * and uploaded to the lecture once the materials exist; the optional file-upload
+ * fallback uses the server lecture pipeline instead.
+ */
+
+var isRecording = false;
+var startTime = null;
+var timerInterval = null;
+var resultData = {};
+var genTicker = null;
+var GEN_LABEL = 'Make the study materials';
+var isPaused = false;
+var NO_MIC = 'No microphone sound — allow the microphone and try again';
+/** Peak below this is digital silence: a muted or absent input, not a quiet room. */
+var SILENCE_PEAK = 0.0005;
+var audioCtx = null, levelTimer = null;
+
+// ── Durability: nothing from a 30-minute class should be losable. ──
+// Transcript: throttled autosave to localStorage, restored via the draft banner.
+// Audio: MediaRecorder chunks land in IndexedDB every 10s as they arrive, so a
+// crash mid-class still leaves a recoverable recording on this device.
+var mediaRecorder = null;
+var audioChunks = [];          // in-memory blobs for fast assembly on stop
+var recordedSeconds = 0;
+var sessionId = null;          // tags this recording's chunks in IndexedDB
+var draftTimer = null;
+var idb = null;
+
+function draftKey() {
+  var classId = document.getElementById('classSelect').value || new URLSearchParams(location.search).get('classId') || 'noclass';
+  return 'lm-rec-draft:' + classId;
+}
+
+function saveDraft() {
+  try {
+    var t = document.getElementById('transcriptBox').value;
+    if (t.trim().length < 10) return;
+    localStorage.setItem(draftKey(), JSON.stringify({ t: t, at: Date.now(), secs: recordedSeconds }));
+    var b = document.getElementById('saveBadge');
+    b.classList.add('show');
+    setTimeout(function () { b.classList.remove('show'); }, 1200);
+  } catch (_e) { /* quota — draft is best-effort */ }
+}
+
+function scheduleDraftSave() {
+  if (draftTimer) return;
+  draftTimer = setTimeout(function () { draftTimer = null; saveDraft(); }, 2000);
+}
+
+function clearDraft() { try { localStorage.removeItem(draftKey()); } catch (_e) { /* noop */ } }
+
+function resumeDraft() {
+  try {
+    var d = JSON.parse(localStorage.getItem(draftKey()) || 'null');
+    if (d && d.t) {
+      document.getElementById('transcriptBox').value = d.t;
+      recordedSeconds = d.secs || 0;
+      updateWordCount();
+      setStatus('Lecture restored — keep recording or tap "' + GEN_LABEL + '".');
+      showGenBar();
+    }
+  } catch (_e) { /* noop */ }
+  document.getElementById('draftBanner').classList.add('hide');
+}
+
+function discardDraft() {
+  clearDraft();
+  clearChunks();
+  document.getElementById('draftBanner').classList.add('hide');
+}
+
+function checkDraft() {
+  try {
+    var d = JSON.parse(localStorage.getItem(draftKey()) || 'null');
+    if (!d || !d.t || d.t.trim().split(/\s+/).length < 10) return;
+    var words = d.t.trim().split(/\s+/).length;
+    var when = new Date(d.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    document.getElementById('draftInfo').textContent = '📂 We saved your lecture from ' + when + ' (' + words + ' words).';
+    document.getElementById('draftBanner').classList.remove('hide');
+  } catch (_e) { /* noop */ }
+}
+
+// ── IndexedDB chunk store (crash-safe audio) ──
+function openIdb() {
+  return new Promise(function (resolve) {
+    try {
+      var req = indexedDB.open('lm-recorder', 1);
+      req.onupgradeneeded = function () { req.result.createObjectStore('chunks', { autoIncrement: true }); };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { resolve(null); };
+    } catch (_e) { resolve(null); }
+  });
+}
+
+function putChunk(blob) {
+  if (!idb) return;
+  try {
+    idb.transaction('chunks', 'readwrite').objectStore('chunks').add({ sess: sessionId, ts: Date.now(), blob: blob });
+  } catch (_e) { /* best-effort */ }
+}
+
+function getAllChunks() {
+  return new Promise(function (resolve) {
+    if (!idb) { resolve([]); return; }
+    try {
+      var req = idb.transaction('chunks', 'readonly').objectStore('chunks').getAll();
+      req.onsuccess = function () { resolve(req.result || []); };
+      req.onerror = function () { resolve([]); };
+    } catch (_e) { resolve([]); }
+  });
+}
+
+function clearChunks() {
+  if (!idb) return;
+  try { idb.transaction('chunks', 'readwrite').objectStore('chunks').clear(); } catch (_e) { /* noop */ }
+}
+
+/** Offer audio left behind by a crashed/closed session as a download. */
+async function checkOrphanAudio() {
+  var rows = await getAllChunks();
+  if (rows.length === 0) return;
+  var blob = new Blob(rows.map(function (r) { return r.blob; }), { type: 'audio/webm' });
+  if (blob.size < 20000) { clearChunks(); return; } // <20KB = nothing worth saving
+  var banner = document.getElementById('draftBanner');
+  var info = document.getElementById('draftInfo');
+  var mins = Math.round(rows.length * 10 / 60);
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'lecture-recovered.webm';
+  a.textContent = '🎧 Download audio (~' + (mins || 1) + ' min)';
+  info.appendChild(document.createTextNode(' '));
+  info.appendChild(a);
+  banner.classList.remove('hide');
+}
+
+var recordingStopped = Promise.resolve();
+function startAudioCapture() {
+  audioChunks = [];
+  sessionId = 'sess-' + Date.now();
+  clearChunks(); // a new take supersedes any recoverable chunks (the draft banner already offered them)
+  // Made inside the tap, so the level meter may run; without it there is no meter and no silence check.
+  try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (_e) { audioCtx = null; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { noMicrophone(); return; }
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+    if (!isRecording) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+    watchLevel(stream);
+    var mime = '';
+    var types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
+    for (var i = 0; i < types.length; i++) { if (MediaRecorder.isTypeSupported(types[i])) { mime = types[i]; break; } }
+    mediaRecorder = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined);
+    mediaRecorder.ondataavailable = function (e) {
+      if (e.data && e.data.size > 0) { audioChunks.push(e.data); putChunk(e.data); }
+    };
+    recordingStopped = new Promise(function (resolve) { mediaRecorder.onstop = function () { stream.getTracks().forEach(function (t) { t.stop(); }); resolve(); }; });
+    mediaRecorder.start(10000); // flush a durable chunk every 10s
+  }).catch(function (err) {
+    console.error('[Recorder] Microphone refused', err);
+    noMicrophone();
+  });
+}
+
+/**
+ * The live input-level meter, and the no-sound check: when the microphone delivers only silence for the
+ * first 2 s of a running audio context, the recording stops with the alert (never a timer that runs on).
+ */
+function watchLevel(stream) {
+  if (!audioCtx) return;
+  try {
+    var analyser = audioCtx.createAnalyser(); analyser.fftSize = 1024;
+    audioCtx.createMediaStreamSource(stream).connect(analyser);
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(function () { /* no meter */ });
+    var buf = new Float32Array(analyser.fftSize), heard = false, runningMs = 0;
+    document.getElementById('levelMeter').classList.remove('hide');
+    levelTimer = setInterval(function () {
+      if (!audioCtx || audioCtx.state !== 'running') return;
+      analyser.getFloatTimeDomainData(buf);
+      var peak = 0; for (var i = 0; i < buf.length; i++) { var a = Math.abs(buf[i]); if (a > peak) peak = a; }
+      showLevel(peak);
+      if (peak > SILENCE_PEAK) heard = true;
+      runningMs += 100;
+      if (!heard && runningMs >= 2000) noMicrophone();
+    }, 100);
+  } catch (e) { console.error('[Recorder] Level meter unavailable', e); }
+}
+function showLevel(peak) {
+  var pct = Math.min(100, Math.round(Math.sqrt(peak) * 100));
+  document.getElementById('levelFill').style.width = pct + '%';
+  document.getElementById('levelMeter').setAttribute('aria-valuenow', String(pct));
+}
+function stopLevel() {
+  clearInterval(levelTimer); levelTimer = null;
+  document.getElementById('levelMeter').classList.add('hide');
+  if (audioCtx) { try { audioCtx.close(); } catch (_e) { /* already closed */ } audioCtx = null; }
+}
+
+/** No microphone, or no sound from it: stop everything and say what to do. Never a success line. */
+function noMicrophone() {
+  if (!isRecording) return;
+  isRecording = false; isPaused = false;
+  stopCaptions();
+  stopAudioCapture();
+  stopLevel();
+  stopRecordingUi();
+  var alertEl = document.getElementById('micAlert');
+  alertEl.textContent = NO_MIC;
+  alertEl.classList.remove('hide');
+  setStatus('Tap the red button to try again');
+  if (mascot) mascot.setMood('happy');
+}
+
+function stopAudioCapture() {
+  try { if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop(); } catch (_e) { /* noop */ }
+}
+
+/** After study materials exist, attach the recording to the lecture server-side. */
+async function uploadRecording(lectureId) {
+  var el = document.getElementById('audioStatus');
+  if (!lectureId || audioChunks.length === 0) {
+    var rows = await getAllChunks();
+    if (lectureId && rows.length > 0) audioChunks = rows.map(function (r) { return r.blob; });
+    if (!lectureId || audioChunks.length === 0) return;
+  }
+  var blob = new Blob(audioChunks, { type: (mediaRecorder && mediaRecorder.mimeType) || 'audio/webm' });
+  if (blob.size < 20000) return;
+  el.textContent = '🎧 Saving the recording…';
+  try {
+    var fd = new FormData();
+    fd.append('audio', blob, 'lecture.webm');
+    fd.append('durationSeconds', String(recordedSeconds || 0));
+    var resp = await fetch('/api/education/lectures/' + encodeURIComponent(lectureId) + '/audio', { method: 'POST', body: fd });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    var url = '/api/education/lectures/' + encodeURIComponent(lectureId) + '/audio';
+    // ADR-139 standard tag on the download anchor: a saved lecture recording is a sendable
+    // artifact (the shared component adds the chip + right-click).
+    el.innerHTML = '🎧 Recording saved (' + Math.round(blob.size / 1024 / 102.4) / 10 + ' MB) — ' +
+      '<a href="' + url + '" target="_blank">listen</a> · <a href="' + url + '" download="lecture.webm"' +
+      ' data-artifact-source="' + url + '" data-artifact-type="audio/webm" data-artifact-name="lecture.webm">download</a>';
+    clearChunks();
+  } catch (e) {
+    var dl = URL.createObjectURL(blob);
+    el.innerHTML = '⚠️ Could not save the recording to the server — <a href="' + dl + '" download="lecture.webm">download it here</a> so it isn\'t lost.';
+  }
+}
+
+// Initialize mascot
+var mascot = null;
+if (typeof LMMascot !== 'undefined') {
+  mascot = new LMMascot(document.getElementById('mascot-container'));
+}
+
+// ── Browser speech-to-text for the live captions (no server credentials involved) ──
+var recognition = null;
+var committed = '';
+
+function startCaptions() {
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    setStatus('Live captions need Chrome or Edge — you can still paste the lecture below.', true);
+    return false;
+  }
+  var box = document.getElementById('transcriptBox');
+  committed = box.value ? box.value.trim() + ' ' : '';
+  recognition = new SR();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.lang = 'en-US';
+  recognition.onresult = function (ev) {
+    var interim = '';
+    for (var i = ev.resultIndex; i < ev.results.length; i++) {
+      var t = ev.results[i][0].transcript;
+      if (ev.results[i].isFinal) committed += t + ' '; else interim += t;
+    }
+    box.value = (committed + interim).trim();
+    box.scrollTop = box.scrollHeight;
+    updateWordCount();
+    scheduleDraftSave();
+  };
+  // The Web Speech API stops itself after pauses/silence — fatal in a real
+  // class. While the recording is still on, immediately restart.
+  recognition.onend = function () {
+    if (isRecording && !isPaused) {
+      try { recognition.start(); } catch (_e) { /* restarting too fast — next onend retries */ }
+    }
+  };
+  recognition.onerror = function (ev) {
+    if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') noMicrophone();
+    // 'no-speech' / 'network' etc. fall through to onend, which restarts.
+  };
+  try { recognition.start(); return true; } catch (e) { setStatus('Could not start listening: ' + e.message, true); return false; }
+}
+
+function stopCaptions() {
+  try { if (recognition) { var r = recognition; recognition = null; r.onend = null; r.stop(); } } catch (e) { /* noop */ }
+}
+
+function updateWordCount() {
+  var words = document.getElementById('transcriptBox').value.trim().split(/\s+/).filter(Boolean).length;
+  document.getElementById('wordCount').textContent = words + ' word' + (words === 1 ? '' : 's');
+}
+document.getElementById('transcriptBox').addEventListener('input', function () {
+  updateWordCount(); scheduleDraftSave();
+  if (document.getElementById('transcriptBox').value.trim().length >= 20) showGenBar();
+});
+
+/** Start, or Finish (the record button while recording, and the Finish button). */
+function toggleRecording() {
+  if (isRecording) { finishRecording(); return; }
+  if (!document.getElementById('classSelect').value) {
+    setStatus('Pick the class first 👆', true);
+    return;
+  }
+  isRecording = true; isPaused = false;
+  document.getElementById('micAlert').classList.add('hide');
+  var captions = startCaptions();
+  startAudioCapture();
+  if (!isRecording) return; // no microphone at all: the alert is showing
+  startTime = Date.now(); recordedSeconds = 0;
+  timerInterval = setInterval(updateTimer, 1000);
+  document.getElementById('recBtn').classList.add('recording');
+  document.getElementById('recorderRing').classList.add('recording');
+  document.getElementById('recControls').classList.remove('hide');
+  document.getElementById('pauseBtn').textContent = 'Pause';
+  document.getElementById('liveIndicator').innerHTML = '<span class="live-dot"></span>listening…';
+  setStatus(captions ? 'Recording — live captions appear below as you speak'
+    : 'Recording audio — this browser has no live captions, so the recording is turned into text when you make the study materials');
+  if (mascot) mascot.setMood('hyped');
+}
+
+function finishRecording() {
+  isRecording = false; isPaused = false;
+  stopCaptions();
+  stopAudioCapture();
+  stopLevel();
+  stopRecordingUi();
+  saveDraft();
+  var words = document.getElementById('transcriptBox').value.trim().split(/\s+/).filter(Boolean).length;
+  setStatus(words > 5 || audioChunks.length ? 'Nice! Now tap "' + GEN_LABEL + '" below 👇' : 'Stopped. Record again or paste the lecture below.');
+  showGenBar();
+  if (mascot) mascot.setMood('proud');
+}
+
+/** Pause keeps the take: captions stop, the audio recorder pauses and the timer holds. */
+function togglePause() {
+  if (!isRecording) return;
+  var btn = document.getElementById('pauseBtn');
+  if (!isPaused) {
+    isPaused = true;
+    stopCaptions();
+    try { if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.pause(); } catch (_e) { /* keeps recording */ }
+    clearInterval(timerInterval);
+    btn.textContent = 'Resume';
+    document.getElementById('liveIndicator').textContent = 'paused';
+    setStatus('Paused — tap Resume to keep going, or Finish when the lecture is over');
+    return;
+  }
+  isPaused = false;
+  try { if (mediaRecorder && mediaRecorder.state === 'paused') mediaRecorder.resume(); } catch (_e) { /* noop */ }
+  startCaptions();
+  startTime = Date.now() - recordedSeconds * 1000;
+  timerInterval = setInterval(updateTimer, 1000);
+  btn.textContent = 'Pause';
+  document.getElementById('liveIndicator').innerHTML = '<span class="live-dot"></span>listening…';
+  setStatus('Recording again');
+}
+
+/** Show the sticky Make the study materials bar (after Finish, a resumed draft or a pasted lecture). */
+function showGenBar() { document.getElementById('genBar').classList.remove('hide'); }
+
+function stopRecordingUi() {
+  isRecording = false;
+  clearInterval(timerInterval);
+  document.getElementById('recBtn').classList.remove('recording');
+  document.getElementById('recorderRing').classList.remove('recording');
+  document.getElementById('recControls').classList.add('hide');
+  document.getElementById('liveIndicator').textContent = '';
+}
+
+/** Update the timer display. */
+function updateTimer() {
+  var elapsed = Math.floor((Date.now() - startTime) / 1000);
+  recordedSeconds = elapsed;
+  var mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
+  var secs = String(elapsed % 60).padStart(2, '0');
+  document.getElementById('timer').textContent = mins + ':' + secs;
+}
+
+/** Set status message. */
+function setStatus(msg, isError) {
+  var el = document.getElementById('status');
+  el.textContent = msg;
+  el.classList.toggle('is-error', !!isError);
+}
+
+// ── Generate study materials ──
+
+function setGenStep(n) {
+  for (var i = 1; i <= 4; i++) {
+    var el = document.getElementById('gs' + i);
+    el.classList.toggle('done', i < n);
+    el.classList.toggle('active', i === n);
+  }
+}
+
+/** Turn the transcript (live captions or pasted) into grounded study materials. */
+/**
+ * The recording as text when the browser gave no live captions: the audio goes to the class's
+ * lecture route with transcribeOnly (kernel speech recognition; nothing is kept), and its text
+ * comes back. Answers '' and says why in the status when there is no recording or no text.
+ */
+async function transcribeRecording(classId, statusEl) {
+  await recordingStopped;
+  var chunks = audioChunks.length ? audioChunks : (await getAllChunks()).map(function (r) { return r.blob; });
+  var blob = new Blob(chunks, { type: (mediaRecorder && mediaRecorder.mimeType) || 'audio/webm' });
+  if (blob.size < 2000) return '';
+  statusEl.textContent = '🎧 Turning the recording into text…';
+  try {
+    var fd = new FormData();
+    fd.append('audio', blob, 'lecture.webm');
+    fd.append('classId', classId);
+    fd.append('lectureDate', new Date().toISOString().split('T')[0]);
+    fd.append('transcribeOnly', 'true');
+    var resp = await fetch('/api/education/process-lecture', { method: 'POST', body: fd });
+    var data = await resp.json().catch(function () { return {}; });
+    var text = data.transcript && data.transcript.text ? String(data.transcript.text).trim() : '';
+    if (!resp.ok || !text) {
+      statusEl.textContent = data.error || (data.transcript && data.transcript.message) || 'No speech was heard in the recording.';
+      return '';
+    }
+    statusEl.textContent = '';
+    return text;
+  } catch (e) {
+    statusEl.textContent = 'Could not turn the recording into text: ' + e.message;
+    return '';
+  }
+}
+
+async function generateFromTranscript() {
+  var classId = document.getElementById('classSelect').value || (new URLSearchParams(location.search).get('classId')) || '';
+  var transcript = document.getElementById('transcriptBox').value.trim();
+  var genStatus = document.getElementById('genStatus');
+  var btn = document.getElementById('genMaterialsBtn');
+  if (isRecording) toggleRecording();
+  if (!classId) { genStatus.textContent = 'Pick the class first 👆'; return; }
+  if (transcript.length < 20) {
+    btn.disabled = true;
+    var heard = await transcribeRecording(classId, genStatus);
+    btn.disabled = false;
+    if (heard) { transcript = heard; document.getElementById('transcriptBox').value = heard; updateWordCount(); saveDraft(); }
+  }
+  if (transcript.length < 20) { if (!genStatus.textContent) genStatus.textContent = 'Record or paste a bit of the lecture first.'; return; }
+
+  btn.disabled = true;
+  genStatus.textContent = '';
+  document.getElementById('results').classList.add('hide');
+  var steps = document.getElementById('genSteps');
+  steps.classList.remove('hide');
+  // One LLM pass produces everything; walk the steps on a timer so the wait
+  // reads as progress instead of a frozen page.
+  var step = 1; setGenStep(1);
+  genTicker = setInterval(function () { if (step < 4) { step++; setGenStep(step); } }, 6000);
+  if (mascot) mascot.showQuote('Making the study materials — about half a minute!');
+
+  try {
+    var resp = await fetch('/api/education/process-transcript', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ classId: classId, transcript: transcript, title: lessonTitle() }),
+    });
+    var data = await resp.json();
+    clearInterval(genTicker);
+    if (!resp.ok || data.error) {
+      steps.classList.add('hide');
+      genStatus.textContent = data.reason || data.error || 'Could not process — try again.';
+      btn.disabled = false;
+      return;
+    }
+    setGenStep(5); // all done
+    resultData = data;
+    resultData.classId = classId;
+    showResults(data, classId);
+    document.getElementById('recorderRing').classList.add('done');
+    if (mascot) mascot.setMood('proud');
+    clearDraft();
+    uploadRecording(data.lectureId); // fire-and-report — audioStatus shows the outcome
+  } catch (e) {
+    clearInterval(genTicker);
+    steps.classList.add('hide');
+    genStatus.textContent = 'Error: ' + e.message;
+  }
+  btn.disabled = false;
+}
+
+/** Build the results screen: big actions first, detail tabs after. */
+function showResults(data, classId) {
+  var row = document.getElementById('actionRow');
+  row.innerHTML = '';
+
+  var slides = data.slides || [];
+  var cards = data.flashcards || [];
+  var assignments = data.assignments || [];
+
+  if (slides.length > 0) {
+    // Hand the freshly-generated deck to the player so it opens instantly.
+    try {
+      sessionStorage.setItem('lm-slides-preview', JSON.stringify({
+        lectureId: data.lectureId, classId: classId,
+        title: lessonTitle(),
+        slides: slides,
+      }));
+    } catch (_e) { /* player will fetch by lectureId instead */ }
+    var pUrl = '/api/education/presentation?lectureId=' + encodeURIComponent(data.lectureId || '') +
+      '&classId=' + encodeURIComponent(classId) +
+      (data.flashcardSetId ? '&setId=' + encodeURIComponent(data.flashcardSetId) : '');
+    row.insertAdjacentHTML('beforeend',
+      '<a class="lm-btn lm-btn-primary lm-btn-lg" href="' + pUrl + '">🎬 Play the presentation<span class="count">' + slides.length + ' slides</span></a>');
+  }
+  if (cards.length > 0) {
+    var fUrl = '/api/education/flashcards?setId=' + encodeURIComponent(data.flashcardSetId || '') + '&classId=' + encodeURIComponent(classId);
+    row.insertAdjacentHTML('beforeend',
+      '<a class="lm-btn lm-btn-ghost lm-btn-lg" href="' + fUrl + '">🃏 Open the flashcards<span class="count">' + cards.length + ' cards</span></a>');
+  }
+
+  document.getElementById('readyBanner').textContent =
+    '🎉 Done! ' + (data.grounded ? 'Grounded in the class materials. ' : '') +
+    slides.length + ' slides · ' + cards.length + ' cards · ' + assignments.length + ' assignments';
+  document.getElementById('results').classList.remove('hide');
+  showTab('notes');
+  document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+var esc = window.LM.esc;
+
+/** Tiny markdown renderer (headings, bold, code, bullets) — input is escaped first. */
+function mdToHtml(md) {
+  var s = esc(md);
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  var lines = s.split('\n'), out = [], inUl = false;
+  function closeUl() { if (inUl) { out.push('</ul>'); inUl = false; } }
+  for (var i = 0; i < lines.length; i++) {
+    var ln = lines[i];
+    var h = ln.match(/^\s*(#{1,3})\s+(.*)$/);
+    var b = ln.match(/^\s*(?:[-•*]|\d+\.)\s+(.*)$/);
+    if (h) { closeUl(); out.push('<h' + (h[1].length + 1) + '>' + h[2] + '</h' + (h[1].length + 1) + '>'); }
+    else if (b) {
+      if (!inUl) { out.push('<ul>'); inUl = true; }
+      out.push('<li>' + b[1] + '</li>');
+    } else if (ln.trim() === '') { closeUl(); out.push('<br>'); }
+    else { closeUl(); out.push(ln + '<br>'); }
+  }
+  closeUl();
+  return out.join('');
+}
+
+/** Switch between result tabs. */
+function showTab(tabName) {
+  document.querySelectorAll('.result-tab').forEach(function (t) {
+    t.classList.toggle('active', t.getAttribute('data-tab') === tabName);
+  });
+  var content = document.getElementById('resultContent');
+  switch (tabName) {
+    case 'notes':
+      content.innerHTML = resultData.notes ? mdToHtml(resultData.notes) : '<span class="lm-muted">No notes were generated for this lecture.</span>';
+      break;
+    case 'flashcards':
+      content.innerHTML = (resultData.flashcards || []).length
+        ? '<ul class="lm-list">' + resultData.flashcards.map(function (c) {
+            return '<li class="lm-item"><div class="lm-item-body"><strong>' + esc(c.front) + '</strong><small>' + esc(c.back) + '</small></div></li>';
+          }).join('') + '</ul>'
+        : '<span class="lm-muted">No flashcards were generated for this lecture.</span>';
+      break;
+    case 'assignments':
+      content.innerHTML = (resultData.assignments || []).length
+        ? '<ul class="lm-list">' + resultData.assignments.map(function (a) {
+            return '<li class="lm-item"><div class="lm-item-body"><strong>' + esc(a.title) + '</strong></div>' + (a.due ? '<span class="lm-pill is-info">' + esc(a.due) + '</span>' : '') + '</li>';
+          }).join('') + '</ul>'
+        : '<span class="lm-muted">No assignments were mentioned in this lecture 🎉</span>';
+      break;
+    case 'transcript':
+      content.innerHTML = '<div style="white-space:pre-wrap">' + esc(resultData.transcript || document.getElementById('transcriptBox').value) + '</div>';
+      break;
+  }
+}
+
+// ── Fallback: audio file upload through the server lecture pipeline ──
+
+function setUploadStatus(msg, isError) {
+  var el = document.getElementById('uploadStatus');
+  el.textContent = msg;
+  el.classList.toggle('is-error', !!isError);
+}
+
+async function uploadAudioFile(file) {
+  var classId = document.getElementById('classSelect').value;
+  if (!classId) { setUploadStatus('Pick the class first.', true); return; }
+  setUploadStatus('Uploading and processing…');
+  var formData = new FormData();
+  formData.append('audio', file, file.name || 'lecture.webm');
+  formData.append('classId', classId);
+  formData.append('lectureDate', new Date().toISOString().split('T')[0]);
+  try {
+    var resp = await fetch('/api/education/process-lecture', { method: 'POST', body: formData });
+    if (!resp.ok) throw new Error('Upload failed: ' + resp.status);
+    var data = await resp.json();
+    setUploadStatus('Uploaded! Processing in the background (ticket ' + (data.ticketId || '—') + '). Check the class page in a few minutes.');
+  } catch (err) {
+    setUploadStatus('Upload failed: ' + err.message, true);
+  }
+}
+
+document.getElementById('fileInput').addEventListener('change', function (e) {
+  var file = e.target.files[0];
+  if (file) uploadAudioFile(file);
+});
+var uploadZone = document.getElementById('uploadZone');
+uploadZone.addEventListener('dragover', function (e) { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', function () { uploadZone.classList.remove('dragover'); });
+uploadZone.addEventListener('drop', function (e) {
+  e.preventDefault();
+  uploadZone.classList.remove('dragover');
+  var file = e.dataTransfer.files[0];
+  if (file) uploadAudioFile(file);
+});
+
+/** Load classes into the selector from API. */
+async function loadClasses(ownerId) {
+  try {
+    var resp = await fetch('/api/education/classes');
+    if (!resp.ok) return 0;
+    var data = await resp.json();
+    var select = document.getElementById('classSelect');
+    var preselect = new URLSearchParams(window.location.search).get('classId');
+    // A student records only into a class they own (their own private class); a teacher's
+    // class is recorded by its teacher, and the routes refuse anyone else.
+    var list = (data.classes || []).filter(function (cls) { return !ownerId || cls.teacher_student_id === ownerId; });
+    list.forEach(function (cls) {
+      var opt = document.createElement('option');
+      opt.value = cls.class_id;
+      opt.textContent = cls.name + (cls.subject ? ' (' + cls.subject + ')' : '');
+      if (preselect && cls.class_id === preselect) opt.selected = true;
+      select.appendChild(opt);
+    });
+    return list.length;
+  } catch (e) {
+    console.warn('[Recorder] Failed to load classes:', e.message);
+    return 0;
+  }
+}
+
+/** Learner with no class of their own: the routes accept lecture writes only from a class's owner, so the page says how to get one instead of offering a button that fails. */
+function showStudentState() {
+  document.getElementById('heroTitle').classList.add('hide');
+  document.getElementById('studentState').classList.remove('hide');
+  document.getElementById('studentHome').addEventListener('click', function () { window.LM.navigate('dashboard'); });
+}
+
+/** The default lesson title: the chosen class and today's date. */
+function defaultTitle() {
+  var sel = document.getElementById('classSelect'), opt = sel.options[sel.selectedIndex];
+  var cls = opt && opt.value ? opt.textContent.replace(/\s*\([^)]*\)\s*$/, '') : 'Lecture';
+  return cls + ' — ' + new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+function lessonTitle() { return document.getElementById('lessonTitle').value.trim() || defaultTitle(); }
+function syncTitleHint() { document.getElementById('lessonTitle').placeholder = defaultTitle(); }
+
+/** Recent lectures from the caller's classes (the list the Presentations page reads). */
+async function loadRecent() {
+  var box = document.getElementById('recentList');
+  try {
+    var resp = await fetch('/api/education/lectures/recent?limit=5');
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    var list = (await resp.json()).lectures || [];
+    if (!list.length) { box.innerHTML = '<div class="lm-empty is-compact">No lectures yet — your first one shows up here.</div>'; return; }
+    box.innerHTML = '<ul class="lm-list">' + list.map(function (l) {
+      var date = String(l.lecture_date || l.created_at || '').slice(0, 10);
+      var href = l.has_slides ? '/api/education/presentation?lectureId=' + encodeURIComponent(l.lecture_id) + '&classId=' + encodeURIComponent(l.class_id || '')
+        : '/api/education/class?classId=' + encodeURIComponent(l.class_id || '');
+      return '<li><a class="lm-item is-clickable" href="' + href + '"><span class="lm-tile-icon" aria-hidden="true">' + (l.has_slides ? '▶' : '📝') + '</span>' +
+        '<span class="lm-item-body"><strong>' + esc(l.class_name || 'Lecture') + '</strong><small>' + (l.has_slides ? 'Presentation, notes and flashcards' : 'Notes') + '</small></span>' +
+        (date ? '<span class="recent-date">' + esc(date) + '</span>' : '') + '</a></li>';
+    }).join('') + '</ul>';
+  } catch (e) {
+    console.error('[Recorder] Recent lectures failed', e);
+    box.innerHTML = '<div class="lm-empty is-compact">Recent lectures could not be loaded right now.</div>';
+  }
+}
+
+/** Teacher/admin, or a student with a class of their own: the full recorder. */
+function showRecorder() {
+  document.getElementById('recorder').classList.remove('hide');
+  document.getElementById('classSelect').addEventListener('change', syncTitleHint);
+  loadRecent();
+}
+
+// Boot — who is this? Learners get the calm state; teachers/admins (and an unanswered
+// identity, since the routes are the authority) get the recorder, its classes, and
+// anything a crash/reload left behind.
+(async function boot() {
+  var who = null;
+  try { who = await window.LM.me(); } catch (_e) { who = null; }
+  document.getElementById('roleCheck').classList.add('hide');
+  var owner = who && who.role === 'student' ? who.studentId : null;
+  if (owner && !(await loadClasses(owner))) { showStudentState(); return; }
+  showRecorder();
+  if (!owner) await loadClasses();
+  syncTitleHint();
+  checkDraft();
+  idb = await openIdb();
+  checkOrphanAudio();
+})();
+</script>
+</body>
+</html>

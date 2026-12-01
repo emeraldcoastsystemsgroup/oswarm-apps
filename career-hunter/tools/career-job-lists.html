@@ -1,0 +1,166 @@
+<!doctype html>
+<!-- CHANGE LOG:
+  1 | maintainer@emeraldcoastsystemsgroup.com | Separate the saved shortlist, preparation index, recommendations and submitted records; open one application through its admitted toolbar destination.
+  2 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06: the stage control replaces the four-link nav (kept hidden for its counts), the kit is loaded, the pay and fit filters are marked as finding-only, and Clear filters is added; the summary is 44px.
+  3 | maintainer@emeraldcoastsystemsgroup.com | UX Design Standard sweep: phone Filters sheet (#boardFilterSheet) with Back dismissal, merged New matches phone swipe deck (Pass, Save, Undo, More + Cards/List toggle), primary ink var(--text-on-accent), overscroll containment, and DS-00..DS-45 contract compliance.
+  4 | maintainer@emeraldcoastsystemsgroup.com | Career opens as its own application: load the page frame (career-frame.js and its stylesheet), which draws Career's top bar and takes the whole window when the page is the top window or the cockpit frames it.
+  5 | maintainer@emeraldcoastsystemsgroup.com | The phone swipe deck (see career-job-lists.js 5): the card's settle transition is off while it is held, the reason text is clamped to seven lines instead of being a scroll box that took the gesture, every part of the card lets a sideways drag through, and the held card shows Save or Pass.
+  6 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11 (see career-job-lists.js 6): the newest inbox reply on a job's row is a 44px line that opens its application; "Add your résumé to see your fit" is a 44px link on a phone; the search row, filters and view links step aside while New matches has no résumé to match against.
+  7 | maintainer@emeraldcoastsystemsgroup.com | On a phone "Add your résumé to see your fit" takes its own line under a job's facts; as an inline 44px box it sat beside the place and pushed the posted date out of line.
+  8 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, changes 4, 12, 13 and 14: one name for each page. The page is titled and headed My jobs (was Job Board), and its own link says the same. Words only. Guard: tests/career-page-names.test.mjs.
+  9 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, changes 6 and 9 (see career-job-lists.js 7): a job Career picked carries its mark above its title; a job a person has applied to carries one status line; one quiet link under the stage row opens the activity page while something is being sent or did not go through; the line that says a job moved stays in view above the phone's bottom bar instead of sitting under the last row. The page loads career-status-line.js for those words and career-submit.js to read what is being sent.
+  10 | maintainer@emeraldcoastsystemsgroup.com | The list's Search button is outlined: on My jobs and Applications the filled button is the next thing to do on a job, and Search sat filled above every one of them.
+  11 | maintainer@emeraldcoastsystemsgroup.com | Keep phone match actions above the bottom bar with status above the buttons, put match search/views in Filters, and wrap every stage into reachable 44 px targets.
+  12 | maintainer@emeraldcoastsystemsgroup.com | 1.66.0 (see career-job-lists.js 22): the warning on a job Career could not read takes its own line under the job's facts, in the warning colour, and its Open the posting link is a 44px target on its own line on a phone.
+  13 | maintainer@emeraldcoastsystemsgroup.com | 1.67.0 (see career-job-lists.js 23): style the confirmed-sent company badge (.company-sent-badge) with semantic status tokens across desktop rows, phone match cards and the posting sheet.
+  14 | maintainer@emeraldcoastsystemsgroup.com | 1.67.4 (see career-job-lists.js 24): the place line of each job (tools/career-job-place.js, loaded before the page script), a Within filter (Any distance, 10, 25, 50, 100 miles, Remote only) and a Distance from home sort on the stages of My jobs, and one line under the search row when Career does not know the person's home, with Set your home (a 44px target on a phone).
+  15 | maintainer@emeraldcoastsystemsgroup.com | 1.68.0 (see career-job-lists.js 25): the List | Table switch under the stage row, the overall progress of bulk work above the jobs, the table's host and the selected-rows bar, their stylesheet (career-jobs-table.css) and scripts (career-bulk-queue.js, career-jobs-table.js).
+  16 | maintainer@emeraldcoastsystemsgroup.com | 1.68.6 (see career-job-lists.js 26): the posting sheet's description states: a quiet line under a description Career read from the posting or the person pasted, the line while it is reading, and the box for a job it could not read (in the warning colour, with Open the posting and Paste it in Prepare application as 44px buttons that wrap on a phone).
+  17 | maintainer@emeraldcoastsystemsgroup.com | 1.69.0 (see career-match-deck.js 1): the phone deck of New matches is its own script, loaded before the page script. Its card is larger and leads with the employer and the fit, the title is a 44px target, pay is a fact only when the posting states it; Pass and Save are the two wide buttons under the thumb with Undo and More beside them, at least 48px tall; the card under the lead one is not a tab stop; the end of the deck, a failed read and the wait for the first read each have their own state. Desktop and List are unchanged.
+  18 | maintainer@emeraldcoastsystemsgroup.com | Lane APPLY-BATCH (see career-job-lists.js 29): the fill-in queue panel above the jobs, its stylesheet (career-apply-batch.css) and scripts (career-apply-assist.js, career-apply-batch.js, before the Table's), and the List row's Select checkbox styles.
+  19 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-REGEN (see career-job-lists.js 31): the Generate again panel above the jobs (#regenerate, styled by career-apply-batch.css) and its script (career-regenerate.js, before the Table's).
+  21 | maintainer@emeraldcoastsystemsgroup.com | Career 1.79.0 (see career-job-lists.js 34): Answers to review on Didn’t go through: the script (career-answers-review.js, before Didn’t go through’s) and the styles of its entry (a filled 44px link with its count beside the line that says how many questions hold up how many jobs, full width on a phone).
+  22 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.16 (see career-job-lists.js 35): How your applications went, the quality panel above the jobs on Saved and Didn’t go through: its host (#applyQuality), its script (career-apply-quality.js, after Didn’t go through’s and before the deck's, which stays just before the page script) and its styles (a fold whose 44px summary says the week's submissions; today and the last 7 days side by side on a computer and one under the other on a phone; Day by day as its own fold), with no sideways scroll at 412 px.
+  20 | maintainer@emeraldcoastsystemsgroup.com | 1.77.6 (see career-job-lists.js 33): Didn’t go through, a stage of My jobs: its script (career-didnt-go-through.js, before the deck's, which stays just before the page script) and its rows' styles: the title as a 44px link to the job's page, What went wrong and What to do next each under its own small heading, a note when part of the person's records could not be read, and the row's buttons as 44px targets that share a phone's width; the pager, which this stage does not have, can be hidden. -->
+<html lang="en" data-theme="midnight" data-career-surface="journey" data-ds-category="collection" data-ds-first-action="tap"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My jobs</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css"><script src="/shared/ui/js/surface-theme.js"></script><link rel="stylesheet" href="/api/career-hunter/static/career-journey.css"><link rel="stylesheet" href="/api/career-hunter/static/career-kit.css"><style>
+.details-needed-label{font-weight:700;color:var(--ds-warn-ink,var(--status-warning,#8a5a00))}
+.details-needed{flex-basis:100%;margin:6px 0 0;font-size:13px;line-height:1.45;color:var(--ds-ink-2,var(--text));max-width:70ch}
+.details-needed a{white-space:nowrap;font-weight:600}
+.posting-source,.posting-reading{margin:8px 0;font-size:13px;line-height:1.45;color:var(--ds-ink-2,var(--muted))}
+.posting-missing{margin:4px 0 12px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--ds-warn-ink,var(--status-warning,#8a5a00)) 45%,var(--ds-edge,var(--line)));border-radius:var(--ds-radius-m,10px);background:color-mix(in srgb,var(--ds-warn-ink,var(--status-warning,#8a5a00)) 8%,var(--ds-surface,var(--panel)));max-width:70ch}
+.posting-missing p{margin:0 0 8px;line-height:1.5}
+.posting-missing b{color:var(--ds-warn-ink,var(--status-warning,#8a5a00))}
+.posting-missing-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0!important}
+.posting-missing-actions .btn{display:inline-flex;align-items:center;min-height:44px}
+.home-line{margin:0 0 12px;font-size:14px;line-height:20px;color:var(--ds-ink-2,var(--muted))}
+.home-line a{font-weight:600;color:var(--ds-accent-ink,var(--accent))}
+#jobsHomeLine[hidden]{display:none!important}
+@media(pointer:coarse),(max-width:640px){.home-line a{display:inline-flex;align-items:center;min-height:44px}}
+@media(pointer:coarse),(max-width:640px){.details-needed a{display:flex;width:fit-content;align-items:center;min-height:44px}}
+html,body{overscroll-behavior:contain}
+html.in-shell #pageTitle{display:none}
+.btn.primary{color:var(--ds-on-accent,var(--text-on-accent,#fff))}
+.filters>summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.filter-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end}
+.filter-fields :is(select,input){width:100%;min-height:44px}
+[data-stage-filter][hidden]{display:none!important}
+#careerStages{margin:0 0 12px}
+:is(#keywordSearch,#filters,#searchModes,#boardPhoneControls)[hidden]{display:none!important}
+.reply-line{display:inline-flex;align-items:center;min-height:44px;margin:4px 0 0;padding:0 12px;border:1px solid var(--ds-line-control,var(--line));border-radius:var(--ds-radius-m,10px);background:var(--ds-surface-2,var(--panel));color:var(--ds-ink,var(--text));font:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:left}
+.reply-line:hover{border-color:var(--accent)}
+.fit-link{color:var(--ds-accent-ink,var(--accent));font-weight:600}
+.pick-mark{display:block;width:fit-content;margin:0 0 2px;padding:2px 10px;border-radius:var(--ds-radius-m,10px);background:color-mix(in srgb,var(--accent) 14%,var(--ds-surface,var(--panel)));color:var(--ds-accent-ink,var(--accent));font-size:12px;font-weight:700}
+.company-sent-badge{display:inline-flex;align-items:center;gap:4px;margin:1px 0 1px 4px;padding:2px 8px;border:1px solid color-mix(in srgb,var(--ds-ok,var(--status-success)) 40%,var(--ds-surface,var(--panel)));border-radius:var(--ds-radius-m,10px);background:color-mix(in srgb,var(--ds-ok,var(--status-success)) 14%,var(--ds-surface,var(--panel)));color:color-mix(in srgb,var(--ds-ok,var(--status-success)) 65%,var(--ds-ink,var(--text)));font-size:12px;font-weight:700;line-height:1.3;vertical-align:middle;white-space:nowrap;max-width:100%}
+.app-line{margin:6px 0 0;font-size:14px;line-height:20px;color:var(--ds-ink-2,var(--muted))}
+.app-line b{color:var(--ds-ink,var(--text))}
+.app-line:is([data-line="failed"],[data-line="answer"]) b{color:var(--ds-bad,var(--status-error))}
+#activityLink{display:inline-flex;align-items:center;min-height:44px;margin:0;font-size:14px;color:var(--ds-accent-ink,var(--accent))}
+#activityLink[hidden]{display:none}
+#actionState{position:sticky;bottom:calc(var(--cf-bottom,0px) + 12px);z-index:5;width:fit-content;max-width:100%;margin:16px auto 0;padding:10px 16px;border:1px solid var(--ds-edge,var(--line));border-radius:var(--ds-radius-m,10px);background:var(--ds-surface,var(--panel));color:var(--ds-ink,var(--text));font-size:14px;font-weight:600;box-shadow:var(--ds-elev-float,0 2px 6px rgb(0 0 0 / .16))}
+#actionState:empty{display:none}
+#openBoardFilters,#matchesLayoutSwitch{display:none}
+.match-deck{display:flex;flex-direction:column;gap:12px}
+.match-deck-stage{position:relative;min-height:280px}
+.match-card{border:1px solid var(--ds-edge,var(--line));border-radius:var(--ds-radius-xl,20px);background:var(--ds-surface,var(--panel));padding:20px 18px;display:flex;flex-direction:column;gap:12px;touch-action:pan-y;user-select:none;min-width:0}
+.match-card.peek{position:absolute;inset:0;transform:scale(.97) translateY(8px);z-index:0;pointer-events:none;overflow:hidden}
+.match-card.lead{position:relative;z-index:1;min-height:280px;transition:transform .2s ease;will-change:transform;box-shadow:var(--ds-elev-float,0 2px 6px rgb(0 0 0 / .16))}
+.match-card.lead.dragging{transition:none}
+.match-card.lead.flung{transition:transform .17s ease-in,opacity .17s ease-in;opacity:0}
+.match-card :is(h2,p,div,span,button,b){touch-action:pan-y}
+.match-card.lead::before,.match-card.lead::after{position:absolute;top:14px;padding:4px 12px;border-radius:var(--ds-radius-m,10px);font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:0;transition:opacity .1s ease;pointer-events:none;background:var(--ds-surface,var(--panel));z-index:2}
+.match-card.lead::before{content:'Save';left:14px;color:var(--ds-ok,var(--status-success));border:2px solid var(--ds-ok,var(--status-success))}
+.match-card.lead::after{content:'Pass';right:14px;color:var(--ds-bad,var(--status-error));border:2px solid var(--ds-bad,var(--status-error))}
+.match-card.lead[data-swipe="save"]::before,.match-card.lead[data-swipe="pass"]::after{opacity:1}
+.match-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.match-card h2{font-size:22px;line-height:28px;margin:0;overflow-wrap:anywhere}
+.match-card .job-title{font-size:inherit;line-height:inherit;font-weight:700;min-height:44px;display:inline-flex;align-items:center;text-align:left;font-family:inherit;cursor:pointer}
+.match-card .co{font-size:15px;line-height:22px;color:var(--ds-ink-2,var(--muted));margin:0;font-weight:600;min-width:0;overflow-wrap:anywhere}
+.match-card .match-fit{flex:none;margin:0;padding:4px 10px;border-radius:var(--ds-radius-m,10px);background:color-mix(in srgb,var(--accent) 12%,var(--ds-surface,var(--panel)));color:var(--ds-ink,var(--text));font-size:13px;line-height:20px;font-weight:600;white-space:nowrap}
+.match-card .match-fit b{font-size:17px;color:var(--ds-accent-ink,var(--accent))}
+.match-card .meta{font-size:14px;line-height:20px;gap:4px 14px}
+.match-card .match-pay{color:var(--ds-ink,var(--text));font-weight:600}
+.match-card .why{font-size:15px;line-height:22px;color:var(--ds-ink-2,var(--muted));margin:0;max-height:154px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:7;line-clamp:7}
+.match-deck-state.match-card{min-height:220px;align-items:center;justify-content:center;border-style:dashed;user-select:auto}
+.match-deck-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#matchActionDock{display:contents}
+#deckActionButtons:empty{display:none}
+.match-deck-actions{display:grid;grid-template-columns:minmax(64px,auto) minmax(0,1fr) minmax(0,1fr) minmax(64px,auto);gap:8px}
+.match-deck-actions :is(.ck-btn,.ck-primary){min-height:48px;padding:0 12px}
+.match-deck-actions [data-deck-act="pass"]{color:var(--ds-bad,var(--status-error));border-color:color-mix(in srgb,var(--ds-bad,var(--status-error)) 45%,var(--ds-line-control,var(--line)))}
+.match-deck-actions :is(.ck-btn,.ck-primary):disabled{color:var(--ds-ink-disabled,var(--muted));border-color:var(--ds-line-control,var(--line))}
+.dg-title{display:inline-flex;align-items:center}
+.dg-what,.dg-next{margin:8px 0 0;font-size:14px;line-height:20px;max-width:75ch;overflow-wrap:anywhere;color:var(--ds-ink,var(--text))}
+.dg-what b,.dg-next b{display:block;margin:0 0 2px;font-size:12px;line-height:16px;color:var(--ds-ink-2,var(--muted))}
+.dg-what b{color:var(--ds-bad,var(--status-error))}
+.dg-unread{margin:0 0 12px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--ds-warn-ink,var(--status-warning,#8a5a00)) 45%,var(--ds-edge,var(--line)));border-radius:var(--ds-radius-m,10px);font-size:14px;line-height:20px;max-width:75ch}
+.dg-row .row-actions .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px}
+.dg-review{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 0 14px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--ds-edge,var(--line)));border-radius:var(--ds-radius-l,14px);background:color-mix(in srgb,var(--accent) 8%,var(--ds-surface,var(--panel)))}
+.dg-review p{margin:0;flex:1 1 280px;font-size:14px;line-height:20px;color:var(--ds-ink,var(--text))}
+.dg-review-link{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:var(--ds-radius-m,10px);background:var(--ds-accent,var(--accent));color:var(--ds-on-accent,var(--text-on-accent,#fff));font-weight:700;text-decoration:none}
+.dg-review-n{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--ds-on-accent,#fff);color:var(--ds-accent-ink,var(--accent));font-size:13px;font-weight:700}
+#pager[hidden]{display:none}
+.ab-panel.aq-panel{padding:0}
+.aq-panel>details>summary{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-height:44px;padding:8px 14px;cursor:pointer}
+.aq-title{font-weight:700;font-size:16px;line-height:22px}
+.aq-sum{color:var(--ds-ink-2,var(--muted));font-size:14px;line-height:20px}
+.aq-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0 14px}
+.aq-col{min-width:0;padding:10px 12px;border:1px solid var(--ds-hairline,var(--line));border-radius:var(--ds-radius-m,10px);background:var(--ds-surface-2,var(--panel))}
+.aq-col h3{margin:0 0 6px;font-size:15px;line-height:20px}
+.aq-col ul,.aq-days ul{margin:0;padding:0 0 0 18px;font-size:14px;line-height:20px}
+.aq-col li+li,.aq-days li+li{margin-top:4px}
+.aq-days{margin:10px 14px 0}
+.aq-days>summary{display:inline-flex;align-items:center;min-height:44px;font-weight:600;cursor:pointer;color:var(--ds-accent-ink,var(--accent))}
+.aq-note{margin:8px 14px 12px;font-size:13px;line-height:18px;color:var(--ds-ink-2,var(--muted))}
+#applyQuality[hidden]{display:none}
+@media(max-width:640px){
+  #pageDescription,#filters{display:none}
+  .dg-row .row-actions .btn{flex:1 1 40%}
+  .dg-review-link{flex:1 1 100%;justify-content:center}
+  #careerStages{flex-wrap:wrap;overflow:visible}
+  .aq-cols{grid-template-columns:1fr}
+  #boardPhoneControls{display:flex;justify-content:flex-end;margin:0 0 8px}
+  #matchActionDock[data-deck-active]{display:flex;flex-direction:column;gap:8px;position:sticky;bottom:calc(var(--cf-bottom,0px) + 8px);z-index:6;padding:8px;border:1px solid var(--ds-edge,var(--line));border-radius:var(--ds-radius-m,10px);background:var(--ds-surface,var(--panel));box-shadow:var(--ds-elev-float,0 2px 6px rgb(0 0 0 / .16))}
+  #matchActionDock[data-deck-active] #actionState{position:static;width:100%;margin:0;box-shadow:none}
+  #openBoardFilters{display:inline-flex}
+  #matchesLayoutSwitch:not([hidden]){display:inline-flex;margin:0 0 10px}
+  .search-row{flex-wrap:wrap}
+  .search-row input[type="search"]{flex:1 1 100%}
+  .search-row :is(button,.ck-btn){flex:1 1 44%}
+  dialog .filter-fields{grid-template-columns:1fr}
+  .fit-link{display:flex;align-items:center;min-height:44px;width:100%}
+}
+</style>
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css">
+<link rel="stylesheet" href="/api/career-hunter/static/career-theme.css">
+<link rel="stylesheet" href="/api/career-hunter/static/career-jobs-table.css"><link rel="stylesheet" href="/api/career-hunter/static/career-apply-batch.css">
+<link rel="stylesheet" href="/api/career-hunter/static/career-frame.css"><script src="/api/career-hunter/static/career-frame.js"></script></head><body>
+<main class="wrap">
+<div id="careerStages"></div>
+<div class="jt-viewrow" id="jobsViewSwitch" hidden><div class="ck-seg" role="tablist" aria-label="Show My jobs as"><button type="button" role="tab" data-jobs-view="list" aria-selected="true">List</button><button type="button" role="tab" data-jobs-view="table" aria-selected="false">Table</button></div></div>
+<nav class="journey-nav" aria-label="Career workspace" hidden><a class="btn" data-career-tool="career-search" href="/api/career-hunter/search-ui">Search jobs</a><a class="btn" data-career-tool="career-board" href="/api/career-hunter/board-native">My jobs <span data-stage-count="saved"></span></a><a class="btn" data-career-tool="career-submissions" href="/api/career-hunter/board-native?view=queue">Prepare &amp; submit <span data-stage-count="queued"></span></a><a class="btn" data-career-tool="career-application-status" href="/api/career-hunter/board-native?view=status">Application status <span data-stage-count="tracked"></span></a></nav>
+<header><h1 id="pageTitle">My jobs</h1><p class="muted" id="pageDescription"></p></header>
+<a id="activityLink" href="/api/career-hunter/submissions" data-career-tool="career-submission-activity" hidden>Follow what is being sent</a>
+<div class="actions" id="boardPhoneControls" hidden></div>
+<div class="actions" id="searchModes" hidden><a class="btn" data-career-tool="career-search" href="/api/career-hunter/search-ui">All openings</a><span class="btn" aria-current="page">Recommended for you</span><div class="ck-seg" id="matchesLayoutSwitch" role="tablist" aria-label="Matches view" hidden><button type="button" role="tab" data-layout="deck" aria-selected="true">Cards</button><button type="button" role="tab" data-layout="list" aria-selected="false">List</button></div></div>
+<form class="search-row" id="keywordSearch" role="search"><input type="search" id="q" aria-label="Search job titles, companies and descriptions" placeholder="Search title, company or description…"><button class="btn" type="submit">Search</button><button type="button" class="ck-btn" id="openBoardFilters" aria-haspopup="dialog">Filters</button></form>
+<p class="home-line" id="jobsHomeLine" role="status" hidden></p>
+<details class="filters" id="filters"><summary>Sort and filter</summary><div class="filter-fields" id="boardFilterFields">
+<label>Sort<select id="sort"><option value="ai">Best AI fit</option><option value="recent">Newest</option><option value="posted">Date posted</option><option value="salary">Salary</option><option value="company">Company</option><option value="generated">Prepared</option><option value="applied">Application date</option><option value="distance">Distance from home</option></select></label>
+<label>Results per page<select id="per"><option>25</option><option selected>50</option><option>100</option><option>200</option></select></label>
+<label data-stage-filter="match">Minimum AI fit<select id="min_score"><option value="">Any</option><option>70</option><option>80</option><option>90</option></select></label>
+<label data-stage-filter="match">Pay basis<select id="pay_period"><option value="year">Annual · USD</option><option value="hour">Hourly · USD</option><option value="month">Monthly · USD</option></select></label>
+<label data-stage-filter="match">Pay from<input id="min_pay" type="number" min="0.01" max="10000000" step="0.01" placeholder="Any"></label><label data-stage-filter="match">Pay to<input id="max_pay" type="number" min="0.01" max="10000000" step="0.01" placeholder="Any"></label>
+<label>Posted / indexed<select id="days"><option value="">Any time</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label><label>Work arrangement<select id="remote"><option value="">Any</option><option value="1">Fully remote</option><option value="0">On-site / hybrid</option></select></label><label data-stage-filter="near">Within<select id="within"><option value="">Any distance</option><option value="10" data-miles>10 miles</option><option value="25" data-miles>25 miles</option><option value="50" data-miles>50 miles</option><option value="100" data-miles>100 miles</option><option value="remote">Remote only</option></select></label>
+<button type="button" class="ck-tertiary" id="clearFilters">Clear filters</button>
+</div></details>
+<section class="ab-panel aq-panel" id="applyQuality" aria-label="How your applications went" hidden></section><section class="ab-panel rg-panel" id="regenerate" aria-labelledby="regenerateTitle" aria-live="polite" hidden></section><section class="ab-panel" id="applyBatch" aria-labelledby="applyBatchTitle" aria-live="polite" hidden></section><section class="jt-progress" id="bulkProgress" aria-label="Bulk progress" aria-live="polite" hidden></section>
+<div class="list-state" id="requestState" role="status" aria-live="polite"></div><div id="list" aria-label="Jobs" data-ds-work></div><div id="jobsTable" class="jt" hidden></div><div class="jt-bulkbar" id="bulkBar" role="region" aria-label="Selected jobs" hidden></div><div id="matchActionDock"><p id="actionState" role="status" aria-live="polite"></p><div class="match-deck-actions" id="deckActionButtons"></div></div><nav class="pager" id="pager" aria-label="Job result pages"></nav>
+<details id="earlier" hidden><summary>Earlier preparation records <span id="earlierCount"></span></summary><p class="hint">Previous unsubmitted records are retained separately. Opening one lets you choose whether to continue it.</p><button class="btn" id="showEarlier">Show earlier preparation</button></details>
+</main>
+<dialog class="ck-sheet" id="boardFilterSheet" data-ds-sheet data-no-glass aria-labelledby="boardFilterSheetTitle">
+  <header><h2 id="boardFilterSheetTitle">Filters</h2><span><button type="button" class="ck-tertiary" id="boardSheetClear">Clear filters</button><button type="button" class="ck-tertiary" id="boardSheetDone">Done</button></span></header>
+  <div class="ck-sheet-body" id="boardFilterSheetBody"></div>
+</dialog>
+<script src="/api/career-hunter/static/career-job-place.js"></script><script src="/api/career-hunter/static/career-job-actions.js"></script><script src="/api/career-hunter/static/career-navigation.js"></script><script src="/api/career-hunter/static/career-job-feedback.js"></script><script src="/api/career-hunter/static/career-stages.js"></script><script src="/api/career-hunter/static/career-status-line.js"></script><script src="/api/career-hunter/static/career-submit.js"></script><script src="/api/career-hunter/static/career-bulk-queue.js"></script><script src="/api/career-hunter/static/career-apply-assist.js"></script><script src="/api/career-hunter/static/career-apply-batch.js"></script><script src="/api/career-hunter/static/career-regenerate.js"></script><script src="/api/career-hunter/static/career-jobs-table.js"></script><script src="/api/career-hunter/static/career-answers-review.js"></script><script src="/api/career-hunter/static/career-didnt-go-through.js"></script><script src="/api/career-hunter/static/career-apply-quality.js"></script><script src="/api/career-hunter/static/career-match-deck.js"></script><script src="/api/career-hunter/static/career-job-lists.js"></script>
+</body></html>

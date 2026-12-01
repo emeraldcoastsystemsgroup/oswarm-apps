@@ -1,0 +1,165 @@
+<!doctype html>
+<!-- CHANGE LOG
+1 | maintainer@emeraldcoastsystemsgroup.com | The manual video editor screen (CREATE-EDIT-05d): media, preview, timeline, selected-segment, title, music and export panels over the shared theme tokens, with every control labelled and a keyboard equivalent for every timeline action.
+2 | maintainer@emeraldcoastsystemsgroup.com | 1.13.0, the oshal design standard (docs/ux/design-standard.md §5.0, §5.1): the page declares its contract (an editor whose first action is adding a video), the package stylesheet loads after the shared editor's so the standard's tokens win, and the keyboard list leaves the timeline for More > Keyboard shortcuts.
+3 | maintainer@emeraldcoastsystemsgroup.com | 1.14.0 (RP-VID-01..10): add live preview composite canvas, underlay video element, SVG sticker overlay layer and timed caption overlay inside the preview screen.
+4 | maintainer@emeraldcoastsystemsgroup.com | 1.14.4: run editor-concierge-early.js synchronously before the editor module graph so Today steps its floating ball aside at first paint and preserves any Concierge press that arrives while modules load.
+5 | maintainer@emeraldcoastsystemsgroup.com | 1.14.5: add #projectAspectRatio selector (16:9 Landscape, 9:16 Vertical, 1:1 Square) and .screen-stage aspect-ratio preview wrapper.
+6 | maintainer@emeraldcoastsystemsgroup.com | 1.14.6: add uploaded media library panel (#uploadedMediaSection), #duplicateSegment and #multiDuplicate clip controls.
+-->
+<html lang="en" data-theme="graphite" data-ds-category="editor" data-ds-first-action="file:video">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Video editor · Video Studio</title>
+  <!-- Framework theme tokens and the bootstrap that follows the portal theme live; the default above keeps tokens present. -->
+  <link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+  <script src="/shared/ui/js/surface-theme.js"></script>
+  <link rel="stylesheet" href="/shared/ui/css/editor-foundation.css">
+  <link rel="stylesheet" href="/api/video/editor/assets/editor.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="identity"><span class="eyebrow">VIDEO STUDIO</span><h1>Video editor</h1></div>
+    <label class="title-field"><span class="sr-only">Project name</span><input id="projectName" maxlength="160" value="Untitled video" autocomplete="off" disabled></label>
+    <select id="projectAspectRatio" class="video-aspect-select" aria-label="Aspect ratio" title="Project aspect ratio" disabled>
+      <option value="16:9">16:9 Landscape</option>
+      <option value="9:16">9:16 Vertical</option>
+      <option value="1:1">1:1 Square</option>
+    </select>
+    <div class="actions">
+      <select id="projectList" aria-label="Open a saved project" disabled><option value="">Open a saved project…</option></select>
+      <button id="newProject" type="button" disabled>New</button>
+      <button id="undo" type="button" disabled title="Undo (Ctrl+Z)">Undo</button>
+      <button id="redo" type="button" disabled title="Redo (Ctrl+Shift+Z)">Redo</button>
+      <button id="saveProject" type="button" class="primary" disabled title="Save (Ctrl+S)">Save</button>
+      <button id="saveAsNew" type="button" disabled>Save as new</button>
+      <button id="deleteProject" type="button" disabled>Delete project</button>
+    </div>
+  </header>
+  <div class="status-strip"><span id="status" role="status" aria-live="polite">Checking your access…</span> <span id="dirtyFlag" class="dirty" hidden>Unsaved changes</span></div>
+  <div id="error" class="notice" role="alert" hidden></div>
+  <div id="conflictActions" class="notice-actions" hidden>
+    <button id="reloadSaved" type="button">Open the saved version</button>
+  </div>
+  <main class="workspace">
+    <section class="panel media" aria-labelledby="mediaHeading">
+      <h2 id="mediaHeading">Your media</h2>
+      <label class="file-button">Add a clip (MP4) <input id="addClip" type="file" accept="video/mp4" disabled></label>
+      <label class="file-button">Add music (WAV) <input id="addBed" type="file" accept="audio/wav,audio/x-wav,.wav" disabled></label>
+      <p class="muted small">Up to two clips of 30 seconds and one music file; the video can be up to 60 seconds long.</p>
+      <details id="motionImportPanel"><summary>Link a Motion composition</summary>
+        <p class="muted small">Edit the native composition in Motion. Video keeps a rendered clip linked to its exact source revision; refreshing preserves your timeline edits.</p>
+        <button id="refreshMotionJobs" type="button">Find ready Motion renders</button>
+        <form id="motionImportForm">
+          <label>Rendered composition <select id="motionRender" required><option value="">Find ready renders first…</option></select></label>
+          <label>Use in this project <select id="motionReplace"><option value="">Add as a new source</option></select></label>
+          <button id="importMotion" type="submit" disabled>Link rendered composition</button>
+        </form>
+        <p id="motionImportStatus" class="muted small" role="status">Motion renders must be H.264 MP4, up to 30 seconds and 100 MB.</p>
+        <ul id="motionSources" class="list"></ul>
+      </details>
+      <div id="uploadedMediaSection" class="uploaded-media-section">
+        <div class="row"><h3>Uploaded library</h3><button id="refreshUploadedMedia" type="button">Refresh uploads</button></div>
+        <p id="uploadedMediaStatus" class="muted small" role="status"></p>
+        <ul id="uploadedMedia" class="list"></ul>
+      </div>
+      <ul id="sources" class="list"></ul>
+    </section>
+    <section class="panel preview" aria-labelledby="previewHeading">
+      <h2 id="previewHeading">Preview</h2>
+      <div class="screen-stage">
+        <div class="screen" id="previewScreen" data-aspect-ratio="16:9">
+          <video id="underlayViewer" class="underlay-video" playsinline preload="auto" muted hidden></video>
+          <video id="viewer" playsinline preload="auto"></video>
+          <canvas id="compositeCanvas" class="composite-canvas" width="640" height="360" hidden></canvas>
+          <div id="stickerLayer" class="sticker-layer" hidden></div>
+          <div id="captionOverlay" class="title-overlay caption-overlay" hidden></div>
+          <div id="titleOverlay" class="title-overlay" hidden></div>
+          <p id="noPicture" class="no-picture" hidden>This browser cannot show this clip. Timing and titles still work, and the export includes it.</p>
+        </div>
+      </div>
+      <audio id="bedAudio" preload="auto"></audio>
+      <div class="transport">
+        <button id="stepBack" type="button" aria-label="Back one frame (Left arrow)">◀</button>
+        <button id="play" type="button" title="Play or pause (Space)">Play</button>
+        <button id="stepForward" type="button" aria-label="Forward one frame (Right arrow)">▶</button>
+        <output id="clock" aria-label="Playhead time">0:00.00 / 0:00.00</output>
+      </div>
+    </section>
+    <section class="panel timeline" aria-labelledby="timelineHeading">
+      <h2 id="timelineHeading">Timeline</h2>
+      <div id="track" class="track" role="listbox" aria-label="Segments in playback order"></div>
+      <label class="playhead"><span class="sr-only">Playhead in frames</span><input id="playhead" type="range" min="0" max="0" step="1" value="0"></label>
+      <div id="titleTrack" class="title-track" aria-label="Titles on the timeline"></div>
+    </section>
+    <section class="panel inspector" aria-labelledby="inspectorHeading">
+      <h2 id="inspectorHeading">Selected segment</h2>
+      <p id="noSelection" class="muted">Choose a segment on the timeline.</p>
+      <div id="segmentControls" hidden>
+        <div class="row">
+          <label>Starts at clip frame <input id="trimIn" type="number" min="0" step="1"></label>
+          <label>Ends at clip frame <input id="trimOut" type="number" min="1" step="1"></label>
+        </div>
+        <label>Clip volume <input id="segmentVolume" type="range" min="0" max="200" step="5"> <output id="segmentVolumeValue">100%</output></label>
+        <div class="row">
+          <button id="split" type="button">Split at playhead (S)</button>
+          <button id="duplicateSegment" type="button">Duplicate clip</button>
+          <button id="moveLeft" type="button">Move earlier ([)</button>
+          <button id="moveRight" type="button">Move later (])</button>
+          <button id="removeSegment" type="button">Remove (Delete)</button>
+        </div>
+      </div>
+      <h2 id="titlesHeading">Titles</h2>
+      <form id="titleForm" class="title-form" aria-labelledby="titlesHeading">
+        <label>Text <input id="titleText" maxlength="120" required autocomplete="off"></label>
+        <label>Seconds <input id="titleSeconds" type="number" min="0.1" max="60" step="0.1" value="2"></label>
+        <label>Position <select id="titlePosition"><option value="bottom">Bottom</option><option value="center">Center</option><option value="top">Top</option></select></label>
+        <label>Size <select id="titleSize"><option value="medium">Medium</option><option value="small">Small</option><option value="large">Large</option></select></label>
+        <button id="addTitle" type="submit" disabled>Add title at playhead</button>
+      </form>
+      <ul id="titles" class="list"></ul>
+      <h2>Music</h2>
+      <div class="row">
+        <label>Music bed <select id="bedSource"><option value="">No music</option></select></label>
+        <label>Music volume <input id="bedVolume" type="range" min="0" max="100" step="5" value="40"> <output id="bedVolumeValue">40%</output></label>
+      </div>
+    </section>
+    <section class="panel multitrack" aria-labelledby="multitrackHeading">
+      <h2 id="multitrackHeading">Multitrack editing</h2><button id="upgradeMultitrack" type="button">Upgrade this timeline to multitrack</button>
+      <p class="muted small">Four video and eight audio tracks, 60 seconds at 30 fps. Higher video tracks composite above lower tracks. Render preview uses the same effects as export.</p>
+      <div id="multitrackEditor" hidden>
+        <div class="row"><label>New track name<input id="multiTrackName" maxlength="120" value="New track"></label><label>Kind<select id="multiTrackKind"><option value="video">Video</option><option value="audio">Audio</option></select></label><button id="multiAddTrack" data-multi-edit type="button">Add track</button></div>
+        <label><input id="multiSnap" type="checkbox">Snap timeline movement</label><label>Snap spacing (frames)<input id="multiSnapFrames" type="number" min="1" max="300" value="30"></label>
+        <div id="multiTracks" aria-label="Video and audio tracks"></div>
+        <div class="row"><label>Source<select id="multiSource"></select></label><label>Track<select id="multiPlaceTrack"></select></label><label>Start frame<input id="multiPlaceStart" type="number" min="0" max="1799" value="0"></label><button id="multiPlaceSource" data-multi-edit type="button">Place source</button></div>
+        <fieldset id="multiClipControls" hidden><legend>Selected clip</legend><div class="row"><label>Timeline start frame<input id="multi-start" type="number" min="0" max="1799" step="1"></label><label>Source in frame<input id="multi-in" type="number" min="0" max="1799" step="1"></label><label>Source out frame<input id="multi-out" type="number" min="1" max="1800" step="1"></label><label>Volume %<input id="multi-volume" type="number" min="0" max="200" step="1"></label></div>
+          <label>Fade in frames<input id="multi-fadeIn" type="number" min="0" max="1800" step="1"></label>
+          <label>Fade out frames<input id="multi-fadeOut" type="number" min="0" max="1800" step="1"></label>
+          <div id="multiVideoEffects" class="row"><label>X %<input id="multi-x" type="number" min="-100" max="100" step="1"></label><label>Y %<input id="multi-y" type="number" min="-100" max="100" step="1"></label><label>Scale %<input id="multi-scale" type="number" min="10" max="200" step="1"></label><label>Opacity %<input id="multi-opacity" type="number" min="0" max="100" step="1"></label><label>Brightness<input id="multi-brightness" type="number" min="-100" max="100" step="1"></label><label>Contrast %<input id="multi-contrast" type="number" min="0" max="300" step="1"></label><label>Saturation %<input id="multi-saturation" type="number" min="0" max="300" step="1"></label><label>Fade style<select id="multi-transition"><option value="dissolve">Dissolve</option><option value="black">Fade through black</option></select></label><label><input id="multi-audioEnabled" type="checkbox">Include source sound</label></div>
+          <div class="row"><label>Split at timeline frame<input id="multiSplitFrame" type="number" min="1" max="1799" value="30"></label><button id="multiSplit" type="button">Split</button><button id="multiDuplicate" type="button">Duplicate clip</button><button id="multiRemove" type="button">Remove</button><button id="multiRipple" type="button">Ripple delete</button></div>
+          <p class="muted small">Ripple removes the same time range across tracks. Split any other clips crossing that range first.</p>
+          <div class="row"><label>Linked audio track<select id="multiAudioTrack"></select></label><button id="multiExtractAudio" type="button">Extract linked audio</button><button id="multiUnlink" type="button">Unlink</button></div>
+          <div class="row"><label>Keyframe property<select id="multiKeyProperty"><option value="x">X %</option><option value="y">Y %</option><option value="scale">Scale %</option><option value="opacity">Opacity %</option><option value="volume">Volume %</option></select></label><label>Clip-local frame<input id="multiKeyFrame" type="number" min="0" max="1799" value="0"></label><label>Value<input id="multiKeyValue" type="number" value="100"></label><label>Interpolation<select id="multiKeyInterpolation"><option value="linear">Linear</option><option value="hold">Hold</option></select></label><button id="multiAddKey" type="button">Set keyframe</button></div><ul id="multiKeys" class="list"></ul>
+        </fieldset>
+        <div class="row"><label>Timed text<select id="multiTextKind"><option value="captions">Caption</option><option value="titles">Title</option></select></label><label>Text<input id="multiText" maxlength="240"></label><label>Start frame<input id="multiTextStart" type="number" min="0" value="0"></label><label>End frame<input id="multiTextEnd" type="number" min="1" value="30"></label><label>Position<select id="multiTextPosition"><option value="bottom">Bottom</option><option value="center">Center</option><option value="top">Top</option></select></label><label>Size<select id="multiTextSize"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label><button id="multiAddText" data-multi-edit type="button">Add timed text</button></div><ul id="multiTextList" class="list"></ul>
+        <button id="multiShowWaveform" type="button">Measure source waveform</button><canvas id="multiWaveform" width="600" height="80" aria-label="Measured source waveform"></canvas><p id="multiWaveformStatus" role="status"></p>
+      </div>
+    </section>
+    <section class="panel export" aria-labelledby="exportHeading">
+      <h2 id="exportHeading">Export</h2>
+      <p id="exportHint" class="muted">Save first: an export renders the last saved version.</p>
+      <div class="row">
+        <button id="renderPreview" type="button" disabled>Render preview</button>
+        <button id="exportMp4" type="button" class="primary" disabled>Export MP4</button>
+        <button id="cancelExport" type="button" hidden>Cancel</button>
+      </div>
+      <progress id="exportProgress" max="1" value="0" hidden></progress>
+      <p id="exportStatus" role="status" aria-live="polite"></p>
+      <div class="row"><a id="watchExport" target="_blank" rel="noopener" hidden>Watch</a> <a id="downloadExport" download hidden>Download MP4</a></div>
+    </section>
+  </main>
+  <script src="/api/video/editor/assets/editor-concierge-early.js"></script>
+  <script type="module" src="/api/video/editor/assets/editor.mjs"></script>
+</body>
+</html>

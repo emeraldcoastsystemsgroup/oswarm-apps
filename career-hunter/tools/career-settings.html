@@ -1,0 +1,759 @@
+<!doctype html>
+<!--
+  CHANGE LOG
+  30 | maintainer@emeraldcoastsystemsgroup.com | 1.70.0: the Settings home lists Saved answers (tools/career-saved-answers.html, GET /saved-answers-ui): the answers Career may give on an employer's form when it fills it in on the person's Chrome, and the ones kept from application cards.
+  29 | maintainer@emeraldcoastsystemsgroup.com | 1.68.9: Job preparation & submission points to Job Apply to choose which connected computer sends approved applications, keeping the four guarded workflow button names intact.
+  28 | maintainer@emeraldcoastsystemsgroup.com | 1.68.1 (Roger, 2026-11-16: "it fully generated my resume without asking me about adding in my optional addendum"): the Saved-job preparation card says what a background preparation does with other experience: each job is prepared with its own choice, or with the one the person prepared their last application with, and until they have chosen once, Career asks first and the job waits (career-workflow-settings.js says how many wait). Words only. Guard: tests/career-prepare-other-experience-route.test.mjs.
+  27 | maintainer@emeraldcoastsystemsgroup.com | 1.67.4: the address /settings?section=<name> opens that section as #<name> does. Today passes a page only its query, never its hash, so My jobs' Set your home link (?section=matching) lands on What I'm looking for, where Matching area is, inside Today too; ‹ Settings clears both.
+  26 | maintainer@emeraldcoastsystemsgroup.com | The nightly matching line reads a settled night's receipt (version 2) in words: scored on three runs each, close calls not settled yet, could not be read, no usable answer, not reached yet, and whether tonight's pass continues. A version-1 receipt reads as before.
+  25 | maintainer@emeraldcoastsystemsgroup.com | 1.61.3 (Roger, 2026-11-14: "the jobs run needs to be moved back to 1AM"): the line about when new matches come names no hour. The pull starts when the installation says (OSHAL_CAREER_INGEST_CRON), so "After each evening's job refresh" reads "After each job refresh". Words only.
+  24 | maintainer@emeraldcoastsystemsgroup.com | Offer default-off saved-job preparation with per-packet review or automatic readiness, explicitly stopping before submission.
+  -----------------------------------------------------------------------------
+  SEQ                 | AUTHOR                                      | DESCRIPTION
+  -----------------------------------------------------------------------------
+  1 | maintainer@emeraldcoastsystemsgroup.com | Document that bulk auto-submit opt-in authorizes employer-site final submission without a per-job click.
+  2 | maintainer@emeraldcoastsystemsgroup.com | Follow the shared portal palette and scoped Career branding without changing screen workflows or document paper.
+  3 | maintainer@emeraldcoastsystemsgroup.com | Expose source configuration, refresh health and private LinkedIn saved-job imports separately from profile enrichment.
+  4 | maintainer@emeraldcoastsystemsgroup.com | Accept pasted saved-job CSV and let a manual scoring pass use a small bounded batch.
+  5 | maintainer@emeraldcoastsystemsgroup.com | Expose owner-specific local-or-remote matching without a distance penalty for fully remote work.
+  6 | maintainer@emeraldcoastsystemsgroup.com | Show the owner-private nightly matching completion receipt and native job controls.
+  7 | maintainer@emeraldcoastsystemsgroup.com | Restore and check the owner's existing application-email routine alongside nightly matching, with clear update-review states.
+  8 | maintainer@emeraldcoastsystemsgroup.com | Refresh activation controls after a refused check so a newly suspended routine can be reviewed without reloading the page.
+  9 | maintainer@emeraldcoastsystemsgroup.com | Poll accepted manual scoring through the owner's actual run status and distinguish completion from an unavailable or unconfirmed result.
+  10 | maintainer@emeraldcoastsystemsgroup.com | Offer Stop scoring only for the exact acknowledged run when native cancellation is available; keep stopping and final publication separate from completion.
+  11 | maintainer@emeraldcoastsystemsgroup.com | Resume the tab's acknowledged score task after reload; current owner-scoped status remains authoritative over cached ids and limits.
+  13 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (grade C): a 3,200px column of 14 cards with seven Save buttons, two Remote checkboxes, and the matching preferences last. Settings is one home of sections (Matching first, then Target companies, Imports, Refresh and sources, Email and keys, Résumé and materials), each row opening its own page with a way back (#section addresses, so the browser's Back returns to the list). One "Remote jobs only" toggle replaces the two Remote checkboxes; preferences save on change with a "Saved" caption (imports and keys keep their buttons, they are events); the administrator source configuration link is withheld from members (the companies route answers 403 for them); the hardcoded school and county directory is gone from the generic screen; controls are 44px with 16px text on touch; each explanation is one line with the rest under Help. Guard: tests/career-settings-home.test.mjs.
+  12 | maintainer@emeraldcoastsystemsgroup.com | Show actual per-job preparation and exact-packet submission on managed installations; leave unsupported legacy digest and bulk toggles inactive without changing saved consent.
+  14 | maintainer@emeraldcoastsystemsgroup.com | UX Design Standard sweep: route Add career materials directly into Resume Studio (#materials), style CSV file input as a kit drop zone, contain overscroll, and declare DS-00..DS-45 contract attributes.
+  15 | maintainer@emeraldcoastsystemsgroup.com | 1.52.2 (Roger, 2026-11-10, on a phone: Target titles "says saved after a tabbed out change but it doesnt save" and has "no way to save changes"). The caption said Saved whatever the server answered, and the server keeps at most 16 titles of 3 to 60 characters, so a dropped title vanished under a Saved caption. The list is now a multi-line box, one title per line, with a Save titles button; the line under it says how many were saved and names the ones not kept, or says Not saved with the reason. Matching area, digest and automation captions say Not saved when the save is refused.
+  16 | maintainer@emeraldcoastsystemsgroup.com | Career opens as its own application: load the page frame (career-frame.js and its stylesheet), which draws Career's top bar and takes the whole window when the page is the top window or the cockpit frames it.
+  17 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, changes 1 and 14, words only (no control moved, hidden or renamed in a request). The sections read What I'm looking for (was Matching), Companies I want (was Target companies), Check for new jobs now (was Refresh and sources) and Email updates (was Email and keys), each with one line in a job seeker's words. The example job titles are ordinary ones, and the lines that named the vendor's platform say Career. Guard: tests/career-settings-home.test.mjs.
+  18 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, change 14's last line, and the page names. The page is titled and headed Settings (was Career Settings), and the lines that name another page say My jobs, My résumé and Find jobs. The job-source controls are shown only to a person the server admits to the Companies page, which is bound to career.administer: Sources and pull health, Pull jobs now, Jobs per score pass, the AI model and the Firecrawl key. Everyone else sees one button under Check for new jobs now, which starts the same check without the count box, and Email updates without the two engine cards. The page asks the Companies route as it already did for the source link; until that answers, and when it cannot be asked, the page shows what a job seeker sees. Hiding is presentation: no route or binding changed. Guard: tests/career-settings-administrator.test.mjs.
+  19 | maintainer@emeraldcoastsystemsgroup.com | 1.55.0: the line under Job preparation & submission named two buttons the application route no longer has (Customize documents, Review and submit). It names the route as it is: Prepare application, then on the Send step Open the employer's form and I applied, with Send it for me from my computer while a computer is connected. Words only. Guard: tests/career-words.test.mjs.
+  20 | maintainer@emeraldcoastsystemsgroup.com | Review of 1.55.0, item 3: Pull jobs now leaves the page when the refresh state says a pull cannot be started here (career-settings-support.js sets hidden on it); the button's own rule keeps the attribute stronger than the .btn display. Guard: tests/career-settings-administrator.test.mjs.
+  21 | maintainer@emeraldcoastsystemsgroup.com | Career Accounts uses native saved Gmail authorization separately from dated mailbox checks; LinkedIn profile work keeps the person's browser sign-in.
+ -->
+<html lang="en" data-theme="midnight" data-career-surface="settings" data-ds-category="form" data-ds-first-action="tap"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js"></script>
+<link rel="stylesheet" href="/api/career-hunter/static/career-hunter.css">
+<style>
+html,body{overscroll-behavior:contain}
+#careerAccounts [hidden]{display:none!important}
+#careerAccounts button,#careerAccounts a{min-height:44px;min-width:44px;overflow-wrap:anywhere;white-space:normal}
+#careerAccounts a{display:inline-flex;align-items:center}
+html.in-shell h1,html.in-shell .lede{display:none}
+#linkedinJobsList a,#communitySourceList a{overflow-wrap:anywhere}
+#linkedinJobsList{max-height:420px;overflow:auto}
+#linkedinJobsCsv{box-sizing:border-box;width:100%;min-height:110px;resize:vertical}
+#titleTerms{box-sizing:border-box;width:100%;min-height:132px;resize:vertical;padding:8px 10px;border:1px solid var(--ds-edge);border-radius:var(--ds-radius-m,8px);background:var(--ds-surface);color:var(--ds-ink);font:inherit;line-height:1.45}
+#titleSaved{margin-left:0}
+#cancelScore[hidden],#runPull[hidden]{display:none!important}
+/* UX audit 2026-11-06: one Settings home of sections. */
+.settings-home{list-style:none;margin:0 0 16px;padding:0;border:1px solid var(--ds-edge);border-radius:var(--ds-radius-l);background:var(--ds-surface);overflow:hidden}
+.settings-home li+li{border-top:1px solid var(--ds-hairline)}
+.settings-home a{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:8px 16px;color:var(--ds-ink);text-decoration:none}
+.settings-home a:hover{background:var(--ds-surface-3)}
+.settings-home small{display:block;color:var(--ds-ink-2);font-size:12px;margin-top:2px}
+.settings-home a::after{content:"›";font-size:18px;color:var(--ds-ink-2)}
+html[data-settings-section] .settings-home, html[data-settings-section] .lede{display:none}
+html:not([data-settings-section]) [data-section], html:not([data-settings-section]) #sectionBack{display:none!important}
+#sectionBack{margin:0 0 12px}
+/* The administrator's controls are out of the page until the server has said the person is one (see showAdministrator). */
+html:not([data-career-administrator]) [data-administrator], html[data-career-administrator] [data-seeker]{display:none!important}
+[data-saved]{margin-left:8px}
+.off-section{display:none!important}
+.card details.help{margin-top:6px;color:var(--ds-ink-2)}
+.card details.help>summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+input[type=text],input[type=password],input[type=number],select{min-height:44px}
+label:has(>input[type=checkbox]){display:inline-flex;align-items:center;gap:10px;min-height:44px}
+input[type=checkbox]{width:22px;height:22px}
+@media (pointer: coarse){input,select,textarea{font-size:16px!important}}
+.card[hidden],#nativeWorkflow[hidden]{display:none!important}
+@media (max-width: 640px) {
+  .lede { display: none; }
+  .row { flex-direction: column; align-items: flex-start; }
+  input[type=text], input[type=password] { min-width: 0; width: 100%; font-size: 16px; }
+  .btn { width: 100%; padding: 10px 13px; font-size: 14px; }
+  .wrap { padding: 12px 12px 40px; }
+}
+</style>
+  <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<link rel="stylesheet" href="/api/career-hunter/static/career-theme.css">
+<link rel="stylesheet" href="/api/career-hunter/static/career-frame.css"><script src="/api/career-hunter/static/career-frame.js"></script></head><body>
+<div class="wrap" data-ds-work>
+  <h1>Settings</h1>
+  <p class="lede">What you are looking for, the companies you want, and how Career checks for jobs and replies.</p>
+  <ul class="settings-home" aria-label="Settings sections">
+    <li><a href="#matching" data-open="matching">What I'm looking for<small>Job titles, where and how far, remote work, nightly matches</small></a></li>
+    <li><a href="#companies" data-open="companies">Companies I want<small>Career checks these every night</small></a></li>
+    <li><a href="#imports" data-open="imports">Imports<small>Jobs you saved on LinkedIn</small></a></li>
+    <li><a href="#refresh" data-open="refresh">Check for new jobs now<small>Look again<span data-administrator>, see how the last check went,</span> and see how applications are prepared</small></a></li>
+    <li><a href="#keys" data-open="keys">Email updates<small>Replies about your applications<span data-administrator>, and the AI and web search Career uses</span></small></a></li>
+    <li><a href="#accounts" data-open="accounts">Accounts<small>Gmail for application replies and how LinkedIn uses your browser</small></a></li>
+    <li><a href="#materials" data-open="materials">Résumé and materials<small>Your résumé, work samples and other materials</small></a></li>
+    <li><a href="/api/career-hunter/saved-answers-ui" data-career-tool="career-settings" id="savedAnswersLink">Saved answers<small>Answers Career may give on an employer’s form, and the ones you kept</small></a></li>
+  </ul>
+  <button type="button" class="ck-tertiary" id="sectionBack">‹ Settings</button>
+
+  <div class="card" id="careerAccounts" data-section="accounts">
+    <h2>Accounts Career uses</h2>
+    <p class="hint">Gmail supplies application replies. A saved authorization does not prove mail-read access; Career checks that the mailbox matches the submission email on your résumé.</p>
+    <p id="careerAccountsState" class="hint" role="status">Open this section to read your saved authorization.</p>
+    <div id="careerSavedAccounts"></div>
+    <div class="row"><button type="button" class="btn primary" id="careerGmailConnect" disabled>Connect Gmail</button><button type="button" class="btn" id="careerAccountsRefresh">Refresh account status</button></div>
+    <p id="careerAccountsNotice" class="hint" role="status" aria-live="polite"></p>
+    <div class="row"><a id="careerGmailAgain" class="btn" target="_blank" rel="noopener" hidden>Open sign-in window again</a><button type="button" class="btn" id="careerGmailStop" hidden>Stop waiting</button></div>
+    <div id="careerMailboxEvidence"></div>
+    <p class="hint">Connecting Gmail here never starts a check or sends messages.</p>
+    <p><a class="btn" href="#keys">Email updates</a></p>
+    <h3>LinkedIn profile</h3>
+    <p class="hint">Profile updates use your signed-in browser. Sign in to LinkedIn in the browser attached to Orbit; a saved Social authorization does not verify that browser session.</p>
+    <div id="careerSocialAccount"><p class="hint">Social posting is optional and separate from your LinkedIn profile workflow.</p></div>
+  </div>
+
+  <div class="card" id="sourceConfiguration" data-section="refresh" data-administrator>
+    <h2>Sources &amp; pull health</h2>
+    <p class="hint">Review each employer's careers address, supported job board and last pull result. Add your own careers URLs under Companies I want. Source failures stay separate from a successful refresh.</p>
+    <div class="row">
+      <a class="btn" href="/api/career-hunter/search-ui">Open jobs &amp; map</a>
+      <a class="btn" id="adminSources" href="/api/career-hunter/companies-admin" hidden>Source configuration &amp; pull health (administrator)</a>
+      <a class="btn" href="#companies" data-open="companies">Companies I want</a>
+    </div>
+    <p class="hint" id="refreshHealth" role="status">Checking refresh status…</p>
+    <button type="button" class="btn" id="checkRefreshHealth">Check refresh status</button>
+  </div>
+
+  <div class="card" id="linkedinJobs" data-section="imports">
+    <h2>LinkedIn saved jobs · private to you</h2>
+    <p class="hint">Save matches you like on LinkedIn, then request your <b>Saved Jobs</b> data from
+      <a href="https://www.linkedin.com/help/linkedin/answer/a1339364" target="_blank" rel="noopener">LinkedIn's data download</a>.
+      Extract the Saved Jobs CSV and import it here. This imports saved leads; it does not automatically download LinkedIn recommendations or mark an application submitted.</p>
+    <div class="row">
+      <label for="linkedinJobsFile" class="ck-dropzone" style="flex:1 1 240px"><span id="linkedinJobsDropLabel">Drop Saved Jobs CSV here, or tap to choose</span><input id="linkedinJobsFile" type="file" accept=".csv,text/csv" /></label>
+      <button type="button" class="btn primary" id="linkedinJobsImport">Import saved jobs</button>
+    </div>
+    <label for="linkedinJobsCsv" class="hint">Or paste saved-job CSV</label>
+    <textarea id="linkedinJobsCsv" placeholder="Job Title,Company Name,Job URL" aria-describedby="linkedinJobsPasteHint"></textarea>
+    <p class="hint" id="linkedinJobsPasteHint">Use a CSV file or paste its contents. Include the job title, company name and LinkedIn job URL.</p>
+    <p class="hint" id="linkedinJobsStatus" role="status">Loading your imported leads…</p>
+    <div id="linkedinJobsList"></div>
+  </div>
+
+  <div class="card" id="communitySources" hidden>
+    <h2>Schools, colleges &amp; community employers</h2>
+    <p class="hint">Local public employers often use separate hiring systems. Open their official vacancies below or add a supported feed to your targets. A linked careers page alone does not mean its jobs have been imported.</p>
+    <div id="communitySourceList" class="hint">Loading source directory…</div>
+    <p id="communitySourceStatus" class="hint" role="status"></p>
+  </div>
+
+  <div class="card" data-section="keys" data-administrator>
+    <h2>AI model</h2>
+    <p class="hint">Job scoring and résumé/cover writing use the <b>AI model this installation runs</b> — no separate key needed here. Manage the connection in <a href="/utilities" target="_top">Utilities &amp; Connectors</a>.</p>
+    <div class="row">
+      <span id="anthropicState" class="pill-no">Checking…</span>
+    </div>
+  </div>
+
+  <div class="card" data-section="keys" data-administrator>
+    <h2>Firecrawl (optional)</h2>
+    <p class="hint">A Firecrawl API key enables richer web search for finding recruiters and careers pages. Only used if you enter one.</p>
+    <div class="row">
+      <span id="firecrawlState" class="pill-no">Checking…</span>
+      <input type="password" id="firecrawlKey" placeholder="fc-…">
+      <button class="btn primary" id="firecrawlSave">Save key</button>
+      <button class="btn" id="firecrawlClear">Remove</button>
+    </div>
+  </div>
+
+  <div class="card" id="checkNow" data-section="refresh">
+    <h2><span data-seeker>Check for new jobs now</span><span data-administrator>Refresh</span></h2>
+    <p class="hint" data-seeker>Career looks again at jobs posted in the last seven days and scores them against your job titles and where you want to work.</p>
+    <p class="hint" data-administrator>The shared pull refreshes job listings and their keyword index. Score fresh now checks openings from the last seven days against your saved target titles and matching area, including teaching and support roles. Review Sources &amp; pull health for individual employer outcomes.</p>
+    <div class="row">
+      <button class="btn" id="runPull" data-administrator>Pull jobs now</button>
+      <label class="hint" style="margin:0" data-administrator>Jobs per score pass <input id="scoreLimit" type="number" min="1" max="50" step="1" value="50" style="width:5em"></label>
+      <button class="btn" id="runScore"><span data-seeker>Check for new jobs now</span><span data-administrator>Score fresh now</span></button>
+      <button class="btn" id="cancelScore" type="button" hidden><span data-seeker>Stop checking</span><span data-administrator>Stop scoring</span></button>
+      <span id="runOut" class="hint" style="margin:0" role="status" aria-live="polite"></span>
+    </div>
+  </div>
+
+  <div class="card" id="applicationWorkflow" data-section="refresh">
+    <h2>Saved-job preparation</h2>
+    <p class="hint">Off unless you turn it on. Career can prepare your saved jobs in the background, using your main résumé and any tailoring already saved for each job. This includes your existing saved jobs. New preparations use the choice below.</p>
+    <p class="hint" id="workflowExperience">Other experience: each job is prepared with its own choice, or with the one you prepared your last application with. Until you have chosen once, Career asks first and the job waits.</p>
+    <label class="choice"><input type="checkbox" id="workflowEnabled" disabled> Prepare saved jobs for me</label>
+    <fieldset id="workflowChoices" disabled><legend>Before an application is ready to submit</legend>
+      <label class="choice"><input type="radio" name="workflowMode" value="review" checked> Review each application first</label>
+      <label class="choice"><input type="radio" name="workflowMode" value="automatic"> Let Career finish preparation by itself</label>
+    </fieldset>
+    <p class="hint">Automatic preparation ends at ready to submit with the employer’s link. Career does not send an application to an employer automatically. Apply on the employer’s form, or separately approve the exact packet for a connected computer to send. Anything stuck stays in Getting ready with a reason.</p>
+    <p class="hint">Turning this off stops future preparations. Work already started may finish. Career does not retry stopped work by itself; open it in Getting ready to review and retry.</p>
+    <button class="btn primary" id="workflowSave" disabled>Save preparation choice</button>
+    <p id="workflowState" role="status">Reading your preparation choice…</p>
+    <a class="btn" href="/api/career-hunter/board-native?view=queue" data-career-tool="career-submissions">Open Getting ready</a>
+  </div>
+
+  <div class="card" id="operationAvailability" data-section="refresh">
+    <h2>Job preparation &amp; submission</h2>
+    <p class="hint" id="operationModeStatus" role="status">Checking available automation controls…</p>
+    <div id="nativeWorkflow" hidden>
+      <p class="hint">Nightly matching refreshes your fits. In My jobs, press <b>Prepare application</b> on a job to write its résumé and cover letter with you. On its Send step, <b>Open the employer’s form</b>, apply, and press <b>I applied</b>; with a computer connected, <b>Send it for me from my computer</b> is offered there too, using the connected device you choose in <a href="/cockpit/?app=job-apply" target="_top">Job Apply</a>. Email updates watch for replies to the applications you have recorded.</p>
+      <a class="btn" href="/api/career-hunter/board-native">Open My jobs</a>
+    </div>
+  </div>
+
+  <div class="card" id="legacyDigest" data-section="keys" hidden>
+    <h2>Daily digest</h2>
+    <p class="hint">Once a day, Career checks for new high-fit matches and sends them to you over <b>your own connected channel</b> — email from your Gmail, or a text from your Twilio. On by default; nothing is sent on days with no new matches, and never more than once a day.</p>
+    <div class="row">
+      <label class="hint" style="margin:0;display:flex;align-items:center;gap:6px"><input type="checkbox" id="digestEnabled" checked> Notify me about new matches</label>
+      <span id="digestEmailState" class="pill-no">Email: checking…</span>
+      <span id="digestTextState" class="pill-no">Text: checking…</span>
+    </div>
+    <div class="row">
+      <input type="text" id="digestPhone" placeholder="+15551234567 (for the text channel)">
+      <button class="btn primary" id="digestSave" hidden>Save digest settings</button>
+      <span class="ck-saved" data-saved="digest" role="status"></span>
+      <button class="btn" id="digestPreview">Preview today's digest</button>
+    </div>
+    <div id="digestOut" class="hint" style="white-space:pre-wrap"></div>
+  </div>
+
+  <div class="card" id="legacyAutomation" data-section="refresh" hidden>
+    <h2>Automation</h2>
+    <p class="hint"><b>Off unless you turn it on.</b> With automation off, Career never generates
+    application drafts or queues submissions on its own — the nightly run leaves your queue
+    untouched, and everything happens only when you click it. Opting in to <b>auto-generate</b>
+    lets the nightly run AI-score fresh matches and add draft applications to your Approvals
+    queue (you still approve each one). <b>Auto-submit</b> is a separate outward-action consent:
+    it authorizes connected desktop workers to fill employer forms and click their final Submit
+    buttons for ready applications in bulk, without a separate per-job click. CAPTCHA and two-factor
+    prompts still pause for you.</p>
+    <div class="row">
+      <label class="hint" style="margin:0;display:flex;align-items:center;gap:6px"><input type="checkbox" id="autoGenerate"> Auto-generate drafts from the nightly run</label>
+      <label class="hint" style="margin:0;display:flex;align-items:center;gap:6px"><input type="checkbox" id="autoSubmit"> Authorize bulk final submission of ready applications</label>
+    </div>
+    <div class="row">
+      <span id="autoState" class="pill-no">Checking…</span>
+      <button class="btn primary" id="autoSave" hidden>Save automation settings</button>
+      <span class="ck-saved" data-saved="auto" role="status"></span>
+    </div>
+  </div>
+
+  <div class="card" data-section="materials">
+    <h2>Your résumé &amp; career materials</h2>
+    <p class="hint">Upload or edit your main résumé, work samples, LinkedIn exports and job emails on My résumé.</p>
+    <div class="row">
+      <a class="btn primary" data-career-tool="career-resume-studio" href="/api/career-hunter/resume-studio">Open My résumé</a>
+      <a class="btn" data-career-tool="career-resume-studio" href="/api/career-hunter/resume-studio#materials">Add career materials</a>
+    </div>
+  </div>
+
+  <div class="card" data-section="matching" hidden>
+    <h2>Remote only</h2>
+    <p class="hint">When this is on, the <b>automated match</b> considers only postings the feed flags as remote: the nightly AI scoring pass skips on-site roles (so no tokens are spent on jobs you would not take), your digest carries remote roles only, and your job board defaults to remote. Find jobs keeps its own Any / Remote / On-site pills, and an explicit pill always wins.</p>
+    <div class="row">
+      <span id="remoteState" class="pill-no">Checking…</span>
+    </div>
+    <div class="row">
+      <label class="hint"><input type="checkbox" id="remoteOnly"> Match remote roles only</label>
+      <button class="btn primary" id="remoteSave" hidden>Save</button>
+    </div>
+    <div id="remoteOut" class="hint"></div>
+  </div>
+
+  <div class="card" data-section="matching">
+    <h2>Target titles</h2>
+    <p class="hint">On top of the keyword prefilter, Career runs a daily <b>title pass</b> that AI-scores roles whose titles match <b>your</b> target list — so your best-fit roles surface even when the keyword score misses them. It considers jobs posted in the last 7 days (or first seen this week when the feed has no posted date). Seeded from your uploaded résumé; edit any time (comma-separated). Each run is capped, and it runs at most once a day.</p>
+    <div class="row">
+      <span id="titleState" class="pill-no">Checking…</span>
+    </div>
+    <div class="row">
+      <textarea id="titleTerms" rows="5" aria-describedby="titleTermsHint" placeholder="One title per line, for example:&#10;Registered nurse&#10;Warehouse supervisor&#10;Office manager"></textarea>
+    </div>
+    <p class="hint" id="titleTermsHint">Up to 16 titles, each 3 to 60 characters. One per line, or separated by commas.</p>
+    <div class="row">
+      <button class="btn primary" id="titleSave">Save titles</button>
+      <span class="ck-saved" id="titleSaved" data-saved="titles" role="status"></span>
+    </div>
+    <div class="row">
+      <label class="hint" for="titleLimit">Jobs this pass</label>
+      <input type="number" id="titleLimit" min="1" max="150" step="1" value="25" style="width:80px">
+      <button class="btn" id="titleRun">Run title pass now</button>
+    </div>
+    <div id="titleOut" class="hint" style="white-space:pre-wrap"></div>
+    <h3>Matching area</h3>
+    <p class="hint">Local and hybrid jobs must be within this radius. Include remote jobs to consider them independently of office distance; matching still checks location eligibility. Distances use city coordinates, not driving routes.</p>
+    <div class="row">
+      <label for="scopeNear">Local work near</label>
+      <input type="text" id="scopeNear" placeholder="City, ST or ZIP">
+      <label for="scopeRadius">Radius (miles)</label>
+      <input type="number" id="scopeRadius" min="1" max="250" value="70" style="width:80px">
+      <input type="checkbox" id="scopeRemote" checked hidden>
+      <label><input type="checkbox" id="remoteJobsOnly"> Remote jobs only</label>
+      <button class="btn primary" id="scopeSave" hidden>Save matching area</button>
+      <span class="ck-saved" data-saved="scope" role="status"></span>
+    </div>
+    <div id="scopeOut" class="hint" role="status"></div>
+    <h3>Nightly résumé matches</h3>
+    <p class="hint">After each job refresh, this job matches recent openings to your résumé, then scores up to 50 new or changed jobs using your titles and matching area (more where your installation turns on settled scoring; the line below says what the last night did). It checks for published results every 30 minutes and runs once per evening refresh cycle, continuing at the next checks when settled scoring allows a longer night. Enable, pause or run it below.</p>
+    <div id="nightlyMatchOut" class="hint" role="status"></div>
+    <div id="nightlyJobState" class="hint" role="status">Checking scheduled job…</div>
+    <div class="row">
+      <button class="btn primary" id="nightlyEnable">Enable nightly matching</button>
+      <button class="btn" id="nightlyRun">Run nightly matching now</button>
+      <button class="btn" id="nightlyPause">Pause nightly matching</button>
+    </div>
+  </div>
+
+  <div class="card" data-section="keys">
+    <h2>Application email updates</h2>
+    <p class="hint">Check your connected submission mailbox every 15 minutes for acknowledgements, interviews, offers and rejections that match an application on your board. This reads email; it sends no messages or job applications. Enable it again here if an application update pauses the routine for review.</p>
+    <div id="mailJobState" class="hint" role="status">Checking email monitor…</div>
+    <div class="row">
+      <button class="btn primary" id="mailEnable">Enable email monitoring</button>
+      <button class="btn" id="mailRun">Check application email now</button>
+      <button class="btn" id="mailPause">Pause email monitoring</button>
+    </div>
+  </div>
+
+  <div class="card" data-section="companies">
+    <h2>Companies I want (your list)</h2>
+    <p class="hint">The shared company list is the portal's — an admin curates it under <b>Companies</b>. This is <b>your</b> extension of it: paste an employer's careers or jobs URL and Career adds that employer to the nightly check. A URL is accepted only when it matches a supported job board (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Workday, iCIMS, Eightfold and the other boards the engine reads); anything else is rejected and not stored.</p>
+    <div class="row">
+      <input type="text" id="targetUrl" placeholder="https://boards.greenhouse.io/acme  ·  https://acme.wd5.myworkdayjobs.com/External">
+      <button class="btn primary" id="targetAdd">Add target</button>
+    </div>
+    <div id="targetOut" class="hint" style="white-space:pre-wrap"></div>
+    <div id="targetList" class="hint"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const API='/api/career-hunter', $=(s)=>document.querySelector(s);
+let careerOperationMode='unknown';
+for(const id of ['legacyDigest','legacyAutomation'])for(const control of $('#'+id).querySelectorAll('input,button'))control.disabled=true;
+function setCareerOperationMode(managed){
+  const previous=careerOperationMode;
+  careerOperationMode=managed===true?'per-job':managed===false?'legacy':'unknown';
+  const legacy=careerOperationMode==='legacy';
+  for(const id of ['legacyDigest','legacyAutomation']){
+    $('#'+id).hidden=!legacy;
+    for(const control of $('#'+id).querySelectorAll('input,button'))control.disabled=!legacy;
+  }
+  $('#operationAvailability').hidden=legacy;
+  $('#nativeWorkflow').hidden=careerOperationMode!=='per-job';
+  $('#operationModeStatus').textContent=careerOperationMode==='per-job'
+    ? 'Matching and email monitoring have their own Enable and Pause controls below. Document preparation starts from a selected job.'
+    : 'Automation availability could not be checked. You can still prepare and review individual jobs in My jobs.';
+  if(legacy&&previous!=='legacy'){void refreshDigest();void refreshAutomation();}
+}
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200);}
+async function jpost(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});return r.json().catch(()=>({}));}
+
+/* model-state:start */
+// Scoring and writing run on the Career bot, which uses this installation's AI model; a per-person Claude connection is
+// optional. The pill used to say 'not connected' unless that per-person row existed, while the installation model was
+// answering every scoring run and the concierge. `access` is the kernel's GET /api/providers/access for this person.
+function modelState(s, access) {
+  if (s && s.anthropicConnected) return { ok: true, text: '● Default LLM ready (your Claude connection)' };
+  if (access && access.hasActive === true) return { ok: true, text: '● Default LLM ready: this installation\'s AI model' };
+  if (access && access.hasActive === false) return { ok: false, text: '○ No AI model is set up on this installation yet' };
+  return { ok: false, text: '○ Could not check the AI model right now' };
+}
+/* model-state:end */
+async function refreshState(){
+  const [s, access] = await Promise.all([
+    fetch(API+'/settings/state').then(r=>r.json()).catch(()=>({})),
+    fetch('/api/providers/access',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).catch(()=>null),
+  ]);
+  const m = modelState(s, access);
+  $('#anthropicState').className = m.ok?'pill-ok':'pill-no';
+  $('#anthropicState').textContent = m.text;
+  $('#firecrawlState').className = s.firecrawlSet?'pill-ok':'pill-no';
+  $('#firecrawlState').textContent = s.firecrawlSet?'● Key set':'○ No key';
+}
+$('#firecrawlSave').onclick = async()=>{ const k=$('#firecrawlKey').value.trim(); if(!k){toast('Paste a key');return;} const r=await jpost(API+'/settings/firecrawl',{key:k}); $('#firecrawlKey').value=''; toast(r.ok?'Firecrawl key saved':'Failed'); refreshState(); };
+$('#firecrawlClear').onclick = async()=>{ await fetch(API+'/settings/key/firecrawl',{method:'DELETE'}); toast('Removed'); refreshState(); };
+/* score-run:start */
+let activeScoreRunId=null;
+const SCORE_ACK_KEY='career.score-ack.v1';
+function rememberScoreRun(runId,limit){try{sessionStorage.setItem(SCORE_ACK_KEY,JSON.stringify({runId,limit}));}catch{}}
+function clearScoreRun(){try{sessionStorage.removeItem(SCORE_ACK_KEY);}catch{}}
+function savedScoreRun(){
+  try{
+    const raw=sessionStorage.getItem(SCORE_ACK_KEY);
+    if(!raw||raw.length>256)return null;
+    const value=JSON.parse(raw);
+    return value&&typeof value.runId==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value.runId)
+      &&Number.isSafeInteger(value.limit)&&value.limit>=1&&value.limit<=50?value:null;
+  }catch{return null;}
+}
+function scoreRunState(data,runId,limit=50){
+  if(!data||!Array.isArray(data.runs))return{phase:'unavailable',done:false,text:'Could not check scoring progress. The accepted run may still be running.'};
+  const r=data.runs.find(r=>r.runId===runId);
+  if(!r)return{phase:'unconfirmed',done:false,text:'Scoring is no longer listed as active. Checking for its saved completion…'};
+  if(r.state==='succeeded'&&[r.scored,r.skipped,r.limit].every(Number.isSafeInteger)&&r.limit>=1&&r.limit<=50&&r.scored>=0&&r.skipped>=0&&r.scored+r.skipped<=r.limit)
+    return{phase:'succeeded',done:true,text:'Scoring complete: '+r.scored+' job'+(r.scored===1?'':'s')+' updated, '+r.skipped+' skipped. Open My jobs again to see the current matches.'};
+  if(r.state==='running')return{phase:'running',done:false,text:'Scoring is running. This pass considers up to '+limit+' job'+(limit===1?'':'s')+' posted within 7 days, using the indexing date only for undated postings, and your saved area and remote preference.'};
+  if(r.state==='cancelling')return{phase:'cancelling',done:false,text:'Stopping scoring. Waiting for confirmation…'};
+  if(r.state==='finishing')return{phase:'finishing',done:false,text:'Scoring is saving its result. Waiting for the saved completion…'};
+  if(r.state==='cancelled')return{phase:'cancelled',done:true,text:'Scoring was cancelled.'};
+  if(r.state==='failed')return{phase:'failed',done:true,text:'Scoring did not complete. You can try again.'};
+  return{phase:'unconfirmed',done:false,text:'Scoring completion could not be confirmed.'};
+}
+async function followScoreRun(runId,o,limit){
+  let missing=0,unavailable=0;
+  for(let attempt=0;attempt<900;attempt++){
+    const data=await fetch(API+'/runs',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).catch(()=>null);
+    const state=scoreRunState(data,runId,limit);
+    const active=Array.isArray(data?.runs)?data.runs.find(r=>r.runId===runId):null,stop=$('#cancelScore');
+    if(stop){stop.hidden=!(state.phase==='running'&&active?.canCancel===true);stop.disabled=state.phase==='cancelling';}
+    o.textContent=state.text;
+    if(state.done)return state.phase;
+    missing=state.phase==='unconfirmed'?missing+1:0;
+    unavailable=state.phase==='unavailable'?unavailable+1:0;
+    if(missing>=3){o.textContent='Scoring is no longer active; its completion could not be confirmed. Check My jobs before trying again.';return'unconfirmed';}
+    if(unavailable>=3)return'unavailable';
+    await new Promise(resolve=>setTimeout(resolve,2000));
+  }
+  o.textContent='Scoring progress could not be confirmed. The run may still be finishing; check My jobs.';
+  return'unconfirmed';
+}
+async function requestScoreStop(runId,o,button){
+  button.disabled=true;
+  try{
+    const r=await jpost(API+'/_runtime/runs/'+encodeURIComponent(runId)+'/cancel',{});
+    if(r.runId===runId&&r.state==='cancelled'&&r.cancelled===true){o.textContent='Scoring was cancelled.';return;}
+    if(r.runId===runId&&r.state==='cancelling'&&r.cancellationRequested===true){o.textContent='Stop requested. Waiting for scoring to stop…';return;}
+    o.textContent=r.state==='finishing'?'Scoring is already saving its result. Waiting for completion…':'Could not confirm the stop request. Check the current run before trying again.';
+    button.disabled=false;
+  }catch{o.textContent='Could not confirm the stop request. Scoring may still be running.';button.disabled=false;}
+}
+async function run(verb,label){
+  const o=$('#runOut'),button=$(verb==='score'?'#runScore':'#runPull');
+  if(button)button.disabled=true;
+  o.innerHTML='<span class="spin"></span> '+label+'…';
+  try{
+    const input=verb==='score'?$('#scoreLimit'):null;
+    const limit=input&&input.value!==undefined?Number(input.value):50;
+    if(verb==='score'&&(!Number.isSafeInteger(limit)||limit<1||limit>50)){o.textContent='Choose a whole number from 1 to 50 jobs per pass.';return;}
+    const r=await jpost(API+'/run/'+verb,verb==='score'?{limit}:{});
+    if(verb==='score'&&r.started){
+      toast('Score started');
+      const acceptedLimit=Number.isSafeInteger(r.limit)&&r.limit>=1&&r.limit<=50?r.limit:limit;
+      o.textContent='Score accepted: up to '+acceptedLimit+' job'+(acceptedLimit===1?'':'s')+' posted within 7 days, or indexed within 7 days when undated. Waiting for progress…';
+      if(!r.runId){o.textContent='Score accepted; progress is unavailable. Check My jobs later.';return;}
+      activeScoreRunId=r.runId;
+      rememberScoreRun(r.runId,acceptedLimit);
+      const state=await followScoreRun(r.runId,o,acceptedLimit);
+      if(state!=='unavailable')clearScoreRun();
+      if(state==='succeeded')toast('Score complete');
+      else if(state==='failed'||state==='cancelled')toast('Score '+state);
+      return;
+    }
+    o.textContent=r.ok?'Done.':'Failed: '+String(r.error||r.err||'Run could not start').slice(-120);
+    toast(r.ok?label+' complete':label+' failed');
+  }catch{ o.textContent='Could not confirm the request. Check progress or My jobs before trying again.'; }
+  finally{if(button)button.disabled=false;if(verb==='score'){activeScoreRunId=null;const stop=$('#cancelScore');if(stop)stop.hidden=true;}}
+}
+async function restoreScoreRun(){
+  const saved=savedScoreRun();if(!saved)return;
+  $('#scoreLimit').value=String(saved.limit);
+  const button=$('#runScore'),o=$('#runOut');button.disabled=true;activeScoreRunId=saved.runId;
+  o.textContent='Checking your previous scoring task…';
+  try{
+    const state=await followScoreRun(saved.runId,o,saved.limit);
+    if(state!=='unavailable')clearScoreRun();
+  }finally{activeScoreRunId=null;button.disabled=false;const stop=$('#cancelScore');if(stop)stop.hidden=true;}
+}
+/* score-run:end */
+$('#cancelScore').onclick=()=>{if(activeScoreRunId)void requestScoreStop(activeScoreRunId,$('#runOut'),$('#cancelScore'));};
+$('#runPull').onclick=()=>run('pull','Pull');
+$('#runScore').onclick=()=>run('score','Score');
+void restoreScoreRun();
+
+async function refreshDigest(){
+  if(careerOperationMode!=='legacy')return;
+  const s = await fetch(API+'/digest/state').then(r=>r.json()).catch(()=>({}));
+  $('#digestEnabled').checked = s.enabled !== false;
+  if (s.phone) $('#digestPhone').value = s.phone;
+  $('#digestEmailState').className = s.emailReady?'pill-ok':'pill-no';
+  $('#digestEmailState').textContent = s.emailReady?'● Email ready (your Gmail)':'○ Email: connect Google in Utilities';
+  $('#digestTextState').className = (s.textReady && s.phone)?'pill-ok':'pill-no';
+  $('#digestTextState').textContent = s.textReady?(s.phone?'● Text ready (your Twilio)':'○ Text: add your phone below'):'○ Text: connect Twilio in Utilities';
+}
+$('#digestSave').onclick = async()=>{
+  if(careerOperationMode!=='legacy')return;
+  const r = await jpost(API+'/settings/digest',{enabled:$('#digestEnabled').checked, phone:$('#digestPhone').value.trim()});
+  toast(r.ok?'Digest settings saved':(r.error||'Failed')); refreshDigest(); return r.ok===true;
+};
+$('#digestPreview').onclick = async()=>{
+  if(careerOperationMode!=='legacy')return;
+  const o=$('#digestOut'); o.innerHTML='<span class="spin"></span> Checking…';
+  const p = await fetch(API+'/digest/preview').then(r=>r.json()).catch(()=>({hits:[]}));
+  o.textContent = (p.hits&&p.hits.length)
+    ? p.hits.map((h,i)=>`${i+1}. [${h.fit}%] ${h.title} — ${h.company}${h.location?' · '+h.location:''}`).join('\n')
+    : 'No new matches since your last digest — nothing would be sent today.';
+};
+// ── Remote-only matching (migration 104) — the standing preference the AUTOMATED path reads ──
+async function refreshRemoteOnly(){
+  const s = await fetch(API+'/title-profile/state').then(r=>r.json()).catch(()=>({}));
+  const on = s.remoteOnly === true;
+  $('#remoteOnly').checked = on;
+  const one = $('#remoteJobsOnly'); if (one) one.checked = on;
+  $('#remoteState').className = on ? 'pill-ok' : 'pill-no';
+  $('#remoteState').textContent = on
+    ? '● Remote only — on-site roles are not scored, digested, or shown on your board'
+    : '○ Off — every in-lane role is matched, remote or on-site';
+}
+
+async function saveRemoteOnly(){
+  const remoteOnly = $('#remoteOnly').checked;
+  $('#remoteOut').textContent = 'Saving…';
+  const r = await jpost(API+'/settings/remote-only', { remoteOnly });
+  $('#remoteOut').textContent = r && r.ok
+    ? (remoteOnly ? 'Saved. New matches will be remote only.' : 'Saved. Remote-only restriction removed; your matching area still applies.')
+    : ((r && r.error) || 'Failed');
+  refreshRemoteOnly();
+}
+
+async function refreshTitles(){
+  const s = await fetch(API+'/title-profile/state').then(r=>r.json()).catch(()=>({}));
+  const terms = s.titleTerms||[];
+  if (document.activeElement !== $('#titleTerms') && !titlesEdited) $('#titleTerms').value = terms.join('\n');
+  $('#titleState').className = terms.length?'pill-ok':'pill-no';
+  $('#titleState').textContent = terms.length
+    ? (s.source==='derived' ? '● '+terms.length+' target titles (from your résumé — edit below)' : '● '+terms.length+' target titles saved')
+    : '○ No target titles yet — add some below, or upload a résumé first';
+  const scope = s.searchScope;
+  const nightly = s.nightlyMatching;
+  $('#nightlyMatchOut').textContent = !nightly
+    ? 'No completed nightly matching pass recorded yet. The line below says whether it is turned on.'
+    : nightly.version===2
+    ? 'Last completed '+new Date(nightly.completedAt).toLocaleString()+': '+nightly.keywordMatched+' keyword matches updated, '+nightly.scored+' AI-scored (each job asked three times), '
+      +nightly.undecided+' close calls not settled yet (asked again the next night; Check my fit on a saved job settles one now), '
+      +nightly.unreadable+' could not be read, '+nightly.failed+' got no usable answer, '+nightly.notReached+' not reached yet'
+      +(nightly.continues?' (tonight\'s pass continues at the next half-hourly check).':' (scored first on the next night).')
+    : 'Last completed '+new Date(nightly.completedAt).toLocaleString()+': '+nightly.keywordMatched+' keyword matches updated, '+nightly.scored+' AI-scored, '+nightly.skipped+' skipped.';
+  if (scope) {
+    if (document.activeElement !== $('#scopeNear')) $('#scopeNear').value = scope.near;
+    if (document.activeElement !== $('#scopeRadius')) $('#scopeRadius').value = scope.radiusMiles;
+    $('#scopeRemote').checked = scope.includeRemote;
+  }
+  $('#scopeOut').textContent = s.error ? 'Could not read matching area.' : scope
+    ? 'Saved: local work within '+scope.radiusMiles+' miles of '+scope.near+(scope.includeRemote?' plus remote jobs.':'.')
+    : 'No matching area saved yet.';
+}
+$('#scopeSave').onclick = async()=>{
+  $('#scopeOut').textContent = 'Saving…';
+  const r = await jpost(API+'/settings/title-profile',{scope:{near:$('#scopeNear').value,radiusMiles:Number($('#scopeRadius').value),includeRemote:$('#scopeRemote').checked}});
+  if (r.ok) { toast('Matching area saved'); await refreshTitles(); }
+  else $('#scopeOut').textContent = r.error || 'Matching area could not be saved.';
+  return r.ok===true;
+};
+async function readCareerJob(name){
+  const r=await fetch('/api/v1/agent/schedules'); const data=await r.json();
+  if(!r.ok) throw new Error(data.message||data.error||'Scheduled job status is unavailable.');
+  const job=(data.schedules||[]).find(j=>j.app==='career-hunter'&&j.name===name);
+  if(!job?.id) throw new Error('This Career routine is not registered on this installation.');
+  return job;
+}
+async function readNightlyJob(){ return readCareerJob('career-nightly-matches'); }
+async function refreshCareerJob(name,prefix){
+  try{
+    const j=await readCareerJob(name);
+    const state=j.status==='active'?'Enabled':j.status==='suspended'?'Paused for review. Enable it again to continue.':j.status==='not-activated'?'Not enabled for your account.':'Paused';
+    $(prefix+'JobState').textContent=state+(j.nextRunAt?' · Next check '+new Date(j.nextRunAt).toLocaleString():'');
+    $(prefix+'Enable').disabled=j.status==='active';
+    $(prefix+'Pause').disabled=j.status!=='active';
+    $(prefix+'Run').disabled=j.status!=='active';
+  }catch(e){
+    $(prefix+'JobState').textContent=e.message;
+    for(const suffix of ['Enable','Pause','Run']) $(prefix+suffix).disabled=true;
+  }
+}
+async function refreshNightlyJob(){ return refreshCareerJob('career-nightly-matches','#nightly'); }
+async function refreshMailJob(){ return refreshCareerJob('career-application-updates','#mail'); }
+async function changeCareerJob(name,prefix,action){
+  if(!['activate','deactivate','trigger'].includes(action)) return;
+  $(prefix+'JobState').textContent='Updating scheduled job…';
+  try{
+    const job=await readCareerJob(name);
+    const r=await fetch('/api/v1/agent/schedules/'+encodeURIComponent(job.id)+'/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(action==='activate'?{class:'person'}:{})});
+    const data=await r.json();
+    if(!r.ok) throw new Error(data.message||data.error||'The scheduled job request failed.');
+    toast(action==='trigger'?'Check requested':action==='activate'?'Routine enabled':'Routine paused');
+    await refreshCareerJob(name,prefix);
+    if(name==='career-nightly-matches') await refreshTitles();
+  }catch(e){
+    await refreshCareerJob(name,prefix);
+    const state=$(prefix+'JobState');
+    if(!state.textContent.includes(e.message)) state.textContent+=' · '+e.message;
+  }
+}
+async function changeNightlyJob(action){ return changeCareerJob('career-nightly-matches','#nightly',action); }
+async function changeMailJob(action){ return changeCareerJob('career-application-updates','#mail',action); }
+$('#nightlyEnable').onclick=()=>changeNightlyJob('activate');
+$('#nightlyPause').onclick=()=>changeNightlyJob('deactivate');
+$('#nightlyRun').onclick=()=>changeNightlyJob('trigger');
+$('#mailEnable').onclick=()=>changeMailJob('activate');
+$('#mailPause').onclick=()=>changeMailJob('deactivate');
+$('#mailRun').onclick=()=>changeMailJob('trigger');
+$('#remoteSave').onclick = saveRemoteOnly;
+/* Target titles. The server keeps at most 16 titles of 3 to 60 characters and drops repeats; the line under the box
+   says what it kept and names what it did not, so a title never disappears under a "Saved" caption. */
+let titlesEdited = false, titlesSaving = null;
+function typedTitles(text){ return String(text||'').split(/[,\n]/).map(t=>t.replace(/\s+/g,' ').trim()).filter(Boolean); }
+async function saveTitles(){
+  if (titlesSaving) return titlesSaving;
+  const box=$('#titleTerms'), out=$('#titleSaved'), typed=typedTitles(box.value);
+  out.textContent='Saving…';
+  titlesSaving=(async()=>{
+    const r = await jpost(API+'/settings/title-profile',{terms:box.value});
+    if (!r || r.ok!==true || !Array.isArray(r.titleTerms)) {
+      out.textContent='Not saved: '+((r&&r.error)||'the server did not answer')+'. Your list is still in the box; press Save titles to try again.';
+      toast('Target titles not saved'); return false;
+    }
+    const kept=r.titleTerms, keptKeys=new Set(kept.map(t=>t.toLowerCase())), seen=new Set();
+    const dropped=typed.filter(t=>{ const k=t.toLowerCase(); if(keptKeys.has(k)||seen.has(k)) return false; seen.add(k); return true; });
+    out.textContent='Saved '+kept.length+' title'+(kept.length===1?'':'s')+'.'
+      +(dropped.length?' Not kept: '+dropped.slice(0,6).join(', ')+(dropped.length>6?' and '+(dropped.length-6)+' more':'')+' (a title needs 3 to 60 characters, and the list holds 16).':'');
+    titlesEdited=false; box.value=kept.join('\n');
+    toast('Target titles saved'); refreshTitles(); return true;
+  })();
+  try { return await titlesSaving; } finally { titlesSaving=null; }
+}
+$('#titleTerms').addEventListener('input',()=>{ titlesEdited=true; $('#titleSaved').textContent='Not saved yet'; });
+$('#titleTerms').addEventListener('change',()=>{ if(titlesEdited) saveTitles(); });
+$('#titleSave').onclick = saveTitles;
+$('#titleRun').onclick = async()=>{
+  const limit=Number($('#titleLimit').value);
+  if (!Number.isInteger(limit) || limit<1 || limit>150) return toast('Choose between 1 and 150 jobs for this pass.');
+  const o=$('#titleOut'); o.innerHTML='<span class="spin"></span> Scoring title-matching roles…';
+  const r = await jpost(API+'/title-pass/run-now',{limit});
+  o.textContent = r.started
+    ? 'Scoring started for jobs posted in the last 7 days (or first seen this week when the feed has no posted date), up to '+limit+'. Check My jobs for new matches shortly.'
+    : ('Not started: '+(r.reason||r.error||'failed')+(r.reason==='no-title-profile'?' — save some target titles first.':''));
+  toast(r.started?'Title pass started':'Title pass not started');
+};
+// Career materials moved to Resume Studio (#materials); guard optional hook if absent.
+if ($('#artUpload')) $('#artUpload').onclick = async()=>{
+  const inp=$('#artFiles'); const files=inp&&inp.files; if(!files||!files.length){ toast('Pick one or more files'); return; }
+  const o=$('#artOut'); o.innerHTML='<span class="spin"></span> Reading your materials…';
+  const fd=new FormData(); fd.append('kind',$('#artKind').value); for(const f of files) fd.append('files',f);
+  try{
+    const r=await fetch(API+'/artifacts/upload',{method:'POST',body:fd}); const j=await r.json().catch(()=>({}));
+    if(!r.ok||!j.started){ o.textContent='Upload failed'+(j.error?': '+j.error:''); toast('Upload failed'); return; }
+    inp.value='';
+    o.textContent='Added '+(j.accepted?.length||0)+' file(s). Learning from them…'+(j.rejected?.length?(' ('+j.rejected.length+' skipped: unsupported type)'):'');
+    toast('Absorbing your materials');
+  }catch(e){ o.textContent='Upload failed: '+e.message; toast('Upload failed'); }
+};
+$('#linkedinJobsFile')?.addEventListener('change', ()=>{
+  const f=$('#linkedinJobsFile')?.files?.[0], lbl=$('#linkedinJobsDropLabel');
+  if(lbl) lbl.textContent=f?f.name:'Drop Saved Jobs CSV here, or tap to choose';
+});
+async function refreshAutomation(){
+  if(careerOperationMode!=='legacy')return;
+  const s = await fetch(API+'/automation/state').then(r=>r.json()).catch(()=>({}));
+  $('#autoGenerate').checked = s.autoGenerate === true;
+  $('#autoSubmit').checked = s.autoSubmit === true;
+  const on = s.autoGenerate === true || s.autoSubmit === true;
+  $('#autoState').className = on?'pill-ok':'pill-no';
+  $('#autoState').textContent = on
+    ? '● Automation ON: '+[s.autoGenerate?'auto-generate':null, s.autoSubmit?'auto-submit':null].filter(Boolean).join(' + ')
+    : '○ Automation OFF — nothing runs without you';
+}
+$('#autoSave').onclick = async()=>{
+  if(careerOperationMode!=='legacy')return;
+  const r = await jpost(API+'/settings/automation',{autoGenerate:$('#autoGenerate').checked===true, autoSubmit:$('#autoSubmit').checked===true});
+  toast(r.ok?'Automation settings saved':(r.error||'Failed')); refreshAutomation(); return r.ok===true;
+};
+// Target companies — the user's own extension of the admin's shared list. Accept/reject is the
+// server's verdict (the engine's URL classifier); this only renders what the server decided.
+const escT=(s)=>String(s??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function targetState(t){
+  if (t.status==='resolved') return 'resolved → '+escT(t.company_name||'')+(t.postings!=null?' ('+t.postings+' jobs on first scrape)':'');
+  if (t.status==='unresolved') return 'accepted, but could not be scraped: '+escT(t.reason||'unknown');
+  return 'accepted — registering and scraping now…';
+}
+async function refreshTargets(){
+  const s = await fetch(API+'/settings/targets').then(r=>r.json()).catch(()=>({targets:[]}));
+  const rows = s.targets||[]; const el=$('#targetList');
+  if(!rows.length){ el.textContent='No targets of your own yet — the portal list still applies to you.'; return; }
+  el.innerHTML = rows.map(t=>'<div class="row"><span class="pill-ok">'+escT(t.ats_type)+'</span> '
+    +'<a href="'+escT(t.url)+'" target="_blank" rel="noopener">'+escT(t.url)+'</a> <span>'+targetState(t)+'</span> '
+    +'<button class="btn" data-del="'+Number(t.id)+'">Remove</button></div>').join('');
+  el.querySelectorAll('[data-del]').forEach(b=>{ b.onclick=async()=>{
+    await fetch(API+'/settings/targets/'+b.getAttribute('data-del'),{method:'DELETE'}); toast('Removed from your list'); refreshTargets(); }; });
+}
+$('#targetAdd').onclick = async()=>{
+  const url=$('#targetUrl').value.trim(); if(!url){ toast('Paste a careers URL'); return; }
+  const o=$('#targetOut'); o.innerHTML='<span class="spin"></span> Checking the URL against the supported job boards…';
+  const r = await jpost(API+'/settings/targets',{url});
+  if(r.ok){ $('#targetUrl').value=''; o.textContent='Accepted as '+r.target.ats_type+' — registering the employer and scraping it now; the nightly run keeps it fresh from here.'; toast('Target accepted'); }
+  else if(r.rejected){ o.textContent='Rejected: '+(r.reason||'not a supported job-board URL')+'.\nSupported boards: '+((r.supported||[]).join(', ')||'see the Companies page')+'.'; toast('Not a supported job board'); }
+  else { o.textContent='Failed: '+(r.error||'unknown'); toast('Failed'); }
+  refreshTargets(); setTimeout(refreshTargets, 8000); setTimeout(refreshTargets, 30000);
+};
+/* ── UX audit 2026-11-06: one Settings home, save on change, one Remote toggle ─────────────── */
+const SECTIONS=['matching','companies','imports','refresh','keys','accounts','materials'];
+/* 1.67.4: ?section=<name> opens a section as #<name> does; Today passes a page its query, never its hash. */
+function sectionAsked(){ return location.hash.slice(1)||new URLSearchParams(location.search).get('section')||''; }
+function showSection(){
+  const id=sectionAsked(), on=SECTIONS.includes(id);
+  if(on) document.documentElement.dataset.settingsSection=id; else delete document.documentElement.dataset.settingsSection;
+  document.querySelectorAll('[data-section]').forEach(card=>card.classList.toggle('off-section',on&&card.dataset.section!==id));
+  if(on) window.scrollTo({top:0});
+}
+window.addEventListener('hashchange',showSection);
+$('#sectionBack').onclick=()=>{ const q=new URLSearchParams(location.search); q.delete('section'); history.replaceState(null,'',location.pathname+(q.size?'?'+q:'')); showSection(); };
+/* Save on change with a quiet "Saved" caption (§5.5); imports and keys keep their buttons, they are events. */
+function savedCaption(key,ok){ const el=document.querySelector('[data-saved="'+key+'"]'); if(el){ el.textContent=ok?'Saved':'Not saved'; clearTimeout(el._t); el._t=setTimeout(()=>{el.textContent='';},4000); } }
+function saveOnChange(ids,button,key){
+  ids.forEach(id=>{ const el=$('#'+id); if(el) el.addEventListener('change',async()=>{ try{ savedCaption(key,(await $('#'+button).onclick())!==false); }catch(_){ savedCaption(key,false); } }); });
+}
+saveOnChange(['scopeNear','scopeRadius'],'scopeSave','scope');
+saveOnChange(['digestEnabled','digestPhone'],'digestSave','digest');
+saveOnChange(['autoGenerate','autoSubmit'],'autoSave','auto');
+$('#remoteJobsOnly').addEventListener('change',async()=>{
+  $('#remoteOnly').checked=$('#remoteJobsOnly').checked; $('#scopeRemote').checked=true;
+  try{ await saveRemoteOnly(); savedCaption('scope',true); }catch(_){ savedCaption('scope',false); }
+});
+/* The job-source controls (Sources and pull health, the shared pull, jobs per score pass, the AI model, the Firecrawl key)
+   are the administrator's. The server says who that is: the Companies page is bound to career.administer, so its route
+   answers an administrator and refuses everyone else. Until it answers, and when it cannot be asked, the page shows what
+   a job seeker sees. This is presentation; every route keeps its own binding. */
+function showAdministrator(on){
+  document.documentElement.toggleAttribute('data-career-administrator',on===true);
+  $('#adminSources').hidden=on!==true;
+}
+fetch(API+'/companies-admin',{headers:{Accept:'application/json'},cache:'no-store'}).then(r=>showAdministrator(r.ok)).catch(()=>showAdministrator(false));
+/* Each explanation is one line; the rest is under Help, shown to whoever the explanation is for. */
+document.querySelectorAll('.card > p.hint:first-of-type, .card > p.hint[data-administrator]').forEach(p=>{
+  const text=p.textContent.trim(), cut=text.search(/[.!?](\s|$)/);
+  if(text.length<=140||cut<0||cut>=text.length-2) return;
+  const more=document.createElement('details'); more.className='help'; more.innerHTML='<summary>Help</summary>';
+  if(p.hasAttribute('data-administrator')) more.setAttribute('data-administrator','');
+  const rest=document.createElement('p'); rest.className='hint'; rest.innerHTML=p.innerHTML; more.append(rest);
+  p.textContent=text.slice(0,cut+1); p.after(more);
+});
+document.querySelectorAll('a[data-career-tool]').forEach(a=>a.addEventListener('click',e=>{ if(window.parent===window||!window.CareerJobActions) return; e.preventDefault(); CareerJobActions.navigate(a.dataset.careerTool,a.href); }));
+showSection();
+refreshState();
+refreshRemoteOnly();
+refreshTitles();
+refreshNightlyJob();
+refreshMailJob();
+refreshTargets();
+</script>
+<script src="/api/career-hunter/static/career-workflow-settings.js"></script>
+<script src="/api/career-hunter/static/career-settings-support.js"></script>
+<script src="/api/career-hunter/static/career-job-actions.js"></script>
+<script src="/api/career-hunter/static/career-accounts.js"></script>
+</body></html>

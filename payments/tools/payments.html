@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<!--
+  CHANGE LOG
+  1 | maintainer@emeraldcoastsystemsgroup.com | Stripe panel: the mode Stripe reports for the person's own pasted key
+    (not connected / key rejected / TEST / LIVE / unknown = treated as LIVE) is shown on the tab and the panel; a
+    Stripe payment page is created for an amount + description; recent Stripe payments with a full Refund. Every
+    money action asks to confirm, and a non-test key asks a second time naming LIVE (the server enforces both).
+  2 | maintainer@emeraldcoastsystemsgroup.com | 'Open Connections' replaced the whole tab (target=_top) while the panel said
+    'Then reload this page', so the docked app was gone. Connections (and each Connect link) opens in a new tab and this
+    page offers 'I have connected it: check again', which re-reads /providers in place.
+  3 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (payments--payments-home): the big Payments title card
+    and its repeated paste-your-key copy are gone (the shell names the app). Before Stripe is connected the page is one
+    card, one sentence and one solid primary, Connect Stripe (new tab, as before), with Check again that shows a spinner
+    and then the form or "Still not connected"; the payment-link form shows disabled with "Connect Stripe first". The
+    primary is a solid accent with on-accent ink and no underline; actions keep 8px apart; Recent payments gets a
+    status filter. No money action, confirmation or request changed.
+  Payments surface — take payments through a connected merchant account (Stripe / Square / PayPal).
+  Self-contained iframe page served by createPaymentsRoutes at /api/payments/. The merchant
+  connects their account on /utilities (Payments category); this page picks a connected rail,
+  takes a payment (Square: a card token; PayPal: a customer email → invoice), and lists history.
+  All work is auth-gated server-side; the charge runs on the merchant's brokered token.
+-->
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Payments</title>
+<script>
+  (() => {
+    const supported = ['midnight','daylight','ocean','sakura','forest','gray','black','light-blue','aurora','graphite','amber'];
+    try {
+      const saved = localStorage.getItem('cockpit-theme');
+      if (saved && supported.includes(saved)) {
+        document.documentElement.setAttribute('data-theme', saved);
+      }
+    } catch (_) {}
+  })();
+</script>
+<link rel="stylesheet" href="/fonts/codicon.css" />
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Business shell opens this page with ?audience=company: money in (completed,
+     awaiting, failed, test) and the providers, from the same routes as the full page, painted by the shared kit.
+     Any other request runs the full Payments page below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  function call(path, body) {
+    var opt = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' } : { credentials: 'same-origin', headers: { Accept: 'application/json' } };
+    return fetch('/api/payments' + path, opt).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.message || j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; } return j; }); });
+  }
+  function openFull(query) { window.location.assign(window.location.pathname + (query || '')); }
+  var LABEL = { square: 'Square', paypal: 'PayPal', stripe: 'Stripe' };
+  function cents(v) { return (Number(v) || 0) / 100; }
+  function kind(status) { var s = String(status || '').toLowerCase(); return /fail|declin|cancel|void|error/.test(s) ? 'failed' : /complet|paid|succeed|captur|settled/.test(s) ? 'done' : 'pending'; }
+  function within(c, hours) { var t = new Date(c.created_at || 0).getTime(); return t && Date.now() - t <= hours * 36e5; }
+  // The heading and the one action match the rails /providers listed: "Take a payment" only with a connected rail,
+  // "Connect" only for a rail this installation has a connector for, and neither when it offers no rail at all.
+  function railHead(providers, connected) {
+    if (connected.length) return { title: 'Money in', lede: '', action: 'Take a payment' };
+    var connectable = providers.filter(function (p) { return p.configured !== false; });
+    if (connectable.length) return { title: 'Connect a payment provider', action: 'Open Payments to connect',
+      lede: 'Connect ' + connectable.map(function (p) { return LABEL[p.provider] || p.provider; }).join(' or ') + ' in Payments to take a payment and see it here.' };
+    if (providers.length) return { title: 'No payment rail here', action: 'Open Payments',
+      lede: providers.map(function (p) { return p.detail; }).filter(Boolean)[0] || 'This installation has no merchant connector configured for its payment rails, so no payment can be taken here.' };
+    return { title: 'No payment rail here', action: 'Open Payments',
+      lede: 'This installation runs no payment rail (no Square or PayPal merchant operations), so no payment can be taken here, and connecting an account does not change that.' };
+  }
+  function company(ctx) {
+    return Promise.all([call('/providers'), call('/history').catch(function () { return { charges: [] }; })]).then(function (r) {
+      var providers = r[0].providers || [], charges = (r[1].charges || []).slice().sort(function (a, b) { return new Date(b.created_at || 0) - new Date(a.created_at || 0); });
+      var live = charges.filter(function (c) { return !c.test_mode; }), connected = providers.filter(function (p) { return p.connected; });
+      var sum = function (list) { return list.reduce(function (m, c) { return m + cents(c.amount_cents); }, 0); };
+      var done24 = live.filter(function (c) { return kind(c.status) === 'done' && within(c, 24); }), done5d = live.filter(function (c) { return kind(c.status) === 'done' && within(c, 120); });
+      var pending = live.filter(function (c) { return kind(c.status) === 'pending'; }), failed5d = live.filter(function (c) { return kind(c.status) === 'failed' && within(c, 120); }), test5d = charges.filter(function (c) { return c.test_mode && within(c, 120); });
+      var head = railHead(providers, connected);
+      return {
+        kicker: 'Payments', title: head.title,
+        lede: connected.length ? connected.length + ' of ' + providers.length + ' providers connected' + (charges[0] ? ' \u00b7 last charge ' + A.when(charges[0].created_at) : '') : head.lede,
+        actions: [{ label: head.action, primary: true, onClick: function () { openFull(); } }],
+        stats: [
+          { id: 'done24h', label: 'Completed / 24h', value: done24.length, hint: done24.length ? A.money(sum(done24)) : null, tone: done24.length ? 'ok' : null },
+          { id: 'done5d', label: 'Completed / 5 days', value: done5d.length, hint: done5d.length ? A.money(sum(done5d)) : null },
+          { id: 'pending', label: 'Awaiting payment', value: pending.length, hint: pending.length ? A.money(sum(pending)) : null, tone: pending.length ? 'warn' : null },
+          { id: 'failed5d', label: 'Failed / 5 days', value: failed5d.length, tone: failed5d.length ? 'bad' : null },
+          { id: 'test5d', label: 'Test charges / 5 days', value: test5d.length }
+        ],
+        sections: [
+          { kind: 'tiles', id: 'providers', title: 'Providers', empty: 'This installation offers no payment rail.', items: providers.map(function (p) { return { title: LABEL[p.provider] || p.provider, text: p.connected ? (p.testMode ? 'Connected \u00b7 test mode' : 'Connected') + (p.sourceLabel ? ' \u00b7 ' + p.sourceLabel : '') : p.configured === false ? 'Not available here' : 'Not connected', badge: p.connected ? (p.testMode ? 'test' : 'live') : p.configured === false ? 'unavailable' : 'connect', tone: p.connected ? (p.testMode ? 'info' : 'ok') : null, onClick: function () { openFull(); } }; }) },
+          { kind: 'table', id: 'charges', title: 'Recent charges', wide: true, empty: 'No charges yet.', columns: ['When', 'Provider', { label: 'Amount', align: 'right' }, 'Note', 'Status'],
+            rows: charges.slice(0, 12).map(function (c) { var k = kind(c.status); return [A.date(c.created_at), LABEL[c.provider] || c.provider, { text: A.money(cents(c.amount_cents), c.currency || 'USD') }, (c.note || '') + (c.test_mode ? ' (test)' : ''), { text: c.status || '', tone: k === 'failed' ? 'bad' : k === 'done' ? 'ok' : 'warn' }]; }) }
+        ]
+      };
+    });
+  }
+  // ADR-164 D6: the other shells' audience (family) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'payments', escapeLabel: 'Open Payments in the cockpit', audiences: { company: company, family: company } });
+})();
+</script>
+<style>
+  :root {
+    --bg:var(--bg-primary,#0f1417); --panel:var(--bg-card,#151b20); --panel2:var(--bg-card-hover,#1c252b); --line:var(--border-color,#28333a);
+    --text:var(--text-primary,#e9f0f4); --muted:var(--text-secondary,#90a4b0); --accent:var(--accent-primary,#3aa0ff); --accent2:var(--accent-primary-hover,#9ed0ff); --danger:#ff8b8b; --ok:#37d27f;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
+  .page { max-width:760px; margin:0 auto; padding:30px 24px 70px; }
+  .head { display:flex; align-items:center; gap:12px; margin-bottom:4px; }
+  h1 { font-size:23px; margin:0; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:18px; line-height:1.5; }
+  .btn { border:none; border-radius:8px; padding:9px 15px; cursor:pointer; font-size:13px; font-weight:600; }
+  .btn.primary { background:var(--accent); color:#03121f; }
+  .btn.ghost { background:var(--panel2); border:1px solid var(--line); color:var(--text); }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:22px; margin-bottom:16px; }
+  .panel h2 { font-size:16px; margin:0 0 12px; }
+  .tabs { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
+  .tab { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:10px 16px; cursor:pointer; font-size:14px; font-weight:600; display:flex; gap:8px; align-items:center; }
+  .tab.active { border-color:var(--accent); color:var(--accent2); }
+  .tab .st { font-size:11px; font-weight:500; color:var(--muted); }
+  .field { display:block; margin-bottom:12px; }
+  .field span { display:block; font-size:12px; color:var(--muted); margin-bottom:5px; }
+  .field input { width:100%; padding:9px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; color:var(--text); font-size:14px; }
+  .chip { display:inline-block; background:#3a2a10; border:1px solid #6b4a18; border-radius:20px; padding:3px 10px; font-size:11px; margin-left:8px; }
+  .chip.live { background:#5a1010 !important; border-color:#ff5c5c !important; color:#fff !important; font-weight:700; letter-spacing:.4px; }
+  .chip.test { background:#10314a !important; border-color:#3aa0ff !important; color:#fff !important; }
+  .stripe-link { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; word-break:break-all; }
+  .field input, .field textarea { max-width:100%; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; color:var(--muted); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.4px; padding:6px 8px; border-bottom:1px solid var(--line); }
+  td { padding:7px 8px; border-bottom:1px solid var(--line); }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  a { color:var(--accent2); }
+  .err { color:var(--danger); }
+  .ok { color:var(--ok); }
+  .spin { color:var(--muted); font-size:14px; padding:28px 0; text-align:center; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--accent); animation:p 1s infinite; }
+  @keyframes p { 0%,100%{opacity:.3} 50%{opacity:1} }
+  @media (max-width:640px) {
+    .page { padding:16px 12px 50px; }
+    .panel { padding:14px 12px; }
+    .field input { font-size:16px; }
+    .btn { padding:12px 15px; font-size:14px; }
+    .tab { padding:10px 12px; font-size:13px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }
+
+  :root {
+    color-scheme: light dark;
+    --pay-bg: var(--bg-primary, var(--bg));
+    --pay-panel: var(--bg-card, var(--panel));
+    --pay-panel-2: var(--bg-secondary, var(--panel2));
+    --pay-control: color-mix(in srgb, var(--pay-panel-2) 76%, var(--pay-bg));
+    --pay-line: var(--border-color, var(--line));
+    --pay-line-strong: var(--border-color-hover, var(--line));
+    --pay-text: var(--text-primary, var(--text));
+    --pay-muted: var(--text-secondary, var(--muted));
+    --pay-accent: var(--accent-primary, var(--accent));
+    --pay-accent-2: var(--accent-primary-hover, var(--accent2));
+    --pay-shadow: 0 18px 48px rgba(15, 23, 42, .12);
+  }
+
+  body {
+    background:
+      radial-gradient(circle at 18% 14%, color-mix(in srgb, var(--pay-accent) 16%, transparent), transparent 32rem),
+      linear-gradient(135deg, var(--pay-bg), color-mix(in srgb, var(--pay-bg) 72%, var(--pay-panel)));
+    color: var(--pay-text);
+  }
+
+  .page {
+    width: min(980px, calc(100% - 36px));
+    max-width: none;
+  }
+
+  .head {
+    align-items: center;
+    gap: 14px;
+    padding: 22px;
+    border: 1px solid var(--pay-line);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--pay-panel) 86%, transparent);
+    box-shadow: var(--pay-shadow);
+  }
+
+  .head span {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--pay-accent), var(--pay-accent-2));
+    color: #fff;
+  }
+
+  h1 {
+    font-size: clamp(28px, 3.4vw, 44px);
+    letter-spacing: 0;
+  }
+
+  .page > .sub {
+    max-width: 760px;
+    margin: 12px 0 20px 22px;
+    color: var(--pay-muted);
+  }
+
+  .panel,
+  .tab {
+    border-color: var(--pay-line);
+    background: color-mix(in srgb, var(--pay-panel) 88%, transparent);
+    box-shadow: var(--pay-shadow);
+    backdrop-filter: blur(var(--glass-blur-light, 12px)) saturate(130%);
+    -webkit-backdrop-filter: blur(var(--glass-blur-light, 12px)) saturate(130%);
+  }
+
+  .panel {
+    border-radius: 14px;
+  }
+
+  .tabs {
+    gap: 10px;
+  }
+
+  .tab {
+    min-height: 46px;
+    color: var(--pay-text);
+  }
+
+  .tab.active {
+    border-color: color-mix(in srgb, var(--pay-accent) 62%, var(--pay-line));
+    background: color-mix(in srgb, var(--pay-accent) 12%, var(--pay-panel));
+    color: var(--pay-text);
+  }
+
+  .tab .st,
+  .sub,
+  .field span,
+  th {
+    color: var(--pay-muted);
+  }
+
+  .btn,
+  .field input {
+    border: 1px solid var(--pay-line);
+    background: var(--pay-control);
+    color: var(--pay-text);
+  }
+
+  .btn.primary {
+    border-color: transparent;
+    background: linear-gradient(135deg, var(--pay-accent), var(--pay-accent-2));
+    color: #fff;
+  }
+
+  .btn.ghost:hover,
+  .btn.primary:hover,
+  .tab:hover {
+    border-color: color-mix(in srgb, var(--pay-accent) 56%, var(--pay-line));
+  }
+
+  .chip {
+    border-color: color-mix(in srgb, var(--status-warning, #f4b64a) 44%, var(--pay-line));
+    background: color-mix(in srgb, var(--status-warning, #f4b64a) 13%, var(--pay-panel));
+    color: var(--pay-text);
+  }
+
+  td {
+    border-bottom-color: var(--pay-line);
+  }
+  #paymentReview[hidden] { display:none; }
+  /* UX audit 2026-11-06: the primary is a solid accent with on-accent ink and no underline (in graphite it was white
+     underlined text on a near-white pill); the two actions keep 8px apart; the disabled form is solid, not faded. */
+  a.btn { display:inline-flex; align-items:center; text-decoration:none; }
+  .btn.primary, a.btn.primary { background:var(--accent-primary, var(--pay-accent)); color:var(--text-on-accent, #fff); text-decoration:none; border-color:transparent; }
+  .actions-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:14px 0 4px; }
+  .actions-row .sub { flex-basis:100%; margin:0; }
+  .btn.link { background:none; border:0; color:var(--accent-primary, var(--pay-accent)); text-decoration:underline; padding:9px 4px; min-height:44px; }
+  fieldset.preview { border:1px solid var(--pay-line); border-radius:12px; padding:14px; margin:16px 0 0; }
+  fieldset.preview legend { padding:0 6px; }
+  fieldset.preview input, fieldset.preview select, fieldset.preview .btn { opacity:1; background:var(--pay-control); color:var(--text-muted, var(--muted)); cursor:not-allowed; }
+  .field select { width:100%; min-height:40px; border:1px solid var(--pay-line); border-radius:8px; background:var(--pay-control); color:var(--pay-text); padding:0 10px; }
+  .status-filter { max-width:240px; }
+  tr[hidden] { display:none; }
+</style>
+  <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+</head>
+<body>
+<div class="page">
+  <section class="panel" id="paymentReview" hidden><h2>Continue from a payment</h2><p id="paymentSelection" class="sub" role="status">Press Review on a payment under Recent payments to review its evidence in Finance or prepare a document.</p><div class="connected-app-actions" style="display:flex;gap:12px;flex-wrap:wrap" aria-label="Connected application actions"></div></section>
+  <div id="main"><div class="spin"><span class="dot"></span> Loading…</div></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const main = $('main');
+const money = (c) => '$' + (Number(c||0)/100).toLocaleString(undefined, { minimumFractionDigits: 2 });
+const fmtDate = (iso) => { try { return new Date(iso).toLocaleString(); } catch { return iso || '—'; } };
+const PROVIDER_LABEL = { square: 'Square', paypal: 'PayPal', stripe: 'Stripe' };
+const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function api(path, opts) {
+  const r = await fetch('/api/payments' + path, Object.assign({ credentials: 'include' }, opts || {}));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.message || j.error || ('HTTP ' + r.status));
+  return j;
+}
+
+let providers = [];
+let active = null;
+
+/** Boot: load providers + history. */
+// The full page only: under an audience view the shared kit paints instead (see the head script).
+if (!window.AppView || !AppView.active()) (async function init() {
+  try {
+    providers = (await api('/providers')).providers || [];
+    active = (providers.find((p) => p.connected) || providers[0] || {}).provider || null;
+    render();
+  } catch (e) { main.innerHTML = '<div class="panel err">Could not load: ' + e.message + '</div>'; }
+})();
+
+/** The page when this installation offers no merchant rail at all (GET /providers answered an empty list). */
+function noRails() {
+  return `<div class="panel"><h2>No payment rail on this installation</h2>
+    <div class="sub">This installation runs no payment rail (no Square or PayPal merchant operations), so no payment can be taken here, and connecting an account does not change that.
+    A rail appears on this page once this installation runs one.</div></div>`;
+}
+
+function render() {
+  if (!providers.length) { main.innerHTML = noRails(); return; }
+  const tabs = providers.map((p) => `
+    <div class="tab ${p.provider === active ? 'active' : ''}" data-p="${p.provider}">
+      ${PROVIDER_LABEL[p.provider] || p.provider}
+      <span class="st">${p.provider === 'stripe' ? stripeTabState(p) : p.connected ? '● connected' : '○ not connected'}</span>
+    </div>`).join('');
+  const p = providers.find((x) => x.provider === active) || {};
+  main.innerHTML = `
+    <div class="tabs">${tabs}</div>
+    <div class="panel" id="formPanel">${p.provider === 'stripe' ? stripePanel(p) : p.connected ? chargeForm(p) : connectPrompt(p)}</div>
+    <div class="panel" id="histPanel"><h2>Recent payments</h2><div id="hist"><div class="spin"><span class="dot"></span> Loading…</div></div></div>`;
+  document.querySelectorAll('.tab').forEach((t) => t.onclick = () => { active = t.getAttribute('data-p'); render(); });
+  if (p.provider === 'stripe') bindStripe(p);
+  else if (p.connected) $('chargeBtn').onclick = submitCharge;
+  if ($('recheckBtn')) $('recheckBtn').onclick = recheckProviders;
+  loadHistory();
+}
+
+/** Connecting happens in a new tab and this page stays open, so it offers to check again in place (it said "Then
+ *  reload this page" while the link replaced the whole tab, leaving no page to reload). */
+function recheckControl() {
+  return `<button class="btn link" id="recheckBtn" type="button">Check again</button>
+    <span class="sub" id="recheckMsg" role="status">The connection opens in a new tab; this page stays here.</span>`;
+}
+/** Check again: a spinner while /providers is re-read, then the form (now connected) or "Still not connected". */
+async function recheckProviders() {
+  const btn = $('recheckBtn'); if (btn) { btn.disabled = true; btn.innerHTML = '<span class="dot"></span> Checking…'; }
+  try {
+    providers = (await api('/providers')).providers || [];
+    render();
+    const now = providers.find((x) => x.provider === active);
+    const msg = $('recheckMsg');
+    if (msg && now && !now.connected) { msg.className = 'sub err'; msg.textContent = 'Still not connected.'; }
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = 'Check again'; }
+    main.insertAdjacentHTML('afterbegin', '<div class="panel err">Could not check the connection: ' + esc(e.message) + '</div>');
+  }
+}
+
+/** The Stripe payment-link form before Stripe is connected: every field solid-disabled, saying why (it works once connected). */
+function stripePreviewForm() {
+  return `<fieldset class="preview" disabled aria-describedby="previewWhy">
+    <legend class="sub">Create a payment link</legend>
+    <label class="field"><span>Amount</span><input type="number" placeholder="25.00" disabled></label>
+    <label class="field"><span>Currency</span><select disabled><option>USD</option></select></label>
+    <label class="field"><span>What it is for (the customer sees this)</span><input placeholder="Consulting — 1 hour" disabled></label>
+    <button class="btn" type="button" disabled>Create link</button> <span class="sub" id="previewWhy">Connect Stripe first.</span>
+  </fieldset>`;
+}
+
+function connectPrompt(p) {
+  // A rail the server reports as not configured here gets its reason, not a Connect link that cannot work.
+  if (p.configured === false || p.detail) {
+    return `<h2>${PROVIDER_LABEL[p.provider] || p.provider} is not available here</h2>
+      <div class="sub">${esc(p.detail || 'This rail\'s merchant connector is not configured on this installation.')}</div>`;
+  }
+  return `<h2>Connect ${PROVIDER_LABEL[p.provider] || p.provider}</h2>
+    <div class="sub">To take payments through ${PROVIDER_LABEL[p.provider] || p.provider}, connect your merchant account first.</div>
+    <div class="actions-row"><a class="btn primary" href="/api/connect/${p.provider}/start" target="_blank" rel="noopener">Connect ${PROVIDER_LABEL[p.provider] || p.provider}</a>${recheckControl()}</div>`;
+}
+
+function chargeForm(p) {
+  const test = p.testMode ? '<span class="chip">test mode — no real money</span>' : '';
+  return `<h2>Take a payment — ${PROVIDER_LABEL[p.provider] || p.provider} ${test}</h2>
+    <label class="field"><span>Amount (USD)</span><input id="amt" type="number" min="0.01" step="0.01" placeholder="25.00"></label>
+    <label class="field"><span>${p.sourceLabel || 'Source'}</span><input id="src" placeholder="${p.provider === 'square' ? (p.testMode ? 'cnon:card-nonce-ok (Square test card)' : 'card token from Web Payments SDK') : 'customer@email.com'}" value="${p.provider === 'square' && p.testMode ? 'cnon:card-nonce-ok' : ''}"></label>
+    <label class="field"><span>Note (optional)</span><input id="note" placeholder="Invoice #1024 / Order"></label>
+    <button class="btn primary" id="chargeBtn">Take payment</button> <span id="msg" class="sub"></span>`;
+}
+
+async function submitCharge() {
+  const msg = $('msg'); const btn = $('chargeBtn');
+  const dollars = Number($('amt').value);
+  const amountCents = Math.round(dollars * 100);
+  const source = $('src').value.trim();
+  if (!(amountCents > 0)) { msg.className = 'sub err'; msg.textContent = 'Enter an amount.'; return; }
+  if (!source) { msg.className = 'sub err'; msg.textContent = 'Enter the ' + (PROVIDER_LABEL[active] || active) + ' source.'; return; }
+  if (!confirm('Take ' + money(amountCents) + ' via ' + (PROVIDER_LABEL[active] || active) + '?')) return;
+  btn.disabled = true; msg.className = 'sub'; msg.innerHTML = '<span class="dot"></span> Processing…';
+  const requestId = 'req-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+  try {
+    const r = await api('/charge', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: active, amountCents, currency: 'USD', source, note: $('note').value, requestId, confirm: true }) });
+    const c = r.charge;
+    msg.className = 'sub ok';
+    msg.innerHTML = 'Payment ' + c.status + ' (' + c.id + ').' + (c.payerActionUrl ? ' <a href="' + c.payerActionUrl + '" target="_blank" rel="noopener">View invoice</a>' : '');
+    loadHistory();
+  } catch (e) { msg.className = 'sub err'; msg.textContent = e.message; btn.disabled = false; }
+}
+
+// ── Stripe ──────────────────────────────────────────────────────────────────────────────────────────────
+// The mode is what Stripe answered for the person's own key; the page never sees the key. The server refuses
+// a money action without confirm:true, and a non-test key without confirmLive:true as well.
+const STRIPE_MODE = {
+  test: { chip: '<span class="chip test">TEST MODE — no real money</span>', tab: '● test mode' },
+  live: { chip: '<span class="chip live">LIVE — real money</span>', tab: '● LIVE' },
+  unknown: { chip: '<span class="chip live">MODE UNKNOWN — treated as LIVE</span>', tab: '● mode unknown' },
+};
+function stripeTabState(p) { return p.connected ? (STRIPE_MODE[p.mode] || STRIPE_MODE.unknown).tab : p.mode === 'key_rejected' ? '○ key rejected' : '○ not connected'; }
+function stripeLive(p) { return p.mode !== 'test'; }
+
+function stripePanel(p) {
+  if (!p.connected) {
+    // UX audit 2026-11-06: one card, one sentence, one primary; the form shows what the app makes, disabled until
+    // Stripe is connected (it was missing, and the paste-your-key instruction appeared three times).
+    const rejected = p.mode === 'key_rejected';
+    return `<h2>${rejected ? 'Stripe rejected your saved key' : 'Connect Stripe to take payments'}</h2>
+      ${rejected ? `<div class="sub">${esc(p.detail || 'Stripe did not accept the saved key.')}</div>` : ''}
+      <div class="sub">On the Connections page choose <b>Stripe</b> and paste a <b>restricted key</b> (<code>rk_test_</code> for test mode); this page and the assistant never see it.</div>
+      <div class="actions-row"><a class="btn primary" href="/utilities" target="_blank" rel="noopener">${rejected ? 'Replace the Stripe key' : 'Connect Stripe'}</a>${recheckControl()}</div>
+      ${stripePreviewForm()}`;
+  }
+  const chip = (STRIPE_MODE[p.mode] || STRIPE_MODE.unknown).chip;
+  return `<h2>Stripe ${chip}</h2>
+    ${p.detail ? `<div class="sub">${esc(p.detail)}</div>` : ''}
+    ${stripeLive(p) ? '<div class="sub err">This key takes REAL money. Every action below asks you to confirm twice.</div>' : '<div class="sub">Test mode: pay the page with Stripe\'s test card 4242 4242 4242 4242, any future date, any CVC.</div>'}
+    <label class="field"><span>Amount (${esc('USD')})</span><input id="sAmt" type="number" min="0.50" step="0.01" placeholder="25.00"></label>
+    <label class="field"><span>What it is for (the customer sees this)</span><input id="sDesc" maxlength="200" placeholder="Consulting — 1 hour"></label>
+    <label class="field"><span>After paying, send the customer to (optional, https)</span><input id="sBack" placeholder="https://your-site.example/thanks — blank returns to this page"></label>
+    <button class="btn primary" id="sCreate">Create Stripe payment page</button> <span id="sMsg" class="sub" role="status"></span>
+    <div id="sResult"></div>
+    <h2 style="margin-top:22px">Recent Stripe payments</h2><div id="sPays"><div class="spin"><span class="dot"></span> Loading…</div></div>`;
+}
+
+function bindStripe(p) {
+  if (!p.connected) return;
+  $('sCreate').onclick = () => createStripePage(p);
+  loadStripePayments(p);
+  const params = new URLSearchParams(location.search);
+  if (/^cs_(test|live)_/.test(params.get('session') || '')) refreshStripeSession(params.get('session'));
+}
+
+/** Two confirmations for a non-test key; the second names LIVE. Returns the confirmation fields or null. */
+function stripeConfirm(p, question) {
+  if (!confirm(question)) return null;
+  if (!stripeLive(p)) return { confirm: true };
+  if (!confirm('LIVE STRIPE KEY — this is REAL money.\n\n' + question + '\n\nPress OK only if you mean it.')) return null;
+  return { confirm: true, confirmLive: true };
+}
+
+async function createStripePage(p) {
+  const msg = $('sMsg'); const amountCents = Math.round(Number($('sAmt').value) * 100); const description = $('sDesc').value.trim();
+  if (!(amountCents >= 50)) { msg.className = 'sub err'; msg.textContent = 'Enter an amount of at least 0.50.'; return; }
+  if (!description) { msg.className = 'sub err'; msg.textContent = 'Say what the payment is for.'; return; }
+  const ok = stripeConfirm(p, 'Create a Stripe payment page for ' + money(amountCents) + ' — "' + description + '"?');
+  if (!ok) return;
+  const returnUrl = $('sBack').value.trim() || (location.origin + location.pathname);
+  $('sCreate').disabled = true; msg.className = 'sub'; msg.innerHTML = '<span class="dot"></span> Creating…';
+  try {
+    const r = await api('/stripe/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.assign({ amountCents, currency: 'usd', description, returnUrl, requestId: 'req-' + Date.now() }, ok)) });
+    const s = r.session; msg.className = 'sub ok'; msg.textContent = (s.livemode ? 'LIVE' : 'Test') + ' payment page created. Send this link to your customer:';
+    const box = $('sResult'); box.className = 'stripe-link'; box.replaceChildren();
+    const a = document.createElement('a'); a.href = s.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = s.url;
+    const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'btn ghost'; copy.textContent = 'Copy link';
+    copy.onclick = () => { try { navigator.clipboard.writeText(s.url); copy.textContent = 'Copied'; } catch { copy.textContent = 'Copy failed'; } };
+    box.append(a, copy); loadHistory();
+  } catch (e) { msg.className = 'sub err'; msg.textContent = e.message; }
+  $('sCreate').disabled = false;
+}
+
+async function refreshStripeSession(id) {
+  const msg = $('sMsg');
+  try { const r = await api('/stripe/checkout/' + encodeURIComponent(id)); msg.className = 'sub ok'; msg.textContent = 'Stripe payment page ' + id + ': ' + r.status + '.'; loadHistory(); }
+  catch (e) { msg.className = 'sub err'; msg.textContent = e.message; }
+}
+
+async function loadStripePayments(p) {
+  const host = $('sPays'); if (!host) return;
+  try {
+    const pays = (await api('/stripe/payments')).payments || [];
+    if (!pays.length) { host.innerHTML = '<div class="sub">No Stripe payments yet.</div>'; return; }
+    const table = document.createElement('table');
+    table.innerHTML = '<thead><tr><th>Date</th><th class="num">Amount</th><th>Status</th><th>For</th><th></th></tr></thead>';
+    const body = document.createElement('tbody');
+    for (const x of pays) {
+      const row = document.createElement('tr');
+      const status = x.refunded ? 'refunded' : x.amountRefundedCents ? 'partly refunded' : x.status;
+      for (const [text, cls] of [[fmtDate(x.created), ''], [money(x.amountCents) + ' ' + x.currency, 'num'], [status + (x.livemode ? ' · LIVE' : ' · test'), ''], [x.description || '—', '']]) {
+        const td = document.createElement('td'); td.textContent = text; if (cls) td.className = cls; row.append(td);
+      }
+      const act = document.createElement('td');
+      if (x.paid && !x.refunded && !x.amountRefundedCents) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.textContent = 'Refund';
+        b.onclick = () => refundStripe(p, x, b); act.append(b);
+      }
+      row.append(act); body.append(row);
+    }
+    table.append(body); host.replaceChildren(table);
+  } catch (e) { host.innerHTML = '<div class="sub err">' + esc(e.message) + '</div>'; }
+}
+
+async function refundStripe(p, x, button) {
+  const ok = stripeConfirm(p, 'Refund ' + money(x.amountCents) + ' ' + x.currency + ' IN FULL to the customer (Stripe payment ' + x.id + ')?');
+  if (!ok) return;
+  button.disabled = true;
+  try { await api('/stripe/refund', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ chargeId: x.id }, ok)) }); loadStripePayments(p); }
+  catch (e) { button.disabled = false; alert(e.message); }
+}
+
+async function loadHistory() {
+  const host = $('hist');
+  if (!host) return;
+  try {
+    const charges = (await api('/history')).charges || [];
+    // The "Continue from a payment" panel offers the recorded payments below it, so it shows only when there is one.
+    $('paymentReview').hidden = !charges.length;
+    if (!charges.length) { host.innerHTML = '<div class="sub">No payments yet.</div>'; return; }
+    const statuses = [...new Set(charges.map((c) => String(c.status || '')))].filter(Boolean).sort();
+    host.innerHTML = `<label class="field status-filter"><span>Status</span><select id="histStatus"><option value="">All (${charges.length})</option>${statuses.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select></label><table><thead><tr><th>Date</th><th>Provider</th><th class="num">Amount</th><th>Status</th><th>Note</th></tr></thead><tbody>` +
+      charges.map((c) => `<tr><td>${fmtDate(c.created_at)}</td><td>${esc(PROVIDER_LABEL[c.provider] || c.provider)}${c.test_mode ? ' <span class="sub">(test)</span>' : ' <span class="sub">(LIVE)</span>'}</td><td class="num">${money(c.amount_cents)}</td><td>${esc(c.status)}${/^https:\/\//.test(c.payer_url || '') ? ' · <a href="' + esc(c.payer_url) + '" target="_blank" rel="noopener">' + (c.provider === 'stripe' ? 'payment page' : 'invoice') + '</a>' : ''}</td><td>${esc(c.note || '—')}</td></tr>`).join('') +
+      `</tbody></table>`;
+    host.querySelectorAll('tbody tr').forEach((row,index)=>{
+      const record=charges[index],cell=document.createElement('td'),button=document.createElement('button');
+      button.type='button';button.className='btn ghost';button.textContent='Review';
+      button.onclick=()=>{
+        const notes=[record.test_mode?'TEST charge':'LIVE charge',record.charge_id,'Provider: '+record.provider,'Amount: '+record.amount_cents+' cents ('+record.currency+')','Recorded status: '+record.status,'Last recorded: '+(record.updated_at||record.created_at),record.note||''].join('\n').slice(0,2000);
+        window.paymentReviewContext={title:'Review a recorded merchant payment',notes};
+        $('paymentSelection').textContent=notes;$('paymentReview').scrollIntoView({block:'center'});
+      };cell.append(button);row.append(cell);
+      row.dataset.status=String(record.status||'');
+    });
+    $('histStatus').onchange=()=>{const want=$('histStatus').value;host.querySelectorAll('tbody tr').forEach((row)=>{row.hidden=!!want&&row.dataset.status!==want;});};
+  } catch (e) { host.innerHTML = '<div class="sub err">' + e.message + '</div>'; }
+}
+
+/** Cockpit theme-sync: inherit the parent cockpit's CSS variables when available. */
+(function syncTheme() {
+  try {
+    const cs = window.parent && window.parent !== window ? getComputedStyle(window.parent.document.documentElement) : null;
+    if (!cs) return;
+    const map = {
+      '--bg':'--bg-primary',
+      '--panel':'--bg-card',
+      '--panel2':'--bg-secondary',
+      '--line':'--border-color',
+      '--text':'--text-primary',
+      '--muted':'--text-secondary',
+      '--accent':'--accent-primary',
+      '--accent2':'--accent-primary-hover',
+      '--ok':'--status-success',
+      '--danger':'--status-error'
+    };
+    // Theme-sync copies the cockpit's tokens ONLY as a matched set: the parent must name both --bg-primary and --text-primary; otherwise the copied properties are removed and this page keeps its own palette (the native cockpit names --text-primary #f8fafc and no --bg-primary, which put near-white text on a light page).
+    if (!cs.getPropertyValue('--bg-primary').trim() || !cs.getPropertyValue('--text-primary').trim()) {
+      for (const local of Object.keys(map)) document.documentElement.style.removeProperty(local);
+      return;
+    }
+    for (const [local, parentVar] of Object.entries(map)) { const v = cs.getPropertyValue(parentVar); if (v && v.trim()) document.documentElement.style.setProperty(local, v.trim()); }
+  } catch { /* standalone — keep defaults */ }
+})();
+</script>
+<script type="module">
+import {mountConnectedActions} from '/cockpit/js/app-workflows.js';
+const element=document.querySelector('.connected-app-actions');
+void mountConnectedActions({app:'payments',element,contextForOffer:()=>window.paymentReviewContext||null}).then(()=>element.querySelectorAll('button').forEach(b=>b.classList.add('btn','ghost')));
+</script>
+</body>
+</html>

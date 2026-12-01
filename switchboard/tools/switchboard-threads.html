@@ -1,0 +1,479 @@
+<!doctype html>
+<!--
+  CHANGE LOG
+  =============================================================================
+  SEQ | AUTHOR                                  | DESCRIPTION
+  =============================================================================
+  1   | maintainer@emeraldcoastsystemsgroup.com | UX audit batch 7 (switchboard--switchboard-threads, MERGE): navigate /api/switchboard/threads to /api/switchboard/inbox?group=person unless ?stay=1; replace inline window.top.location button with top-level Connect accounts link, solid accent tokens, and system font stack.
+  =============================================================================
+-->
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Threads — Switchboard</title>
+<!-- ONE link gives this standalone surface every OSHAL theme; the active one is chosen by the
+     data-theme on <html> above (and kept in sync live by surface-theme.js). Every colour below is
+     DERIVED from a framework token with a hardcoded fallback, so the surface is native to all 11
+     themes in-cockpit AND still renders if opened on its own (fallbacks = the midnight palette,
+     with a light-scheme set under @media so a bare open respects the OS theme too). -->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<style>
+  /* ── standalone fallback palette (only applies when framework tokens are absent) ──────────── */
+  :root {
+    --sb-bg:#0a0a12; --sb-surface:#12121e; --sb-card:rgba(28,28,48,.55); --sb-card-hover:rgba(40,40,68,.66);
+    --sb-line:rgba(255,255,255,.09); --sb-text:#eeeef5; --sb-text2:#c8c8da; --sb-muted:#8a8aa0;
+    --sb-accent:#7c7cff; --sb-ok:#00d3a7; --sb-warn:#f5b342; --sb-err:#ff6f5e; --sb-active:#4aa3ff;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --sb-bg:#eef1f5; --sb-surface:#f6f8fb; --sb-card:#ffffff; --sb-card-hover:#fbfcfe;
+      --sb-line:rgba(22,26,34,.10); --sb-text:#191c22; --sb-text2:#3a4048; --sb-muted:#5a606b;
+      --sb-accent:#5a5af0; --sb-ok:#1f9d74; --sb-warn:#b3762e; --sb-err:#d94f3d; --sb-active:#2f77c9;
+    }
+  }
+
+  /* ── aliases: framework token first, standalone fallback second ───────────────────────────── */
+  :root {
+    --bg:      var(--bg-primary,      var(--sb-bg));
+    --surface: var(--bg-secondary,    var(--sb-surface));
+    --card:    var(--bg-card,         var(--sb-card));
+    --cardh:   var(--bg-card-hover,   var(--sb-card-hover));
+    --line:    var(--border-color,    var(--sb-line));
+    --lineh:   var(--border-color-hover, var(--sb-line));
+    --text:    var(--text-primary,    var(--sb-text));
+    --text2:   var(--text-secondary,  var(--sb-text2));
+    --muted:   var(--text-muted,      var(--sb-muted));
+    --accent:  var(--ds-accent,       var(--accent-primary, var(--sb-accent)));
+    --accent-grad: var(--ds-accent, var(--accent));
+    --on-accent: var(--ds-on-accent,  var(--text-on-accent, #fff));
+    --ok:      var(--status-success,  var(--sb-ok));
+    --warn:    var(--status-warning,  var(--sb-warn));
+    --err:     var(--status-error,    var(--sb-err));
+
+    /* platform brand marks (fixed — like the today + inbox surfaces) */
+    --gmail:#d64b3f; --li:#0a66c2; --x:#e9eaec; --fb:#1877f2; --ig:#d6297a; --social:#7c7cff;
+
+    --r-sm:10px; --r-md:16px; --r-lg:22px; --pill:999px;
+    --ease:cubic-bezier(.32,.72,.24,1);
+  }
+  /* keep X's chip readable on light themes */
+  @media (prefers-color-scheme: light) { :root { --x:#16181c; } }
+  :root[data-theme="daylight"], :root[data-theme="gray"], :root[data-theme="light-blue"],
+  :root[data-theme="sakura"], :root[data-theme="amber"] { --x:#16181c; }
+
+  * { box-sizing:border-box; }
+  html,body { height:100%; }
+  body {
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:var(--ds-font, system-ui, sans-serif);
+    overscroll-behavior:contain;
+    -webkit-font-smoothing:antialiased; font-size:14px; line-height:1.45;
+  }
+  .tnum { font-variant-numeric:tabular-nums; }
+  a { color:var(--accent); text-decoration:none; }
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:var(--line);border-radius:6px}
+  ::-webkit-scrollbar-thumb:hover{background:var(--muted)}
+
+  /* ── shell: people rail + timeline column ─────────────────────────────────────────────────── */
+  .shell { max-width:1120px; margin:0 auto; padding:26px 26px 70px; display:grid; grid-template-columns:300px 1fr; gap:24px; align-items:start; }
+
+  /* ── header (spans both columns) ──────────────────────────────────────────────────────────── */
+  .head { grid-column:1 / -1; display:flex; align-items:flex-start; gap:16px; flex-wrap:wrap; }
+  .head .h-main { flex:1; min-width:220px; }
+  .greet { font-size:26px; font-weight:680; letter-spacing:-.025em; margin:0 0 5px; }
+  .subline { color:var(--muted); font-size:14.5px; margin:0; }
+  .subline b { color:var(--text); font-weight:600; }
+  .as { display:flex; align-items:center; gap:9px; padding-top:4px; }
+  .as .lbl { color:var(--muted); font-size:12.5px; white-space:nowrap; }
+  .wsel {
+    appearance:none; border:1px solid var(--line); background:var(--card); color:var(--text);
+    font:inherit; font-size:13px; font-weight:560; padding:8px 32px 8px 14px; border-radius:var(--pill);
+    cursor:pointer; background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8aa0' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+    background-repeat:no-repeat; background-position:right 12px center; transition:border-color var(--ease) .15s;
+  }
+  .wsel:hover { border-color:var(--accent); }
+
+  .previewpill {
+    display:none; align-items:center; gap:7px; font-size:12px; color:var(--warn);
+    background:color-mix(in srgb, var(--warn) 12%, transparent); border:1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+    padding:5px 12px; border-radius:var(--pill); width:fit-content; grid-column:1 / -1;
+  }
+  .previewpill.show { display:inline-flex; }
+  .previewpill svg { width:13px; height:13px; }
+
+  /* ── people rail ──────────────────────────────────────────────────────────────────────────── */
+  .rail { position:sticky; top:22px; display:flex; flex-direction:column; gap:6px; max-height:calc(100vh - 60px); overflow-y:auto; padding-right:2px; }
+  .rail h3 { font-size:11px; font-weight:650; text-transform:uppercase; letter-spacing:.09em; color:var(--muted); margin:0 0 6px 6px; }
+  .person {
+    appearance:none; border:1px solid transparent; background:transparent; color:var(--text2); font:inherit;
+    text-align:left; width:100%; padding:10px 11px; border-radius:var(--r-md); cursor:pointer;
+    display:grid; grid-template-columns:38px 1fr auto; gap:11px; align-items:center; transition:all var(--ease) .15s;
+    animation:rise .4s var(--ease) backwards;
+  }
+  @keyframes rise { from { opacity:0; transform:translateY(9px); } to { opacity:1; transform:none; } }
+  .person:hover { background:var(--card); color:var(--text); }
+  .person.on { background:var(--card); border-color:var(--lineh); color:var(--text); }
+  .person .ava { width:38px; height:38px; border-radius:12px; display:grid; place-items:center; color:#fff; font-weight:650; font-size:13.5px; }
+  .person .pbody { min-width:0; }
+  .person .nm { font-weight:620; font-size:13.5px; letter-spacing:-.01em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .person .last { color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:1px; }
+  .person .meta { display:flex; flex-direction:column; align-items:flex-end; gap:5px; }
+  .person .t { color:var(--muted); font-size:11px; white-space:nowrap; }
+  .person .chans { display:flex; gap:3px; }
+  .person .chans .sw { width:7px; height:7px; border-radius:2px; }
+
+  /* ── timeline column ──────────────────────────────────────────────────────────────────────── */
+  .col { min-width:0; }
+  .thread-head { display:flex; align-items:center; gap:13px; margin-bottom:16px; }
+  .thread-head .ava { width:46px; height:46px; border-radius:14px; display:grid; place-items:center; color:#fff; font-weight:650; font-size:16px; }
+  .thread-head h2 { font-size:19px; font-weight:660; letter-spacing:-.015em; margin:0; }
+  .thread-head .sub { color:var(--muted); font-size:12.5px; margin-top:2px; }
+  .thread-head .count { margin-left:auto; color:var(--muted); font-size:12px; white-space:nowrap; }
+
+  .replybtn, .replyaction {
+    appearance:none; border:1px solid var(--line); background:var(--card); color:var(--text); font:inherit;
+    font-size:12.5px; font-weight:620; padding:8px 13px; border-radius:var(--pill); cursor:pointer;
+    display:inline-flex; align-items:center; gap:7px; transition:all var(--ease) .15s;
+  }
+  .replybtn:hover, .replyaction:hover { border-color:var(--accent); }
+  .replybtn svg, .replyaction svg { width:14px; height:14px; }
+  .replyaction.primary { border:0; color:var(--on-accent); background:var(--ds-accent, var(--accent)); }
+  .replyaction:disabled { background:var(--ds-surface-2, var(--surface)); color:var(--ds-ink-disabled, var(--muted)); border-color:var(--line); opacity:1; cursor:not-allowed; }
+  .replybox { background:var(--card); border:1px solid var(--line); border-radius:var(--r-md); padding:14px; margin:0 0 16px; }
+  .replybox .label { color:var(--muted); font-size:11.5px; margin-bottom:8px; }
+  .replybox textarea { width:100%; min-height:110px; resize:vertical; border:1px solid var(--line); border-radius:var(--r-sm); background:var(--surface); color:var(--text); font:inherit; line-height:1.5; padding:11px 12px; outline:none; }
+  .replybox textarea:focus { border-color:var(--accent); }
+  .replybar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  .replyconfirm { display:none; align-items:center; gap:8px; flex-wrap:wrap; }
+  .replyconfirm.show { display:flex; }
+  .replywarn { color:var(--warn); font-size:12px; font-weight:600; }
+  .replystatus { color:var(--muted); font-size:12px; margin-left:auto; }
+  .replystatus.ok { color:var(--ok); }
+  .replystatus.err { color:var(--err); }
+
+  .timeline { display:flex; flex-direction:column; gap:10px; }
+  .entry {
+    background:var(--card); border:1px solid var(--line); border-radius:var(--r-md);
+    padding:13px 16px; animation:rise .4s var(--ease) backwards; position:relative; overflow:hidden;
+  }
+  .entry::before { content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--entry-mark, transparent); }
+  .entry .eline { display:flex; align-items:center; gap:9px; margin-bottom:4px; flex-wrap:wrap; }
+  .chan { font-size:10.5px; font-weight:600; padding:2px 8px 2px 7px; border-radius:var(--pill); display:inline-flex; align-items:center; gap:5px; background:var(--line); color:var(--muted); white-space:nowrap; }
+  .chan .sw { width:7px; height:7px; border-radius:2px; }
+  .entry .t { color:var(--muted); font-size:11.5px; margin-left:auto; white-space:nowrap; }
+  .entry .sub { font-weight:560; font-size:13.5px; color:var(--text); margin-bottom:2px; }
+  .entry .snip { color:var(--muted); font-size:13px; line-height:1.5; }
+  .daylbl { text-align:center; color:var(--muted); font-size:11px; font-weight:650; text-transform:uppercase; letter-spacing:.08em; margin:8px 0 2px; }
+
+  /* ── states ───────────────────────────────────────────────────────────────────────────────── */
+  .skel { background:var(--card); border:1px solid var(--line); border-radius:var(--r-md); padding:13px 16px; }
+  .shimmer { position:relative; overflow:hidden; background:var(--line); border-radius:8px; }
+  .shimmer::after { content:""; position:absolute; inset:0; transform:translateX(-100%); background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--text) 8%,transparent),transparent); animation:sh 1.4s infinite; }
+  @keyframes sh { 100% { transform:translateX(100%); } }
+
+  .hero { text-align:center; padding:56px 32px; background:var(--card); border:1px solid var(--line); border-radius:var(--r-lg); grid-column:1 / -1; }
+  .hero .badge { width:64px; height:64px; border-radius:19px; background:color-mix(in srgb, var(--accent) 14%, var(--surface)); display:grid; place-items:center; margin:0 auto 18px; }
+  .hero .badge svg { width:32px; height:32px; color:var(--accent); }
+  .hero h2 { font-size:22px; font-weight:680; letter-spacing:-.02em; margin:0 0 8px; }
+  .hero p { color:var(--muted); font-size:14.5px; max-width:44ch; margin:0 auto 22px; line-height:1.55; }
+  .cta {
+    appearance:none; border:0; cursor:pointer; font:inherit; font-size:14.5px; font-weight:620;
+    background:var(--ds-accent, var(--accent)); color:var(--on-accent); min-height:44px; padding:10px 22px; border-radius:var(--r-sm);
+    display:inline-flex; align-items:center; gap:9px;
+  }
+  .cta:hover { filter:brightness(1.06); }
+  .cta svg { width:16px; height:16px; }
+  .empty { text-align:center; padding:44px 24px; color:var(--muted); }
+  .empty svg { width:34px; height:34px; color:var(--accent); margin-bottom:12px; }
+  .empty h3 { color:var(--text); font-size:17px; font-weight:620; margin:0 0 6px; }
+
+  .footnote { grid-column:1 / -1; margin-top:14px; padding-top:16px; border-top:1px solid var(--line); font-size:11.5px; color:var(--muted); display:flex; align-items:center; gap:8px; }
+  .footnote svg { width:13px; height:13px; color:var(--accent); }
+
+  @media (max-width:860px) {
+    .shell { grid-template-columns:1fr; gap:18px; padding:20px 15px 50px; }
+    .rail { position:static; max-height:260px; }
+    .greet { font-size:22px; }
+    .as { width:100%; }
+  }
+  @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+
+<!-- icon sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-thread" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-9 8 8.5 8.5 0 0 1-3.9-.9L3 20l1.4-4.1A8.38 8.38 0 0 1 12 3.5a8.5 8.5 0 0 1 9 8Z"/><path d="M8 10h8M8 14h5"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
+  <symbol id="i-at" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.9 7.9"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M9 14h.01M15 14h.01"/><path d="M2 13v2M22 13v2"/></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-reply" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17 4 12l5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</defs></svg>
+
+<div class="shell">
+  <header class="head">
+    <div class="h-main">
+      <h1 class="greet">Threads</h1>
+      <p class="subline" id="subline">Every conversation with a person, on one line.</p>
+    </div>
+    <div class="as">
+      <span class="lbl">Desk</span>
+      <select class="wsel" id="wsel" aria-label="Workspace"><option value="">All accounts</option></select>
+    </div>
+  </header>
+
+  <div class="previewpill" id="previewpill"><svg><use href="#i-eye"/></svg> Preview — connect your accounts to see your real threads</div>
+
+  <!-- people rail -->
+  <aside class="rail" id="rail">
+    <h3>People</h3>
+    <div class="skel"><div class="shimmer" style="width:70%;height:13px"></div><div class="shimmer" style="width:45%;height:11px;margin-top:8px"></div></div>
+    <div class="skel"><div class="shimmer" style="width:55%;height:13px"></div><div class="shimmer" style="width:65%;height:11px;margin-top:8px"></div></div>
+    <div class="skel"><div class="shimmer" style="width:62%;height:13px"></div><div class="shimmer" style="width:38%;height:11px;margin-top:8px"></div></div>
+  </aside>
+
+  <!-- timeline -->
+  <div class="col" id="col">
+    <div class="empty"><svg><use href="#i-people"/></svg><h3>Pick a person</h3>Choose someone on the left to read your whole history together.</div>
+  </div>
+
+  <div class="footnote"><svg><use href="#i-bot"/></svg> Timeline reads are deterministic and use no LLM · Gmail replies enter the encrypted outbox only after your explicit confirmation.</div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  try {
+    var sp = new URLSearchParams(window.location.search || "");
+    if (sp.get("stay") !== "1" && window.location && typeof window.location.replace === "function") {
+      sp.set("group", "person");
+      window.location.replace("/api/switchboard/inbox?" + sp.toString() + (window.location.hash || ""));
+      return;
+    }
+  } catch (e) {}
+
+  var API = "/api/switchboard/threads";
+
+  // channel metadata (matches the Inbox surface's CH map)
+  var CH = {
+    gmail:   { label:"Gmail",    v:"--gmail" },
+    linkedin:{ label:"LinkedIn", v:"--li" },
+    x:       { label:"X",        v:"--x" },
+    facebook:{ label:"Facebook", v:"--fb" },
+    instagram:{label:"Instagram",v:"--ig" },
+    social:  { label:"Social",   v:"--social" }
+  };
+
+  // workspace scope is shared across the whole portal via localStorage 'switchboard.ws' (ADR-113)
+  var state = { workspace:(function(){ try{ return localStorage.getItem("switchboard.ws")||""; }catch(e){ return ""; } })(), threads:[], selected:null, preview:false, replyKey:"" };
+
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ var d=document.createElement("div"); d.textContent=s==null?"":String(s); return d.innerHTML; }
+  function initials(name){ var p=(name||"?").trim().split(/\s+/); return ((p[0]||"?")[0]+(p.length>1?p[p.length-1][0]:"")).toUpperCase(); }
+  function avatarBg(seed){ var h=0,i; for(i=0;i<(seed||"").length;i++){ h=(h*31+seed.charCodeAt(i))>>>0; } var a=h%360,b=(a+24)%360; return "linear-gradient(145deg,hsl("+a+" 42% 46%),hsl("+b+" 46% 32%))"; }
+  function relTime(iso){ var d=new Date(iso),s=(Date.now()-d)/1000; if(isNaN(s))return""; if(s<90)return"just now"; if(s<3600)return Math.round(s/60)+" min"; if(s<86400)return Math.round(s/3600)+"h"; if(s<172800)return"yesterday"; return d.toLocaleDateString(undefined,{month:"short",day:"numeric"}); }
+  function dayLabel(iso){ var d=new Date(iso); var today=new Date(); var y=new Date(); y.setDate(today.getDate()-1);
+    if(d.toDateString()===today.toDateString())return"Today"; if(d.toDateString()===y.toDateString())return"Yesterday";
+    return d.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"}); }
+  function chanChip(ch){ var m=CH[ch]||{label:ch,v:"--social"}; return '<span class="chan"><span class="sw" style="background:var('+m.v+')"></span>'+esc(m.label)+'</span>'; }
+
+  // ── people rail ────────────────────────────────────────────────────────────
+  function renderRail(){
+    var host=$("rail"); host.innerHTML='<h3>People</h3>';
+    if(!state.threads.length){
+      host.innerHTML+='<div class="empty" style="padding:24px 10px"><h3 style="font-size:14px">All quiet</h3>Nothing person-to-person in this window.</div>';
+      return;
+    }
+    state.threads.forEach(function(t,i){
+      var last=t.items[t.items.length-1]||{};
+      var el=document.createElement("button");
+      el.className="person"+(state.selected===t.key?" on":"");
+      el.style.animationDelay=(i*30)+"ms";
+      el.innerHTML=''
+        + '<span class="ava" style="background:'+avatarBg(t.key)+'">'+esc(initials(t.person))+'</span>'
+        + '<span class="pbody"><span class="nm">'+esc(t.person)+'</span>'
+        +   '<span class="last">'+esc(last.subject||last.snippet||"")+'</span></span>'
+        + '<span class="meta"><span class="t">'+relTime(t.lastTs)+'</span>'
+        +   '<span class="chans">'+t.channels.map(function(c){ var m=CH[c]||{v:"--social"}; return '<span class="sw" style="background:var('+m.v+')" title="'+esc((CH[c]||{label:c}).label)+'"></span>'; }).join("")+'</span></span>';
+      el.addEventListener("click", function(){ state.selected=t.key; state.replyKey=""; renderRail(); renderThread(); });
+      host.appendChild(el);
+    });
+  }
+
+  // ── confirmed Gmail reply outbox ───────────────────────────────────────────
+  function newReplyKey(){
+    if(window.crypto && typeof window.crypto.randomUUID==="function") return "reply_"+window.crypto.randomUUID();
+    return "reply_"+Date.now().toString(36)+"_"+Math.random().toString(36).slice(2,14);
+  }
+
+  function showReplyStatus(el,text,kind){
+    el.textContent=text; el.className="replystatus"+(kind?" "+kind:"");
+  }
+
+  function pollReply(replyId,statusEl,attempt){
+    if(attempt>20) return;
+    fetch("/api/switchboard/replies/outbox/"+encodeURIComponent(replyId),{headers:{Accept:"application/json"}})
+      .then(function(r){ return r.ok?r.json():Promise.reject(r.status); })
+      .then(function(data){
+        var status=data.reply&&data.reply.status;
+        if(status==="sent"){ showReplyStatus(statusEl,"Sent", "ok"); return; }
+        if(status==="failed"){ showReplyStatus(statusEl,"Not sent — check your Google connection", "err"); return; }
+        if(status==="uncertain"){ showReplyStatus(statusEl,"Delivery uncertain — review Gmail before retrying", "err"); return; }
+        showReplyStatus(statusEl,status==="sending"?"Sending…":"Queued…","");
+        setTimeout(function(){ pollReply(replyId,statusEl,attempt+1); },1000);
+      })
+      .catch(function(){ setTimeout(function(){ pollReply(replyId,statusEl,attempt+1); },1500); });
+  }
+
+  function openReply(t,source){
+    var host=$("replyHost");
+    host.innerHTML='<div class="replybox"><div class="label">Reply to '+esc(t.address)+' · '+esc(source.subject||"(no subject)")+'</div>'
+      + '<textarea id="replyBody" maxlength="20000" placeholder="Write the exact reply you want sent…"></textarea>'
+      + '<div class="replybar"><button class="replyaction primary" id="reviewReply"><svg><use href="#i-reply"/></svg> Review &amp; queue</button>'
+      + '<div class="replyconfirm" id="replyConfirm"><span class="replywarn">Send this exact reply through Gmail?</span>'
+      + '<button class="replyaction primary" id="confirmReply"><svg><use href="#i-check"/></svg> Confirm</button>'
+      + '<button class="replyaction" id="cancelReply"><svg><use href="#i-x"/></svg> Cancel</button></div>'
+      + '<span class="replystatus" id="replyStatus"></span></div></div>';
+    var text=$("replyBody"), review=$("reviewReply"), confirm=$("confirmReply"), confirmBox=$("replyConfirm"), status=$("replyStatus");
+    text.focus();
+    text.addEventListener("input",function(){ state.replyKey=""; confirmBox.classList.remove("show"); review.style.display="inline-flex"; showReplyStatus(status,"",""); });
+    review.addEventListener("click",function(){
+      if(!text.value.trim()){ showReplyStatus(status,"Write a reply first", "err"); return; }
+      review.style.display="none"; confirmBox.classList.add("show"); showReplyStatus(status,"","");
+    });
+    $("cancelReply").addEventListener("click",function(){ confirmBox.classList.remove("show"); review.style.display="inline-flex"; });
+    confirm.addEventListener("click",function(){
+      if(!text.value.trim()) return;
+      if(!state.replyKey) state.replyKey=newReplyKey();
+      text.disabled=true; confirm.disabled=true; showReplyStatus(status,"Queueing…","");
+      fetch("/api/switchboard/replies/outbox",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":state.replyKey},body:JSON.stringify({sourceMessageId:source.id,body:text.value,workspaceId:state.workspace||null,confirm:true})})
+        .then(function(r){ return r.json().catch(function(){return{};}).then(function(j){return{ok:r.ok,j:j};}); })
+        .then(function(result){
+          if(!result.ok) throw new Error(result.j.message||result.j.error||"Reply could not be queued");
+          var reply=result.j.reply||{}; showReplyStatus(status,reply.status==="sent"?"Sent":"Queued…",reply.status==="sent"?"ok":"");
+          confirmBox.classList.remove("show");
+          if(reply.replyId && reply.status!=="sent") pollReply(reply.replyId,status,0);
+        })
+        .catch(function(err){ text.disabled=false; confirm.disabled=false; showReplyStatus(status,err.message||"Reply request failed", "err"); });
+    });
+  }
+
+  // ── timeline ───────────────────────────────────────────────────────────────
+  function renderThread(){
+    var col=$("col");
+    var t=state.threads.filter(function(x){ return x.key===state.selected; })[0];
+    if(!t){
+      col.innerHTML='<div class="empty"><svg><use href="#i-people"/></svg><h3>Pick a person</h3>Choose someone on the left to read your whole history together.</div>';
+      return;
+    }
+    var mail=t.items.filter(function(it){return it.source==="gmail"&&it.kind==="mail";}).slice(-1)[0];
+    var canReply=!state.preview&&!!t.address&&!!mail;
+    var html=''
+      + '<div class="thread-head">'
+      +   '<span class="ava" style="background:'+avatarBg(t.key)+'">'+esc(initials(t.person))+'</span>'
+      +   '<div><h2>'+esc(t.person)+'</h2><div class="sub">'+esc(t.address||"no address on file")+'</div></div>'
+      +   '<span class="count tnum">'+t.count+' item'+(t.count===1?"":"s")
+      +     (t.count>t.items.length?' · showing latest '+t.items.length:'')+'</span>'
+      +   (canReply?'<button class="replybtn" id="replyBtn"><svg><use href="#i-reply"/></svg> Reply</button>':'')
+      + '</div><div id="replyHost"></div><div class="timeline">';
+    var lastDay="";
+    t.items.forEach(function(it,i){
+      var dl=dayLabel(it.ts);
+      if(dl!==lastDay){ html+='<div class="daylbl">'+esc(dl)+'</div>'; lastDay=dl; }
+      var m=CH[it.source]||{v:"--social"};
+      html+='<article class="entry" style="--entry-mark:var('+m.v+');animation-delay:'+(i*35)+'ms">'
+        + '<div class="eline">'+chanChip(it.source)
+        +   (it.kind==="mention"?'<span class="chan">mention</span>':'')
+        +   '<span class="t">'+esc(new Date(it.ts).toLocaleString(undefined,{hour:"numeric",minute:"2-digit"}))+'</span></div>'
+        + (it.subject?'<div class="sub">'+esc(it.subject)+'</div>':'')
+        + (it.snippet?'<div class="snip">'+esc(it.snippet)+'</div>':'')
+        + '</article>';
+    });
+    html+='</div>';
+    col.innerHTML=html;
+    if(canReply) $("replyBtn").addEventListener("click",function(){ openReply(t,mail); });
+  }
+
+  // ── data ───────────────────────────────────────────────────────────────────
+  function load(){
+    fetch(API+"/items?surface=1&workspace="+encodeURIComponent(state.workspace),{headers:{Accept:"application/json"}})
+      .then(function(r){ return r.ok? r.json():Promise.reject(r.status); })
+      .then(function(d){
+        if(d && d.connected===false){ renderConnect(d.message); return; }
+        state.preview=false; $("previewpill").classList.remove("show");
+        state.threads=d.threads||[];
+        $("subline").innerHTML="Every conversation with a person, on one line — <b>"+state.threads.length+"</b> "+(state.threads.length===1?"person":"people")+" in this window.";
+        if(state.selected && !state.threads.some(function(t){return t.key===state.selected;})) state.selected=null;
+        if(!state.selected && state.threads.length) state.selected=state.threads[0].key;
+        renderRail(); renderThread();
+      })
+      .catch(function(){ loadSample(); });
+  }
+
+  function renderConnect(msg){
+    var shell=document.querySelector(".shell");
+    shell.innerHTML=''
+      + '<div class="hero"><div class="badge"><svg><use href="#i-thread"/></svg></div>'
+      + '<h2>One thread per person</h2>'
+      + '<p>'+esc(msg||"Connect an account to see one thread per person.")+'</p>'
+      + '<a class="cta" href="/utilities" target="_top"><svg><use href="#i-mail"/></svg> Connect accounts</a></div>';
+  }
+
+  // ── labelled sample (API unreachable / opened standalone) ──────────────────
+  function loadSample(){
+    state.preview=true; $("previewpill").classList.add("show");
+    var now=Date.now(), H=3600e3;
+    state.threads=[
+      { key:"addr:sam@acme.com", person:"Sam Rivera", address:"sam@acme.com", channels:["gmail","linkedin"], count:4, lastTs:new Date(now-1*H).toISOString(), items:[
+        { id:"p1", source:"gmail", kind:"mail", subject:"Rollout timing", snippet:"Can we move the cutover to Thursday? Ops prefers the quiet window.", ts:new Date(now-30*H).toISOString() },
+        { id:"p2", source:"linkedin", kind:"mention", subject:"Mentioned you in a comment", snippet:"“Exactly the pattern @you described last month —”", ts:new Date(now-9*H).toISOString() },
+        { id:"p3", source:"gmail", kind:"mail", subject:"Re: Rollout timing", snippet:"Thursday works. Sending the checklist tonight.", ts:new Date(now-1*H).toISOString() }
+      ]},
+      { key:"addr:jordan@x.com", person:"Jordan Fleet", address:"jordan@x.com", channels:["x"], count:2, lastTs:new Date(now-5*H).toISOString(), items:[
+        { id:"p4", source:"x", kind:"mention", subject:"Mentioned you", snippet:"“The switchboard metaphor finally makes multi-channel make sense.”", ts:new Date(now-26*H).toISOString() },
+        { id:"p5", source:"x", kind:"mention", subject:"Replied to your post", snippet:"“Is the fan-out confirm per channel or per broadcast?”", ts:new Date(now-5*H).toISOString() }
+      ]},
+      { key:"addr:ana@studio.co", person:"Ana Beck", address:"ana@studio.co", channels:["gmail"], count:1, lastTs:new Date(now-49*H).toISOString(), items:[
+        { id:"p6", source:"gmail", kind:"mail", subject:"Brand refresh assets", snippet:"Final logo pack attached — the mono variant is the one for dark surfaces.", ts:new Date(now-49*H).toISOString() }
+      ]}
+    ];
+    $("subline").innerHTML="Every conversation with a person, on one line — <b>3</b> people in this window.";
+    if(!state.selected) state.selected=state.threads[0].key;
+    renderRail(); renderThread();
+  }
+
+  // ── workspace selector (portal-wide shared scope, ADR-113) ─────────────────
+  function loadWorkspaces(){
+    return fetch("/api/switchboard/workspaces",{headers:{Accept:"application/json"}})
+      .then(function(r){ return r.ok? r.json():{workspaces:[]}; })
+      .then(function(d){
+        var sel=$("wsel");
+        (d.workspaces||[]).forEach(function(w){
+          var o=document.createElement("option"); o.value=w.workspaceId; o.textContent=w.name; sel.appendChild(o);
+        });
+        if(state.workspace) sel.value=state.workspace;
+      })
+      .catch(function(){ /* selector stays "All accounts" only */ });
+  }
+
+  $("wsel").addEventListener("change", function(){
+    state.workspace=$("wsel").value;
+    try{ localStorage.setItem("switchboard.ws",state.workspace||""); }catch(e){}
+    state.selected=null; load();
+  });
+
+  loadWorkspaces().then(load);
+})();
+</script>
+</body>
+</html>

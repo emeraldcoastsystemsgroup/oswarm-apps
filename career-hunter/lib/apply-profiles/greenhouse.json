@@ -1,0 +1,222 @@
+{
+  "id": "greenhouse",
+  "version": 1,
+  "document": "docx",
+  "steps": {},
+  "press": {
+    "open": [
+      "Apply",
+      "Apply for this job",
+      "Apply Now"
+    ],
+    "continue": [],
+    "back": [],
+    "add-entry": [
+      "Add another"
+    ],
+    "delete-entry": [
+      "Remove"
+    ]
+  },
+  "fields": [
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "First Name"
+        ]
+      },
+      "slot": "name.first"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Last Name"
+        ]
+      },
+      "slot": "name.last"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Location (City)",
+          "Location"
+        ]
+      },
+      "slot": "address.city"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Email"
+        ]
+      },
+      "slot": "email"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Phone"
+        ]
+      },
+      "slot": "phone"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "LinkedIn Profile",
+          "LinkedIn",
+          "LinkedIn URL"
+        ]
+      },
+      "slot": "links.linkedin"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Website",
+          "Portfolio",
+          "Portfolio URL",
+          "Other website"
+        ]
+      },
+      "slot": "links.website"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "GitHub",
+          "GitHub URL"
+        ]
+      },
+      "slot": "links.github"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "legally authorized to work",
+          "authorized to work"
+        ]
+      },
+      "slot": "eligibility.authorized"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "require sponsorship",
+          "visa sponsorship",
+          "need sponsorship"
+        ]
+      },
+      "slot": "eligibility.sponsorship"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "How did you hear about this job?",
+          "How did you hear about us?"
+        ]
+      },
+      "slot": "source.heard"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "I agree to the terms and conditions",
+          "I have read and agree to the terms and conditions"
+        ]
+      },
+      "slot": "attest.terms"
+    }
+  ],
+  "groups": [
+    {
+      "page": "questions",
+      "heading": "Education",
+      "facts": "education",
+      "keys": [
+        "school",
+        "degree"
+      ],
+      "fields": {
+        "School": "school",
+        "Degree": "degree",
+        "Discipline": "field",
+        "Start Date": "start",
+        "End Date": "end"
+      }
+    }
+  ],
+  "equivalents": {
+    "MBA": [
+      "MBA",
+      "Master of Business Administration",
+      "Master's Degree"
+    ],
+    "MS": [
+      "MS",
+      "M.S.",
+      "Master of Science",
+      "Master's Degree"
+    ],
+    "MA": [
+      "MA",
+      "M.A.",
+      "Master of Arts",
+      "Master's Degree"
+    ],
+    "BS": [
+      "BS",
+      "B.S.",
+      "Bachelor of Science",
+      "Bachelor's Degree"
+    ],
+    "BA": [
+      "BA",
+      "B.A.",
+      "Bachelor of Arts",
+      "Bachelor's Degree"
+    ],
+    "PhD": [
+      "PhD",
+      "Ph.D.",
+      "Doctor of Philosophy",
+      "Doctorate"
+    ],
+    "Associate": [
+      "Associate",
+      "Associate's Degree",
+      "Associate of Science",
+      "Associate of Arts"
+    ]
+  },
+  "signature": {
+    "page": "questions",
+    "name": [],
+    "date": []
+  },
+  "upload": {
+    "resume": [
+      "resume",
+      "cv",
+      "resume/cv"
+    ],
+    "cover": [
+      "cover letter"
+    ]
+  },
+  "mail": [
+    "greenhouse-mail.io"
+  ]
+}

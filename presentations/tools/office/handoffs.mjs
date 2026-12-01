@@ -1,0 +1,49 @@
+/** Existing Create starters, owned artifact files and connected research briefs become editable structured drafts.
+ * CHANGE LOG
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Existing Create starters, owned artifact files and connected research briefs become editable structured drafts.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | 2.19.0 (docs/ux/design-standard.md §4.4, DS-30): replacing an unsaved draft asks in the page, so the replace check is awaited.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Receive an offered brief before startup reads finish and open it as a visible editable draft.
+ */
+import{initial,uid,paragraph,style,validate}from'./model.mjs';
+import{newObject}from'./operations.mjs';
+import{state,adopt,status,parseCell}from'./state.mjs';
+import{mayReplace,readFile}from'./files.mjs';
+import{previousFileRows,previousFileUrl}from'./entry-actions.mjs';
+function sections(outline){return String(outline).split(/\n\s*\n/).filter(value=>value.trim()).map(value=>{const[title,...lines]=value.split('\n');return{title:title.trim(),lines};});}
+const table=lines=>lines.filter(line=>/^\s*\|/.test(line)&&!/^\s*\|[- :|]+\|?\s*$/.test(line)).map(line=>line.trim().replace(/^\||\|$/g,'').split('|').map(value=>value.trim()));
+export function fromOutline(kind,title,outline){const model=initial(kind,title.slice(0,120)||'New document'),blocks=sections(outline);if(!blocks.length)return model;if(kind==='pptx'){model.pages=blocks.map(section=>{const title={...newObject('text'),x:54,y:36,width:852,height:90,runs:[{text:section.title,style:style({fontSize:32,bold:true})}]},rows=table(section.lines),body=rows.length>1&&rows.every(row=>row.length===rows[0].length)?{...newObject('table'),x:54,y:150,width:852,height:300,rows:rows.map(row=>row.map(value=>[{text:value,style:style({fontSize:16})}]))}:{...newObject('text'),x:54,y:150,width:852,height:330,runs:[{text:section.lines.join('\n'),style:style({fontSize:22})}]};return{id:uid(),name:section.title.slice(0,120),background:'#ffffff',objects:[title,body]};});}else if(kind==='docx'){model.pages[0].blocks=blocks.flatMap(section=>{const heading=paragraph(section.title,{fontSize:22,bold:true});heading.style='heading1';const rows=table(section.lines);return[heading,rows.length>1&&rows.every(row=>row.length===rows[0].length)?{id:uid(),type:'table',rows:rows.map(row=>row.map(value=>[{text:value,style:style({fontSize:12})}]))}:paragraph(section.lines.join('\n'),{fontSize:12})];});}else{const seen=new Set();model.sheets=blocks.map(section=>{let name=section.title.replace(/[\\/?*\[\]:]/g,' ').slice(0,28)||'Sheet';while(seen.has(name.toLowerCase()))name=(name.slice(0,26)+' '+(seen.size+1)).slice(0,31);seen.add(name.toLowerCase());let rows=table(section.lines);if(!rows.length){const series=section.lines.map(line=>/^([^:]+):\s*(-?\d+(?:\.\d+)?)\s*$/.exec(line));if(series.length&&series.every(Boolean)){rows=[['Label','Value'],...series.map(match=>[match[1],match[2]]),['Total','=SUM(B2:B'+(series.length+1)+')']];}else rows=section.lines.map(line=>[line]);}const cells={};rows.forEach((row,r)=>row.forEach((value,c)=>{let letters='';for(let n=c+1;n>0;n=Math.floor((n-1)/26))letters=String.fromCharCode(65+(n-1)%26)+letters;cells[letters+(r+1)]={value:parseCell(value),style:{bold:r===0}};}));return{id:uid(),name,cells,rowCount:Math.max(30,rows.length),columnCount:Math.max(12,...rows.map(row=>row.length))};});}return validate(model);}
+async function boundedBlob(response){if(!response.ok)throw new Error('The original Office file is unavailable. Use Previous generated files to download the original, then Open file.');const length=Number(response.headers.get('content-length'));if(length>10485760)throw new Error('The Office file exceeds 10 MiB.');const reader=response.body.getReader(),parts=[];let bytes=0;try{for(;;){const part=await reader.read();if(part.done)break;bytes+=part.value.length;if(bytes>10485760)throw new Error('The Office file exceeds 10 MiB.');parts.push(part.value);}}finally{await reader.cancel();}return new Blob(parts);}
+export async function acceptFileLink(){const parameters=new URL(location.href).searchParams,ref=parameters.get('artifact'),open=parameters.get('open');if(ref){if(!/^art_[A-Za-z0-9_-]{8,64}$/.test(ref))throw new Error('Choose one valid owned file.');const metadata=await fetch('/api/artifacts/handles/'+encodeURIComponent(ref),{credentials:'same-origin',signal:AbortSignal.timeout(30000)}).then(response=>{if(!response.ok)throw new Error('This owned file reference is unavailable.');return response.json();});const blob=await boundedBlob(await fetch('/api/artifacts/handles/'+encodeURIComponent(ref)+'/content',{credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(30000)}));await readFile(new File([blob],metadata.name||'Original Office file'),{initial:true});return true;}if(open){await openPreviousFile(open,{initial:true});return true;}return false;}
+
+export async function listPreviousFiles(){const response=await fetch('/api/presentations/sections/list',{credentials:'same-origin',signal:AbortSignal.timeout(30000)});if(!response.ok)throw new Error('Previous generated files could not be read. Your open document is kept.');return previousFileRows(await response.json());}
+export async function openPreviousFile(name,{initial=false}={}){
+ if(!initial&&!await mayReplace())return;
+ const rows=await listPreviousFiles(),record=rows.find(row=>(row.fileName??row.file_name)===name);
+ if(!record)throw new Error('This generated file is not in your saved file list.');
+ const url=previousFileUrl(record,location.href),blob=await boundedBlob(await fetch(url,{credentials:url.origin===location.origin?'same-origin':'omit',redirect:'error',signal:AbortSignal.timeout(30000)}));
+ await readFile(new File([blob],name),{initial});
+}
+function withTheme(model,theme){const hex=value=>/^#?[a-f0-9]{6}$/i.test(value??'')?'#'+value.replace(/^#/,''):null;const ink=hex(theme.colors?.ink)||'#172033',accent=hex(theme.colors?.accent)||'#2563eb',canvas=hex(theme.colors?.canvas)||'#ffffff';if(model.kind==='pptx')for(const page of model.pages){page.background=canvas;for(const[item,index]of page.objects.map((item,index)=>[item,index]))for(const cell of item.runs?[item.runs]:item.rows?.flat()??[])for(const run of cell){run.style={...run.style,fontFamily:index===0?theme.fonts?.heading||run.style.fontFamily:theme.fonts?.body||run.style.fontFamily,color:index===0?accent:ink};}}else if(model.kind==='docx')for(const block of model.pages[0].blocks)for(const cell of block.runs?[block.runs]:block.rows?.flat()??[])for(const run of cell){const heading=block.type==='paragraph'&&block.style!=='normal';run.style={...run.style,fontFamily:heading?theme.fonts?.heading||run.style.fontFamily:theme.fonts?.body||run.style.fontFamily,color:heading?accent:theme.darkCanvas?'#172033':ink};}else for(const sheet of model.sheets)for(const[key,cell]of Object.entries(sheet.cells)){const header=/^[A-Z]+1$/.test(key);cell.style={...cell.style,fontFamily:theme.fonts?.body||'Arial',fill:header?hex(theme.colors?.deep)||accent:canvas,color:header?hex(theme.colors?.deepInk)||'#ffffff':ink};}return validate(model);}
+export async function acceptStarter(){const parameters=new URL(location.href).searchParams,id=parameters.get('starter'),topic=parameters.get('topic')?.trim().slice(0,120),chosenTheme=parameters.get('theme');if(!id&&!topic&&!chosenTheme)return false;let starter;if(id){const response=await fetch('/api/presentations/sections/starters',{credentials:'same-origin',signal:AbortSignal.timeout(30000)});if(!response.ok)throw new Error('The Office starter catalog is unavailable.');const result=await response.json();starter=(result.starters??[]).find(value=>value.id===id);if(!starter)throw new Error('This Office starter is unavailable.');}let model=starter?fromOutline(starter.kind,topic||starter.title,starter.outline):initial(state.model.kind,topic||'Untitled document');if(!starter&&topic){if(model.kind==='pptx')model.pages[0].objects[0].runs[0].text=topic;else if(model.kind==='docx')model.pages[0].blocks[0].runs[0].text=topic;else model.sheets[0].cells.A1={value:topic,style:{bold:true}};}const themeId=chosenTheme||starter?.theme;if(themeId){const response=await fetch('/api/presentations/sections/themes',{credentials:'same-origin',signal:AbortSignal.timeout(30000)});if(!response.ok)throw new Error('The chosen Office look is unavailable.');const result=await response.json(),theme=(result.themes??[]).find(value=>value.id===themeId);if(!theme)throw new Error('This Office look is unavailable.');model=withTheme(model,theme);}adopt({model,id:null,revision:0});status(starter?'Opened '+starter.name+' as editable text and tables. Ask the Office concierge to develop this document; every change stays editable.':'Opened your editable document with the chosen title and look.');return true;}
+async function openBrief(context) {
+ if (!await mayReplace()) return;
+ const title = context.title || 'Research brief';
+ const outline = [title, context.notes, context.sourceUrl ? 'Source: ' + context.sourceUrl : ''].filter(Boolean).join('\n');
+ const model = fromOutline(state.model.kind, title, outline);
+ state.reading = false;
+ state.design.setView('document');
+ adopt({model, id:null, revision:0});
+ status('Research brief opened as an editable draft.');
+ if (model.kind === 'docx') state.design.focusFirstLine();
+}
+export async function bindIntegrations(ready) {
+ try {
+  const {receiveHandoff} = await import('/cockpit/js/app-handoff.js');
+  const contract = {app:'presentations', action:'prepare-brief', contextType:'research-brief', version:1, fields:['title','notes','sourceUrl']};
+  receiveHandoff(contract, context => {
+   void ready.then(() => openBrief(context)).catch(error => status(error.message, true));
+  });
+ } catch {
+  console.warn('Connected application handoffs are unavailable in this workspace.');
+ }
+}

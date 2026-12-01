@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Monsters — Voice Settings</title>
+<!--
+  CHANGE LOG
+  ---------------------------------------------------------------------------
+  SEQ | AUTHOR                                    | DESCRIPTION
+  ---------------------------------------------------------------------------
+  1   | maintainer@emeraldcoastsystemsgroup.com   | Replace retired kernel-manifest advice with the installed package manifest and current package-install workflow.
+  2   | maintainer@emeraldcoastsystemsgroup.com   | Little Monsters design system: shared theme bootstrap (classroom default), package stylesheet and page frame replace the per-page theme reader, cockpit theme links and glass; mapped onto real tokens; hero, settings card, fields and provider list use the system.
+  3   | maintainer@emeraldcoastsystemsgroup.com   | The provider preview reads the HTTP status, not a success field: the kernel answers {data:{audioData,format}} with no success flag, so every working preview said "Preview failed".
+  4   | maintainer@emeraldcoastsystemsgroup.com   | UX audit 2026-11-06 (lm-voice-settings FIX-LAYOUT): withhold 'Voice engines on this server' and 'How the defaults are changed (operators)' from students (shown only to teachers and app admins); omit empty section headings when no TTS/STT provider is listed; save Read things aloud, voice and speed immediately on change with a quiet 'Saved' line and Preview as the single primary; state 'These choices are saved on this device.' once; update speed live while dragging with a tertiary Reset to Default (recommended) and 1×.
+  ---------------------------------------------------------------------------
+-->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js" data-theme-default="classroom"></script>
+<link rel="stylesheet" href="/api/education/education.css">
+<style>
+  [hidden] { display: none !important; }
+  /* Design-system gap: no range slider component yet, so one page-local slider on tokens. */
+  .lm-range { -webkit-appearance: none; appearance: none; width: 100%; height: var(--lm-touch); margin: 0; background: transparent; cursor: pointer; }
+  .lm-range::-webkit-slider-runnable-track { height: 8px; border-radius: var(--lm-radius-pill); background: var(--lm-accent-soft); }
+  .lm-range::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -9px; border-radius: 50%; background: var(--lm-accent); border: 3px solid var(--lm-card); box-shadow: none; }
+  .lm-range::-moz-range-track { height: 8px; border-radius: var(--lm-radius-pill); background: var(--lm-accent-soft); }
+  .lm-range::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: var(--lm-accent); border: 3px solid var(--lm-card); box-shadow: none; }
+  .lm-range:focus-visible { outline-offset: 0; }
+  .rate-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .rate-meta { display: inline-flex; align-items: center; gap: 8px; }
+  .rate-row output { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--lm-ink); min-width: 3.2ch; text-align: right; }
+  .reset-btn { min-height: var(--lm-touch); padding: 0 8px; }
+  .voice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; }
+  .saved-line { color: var(--lm-muted); font-size: 13px; }
+
+  .prov-side { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .prov-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .prov-name strong { display: inline; }
+  #preview-audio { width: 100%; margin-top: 10px; }
+  .edit-hint { display: block; padding: 8px 10px; margin-top: 8px; border-radius: var(--lm-radius-sm); background: var(--lm-input-bg); border: 1px solid var(--lm-line); font-size: 12.5px; color: var(--lm-ink-2); overflow-x: auto; white-space: pre; }
+  .operator summary { cursor: pointer; font-weight: 700; color: var(--lm-ink-2); min-height: var(--lm-touch); display: flex; align-items: center; }
+
+  @media (max-width: 640px) {
+    .lm-item { flex-wrap: wrap; }
+    .prov-side { width: 100%; justify-content: flex-start; }
+  }
+</style>
+</head>
+<body>
+<main class="lm-page is-narrow">
+  <header class="lm-hero">
+    <div>
+      <div class="lm-eyebrow">Read-aloud</div>
+      <h1 class="lm-display">How should I sound?</h1>
+      <p class="lm-lead">Pick the voice and speed Little Monsters uses when it reads to you.</p>
+    </div>
+    <img class="lm-hero-art" src="/api/education/logo-256.png" alt="" width="168" height="162">
+  </header>
+
+  <section class="lm-section">
+    <div class="lm-card">
+      <div class="lm-card-kicker">My read-aloud</div>
+      <label class="lm-check" for="vEnabled">
+        <input type="checkbox" role="switch" id="vEnabled">
+        <span>Read things aloud</span>
+      </label>
+      <div class="lm-field lm-mt-md">
+        <label for="vVoice">Voice</label>
+        <select id="vVoice">
+          <option value="">Default (recommended)</option>
+          <option value="Kore">Kore — warm</option>
+          <option value="Puck">Puck — upbeat</option>
+          <option value="Charon">Charon — calm</option>
+          <option value="Aoede">Aoede — bright</option>
+          <option value="Fenrir">Fenrir — deep</option>
+          <option value="Leda">Leda — gentle</option>
+        </select>
+      </div>
+      <div class="lm-mb-md">
+        <div class="rate-row">
+          <label class="lm-label" for="vRate" style="margin:0">Speaking speed</label>
+          <div class="rate-meta">
+            <output id="vRateLabel" for="vRate">1×</output>
+            <button type="button" class="lm-text-button reset-btn" id="vReset">Reset</button>
+          </div>
+        </div>
+        <input type="range" class="lm-range" id="vRate" min="0.6" max="1.4" step="0.05" value="1" aria-label="Speaking speed">
+      </div>
+      <div class="voice-actions">
+        <button type="button" class="lm-btn lm-btn-primary" id="vPreview">&#128264; Preview</button>
+        <span class="saved-line" id="vSavedStatus" role="status" aria-live="polite"></span>
+      </div>
+      <p class="lm-help" id="vCaveat">These choices are saved on this device.</p>
+    </div>
+  </section>
+
+  <section class="lm-section" id="enginesSection" hidden>
+    <div class="lm-section-head">
+      <h2>Voice engines on this server</h2>
+      <span class="lm-subtle lm-small">For reference — read from the server’s voice config, not changed here.</span>
+    </div>
+    <div id="content"><div class="lm-loading">Checking the voice engines…</div></div>
+  </section>
+
+  <section class="lm-section" id="operatorSection" hidden>
+    <div class="lm-card is-compact">
+      <details class="operator">
+        <summary>How the defaults are changed (operators)</summary>
+        <p class="lm-help">Operator defaults come from the <code>voice</code> block in the installed Little Monsters <code>oshal-app.yaml</code>. Publish the manifest change, reinstall with <code>node scripts/oshal-app.js install little-monsters</code>, then restart the controller.</p>
+        <code class="edit-hint" id="hintTts">voice.tts.provider = "—"  →  change to "browser" | "gemini-tts" | "google-cloud-tts"</code>
+        <code class="edit-hint" id="hintStt">voice.stt.provider = "—"  →  change to "browser" | "gemini-stt" | "google-cloud-stt"</code>
+      </details>
+    </div>
+  </section>
+</main>
+
+<script src="/api/education/lm-voice.js"></script>
+<script src="/api/education/mascot.js?v=4"></script>
+<script>
+(function () {
+  function get(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+  function fmtRate(v) { return parseFloat(v).toFixed(2).replace(/\.?0+$/, '') + '×'; }
+  var enabled = document.getElementById('vEnabled');
+  var voice = document.getElementById('vVoice');
+  var rate = document.getElementById('vRate');
+  var rateLabel = document.getElementById('vRateLabel');
+  var savedStatus = document.getElementById('vSavedStatus');
+  enabled.checked = get('lm-tts-enabled', '1') !== '0';
+  voice.value = get('lm-tts-voice', '');
+  rate.value = get('lm-tts-rate', '1');
+  rateLabel.textContent = fmtRate(rate.value);
+
+  function savePrefs() {
+    try {
+      localStorage.setItem('lm-tts-enabled', enabled.checked ? '1' : '0');
+      localStorage.setItem('lm-tts-voice', voice.value);
+      localStorage.setItem('lm-tts-rate', rate.value);
+      savedStatus.textContent = 'Saved';
+    } catch (e) {
+      savedStatus.textContent = 'Could not save on this device';
+    }
+  }
+
+  enabled.addEventListener('change', savePrefs);
+  voice.addEventListener('change', savePrefs);
+  rate.addEventListener('input', function () {
+    rateLabel.textContent = fmtRate(rate.value);
+    savePrefs();
+  });
+  rate.addEventListener('change', savePrefs);
+  document.getElementById('vReset').addEventListener('click', function () {
+    voice.value = '';
+    rate.value = '1';
+    rateLabel.textContent = fmtRate('1');
+    savePrefs();
+  });
+  document.getElementById('vPreview').addEventListener('click', function () {
+    savePrefs();
+    var wasOff = !enabled.checked;
+    if (wasOff) { try { localStorage.setItem('lm-tts-enabled', '1'); } catch (e) { /* ignore */ } }
+    if (window.lmSpeak) window.lmSpeak('Hi! This is how I will read things aloud for you.');
+    else window.LM.toast('Read-aloud is not available on this page right now.');
+    if (wasOff) { try { localStorage.setItem('lm-tts-enabled', '0'); } catch (e) { /* ignore */ } }
+  });
+})();
+</script>
+
+<script>
+(async function () {
+  var who = window.LM && window.LM.me ? await window.LM.me() : null;
+  var role = who && who.role ? String(who.role) : 'student';
+  if (role !== 'teacher' && role !== 'admin') return;
+
+  var enginesSection = document.getElementById('enginesSection');
+  var operatorSection = document.getElementById('operatorSection');
+  enginesSection.hidden = false;
+  operatorSection.hidden = false;
+
+  const root = document.getElementById('content');
+  const esc = window.LM.esc;
+  let payload;
+  try {
+    const res = await fetch('/api/education/voice-config', { credentials: 'include' });
+    const body = await res.json();
+    if (!body.success) throw new Error(body.message || 'voice-config endpoint failed');
+    payload = body.data;
+  } catch (err) {
+    root.innerHTML = '<div class="lm-empty"><div class="lm-empty-icon">☁️</div><strong>The voice engines could not be checked right now.</strong><span></span></div>';
+    root.querySelector('span').textContent = String(err && err.message || err);
+    return;
+  }
+
+  const ttsDefault = payload.config.tts.default;
+  const sttDefault = payload.config.stt.default;
+  const ttsServerSide = payload.config.tts.serverSide || ttsDefault;
+  document.getElementById('hintTts').textContent = 'voice.tts.provider = "' + ttsDefault + '"  →  change to "browser" | "gemini-tts" | "google-cloud-tts"';
+  document.getElementById('hintStt').textContent = 'voice.stt.provider = "' + sttDefault + '"  →  change to "browser" | "gemini-stt" | "google-cloud-stt"';
+
+  function renderSection(title, providers, defaultId, serverSideId, kind) {
+    if (!Array.isArray(providers) || !providers.length) return '';
+    const items = providers.map(function (p) {
+      const ok = Boolean(p.status && p.status.configured);
+      const badge = p.id === defaultId
+        ? '<span class="lm-pill">Default</span>'
+        : (p.id === serverSideId ? '<span class="lm-pill is-info">Server-side</span>' : '');
+      const previewBtn = kind === 'tts'
+        ? '<button class="lm-btn lm-btn-ghost preview-provider" data-provider-id="' + esc(p.id) + '" type="button">Preview</button>'
+        : '';
+      const reason = ok ? '' : '<div class="lm-help">' + esc(p.status && p.status.reason || '') + '</div>';
+      return ''
+        + '<li class="lm-item">'
+        +   '<div class="lm-item-body">'
+        +     '<div class="prov-name"><strong>' + esc(p.displayName) + '</strong>' + badge + '</div>'
+        +     '<small>' + esc(p.id) + ' · ' + esc(p.kind) + '</small>' + reason
+        +   '</div>'
+        +   '<div class="prov-side">' + previewBtn
+        +     '<span class="lm-pill ' + (ok ? 'is-success' : 'is-warning') + '">' + (ok ? 'Ready' : 'Not set up') + '</span>'
+        +   '</div>'
+        + '</li>';
+    }).join('');
+    return '<h3 class="lm-section-label lm-mt-md">' + title + '</h3><ul class="lm-list">' + items + '</ul>';
+  }
+
+  const ttsHtml = renderSection('Text-to-speech', payload.tts && payload.tts.providers, ttsDefault, ttsServerSide, 'tts');
+  const sttHtml = renderSection('Speech-to-text', payload.stt && payload.stt.providers, sttDefault, null, 'stt');
+  root.innerHTML = (ttsHtml || sttHtml)
+    ? ttsHtml + '<audio id="preview-audio" controls hidden></audio><p id="preview-msg" class="lm-help" aria-live="polite"></p>' + sttHtml
+    : '<p class="lm-help">No server voice engines are registered.</p>';
+
+  async function previewProvider(providerId, btn) {
+    const msg = document.getElementById('preview-msg');
+    const audio = document.getElementById('preview-audio');
+    btn.disabled = true; msg.textContent = 'Synthesizing via ' + providerId + '…'; audio.hidden = true;
+    try {
+      const res = await fetch('/api/voice/synthesize', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'Hello from Little Monsters!', providerId: providerId }),
+      });
+      const body = await res.json();
+      if (!res.ok || !body.data) throw new Error((body.error && (body.error.message || body.error)) || body.detail || ('HTTP ' + res.status));
+      if (body.data.fallback === 'browser') {
+        if (window.speechSynthesis) {
+          const u = new SpeechSynthesisUtterance('Hello from Little Monsters!');
+          window.speechSynthesis.speak(u);
+          msg.textContent = 'Synthesized locally via speechSynthesis (browser fallback).';
+        } else {
+          msg.textContent = 'Browser fallback requested but speechSynthesis unavailable.';
+        }
+      } else if (body.data.fallback === 'unconfigured') {
+        msg.textContent = 'Provider not configured — ' + (body.data.message || '');
+      } else if (body.data.audioData) {
+        audio.src = 'data:' + (body.data.format || 'audio/wav') + ';base64,' + body.data.audioData;
+        audio.hidden = false;
+        audio.play().catch(function () {});
+        msg.textContent = 'Synthesized by ' + (body.data.providerId || providerId) + '.';
+      } else {
+        msg.textContent = 'Empty response.';
+      }
+    } catch (err) {
+      msg.textContent = 'Preview failed: ' + String(err && err.message || err);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  document.querySelectorAll('.preview-provider').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      previewProvider(btn.getAttribute('data-provider-id'), btn);
+    });
+  });
+})();
+</script>
+</body>
+</html>

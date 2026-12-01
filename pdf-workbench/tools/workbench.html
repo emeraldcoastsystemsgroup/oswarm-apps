@@ -1,0 +1,119 @@
+<!doctype html>
+<!--
+  CHANGE LOG
+  1 | maintainer@emeraldcoastsystemsgroup.com | Human PDF workbench: owned sources, drafts, revisions, annotations, forms, find and OCR.
+  2 | maintainer@emeraldcoastsystemsgroup.com | The portal theme contract and the kernel screen layout (docs/ux/screen-standard.md): one head with the document actions, glass cards on one grid, every control under an uppercase label on the same height, one type scale, a sortable document table, phone layout. Roger, 2026-10-29: the text was large and unformatted and the boxes were not aligned.
+  3 | maintainer@emeraldcoastsystemsgroup.com | An editor layout instead of a stack of cards (Roger, 2026-10-29: "this was about layout"): a top bar with the document and its actions, a left rail with documents and sources, the pages in the middle, a right inspector with the tools; the three panes fill the viewport and scroll on their own, and collapse to two columns, then one, on narrower screens.
+  4 | maintainer@emeraldcoastsystemsgroup.com | 0.3.0, the oshal design standard (docs/ux/design-standard.md §5.1; reference products Acrobat and PDFgear, CONVENTIONS §5.2): the page declares its contract (an editor whose first action is typing, the pages as the work), the document name opens the document menu, the help paragraphs leave the canvas for Help, and the shared planned-control helper greys the functions both references have that oshal has not built yet.
+  5 | maintainer@emeraldcoastsystemsgroup.com | 0.4.0: replace planned placeholders with live text markup (highlight, underline, strikethrough), freehand ink and eraser, drawn/image caller signatures, check/cross form marks, blank-page insertion, photo-to-PDF creation, size reduction, Office conversions, facing/single views and night reading mode.
+-->
+<html lang="en" data-theme="light-blue" data-ds-category="editor" data-ds-first-action="type">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PDF workbench</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<link rel="stylesheet" href="/shared/ui/css/editor-foundation.css">
+<link rel="stylesheet" href="/api/pdf-workbench/ui/workbench.css">
+<script src="/shared/ui/js/surface-theme.js"></script>
+<script src="/ui/kernel/table.js" defer></script>
+</head>
+<body>
+<main class="wb">
+  <header class="wb-bar">
+    <div class="wb-brand" data-ef-phone="brand"><p class="kicker">Documents</p><h1>PDF workbench</h1></div>
+    <div class="wb-doc"><button id="doc-menu" type="button" class="pdf-doc-button" aria-haspopup="dialog"><span id="document-title">Untitled PDF</span><span class="pdf-caret" aria-hidden="true">▾</span></button><p id="revision" class="help"></p></div>
+    <div id="actions" class="actions">
+      <button id="undo" type="button">Undo</button>
+      <button id="redo" type="button">Redo</button>
+      <button id="cancel-job" type="button">Cancel job</button>
+      <a id="download" class="btn">Download PDF</a>
+      <button id="delete-document" type="button" class="danger">Delete history</button>
+      <button id="save" type="button" class="primary">Save revision</button>
+    </div>
+  </header>
+
+  <aside class="pane wb-left" aria-label="Documents and sources">
+    <section class="pane-section">
+      <div class="pane-head"><h3>Your documents</h3><button id="refresh" type="button" class="btn-sm">Refresh</button></div>
+      <div class="table-wrap"><table data-sortable><thead><tr><th>Title</th><th class="num">Rev.</th></tr></thead><tbody id="documents"></tbody></table></div>
+    </section>
+    <section class="pane-section">
+      <div class="pane-head"><h3>Original sources</h3></div>
+      <form id="upload" class="form">
+        <div class="field wide"><label for="file">PDF file</label><input id="file" type="file" accept="application/pdf,.pdf" required></div>
+        <div class="field wide"><label for="source-title">Title</label><input id="source-title" maxlength="160" required></div>
+        <div class="actions"><button class="primary">Upload original</button></div>
+      </form>
+      <div class="form">
+        <div class="field wide"><label for="sources">Source</label><select id="sources"></select></div>
+        <div class="field wide"><label for="title">New document title</label><input id="title" maxlength="160" placeholder="Defaults to the source title"></div>
+        <div class="actions"><button id="delete-source" type="button" class="danger">Delete unused original</button><button id="create" type="button" class="primary">Create document</button></div>
+      </div>
+    </section>
+  </aside>
+
+  <section class="pane wb-center" aria-label="Pages" data-ds-work>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <div id="pages" class="pages"></div>
+  </section>
+  <section id="pdf-help" class="pdf-help" hidden>
+    <p>Select text, images or shapes on the page to edit their properties. Double-click text to type in place. PDF text stays in its own object; it does not reflow like Word.</p>
+    <p>Drawn or uploaded signatures are visual page placements saved in your personal store, not cryptographic or certified digital signatures. Encrypted or certificate-signed files, XFA, active actions and redaction remain unsupported. A highlight or ink mark does not remove content.</p>
+    <p>Converted Word (.docx), Excel (.xlsx) and PowerPoint (.pptx) files reconstruct paragraphs, detected tables and embedded images approximately; complex multi-column layouts may shift. Single-page, two-page and night mode change reading display only and leave exported PDFs unchanged.</p>
+    <p>Up to 4 MiB of sources and 32 pages per document. An original used by saved history stays retained.</p>
+  </section>
+
+  <aside class="pane wb-right" aria-label="Tools">
+    <section class="pane-section">
+      <div class="pane-head"><h3>Selected pages</h3></div>
+      <div class="btn-grid">
+        <button id="rotate" type="button">Rotate 90°</button>
+        <button id="remove" type="button">Remove selected</button>
+        <button id="extract" type="button">Keep selected only</button>
+        <button id="split" type="button">Create selected-page copy</button>
+        <button id="merge" type="button" class="wide">Append chosen source</button>
+      </div>
+      <p class="help">Tick pages to select them. Append adds the source chosen under Original sources to the end of the draft.</p>
+    </section>
+    <section class="pane-section">
+      <div class="pane-head"><h3>Annotation</h3><span class="help">on the first selected page</span></div>
+      <div class="form">
+        <div class="field"><label for="annotation-kind">Kind</label><select id="annotation-kind"><option value="text">Text note</option><option value="highlight">Highlight</option><option value="underline">Underline</option><option value="strikethrough">Strikethrough</option><option value="ink">Ink stroke</option></select></div>
+        <div class="field"><label for="annotation-color">Color</label><input id="annotation-color" type="color" value="#ffcc00"></div>
+        <div class="field wide"><label for="annotation-text">Text</label><textarea id="annotation-text" maxlength="2000" rows="3"></textarea><p class="help">ASCII Helvetica text only.</p></div>
+        <div class="field"><label for="annotation-rect">Rectangle</label><input id="annotation-rect" value="20,20,180,60"><p class="help">x0,y0,x1,y1</p></div>
+        <div class="field"><label for="annotation-points">Ink points</label><input id="annotation-points" value="20,20;100,50;180,20"><p class="help">x,y;x,y</p></div>
+        <div class="actions"><button id="annotate" type="button" class="primary">Add annotation</button></div>
+      </div>
+      <p class="help">PDF crop-box units, origin at the bottom left, before page rotation.</p>
+    </section>
+    <section class="pane-section">
+      <div class="pane-head"><h3>Form fields</h3></div>
+      <div id="forms" class="form"></div>
+      <div class="actions"><button id="fill" type="button" class="primary">Apply field values to draft</button></div>
+    </section>
+    <section class="pane-section">
+      <div class="pane-head"><h3>Find and OCR</h3></div>
+      <div class="form">
+        <div class="field wide"><label for="search">Search saved selectable text</label><div class="row"><input id="search" type="search"><button id="search-button" type="button">Search</button></div></div>
+      </div>
+      <pre id="search-results" class="result"></pre>
+      <div class="form">
+        <div class="field wide"><label for="language">OCR language</label><div class="row"><select id="language"><option value="eng">English</option></select><button id="ocr" type="button">OCR selected saved pages</button></div></div>
+      </div>
+      <pre id="ocr-results" class="result"></pre>
+      <p class="help">OCR is an uncertain, separate result. It never replaces the original.</p>
+    </section>
+    <section class="pane-section">
+      <div class="pane-head"><h3>Saved history</h3></div>
+      <div class="form">
+        <div class="field wide"><label for="history">Revision</label><div class="row"><select id="history"></select><button id="open-history" type="button">Open revision</button></div></div>
+        <div class="actions"><button id="restore" type="button">Restore as a new revision</button></div>
+      </div>
+    </section>
+  </aside>
+</main>
+<script type="module" src="/api/pdf-workbench/ui/workbench.mjs"></script>
+</body>
+</html>

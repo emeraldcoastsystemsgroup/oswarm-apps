@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en" data-ds-category="dashboard" data-ds-first-action="tap">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud Accounts</title>
+<!--
+  CHANGE LOG
+  ---------------------------------------------------------------------------
+  SEQ | AUTHOR                                    | DESCRIPTION
+  ---------------------------------------------------------------------------
+  1   | maintainer@emeraldcoastsystemsgroup.com   | Cloud's own first screen (UX audit 2026-11-05, cloud-accounts, D). Opening Cloud landed on the global Jarvis chat list, and its accounts tile was the whole platform Connections page. This page reads GET /api/cloud/home-summary and shows one thing: Google Cloud not connected, with one primary Connect Google Cloud (the kernel's /api/connect/gcp/start, in its own window because the provider refuses a frame); or connected, with the account tiles and one primary Ask the cloud bot, which hands a first question to the application's concierge (cloud-ops-bot) through the cockpit's app-ask message.
+  2   | maintainer@emeraldcoastsystemsgroup.com   | Say what failed (trial check 2026-11-06): where the kernel refuses the connection (the trial has no public web address, so the connect window landed on Connections with connect_error) the screen kept saying "finish signing in". It now listens on the same-origin channel the Connections page announces each connect outcome on (oshal-connections, connect-outcome) and shows the kernel's reason as an alert, or reloads the tiles when the connection is saved.
+  3   | maintainer@emeraldcoastsystemsgroup.com   | 1.2.2: UX design-standard sweep (D1=glass, D2=c): declare DS-00 contract, load surface-glass.css, put radii ({10,14}) and font sizes ({14,15,18,24}) on the scale, keep controls opaque, and shorten not-connected copy to fit the phone word budget.
+  4   | maintainer@emeraldcoastsystemsgroup.com   | 1.3.1 (T73; Roger, 2026-11-12: "which projects have a real billing account"): once connected, the screen lists the person's projects with each one's billing (real billing, a closed account, none) from GET /api/cloud/gcp/projects, and offers Reconnect Google Cloud when Google would not show billing to the saved connection, so the new billing permission can be granted from here.
+-->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js"></script>
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css">
+<script src="cloud-model.js"></script>
+<style>
+  html, body { margin: 0; overscroll-behavior: contain; }
+  body { background: var(--bg-primary, #f5f8ff); color: var(--text-primary, #142034); font: 15px/1.5 system-ui, sans-serif; }
+  .wrap { max-width: 720px; min-height: 100dvh; margin: 0 auto; padding: 16px; box-sizing: border-box; }
+  .card { background: var(--bg-card, #ffffff); border: 1px solid var(--ds-line, var(--border-color, #d6e0f0)); border-radius: 14px; padding: 20px; }
+  h2 { margin: 0 0 6px; font-size: 18px; line-height: 1.3; }
+  p { margin: 0 0 16px; color: var(--ds-ink-2, var(--text-secondary, #4a5a73)); font-size: 15px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0 0 16px; }
+  .tile { border: 1px solid var(--ds-line, var(--border-color, #d6e0f0)); border-radius: 10px; padding: 14px; }
+  .tile strong { display: block; font-size: 24px; }
+  .tile span { color: var(--ds-ink-2, var(--text-secondary, #4a5a73)); font-size: 14px; }
+  .tile.warn strong { color: var(--status-warning, #b45309); }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  button { font: 600 15px/1 system-ui, sans-serif; min-height: 44px; padding: 0 18px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--ds-line-control, var(--border-color, #b8c7dc)); background: var(--ds-surface-2, var(--bg-secondary, #eef3fb)); color: inherit;
+    backdrop-filter: none; background-image: none; box-shadow: none; }
+  button.primary { background: var(--ds-accent, var(--accent-primary, #2563eb)); border-color: var(--ds-accent, var(--accent-primary, #2563eb)); color: var(--ds-on-accent, var(--text-on-accent, #ffffff)); font-weight: 600; }
+  button:disabled { opacity: 1; color: var(--ds-ink-disabled, #64748b); cursor: not-allowed; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--ds-accent, var(--accent-primary, #2563eb)); outline-offset: 2px; }
+  a { color: var(--ds-accent, var(--accent-primary, #2563eb)); }
+  .note { margin: 14px 0 0; font-size: 14px; color: var(--ds-ink-2, var(--text-secondary, #4a5a73)); }
+  .alert { color: var(--status-error, #b91c1c); margin: 0 0 12px; font-size: 14px; }
+  .projects { margin: 20px 0 0; padding: 18px 0 0; border-top: 1px solid var(--ds-line, var(--border-color, #d6e0f0)); }
+  .projects h3 { margin: 0 0 12px; font-size: 16px; }
+  .project-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .project { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: 52px; padding: 8px 12px;
+    border: 1px solid var(--ds-line, var(--border-color, #d6e0f0)); border-radius: 10px; }
+  .project-name { display: flex; flex-direction: column; min-width: 0; }
+  .project-name strong { overflow-wrap: anywhere; }
+  .project-name small { color: var(--ds-ink-2, var(--text-secondary, #4a5a73)); font-size: 13px; overflow-wrap: anywhere; }
+  .badge { display: inline-flex; align-items: center; min-height: 28px; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600;
+    border: 1px solid currentColor; }
+  .badge.ok { color: var(--status-success, #047857); }
+  .badge.warn { color: var(--status-warning, #b45309); }
+  .badge.muted { color: var(--ds-ink-2, var(--text-secondary, #4a5a73)); }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <section class="card" id="card" data-ds-work data-no-glass aria-live="polite">
+    <p id="loading">Reading Google Cloud status…</p>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  var C = window.CloudHome, card = document.getElementById('card'), waiting = null;
+  var framed = (function () { try { return window.top !== window.self; } catch (_) { return true; } })();
+
+  function el(tag, attrs, text) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (key) { node.setAttribute(key, attrs[key]); });
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  function read() {
+    return fetch('/api/cloud/home-summary', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function (error) { console.error(JSON.stringify({ module: 'cloud-home', event: 'summary_failed', error: { message: error.message } })); return null; });
+  }
+
+  function connect() {
+    var url = C.connectUrl('/apps/cloud/ui/index.html?connected=gcp');
+    if (!framed) { window.location.assign(url); return; }
+    window.open(url, '_blank', 'noopener');
+    var note = document.getElementById('connect-note') || card.appendChild(el('p', { id: 'connect-note', class: 'note', role: 'status' }));
+    note.textContent = 'Finish signing in to Google in the window that opened. This screen updates when the connection is saved.';
+    if (waiting) clearInterval(waiting);
+    listen();
+    var tries = 0;
+    waiting = setInterval(function () {
+      tries += 1;
+      read().then(function (summary) {
+        var v = C.view(summary);
+        if (v.state === 'connected' || tries >= 45) { clearInterval(waiting); waiting = null; if (v.state === 'connected') render(v); }
+      });
+    }, 4000);
+  }
+
+  /** The Connections page the connect window lands on announces how it went on this same-origin channel. */
+  function listen() {
+    if (typeof BroadcastChannel !== 'function') return;
+    try {
+      var channel = new BroadcastChannel('oshal-connections');
+      channel.onmessage = function (event) {
+        var m = event.data || {};
+        if (m.type !== 'connect-outcome' || m.connector !== 'gcp') return;
+        channel.close();
+        if (waiting) { clearInterval(waiting); waiting = null; }
+        if (m.ok) { load(); return; }
+        var note = document.getElementById('connect-note');
+        if (note) note.remove();
+        var alert = document.getElementById('connect-alert') || card.insertBefore(el('p', { id: 'connect-alert', class: 'alert', role: 'alert' }), card.querySelector('.actions'));
+        alert.textContent = String(m.text || 'Google Cloud was not connected.');
+      };
+    } catch (error) {
+      console.error(JSON.stringify({ module: 'cloud-home', event: 'listen_failed', error: { message: error.message } }));
+    }
+  }
+
+  function ask() {
+    if (!framed) { window.location.assign('/cockpit/?app=cloud'); return; }
+    window.parent.postMessage({ type: 'app-ask', app: 'cloud', text: C.FIRST_QUESTION }, window.location.origin);
+  }
+
+  function render(v) {
+    card.replaceChildren();
+    var actions = el('div', { class: 'actions' });
+    if (v.state === 'error') {
+      card.append(el('p', { class: 'alert', role: 'alert' }, 'Your Google Cloud connection could not be read just now.'));
+      var retry = el('button', { type: 'button', class: 'primary', id: 'retry' }, 'Try again');
+      retry.addEventListener('click', load);
+      actions.append(retry);
+    } else if (v.state === 'not-connected') {
+      card.append(el('h2', {}, 'Google Cloud: not connected'));
+      card.append(el('p', {}, 'Connect Google Cloud to inspect projects, services, and instances in read-only mode.'));
+      var go = el('button', { type: 'button', class: 'primary', id: 'connect' }, 'Connect Google Cloud');
+      go.addEventListener('click', connect);
+      actions.append(go);
+    } else {
+      card.append(el('h2', {}, 'Google Cloud: connected'));
+      var tiles = el('div', { class: 'tiles' });
+      v.tiles.forEach(function (t) {
+        var tile = el('div', { class: 'tile' + (t.tone === 'warn' ? ' warn' : '') });
+        tile.append(el('strong', {}, t.value), el('span', {}, t.label));
+        tiles.append(tile);
+      });
+      card.append(tiles);
+      var askButton = el('button', { type: 'button', class: 'primary', id: 'ask' }, 'Ask the cloud bot');
+      askButton.addEventListener('click', ask);
+      actions.append(askButton);
+      if (v.reconnect) {
+        var again = el('button', { type: 'button', id: 'reconnect' }, 'Reconnect Google Cloud');
+        again.addEventListener('click', connect);
+        actions.append(again);
+      }
+    }
+    card.append(actions);
+    if (v.state === 'connected') card.append(projectsSection(actions));
+  }
+
+  /** The person's projects and their billing, read with their own connection once the screen shows them connected. */
+  function projectsSection(actions) {
+    var box = el('section', { class: 'projects', id: 'projects', 'aria-label': 'Your Google Cloud projects and billing' });
+    box.append(el('h3', {}, 'Projects and billing'), el('p', { class: 'note', id: 'projects-loading' }, 'Reading your projects and billing…'));
+    fetch('/api/cloud/gcp/projects', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json().catch(function () { return null; }).then(function (b) { return { status: r.status, body: b }; }); })
+      .catch(function (error) {
+        console.error(JSON.stringify({ module: 'cloud-home', event: 'projects_failed', error: { message: error.message } }));
+        return { status: 0, body: null };
+      })
+      .then(function (answer) { paintProjects(box, C.projectsView(answer.status, answer.body), actions); });
+    return box;
+  }
+
+  function paintProjects(box, v, actions) {
+    box.replaceChildren(el('h3', {}, 'Projects and billing'));
+    if (v.tiles.length) {
+      var tiles = el('div', { class: 'tiles' });
+      v.tiles.forEach(function (t) { var tile = el('div', { class: 'tile' }); tile.append(el('strong', {}, t.value), el('span', {}, t.label)); tiles.append(tile); });
+      box.append(tiles);
+    }
+    var said = v.note ? el('p', { class: v.state === 'error' ? 'alert' : 'note', role: 'status' }, v.note) : null;
+    if (said && (v.reconnect || v.connect)) box.append(said);
+    if (v.rows.length) {
+      var list = el('ul', { class: 'project-list' });
+      v.rows.forEach(function (r) {
+        var name = el('span', { class: 'project-name' });
+        name.append(el('strong', {}, r.name), el('small', {}, r.id));
+        var item = el('li', { class: 'project' });
+        item.append(name, el('span', { class: 'badge ' + r.tone }, r.label));
+        list.append(item);
+      });
+      box.append(list);
+    }
+    if (said && !(v.reconnect || v.connect)) box.append(said);
+    if ((v.reconnect || v.connect) && !document.getElementById('reconnect')) {
+      var again = el('button', { type: 'button', id: 'reconnect' }, v.connect ? 'Connect Google Cloud' : 'Reconnect Google Cloud');
+      again.addEventListener('click', connect);
+      actions.append(again);
+    }
+  }
+
+  function load() { return read().then(function (summary) { render(C.view(summary)); }); }
+  load();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,288 @@
+# Named owned-source roles. Rendering/generation and mutating CLI dispatch stay admin-only.
+# Existing @app-admin assignments require an explicit reviewed Replace to admin; never auto-map or reactivate revoked rows.
+# Public token media (Vids only) retains its separate exact anonymous read boundary.
+version: 1
+resources:
+  sources:
+    scopes:
+    - own
+  legacy:
+    scopes:
+    - own
+permissions:
+  app.open:
+    resource: sources
+    effect: read
+    minimumTier: viewer
+  source.read:
+    resource: sources
+    effect: read
+    minimumTier: viewer
+  source.create:
+    resource: sources
+    effect: write
+    minimumTier: editor
+  source.change:
+    resource: sources
+    effect: write
+    minimumTier: editor
+  source.delete:
+    resource: sources
+    effect: write
+    minimumTier: editor
+  legacy.read:
+    resource: legacy
+    effect: read
+    minimumTier: viewer
+  legacy.execute:
+    resource: legacy
+    effect: execute
+    minimumTier: editor
+roles:
+  reader:
+    tier: viewer
+    grants:
+    - permission: app.open
+      scope: own
+    - permission: source.read
+      scope: own
+    - permission: legacy.read
+      scope: own
+  source-editor:
+    tier: editor
+    grants:
+    - permission: app.open
+      scope: own
+    - permission: source.read
+      scope: own
+    - permission: source.create
+      scope: own
+    - permission: source.change
+      scope: own
+    - permission: source.delete
+      scope: own
+    - permission: legacy.read
+      scope: own
+  admin:
+    tier: admin
+    grants:
+    - permission: app.open
+      scope: own
+    - permission: source.read
+      scope: own
+    - permission: source.create
+      scope: own
+    - permission: source.change
+      scope: own
+    - permission: source.delete
+      scope: own
+    - permission: legacy.read
+      scope: own
+    - permission: legacy.execute
+      scope: own
+bindings:
+  http:
+  - id: source-surface
+    method: GET
+    path: /app
+    allOf:
+    - app.open
+  - id: source-module
+    method: GET
+    path: /source-project-editor.mjs
+    allOf:
+    - app.open
+  - id: source-list
+    method: GET
+    path: /source-projects
+    allOf:
+    - app.open
+    - source.read
+  - id: source-read
+    method: GET
+    path: /source-projects/:id
+    allOf:
+    - app.open
+    - source.read
+  - id: source-create
+    method: POST
+    path: /source-projects
+    allOf:
+    - app.open
+    - source.read
+    - source.create
+  - id: source-change
+    method: POST
+    path: /source-projects/:id/edits
+    allOf:
+    - app.open
+    - source.read
+    - source.change
+  - id: source-delete
+    method: DELETE
+    path: /source-projects/:id
+    allOf:
+    - app.open
+    - source.read
+    - source.delete
+  - id: home-summary
+    method: GET
+    path: /home-summary
+    allOf:
+    - app.open
+    - legacy.read
+  - id: package-smoke
+    method: GET
+    path: /_smoke
+    allOf:
+    - app.open
+  - id: legacy-jobs
+    method: GET
+    path: /jobs
+    allOf:
+    - app.open
+    - legacy.read
+  - id: legacy-jobs-dispatch
+    method: POST
+    path: /jobs
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: legacy-brand-dispatch
+    method: POST
+    path: /brand
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: legacy-story-dispatch
+    method: POST
+    path: /story
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: legacy-artifact
+    method: GET
+    path: /jobs/:jobId/artifact
+    allOf:
+    - app.open
+    - legacy.read
+  - id: legacy-video-get
+    method: GET
+    path: /jobs/:jobId/artifact/video.mp4
+    allOf:
+    - app.open
+    - legacy.read
+  - id: legacy-video-head
+    method: HEAD
+    path: /jobs/:jobId/artifact/video.mp4
+    allOf:
+    - app.open
+    - legacy.read
+  - id: legacy-attach
+    method: POST
+    path: /jobs/:jobId/artifact
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: legacy-publish
+    method: POST
+    path: /jobs/:jobId/artifact/publish
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: legacy-unpublish
+    method: POST
+    path: /jobs/:jobId/artifact/unpublish
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: legacy-delete
+    method: DELETE
+    path: /jobs/:jobId/artifact
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: legacy-job-cancel
+    method: POST
+    path: /jobs/:id/cancel
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: legacy-job-retry
+    method: POST
+    path: /jobs/:id/retry
+    allOf:
+    - app.open
+    - legacy.execute
+  tools:
+  - id: vids-source-list
+    allOf:
+    - app.open
+    - source.read
+  - id: vids-source-contract
+    allOf:
+    - app.open
+    - source.read
+  - id: vids-source-read
+    allOf:
+    - app.open
+    - source.read
+  - id: vids-source-edits
+    allOf:
+    - app.open
+    - source.read
+    - source.change
+  - id: vids-jobs
+    allOf:
+    - app.open
+    - legacy.read
+  - id: vids-generate-clip
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: vids-brand-graphic
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: vids-generate-story
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: vids-export-status
+    allOf:
+    - app.open
+    - legacy.read
+  - id: vids-publish-export
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: vids-revoke-export
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: vids-remove-export
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: vids-cancel-job
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: vids-retry-job
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: vids_generate
+    allOf:
+    - app.open
+    - legacy.execute
+  bots:
+  - id: b00e0000-0000-0000-0000-000000000001
+    allOf:
+    - app.open
+    - source.read
+  jobs:
+  - id: vids
+    allOf:
+    - app.open
+    - legacy.execute

@@ -1,0 +1,211 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                  | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.71.0 (lane APPLY-G, Roger 2026-11-21: "are you fixing all posts or just workday"): which form an assisted application fills, through Career's real routes on a made-up person's real store. Red on store main e0a9e4c9: every host but Workday, Greenhouse, Lever and Ashby was refused as site_unsupported. Proved: an employer site Career has no rules for is the generic site (lib/apply-profiles/generic.json), approved at its own address, with the approval screen saying Career stops before any button that sends the application; a company careers page that embeds Greenhouse, Lever, Ashby or SmartRecruiters is approved at that engine's own form address, from the company's engine and token and the posting's engine id (or the page's gh_jid or ashby_jid), with the page it came from named, and never at a guessed address when the id is not the engine's; each of SAP SuccessFactors, IBM Kenexa BrassRing, Amazon, Eightfold, SmartRecruiters, iCIMS, Oracle Recruiting Cloud and Oracle Taleo is recognised by its own host and gets its own rules (an iCIMS posting at its in_iframe address, an amazon.jobs posting at its application on account.amazon.jobs); every profile keeps the closed shape, names no submit word as a press, signs nothing for him and maps a State field only to the state.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.77.5 (BAE Systems' BrassRing Acknowledgment page, 2026-11-27): BrassRing's rules name its signature line (Full Legal Name, Date, on a page of questions), the one line a profile past Workday, Greenhouse, Lever and Ashby names; a made-up person's BrassRing packet carries it beside attest.selfIdSignature, and the approval's Attestations words say that switch covers it, off and on.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.79.2 (the owner's apply-all run, 2026-11-27: Samsara, Alloy and Anduril stopped as "the run's tab went to another site", Form Energy's form was "Page not found"): a Greenhouse form, embedded on a company page or on Greenhouse's own host (a board's job page on boards.greenhouse.io or job-boards, or an old embed address), is approved at https://job-boards.greenhouse.io/embed/job_app?for=<board>&token=<id> on that one origin, the address that answers the form and never redirects; an Ashby form opens at its application with embed=js, which answers on a board whose jobs.ashbyhq.com pages are turned off. Red before: the embedded form and the boards.greenhouse.io posting were approved on boards.greenhouse.io, whose 301 leaves for job-boards, and the Ashby form opened with no embed=js.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.79.3 (Roger's Chainguard Greenhouse run, 2026-11-27): a profile may name its job site's own sending domains beside its rules (`mail`, plain host names, ten at most); Greenhouse's is greenhouse-mail.io, the domain its security-code message came from. A Greenhouse packet's approved senders are greenhouse.io and greenhouse-mail.io, and the rules the kernel reads hold no mail list. Red before: the profile named none, so the only sender was greenhouse.io.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7: no profile, and no rules the kernel reads, names a decline wording (the kernel chose a site's decline option for every self-identification question the person had not answered, from: decline in the owner's receipts); a profile that names `decline` again does not match the closed shape. Red on 1.80.5.
+ */
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { applyHarness } from './helpers/career-apply-fixture.mjs';
+
+const { siteRules } = createRequire(import.meta.url)('../lib/career-apply-sites.js');
+let h;
+before(async () => { h = await applyHarness(); });
+after(async () => { await h?.stop(); });
+const PROFILES = new URL('../lib/apply-profiles/', import.meta.url);
+const rules = (id) => JSON.parse(fs.readFileSync(new URL(`${id}.json`, PROFILES), 'utf8'));
+const frozen = (person, id) => JSON.parse(fs.readFileSync(path.join(person.dir, `apply-${id}-1.json`), 'utf8'));
+/** @description Review and approve one made-up person's job, returning the review and the frozen input. */
+async function approve(name, options) {
+  const person = h.person(name, options), review = await h.call('GET', '/apply-review/7', null, person.sub);
+  assert.equal(review.code, 200, `${name}: ${JSON.stringify(review.body)}`);
+  const approved = await h.call('POST', '/apply-runs', { postingId: 7, packetDigest: review.body.packetDigest, approved: true }, person.sub);
+  assert.equal(approved.code, 200, JSON.stringify(approved.body));
+  return { review: review.body, input: frozen(person, approved.body.run.id) };
+}
+const UUID_A = '0b6f2a6e-5d8a-4c55-9a1e-2f0e1c3d4b5a', UUID_B = '7c1d9e2f-3a4b-4c5d-8e6f-901a2b3c4d5e';
+
+test('an employer site Career has no rules for is the generic site, approved at its own address, never refused', async () => {
+  const { review, input } = await approve('dana-generic', { url: 'https://jobs.example.com/apply/7' });
+  assert.deepEqual(review.site, { id: 'generic', name: 'This employer’s own site' });
+  assert.equal(review.host, 'jobs.example.com');
+  assert.equal(review.stop, 'Career stops before any button that sends the application. You press it.');
+  assert.deepEqual(review.mode, ['Career has no rules for this site, so it types your record only into fields whose words say exactly what they are, asks you everything else, and moves pages only with Next or Continue.']);
+  assert.deepEqual([input.origin, input.task.url], ['https://jobs.example.com', 'https://jobs.example.com/apply/7']);
+  assert.deepEqual(input.task.rules, rules('generic'));
+  assert.deepEqual(input.task.rules.steps, {}, 'no page kinds are guessed for a site Career does not know');
+  assert.ok(['Next', 'Continue', 'Save and Continue'].every((word) => input.task.rules.press.continue.includes(word)), 'multi-page forms move with Next or Continue');
+});
+
+test('a company page that embeds an engine is approved at that engine’s own form, named as embedded', async () => {
+  const greenhouse = await approve('dana-embed-gh', { url: 'https://careers.example-freight.com/jobs/listing/office-manager?gh_jid=4567',
+    company: { atsType: 'greenhouse', atsToken: 'examplefreight' }, atsJobId: '4567' });
+  // Greenhouse answers boards.greenhouse.io with a 301 to job-boards.greenhouse.io, another origin: the run would leave.
+  assert.equal(greenhouse.review.url, 'https://job-boards.greenhouse.io/embed/job_app?for=examplefreight&token=4567');
+  assert.deepEqual(greenhouse.review.site, { id: 'greenhouse', name: 'Greenhouse', embeddedOn: 'careers.example-freight.com' });
+  assert.deepEqual(greenhouse.review.mode, ['careers.example-freight.com shows the Greenhouse form; Career opens that form at job-boards.greenhouse.io.']);
+  assert.equal(greenhouse.review.stop, 'Career stops at the employer’s Review page. You press Submit.');
+  assert.deepEqual([greenhouse.input.origin, greenhouse.input.task.rules.id], ['https://job-boards.greenhouse.io', 'greenhouse']);
+  const ashby = await approve('dana-embed-ashby', { url: `https://www.example-freight.com/careers?ashby_jid=${UUID_A}`,
+    company: { atsType: 'ashby', atsToken: 'example-freight' }, atsJobId: 'not-an-ashby-id' });
+  assert.equal(ashby.review.url, `https://jobs.ashbyhq.com/example-freight/${UUID_A}/application?embed=js`, 'the page’s ashby_jid when the record’s id is not Ashby’s');
+  // On Ashby's own host the posting's address is its Overview tab: the run opens the application tab, as a company's
+  // careers page frames it (embed=js), the one address a board whose jobs.ashbyhq.com pages are off still answers.
+  const own = await approve('dana-own-ashby', { url: `https://jobs.ashbyhq.com/example-freight/${UUID_A}?utm_source=career`, company: {} });
+  assert.deepEqual([own.review.url, own.review.site.id], [`https://jobs.ashbyhq.com/example-freight/${UUID_A}/application?utm_source=career&embed=js`, 'ashby']);
+  const there = await approve('dana-own-ashby-form', { url: `https://jobs.ashbyhq.com/example-freight/${UUID_A}/application`, company: {} });
+  assert.equal(there.review.url, `https://jobs.ashbyhq.com/example-freight/${UUID_A}/application?embed=js`, 'an application address opens framed as its careers page frames it');
+  assert.equal(there.input.origin, 'https://jobs.ashbyhq.com');
+  // An Eightfold posting opens at its form: the posting page holds file fields, so Apply Now is refused there.
+  const eightfold = await approve('dana-own-eightfold', { url: 'https://example-freight.eightfold.ai/careers?pid=996477813610&domain=example-freight.com', company: {} });
+  assert.deepEqual([eightfold.review.url, eightfold.review.site.id], ['https://example-freight.eightfold.ai/careers/apply?pid=996477813610&domain=example-freight.com', 'eightfold']);
+  const lever = await approve('dana-embed-lever', { url: 'https://example-freight.com/jobs/office-manager',
+    company: { atsType: 'lever', atsToken: 'examplefreight' }, atsJobId: UUID_B });
+  assert.deepEqual([lever.review.url, lever.input.task.rules.id], [`https://jobs.lever.co/examplefreight/${UUID_B}/apply`, 'lever']);
+  // Lever has no cover-letter upload: the letter's words answer its ADDITIONAL INFORMATION box; other sites get none.
+  const letter = lever.input.task.answers.find((answer) => answer.text === 'ADDITIONAL INFORMATION');
+  assert.equal(letter?.value, 'Dear team,\n\nI run offices well.\n\nSincerely,\nDana Q Example', JSON.stringify(lever.input.task.answers));
+  assert.match(letter.id, /^question:[a-f0-9]{64}$/);
+  assert.equal(greenhouse.input.task.answers.some((answer) => answer.text === 'ADDITIONAL INFORMATION'), false);
+  const smart = await approve('dana-embed-sr', { url: 'https://example-freight.com/careers/7',
+    company: { atsType: 'smartrecruiters', atsToken: 'ExampleFreight' }, atsJobId: '744000012345678' });
+  assert.equal(smart.review.url, 'https://jobs.smartrecruiters.com/ExampleFreight/744000012345678');
+});
+
+test('a posting on Greenhouse’s own host opens at Greenhouse’s own form on one origin, never at an address that redirects', async () => {
+  // Anduril's posting on boards.greenhouse.io (the owner's run, 2026-11-27) answered a 301 to job-boards.greenhouse.io and the
+  // run stopped as gone to another site; a board's job page on job-boards answers a 302 to the company's careers page when
+  // the company set one. The embed address answers the form itself.
+  const form = 'https://job-boards.greenhouse.io/embed/job_app?for=examplefreight&token=4567';
+  for (const [name, url] of [
+    ['dana-gh-boards', 'https://boards.greenhouse.io/examplefreight/jobs/4567?gh_jid=4567'],
+    ['dana-gh-job-boards', 'https://job-boards.greenhouse.io/examplefreight/jobs/4567'],
+    ['dana-gh-old-embed', 'https://boards.greenhouse.io/embed/job_app?for=examplefreight&token=4567&gh_jid=4567']]) {
+    const { review, input } = await approve(name, { url, company: {} });
+    assert.deepEqual([review.site, review.url, review.mode], [{ id: 'greenhouse', name: 'Greenhouse' }, form, []], name);
+    assert.deepEqual([input.origin, input.task.url, input.task.rules.id], ['https://job-boards.greenhouse.io', form, 'greenhouse'], name);
+  }
+  // An address that names no board's numbered posting is Greenhouse's still, opened as it is.
+  for (const url of ['https://job-boards.greenhouse.io/examplefreight', 'https://boards.greenhouse.io/examplefreight/jobs/not-a-number']) {
+    const { review } = await approve(`dana-gh-as-is-${url.length}`, { url, company: {} });
+    assert.deepEqual([review.site.id, review.url], ['greenhouse', url], url);
+  }
+});
+
+test('an embed Career cannot place exactly is the generic site at the company page, never a guessed engine address', async () => {
+  for (const [name, options] of [
+    ['dana-embed-no-token', { url: 'https://example-freight.com/jobs?gh_jid=4567', company: { atsType: 'greenhouse' }, atsJobId: '4567' }],
+    ['dana-embed-bad-id', { url: 'https://example-freight.com/jobs/office-manager', company: { atsType: 'lever', atsToken: 'examplefreight' }, atsJobId: '4567' }],
+    ['dana-embed-unknown', { url: 'https://example-freight.com/jobs/7', company: { atsType: 'workable', atsToken: 'examplefreight' }, atsJobId: 'AB12CD' }]]) {
+    const { review } = await approve(name, options);
+    assert.deepEqual([review.site.id, review.url], ['generic', options.url], name);
+  }
+});
+
+test('each named engine is recognised by its own host and filled in its own rules', async () => {
+  const engines = [
+    ['successfactors', 'https://career8.successfactors.com/career?career_ns=job_listing&company=ExampleCo&career_job_req_id=1234', null],
+    ['brassring', 'https://sjobs.brassring.com/TGnewUI/Search/home/HomeWithPreLoad?partnerid=1&siteid=2&PageType=JobDetails&jobid=345', null],
+    ['amazon', 'https://www.amazon.jobs/en/jobs/2712345/operations-manager', 'https://account.amazon.jobs/jobs/2712345/apply'],
+    ['eightfold', 'https://examplefreight.eightfold.ai/careers/job/5600123', null],
+    ['smartrecruiters', 'https://jobs.smartrecruiters.com/ExampleFreight/744000012345678-office-manager', null],
+    ['icims', 'https://careers-examplefreight.icims.com/jobs/1234/office-manager/job', 'https://careers-examplefreight.icims.com/jobs/1234/office-manager/job?in_iframe=1'],
+    ['oracle', 'https://eexample.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1234', null],
+    ['taleo', 'https://examplefreight.taleo.net/careersection/2/jobdetail.ftl?job=1234', null]];
+  for (const [id, url, opens] of engines) {
+    const { review, input } = await approve(`dana-engine-${id}`, { url });
+    assert.equal(review.site.id, id, url);
+    assert.equal(review.url, opens || url, `${id} opens at its own form`);
+    assert.equal(input.origin, new URL(opens || url).origin);
+    assert.deepEqual(input.task.rules, rules(id), `${id} rules`);
+  }
+});
+
+test('a BrassRing packet names its Acknowledgment page’s signature line, and the approval says the signature switch covers it, off and on', async () => {
+  // BAE Systems' BrassRing application, 2026-11-27: an Acknowledgment page signed in two required boxes, Full Legal Name
+  // and Date. The kernel signs the line the rules name, on the page kind they name, only with attest.selfIdSignature.
+  const url = 'https://sjobs.brassring.com/TGnewUI/Search/home/HomeWithPreLoad?partnerid=1&siteid=2&PageType=JobDetails&jobid=346';
+  const line = { page: 'questions', name: ['Full Legal Name'], date: ['Date'] };
+  const off = await approve('dana-brassring-sign', { url });
+  assert.equal(off.review.site.id, 'brassring');
+  assert.deepEqual([off.input.task.rules.signature, off.input.task.attest], [line, { terms: false, selfIdSignature: false }], 'the approved input names the line, switch off');
+  assert.equal(off.review.attestLines[1], 'You sign the self-identification form, and an application’s signature line that asks for your name and the date (such as an acknowledgment), yourself. Career hands them back to you there.');
+  const erin = h.person('erin-brassring-sign', { url }), saved = (await h.call('GET', '/saved-answers', null, erin.sub)).body;
+  assert.equal((await h.call('POST', '/saved-answers', { revision: saved.revision, attest: { selfIdSignature: true } }, erin.sub)).code, 200);
+  const on = (await h.call('GET', '/apply-review/7', null, erin.sub)).body;
+  assert.equal(on.attestLines[1], 'Career signs the self-identification form, and an application’s signature line that asks for your name and the date (such as an acknowledgment), with your name and today’s date, in your name.');
+  assert.equal(on.attestLines[0], off.review.attestLines[0], 'the terms switch says what it said');
+  const approved = await h.call('POST', '/apply-runs', { postingId: 7, packetDigest: on.packetDigest, approved: true }, erin.sub);
+  assert.equal(approved.code, 200, JSON.stringify(approved.body));
+  const input = frozen(erin, approved.body.run.id);
+  assert.deepEqual([input.task.rules.signature, input.task.attest], [line, { terms: false, selfIdSignature: true }], 'the approved input carries the line and the switch together');
+});
+
+test('an installation may name a host for any named engine; an engine Career does not name is refused loudly', async () => {
+  const previous = process.env.CAREER_APPLY_SITE_HOSTS;
+  try {
+    process.env.CAREER_APPLY_SITE_HOSTS = JSON.stringify({ taleo: ['careers.example-freight.com'] });
+    const { review } = await approve('dana-own-taleo', { url: 'https://careers.example-freight.com/job/7' });
+    assert.equal(review.site.id, 'taleo');
+    process.env.CAREER_APPLY_SITE_HOSTS = JSON.stringify({ amazon: ['careers.example-freight.com'] });
+    const named = await approve('dana-own-amazon', { url: 'https://careers.example-freight.com/jobs/2712345/operations-manager' });
+    assert.deepEqual([named.review.site.id, named.review.url], ['amazon', 'https://careers.example-freight.com/jobs/2712345/operations-manager'], 'a named host is never moved to Amazon’s own');
+    process.env.CAREER_APPLY_SITE_HOSTS = JSON.stringify({ jobvite: ['careers.example-freight.com'] });
+    const refused = h.person('dana-own-jobvite', { url: 'https://careers.example-freight.com/job/7' });
+    assert.equal((await h.call('GET', '/apply-review/7', null, refused.sub)).code, 503);
+  } finally { if (previous === undefined) delete process.env.CAREER_APPLY_SITE_HOSTS; else process.env.CAREER_APPLY_SITE_HOSTS = previous; }
+});
+
+test('every profile keeps the closed shape, never presses a submit word, signs no line its site does not show and maps State only to the state', () => {
+  const submit = /submit|send application|complete application|finish/i;
+  // BrassRing's Acknowledgment page (BAE Systems, 2026-11-27) is the one signature line a profile here names.
+  const lines = { brassring: { page: 'questions', name: ['Full Legal Name'], date: ['Date'] } };
+  for (const file of fs.readdirSync(PROFILES).filter((name) => name.endsWith('.json'))) {
+    const { mail, ...profile } = rules(file.replace(/\.json$/, ''));
+    // No decline wordings (1.80.7): the kernel chose one for every self-identification question the person had not answered.
+    assert.deepEqual(Object.keys(profile).sort(), ['document', 'equivalents', 'fields', 'groups', 'id', 'press', 'signature', 'steps', 'upload', 'version']);
+    assert.ok(!JSON.stringify(siteRules(profile.id)).match(/prefer not to|wish to (answer|self-identify)|decline to self-identify|not to disclose/i), `${file}: the rules the kernel reads name no decline wording`);
+    assert.ok(mail === undefined || (Array.isArray(mail) && mail.length <= 10 && mail.every((host) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host))), `${file}: its sending domains are plain host names`);
+    for (const [kind, words] of Object.entries(profile.press)) assert.ok(words.every((w) => !submit.test(w)), `${file} ${kind}`);
+    assert.ok(profile.fields.every((rule) => rule.match.label.length + rule.match.auto.length > 0), file);
+    const states = profile.fields.filter((rule) => rule.match.label.some((label) => /^state$/i.test(label.trim())));
+    assert.ok(states.every((rule) => rule.slot === 'address.state'), `${file}: a field labelled State takes only the state`);
+    if (['workday', 'greenhouse', 'lever', 'ashby'].includes(profile.id)) continue;
+    assert.deepEqual([profile.steps, profile.groups], [{}, []], `${file}: no page kinds or entry groups guessed`);
+    assert.deepEqual(profile.signature, lines[profile.id] || { page: 'questions', name: [], date: [] }, `${file}: no signature line is signed but the one its site shows`);
+    assert.ok(!profile.fields.some((rule) => rule.match.label.some((label) => /^(name|full name|signature|date)$/i.test(label.trim()))), `${file}: no bare Name, Full Name, Signature or Date, which can be a signature line`);
+    assert.deepEqual(profile.equivalents.Florida, ['Florida', 'FL'], `${file}: a state list of abbreviations takes his state`);
+  }
+});
+
+test('every site’s rules name only slots the kernel takes', () => {
+  // The kernel's slot_key_ok (apply_input.rs): 1 to 64 letters, digits, dot, underscore or hyphen, a letter first, and
+  // never a role or a school directly. A rule outside it makes the kernel refuse every packet for that site.
+  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'lib', 'apply-profiles');
+  for (const file of fs.readdirSync(dir).filter((name) => name.endsWith('.json'))) {
+    const rules = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+    for (const rule of rules.fields || []) {
+      assert.match(rule.slot, /^[A-Za-z][A-Za-z0-9._-]{0,63}$/, `${file}: ${rule.slot}`);
+      assert.doesNotMatch(rule.slot, /^(role|education)\./, `${file}: ${rule.slot} names a role or school directly`);
+    }
+  }
+});
+
+test('Greenhouse’s sending domain rides with the approved senders, and the rules the kernel reads hold no mail list', async () => {
+  assert.deepEqual(rules('greenhouse').mail, ['greenhouse-mail.io'], 'the domain its security-code message comes from (no-reply@us.greenhouse-mail.io)');
+  const { review, input } = await approve('dana-greenhouse-mail', { url: 'https://job-boards.greenhouse.io/chainguard/jobs/4723566006' });
+  assert.equal(review.site.id, 'greenhouse');
+  assert.deepEqual(input.task.assist.mailCodes, { route: '/api/career-hunter/apply-code', senders: ['greenhouse.io', 'greenhouse-mail.io'] });
+  assert.equal('mail' in input.task.rules, false, 'the kernel’s rules are closed: the sending domains travel only as senders');
+  const { mail: _mail, ...own } = rules('greenhouse');
+  assert.deepEqual(input.task.rules, own);
+});

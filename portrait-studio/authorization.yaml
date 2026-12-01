@@ -1,0 +1,193 @@
+# Editing-only source role; privileged generation, training and sending remain separately bound.
+# Explicit application permissions; ownership remains issuer + subject and grants are own-only.
+version: 1
+resources:
+  portraits:
+    scopes: [own]
+permissions:
+  portrait.view: { resource: portraits, effect: read, minimumTier: viewer }
+  portrait.read: { resource: portraits, effect: read, minimumTier: viewer }
+  portrait.source.create: { resource: portraits, effect: write, minimumTier: editor }
+  portrait.create: { resource: portraits, effect: write, minimumTier: editor }
+  portrait.change: { resource: portraits, effect: write, minimumTier: editor }
+  portrait.delete: { resource: portraits, effect: write, minimumTier: editor }
+  portrait.export: { resource: portraits, effect: export, minimumTier: editor }
+  portrait.email: { resource: portraits, effect: write, minimumTier: editor }
+  portrait.artist: { resource: portraits, effect: execute, minimumTier: editor }
+roles:
+  viewer:
+    tier: viewer
+    grants:
+      - { permission: portrait.view, scope: own }
+  reader:
+    tier: viewer
+    grants:
+      - { permission: portrait.view, scope: own }
+      - { permission: portrait.read, scope: own }
+  creator:
+    tier: editor
+    grants:
+      - { permission: portrait.view, scope: own }
+      - { permission: portrait.read, scope: own }
+      - { permission: portrait.create, scope: own }
+      - { permission: portrait.source.create, scope: own }
+  editor:
+    tier: editor
+    grants:
+      - { permission: portrait.view, scope: own }
+      - { permission: portrait.read, scope: own }
+      - { permission: portrait.change, scope: own }
+  deleter:
+    tier: editor
+    grants:
+      - { permission: portrait.view, scope: own }
+      - { permission: portrait.read, scope: own }
+      - { permission: portrait.delete, scope: own }
+  exporter:
+    tier: editor
+    grants:
+      - { permission: portrait.view, scope: own }
+      - { permission: portrait.read, scope: own }
+      - { permission: portrait.export, scope: own }
+  mailer:
+    tier: editor
+    grants:
+      - { permission: portrait.view, scope: own }
+      - { permission: portrait.read, scope: own }
+      - { permission: portrait.export, scope: own }
+      - { permission: portrait.email, scope: own }
+  artist:
+    tier: editor
+    grants:
+      - { permission: portrait.view, scope: own }
+      - { permission: portrait.artist, scope: own }
+  manager:
+    tier: admin
+    grants:
+      - { permission: portrait.view, scope: own }
+      - { permission: portrait.read, scope: own }
+      - { permission: portrait.create, scope: own }
+      - { permission: portrait.source.create, scope: own }
+      - { permission: portrait.change, scope: own }
+      - { permission: portrait.delete, scope: own }
+      - { permission: portrait.export, scope: own }
+      - { permission: portrait.email, scope: own }
+      - { permission: portrait.artist, scope: own }
+  source-editor:
+    tier: editor
+    grants:
+      - { permission: portrait.view, scope: own }
+      - { permission: portrait.read, scope: own }
+      - { permission: portrait.source.create, scope: own }
+      - { permission: portrait.change, scope: own }
+      - { permission: portrait.export, scope: own }
+bindings:
+  http:
+    - id: surface
+      method: GET
+      path: /app
+      allOf: [portrait.view]
+    - id: capture-module
+      method: GET
+      path: /capture-module
+      allOf: [portrait.view]
+    - { id: face-module, method: GET, path: /face-module, allOf: [portrait.view] }
+    - { id: face-worker, method: GET, path: /face-worker, allOf: [portrait.view] }
+    - { id: face-cascade, method: GET, path: /face-cascade, allOf: [portrait.view] }
+    - { id: face-model, method: GET, path: /face-model, allOf: [portrait.view] }
+    - id: effective-permissions
+      method: GET
+      path: /permissions
+      allOf: [portrait.view]
+    - id: style-catalog
+      method: GET
+      path: /catalog
+      allOf: [portrait.view]
+    - id: provider-readiness
+      method: GET
+      path: /provider
+      allOf: [portrait.view, portrait.create]
+    - id: create-portrait
+      method: POST
+      path: /portraits
+      allOf: [portrait.view, portrait.create]
+    - id: list-portraits
+      method: GET
+      path: /portraits
+      allOf: [portrait.view, portrait.read]
+    - id: list-artifacts
+      method: GET
+      path: /artifacts
+      allOf: [portrait.view, portrait.read]
+    - id: portrait-readiness
+      method: GET
+      path: /readiness
+      allOf: [portrait.view, portrait.read]
+    - id: home-summary
+      method: GET
+      path: /home-summary
+      allOf: [portrait.view, portrait.read]
+    - id: read-image
+      method: GET
+      path: /portraits/:id/image
+      allOf: [portrait.view, portrait.read]
+    - id: read-source
+      method: GET
+      path: /portraits/:id/source
+      allOf: [portrait.view, portrait.read]
+    - id: export-portrait
+      method: GET
+      path: /portraits/:id/export
+      allOf: [portrait.view, portrait.read, portrait.export]
+    - id: change-portrait
+      method: PATCH
+      path: /portraits/:id
+      allOf: [portrait.view, portrait.change]
+    - id: delete-portrait
+      method: DELETE
+      path: /portraits/:id
+      allOf: [portrait.view, portrait.delete]
+    - id: email-portrait
+      method: POST
+      path: /portraits/:id/email
+      allOf: [portrait.view, portrait.read, portrait.email]
+    - id: package-smoke
+      method: GET
+      path: /
+      allOf: [portrait.view]
+    - { id: source-list, method: GET, path: /source-projects, allOf: [portrait.view, portrait.read] }
+    - { id: source-read, method: GET, path: /source-projects/:id, allOf: [portrait.view, portrait.read] }
+    - { id: source-create, method: POST, path: /source-projects, allOf: [portrait.view, portrait.source.create] }
+    - { id: source-edits, method: POST, path: /source-projects/:id/edits, allOf: [portrait.view, portrait.read, portrait.change] }
+    - { id: source-delete, method: DELETE, path: /source-projects/:id, allOf: [portrait.view, portrait.read, portrait.delete] }
+    - { id: source-asset-create, method: POST, path: /source-assets, allOf: [portrait.view, portrait.source.create] }
+    - { id: source-asset-change, method: POST, path: /source-assets/for-edit/:project, allOf: [portrait.view, portrait.read, portrait.change] }
+    - { id: source-asset-read, method: GET, path: /source-assets/:id, allOf: [portrait.view, portrait.read] }
+    - { id: source-asset-content, method: GET, path: /source-assets/:id/content, allOf: [portrait.view, portrait.read] }
+    - { id: source-asset-delete, method: DELETE, path: /source-assets/:id, allOf: [portrait.view, portrait.read, portrait.delete] }
+    - { id: provider-status, method: GET, path: /provider-status, allOf: [portrait.view, portrait.read] }
+    - { id: read-portrait, method: GET, path: /portraits/:id, allOf: [portrait.view, portrait.read] }
+    - { id: rerun-portrait, method: POST, path: /portraits/:id/rerun, allOf: [portrait.view, portrait.create] }
+    - { id: export-portrait-link, method: GET, path: /portraits/:id/export-link, allOf: [portrait.view, portrait.read, portrait.export] }
+    - { id: handoff-portrait, method: POST, path: /portraits/:id/handoff, allOf: [portrait.view, portrait.read, portrait.export] }
+  tools:
+    - { id: portrait-studio-source-list, allOf: [portrait.view, portrait.read] }
+    - { id: portrait-studio-source-read, allOf: [portrait.view, portrait.read] }
+    - { id: portrait-studio-source-contract, allOf: [portrait.view, portrait.read] }
+    - { id: portrait-studio-source-edits, allOf: [portrait.view, portrait.read, portrait.change] }
+    - { id: portrait-list, allOf: [portrait.view, portrait.read] }
+    - { id: portrait-read, allOf: [portrait.view, portrait.read] }
+    - { id: portrait-catalog, allOf: [portrait.view] }
+    - { id: portrait-provider-status, allOf: [portrait.view, portrait.read] }
+    - { id: portrait-create, allOf: [portrait.view, portrait.create] }
+    - { id: portrait-rerun, allOf: [portrait.view, portrait.create] }
+    - { id: portrait-rename, allOf: [portrait.view, portrait.change] }
+    - { id: portrait-delete, allOf: [portrait.view, portrait.delete] }
+    - { id: portrait-export, allOf: [portrait.view, portrait.read, portrait.export] }
+    - { id: portrait-handoff, allOf: [portrait.view, portrait.read, portrait.export] }
+  bots:
+    - id: b0100000-0000-0000-0000-000000000001
+      allOf: [portrait.view]
+  artifactActions:
+    - id: restyle
+      allOf: [portrait.view, portrait.create]

@@ -1,0 +1,409 @@
+# CHANGE LOG
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Bind transient Word model export to existing own document view, read and export permissions without new grants or roles.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Bind presentations-create-workbook and presentations-send-slack to existing document.view and legacy.access permissions without new grants or roles.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Bind Meeting Recap HTTP routes (/api/presentations/recap/*) strictly under existing document.* and legacy.access permissions without changing resources, permissions, or roles.
+# Original-owned structured Office editing; exact mount paths avoid legacy/editor operation ambiguity.
+version: 1
+resources:
+  documents:
+    scopes:
+      - own
+permissions:
+  document.view:
+    resource: documents
+    effect: read
+    minimumTier: viewer
+  document.read:
+    resource: documents
+    effect: read
+    minimumTier: viewer
+  document.create:
+    resource: documents
+    effect: write
+    minimumTier: editor
+  document.change:
+    resource: documents
+    effect: write
+    minimumTier: editor
+  document.delete:
+    resource: documents
+    effect: write
+    minimumTier: editor
+  document.export:
+    resource: documents
+    effect: export
+    minimumTier: editor
+  legacy.access:
+    resource: documents
+    effect: write
+    minimumTier: editor
+roles:
+  viewer:
+    tier: viewer
+    grants:
+      - permission: document.view
+        scope: own
+      - permission: document.read
+        scope: own
+  editor:
+    tier: editor
+    grants:
+      - permission: document.view
+        scope: own
+      - permission: document.read
+        scope: own
+      - permission: document.create
+        scope: own
+      - permission: document.change
+        scope: own
+      - permission: document.export
+        scope: own
+      - permission: legacy.access
+        scope: own
+  admin:
+    tier: admin
+    grants:
+      - permission: document.view
+        scope: own
+      - permission: document.read
+        scope: own
+      - permission: document.create
+        scope: own
+      - permission: document.change
+        scope: own
+      - permission: document.delete
+        scope: own
+      - permission: document.export
+        scope: own
+      - permission: legacy.access
+        scope: own
+bindings:
+  http:
+    - id: office-transient-export
+      method: POST
+      path: /api/presentations/editor/exports
+      allOf: [document.view, document.read, document.export]
+    - id: office-route-0
+      method: GET
+      path: /api/presentations/editor/app
+      allOf:
+        - document.view
+    - id: office-route-1
+      method: GET
+      path: /api/presentations/editor/assets/:name
+      allOf:
+        - document.view
+    - id: office-route-2
+      method: GET
+      path: /api/presentations/editor/permissions
+      allOf:
+        - document.view
+    - id: office-route-3
+      method: GET
+      path: /api/presentations/editor/editing-contract
+      allOf:
+        - document.view
+    - id: office-route-4
+      method: GET
+      path: /api/presentations/editor/documents
+      allOf:
+        - document.view
+        - document.read
+    - id: office-route-5
+      method: POST
+      path: /api/presentations/editor/documents
+      allOf:
+        - document.view
+        - document.create
+    - id: office-route-6
+      method: GET
+      path: /api/presentations/editor/documents/:id
+      allOf:
+        - document.view
+        - document.read
+    - id: office-route-7
+      method: GET
+      path: /api/presentations/editor/documents/:id/model-part
+      allOf:
+        - document.view
+        - document.read
+    - id: office-route-8
+      method: POST
+      path: /api/presentations/editor/documents/:id/revisions
+      allOf:
+        - document.view
+        - document.change
+        - document.read
+    - id: office-route-9
+      method: POST
+      path: /api/presentations/editor/documents/:id/edits
+      allOf:
+        - document.view
+        - document.change
+        - document.read
+    - id: office-route-10
+      method: DELETE
+      path: /api/presentations/editor/documents/:id
+      allOf:
+        - document.view
+        - document.delete
+        - document.read
+    - id: office-route-11
+      method: POST
+      path: /api/presentations/editor/import/inspect
+      allOf:
+        - document.view
+        - document.read
+    - id: office-route-12
+      method: POST
+      path: /api/presentations/editor/import
+      allOf:
+        - document.view
+        - document.create
+    - id: office-route-13
+      method: GET
+      path: /api/presentations/editor/documents/:id/original
+      allOf:
+        - document.view
+        - document.export
+        - document.read
+    - id: office-route-14
+      method: GET
+      path: /api/presentations/editor/documents/:id/revisions/:revision/content
+      allOf:
+        - document.view
+        - document.export
+        - document.read
+    - id: office-route-15
+      method: GET
+      path: /api/presentations/editor/documents/:id/export
+      allOf:
+        - document.view
+        - document.export
+        - document.read
+    - id: office-route-16
+      method: GET
+      path: /api/presentations/sections/ui
+      allOf:
+        - document.view
+    - id: office-route-17
+      method: GET
+      path: /api/presentations/sections/themes
+      allOf:
+        - document.view
+    - id: office-route-18
+      method: GET
+      path: /api/presentations/sections/starters
+      allOf:
+        - document.view
+    - id: office-route-19
+      method: GET
+      path: /api/presentations/sections/destination
+      allOf:
+        - document.view
+        - legacy.access
+    - id: office-route-20
+      method: GET
+      path: /api/presentations/sections/list
+      allOf:
+        - document.view
+        - legacy.access
+    - id: office-route-21
+      method: POST
+      path: /api/presentations/sections/brand-look
+      allOf:
+        - document.view
+        - legacy.access
+    - id: office-route-22
+      method: POST
+      path: /api/presentations/sections/guide
+      allOf:
+        - document.view
+        - legacy.access
+    - id: office-route-23
+      method: POST
+      path: /api/presentations/sections/pptx
+      allOf:
+        - document.view
+        - legacy.access
+    - id: office-route-24
+      method: POST
+      path: /api/presentations/sections/docx
+      allOf:
+        - document.view
+        - legacy.access
+    - id: office-route-25
+      method: POST
+      path: /api/presentations/sections/xlsx
+      allOf:
+        - document.view
+        - legacy.access
+    - id: office-route-26
+      method: POST
+      path: /api/presentations/sections/import
+      allOf:
+        - document.view
+        - legacy.access
+    - id: office-route-27
+      method: DELETE
+      path: /api/presentations/sections/file
+      allOf:
+        - document.view
+        - legacy.access
+    - id: office-route-28
+      method: POST
+      path: /api/presentations/sections/email
+      allOf:
+        - document.view
+        - legacy.access
+    - id: office-route-29
+      method: POST
+      path: /api/presentations/sections/slack
+      allOf:
+        - document.view
+        - legacy.access
+    - id: office-route-30
+      method: POST
+      path: /api/presentations/sections/generate
+      allOf:
+        - document.view
+        - legacy.access
+    - id: office-route-31
+      method: GET
+      path: /api/presentations/home-summary
+      allOf:
+        - document.view
+    - id: office-legacy-assets
+      method: GET
+      path: /api/presentations/sections/assets/:name
+      allOf:
+        - document.view
+    - id: office-package-smoke
+      method: GET
+      path: /api/presentations/_smoke
+      allOf:
+        - document.view
+    - id: office-selection-read
+      method: GET
+      path: /api/presentations/editor/documents/:id/selection-part
+      allOf: [document.view, document.read]
+    - id: office-owned-legacy-download
+      method: GET
+      path: /api/applications/presentations/storage/download
+      allOf: [document.view, document.read, document.export]
+    - id: office-collaborate
+      method: POST
+      path: /api/presentations/editor/documents/:id/collaborate
+      allOf: [document.view, document.read]
+    - id: office-shares-list
+      method: GET
+      path: /api/presentations/editor/documents/:id/shares
+      allOf: [document.view, document.read]
+    - id: office-shares-grant
+      method: POST
+      path: /api/presentations/editor/documents/:id/shares
+      allOf: [document.view, document.read, document.change]
+    - id: office-shares-revoke
+      method: DELETE
+      path: /api/presentations/editor/documents/:id/shares/:shareId
+      allOf: [document.view, document.read, document.change]
+    - id: recap-app
+      method: GET
+      path: /api/presentations/recap/app
+      allOf: [document.view]
+    - id: recap-assets
+      method: GET
+      path: /api/presentations/recap/assets/:name
+      allOf: [document.view]
+    - id: recap-jobs-list
+      method: GET
+      path: /api/presentations/recap/jobs
+      allOf: [document.view, document.read]
+    - id: recap-jobs-create
+      method: POST
+      path: /api/presentations/recap/jobs
+      allOf: [document.view, document.create, legacy.access]
+    - id: recap-jobs-chunk
+      method: POST
+      path: /api/presentations/recap/jobs/:id/chunk
+      allOf: [document.view, document.change, legacy.access]
+    - id: recap-jobs-run
+      method: POST
+      path: /api/presentations/recap/jobs/:id/run
+      allOf: [document.view, document.change, legacy.access]
+    - id: recap-jobs-read
+      method: GET
+      path: /api/presentations/recap/jobs/:id
+      allOf: [document.view, document.read]
+    - id: recap-jobs-artifact
+      method: GET
+      path: /api/presentations/recap/jobs/:id/artifacts/:name
+      allOf: [document.view, document.read, document.export]
+    - id: recap-jobs-save
+      method: POST
+      path: /api/presentations/recap/jobs/:id/save
+      allOf: [document.view, document.export, legacy.access]
+    - id: recap-jobs-delete
+      method: DELETE
+      path: /api/presentations/recap/jobs/:id
+      allOf: [document.view, document.delete]
+  tools:
+    - id: presentations-list
+      allOf:
+        - document.view
+        - legacy.access
+    - id: presentations-create-deck
+      allOf:
+        - document.view
+        - legacy.access
+    - id: presentations-create-document
+      allOf:
+        - document.view
+        - legacy.access
+    - id: presentations-create-workbook
+      allOf:
+        - document.view
+        - legacy.access
+    - id: presentations-send-slack
+      allOf:
+        - document.view
+        - legacy.access
+    - id: office-editing-contract
+      allOf:
+        - document.view
+    - id: office-list-documents
+      allOf:
+        - document.view
+        - document.read
+    - id: office-read-model-part
+      allOf:
+        - document.view
+        - document.read
+    - id: office-create-document
+      allOf:
+        - document.view
+        - document.create
+    - id: office-apply-edits
+      allOf:
+        - document.view
+        - document.change
+        - document.read
+    - id: office-export-document
+      allOf:
+        - document.view
+        - document.export
+        - document.read
+    - id: office-read-selection-part
+      allOf: [document.view, document.read]
+    - id: office-collaborate-document
+      allOf: [document.view, document.read]
+    - id: office-list-shares
+      allOf: [document.view, document.read]
+    - id: office-share-document
+      allOf: [document.view, document.read, document.change]
+    - id: office-revoke-share
+      allOf: [document.view, document.read, document.change]
+  bots:
+    - id: a0000000-0000-0000-0000-000000000042
+      allOf:
+        - document.view

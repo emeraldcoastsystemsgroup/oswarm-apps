@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OSHAL Movies &amp; TV</title>
+<!-- CHANGE LOG
+     1 | maintainer@emeraldcoastsystemsgroup.com | movies 1.1.8 (lane CHATCORE3; Roger, 2026-11-16: every concierge is the core
+       Jarvis chat window, with its model menu): the Ask sheet no longer draws a chat of its own over POST /api/movies/chat.
+       It holds the kernel's one chat window as the Movie Concierge (movies-concierge, /shared/ui/js/jarvis-chat-frame.js),
+       with its model menu, New conversation, Recent conversations, Files, Tap to talk and Keep trying; the window's Close
+       closes the sheet. Before each turn the window is told what this screen shows (context.screen_state): the view, the
+       type shown, the titles on it with their keys and the watchlist. The concierge finds titles, reads the watchlist and
+       the viewer's tastes, and saves to the watchlist with its tools; once its answer is done the watchlist reads again,
+       so a title it saved shows without a reload. A plan-movie draft goes into the window's message box. The suggested
+       prompts are the window's. -->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Home shell opens this page with ?audience=family: what is saved to watch
+     (movies and shows, newest first) and whether the movie database is connected, from the SAME /api/movies routes
+     the full page reads, painted by the shared kit in the family grammar. On open it reads only /config and
+     /watchlist: no movie-database call (trending, search, title detail), no concierge, no write. A saved title
+     opens its The Movie Database page in a new tab. Any other request runs the full Movies & TV page below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<style>
+  /* This page's body is a flex column; under an audience view it lays out as a block so the kit's root keeps its full width. */
+  html[data-audience] body { display: block; }
+</style>
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var FULL = '/cockpit/?app=movies', TMDB = /^https:\/\/www\.themoviedb\.org\//;
+  function call(path) {
+    return fetch('/api/movies' + path, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; } return j; });
+    });
+  }
+  function refused(e) { return !!e && (e.status === 401 || e.status === 403); }
+  // The connection check may fail on its own: the watchlist needs no movie-database key, so it still shows.
+  function config() { return call('/config').catch(function (e) { if (refused(e)) throw e; return null; }); }
+  function tmdbLink(row) { return TMDB.test(String(row.tmdb_url || '')) ? row.tmdb_url : null; }
+  function tile(row) {
+    var tv = row.media_type === 'tv', link = tmdbLink(row);
+    return { icon: tv ? '📺' : '🎬', title: row.title || 'Untitled', text: [tv ? 'Show' : 'Movie', row.year].filter(Boolean).join(' · '), meta: 'saved ' + A.when(row.created_at), href: link, target: link ? '_blank' : null };
+  }
+  function stats(rows, cfg) {
+    var count = function (type) { return rows.filter(function (r) { return r.media_type === type; }).length; };
+    return [
+      { id: 'want', label: 'Want to watch', value: rows.length },
+      { id: 'movies', label: 'Movies', value: count('movie') },
+      { id: 'shows', label: 'Shows', value: count('tv') },
+      { id: 'database', label: 'Movie database', value: !cfg ? '—' : cfg.connected ? 'Connected' : 'Not set up', hint: cfg ? null : 'Could not check', tone: cfg && !cfg.connected ? 'warn' : null }
+    ];
+  }
+  function model(cfg, rows) {
+    var off = !!cfg && !cfg.connected, first = rows[0];
+    var actions = [{ label: 'Find something to watch', primary: true, onClick: function () { A.open(FULL); } }];
+    if (off) actions.push({ label: 'Connect the movie database', onClick: function () { A.open('/utilities'); } });
+    return {
+      kicker: 'Movie night',
+      title: rows.length ? rows.length + ' saved to watch' : 'Nothing saved to watch yet',
+      lede: first ? 'Newest: ' + (first.title || 'Untitled') + ', saved ' + A.when(first.created_at) : off ? 'Connect the movie database, then save titles in Movies & TV to see them here.' : 'Open Movies & TV and tap + Watchlist on a title to see it here.',
+      actions: actions,
+      stats: stats(rows, cfg),
+      sections: [
+        { kind: 'tiles', id: 'watchlist', title: 'Up next on the watchlist', empty: 'Nothing on the watchlist yet.', items: rows.slice(0, 8).map(tile),
+          note: off ? 'The movie database is not connected, so search and where-to-watch are off in Movies & TV. The saved watchlist still shows.' : rows.some(tmdbLink) ? 'Tap a title to see it on The Movie Database.' : null },
+        rows.length > 8 ? { kind: 'list', id: 'earlier', title: 'Saved earlier', items: rows.slice(8, 30).map(tile) } : null
+      ]
+    };
+  }
+  function family() {
+    return Promise.all([config(), call('/watchlist')]).then(function (r) {
+      return model(r[0], (r[1].items || []).filter(function (x) { return !x.status || x.status === 'want'; }));
+    }).catch(function (e) {
+      if (!refused(e)) throw e && e.status >= 500 ? new Error('Movies & TV could not read the watchlist (HTTP ' + e.status + ').') : e;
+      return { kicker: 'Movie night', title: e.status === 401 ? 'Sign in to see the watchlist' : 'This account cannot open Movies & TV',
+        lede: e.status === 401 ? 'Movies & TV shows the watchlist of whoever is signed in, and this session is not signed in.' : 'The Movies & TV routes refused this account (HTTP 403).' };
+    });
+  }
+  // ADR-164 D6: the other shells' audience (company) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'movies', escapeLabel: 'Open Movies & TV in the cockpit', audiences: { family: family, company: family } });
+})();
+</script>
+<style>
+  /* OSHAL dark-glass surface (cockpit midnight palette) + cinematic gold accent. */
+  :root{
+    --bg:var(--bg-primary,#0a0a12); --bg2:var(--glass-bg-heavy,rgba(18,18,30,.85)); --card:var(--bg-card,rgba(28,28,48,.55)); --card-hover:var(--bg-card-hover,rgba(40,40,68,.7));
+    --border:var(--border-color,rgba(255,255,255,.08)); --border2:var(--border-color-hover,rgba(255,255,255,.16));
+    --text:var(--text-primary,#eeeef5); --muted:var(--text-secondary,#a0a0be); --dim:var(--text-muted,#5c5c78);
+    --accent:var(--accent-primary,#f5c518); --accent2:var(--accent-primary-hover,#f59e0b); --accent-glow:var(--accent-glow,rgba(245,197,24,.26));
+    --watch:#34d399; --warn:var(--status-warning,#fbbf24); --blur:20px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow-x:hidden}
+  input{font-size:16px}
+  body{
+    font-family:'Inter',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    color:var(--text); background:
+      radial-gradient(1200px 600px at 80% -10%, rgba(245,197,24,.08), transparent 60%),
+      radial-gradient(900px 500px at -10% 110%, rgba(99,102,241,.10), transparent 60%),
+      var(--bg);
+    display:flex; flex-direction:column; min-height:100%;
+  }
+  a{color:inherit}
+  header{display:flex; align-items:center; gap:14px; padding:18px 22px 4px; max-width:1280px; margin:0 auto; width:100%}
+  .logo{width:34px;height:34px;flex:0 0 auto;display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:10px;
+    box-shadow:0 6px 20px var(--accent-glow);font-size:18px;color:#fff}
+  .brand{font-weight:800;letter-spacing:.3px;font-size:19px}
+  .brand small{display:block;font-weight:500;color:var(--muted);font-size:11px;letter-spacing:.6px;text-transform:uppercase}
+  .pill{margin-left:auto;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:7px;
+    background:rgba(255,255,255,.04);border:1px solid var(--border);padding:7px 12px;border-radius:999px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
+  .dot.on{background:var(--accent);box-shadow:0 0 10px var(--accent-glow)}
+
+  .col{max-width:1280px;width:100%;margin:0 auto;padding:14px 20px}
+
+  .gate{margin:40px auto;max-width:560px;text-align:center;background:var(--bg2);border:1px solid var(--border);
+    border-radius:18px;padding:30px 26px;backdrop-filter:blur(var(--blur))}
+  .gate h2{margin:6px 0 8px;font-size:19px}
+  .gate p{color:var(--muted);font-size:14px;line-height:1.6;margin:0 0 18px}
+  .gate code{background:rgba(255,255,255,.06);padding:2px 6px;border-radius:5px;font-size:12px}
+
+  .search{display:flex;gap:10px;margin:14px 0 8px}
+  .search input{flex:1;background:var(--bg2);border:1px solid var(--border);color:var(--text);
+    padding:14px 16px;border-radius:14px;font-size:16px;outline:none;backdrop-filter:blur(var(--blur))}
+  .search input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-glow)}
+  .btn{cursor:pointer;border:none;border-radius:12px;font-weight:700;font-size:14px;padding:13px 18px;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--ds-on-accent,var(--text-on-accent,#fff));transition:.15s;white-space:nowrap}
+  .btn:hover{filter:brightness(1.08);transform:translateY(-1px)}
+  .btn.ghost{background:var(--card);color:var(--text);border:1px solid var(--border)}
+  .btn.ghost:hover{background:var(--card-hover)}
+  .btn.watch{background:linear-gradient(135deg,var(--watch),#10b981);color:#04130d}
+  .btn:disabled{opacity:.5;cursor:default;transform:none;filter:none}
+
+  .secrow{display:flex;align-items:center;gap:10px;margin:10px 0 12px}
+  .secrow h2{font-size:15px;margin:0;font-weight:700}
+  .secrow .sub{color:var(--muted);font-size:12px;margin-left:auto}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;cursor:pointer;
+    transition:.16s;backdrop-filter:blur(var(--blur))}
+  .card:hover{transform:translateY(-3px);background:var(--card-hover);border-color:var(--border2);box-shadow:0 16px 40px rgba(0,0,0,.45)}
+  .poster{position:relative;aspect-ratio:2/3;display:block;background:linear-gradient(135deg,#1c1c30,#2a2a48)}
+  .poster .emoji{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:48px;opacity:.5}
+  .poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+  .poster .badge{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);
+    border-radius:999px;font-size:10px;font-weight:800;padding:3px 7px;text-transform:uppercase;letter-spacing:.4px}
+  .poster .rate{position:absolute;right:8px;top:8px;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);
+    border-radius:999px;font-size:11px;font-weight:700;padding:3px 7px;color:var(--accent)}
+  .meta{padding:9px 11px 11px}
+  .meta .name{font-weight:700;font-size:13px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* Watchlist strip */
+  .wlrow{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px}
+  .wl{flex:0 0 110px;position:relative;border-radius:12px;overflow:hidden;cursor:pointer;border:1px solid var(--border)}
+  .wl img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block;background:#1c1c30}
+  .wl .rm{position:absolute;right:5px;top:5px;width:22px;height:22px;border-radius:50%;border:none;cursor:pointer;
+    background:rgba(0,0,0,.6);color:#fff;font-size:13px;display:grid;place-items:center}
+  .wl .rm:hover{background:var(--warn);color:#fff}
+  .wl .wn{position:absolute;left:0;right:0;bottom:0;padding:6px 7px;font-size:11px;font-weight:600;
+    background:linear-gradient(transparent,rgba(0,0,0,.85));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* Detail modal */
+  /* The title sheet is opaque and its page is dimmed by the theme's scrim, with no blur (design standard §2.1 Float, §2.7):
+     a translucent sheet over a dark scrim left the synopsis at about 1.2:1 in Light Blue (UX audit 2026-11-06). */
+  .modal{position:fixed;inset:0;z-index:60;display:none;align-items:flex-start;justify-content:center;
+    background:var(--ds-scrim,rgba(5,5,12,.55));overflow:auto;padding:40px 16px}
+  .modal.show{display:flex}
+  .sheet{background:var(--ds-surface,var(--bg-primary,#0a0a12));color:var(--ds-ink,var(--text-primary,var(--text)));border:1px solid var(--border2);border-radius:18px;max-width:760px;width:100%;
+    overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+  .sheet .hero2{position:relative;aspect-ratio:16/8;background:#14142a}
+  .sheet .hero2 img{width:100%;height:100%;object-fit:cover;opacity:.6}
+  .sheet .hero2 .x{position:absolute;right:12px;top:12px;width:34px;height:34px;border-radius:50%;border:none;cursor:pointer;
+    background:rgba(0,0,0,.6);color:#fff;font-size:18px}
+  .sheet .body{padding:18px 20px 22px}
+  .sheet h2{margin:0 0 4px;font-size:21px}
+  .sheet .sub2{color:var(--muted);font-size:13px;margin-bottom:12px}
+  .sheet .ov{font-size:14px;line-height:1.6;color:var(--ds-ink-2,var(--text-secondary,var(--muted)));margin-bottom:16px}
+  .where{margin:14px 0}
+  .where .lab{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:7px}
+  .provs{display:flex;flex-wrap:wrap;gap:8px}
+  .prov{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--border);
+    border-radius:10px;padding:5px 9px;font-size:12px}
+  .prov img{width:20px;height:20px;border-radius:5px}
+  .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+
+  /* Assistant */
+  .assist{margin:8px auto 24px;max-width:1280px;width:100%;padding:0 20px}
+  .chatbox{background:var(--bg2);border:1px solid var(--border);border-radius:18px;backdrop-filter:blur(var(--blur));overflow:hidden}
+  .chathead{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--border);font-weight:700;font-size:14px}
+  .chathead .logo{width:26px;height:26px;font-size:13px}
+  .msgs{max-height:260px;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+  .msg{max-width:82%;padding:10px 13px;border-radius:13px;font-size:14px;line-height:1.45}
+  .msg.bot{background:var(--card);border:1px solid var(--border);align-self:flex-start;border-bottom-left-radius:4px}
+  .msg.me{background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--ds-on-accent,var(--text-on-accent,#fff));align-self:flex-end;border-bottom-right-radius:4px;font-weight:600}
+  .chatin{display:flex;gap:10px;padding:12px 14px;border-top:1px solid var(--border)}
+  .chatin input{flex:1;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:12px 14px;border-radius:12px;outline:none}
+  .chatin input:focus{border-color:var(--accent)}
+  .hint{color:var(--dim);font-size:12px;text-align:center;padding:8px}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.25);border-top-color:var(--accent);border-radius:50%;animation:s .7s linear infinite;vertical-align:-2px}
+  @keyframes s{to{transform:rotate(360deg)}}
+  /* Skeleton loaders — a calm shimmer instead of a bare "Loading…" string. */
+  .skel{position:relative;overflow:hidden;background:var(--card);border:1px solid var(--border);border-radius:14px}
+  .skel::after{content:"";position:absolute;inset:0;transform:translateX(-100%);
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent);animation:sh 1.2s infinite}
+  @keyframes sh{100%{transform:translateX(100%)}}
+  .skel.poster{aspect-ratio:2/3}
+  .skel.wl{flex:0 0 110px;aspect-ratio:2/3}
+  .empty{display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--muted);font-size:13px;text-align:center;padding:30px 12px}
+  .empty .ico{font-size:30px;opacity:.5}
+  @media (prefers-reduced-motion:reduce){.skel::after,.spin{animation:none}}
+  .btn:focus-visible,.search input:focus-visible,.card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  @media (max-width:640px){
+    header{padding:12px 14px 4px;gap:10px;flex-wrap:wrap}
+    .pill{font-size:11px;padding:5px 9px}
+    .col{padding:10px 12px}
+    .assist{padding:0 12px}
+    .search{flex-direction:column;gap:8px}
+    .search input{width:100%}
+    .search .btn{width:100%;text-align:center}
+    .gate{padding:22px 16px;margin:24px auto}
+    .sheet{border-radius:14px}
+    .modal{padding:16px 8px}
+    .sheet .body{padding:14px 14px 18px}
+    .sheet h2{font-size:17px}
+    .acts{flex-direction:column;gap:8px}
+    .acts .btn,.acts a.btn{width:100%;text-align:center;box-sizing:border-box}
+    .chatin{gap:8px;padding:10px 10px}
+    .chatin input{padding:10px 12px}
+    .msgs{max-height:200px}
+    .secrow{flex-wrap:wrap}
+    .secrow .sub{margin-left:0;width:100%}
+  }
+
+  /* ── Media home (UX audit 2026-11-06, design standard §5.2): artwork first, one primary per title ── */
+  body{padding-bottom:8px}
+  .topbar{display:flex;align-items:center;gap:12px;padding-top:12px;padding-bottom:4px;position:sticky;top:0;z-index:20;
+    background:var(--ds-surface,var(--bg-primary,#0a0a12))}
+  .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+  .chip{appearance:none;border:1px solid var(--border2);background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;
+    padding:0 14px;min-height:36px;border-radius:999px;cursor:pointer;white-space:nowrap}
+  .chip.on{background:var(--accent);border-color:transparent;color:var(--ds-on-accent,var(--text-on-accent,#fff))}
+  .chip:focus-visible,.tabs button:focus-visible,.linkbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .tabs{display:flex;gap:4px;margin-left:auto}
+  .tabs button{appearance:none;border:0;background:transparent;color:var(--muted);font:inherit;font-size:14px;font-weight:600;padding:0 14px;min-height:40px;border-radius:10px;cursor:pointer;display:flex;align-items:center;gap:6px}
+  .tabs button span{font-size:16px}
+  .tabs button.on{color:var(--text);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+  .askbtn{padding:0 16px;min-height:40px}
+  .linkbtn{appearance:none;background:none;border:0;padding:10px 6px;min-height:44px;font:inherit;font-weight:700;color:var(--accent);cursor:pointer}
+  .view[hidden]{display:none}
+  .row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(132px,150px);gap:12px;overflow-x:auto;padding-bottom:8px;scroll-snap-type:x proximity}
+  .row .card{scroll-snap-align:start}
+  .row .empty{grid-column:1/-1}
+  .card{position:relative}
+  .card .rm{position:absolute;right:6px;top:6px;width:32px;height:32px;border-radius:50%;border:none;cursor:pointer;background:rgba(0,0,0,.65);color:#fff;font-size:16px}
+  .hero{position:relative;border-radius:18px;overflow:hidden;min-height:300px;margin:8px 0 18px;background:#14142a;display:flex;align-items:flex-end}
+  .hero .art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .hero .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,6,12,.88) 0%,rgba(6,6,12,.55) 55%,rgba(6,6,12,.15) 100%),linear-gradient(0deg,rgba(6,6,12,.7),transparent 55%)}
+  .hero .copy{position:relative;padding:26px 28px;max-width:620px;color:#fff}
+  .hero .kick{font-size:12px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;opacity:.85}
+  .hero h1{margin:4px 0 2px;font-size:30px;line-height:1.15}
+  .hero .hy{font-size:13px;opacity:.85}
+  .hero p{font-size:14px;line-height:1.5;margin:10px 0 16px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#e9e9f2}
+  .hero .acts{display:flex;gap:10px;flex-wrap:wrap}
+  .hero .btn.ghost{background:rgba(0,0,0,.5);color:#fff;border:1px solid rgba(255,255,255,.4)}
+  a.btn{display:inline-block;text-decoration:none}
+  .askmodal{align-items:stretch;justify-content:flex-end;padding:0}
+  .asksheet{background:var(--ds-surface,var(--bg-primary,#0a0a12));color:var(--ds-ink,var(--text-primary,var(--text)));border-left:1px solid var(--border2);
+    width:min(420px,100%);height:100%;display:flex;flex-direction:column;box-shadow:-20px 0 60px rgba(0,0,0,.35)}
+  /* 1.1.8: the sheet holds the kernel's one chat window, which fills it (its header carries the Close). */
+  .asksheet .jarvis-chat-frame{flex:1;width:100%;height:100%;min-height:0;border:0;display:block}
+  .asksheet.assistant-unavailable{padding:16px;color:var(--muted);font-size:14px;line-height:1.45;height:auto}
+  .x2{appearance:none;border:0;background:transparent;color:var(--text);font-size:24px;width:44px;height:44px;border-radius:50%;cursor:pointer}
+  .sugg{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 12px}
+  .sugg[hidden]{display:none}
+  .pickrow{display:flex;flex-wrap:wrap;gap:6px;align-self:flex-start}
+  @media (max-width:640px){
+    body{padding-bottom:76px}
+    .topbar{flex-wrap:nowrap;padding-top:10px}
+    .chip{min-height:44px}
+    .askbtn{margin-left:auto;min-height:44px;min-width:48px}
+    .tabs{position:fixed;left:0;right:0;bottom:0;z-index:40;margin:0;gap:0;justify-content:space-around;padding:4px 6px calc(4px + env(safe-area-inset-bottom));
+      background:var(--ds-surface,var(--bg-primary,#0a0a12));border-top:1px solid var(--border2)}
+    .tabs button{flex:1;flex-direction:column;gap:2px;font-size:12px;min-height:56px;justify-content:center}
+    .hero{min-height:260px;margin-top:4px}
+    .hero .copy{padding:18px}
+    .hero h1{font-size:24px}
+    .askmodal{align-items:flex-end;justify-content:center}
+    .asksheet{width:100%;height:min(82vh,760px);border-left:0;border-top:1px solid var(--border2);border-radius:18px 18px 0 0;box-shadow:0 -20px 60px rgba(0,0,0,.35);overflow:hidden}
+  }
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--accent2);color:#fff;font-weight:700;
+    padding:11px 18px;border-radius:12px;box-shadow:0 10px 30px var(--accent-glow);opacity:0;transition:.25s;pointer-events:none;z-index:80}
+  .toast.show{opacity:1}
+</style>
+<!-- Theme bridge: inherit the cockpit's selected swarm theme (data-theme on the parent shell)
+     by copying its computed design-system variables into this surface, re-syncing on theme change.
+     Same pattern as the other framework surfaces. --watch stays a fixed semantic green. -->
+<script>(function(){
+  const M={'--bg':'--bg-primary','--bg2':'--glass-bg-heavy','--card':'--bg-card','--card-hover':'--bg-card-hover',
+    '--border':'--border-color','--border2':'--border-color-hover','--text':'--text-primary','--muted':'--text-secondary',
+    '--dim':'--text-muted','--accent':'--accent-primary','--accent2':'--accent-primary-hover',
+    '--accent-glow':'--accent-glow','--warn':'--status-warning'};
+  function sync(){try{
+    const p=(window.parent&&window.parent!==window)?window.parent:null; if(!p)return;
+    const cs=p.getComputedStyle(p.document.documentElement);
+    // Matched set or nothing: a parent that names no --bg-primary (the native cockpit) has no background to
+    // pair with its --text-primary, so copying the text alone painted near-white text on this light page.
+    if(!cs.getPropertyValue('--bg-primary').trim()||!cs.getPropertyValue('--text-primary').trim()){
+      for(const k in M)document.documentElement.style.removeProperty(k); return;}
+    for(const k in M){const v=cs.getPropertyValue(M[k]).trim(); if(v)document.documentElement.style.setProperty(k,v);}
+  }catch(e){}}
+  sync();
+  window.addEventListener('storage',e=>{if(e.key==='cockpit-theme')setTimeout(sync,30);});
+  try{const p=window.parent; if(p&&p!==window) new MutationObserver(sync).observe(p.document.documentElement,{attributes:true,attributeFilter:['data-theme']});}catch(e){}
+  document.addEventListener('DOMContentLoaded',sync);
+})();</script>
+  <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+</head>
+<body>
+<section class="col" id="planningPanel" hidden aria-label="Planning draft"><h2>Plan your movie night</h2><label for="planningDraft">Review your request</label><textarea id="planningDraft" rows="4" maxlength="6000" style="display:block;box-sizing:border-box;width:100%;margin:10px 0;padding:12px;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:12px;font:inherit"></textarea><button type="button" class="btn" id="usePlanningDraft">Use in concierge</button><p id="planningStatus" role="status">Connect below when needed, then move this draft into the concierge. Sending remains your choice.</p></section>
+<section class="col connected-app-actions" aria-label="Connected application actions" style="display:flex;gap:12px;flex-wrap:wrap"></section>
+
+
+  <div class="col" id="gateWrap" style="display:none">
+    <div class="gate">
+      <div class="logo" style="margin:0 auto;width:48px;height:48px;font-size:24px">🎬</div>
+      <h2>Connect a TMDB key</h2>
+      <p>Movies &amp; TV uses The Movie Database (free) to find what to watch, where it's streaming, and trailers. Paste a TMDB API key on the <code>Cloud / Connections</code> page (or set <code>TMDB_API_KEY</code>). Streaming + tickets open in their own apps — OSHAL never streams or sells.</p>
+      <a class="btn" href="/utilities" target="_top">Open Connections</a>
+      <p style="margin-top:14px;font-size:12px"><button type="button" class="linkbtn" id="recheck">Refresh</button></p>
+    </div>
+  </div>
+
+  <!-- Media home (design standard §5.2, UX audit 2026-11-06): artwork first. Home · Search · Watchlist are views of this
+       one page (a bottom bar on a phone, tabs on a computer); the concierge is a sheet opened from Ask. -->
+  <div id="appWrap" style="display:none">
+    <div class="topbar col">
+      <div class="chips" id="typeChips" role="group" aria-label="Show">
+        <button type="button" class="chip on" data-type="all" aria-pressed="true">All</button>
+        <button type="button" class="chip" data-type="movie" aria-pressed="false">Movies</button>
+        <button type="button" class="chip" data-type="tv" aria-pressed="false">TV</button>
+      </div>
+      <nav class="tabs" id="tabs" aria-label="Movies &amp; TV">
+        <button type="button" data-view="home" class="on" aria-current="page"><span aria-hidden="true">⌂</span>Home</button>
+        <button type="button" data-view="search"><span aria-hidden="true">⌕</span>Search</button>
+        <button type="button" data-view="watchlist"><span aria-hidden="true">☰</span>Watchlist</button>
+      </nav>
+      <button type="button" class="btn ghost askbtn" id="askBtn" aria-haspopup="dialog">Ask</button>
+    </div>
+
+    <section class="view col" id="view-home" aria-label="Home">
+      <div class="hero" id="hero" hidden></div>
+      <div id="picksSec" hidden><div class="secrow"><h2>Picks for you</h2></div><div class="row" id="picks"></div></div>
+      <div class="secrow"><h2 id="secTitle">Trending this week</h2><span class="sub" id="secSub"></span></div>
+      <div class="row" id="grid"></div>
+      <div id="wlSec" hidden><div class="secrow"><h2>On your watchlist</h2></div><div class="row" id="wlRow"></div></div>
+    </section>
+
+    <section class="view col" id="view-search" aria-label="Search" hidden>
+      <div class="search">
+        <input id="q" type="search" placeholder="Search movies and shows" aria-label="Search movies and shows" />
+        <button class="btn" id="goBtn">Search</button>
+      </div>
+      <div class="grid" id="results"></div>
+    </section>
+
+    <section class="view col" id="view-watchlist" aria-label="Watchlist" hidden>
+      <div class="secrow"><h2>Watchlist</h2><span class="sub" id="wlCount"></span></div>
+      <div class="grid" id="watchlist"></div>
+    </section>
+  </div>
+
+  <div class="modal" id="modal"><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Title"></div></div>
+  <div class="modal askmodal" id="askModal">
+    <!-- The Movie Concierge (1.1.8): the kernel's one chat window, mounted by the module script at the end of the page. -->
+    <div class="asksheet" id="moviesConcierge" role="dialog" aria-modal="true" aria-label="Movie Concierge"></div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+<script>
+const API='/api/movies';
+const $=s=>document.querySelector(s);
+// What each view last read, so the type chips filter without another request.
+const shown={type:'all',trending:[],results:null,query:'',watchlist:[],picks:[]};
+
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),2100);}
+async function jget(u){const r=await fetch(u);return r.json();}
+async function jpost(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});return r.json();}
+async function jdel(u){const r=await fetch(u,{method:'DELETE'});return r.json();}
+function esc(s){const d=document.createElement('div');d.textContent=String(s==null?'':s);return d.innerHTML;}
+function skeletons(n,cls){return Array.from({length:n},()=>`<div class="skel ${cls}"></div>`).join('');}
+function emptyState(glyph,msg){return `<div class="empty"><div class="ico">${glyph}</div><div>${esc(msg)}</div></div>`;}
+function ofType(items){return (items||[]).filter(o=>shown.type==='all'||o.mediaType===shown.type);}
+function caption(o){return [o.title,o.year].filter(Boolean).join(' · ');}
+
+// ── Poster cards: artwork with one caption line (title · year) ───────────────
+function card(o){
+  const el=document.createElement('div');el.className='card';el.tabIndex=0;el.setAttribute('role','button');
+  el.setAttribute('aria-label',`${caption(o)} — details & where to watch`);
+  const img=o.posterUrl?`<img src="${o.posterUrl}" onerror="this.remove()" alt="" loading="lazy">`:'';
+  el.innerHTML=`<div class="poster"><span class="emoji" aria-hidden="true">${o.mediaType==='tv'?'📺':'🎬'}</span>${img}</div>
+    <div class="meta"><div class="name" title="${esc(caption(o))}">${esc(caption(o))}</div></div>`;
+  const open=()=>openDetail(o.mediaType,o.id);
+  el.onclick=open;el.onkeydown=(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}};
+  return el;
+}
+function fill(el,items,empty){
+  el.innerHTML='';ofType(items).forEach(o=>el.appendChild(card(o)));
+  if(!ofType(items).length&&empty)el.innerHTML=emptyState('🍿',empty);
+}
+// Kept for the concierge's picks and for older callers: fills the Home row under a heading.
+function renderGrid(items,title,sub){
+  $('#secTitle').textContent=title;$('#secSub').textContent=sub||'';fill($('#grid'),items,'Nothing found — try another title.');
+}
+
+// ── Hero: the first trending title, Where to watch as the one primary, + Watchlist beside it ──
+async function renderHero(){
+  const hero=$('#hero');const o=ofType(shown.trending)[0];
+  if(!o){hero.hidden=true;return;}
+  hero.hidden=false;
+  const art=o.backdropUrl||o.posterUrl;
+  hero.innerHTML=`${art?`<img class="art" src="${art}" onerror="this.remove()" alt="">`:''}<div class="shade"></div>
+    <div class="copy"><div class="kick">Trending this week</div><h1>${esc(o.title)}</h1><div class="hy">${esc([o.year,o.mediaType==='tv'?'TV series':'Movie'].filter(Boolean).join(' · '))}</div>
+    <p>${esc(o.overview||'')}</p><div class="acts" id="heroActs"><button type="button" class="btn" id="heroWatch">Where to watch</button><button type="button" class="btn ghost" id="heroAdd">+ Watchlist</button></div></div>`;
+  $('#heroWatch').onclick=()=>openDetail(o.mediaType,o.id);
+  $('#heroAdd').onclick=()=>addToWatchlist(o);
+  // The where-to-watch page link comes with the title's detail; once read, the primary goes straight there.
+  try{const d=await jget(`${API}/title?type=${o.mediaType}&id=${o.id}`);const w=(d&&d.where)||{};
+    const btn=$('#heroWatch');if(btn&&w.link&&$('#hero').contains(btn)){const a=document.createElement('a');a.className='btn';a.id='heroWatch';a.href=w.link;a.target='_blank';a.rel='noopener';
+      a.textContent=(w.flatrate&&w.flatrate[0]&&w.flatrate[0].name)?`Where to watch · ${w.flatrate[0].name}`:'Where to watch';btn.replaceWith(a);}}catch(e){}
+}
+
+// ── Detail sheet ─────────────────────────────────────────────────────────────
+function provChips(list){return (list||[]).map(p=>`<span class="prov">${p.logoUrl?`<img src="${p.logoUrl}" onerror="this.remove()">`:''}${esc(p.name)}</span>`).join('');}
+async function addToWatchlist(t){await jpost(`${API}/watchlist`,{key:t.key,mediaType:t.mediaType,id:t.id,title:t.title,year:t.year,posterUrl:t.posterUrl,tmdbUrl:t.tmdbUrl});toast('Added to watchlist');loadWatchlist();}
+async function openDetail(type,id){
+  closeAsk();
+  const sheet=$('#sheet');sheet.innerHTML='<div class="body">'+skeletons(1,'poster')+'<div class="hint" style="margin-top:12px">Loading…</div></div>';
+  $('#modal').classList.add('show');document.body.style.overflow='hidden';
+  let d;try{d=await jget(`${API}/title?type=${type}&id=${id}`);}catch(e){d={error:'network'};}
+  if(d.error){sheet.innerHTML='<div class="body">'+emptyState('⚠️','Could not load this title — try again.')+'<div style="text-align:center"><button class="btn ghost" onclick="closeDetail()">Close</button></div></div>';return;}
+  const t=d.title;const w=d.where||{};
+  const hero=t.backdropUrl?`<img src="${t.backdropUrl}" onerror="this.remove()" alt="">`:'';
+  let where='';
+  if(w.flatrate&&w.flatrate.length) where+=`<div class="where"><div class="lab">Stream</div><div class="provs">${provChips(w.flatrate)}</div></div>`;
+  if(w.rent&&w.rent.length) where+=`<div class="where"><div class="lab">Rent</div><div class="provs">${provChips(w.rent)}</div></div>`;
+  if(w.buy&&w.buy.length) where+=`<div class="where"><div class="lab">Buy</div><div class="provs">${provChips(w.buy)}</div></div>`;
+  if(!where) where=`<div class="where"><div class="lab">Where to watch</div><div class="hint" style="text-align:left;padding:4px 0">No streaming info for your region — check the link below.</div></div>`;
+  const acts=[];
+  if(w.link) acts.push(`<a class="btn" href="${w.link}" target="_blank" rel="noopener">▶ Where to watch</a>`);
+  acts.push(`<button class="btn ghost" id="wlAdd">+ Watchlist</button>`);
+  if(d.trailer) acts.push(`<a class="btn ghost" href="${d.trailer}" target="_blank" rel="noopener">🎞 Trailer</a>`);
+  if(d.tickets) acts.push(`<a class="btn ghost" href="${d.tickets}" target="_blank" rel="noopener">🎟 Tickets</a>`);
+  sheet.innerHTML=`<div class="hero2">${hero}<button class="x" onclick="closeDetail()" aria-label="Close">×</button></div>
+    <div class="body">
+      <h2>${esc(t.title)}</h2>
+      <div class="sub2">${esc(t.year||'')} · ${t.mediaType==='tv'?'TV series':'Movie'}${t.genres&&t.genres.length?' · '+esc(t.genres.join(', ')):''}${t.rating?' · ★ '+t.rating:''}</div>
+      <div class="ov">${esc(t.overview||'No description available.')}</div>
+      ${where}
+      <div class="acts">${acts.join('')}</div>
+      ${(d.recommendations&&d.recommendations.length)?`<div class="secrow" style="margin-top:18px"><h2>More like this</h2></div><div class="row" id="recGrid"></div>`:''}
+    </div>`;
+  const add=$('#wlAdd');if(add)add.onclick=()=>addToWatchlist(t);
+  const rg=$('#recGrid');if(rg)(d.recommendations||[]).forEach(o=>rg.appendChild(card(o)));
+}
+function closeDetail(){$('#modal').classList.remove('show');document.body.style.overflow='';}
+$('#modal').onclick=(e)=>{if(e.target.id==='modal')closeDetail();};
+
+// ── Views: Home · Search · Watchlist ─────────────────────────────────────────
+function showView(name){
+  ['home','search','watchlist'].forEach(v=>{$('#view-'+v).hidden=v!==name;});
+  document.querySelectorAll('#tabs [data-view]').forEach(b=>{const on=b.dataset.view===name;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+  if(name==='search')setTimeout(()=>$('#q').focus(),0);
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('#tabs [data-view]').forEach(b=>{b.onclick=()=>showView(b.dataset.view);});
+document.querySelectorAll('#typeChips [data-type]').forEach(b=>{b.onclick=()=>{
+  shown.type=b.dataset.type;
+  document.querySelectorAll('#typeChips [data-type]').forEach(c=>{const on=c===b;c.classList.toggle('on',on);c.setAttribute('aria-pressed',on?'true':'false');});
+  redraw();
+};});
+function redraw(){
+  fill($('#grid'),shown.trending,'Nothing trending of this kind right now.');renderHero();
+  $('#picksSec').hidden=!ofType(shown.picks).length;fill($('#picks'),shown.picks);
+  if(shown.results)fill($('#results'),shown.results,`Nothing found for “${shown.query}” — try another title.`);
+  drawWatchlist();
+}
+
+// ── Search (title search over The Movie Database) / trending ─────────────────
+async function loadTrending(){
+  const grid=$('#grid');grid.innerHTML=skeletons(8,'poster');
+  try{
+    const d=await jget(`${API}/trending`);
+    if(d&&d.error&&!(d.items||[]).length){grid.innerHTML=emptyState('⚠️',d.error==='not_configured'?'No TMDB key configured yet — add one on the Connections page.':d.error);return;}
+    shown.trending=d.items||[];fill(grid,shown.trending,'Nothing trending right now.');renderHero();
+  }catch(e){grid.innerHTML=emptyState('⚠️','Couldn’t reach the movie database — try again.');}
+}
+async function search(q){
+  if(!q){showView('search');return;}
+  const res=$('#results');res.innerHTML=skeletons(8,'poster');
+  const go=$('#goBtn');go.disabled=true;
+  try{
+    const d=await jget(`${API}/search?q=${encodeURIComponent(q)}`);
+    if(d&&d.error&&!(d.items||[]).length){res.innerHTML=emptyState('⚠️',d.error==='not_configured'?'No TMDB key configured yet — add one on the Connections page.':d.error);return;}
+    shown.query=q;shown.results=d.items||[];fill(res,shown.results,`Nothing found for “${q}” — try another title.`);
+  }catch(e){res.innerHTML=emptyState('⚠️','Couldn’t reach the movie database — try again.');}
+  finally{go.disabled=false;}
+}
+$('#goBtn').onclick=()=>search($('#q').value.trim());
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter')search($('#q').value.trim());});
+
+// ── Watchlist: its own view (and a row on Home once anything is saved) ───────
+function wlTitle(i){return {id:i.tmdb_id,mediaType:i.media_type,title:i.title,year:i.year,posterUrl:i.poster_url};}
+function drawWatchlist(){
+  const items=shown.watchlist.filter(i=>shown.type==='all'||i.media_type===shown.type);
+  $('#wlCount').textContent=items.length?`${items.length} saved`:'';
+  const grid=$('#watchlist');grid.innerHTML='';
+  items.forEach(i=>{
+    const el=card(wlTitle(i));
+    const rm=document.createElement('button');rm.className='rm';rm.type='button';rm.textContent='×';
+    rm.title='Remove from watchlist';rm.setAttribute('aria-label',`Remove ${i.title} from watchlist`);
+    rm.onclick=async(e)=>{e.stopPropagation();await jdel(`${API}/watchlist/${i.row_id}`);loadWatchlist();};
+    el.querySelector('.poster').appendChild(rm);grid.appendChild(el);
+  });
+  if(!items.length)grid.innerHTML=emptyState('🔖','Nothing saved yet. Tap + Watchlist on a title to keep it here.');
+  $('#wlSec').hidden=!items.length;fill($('#wlRow'),items.map(wlTitle));
+}
+async function loadWatchlist(){
+  try{const d=await jget(`${API}/watchlist`);shown.watchlist=(d.items||[]).filter(x=>!x.status||x.status==='want');}catch(e){shown.watchlist=[];}
+  drawWatchlist();
+}
+
+// ── Concierge sheet: the kernel's one chat window (1.1.8) ──────────────────────
+function openAsk(){closeDetail();$('#askModal').classList.add('show');document.body.style.overflow='hidden';setTimeout(()=>{void window.__moviesChat?.then(chat=>chat?.focus());},0);}
+function closeAsk(){$('#askModal').classList.remove('show');if(!$('#modal').classList.contains('show'))document.body.style.overflow='';}
+window.openAsk=openAsk;window.closeAsk=closeAsk;
+$('#askBtn').onclick=openAsk;
+$('#askModal').onclick=(e)=>{if(e.target.id==='askModal')closeAsk();};
+document.addEventListener('keydown',(e)=>{if(e.key!=='Escape')return;if($('#modal').classList.contains('show'))closeDetail();else if($('#askModal').classList.contains('show'))closeAsk();});
+
+// What the concierge window is told this screen shows, read fresh before each turn (context.screen_state, in the kernel's
+// screen-snapshot shape): the view, the type shown and the titles on it with their keys, which its tools take.
+function titleLine(o){return [o.title,[o.year,o.mediaType==='tv'?'TV series':'Movie'].filter(Boolean).join(' · '),o.key?`key ${o.key}`:''].filter(Boolean).join(' / ');}
+function wlLine(i){return titleLine({title:i.title,year:i.year,mediaType:i.media_type,key:i.item_key||(i.media_type&&i.tmdb_id?`${i.media_type}:${i.tmdb_id}`:'')});}
+function moviesScreen(){
+  const view=['home','search','watchlist'].find(v=>!$('#view-'+v).hidden)||'home';
+  const lines=[`[button] Showing: ${shown.type==='all'?'Movies & Shows':shown.type==='tv'?'Shows':'Movies'} (on)`];
+  if(view==='home'){
+    const picks=ofType(shown.picks),trending=ofType(shown.trending);
+    if(picks.length){lines.push('# Picks for you');picks.forEach(o=>lines.push(titleLine(o)));}
+    lines.push('# Trending this week');trending.forEach(o=>lines.push(titleLine(o)));
+  }else if(view==='search'){
+    lines.push(`[field] Search movies and shows: ${$('#q').value.trim()||'(empty)'}`);
+    if(shown.results){lines.push(`# Results for "${shown.query}"`);ofType(shown.results).forEach(o=>lines.push(titleLine(o)));}
+  }
+  const saved=shown.watchlist.filter(i=>shown.type==='all'||i.media_type===shown.type);
+  lines.push(`# Watchlist (${saved.length} saved)`);saved.forEach(i=>lines.push(wlLine(i)));
+  const tab={home:'Home',search:'Search',watchlist:'Watchlist'}[view];
+  return {title:`Movies & TV: ${tab}`,tab,text:lines.join('\n').slice(0,9000)};
+}
+
+// ── Boot ─────────────────────────────────────────────────────────────────────
+$('#recheck').onclick=()=>boot();
+async function boot(){
+  let c={};try{c=await jget(`${API}/config`);}catch(e){}
+  const connected=!!c.connected;
+  $('#gateWrap').style.display=connected?'none':'block';
+  $('#appWrap').style.display=connected?'block':'none';
+  if(!connected)return;
+  loadTrending();loadWatchlist();
+}
+// The full page only: under an audience view the shared kit paints instead (see the head script).
+if (!window.AppView || !AppView.active()) boot();
+</script>
+
+<script type="module">
+import {receiveHandoff} from '/cockpit/js/app-handoff.js';
+import {mountConnectedActions} from '/cockpit/js/app-workflows.js';
+// The full page only: under an audience view no handoff listener is added and no connected-actions offer is fetched.
+if (!window.AppView || !AppView.active()) {
+const panel=document.getElementById('planningPanel'),draft=document.getElementById('planningDraft');
+receiveHandoff({"app":"movies","action":"plan-movie","contextType":"planning-brief","version":1,"fields":["title","notes","sourceUrl"]},context=>{draft.value=[context.title,context.notes,context.sourceUrl?'Source: '+context.sourceUrl:''].filter(Boolean).join('\n\n');panel.hidden=false;draft.focus();});
+document.getElementById('usePlanningDraft').onclick=()=>{if(document.getElementById('appWrap').style.display==='none'){document.getElementById('planningStatus').textContent='Your draft is ready. Complete the connection below, refresh its status, then use this draft.';return;}if(window.openAsk)window.openAsk();void window.__moviesChat?.then(chat=>chat?.focus(draft.value.trim()));document.getElementById('planningStatus').textContent='Draft copied to the concierge. Review it and choose Send when ready.';};
+const element=document.querySelector('.connected-app-actions');
+// The offers continue from a request: the concierge and search (inside #appWrap, shown only when connected) or a
+// received planning draft. With neither on screen there is nothing to hand on, so the offers stay hidden instead of
+// answering every tap with "select or enter the work".
+const appWrap=document.getElementById('appWrap');
+const syncOffers=()=>{element.style.display=(appWrap.style.display==='none'&&panel.hidden)?'none':'flex';};
+syncOffers();if(typeof MutationObserver==='function'){new MutationObserver(syncOffers).observe(appWrap,{attributes:true,attributeFilter:['style']});new MutationObserver(syncOffers).observe(panel,{attributes:true,attributeFilter:['hidden']});}
+void mountConnectedActions({app:"movies",element,contextForOffer:()=>{const notes=(panel.hidden?'':draft.value.trim())||document.getElementById('q').value.trim();return notes?{title:"Plan around my movie request",notes:notes.slice(0,2000)}:null;}}).then(()=>element.querySelectorAll('button').forEach(b=>b.classList.add('btn')));
+}
+</script>
+
+<!-- The Movie Concierge (1.1.8): the kernel's one chat window as this application's concierge, the same window every
+     concierge is, with its model menu, conversations, Files, Tap to talk and Keep trying. It sits in the Ask sheet and is
+     told this screen before each turn (moviesScreen above); after each answer the watchlist reads again (a title the
+     concierge saved with add-to-watchlist shows at once); its own Close closes the sheet. -->
+<script type="module">
+// The full page only: under an audience view no concierge is offered, so no chat window loads behind it.
+if (!window.AppView || !AppView.active()) {
+  const host=document.getElementById('moviesConcierge');
+  const PROMPTS=['A feel-good movie for tonight','Shows like Severance','Something under two hours'];
+  const HELP='Tell me the mood, a show you liked, or the services you have. I find real titles, say where they stream and keep your watchlist.';
+  // A promise of the mounted window: Ask and a plan-movie draft put the person in its message box.
+  window.__moviesChat=(async()=>{
+    try{
+      const {mountJarvisChat}=await import('/shared/ui/js/jarvis-chat-frame.js');
+      return mountJarvisChat(host,{app:'movies',bot:'movies-concierge',title:'Movie Concierge',closable:true,lazy:true,onClose:()=>window.closeAsk(),
+        prompts:PROMPTS.map(prompt=>({label:prompt,prompt})),help:HELP,chatHost:{prepare:async()=>({screen_state:window.moviesScreen()}),refresh:async()=>{await window.loadWatchlist();}}});
+    }catch(err){
+      host.classList.add('assistant-unavailable');
+      host.textContent='The Movie Concierge needs Open Swarm\'s chat window, which this installation does not serve. Search, details and the watchlist work without it.';
+      console.warn('[movies] concierge window unavailable',err&&err.message);
+      return null;
+    }
+  })();
+}
+</script>
+</body>
+</html>

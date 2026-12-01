@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<!--
+  CHANGE LOG
+  1 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (pumpkin--pumpkin-control, SPLIT): two views. Show (the
+    default) holds the look preset, Mimic/Autonomous, Launch Projector and Push look + mode, the Speak line with one
+    primary Say it, Ask, a greyed Stop (planned, RP-PUMP-01) and Saved responses; Look & setup holds the look editor
+    with one primary Save as new look… and Reset to preset, the projector room, link, QR and its short form under Help,
+    and the phone remote. The live preview stays beside both views (first on a phone). Body glow and Ambient are a
+    colour well plus an opacity slider (the rgba text under Advanced); Launch Projector's box glyph is an SVG icon; the
+    selected mode is inverted, not a third orange fill; status lines use the page ink. No request or route changed.
+  2 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (pumpkin--pumpkin-review, MERGE): carry the Home/Business
+    audience view now that pumpkin-control is the first tile in ui.static, gate full-page boot on !AppView.active(), and
+    render the Saved lines card with saved/pinned counts and explicit "Play on the projector" actions per line.
+  3 | maintainer@emeraldcoastsystemsgroup.com | RP-PUMP-01: replace the planned Stop placeholder on Show with a live Stop
+    button (#btnStop) that silences both local preview audio and paired/demo projectors immediately while cancelling any
+    in-flight line send and keeping the next Say it ready immediately.
+  4 | maintainer@emeraldcoastsystemsgroup.com | Keep the look-name field and its save feedback in the page.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pumpkin Control</title>
+  <link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+  <script src="/shared/ui/js/surface-theme.js"></script>
+  <link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+  <script src="/shared/ui/js/app-view.js"></script>
+  <script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var FULL = '/cockpit/?app=pumpkin', KICKER = 'Halloween pumpkin', ISO = /^\d{4}-\d{2}-\d{2}T/;
+  var FACES = { neutral: 'Calm face', happy: 'Happy face', mischief: 'Cheeky face', spooky: 'Spooky face', angry: 'Angry face', laugh: 'Laughing face', surprised: 'Surprised face' };
+  var SOURCES = { mimic: 'Said word for word', autonomous: 'The pumpkin’s own reply', manual: 'Saved by hand' };
+  var NOTE = 'A saved line is one the pumpkin can say again. It does not mean the line played on a projector, and Home never makes the pumpkin speak, change its face or check a projector.';
+  // Every read answers { ok, status, body }: a body that is not JSON is null, and an unreachable server is status 0.
+  function read(path) {
+    return fetch('/api/pumpkin' + path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (j) { return { ok: r.ok, status: r.status, body: j }; });
+    }, function () { return { ok: false, status: 0, body: null }; });
+  }
+  function refusal(status) {
+    return status === 401
+      ? { kicker: KICKER, title: 'Sign in to see the pumpkin’s saved lines', lede: 'Pumpkin shows the saved lines of whoever is signed in, and this session is not signed in.' }
+      : { kicker: KICKER, title: 'This account cannot open Pumpkin', lede: 'The Pumpkin routes refused this account (HTTP 403).' };
+  }
+  function failure(sum, list) {
+    var status = sum.status || list.status;
+    return new Error(status ? 'Pumpkin could not read the saved lines (HTTP ' + status + ').' : 'Pumpkin could not be reached just now.');
+  }
+  // The home summary sends each count as digits in a string ('0', '12'), or the word 'Unavailable' when that query failed.
+  function count(body, id) {
+    var m = ((body && (body.metrics || body.tiles)) || []).filter(function (x) { return x && x.id === id; })[0];
+    return m && typeof m.value === 'string' && /^\d+$/.test(m.value.trim()) ? Number(m.value) : null;
+  }
+  // One row of GET /responses: the saved-lines playlist, pinned first and then newest, as the control surface reads it.
+  function fromList(r) {
+    return { say: String(r.say || ''), face: r.expression, source: r.source, pinned: r.pinned === true, plays: Number(r.playCount) || 0, updated: r.updatedAt || r.createdAt || '' };
+  }
+  // A line item of the home summary (the ones carrying the clip offer): text is the line clipped to 100 characters and
+  // detail is '<expression> / saved <ISO>' (or the route's own 'date unavailable'); the summary does not say which are pinned.
+  function isLine(item) { return !!item && Array.isArray(item.actions) && item.actions.length > 0; }
+  function fromSummary(item) {
+    var d = String(item.detail || ''), at = d.lastIndexOf(' / saved ');
+    return { say: String(item.text || ''), face: at < 0 ? d : d.slice(0, at), source: null, pinned: null, plays: 0, updated: at < 0 ? '' : d.slice(at + 9) };
+  }
+  function when(value) { return ISO.test(String(value || '')) ? A.when(value) : (value || 'date unavailable'); }
+  function clip(text, cap) { var s = String(text || '').trim(); return s.length > cap ? s.slice(0, cap - 1).trim() + '…' : s; }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function item(line) {
+    var face = FACES[line.face] || (line.face ? 'Face: ' + line.face : '');
+    return { icon: '🎃', title: '“' + clip(line.say, 140) + '”', text: [face, SOURCES[line.source]].filter(Boolean).join(' · '),
+      meta: 'updated ' + when(line.updated) + (line.plays > 0 ? ' · sent from the playlist ' + plural(line.plays, 'time', 'times') : '') };
+  }
+  function newest(lines) {
+    return lines.reduce(function (best, l) { var t = Date.parse(l.updated); return isFinite(t) && (!best || t > Date.parse(best.updated)) ? l : best; }, null);
+  }
+  function stat(id, label, n, hint) { return { id: id, label: label, value: n === null ? '—' : n, hint: n === null ? 'Could not check' : hint || null }; }
+  function stats(n, last) {
+    return [stat('lines', 'Saved lines', n.lines), stat('pinned', 'Pinned favourites', n.pinned), stat('looks', 'Custom looks', n.looks, 'Saved faces and colours'),
+      { id: 'latest', label: 'Last change', value: last ? A.when(last.updated) : '—' }];
+  }
+  function headline(n, shown) {
+    if (n.lines > 0) return plural(n.lines, 'saved line', 'saved lines') + ' for the pumpkin';
+    if (n.lines === 0 && !shown.length) return 'No saved lines yet';
+    return shown.length ? 'The pumpkin’s saved lines' : 'Some saved work could not be checked';
+  }
+  function lede(n, shown, last) {
+    if (last) return 'Most recent: “' + clip(last.say, 80) + '”, updated ' + when(last.updated) + '.';
+    if (shown.length) return 'The saved lines are below, pinned favourites first.';
+    if (n.lines === 0) return 'When the pumpkin says something, the line is saved so it can be said again on Halloween night. Nothing is saved yet.';
+    return 'Some saved lines could not be read just now. Try again in a moment, or open Pumpkin.';
+  }
+  // The newest few only: the playlist holds up to 100 lines, and a longer list belongs to the full application.
+  function capped(lines, cap, what) { return lines.length > cap ? 'The ' + cap + ' newest ' + what + ' show here; open Pumpkin for the rest.' : null; }
+  function sections(n, shown, note) {
+    var fav = shown.filter(function (l) { return l.pinned === true; }), rest = shown.filter(function (l) { return l.pinned !== true; });
+    var empty = fav.length ? 'No other saved lines.' : n.lines === 0 ? 'No saved lines yet.' : 'None to show: some saved work could not be checked.';
+    return [fav.length ? { kind: 'tiles', id: 'favourites', title: 'Pinned favourites', items: fav.slice(0, 8).map(item), note: capped(fav, 8, 'pinned favourites') } : null,
+      { kind: 'list', id: 'lines', title: fav.length ? 'More saved lines' : 'Saved lines', items: rest.slice(0, 20).map(item), empty: empty,
+        note: [capped(rest, 20, 'saved lines'), note].filter(Boolean).join(' ') }];
+  }
+  function model(sum, list) {
+    var n = { lines: count(sum, 'saved-lines'), pinned: count(sum, 'pinned-lines'), looks: count(sum, 'saved-looks') };
+    var rows = list ? list.map(fromList) : [], backup = ((sum && sum.items) || []).filter(isLine).map(fromSummary);
+    // GET /responses answers an empty list when its own query fails, so an empty list beside a summary that holds saved
+    // lines is a failed read, not an empty playlist: the summary's newest lines show instead and the note says so.
+    var fallback = !rows.length && n.lines !== 0 && (list === null || n.lines > 0 || backup.length > 0);
+    var shown = fallback ? backup : rows, last = newest(shown);
+    var note = [sum && sum.partial === true ? 'Some saved pumpkin data could not be checked.' : '', fallback ? (backup.length ? 'The full list of saved lines could not be read just now, so only the newest show.' : 'The saved lines could not be read just now.') : '', NOTE].filter(Boolean).join(' ');
+    return { kicker: KICKER, title: headline(n, shown), lede: lede(n, shown, last),
+      actions: [{ label: 'Open Pumpkin', primary: true, onClick: function () { A.open(FULL); } }],
+      stats: stats(n, last), sections: sections(n, shown, note) };
+  }
+  function family() {
+    return Promise.all([read('/home-summary'), read('/responses')]).then(function (r) {
+      var sum = r[0], list = r[1], refused = [sum, list].filter(function (x) { return x.status === 401 || x.status === 403; });
+      if (refused.length) return refusal(refused.some(function (x) { return x.status === 401; }) ? 401 : 403);
+      var body = sum.ok && sum.body ? sum.body : null, rows = list.ok && list.body && Array.isArray(list.body.responses) ? list.body.responses : null;
+      if (!body && rows === null) throw failure(sum, list);
+      return model(body, rows);
+    });
+  }
+  // ADR-164 D6: the other shells' audience (company) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'pumpkin', escapeLabel: 'Open Pumpkin in the cockpit', audiences: { family: family, company: family } });
+})();
+</script>
+  <style>
+    :root {
+      --bg:var(--bg-primary,#160b04);
+      --panel:var(--bg-card,#20130a);
+      --line:var(--border-color,rgba(255,170,60,.2));
+      --amber:var(--accent-primary,#ffb020);
+      --ink:var(--text-primary,#ffdca8);
+      --muted:var(--text-secondary,rgba(255,220,170,.55));
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; font-size:14px; }
+    .wrap { display:grid; grid-template-columns: minmax(0,360px) minmax(0,1fr); gap:16px; padding:16px; min-height:100vh; width:100%; }
+    .wrap > *, .card, .grid2 > *, .grid3 > * { min-width:0; }
+    h1 { font-size:18px; margin:0 0 2px; } h1 b{ color:var(--amber); }
+    .sub { color:var(--muted); font-size:12px; margin-bottom:12px; }
+    .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:14px; }
+    .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--amber); margin:0 0 10px; }
+    label { display:block; font-size:12px; color:var(--muted); margin:8px 0 3px; }
+    input[type=text], input[type=color], select, input[type=range] { width:100%; }
+    input[type=text], select { min-height:44px; background:var(--bg-secondary,#12100c); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:9px 10px; font-size:16px; }
+    input[type=color]{ height:44px; border:1px solid var(--line); border-radius:8px; background:var(--bg-secondary,#12100c); }
+    input[type=range]{ min-height:44px; }
+    .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .row > * { flex:1 1 auto; }
+    button { appearance:none; min-height:44px; border:1px solid var(--line); background:var(--bg-tertiary,#2a1809); color:var(--ink); padding:10px 13px; border-radius:9px; cursor:pointer; font-size:14px; touch-action:manipulation; }
+    button:hover{ background:var(--bg-card-hover,#3a220c); }
+    button.primary{ background:#ff8c1a; color:#1a0a00; border-color:var(--amber); font-weight:600; }
+    button.seg.on{ background:#ff8c1a; color:#1a0a00; border-color:var(--amber); font-weight:600; }
+    .grid2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    .grid3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+    #preview { width:100%; max-width:100%; height:300px; background:#000; border-radius:12px; border:1px solid var(--line); display:block; }
+    .val { color:var(--amber); font-variant-numeric:tabular-nums; }
+    .muted { color:var(--muted); font-size:12px; }
+    details summary { cursor:pointer; min-height:44px; display:flex; align-items:center; color:var(--amber); font-size:12px; text-transform:uppercase; letter-spacing:.6px; }
+    .fieldset { margin-top:10px; }
+    .status { font-size:12px; color:#ffcf7a; min-height:16px; }
+    a { color:var(--amber); }
+    .linkbox { display:flex; gap:6px; min-width:0; } .linkbox input{ min-width:0; font-size:12px; }
+    .qrwrap { display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap; margin-top:10px; }
+    .qrwrap .muted { flex:1 1 150px; line-height:1.5; word-break:break-word; }
+    .qr { flex:0 0 auto; width:160px; height:160px; display:block; border:1px solid var(--line); border-radius:8px; background:#fff; image-rendering:pixelated; }
+    .demo-note { border:1px solid rgba(255,176,32,.45); background:rgba(255,140,26,.1); border-radius:10px; color:#ffcf7a; font-size:12px; line-height:1.45; padding:10px 12px; margin:0 0 12px; }
+    html[data-audience] .av-btn { margin: 0; }
+    .savedHead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 8px; }
+    .savedHead h2 { margin:0; }
+    .savedCounts { font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+    .savedRow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:8px; margin-bottom:6px; border:1px solid var(--line); border-radius:9px; }
+    .savedLine { flex:1 1 180px; min-width:0; font-size:13px; line-height:1.35; overflow-wrap:anywhere; }
+    .savedLine .src { display:block; margin-top:2px; font-size:11px; color:var(--muted); }
+    .savedActions { display:flex; gap:6px; align-items:center; flex:0 0 auto; }
+    .savedRow .play { white-space:nowrap; font-size:13px; padding:8px 11px; }
+    .savedRow .pin, .savedRow .del { flex:0 0 44px; padding:8px; font-size:15px; }
+    .savedRow .pin.on { background:#ff8c1a; color:#1a0a00; border-color:var(--amber); }
+    .savedEmpty { font-size:12px; color:var(--muted); padding:4px 0; }
+    [hidden] { display:none !important; }
+    @media (max-width:820px){ .wrap{ grid-template-columns:minmax(0,1fr); } }
+    @media (max-width:560px){
+      .wrap{ gap:10px; padding:10px; }
+      .card{ padding:12px; margin-bottom:10px; }
+      .grid3{ grid-template-columns:minmax(0,1fr); }
+      #preview{ height:240px; }
+      .row > button{ flex:1 1 140px; }
+    }
+    /* UX audit 2026-11-06: the two views, one primary per view, the selected mode inverted (not a second orange fill),
+       status lines in the page ink, the live Stop button, the colour wells and the Help disclosure. */
+    .view-bar { display:flex; gap:4px; padding:0 16px; border-bottom:1px solid var(--line); background:var(--panel); }
+    .view-tab { min-height:44px; border:0; border-bottom:2px solid transparent; border-radius:0; background:none; color:var(--muted); font-weight:600; padding:0 16px; }
+    .view-tab:hover { background:none; color:var(--ink); }
+    .view-tab[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--amber); }
+    button.seg.on { background:var(--ink); color:var(--bg); border-color:var(--ink); font-weight:600; }
+    .status { color:var(--text-primary, var(--ink)); }
+    #look-name-dialog { background:var(--bg); color:var(--ink); border:1px solid currentColor; border-radius:12px; width:min(28rem, calc(100% - 32px)); box-sizing:border-box; }
+    #look-name-dialog::backdrop { background:rgba(0,0,0,.6); }
+    #look-name-form { display:grid; gap:8px; }
+
+    button.tertiary { background:none; border-color:transparent; color:var(--amber); text-decoration:underline; }
+    button svg.stop-icon { vertical-align:-2px; margin-right:3px; }
+    button svg.ext { vertical-align:-2px; margin-left:4px; }
+    .well input[type=range] { min-height:32px; }
+    .right .preview-card { position:sticky; top:12px; }
+    #savedList { max-height:340px; overflow:auto; }
+    .savedRow .pin.on { background:var(--ink); color:var(--bg); border-color:var(--ink); }
+    @media (max-width:820px){ .right { order:-1; } .right .preview-card { position:static; } }
+    @media (max-width:640px){
+      .wrap { padding-bottom:calc(84px + env(safe-area-inset-bottom,0px)); }
+      .view-bar { position:fixed; left:0; right:0; bottom:0; z-index:20; height:calc(56px + env(safe-area-inset-bottom,0px)); padding:0 72px env(safe-area-inset-bottom,0px) 8px; border-top:1px solid var(--line); border-bottom:0; background:var(--bg); }
+      .view-tab { flex:1; min-height:56px; border-bottom:0; border-top:2px solid transparent; }
+      .view-tab[aria-selected="true"] { border-top-color:var(--amber); }
+    }
+  </style>
+  <!-- Shared glass treatment (contract: tests/unit/surface-glass-assets.spec.ts); after local styles. -->
+  <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+</head>
+<body data-guest-local-demo="true">
+  <!-- Two views, one job each (UX audit 2026-11-06, SPLIT): Show runs the live show; Look & setup holds the one-time
+       projector setup, the look editor and the phone remote. The live preview stays beside both (first on a phone). -->
+  <nav class="view-bar" role="tablist" aria-label="Pumpkin views">
+    <button class="view-tab" type="button" role="tab" id="tab-show" data-view="show" aria-controls="view-show" aria-selected="true">Show</button>
+    <button class="view-tab" type="button" role="tab" id="tab-setup" data-view="setup" aria-controls="view-setup" aria-selected="false">Look &amp; setup</button>
+  </nav>
+  <div class="wrap">
+    <div class="left">
+      <div class="demo-note" id="demoNote" hidden role="status">Public browser demo: every control works locally on this device. No account, paid AI call, saved server data, or operator projector is touched.</div>
+      <section class="view" id="view-show" role="tabpanel" aria-labelledby="tab-show">
+        <div class="card">
+          <h2>Display</h2>
+          <label>Look (preset)</label>
+          <select id="presetSel"></select>
+          <label>Mode</label>
+          <div class="row">
+            <button id="mMimic" class="seg">Mimic (say-back)</button>
+            <button id="mAuto" class="seg">Autonomous</button>
+          </div>
+          <div class="fieldset row">
+            <button id="launch">Launch Projector <svg class="ext" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M9 2h5v5M14 2L7.5 8.5M12 9.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button id="apply">Push look + mode →</button>
+          </div>
+          <div class="status" id="dispStatus"></div>
+        </div>
+
+        <div class="card">
+          <h2>Speak</h2>
+          <div class="muted">“Say it” speaks your line as typed; “Ask” lets the pumpkin reply in character.</div>
+          <label for="sayText">Line</label>
+          <input id="sayText" type="text" placeholder="Happy Halloween, little goblin…" />
+          <div class="fieldset row">
+            <button id="btnSay" class="primary">Say it</button>
+            <button id="btnAsk">Ask the pumpkin</button>
+            <button type="button" id="btnStop"><svg class="stop-icon" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><rect x="2" y="2" width="10" height="10" rx="1.5" fill="currentColor"/></svg>Stop</button>
+          </div>
+          <div class="status" id="sayStatus"></div>
+        </div>
+
+        <div class="card" id="savedLinesCard">
+        <div class="savedHead">
+          <h2>Saved lines</h2>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="savedCounts" id="savedCounts">0 saved · 0 pinned</span>
+            <button id="savedRefresh" type="button" style="min-height:44px;min-width:44px;padding:4px 10px;" aria-label="Refresh saved lines" title="Refresh">↻</button>
+          </div>
+        </div>
+        <div class="muted">Saved and pinned response lines. ★ pins favourites first; Play on the projector speaks any line immediately.</div>
+        <div id="savedList" class="fieldset"></div>
+      </div>
+      </section>
+
+      <section class="view" id="view-setup" role="tabpanel" aria-labelledby="tab-setup" hidden>
+        <div class="card">
+          <h2>Look</h2>
+          <div class="fieldset row">
+            <button id="saveLook" class="primary">Save as new look…</button>
+            <button id="resetLook" type="button" class="tertiary">Reset to preset</button>
+          </div>
+          <div class="status" id="editStatus"></div>
+          <details class="fieldset" open>
+            <summary>Colors</summary>
+            <div class="grid2 fieldset">
+              <div><label>Background</label><input data-k="colors.background" type="color" /></div>
+              <div><label>Eyes / mouth</label><input data-k="colors.feature" type="color" /></div>
+              <div><label>Hot core</label><input data-k="colors.featureHot" type="color" /></div>
+            </div>
+            <div class="grid2 fieldset">
+              <div class="well" data-rgba="colors.bodyGlow"><label>Body glow</label><input type="color" class="well-color" aria-label="Body glow colour" /><label>Opacity <span class="val"></span></label><input type="range" class="well-alpha" min="0" max="1" step="0.01" aria-label="Body glow opacity" /></div>
+              <div class="well" data-rgba="colors.ambient"><label>Ambient</label><input type="color" class="well-color" aria-label="Ambient colour" /><label>Opacity <span class="val"></span></label><input type="range" class="well-alpha" min="0" max="1" step="0.01" aria-label="Ambient opacity" /></div>
+            </div>
+            <details class="fieldset advanced">
+              <summary>Advanced</summary>
+              <div class="grid2 fieldset">
+                <div><label>Body glow (rgba)</label><input data-k="colors.bodyGlow" type="text" /></div>
+                <div><label>Ambient (rgba)</label><input data-k="colors.ambient" type="text" /></div>
+              </div>
+            </details>
+          </details>
+
+          <details class="fieldset">
+          <summary>Face</summary>
+          <div class="grid2 fieldset">
+            <div><label>Eye shape</label><select data-k="face.eyeShape"><option>triangle</option><option>round</option><option>angry</option><option>square</option><option>diamond</option></select></div>
+            <div><label>Mouth shape</label><select data-k="face.mouthShape"><option>jagged</option><option>grin</option><option>oval</option><option>snaggle</option></select></div>
+          </div>
+          <div class="grid3 fieldset" id="faceRanges"></div>
+        </details>
+
+          <details class="fieldset">
+          <summary>Motion + glow</summary>
+          <div class="grid3 fieldset" id="motionRanges"></div>
+        </details>
+
+          <details class="fieldset">
+          <summary>Voice</summary>
+          <div class="grid2 fieldset">
+            <div><label>Voice</label><select data-k="voice.voiceId"></select></div>
+            <div><label>Rate <span class="val" id="rateVal"></span></label><input data-k="voice.rate" type="range" min="0.5" max="2" step="0.05" /></div>
+          </div>
+        </details>
+        </div>
+
+        <div class="card">
+          <h2>Projector</h2>
+          <div class="muted">Open this link on the projector device; Launch Projector opens it in a new tab here.</div>
+          <label for="roomLabel">Projector room name</label>
+          <input id="roomLabel" type="text" value="Main" />
+          <div class="fieldset">
+            <label>Projector link</label>
+            <div class="linkbox">
+              <input id="projectorUrl" type="text" readonly />
+              <button id="copyProjector">Copy</button>
+            </div>
+            <div class="qrwrap">
+              <img id="projectorQr" class="qr" alt="Scan to open the projector page" width="160" height="160" hidden />
+            </div>
+            <div class="status" id="linkStatus"></div>
+            <details class="fieldset help">
+              <summary>Help</summary>
+              <div class="muted" id="projectorShort"></div>
+            </details>
+          </div>
+        </div>
+
+        <div class="card">
+        <h2>Phone remote</h2>
+        <div class="muted">Open on your phone (same login) to talk into the pumpkin from anywhere. Scan the code with the phone's camera, or copy the link.</div>
+        <div class="linkbox fieldset">
+          <input id="remoteUrl" type="text" readonly />
+          <button id="copyRemote">Copy</button>
+        </div>
+        <div class="qrwrap">
+          <img id="remoteQr" class="qr" alt="Scan to open the phone remote" width="160" height="160" hidden />
+          <div class="muted" id="remoteHint"></div>
+        </div>
+      </div>
+      </section>
+    </div>
+
+    <div class="right">
+      <div class="card preview-card">
+        <h2>Live preview <span class="muted" id="livePreset"></span></h2>
+        <canvas id="preview"></canvas>
+        <div class="fieldset row">
+          <button id="testVoice">🔊 Test voice + lip-sync</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <dialog id="look-name-dialog" aria-labelledby="look-name-title">
+    <form id="look-name-form">
+      <h2 id="look-name-title">Save as new look</h2>
+      <label for="look-name">Look name</label>
+      <input id="look-name" type="text" maxlength="40" autocomplete="off" aria-describedby="look-name-hint look-name-error" autofocus />
+      <p id="look-name-hint" class="status">Use letters, numbers, or dashes. Spaces become dashes.</p>
+      <p id="look-name-error" class="status" role="alert"></p>
+      <div class="row"><button id="look-name-submit" class="primary" type="submit">Save look</button><button id="look-name-cancel" type="button">Cancel</button></div>
+    </form>
+  </dialog>
+  <script src="/api/pumpkin/assets/pumpkin-face.js"></script>
+  <script src="/api/pumpkin/assets/pumpkin-audio.js"></script>
+  <script>
+  (function(){
+    'use strict';
+    var VOICES = ['Charon','Fenrir','Orus','Kore','Puck','Aoede','Leda','Callirrhoe','Sulafat','Charon'];
+    var RANGES = {
+      face: [['face.toothCount','Teeth',0,12,1],['face.eyeSpacing','Eye spacing',0,1,0.01],['face.eyeSize','Eye size',0,1,0.01],['face.mouthWidth','Mouth width',0,1,0.01],['face.browAngle','Brow angle',-1,1,0.01]],
+      motion: [['motion.idleBob','Bob',0,40,1],['motion.bobSpeed','Bob speed',0,2,0.01],['motion.sway','Sway',0,8,0.1],['motion.blinkPerMin','Blink/min',0,40,1],['motion.gaze','Gaze',0,1,0.01],['motion.mouthReactivity','Mouth react',0,2,0.01],['motion.flicker','Flicker',0,1,0.01],['glow.blur','Glow blur',0,80,1],['glow.intensity','Glow intensity',0,2,0.01]],
+    };
+    var channelSeed = window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : Date.now().toString(36)+Math.random().toString(36).slice(2);
+    var S = { mode:'mimic', preset:null, room:null, token:null, guest:null, demoChannel:'pumpkin-demo-'+channelSeed, demoBus:null, sessionReady:null, links:null, linkTimer:null };
+    var face, audio, previewSpeaking=false, sendGen=0;
+    var LINK_DEBOUNCE_MS = 300;
+
+    function $(s){ return document.querySelector(s); }
+    /**
+     * The pairing key three surfaces independently derive. MUST match the server's roomSlug()
+     * byte-for-byte — dashes are trimmed AFTER the 40-char slice so roomSlug(roomSlug(x)) === roomSlug(x).
+     * Only used for the browser demo and for the degraded fallback; the authoritative slug comes
+     * from GET /api/pumpkin/links.
+     */
+    function roomSlug(s){ return String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,40).replace(/(^-|-$)/g,'')||'main'; }
+    /**
+     * Resolve a path against this page's own document base. Used ONLY for the same-device browser
+     * demo and for the degraded fallback below — never for a real cross-device link. This browser
+     * only knows the address the cockpit happens to be open on, which on the operator's laptop is
+     * localhost: a link built from it is dead on arrival on a phone. The server knows the public
+     * origin, which is why /api/pumpkin/links exists.
+     */
+    function absoluteFromHere(pathAndQuery){ var a=document.createElement('a'); a.href=pathAndQuery; return a.href; }
+    function api(p,o){
+      o=o||{}; o.credentials='include'; o.headers=Object.assign({'Content-Type':'application/json'},o.headers||{});
+      return fetch(p,o).then(function(r){ return r.json().catch(function(){return{};}).then(function(j){
+        if(!r.ok){ var err=new Error(j.message||j.error||('Request failed ('+r.status+')')); err.status=r.status; err.payload=j; throw err; }
+        return j;
+      }); });
+    }
+    function get(obj,path){ return path.split('.').reduce(function(a,k){return a&&a[k];},obj); }
+    function set(obj,path,v){ var ks=path.split('.'); var o=obj; for(var i=0;i<ks.length-1;i++){o=o[ks[i]]=o[ks[i]]||{};} o[ks[ks.length-1]]=v; }
+    function clone(v){ return JSON.parse(JSON.stringify(v)); }
+    function message(err,fallback){ return (err&&err.message)||fallback; }
+
+    function createDemoBus(channel){
+      var bc=null, key='oshal.pumpkin.demo.bus.'+channel;
+      try{ if('BroadcastChannel' in window) bc=new window.BroadcastChannel(channel); }catch(e){ bc=null; }
+      return { post:function(event){
+        if(bc){ bc.postMessage(event); return; }
+        try{ window.localStorage.setItem(key,JSON.stringify({at:Date.now(),event:event})); }catch(e){}
+      }};
+    }
+    function savedDemoPresets(){
+      try{ var rows=JSON.parse(window.localStorage.getItem('oshal.pumpkin.demo.presets.v1')||'[]'); return Array.isArray(rows)?rows:[]; }
+      catch(e){ return []; }
+    }
+    function rememberDemoPreset(preset){
+      try{ window.localStorage.setItem('oshal.pumpkin.demo.active',JSON.stringify({preset:clone(preset),at:Date.now()})); }catch(e){}
+    }
+    function guestReply(text){
+      var line=String(text||'').toLowerCase();
+      if(/trick|treat|candy/.test(line)) return {say:'A treat for the brave — but mind the shadows behind you!',expression:'mischief',intensity:.78};
+      if(/name|who are you/.test(line)) return {say:'I am the porch pumpkin, keeper of the candle and watcher of wandering goblins.',expression:'happy',intensity:.68};
+      if(/scary|spooky|boo/.test(line)) return {say:'Boo! The candle flickers, and the whole porch wakes up.',expression:'spooky',intensity:.9};
+      var replies=[
+        {say:'The candle heard you. Step closer, little mortal.',expression:'mischief',intensity:.68},
+        {say:'Interesting... the porch remembers every Halloween whisper.',expression:'surprised',intensity:.62},
+        {say:'Heh heh heh... that earns you one glowing pumpkin grin.',expression:'happy',intensity:.72}
+      ];
+      var score=0; for(var i=0;i<line.length;i++) score+=line.charCodeAt(i); return replies[score%replies.length];
+    }
+    function resolveSession(){
+      return api('/api/auth/user').then(function(j){ S.guest=!!(j.guestMode||(j.user&&j.user.is_guest)); }).catch(function(){ S.guest=false; }).then(function(){
+        if(S.guest){
+          S.demoBus=createDemoBus(S.demoChannel);
+          $('#demoNote').hidden=false;
+          $('#saveLook').textContent='Save look on this device…';
+          $('#copyRemote').textContent='Copy demo remote';
+        }
+        return refreshLinks();
+      });
+    }
+    function afterSession(fn){ return S.sessionReady.then(fn); }
+
+    function buildRanges(){
+      var vsel = document.querySelector('[data-k="voice.voiceId"]');
+      VOICES.filter(function(v,i,a){return a.indexOf(v)===i;}).forEach(function(v){ var o=document.createElement('option'); o.textContent=v; vsel.appendChild(o); });
+      ['faceRanges','motionRanges'].forEach(function(id){
+        var host=$('#'+id); var list = id==='faceRanges'?RANGES.face:RANGES.motion;
+        list.forEach(function(r){
+          var wrap=document.createElement('div');
+          wrap.innerHTML='<label>'+r[1]+' <span class="val"></span></label><input data-k="'+r[0]+'" type="range" min="'+r[2]+'" max="'+r[3]+'" step="'+r[4]+'">';
+          host.appendChild(wrap);
+        });
+      });
+    }
+    function bindEditor(){
+      document.querySelectorAll('[data-k]').forEach(function(el){
+        el.addEventListener('input', function(){
+          var k=el.getAttribute('data-k');
+          var v = el.type==='range' ? parseFloat(el.value) : el.value;
+          set(S.preset,k,v);
+          var lbl = el.previousElementSibling && el.previousElementSibling.querySelector && el.previousElementSibling.querySelector('.val');
+          if(el.type==='range'){ var sib=el.parentElement.querySelector('.val'); if(sib) sib.textContent = (Math.round(v*100)/100); }
+          if(face) face.setPreset(S.preset);
+        });
+      });
+    }
+    function fillEditor(p){
+      document.querySelectorAll('[data-k]').forEach(function(el){
+        var v=get(p,el.getAttribute('data-k')); if(v==null) return;
+        el.value = v;
+        var sib=el.parentElement.querySelector('.val'); if(sib && el.type==='range') sib.textContent=(Math.round(v*100)/100);
+      });
+      syncWells();
+    }
+    /** UX audit 2026-11-06: Body glow and Ambient are a colour well plus an opacity slider; the rgba string they write
+     * is the Advanced field (data-k), so the editor, the preset and Save keep the exact value they always had. */
+    function parseRgba(text){
+      var m=/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(String(text||'').trim());
+      if(!m) return null;
+      var hex='#'+[m[1],m[2],m[3]].map(function(n){ return ('0'+Math.max(0,Math.min(255,+n)).toString(16)).slice(-2); }).join('');
+      return { hex:hex, alpha: m[4]==null ? 1 : Math.max(0,Math.min(1,+m[4])) };
+    }
+    function toRgba(hex,alpha){
+      var n=parseInt(String(hex).slice(1),16);
+      return 'rgba('+((n>>16)&255)+','+((n>>8)&255)+','+(n&255)+','+(Math.round(alpha*100)/100)+')';
+    }
+    function syncWells(){
+      document.querySelectorAll('.well[data-rgba]').forEach(function(w){
+        var text=document.querySelector('input[data-k="'+w.getAttribute('data-rgba')+'"]'); var c=parseRgba(text&&text.value); if(!c) return;
+        w.querySelector('.well-color').value=c.hex; w.querySelector('.well-alpha').value=c.alpha; w.querySelector('.val').textContent=c.alpha;
+      });
+    }
+    function bindWells(){
+      document.querySelectorAll('.well[data-rgba]').forEach(function(w){
+        var text=document.querySelector('input[data-k="'+w.getAttribute('data-rgba')+'"]');
+        var push=function(){ var a=parseFloat(w.querySelector('.well-alpha').value); w.querySelector('.val').textContent=a; text.value=toRgba(w.querySelector('.well-color').value,a); text.dispatchEvent(new Event('input')); };
+        w.querySelector('.well-color').addEventListener('input',push); w.querySelector('.well-alpha').addEventListener('input',push);
+        text.addEventListener('change',syncWells);
+      });
+    }
+    /** Reset to preset: the chosen preset's own values again (edits are made on a copy, so the preset is intact). */
+    function resetLook(){
+      var o=$('#presetSel').selectedOptions[0]; if(!o||!o.__p) return;
+      applyPreset(o.__p); $('#editStatus').textContent='Back to the “'+(o.__p.label||o.__p.name)+'” look.';
+    }
+
+    function applyPreset(p){ S.preset=clone(p); if(face) face.setPreset(S.preset); fillEditor(S.preset); $('#livePreset').textContent='· '+(p.label||p.name); }
+    function loadPresetList(selectName){
+      return api('/api/pumpkin/presets').then(function(j){
+        var sel=$('#presetSel'); sel.innerHTML='';
+        var presets=(j.presets||[]).slice();
+        if(S.guest) presets=presets.concat(savedDemoPresets());
+        presets.forEach(function(p){ var o=document.createElement('option'); o.value=p.name; o.textContent=p.label||p.name; o.__p=p; sel.appendChild(o); });
+        if(selectName) sel.value=selectName;
+        var chosen=sel.selectedOptions[0]||sel.options[0];
+        if(chosen&&chosen.__p){ sel.value=chosen.value; applyPreset(chosen.__p); }
+      });
+    }
+
+    function setMode(m){ S.mode=(m==='autonomous'?'autonomous':'mimic'); $('#mMimic').classList.toggle('on',S.mode==='mimic'); $('#mAuto').classList.toggle('on',S.mode==='autonomous'); scheduleRefreshLinks(); }
+    function ensureRoom(){
+      var label=currentLabel();
+      return api('/api/pumpkin/rooms/register',{method:'POST',body:JSON.stringify({label:label})}).then(function(j){ S.room=j.room; S.token=j.token; return j; });
+    }
+
+    /** The projector page this package serves (the framework's /pumpkin/ page is not served by the native kernel). */
+    var PROJECTOR_PATH='/api/pumpkin/projector';
+    function openProjector(query,okMsg,extra){
+      var opened=window.open(PROJECTOR_PATH+query,'_blank');
+      $('#dispStatus').textContent=(opened?okMsg:'Your browser blocked the projector tab. Allow pop-ups and try again.')+(extra||'');
+    }
+    function launch(){
+      return afterSession(function(){
+        var name=currentPresetName(), label=currentLabel();
+        if(S.guest){
+          rememberDemoPreset(S.preset);
+          openProjector('?preset='+encodeURIComponent(name)+'&mode='+S.mode+'&room='+encodeURIComponent(label)+'&demo=1&channel='+encodeURIComponent(S.demoChannel),'Browser-demo projector launched in a new tab.');
+          return renderDemoLinks();
+        }
+        // Save these as the defaults FIRST: the short-form projector URL ({origin}/api/pumpkin/projector with no
+        // query at all) reads them back, which is what lets the awkward projector device be typed on
+        // once instead of every time the look or room changes.
+        var warn='';
+        return api('/api/pumpkin/settings',{method:'PUT',body:JSON.stringify({activePreset:name,mode:S.mode,roomLabel:label})})
+          .catch(function(err){ warn=' Defaults were not saved ('+message(err,'settings update failed')+'), so the short link may not restore this room.'; })
+          .then(function(){ return refreshLinks(); })
+          .then(function(){
+            // Launch on the SERVER's slug, not the raw label — the projector must land in the exact
+            // room the phone remote and the swarm will push into.
+            openProjector('?preset='+encodeURIComponent(name)+'&mode='+S.mode+'&room='+encodeURIComponent(S.room||roomSlug(label)),'Projector launched in a new tab.',warn);
+          });
+      });
+    }
+    function pushLookMode(){
+      return afterSession(function(){
+        if(S.guest){
+          rememberDemoPreset(S.preset);
+          S.demoBus.post({type:'preset',name:S.preset.name,preset:clone(S.preset)});
+          S.demoBus.post({type:'mode',mode:S.mode});
+          $('#dispStatus').textContent='Updated the browser-demo projector. Launch it first if no second tab is open.';
+          return;
+        }
+        return ensureRoom().then(function(){
+          return Promise.all([
+            api('/api/pumpkin/rooms/preset',{method:'POST',body:JSON.stringify({room:S.room,token:S.token,name:$('#presetSel').value})}),
+            api('/api/pumpkin/rooms/mode',{method:'POST',body:JSON.stringify({room:S.room,token:S.token,mode:S.mode})})
+          ]);
+        }).then(function(){
+          $('#dispStatus').textContent='Pushed to room “'+S.room+'”. (If no projector is open, launch one.)';
+        }).catch(function(err){ $('#dispStatus').textContent=message(err,'Failed to update the projector.'); });
+      });
+    }
+    function sendLine(kind){
+      var text=$('#sayText').value.trim(); if(!text){ $('#sayStatus').textContent='Type a line first.'; return; }
+      var myGen=++sendGen;
+      return afterSession(function(){
+        if(myGen!==sendGen) return;
+        $('#sayStatus').textContent = kind==='ask' ? 'Asking the pumpkin…' : 'Sending…';
+        if(S.guest){
+          var reply=kind==='ask'?guestReply(text):{say:text,expression:'neutral',intensity:.6};
+          S.demoBus.post({type:'speak',say:reply.say,expression:reply.expression,intensity:reply.intensity});
+          stopPreviewSpeech();
+          speakPreview(reply.say);
+          localRemember(reply,kind==='ask'?'autonomous':'mimic');
+          $('#sayStatus').textContent=(kind==='ask'?'🎃 “'+reply.say+'”':'Spoken in the live preview.')+' The browser-demo projector received it too.';
+          return;
+        }
+        return ensureRoom().then(function(){
+          if(myGen!==sendGen) return null;
+          var ep = kind==='ask' ? '/api/pumpkin/rooms/ask' : '/api/pumpkin/rooms/say';
+          return api(ep,{method:'POST',body:JSON.stringify({room:S.room,token:S.token,text:text})});
+        }).then(function(j){
+          if(!j || myGen!==sendGen) return;
+          var spoken=(j&&j.reply&&j.reply.say)||text;
+          stopPreviewSpeech();
+          speakPreview(spoken);
+          var tail=(j&&j.reply&&j.reply.say)?' 🎃 “'+j.reply.say+'”':'';
+          if(j && j.listeners>0) $('#sayStatus').textContent='Spoken on '+j.listeners+' screen(s).'+tail;
+          else withLiveRooms('Spoken in preview — no projector is listening on “'+currentLabel()+'” yet.'+tail,'#sayStatus');
+          loadSaved();
+        }).catch(function(err){ if(myGen===sendGen) $('#sayStatus').textContent=message(err,'Failed to send.'); });
+      });
+    }
+    function stopAll(){
+      sendGen+=1;
+      stopPreviewSpeech();
+      return afterSession(function(){
+        if(S.guest){
+          if(S.demoBus) S.demoBus.post({type:'stop'});
+          $('#sayStatus').textContent='Stopped.';
+          return;
+        }
+        return ensureRoom().then(function(){
+          return api('/api/pumpkin/rooms/stop',{method:'POST',body:JSON.stringify({room:S.room,token:S.token})});
+        }).then(function(j){
+          if(j && j.listeners>0) $('#sayStatus').textContent='Stopped on '+j.listeners+' screen(s).';
+          else $('#sayStatus').textContent='Stopped.';
+        }).catch(function(err){ $('#sayStatus').textContent=message(err,'Failed to stop.'); });
+      });
+    }
+
+    /**
+     * Append the rooms that ARE live to a "nobody is listening" message. A room-name mismatch (the
+     * projector on "front-porch", this box typed as "Front Porch 2") is otherwise indistinguishable
+     * from a dead prop — naming the live rooms makes it visible in one glance.
+     */
+    function withLiveRooms(baseMsg,sel){
+      $(sel).textContent=baseMsg;
+      return api('/api/pumpkin/rooms').then(function(j){
+        $(sel).textContent=baseMsg+otherWatchedRoomsHint(j.rooms,S.room);
+      }).catch(function(){ /* hint only; the base message already told the operator what happened */ });
+    }
+    /**
+     * The hint appended to a "nobody is listening" message. A room counts only when a screen is
+     * attached to it right now (listeners > 0): this remote registers its own room before every
+     * push, so "registered recently" (r.live) is true for the very room that just reported zero
+     * listeners, and listing it read as "no projector is listening on Main ... Live rooms: Main".
+     * The current room is never offered as the alternative.
+     */
+    function otherWatchedRoomsHint(rooms,currentRoom){
+      var watched=(Array.isArray(rooms)?rooms:[]).filter(function(r){ return r && Number(r.listeners)>0 && r.room!==currentRoom; });
+      return watched.length
+        ? ' A projector is watching a different room right now: '+watched.map(function(r){ return '“'+r.label+'” ('+r.room+')'; }).join(', ')+'. Match the room name here or on the projector.'
+        : ' No projector screen is connected to any room — open the Projector link on the projector device.';
+    }
+
+    // ── Saved responses playlist: click = instant replay (server remembers every spoken line). ──
+    var LOCAL_SAVED_KEY='oshal.pumpkin.demo.responses.v1';
+    function truncSaved(s){ s=String(s||''); return s.length>80?s.slice(0,77)+'…':s; }
+    function localSaved(){ try{ var rows=JSON.parse(window.localStorage.getItem(LOCAL_SAVED_KEY)||'[]'); return Array.isArray(rows)?rows:[]; }catch(e){ return []; } }
+    function localStoreSaved(rows){ try{ window.localStorage.setItem(LOCAL_SAVED_KEY,JSON.stringify(rows.slice(0,40))); }catch(e){} }
+    function localRemember(reply,source){
+      if(!reply||!reply.say) return;
+      var rows=localSaved().filter(function(r){ return String(r.say||'').toLowerCase()!==String(reply.say).toLowerCase(); });
+      rows.unshift({ id:'local-'+Date.now(), say:reply.say, expression:reply.expression||'neutral', intensity:(reply.intensity==null?0.6:reply.intensity), source:source||'mimic', pinned:false });
+      localStoreSaved(rows); renderSaved(rows);
+    }
+    function loadSaved(){
+      if(S.guest){ renderSaved(localSaved()); return; }
+      return api('/api/pumpkin/responses').then(function(j){ renderSaved(j.responses||[]); }).catch(function(){ /* playlist degrades quietly */ });
+    }
+    function renderSaved(rows){
+      var host=$('#savedList'); host.innerHTML='';
+      var sorted=(Array.isArray(rows)?rows:[]).slice().sort(function(a,b){ return Number(!!b.pinned)-Number(!!a.pinned); });
+      var pinnedCount=sorted.filter(function(r){ return !!r.pinned; }).length;
+      var countsEl=$('#savedCounts');
+      if(countsEl) countsEl.textContent=sorted.length+' saved · '+pinnedCount+' pinned';
+      if(!sorted.length){ var e=document.createElement('div'); e.className='savedEmpty'; e.textContent='Nothing saved yet — every line the pumpkin speaks lands here automatically.'; host.appendChild(e); return; }
+      sorted.forEach(function(r){
+        var row=document.createElement('div'); row.className='savedRow';
+        var line=document.createElement('div'); line.className='savedLine';
+        line.textContent='🎃 '+truncSaved(r.say);
+        var src=document.createElement('span'); src.className='src';
+        src.textContent=[(r.pinned?'Pinned':null),(r.source||null),(r.playCount?('played '+r.playCount+'×'):null)].filter(Boolean).join(' · ');
+        line.appendChild(src);
+        var actions=document.createElement('div'); actions.className='savedActions';
+        var play=document.createElement('button'); play.type='button'; play.className='play'; play.title='Play on the projector';
+        play.textContent='Play on the projector';
+        play.setAttribute('aria-label','Play on the projector: '+truncSaved(r.say));
+        play.onclick=function(){ replaySaved(r); };
+        var pin=document.createElement('button'); pin.type='button'; pin.className='pin'+(r.pinned?' on':''); pin.textContent=r.pinned?'★':'☆'; pin.title=r.pinned?'Pinned. Tap to unpin':'Not pinned. Tap to pin (keep forever)'; pin.setAttribute('aria-label',pin.title); pin.setAttribute('aria-pressed',r.pinned?'true':'false');
+        pin.onclick=function(){ togglePinSaved(r); };
+        var del=document.createElement('button'); del.type='button'; del.className='del'; del.textContent='✕'; del.title='Delete saved line'; del.setAttribute('aria-label','Delete saved line');
+        del.onclick=function(){ deleteSaved(r); };
+        actions.appendChild(play); actions.appendChild(pin); actions.appendChild(del);
+        row.appendChild(line); row.appendChild(actions); host.appendChild(row);
+      });
+    }
+    function replaySaved(r){
+      var myGen=++sendGen;
+      return afterSession(function(){
+        if(myGen!==sendGen) return;
+        if(S.guest){
+          S.demoBus.post({type:'speak',say:r.say,expression:r.expression||'neutral',intensity:(r.intensity==null?0.6:r.intensity)});
+          stopPreviewSpeech();
+          speakPreview(r.say);
+          $('#sayStatus').textContent='🎃 replayed “'+truncSaved(r.say)+'” (browser demo).';
+          return;
+        }
+        $('#sayStatus').textContent='Replaying…';
+        return ensureRoom().then(function(){
+          if(myGen!==sendGen) return null;
+          return api('/api/pumpkin/rooms/replay',{method:'POST',body:JSON.stringify({room:S.room,token:S.token,id:r.id})});
+        }).then(function(j){
+          if(!j || myGen!==sendGen) return;
+          stopPreviewSpeech();
+          speakPreview(r.say);
+          if(j && j.listeners>0) $('#sayStatus').textContent='🎃 Replayed on '+j.listeners+' screen(s).';
+          else withLiveRooms('Replayed in preview — no projector is listening on “'+currentLabel()+'” yet.','#sayStatus');
+          loadSaved();
+        }).catch(function(err){ if(myGen===sendGen) $('#sayStatus').textContent=message(err,'Replay failed.'); });
+      });
+    }
+    function togglePinSaved(r){
+      if(S.guest){ var rows=localSaved(); rows.forEach(function(x){ if(x.id===r.id) x.pinned=!x.pinned; }); localStoreSaved(rows); renderSaved(rows); return; }
+      api('/api/pumpkin/responses/'+encodeURIComponent(r.id),{method:'PATCH',body:JSON.stringify({pinned:!r.pinned})})
+        .then(loadSaved).catch(function(err){ $('#sayStatus').textContent=message(err,'Pin failed.'); });
+    }
+    function deleteSaved(r){
+      if(S.guest){ localStoreSaved(localSaved().filter(function(x){ return x.id!==r.id; })); renderSaved(localSaved()); return; }
+      api('/api/pumpkin/responses/'+encodeURIComponent(r.id),{method:'DELETE'})
+        .then(loadSaved).catch(function(err){ $('#sayStatus').textContent=message(err,'Delete failed.'); });
+    }
+
+    function stopPreviewSpeech(){
+      previewSpeaking=false;
+      if(audio) audio.forceStop();
+      if(face && typeof face.stop==='function') face.stop();
+      else if(face){ face.setSpeaking(false); face.setLevel(0); }
+      if(/voice preview/i.test($('#editStatus').textContent)) $('#editStatus').textContent='';
+    }
+    function speakPreview(line){
+      if(previewSpeaking) return false; previewSpeaking=true;
+      face.setSpeaking(true);
+      audio.speak(line,S.preset.voice,{browserOnly:S.guest===true,onLevel:function(v){face.setLevel(v);},onEnd:function(){face.setSpeaking(false);previewSpeaking=false;if(/voice preview/i.test($('#editStatus').textContent))$('#editStatus').textContent='';}});
+      return true;
+    }
+    function testVoice(){
+      return afterSession(function(){
+        var lines=['Heh heh heh… welcome to my porch.','Boo! Did I get you?','Happy Halloween, little one.'];
+        var line=lines[Math.floor(Math.abs(Math.sin(Date.now()/1000))*lines.length)%lines.length];
+        if(!speakPreview(line)){ $('#editStatus').textContent='The pumpkin is already speaking.'; return; }
+        $('#editStatus').textContent=S.guest?'Browser voice preview started.':'Voice preview started.';
+        window.setTimeout(function(){ if(!previewSpeaking) $('#editStatus').textContent=''; },500);
+      });
+    }
+    function openLookName(){
+      return afterSession(function(){
+        var input=$('#look-name');
+        input.value=''; input.removeAttribute('aria-invalid');
+        $('#look-name-error').textContent='';
+        $('#look-name-dialog').showModal();
+      });
+    }
+    async function saveLook(event){
+      event.preventDefault();
+      var input=$('#look-name'), error=$('#look-name-error'), submit=$('#look-name-submit'), cancel=$('#look-name-cancel');
+      if(submit.disabled) return;
+      var name=input.value.trim().toLowerCase().replace(/\s+/g,'-');
+      if(!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name)){
+        error.textContent='Enter a name using 1–40 letters, numbers, or dashes.';
+        input.setAttribute('aria-invalid','true'); input.focus(); return;
+      }
+      input.removeAttribute('aria-invalid'); error.textContent='';
+      submit.disabled=cancel.disabled=true;
+      try{
+        var body=Object.assign({},clone(S.preset),{name:name,label:name,builtin:false});
+        if(S.guest){
+          var rows=savedDemoPresets().filter(function(p){return p&&p.name!==name;}); rows.push(body);
+          try{ window.localStorage.setItem('oshal.pumpkin.demo.presets.v1',JSON.stringify(rows.slice(-20))); }
+          catch(e){ throw new Error('This browser blocked local saves.'); }
+        }else{
+          var result=await api('/api/pumpkin/presets/'+encodeURIComponent(name),{method:'PUT',body:JSON.stringify(body)});
+          name=result.preset.name;
+        }
+        $('#look-name-dialog').close();
+        $('#editStatus').textContent='Saved “'+name+'”'+(S.guest?' on this device.':'.');
+        loadPresetList(name);
+      }catch(err){ error.textContent=message(err,'Save failed.'); }
+      finally{ submit.disabled=cancel.disabled=false; }
+    }
+
+    // ── Device links: the SERVER builds every URL (it knows the public origin and owns roomSlug). ──
+    function currentLabel(){ return ($('#roomLabel').value||'').trim()||'Main'; }
+    function currentPresetName(){ return $('#presetSel').value||(S.preset&&S.preset.name)||'inflatable'; }
+    /** Point an <img> at a server-rendered QR, or hide it. A missing/failed encoder must not leave a
+     *  broken-image icon standing in for a code somebody is about to try to scan. */
+    function setQr(id,src,altHint){
+      var img=$('#'+id);
+      if(!src){ img.onerror=null; img.onload=null; img.hidden=true; img.removeAttribute('src'); return; }
+      if(img.getAttribute('src')===src) return;   // same code already on screen — don't re-flash it
+      img.onerror=function(){ img.hidden=true; if(altHint) $(altHint).textContent='QR code unavailable — copy the link instead.'; };
+      img.onload=function(){ img.hidden=false; };
+      img.setAttribute('src',src);                // compare-by-attribute: img.src resolves to absolute
+    }
+    function scheduleRefreshLinks(){
+      if(!S.sessionReady) return;                       // init wires handlers before the session resolves
+      if(S.linkTimer) window.clearTimeout(S.linkTimer);
+      S.linkTimer=window.setTimeout(function(){ S.linkTimer=null; refreshLinks(); },LINK_DEBOUNCE_MS);
+    }
+    /**
+     * Ask the server for every device URL. It returns the canonical room slug plus ABSOLUTE
+     * projector/remote URLs (built from APP_URL, so they open on a phone) and RELATIVE QR paths
+     * (they are <img src> inside the cockpit iframe, so they must resolve against this host).
+     */
+    function refreshLinks(){
+      if(S.guest){ renderDemoLinks(); return Promise.resolve(); }
+      var q='?label='+encodeURIComponent(currentLabel())
+           +'&mode='+encodeURIComponent(S.mode)
+           +'&preset='+encodeURIComponent(currentPresetName());
+      return api('/api/pumpkin/links'+q).then(function(j){
+        S.links=j; if(j.room) S.room=j.room;
+        $('#projectorUrl').value=j.projectorUrl||'';
+        $('#remoteUrl').value=j.remoteUrl||'';
+        $('#projectorShort').textContent=j.projectorShortUrl
+          ? 'Short form — type this on the projector device and it picks up the room, look and mode you saved with Launch: '+j.projectorShortUrl
+          : '';
+        $('#remoteHint').textContent='Room “'+(j.label||currentLabel())+'” ('+(j.room||'')+'). Same login as the projector.';
+        setQr('projectorQr',j.projectorQrUrl,'#projectorShort');
+        setQr('remoteQr',j.remoteQrUrl,'#remoteHint');
+        $('#linkStatus').textContent='';
+      }).catch(function(err){ renderFallbackLinks(err); });
+    }
+    /** The guest demo has no server session and is deliberately same-device: build locally, no QR. */
+    function renderDemoLinks(){
+      var demoTail='&demo=1&channel='+encodeURIComponent(S.demoChannel);
+      $('#remoteUrl').value=absoluteFromHere('/api/pumpkin/remote?room='+encodeURIComponent(currentLabel())+demoTail);
+      $('#projectorUrl').value=absoluteFromHere(PROJECTOR_PATH+'?preset='+encodeURIComponent(currentPresetName())+'&mode='+S.mode+'&room='+encodeURIComponent(currentLabel())+demoTail);
+      $('#projectorShort').textContent='Browser demo — these links only work in this browser, on this device. Sign in for real cross-device links and QR codes.';
+      $('#remoteHint').textContent='Browser demo remote: open it in another tab here.';
+      setQr('projectorQr',null); setQr('remoteQr',null);
+      $('#linkStatus').textContent='';
+    }
+    /** Degraded, but LOUD: a link built in this browser may be a localhost address a phone cannot reach. */
+    function renderFallbackLinks(err){
+      var room=S.room||roomSlug(currentLabel());
+      $('#projectorUrl').value=absoluteFromHere(PROJECTOR_PATH+'?preset='+encodeURIComponent(currentPresetName())+'&mode='+S.mode+'&room='+encodeURIComponent(room)+'&listen=ptt');
+      $('#remoteUrl').value=absoluteFromHere('/api/pumpkin/remote?room='+encodeURIComponent(room));
+      $('#projectorShort').textContent='';
+      $('#remoteHint').textContent='';
+      setQr('projectorQr',null); setQr('remoteQr',null);
+      $('#linkStatus').textContent=(err&&err.status===401)
+        ? 'Your session expired — reload this page and sign in again. The link below is this browser’s own address and may not work on another device.'
+        : message(err,'Could not reach /api/pumpkin/links')+' — showing this browser’s own address instead. If the cockpit is open on localhost, that link will NOT open on a phone.';
+    }
+    /** One clipboard implementation for both link boxes (Clipboard API, execCommand fallback). */
+    function copyInput(id,okMsg){
+      var input=$('#'+id);
+      function done(ok){ $('#linkStatus').textContent=ok?okMsg:'Copy was blocked. Select the link and copy it manually.'; }
+      if(window.navigator.clipboard&&window.navigator.clipboard.writeText){
+        window.navigator.clipboard.writeText(input.value).then(function(){done(true);}).catch(function(){ input.select(); var ok=false; try{ok=document.execCommand('copy');}catch(e){} done(ok); });
+      }else{ input.select(); var ok=false; try{ok=document.execCommand('copy');}catch(e){} done(ok); }
+    }
+
+    /** The two views; the address keeps the view (#view=setup) so Reload opens the same one. */
+    function setView(v){
+      var view=v==='setup'?'setup':'show';
+      ['show','setup'].forEach(function(id){ $('#view-'+id).hidden=id!==view; $('#tab-'+id).setAttribute('aria-selected',String(id===view)); });
+      try{ history.replaceState(null,'',location.pathname+location.search+(view==='setup'?'#view=setup':'')); }catch(_){}
+      if(face&&face.resize) face.resize();
+    }
+    function bindViews(){
+      ['show','setup'].forEach(function(id){ $('#tab-'+id).addEventListener('click',function(){ setView(id); }); });
+      setView(/(^|[#&])view=setup\b/.test(location.hash)?'setup':'show');
+    }
+    function init(){
+      buildRanges(); bindEditor(); bindWells(); bindViews();
+      face = new window.PumpkinFace($('#preview'), { name:'inflatable', colors:{background:'#000',bodyGlow:'rgba(255,96,0,0.12)',feature:'#ffb020',featureHot:'#fff3c0',ambient:'rgba(0,0,0,0.9)'}, face:{eyeShape:'triangle',mouthShape:'jagged',toothCount:4,eyeSpacing:0.58,eyeSize:0.5,mouthWidth:0.72,browAngle:-0.15}, motion:{idleBob:8,bobSpeed:0.3,sway:1.6,blinkPerMin:10,gaze:0.4,mouthReactivity:1.1,flicker:0.35}, glow:{blur:38,intensity:1.2}, voice:{voiceId:'Charon',rate:0.95}, defaultMode:'mimic' });
+      S.preset=face.preset;
+      audio = new window.PumpkinAudio('');
+      // Preview canvas fixed size (not window-sized).
+      face.resize = function(){
+        var c=$('#preview'); var h=window.matchMedia('(max-width:560px)').matches?240:300;
+        c.style.width='100%'; c.style.maxWidth='100%'; c.style.height=h+'px';
+        var w=Math.max(1,c.getBoundingClientRect().width);
+        c.width=Math.round(w*this.dpr); c.height=Math.round(h*this.dpr); this.w=w; this.h=h;
+      };
+      face.resize();
+      var prev=performance.now();
+      (function loop(now){ var dt=Math.min(0.06,(now-prev)/1000)||0.016; prev=now; face.render(dt); requestAnimationFrame(loop); })(prev);
+
+      $('#mMimic').onclick=function(){setMode('mimic');}; $('#mAuto').onclick=function(){setMode('autonomous');}; setMode('mimic');
+      $('#launch').onclick=launch; $('#apply').onclick=pushLookMode;
+      $('#btnSay').onclick=function(){sendLine('say');}; $('#btnAsk').onclick=function(){sendLine('ask');}; $('#btnStop').onclick=stopAll;
+      $('#testVoice').onclick=testVoice; $('#saveLook').onclick=openLookName; $('#resetLook').onclick=resetLook;
+      $('#look-name-form').onsubmit=saveLook;
+      $('#look-name-cancel').onclick=function(){ $('#look-name-dialog').close(); };
+      $('#look-name-dialog').oncancel=function(event){ if($('#look-name-submit').disabled) event.preventDefault(); };
+      $('#presetSel').onchange=function(e){ var o=e.target.selectedOptions[0]; if(o&&o.__p) applyPreset(o.__p); scheduleRefreshLinks(); };
+      $('#copyRemote').onclick=function(){ copyInput('remoteUrl',S.guest?'Demo remote link copied. Open it in another tab on this device.':'Phone remote link copied.'); };
+      $('#copyProjector').onclick=function(){ copyInput('projectorUrl','Projector link copied. Paste it into the projector device’s browser.'); };
+      $('#savedRefresh').onclick=function(){loadSaved();};
+      $('#roomLabel').addEventListener('input',scheduleRefreshLinks);
+      S.sessionReady=resolveSession();
+      S.sessionReady
+        .then(function(){ loadSaved(); return loadPresetList(); })
+        .then(function(){ scheduleRefreshLinks(); })   // the preset name is only known once the list loads
+        .catch(function(err){ $('#dispStatus').textContent=message(err,'Could not load Pumpkin looks.'); });
+    }
+    if (!window.AppView || !AppView.active()) {
+      if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
+    }
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,497 @@
+# CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Own job status is read; cancellation retains held write management.
+# CHANGE LOG: 2 | maintainer@emeraldcoastsystemsgroup.com | Bind preferences, caller signatures, word-box extraction, photo-to-PDF, size-reduction and OOXML export routes fail-closed.
+# CHANGE LOG: 3 | maintainer@emeraldcoastsystemsgroup.com | Bind guarded PDF export-link and page-navigate routes plus pdf-export, pdf-delete-source and pdf-go-to-page tools using existing permissions.
+version: 1
+resources:
+  documents:
+    scopes:
+      - own
+permissions:
+  document.view:
+    resource: documents
+    effect: read
+    minimumTier: viewer
+  document.read:
+    resource: documents
+    effect: read
+    minimumTier: viewer
+  document.create:
+    resource: documents
+    effect: write
+    minimumTier: editor
+  document.change:
+    resource: documents
+    effect: write
+    minimumTier: editor
+  document.delete:
+    resource: documents
+    effect: write
+    minimumTier: editor
+  document.export:
+    resource: documents
+    effect: export
+    minimumTier: editor
+  document.ocr:
+    resource: documents
+    effect: write
+    minimumTier: editor
+  document.job.manage:
+    resource: documents
+    effect: write
+    minimumTier: editor
+  document.job.read:
+    resource: documents
+    effect: read
+    minimumTier: viewer
+roles:
+  viewer:
+    tier: viewer
+    grants:
+      - permission: document.view
+        scope: own
+      - permission: document.job.read
+        scope: own
+  reader:
+    tier: viewer
+    grants:
+      - permission: document.view
+        scope: own
+      - permission: document.read
+        scope: own
+      - permission: document.job.read
+        scope: own
+  creator:
+    tier: editor
+    grants:
+      - permission: document.view
+        scope: own
+      - permission: document.read
+        scope: own
+      - permission: document.create
+        scope: own
+      - permission: document.job.read
+        scope: own
+  editor:
+    tier: editor
+    grants:
+      - permission: document.view
+        scope: own
+      - permission: document.read
+        scope: own
+      - permission: document.change
+        scope: own
+      - permission: document.job.manage
+        scope: own
+      - permission: document.job.read
+        scope: own
+  exporter:
+    tier: editor
+    grants:
+      - permission: document.view
+        scope: own
+      - permission: document.read
+        scope: own
+      - permission: document.export
+        scope: own
+      - permission: document.job.read
+        scope: own
+  ocr:
+    tier: editor
+    grants:
+      - permission: document.view
+        scope: own
+      - permission: document.read
+        scope: own
+      - permission: document.ocr
+        scope: own
+      - permission: document.job.manage
+        scope: own
+      - permission: document.job.read
+        scope: own
+  administrator:
+    tier: admin
+    grants:
+      - permission: document.view
+        scope: own
+      - permission: document.read
+        scope: own
+      - permission: document.create
+        scope: own
+      - permission: document.change
+        scope: own
+      - permission: document.delete
+        scope: own
+      - permission: document.export
+        scope: own
+      - permission: document.ocr
+        scope: own
+      - permission: document.job.manage
+        scope: own
+      - permission: document.job.read
+        scope: own
+bindings:
+  http:
+    - id: pdf-route-0
+      method: GET
+      path: /app
+      allOf:
+        - document.view
+    - id: pdf-route-1
+      method: GET
+      path: /ui/:asset
+      allOf:
+        - document.view
+    - id: pdf-route-2
+      method: GET
+      path: /permissions
+      allOf:
+        - document.view
+    - id: pdf-route-3
+      method: GET
+      path: /editing-contract
+      allOf:
+        - document.view
+    - id: pdf-route-4
+      method: GET
+      path: /home-summary
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-route-5
+      method: GET
+      path: /_smoke
+      allOf:
+        - document.view
+    - id: pdf-route-6
+      method: GET
+      path: /sources
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-route-7
+      method: POST
+      path: /sources/upload
+      allOf:
+        - document.view
+        - document.create
+    - id: pdf-route-8
+      method: POST
+      path: /sources/import-artifact
+      allOf:
+        - document.view
+        - document.create
+    - id: pdf-route-9
+      method: DELETE
+      path: /sources/:source
+      allOf:
+        - document.view
+        - document.read
+        - document.delete
+    - id: pdf-route-10
+      method: GET
+      path: /documents
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-route-11
+      method: POST
+      path: /documents
+      allOf:
+        - document.view
+        - document.create
+    - id: pdf-route-12
+      method: GET
+      path: /documents/:document
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-route-13
+      method: GET
+      path: /documents/:document/model/:part/:offset
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-route-14
+      method: GET
+      path: /documents/:document/text
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-route-15
+      method: GET
+      path: /documents/:document/text/:page/:offset
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-route-16
+      method: GET
+      path: /documents/:document/forms
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-route-17
+      method: GET
+      path: /documents/:document/pages/:page/preview
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-route-18
+      method: POST
+      path: /documents/:document/revisions
+      allOf:
+        - document.view
+        - document.read
+        - document.change
+    - id: pdf-route-19
+      method: POST
+      path: /documents/:document/ocr
+      allOf:
+        - document.view
+        - document.read
+        - document.ocr
+    - id: pdf-route-20
+      method: GET
+      path: /jobs/:job
+      allOf:
+        - document.view
+        - document.job.read
+    - id: pdf-route-21
+      method: GET
+      path: /jobs/:job/ocr/:page/:offset
+      allOf:
+        - document.view
+        - document.read
+        - document.ocr
+    - id: pdf-route-22
+      method: POST
+      path: /jobs/:job/cancel
+      allOf:
+        - document.view
+        - document.read
+        - document.job.manage
+    - id: pdf-route-23
+      method: GET
+      path: /documents/:document/revisions/:revision/content
+      allOf:
+        - document.view
+        - document.read
+        - document.export
+    - id: pdf-route-24
+      method: DELETE
+      path: /documents/:document
+      allOf:
+        - document.view
+        - document.read
+        - document.delete
+    - id: pdf-editing-sources
+      method: GET
+      path: /documents/:document/editing-sources
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-draft-preview
+      method: POST
+      path: /documents/:document/draft-preview
+      allOf:
+        - document.view
+        - document.read
+        - document.change
+    - id: pdf-image-list
+      method: GET
+      path: /image-assets
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-image-upload
+      method: POST
+      path: /image-assets
+      allOf:
+        - document.view
+        - document.read
+        - document.change
+    - id: pdf-image-delete
+      method: DELETE
+      path: /image-assets/:asset
+      allOf:
+        - document.view
+        - document.read
+        - document.delete
+    - id: pdf-form-find
+      method: GET
+      path: /documents/:document/forms/find
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-preferences-read
+      method: GET
+      path: /preferences
+      allOf:
+        - document.view
+    - id: pdf-preferences-save
+      method: PUT
+      path: /preferences
+      allOf:
+        - document.view
+    - id: pdf-signature-list
+      method: GET
+      path: /signatures
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-signature-save
+      method: POST
+      path: /signatures
+      allOf:
+        - document.view
+        - document.read
+        - document.change
+    - id: pdf-signature-content
+      method: GET
+      path: /signatures/:signature/content
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-signature-place
+      method: POST
+      path: /signatures/:signature/place
+      allOf:
+        - document.view
+        - document.read
+        - document.change
+    - id: pdf-signature-delete
+      method: DELETE
+      path: /signatures/:signature
+      allOf:
+        - document.view
+        - document.read
+        - document.delete
+    - id: pdf-documents-from-photos
+      method: POST
+      path: /documents/from-photos
+      allOf:
+        - document.view
+        - document.create
+    - id: pdf-page-words
+      method: GET
+      path: /documents/:document/pages/:page/words
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-document-compress
+      method: POST
+      path: /documents/:document/compress
+      allOf:
+        - document.view
+        - document.read
+        - document.change
+    - id: pdf-document-convert
+      method: POST
+      path: /documents/:document/convert
+      allOf:
+        - document.view
+        - document.read
+        - document.export
+    - id: pdf-document-export-link
+      method: POST
+      path: /documents/:document/export
+      allOf:
+        - document.view
+        - document.read
+        - document.export
+    - id: pdf-document-navigate
+      method: GET
+      path: /documents/:document/navigate
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-document-export-format
+      method: GET
+      path: /documents/:document/export/:format
+      allOf:
+        - document.view
+        - document.read
+        - document.export
+  tools:
+    - id: pdf-editing-contract
+      allOf:
+        - document.view
+    - id: pdf-list-sources
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-list-documents
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-read-document
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-read-model-part
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-read-page-text
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-import-artifact
+      allOf:
+        - document.view
+        - document.create
+    - id: pdf-create-document
+      allOf:
+        - document.view
+        - document.create
+    - id: pdf-apply-operations
+      allOf:
+        - document.view
+        - document.read
+        - document.change
+    - id: pdf-restore-revision
+      allOf:
+        - document.view
+        - document.read
+        - document.change
+    - id: pdf-start-ocr
+      allOf:
+        - document.view
+        - document.read
+        - document.ocr
+    - id: pdf-job-status
+      allOf:
+        - document.view
+        - document.job.read
+    - id: pdf-read-ocr-text
+      allOf:
+        - document.view
+        - document.read
+        - document.ocr
+    - id: pdf-cancel-job
+      allOf:
+        - document.view
+        - document.read
+        - document.job.manage
+    - id: pdf-delete-document
+      allOf:
+        - document.view
+        - document.read
+        - document.delete
+    - id: pdf-delete-source
+      allOf:
+        - document.view
+        - document.read
+        - document.delete
+    - id: pdf-export
+      allOf:
+        - document.view
+        - document.read
+        - document.export
+    - id: pdf-go-to-page
+      allOf:
+        - document.view
+        - document.read
+  bots:
+    - id: b28df8cb-1a16-40a4-9b3e-3da4d8f1c129
+      allOf:
+        - document.view

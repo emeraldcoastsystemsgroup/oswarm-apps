@@ -1,0 +1,975 @@
+# 2.20.15 | maintainer@emeraldcoastsystemsgroup.com | Register independently decoded PDF Unicode acceptance and the reproduced silent-substitution backlog; no renderer change or false passing claim.
+# 2.20.2 | maintainer@emeraldcoastsystemsgroup.com | Remove the duplicate greyed RP-ALL-01 Summarize planned chip from the AI Office Concierge prompt strip so only the kernel's live Summarize and Suggest improvements prompt chips appear alongside Generate a draft.
+# 2.20.1 | maintainer@emeraldcoastsystemsgroup.com | Pin the AI Office Concierge composer flush to the bottom of the docked right rail and phone sheet with flex layout so prompt chips never overflow into a floating gap and only the conversation log scrolls.
+# 2.19.0 | maintainer@emeraldcoastsystemsgroup.com | The oshal design standard (docs/ux/design-standard.md §3, §4, §5.1; Google Docs, Word and ONLYOFFICE, REFP CONVENTIONS §5.1): with nothing saved the editor opens on a blank Word page with the caret on line 1, and once there are documents on Your documents (newest first, one New at the bottom right: Blank document, Presentation, Spreadsheet); an existing document on a phone opens to read with one Edit. One app row (Back, the name and its menu with New, Open, Rename, Duplicate, Export, Delete, Undo, Redo, Save while there is something to save, Export the one primary once there is content); the Format select and the Create/Generate bar are gone, Generate lives in Insert and the Concierge. The phone's bottom bar is Format, Insert, Comment, Concierge and More (Slides or Sheets first), each an opaque sheet with Done that Back closes; Format has Text and Paragraph tabs. On a desktop Slides are a 240px pane and Format | Concierge one docked 320px pane, so the inspector no longer covers the slide and Zoom Fit keeps it whole whichever pane is open. A selection raises Cut, Copy, Paste, Comment and More at the selection. Planned controls for Highlight, Comment, Suggest changes, Find and replace, PDF and plain-text export, Mobile view, Share and Summarize (RP-OFF-01..07, RP-ALL-01). In-page confirms replace the browser's. No route permission, binding or authorization.yaml change.
+# 2.18.7 | maintainer@emeraldcoastsystemsgroup.com | Phones, the trial check (2026-11-06: 291 px of bars): one app bar row (title with its save state, Save, More); Create, Format and New, Generate, File, Export, Undo, Redo and the Insert toolbar wait in More, where Office's menus open in place.
+# 2.18.8 | maintainer@emeraldcoastsystemsgroup.com | Word at 1440x900 (the round-2 trial check, 2026-11-06): one click on a paragraph that is not yet selected puts the caret in it and the typing is kept; the page is no longer rebuilt under the mouse when only the selection changes (the defect dates from before round 1: red on 7dd7da1d).
+# 2.18.6 | maintainer@emeraldcoastsystemsgroup.com | Phones (Roger, trial.oswarm.ai, 2026-11-06): the pane switcher is the shared bottom bar instead of off-screen ribbon buttons, and a new Word document opens on an empty paragraph with a placeholder instead of the literal text "Start writing"; Office menus keep their own phone popovers.
+# 2.18.5 | maintainer@emeraldcoastsystemsgroup.com | Supply fresh contract request identities and enforce native UUID schemas before approval.
+# 2.18.4 | maintainer@emeraldcoastsystemsgroup.com | Explicitly require a successful current-turn contract read before proposing an Office edit.
+# Office concierge | maintainer@emeraldcoastsystemsgroup.com | Keep generation requests in the current editable document and distinguish standalone file tools.
+# CHANGE LOG: Office workspace | maintainer@emeraldcoastsystemsgroup.com | Keep generation in the current editable document with one pinned Concierge, a wide canvas, compact page thumbnails and readable mobile authoring.
+# 2.18.1 | maintainer@emeraldcoastsystemsgroup.com | Expose executable closed Office editing examples to the actual native model and validate them without weakening operations.
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | 2.11.2: register every shipped test and preserve the existing readiness smoke for versioned Test Lab discovery.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 2.12.0: read the person's Create brand kit in their own session: the nearest built-in look is badged and picked when nothing else chose one, the brand name fills an empty cover byline and AI drafts can use the brand voice.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 2.12.1: declare the Create prerequisite the brand-kit read already had (optional — without it the studio keeps its own looks).
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 2.12.2: prove the Guide-to-artifact path with the bounded editor bridge, real PPTX structure, and disposable owner-scoped local receipt.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 2.12.3: walk the shipped AI Office Guide and Generate controls in Chromium to an owner-scoped local receipt without outward delivery.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 2.12.4: add the approval-gated Slack Office file-upload adapter with a source-only no-send boundary.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 2.12.5: make the Guide's tool-less editor proposal compatible with protected direct reasoning.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 2.12.8: the family audience view for the Home shell (ADR-164 D6) — the household's recent documents from the studio's own /list read, in plain words, each opening in a new tab, with honest empty, signed-out, refused and unreadable states; the company and classroom views are unchanged.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 2.13.0: draw a deck, document or workbook in the caller's Create brand kit: the studio offers "Your brand", built by the kernel's brandTheme from the kit's colors and faces on the nearest look's layout, picks it when nothing else chose a look, and every render and send carries the kit; the record names the look brand:<base>; an invalid kit is a 400. Needs a framework whose deck engine has brandTheme; on an older one the studio keeps the nearest built-in look.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Declare the native-kernel egress hosts the delivery legs send through: gmail.googleapis.com (gmail), graph.microsoft.com (outlook) and slack.com (slack), each with the caller's own connection applied by the kernel as a Bearer token, and files.slack.com with no credential for Slack's pre-signed upload URL.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | The AI-draft outline runs on this package's own deck-builder bot (routes), and deck-builder gets one route-backed read, presentations-list (GET /api/presentations/sections/list), so asked about the person's decks it reads them instead of saying it has no access. Guarded by scripts/check-store-bots.test.mjs.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Declare migrations/001-presentations.sql (the My decks record table in its final shape) so the native kernel provisions it: every record INSERT was refused "SQL table oshal_presentations is not provisioned", so My files listed decks dated 'Dec 31' with no slide count and Delete removed rows: 0.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 2.13.1: deck-builder makes the file. Asked from Jarvis for a PowerPoint, it called no tool and answered an outline of TBD lines, because its only tool was presentations-list and its instructions said to click Generate. presentations-create-deck (POST /api/presentations/sections/pptx) and presentations-create-document (POST .../docx) render and save the file under the caller's Writer, and the persona says to call them. Guarded by tests/presentations-create-tools.test.cjs.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | 2.13.2: a made deck or document answers openUrl (/cockpit/?app=presentations&open=<file>) and the studio opens that saved file from My files; Jarvis made a PowerPoint but never offered to open it in AI Office. Guarded by tests/presentations-create-tools.test.cjs.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | 2.13.3: deck-builder declares phrases (a powerpoint, powerpoint about, a presentation, a slide deck, a word document, intelligent office, ...): "Make a PowerPoint about photosynthesis for my Biology class" asked from Jarvis reached no application (its one-word "powerpoint" tied with Little Monsters' "class"), so a student in Little Monsters could not get a deck from the AI Office tools. Guarded by presentations/tests/presentations-routing-words.test.cjs and the kernel jarvis_routing_store_tests sweep.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | 2.14.0: the studio lands on the latest saved work when nothing was asked of it and nothing is typed (its outline rides the My-files record), and the spreadsheet workspace follows the page's theme tokens instead of hard-coded light fills (Roger, 2026-11-02, on the demo).
+# 17 | maintainer@emeraldcoastsystemsgroup.com | 2.15.0: the slide canvas gets a design row of controls the renderer really honours (Roger, 2026-11-03, on the demo: "there are no controls... i cant... add a text mobx or import an image"): a layout picker over the engine's twenty layouts (#layout:), an image from a file as the inline data URI the renderer embeds, downscaled to stay sendable, with its #caption: and Remove — all riding the one outline model so undo and the export payload stay authoritative, and drawn in the draft canvas and quick look. The AI-partner message box takes the rail's full width and grows as you type (Dictate and Send sit under it; the mic no longer squeezes the box to a sliver). The phantom empty "making" bar on landing is gone (.making's display:flex defeated the hidden attribute). Where Create is installed the studio names its suite (a ✦ Create suite link, shown only when /api/create/brand-kit answers). Per-element font sizes stay with the engine (kernel release), not this surface: the themes own typography and auto-fit.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | 2.16.0: interactive controls across all three office products, and the AI partner follows the design (Roger, 2026-11-03: "make sure that we have interactive controls for all of our office products.... make sure that the helper is following best practices"). Document mode gets its own design row — Add/Replace/Remove image writing the same #image: data URI the .docx renderer embeds (proven against the real engine: the authored bytes land in word/media) with an on-page preview, while the section textarea now holds prose only, never a base64 line; deliberately NO caption knob there, because the document exporter does not render #caption: and a knob the file ignores would be fake. Spreadsheet mode already carried its full grid (tabs, rename, cell/formula editor, add sheet/row/column, source inspector) — nothing added, nothing faked. The AI partner and the design row now coexist: a chat turn sends "#image: (attached)" instead of the data URI (bytes never enter the prompt or leave the page), the guide prompt teaches the #layout:/#image:/#caption: directives with the real layout ids, and an applied proposal (update_slide, add_slide or a full set_outline) keeps the person's design directives through mergeDesign instead of silently deleting the image — a returned "(attached)" placeholder is never written, a person-given https image URL is honoured.
+# 19 | maintainer@emeraldcoastsystemsgroup.com | 2.17.0: Office looks like Office (Roger, 2026-11-03, on the phone demo: "its impossible to see or read or use... look at mobile word... update the default background color"). Light by default: the page's standalone fallback and data-theme-default are the manifest's declared light-blue (worn by the cockpit for this app since the kernel's theme-manager change the same day, unless the person saved their own theme), and the studio's pre-picked deck look plus any render that names no look is the light 'executive' paper instead of the engine's midnight — an explicit theme or brand kit still wins everywhere. Phone layout rebuilt Word-style: the header is a compact opaque title bar that scrolls away (it was a sticky translucent block taller than the screen — content scrolled UNDER it as doubled unreadable text), the blurb hides, and the top actions, file commands, slide toolbar and design row are one-line ribbons that scroll sideways; sticky bars paint the glass tint over an opaque base so nothing bleeds through on any theme.
+# -----------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — presentations (AI Office: deck / document / workbook studio)
+# Carved out of OSHAL core 2026-07-19 (ADR-085 Wave 2). "Skills with a surface":
+# ONLY the surface carves — the deck-generation ENGINE (@/features/
+# presentation-generation: pptx/docx/xlsx renderers, themes, layouts, office
+# import) is a contracted Tier-0b KERNEL SKILL (Little Monsters calls it too)
+# and STAYS core, as do the legacy Presentron proxy at /api/presentations
+# (framework Settings service-runtime tile), the storage-target save layer, and
+# the email senders this app calls through @/ aliases. The deck-builder REAL
+# bot node (deck-builder-bot container, LOCAL-registry block a0…042, core
+# persona) stays in the framework repo per ADR-093 interim — this manifest
+# re-declares the bot with a package persona COPY (career-hunter/storage
+# precedent) so the app keeps its right-rail agent + agent_ids wiring.
+# Framework: OSHAL (see docs/build-your-own-swarm-app.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# 22 | maintainer@emeraldcoastsystemsgroup.com | 2.20.0 (RP-OFF-01..07): Highlight colour on text runs with OOXML round-trip; anchored Comments (add, reply, resolve) with `word/comments.xml` export/import; Suggest changes (tracked insertions and deletions with author/timestamp, per-change and bulk Accept/Reject, OOXML `<w:ins>`/`<w:del>` round-trip); Find and replace with Match case and single-undo-step Replace all; multipage PDF and plain-text (`.txt`) export; non-mutating Mobile reflow view; and two-person forced-RLS document sharing (`view`, `comment`, `edit`) with immutable access audit trail and Concierge tool parity.
+# 21 | maintainer@emeraldcoastsystemsgroup.com | 2.19.1: the Concierge's persona edits a "Master resume (Career)" Word document (Career's Resume Studio embeds this editor on it) under resume rules, keeping the section and role headings Career reads back. No editor or route change.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | 2.18.0: real saved slide/document/workbook editors with native exports, original-owned import attestations and shared AI approval cards.
+# 23 | maintainer@emeraldcoastsystemsgroup.com | Release 2.20.3 (concierge audit batch 1, store PR of 2026-11-12): the side-chat bot runs inline and its persona follows Create's create-editor (plain-prose rule, ```tool_call fence, runtime harness claude-code). This entry was missing from that release.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | 2.20.4: the editor takes ?assistant=host from a page that frames it and owns the screen's one assistant (Career's My résumé, career-hunter 1.61.0, where Career's concierge edits the résumé and its work history): then the editor makes no concierge of its own, the side pane has only Format, the phone's bar has no Concierge and Generate a draft is not offered. Without the option nothing changes. Guard: career-hunter/tests/career-resume-office-browser.spec.mjs (hosted) and presentations/tests/office/phone-browser.test.mjs (default).
+# 25 | maintainer@emeraldcoastsystemsgroup.com | 2.20.5: every Presentations GET route executes read-only under reader SQL admission (`BEGIN READ ONLY`, zero read-time `office_editor_share_audit` or `office_editor_exports` writes, in-memory collaborator mirror overlay on reads, and read-only owner export attestation against owned revisions and visible OOXML content). Guard: presentations/tests/presentations-read-does-not-write.test.mjs.
+# 26 | maintainer@emeraldcoastsystemsgroup.com | 2.20.6 (Roger, 2026-11-16, Career's My résumé on his phone: "Half of this page on mobile is taken by the header"): a page that frames the editor and draws the document's one bar itself passes ?header=host (or ?header=editor while the editor keeps its own row) and moves the app row with an office-header message; while the page has it, the editor draws no app row, tells the page the row's state (office-header-state), presses the row's own buttons when the page names them (office-command: edit, undo, redo, export, document, documents) and tells it the canvas's scroll (office-scroll). Direct parent on the same origin only. Without the option nothing changes. Guard: career-hunter/tests/browser/career-resume-header-phone.test.cjs (hosted, both owners) and presentations/tests/office/phone-browser.test.mjs (default).
+# 27 | maintainer@emeraldcoastsystemsgroup.com | 2.20.7: leaving an AI Office page no longer throws. The editor's pagehide cleanup called assistant.destroy() on a name that is block-scoped inside start(), so every page leave raised "assistant is not defined" and skipped the editor foundation's destroy; it now destroys state.assistant (none when a framing page hosts the assistant). tools/office/controller.mjs only; guard tests/office/rp-office-browser.test.mjs (two-person RP-OFF-07). No route, tool, grant, migration or schedule change.
+# 28 | maintainer@emeraldcoastsystemsgroup.com | 2.20.8 (lane CHATCORE3; Roger, 2026-11-16: every concierge is the core Jarvis chat window): AI Office lays itself out around the one chat window that the kernel's concierge pane now frames (kernel 00c62f98). Generate a draft is a row above the window, not under it, so on a desktop the window's composer reaches the rail's bottom (it ended 64 px above it), and it still writes its starter sentence into the window's message box. The phone's Concierge sheet is as tall as a sheet may be and the window takes all of it (it had 308 px, and its composer covered its own Summarize starter, so a tap there landed on the composer); the window's own Close now closes that sheet (it did nothing there). The page is no longer 1 px taller than the screen (the screen reader's status line sat at its bottom edge). tools/office/design.mjs, tools/office/office.css; guard: tests/office/design-standard-browser.test.mjs.
+# 29 | maintainer@emeraldcoastsystemsgroup.com | 2.20.9: preserve bounded paragraph indentation and heading continuity in the editor and actual DOCX, PDF and text exports.
+# 30 | maintainer@emeraldcoastsystemsgroup.com | Export current visible saved Word revisions as genuine bounded Unicode RTF, using the existing original-person export authority and immutable revision routes.
+# 31 | maintainer@emeraldcoastsystemsgroup.com | 2.20.11: support optional Word paragraph bottom border (`borderBottom`), right tab stop (`tabRight`), and native OOXML `<w:tab/>` runs across DOCX, PDF, and RTF exports without altering existing documents.
+# 32 | maintainer@emeraldcoastsystemsgroup.com | 2.20.12 (CREATE-TOOL-PRESENTATIONS-08): add on-screen Speaker notes under each presentation slide in AI Office and the slide workspace, export/import `.pptx` notes pages, preserve notes across save/reopen/open and Edit & regenerate, and accept `notes` in `page` patch and Guide `update_slide` operations.
+# 33 | maintainer@emeraldcoastsystemsgroup.com | 2.20.13 (CREATE-TOOL-PRESENTATIONS-04, -15, -20): add presentations-create-workbook (POST /api/presentations/sections/xlsx) and approval-gated presentations-send-slack (POST /api/presentations/sections/slack) tools, add cover subtitle field (#subtitleInput) with save/reopen and Guide set_subtitle parity, and add Send to Slack studio delivery controls.
+# 34 | maintainer@emeraldcoastsystemsgroup.com | 2.20.14: implement Meeting Recap (docs/meeting-recap-spec.md) — 7-stage local recording pipeline (intake/chunked upload, 16 kHz mono WAV extraction, local-only STT/transcript parsing, RGB colour-space scene detection with privacy camera-strip crop, timeline.md, text-only end-to-end summary.md with verbatim timestamped quotes, image+text review.pptx with zero charts, explicit ADR-108 Save to Files), owner-scoped oshal_presentation_recaps forced-RLS migration, and Recap a meeting surface bound under existing permissions.
+# 35 | maintainer@emeraldcoastsystemsgroup.com | 2.20.16: preserve PDF Unicode with fixed covering font subsets and per-export Unicode maps; verify real fonts/pixels and all Office kinds with Poppler, refuse missing glyphs, and preserve astral workbook characters.
+# 36 | maintainer@emeraldcoastsystemsgroup.com | 2.20.17: receive connected briefs while Office loads and open the draft in its editor.
+name: presentations
+suite: ai-productivity   # ADR-097: primary catalog shelf (tools keep their own category:)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 128, high: 512, basis: declared }
+  features:
+    - id: ai-outline-draft
+      unit: deck, document or sheet outline
+      tier: T2
+      generation: none
+      degrade: template
+    - id: deck-guide
+      unit: guide chat turn
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: meeting-recap-summary
+      unit: meeting recap summary notes
+      tier: T2
+      generation: none
+      degrade: template
+displayName: AI Office
+description: "Edit PowerPoint slides, Word documents and Excel workbooks in place, with selectable content, typed properties, revision history, real Office exports and a pinned Concierge."
+version: 2.20.17
+chatBot: deck-builder
+lastingStorage: true
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+# ADR-139 wave 1 — "Send to…" destination (open mode): an Office file from anywhere in the
+# swarm opens straight into the outline editor (the surface's existing /sections/import lane).
+artifacts:
+  accepts:
+    - id: open
+      label: Open in AI Office
+      icon: 📊
+      types:
+        - application/vnd.openxmlformats-officedocument.presentationml.presentation
+        - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+        - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+      mode: open
+authorization:
+  version: 1
+  catalog: authorization.yaml
+
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: presentations
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/presentations/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# Kernel skills this app CALLS (D8 contract — resolved from the framework dist):
+# deck-generation = the whole render/import engine; storage = the ADR-041 target layer
+# the artifacts save through.
+uses:
+  - test-catalog
+  - deck-generation
+  - storage
+  - application-authorization
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+
+# Runtime connector allow-list — where artifacts save (ADR-108 delivery adapters), the
+# approval-gated email leg sends over, and the explicit-confirmation Slack file leg uploads through.
+# ── Cross-package prerequisites: what this package actually reaches ─────────
+# OPTIONAL, NOT REQUIRED: tools/presentations.html:728 reads /api/create/brand-kit to badge the
+# nearest built-in look and fill an empty cover byline. Its own catch says it: "No Create access
+# or no kit: the studio keeps its own looks." The renderer still draws all ten looks.
+# AI OFFICE IS NOT A DEPENDENCY OF ITS CALLERS, EITHER — the deck-generation engine is a KERNEL
+# skill, and the ~41 packages that offer to `presentations` do so through integrations.offers,
+# which resolves to state:'unavailable' when this app is absent (see little-monsters).
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [create]   # owns the brand kit the look-picker badges; absent, the built-in looks are used unchanged
+    tools: []
+    connectors: [dropbox, github, google-drive, google, microsoft, slack]
+
+# Native kernel egress: the hosts the email and Slack delivery legs send through when the package runs in
+# the kernel's sandbox. The kernel applies the caller's own connection for the named connector as a Bearer
+# token; the package never holds it. files.slack.com is the pre-signed upload URL Slack hands back, which
+# takes no credential.
+egress:
+  - host: gmail.googleapis.com
+    credential: { connector: gmail, header: authorization, prefix: "Bearer " }
+  - host: graph.microsoft.com
+    credential: { connector: outlook, header: authorization, prefix: "Bearer " }
+  - host: slack.com
+    credential: { connector: slack, header: authorization, prefix: "Bearer " }
+  - host: files.slack.com
+
+# Guest tier REQUEST (ADR-085 D4): core listed 'presentations' Tier-A (interactive demo
+# app — guests could build a deck). Unapproved default = guests read-only until the
+# operator approves via PATCH /api/swarm/apps/presentations/guest-tier.
+guestTier: full
+
+# Per-app skin (approved palette). Moved off midnight (creative-studio claimed it first;
+# office.oshal.ai gets its own distinct color, operator decision 2026-07-31).
+theme: light-blue
+
+# The app's right-rail chat agent is deck-builder — it walks you from a blank topic
+# to a finished outline you can generate. The deck-builder NODE (deck-builder-bot
+# container + static registry block) is framework-resident (ADR-093); the persona here
+# is a package COPY for the registrar — the container keeps using /app/ai-lab. The
+# Generate endpoint's outline drafting still runs on the comms bot via BotNodeClient.
+bots:
+  - agentId: a0000000-0000-0000-0000-000000000042
+    name: deck-builder
+    posture: inline
+    routingKeywords:
+      - a powerpoint
+      - the powerpoint
+      - powerpoint about
+      - powerpoint on
+      - a presentation
+      - presentation about
+      - a slide deck
+      - a slideshow
+      - a word document
+      - intelligent office
+    persona: personas/deck-builder.yaml
+    role: presentations/guide
+    capabilities:
+      - presentation-outline
+      - slide-structure
+      - deck-template-recommendation
+      - pitch-deck-drafting
+      - deck-guidance
+
+ui:
+  static:
+    - toolName: presentations-studio
+      label: AI Office
+      icon: codicon codicon-files
+      iframeUrl: /api/presentations/editor/app
+      section: top
+
+# Surface-bridge op allow-list (framework `surface.ops`, validated fail-closed at load —
+# an UNDECLARED block means the cockpit relay carries NOTHING for this app). The Guide's
+# applyActions vocabulary rides the generic contract now: set_field (title / theme),
+# set_content (outline), and the slide-structure ops (add_slide / update_slide / set_theme)
+# ride the contract's namespaced `custom` op — the closed vocabulary never grows per app.
+surface:
+  ops: [set_field, set_content, custom]
+
+# Route-backed read for deck-builder (native kernel: executorType api, inside this package's mount).
+tools:
+  - name: presentations-list
+    displayName: My Decks
+    type: api
+    category: productivity
+    description: The person's saved decks, documents and workbooks, newest first (title, format, slides, where it saved, its link).
+    executor: { executorType: api, apiEndpoint: "GET /api/presentations/sections/list" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks what they have made. Name only decks this returns; an empty list means nothing is saved yet.
+    tags: [presentations, route-backed]
+
+  - name: presentations-create-deck
+    displayName: Make a PowerPoint deck
+    type: api
+    category: productivity
+    description: Make a separate PowerPoint file (.pptx) from a title and slides when no current office-editor document is being edited. In an open Office editor, use office-apply-edits to populate or change that same document instead.
+    executor: { executorType: api, apiEndpoint: "POST /api/presentations/sections/pptx" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        title: { type: string, maxLength: 120 }
+        subtitle: { type: string, maxLength: 200 }
+        theme: { type: string }
+        sections:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            type: object
+            properties:
+              title: { type: string }
+              content: { type: string }
+              notes: { type: string }
+            required: [title]
+      required: [title, sections]
+    usageInstructions: >-
+      Write the whole PowerPoint deck yourself and call this once with {title, sections}: each section is one
+      slide with a title and content, one line per point (the structure lines in your
+      instructions make tables, charts and timelines). Use only facts the person or an earlier tool gave you; a number you
+      do not have is a TBD line, never invented. The answer names where it saved and its link; tell the person that, and
+      never say a file was made unless this returned ok. Then offer to open it in AI Office with the returned
+      openUrl as a link ("Open it in AI Office").
+    tags: [presentations, route-backed]
+
+  - name: presentations-create-document
+    displayName: Make a Word document
+    type: api
+    category: productivity
+    description: Make a separate Word file (.docx) from a title and sections when no current office-editor document is being edited. In an open Office editor, use office-apply-edits to populate or change that same document instead.
+    executor: { executorType: api, apiEndpoint: "POST /api/presentations/sections/docx" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        title: { type: string, maxLength: 120 }
+        subtitle: { type: string, maxLength: 200 }
+        theme: { type: string }
+        sections:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            type: object
+            properties:
+              title: { type: string }
+              content: { type: string }
+              notes: { type: string }
+            required: [title]
+      required: [title, sections]
+    usageInstructions: >-
+      Write the whole Word document yourself and call this once with {title, sections}: each section is one
+      heading with a title and content, one line per point (the structure lines in your
+      instructions make tables, charts and timelines). Use only facts the person or an earlier tool gave you; a number you
+      do not have is a TBD line, never invented. The answer names where it saved and its link; tell the person that, and
+      never say a file was made unless this returned ok. Then offer to open it in AI Office with the returned
+      openUrl as a link ("Open it in AI Office").
+    tags: [presentations, route-backed]
+
+  - name: presentations-create-workbook
+    displayName: Make an Excel workbook
+    type: api
+    category: productivity
+    description: Make a separate Excel workbook (.xlsx) from a title and sheets when no current office-editor document is being edited. In an open Office editor, use office-apply-edits to populate or change that same document instead.
+    executor: { executorType: api, apiEndpoint: "POST /api/presentations/sections/xlsx" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        title: { type: string, maxLength: 120 }
+        subtitle: { type: string, maxLength: 200 }
+        theme: { type: string }
+        sections:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            type: object
+            properties:
+              title: { type: string }
+              content: { type: string }
+            required: [title]
+      required: [title, sections]
+    usageInstructions: >-
+      Write the whole Excel workbook yourself and call this once with {title, sections}: each section is one
+      sheet with a title and content (pipe-table rows "| Col A | Col B |" become live typed worksheets, "Label: 120"
+      lines become a Label/Value sheet with a live SUM total, and "value :: caption" pairs pool on Metrics).
+      Use only facts the person or an earlier tool gave you; a number you do not have is a TBD line, never invented.
+      The answer names where it saved and its link; tell the person that, and never say a file was made unless this
+      returned ok. Then offer to open it in AI Office with the returned openUrl as a link ("Open it in AI Office").
+    tags: [presentations, route-backed]
+
+  - name: presentations-send-slack
+    displayName: Send Office file to Slack
+    type: api
+    category: productivity
+    description: Render and upload a PowerPoint deck, Word document, or Excel workbook to a Slack channel using the caller's own connected Slack account. Requires explicit approval and confirmation before anything is uploaded.
+    cardText: Renders this Office file and uploads it to the chosen Slack channel using your connected Slack account. Nothing is sent to Slack until you approve.
+    executor: { executorType: api, apiEndpoint: "POST /api/presentations/sections/slack" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        confirm:
+          type: boolean
+          const: true
+          description: Explicit confirmation flag; must be true to upload to Slack.
+        channelId:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Target Slack channel ID (for example C0123456789).
+        format:
+          type: string
+          enum: [pptx, docx, xlsx]
+          description: Office format to render and upload (defaults to pptx).
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        subtitle:
+          type: string
+          maxLength: 200
+        byline:
+          type: string
+          maxLength: 120
+        theme:
+          type: string
+        comment:
+          type: string
+          maxLength: 4000
+          description: Optional initial comment posted with the uploaded file.
+        sections:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            type: object
+            properties:
+              title: { type: string }
+              content: { type: string }
+              notes: { type: string }
+            required: [title]
+      required: [confirm, channelId, title, sections]
+    usageInstructions: >-
+      Ask for or confirm the exact Slack channelId before proposing this upload. Pass confirm: true, channelId,
+      format (pptx, docx, or xlsx), title, optional subtitle/theme/comment, and sections[]. Because this sends a file
+      externally, the approval card must complete before reporting delivery; if Slack is not connected (409) or
+      confirmation is refused (428), report that plainly.
+    tags: [presentations, route-backed, delivery]
+
+  - name: office-editing-contract
+    displayName: Office editing contract
+    type: api
+    category: productivity
+    description: >-
+      Read the installed structured Office model, exact closed operation names/keys, examples, units and
+      limits before proposing an edit. Text replacement uses text-range with actual page/id/start/end/text;
+      a presentation/Word text update is not a replace_text or set_text command.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/presentations/editor/editing-contract
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties: {}
+      required: []
+    usageInstructions: Read this before editing an open Office document. Copy its fresh requestKey unchanged for the next create/edit proposal; never invent an identity. An uncertain identical retry keeps its prior key.
+    routingTags:
+      - office
+      - editing
+      - presentation
+      - document
+      - spreadsheet
+    skills:
+      - office-editing
+    tags:
+      - route-backed
+  - name: office-list-documents
+    displayName: List editable Office documents
+    type: api
+    category: productivity
+    description: List the original person’s saved editable slides, documents and workbooks.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/presentations/editor/documents
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties: {}
+      required: []
+    usageInstructions: Use actual document IDs returned here or by CURRENT DOCUMENT context; never guess ownership.
+    routingTags:
+      - office
+      - editing
+      - presentation
+      - document
+      - spreadsheet
+    skills:
+      - office-editing
+    tags:
+      - route-backed
+  - name: office-read-model-part
+    displayName: Read exact Office model part
+    type: api
+    category: productivity
+    description: Read a bounded exact JSON fragment at a pinned saved revision.
+    executor:
+      executorType: api
+      apiEndpoint: >-
+        GET
+        /api/presentations/editor/documents/{input.id}/model-part?revision={input.revision}&offset={input.offset}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 80
+        revision:
+          type: integer
+          minimum: 1
+          maximum: 100
+        offset:
+          type: integer
+          minimum: 0
+          maximum: 4194304
+      required:
+        - id
+        - revision
+        - offset
+    usageInstructions: >-
+      Prefer office-read-selection-part for the active objects/range. Otherwise start at offset0 and follow nextOffset until all relevant actual IDs and properties are known. Keep the
+      same saved revision. Fragments are exact text, never a complete model until reassembled.
+    routingTags:
+      - office
+      - editing
+      - presentation
+      - document
+      - spreadsheet
+    skills:
+      - office-editing
+    tags:
+      - route-backed
+  - name: office-read-selection-part
+    displayName: Read current Office selection
+    type: api
+    category: productivity
+    description: >-
+      Read exact selected objects or cell ranges at the saved revision without scanning unrelated content.
+      Reassemble text fragments through nextOffset before editing. The result supplies real page/object or
+      sheet IDs, rich text runs/styles and wholeTextRanges with exact UTF-16 start/end for text replacement.
+      Copy those ranges instead of counting characters. Follow office-editing-contract and office-apply-edits' closed
+      operation examples; never infer an operation name from natural-language intent.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/presentations/editor/documents/{input.id}/selection-part?revision={input.revision}&offset={input.offset}&selectionJson={input.selectionJson}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id: {type: string, minLength: 1, maxLength: 80}
+        revision: {type: integer, minimum: 1, maximum: 100}
+        offset: {type: integer, minimum: 0, maximum: 4194304}
+        selectionJson: {type: string, minLength: 2, maxLength: 4096}
+      required: [id, revision, offset, selectionJson]
+    usageInstructions: Use the exact selection from CURRENT DOCUMENT. Start offset0 and follow nextOffset at the same revision. Reassemble exact text and verify textSha256 when necessary. Embedded images expose their digest and geometry; original image bytes stay unchanged. Use office-read-model-part for content outside the selection.
+    routingTags: [office, editing, presentation, document, spreadsheet]
+    skills: [office-editing]
+    tags: [route-backed]
+  - name: office-create-document
+    displayName: Create editable Office document
+    type: api
+    category: productivity
+    description: Create an original-owned editable presentation, Word document or workbook.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/presentations/editor/documents
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum:
+            - pptx
+            - docx
+            - xlsx
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        requestKey:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          minLength: 36
+          maxLength: 36
+      required:
+        - kind
+        - title
+        - requestKey
+    usageInstructions: >-
+      Read office-editing-contract and copy its fresh requestKey. Create a blank supported document only when requested; after approval read its actual IDs before
+      inserting content. Reuse requestKey only for an uncertain same-input retry.
+    routingTags:
+      - office
+      - editing
+      - presentation
+      - document
+      - spreadsheet
+    skills:
+      - office-editing
+    tags:
+      - route-backed
+  - name: office-apply-edits
+    displayName: Edit saved Office document
+    type: api
+    category: productivity
+    description: |
+      Propose an atomic edit to the actual saved Office document; nothing changes until its native card is approved.
+      Also use this to write/generate content in the CURRENT office-editor document, including a blank one.
+      Keep its recordId as id and fields.revision as baseRevision; do not create a separate legacy file or send the user to Generate.
+      First read office-editing-contract and office-read-selection-part at the current saved revision.
+      Send {id,baseRevision,requestKey,operationsJson}; operationsJson is a JSON STRING containing an array.
+      Copy requestKey from the just-read office-editing-contract response; never invent or alter it.
+      That key is a new valid UUID v4: xxxxxxxx-xxxx-4xxx-[89ab]xxx-xxxxxxxxxxxx, hexadecimal only.
+      Keep that exact key only when retrying the same uncertain input; do not reuse another edit's key.
+      PPTX text boxes AND Word paragraphs use the SAME text-range operation. Read the concatenated runs' current text.
+      For whole-text replacement COPY the selected item's wholeTextRanges skeleton from the selection read,
+      then add text with the replacement. It supplies exact op/page/id/start/end; do not count or guess end.
+      TEXT_REPLACEMENT_OPERATION_JSON
+      {"op":"text-range","page":"actual-page-id","id":"actual-selected-text-id","start":0,"end":5,"text":"New words"}
+      END_TEXT_REPLACEMENT_OPERATION_JSON
+      The example replaces 5 characters. For whole text use the ACTUAL wholeTextRanges entry, never the example end.
+      PPTX_GEOMETRY_OPERATION_JSON
+      {"op":"update-object","page":"actual-page-id","id":"actual-selected-shape-id","patch":{"x":120,"fill":"#2563eb"}}
+      END_PPTX_GEOMETRY_OPERATION_JSON
+      WORKBOOK_CELL_OPERATION_JSON
+      {"op":"cell","sheet":"actual-sheet-id","from":"A1","value":"New words"}
+      END_WORKBOOK_CELL_OPERATION_JSON
+      Only supported closed operations/fields are accepted. Never invent replace_text, set_text, text or update_slide ops.
+      Text run highlighting uses text-range with style:{"highlight":"#fef08a"} (or "transparent" to clear).
+      Presentation speaker notes use {"op":"page","id":"actual-page-id","patch":{"notes":"Speaker talking points"}} ("" clears notes).
+      Anchored comments use add-comment, reply-comment, resolve-comment and remove-comment; Word tracked changes use propose-change, accept-change, reject-change, accept-all-changes and reject-all-changes.
+      Use real IDs from the saved selection and preserve unrelated content. Read the contract for other edits.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/presentations/editor/documents/{input.id}/edits
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 80
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 100
+        requestKey:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          minLength: 36
+          maxLength: 36
+        operationsJson:
+          type: string
+          minLength: 2
+          maxLength: 12000
+      required:
+        - id
+        - baseRevision
+        - requestKey
+        - operationsJson
+    usageInstructions: >-
+      Read the actual editing contract and relevant saved model first. operationsJson is a JSON array of
+      closed operations, never code. Use latest baseRevision and real stable object IDs from the current
+      document/selection. Preserve unrelated objects. One batch creates one immutable revision after the real
+      approval card; report success only after the route result. A stale revision needs rereading and a new
+      proposal.
+    routingTags:
+      - office
+      - editing
+      - presentation
+      - document
+      - spreadsheet
+    skills:
+      - office-editing
+    tags:
+      - route-backed
+  - name: office-export-document
+    displayName: Export saved Office document
+    type: api
+    category: productivity
+    description: Render a real Office artifact from an exact owned saved revision and return its guarded download URL. RTF is available for Word documents only.
+    executor:
+      executorType: api
+      apiEndpoint: >-
+        GET
+        /api/presentations/editor/documents/{input.id}/export?revision={input.revision}&format={input.format}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 80
+        revision:
+          type: integer
+          minimum: 1
+          maximum: 100
+        format:
+          type: string
+          enum:
+            - pptx
+            - docx
+            - xlsx
+            - pdf
+            - txt
+            - json
+            - rtf
+      required:
+        - id
+        - revision
+        - format
+    usageInstructions: >-
+      Use the document’s own Office kind, pdf, txt or json; rtf is available for Word documents only. The actual renderer must return ready; then offer the
+      guarded download URL. Do not claim a provider upload or delivery.
+    routingTags:
+      - office
+      - editing
+      - presentation
+      - document
+      - spreadsheet
+    skills:
+      - office-editing
+    tags:
+      - route-backed
+  - name: office-collaborate-document
+    displayName: Collaborate on shared Office document
+    type: api
+    category: productivity
+    description: Propose comment, tracked-change or shared-editor operations on an Office document shared with the caller.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/presentations/editor/documents/{input.id}/collaborate
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 80
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 100
+        requestKey:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          minLength: 36
+          maxLength: 36
+        operationsJson:
+          type: string
+          minLength: 2
+          maxLength: 12000
+      required:
+        - id
+        - baseRevision
+        - requestKey
+        - operationsJson
+    usageInstructions: >-
+      Use on documents shared with the caller (`comment` allows add-comment, reply-comment, resolve-comment and propose-change; `edit` allows full document operations). Copy a fresh requestKey from office-editing-contract.
+    routingTags: [office, editing, collaboration, comment]
+    skills: [office-editing]
+    tags: [route-backed]
+  - name: office-list-shares
+    displayName: List Office document shares and access audit
+    type: api
+    category: productivity
+    description: List active collaborators (`view`, `comment`, `edit`) and recent access audit entries for an owned Office document.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/presentations/editor/documents/{input.id}/shares
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 80
+      required:
+        - id
+    usageInstructions: Call only for documents owned by the caller to inspect current shares or shareIds before revoking.
+    routingTags: [office, sharing]
+    skills: [office-editing]
+    tags: [route-backed]
+  - name: office-share-document
+    displayName: Share Office document
+    type: api
+    category: productivity
+    description: Grant or update another person’s `view`, `comment` or `edit` access on an owned Office document.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/presentations/editor/documents/{input.id}/shares
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 80
+        granteeSub:
+          type: string
+          minLength: 1
+          maxLength: 255
+        role:
+          type: string
+          enum:
+            - view
+            - comment
+            - edit
+        requestKey:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+        - granteeSub
+        - role
+        - requestKey
+    usageInstructions: Copy a fresh UUIDv4 requestKey from office-editing-contract and specify the exact recipient identifier and permission (`view`, `comment`, or `edit`).
+    routingTags: [office, sharing]
+    skills: [office-editing]
+    tags: [route-backed]
+  - name: office-revoke-share
+    displayName: Revoke Office document share
+    type: api
+    category: productivity
+    description: Revoke a collaborator’s access to an owned Office document.
+    executor:
+      executorType: api
+      apiEndpoint: DELETE /api/presentations/editor/documents/{input.id}/shares/{input.shareId}
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 80
+        shareId:
+          type: string
+          format: uuid
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+        - shareId
+    usageInstructions: Read office-list-shares first to obtain the exact shareId, then request approval to revoke access.
+    routingTags: [office, sharing]
+    skills: [office-editing]
+    tags: [route-backed]
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/presentations/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/presentations/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/office-editor/application.mjs
+    factory: createOfficeEditorRoutes
+    mountPath: /api/presentations/editor
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/bot-presentation-routes.js
+    factory: createBotPresentationRoutes
+    mountPath: /api/presentations/sections
+    auth: oidc   # what core server.ts mounted (requiresAuth — ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+  - module: routes/meeting-recap-routes.mjs
+    factory: createMeetingRecapRoutes
+    mountPath: /api/presentations/recap
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+# The "My decks" record table is declared so the native kernel provisions it; on PostgreSQL the
+# packaged ensurePresentationsSchema still adds its owner-RLS at the chokepoint.
+migrations:
+  - migrations/001-presentations.sql
+  - migrations/002-office-editor.sql
+  - migrations/native/002-office-editor.sql
+  - migrations/003-office-sharing.sql
+  - migrations/native/003-office-sharing.sql
+  - migrations/004-meeting-recap.sql
+  - migrations/native/004-meeting-recap.sql
+nativeMigrations:
+  - id: migrations/002-office-editor.sql
+    native: skip
+    reason: Native schema retains immutable revisions and physically scoped original-person data; PostgreSQL adds forced original-owner policies.
+  - id: migrations/003-office-sharing.sql
+    native: skip
+    reason: Native schema stores shares and immutable access audit entries in physically isolated SQLite; PostgreSQL enforces two-arm forced RLS policies.
+  - id: migrations/004-meeting-recap.sql
+    native: skip
+    reason: Native schema stores owner-scoped Meeting Recap jobs in physically isolated SQLite; PostgreSQL enforces two-arm forced RLS policies.
+
+# Trim the ribbon to: the Presentations surface, the ticket queue (your decks),
+# settings, and logs. Hide everything else.
+ribbon:
+  hideFrameworkItems:
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - operations
+  defaultView: presentations-studio
+
+integrations:
+  accepts:
+    - id: prepare-brief
+      contextType: research-brief
+      version: 1
+      surface: presentations-studio
+      fields:
+        - title
+        - notes
+        - sourceUrl
+  offers:
+    - id: prepare-campaign
+      label: Prepare a campaign
+      targetApp: marketing-engine
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-post
+      label: Prepare a post
+      targetApp: switchboard
+      targetAction: prepare-post
+      contextType: communication-brief
+      version: 1
+    - id: prepare-video
+      label: Prepare a video clip
+      targetApp: vids
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-episode
+      label: Prepare a video episode
+      targetApp: video
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-brand
+      label: Prepare a brand graphic
+      targetApp: brand-graphics
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+
+summary:
+  path: /api/presentations/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items

@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Monsters — My Day</title>
+<!--
+  CHANGE LOG
+  ---------------------------------------------------------------------------
+  DATE           | AUTHOR                    | DESCRIPTION
+  ---------------------------------------------------------------------------
+  2026-04-20     | roger.murphy@emeraldcoastsystemsgroup.com    | ADHD-friendly daily view — uses shared education.css
+  2026-04-22     | roger.murphy@agenticfederal.us   | Follow parent cockpit theme via theme-sync.js so the iframe recolors when the operator cycles themes instead of being pinned to midnight
+  2026-06-12     | roger.murphy@agenticfederal.us   | Google Calendar card: connection status + one-tap "Sync my assignments to Google" (push) via the new /calendar/google/* routes; honest not-connected state with CLI login hint
+  2026-09-26     | maintainer@emeraldcoastsystemsgroup.com   | Little Monsters design system: the shared theme bootstrap (classroom default), package stylesheet and page frame replace the parent-frame theme reader, the glass sheet and the web font; hero, stat tiles, week strip, class tiles, month calendar, due lists, quick actions, reflection and focus timer are built from the system's components and tokens (the class colour set is the one page-local palette). Navigation goes through window.LM. The Google Calendar card is gone (its route is retired and answers 410); the streak tile renders its emoji, shows "No streak yet" instead of celebrating 0 and reads the learner id from /me when this device has none; the record-a-lecture action shows only to teachers and admins, who are the only ones the lecture routes accept.
+  2026-10-18     | maintainer@emeraldcoastsystemsgroup.com   | Due today and Coming up also list the person's own calendar items from /calendar (rows with a student_id, from today on), sorted with the assignments: an action item saved through Jarvis showed on the month calendar but never under Coming up.
+  2026-11-06     | maintainer@emeraldcoastsystemsgroup.com   | UX audit 2026-11-06 (lm-myday): Due today comes first as a checklist (ticks kept on this device) with '+ Add to my day' as the one primary; it opens a sheet (title, date, optional time, reminder / study session / test) that saves through POST /calendar, the route the lm-add-reminder tool uses, and the person's own items carry a ⋯ Remove (DELETE /calendar/:eventId); teacher due dates have none. One calendar with a Week | Month control replaces the 7-day strip and the month grid, its days are real buttons with aria-pressed and the selected day wears --ds-on-accent. The My classes row and Quick actions block are gone (they live on Class dashboard and in the bottom bar); the focus timer card is always shown; the study tile says 'Minutes on this page today' without the footnote; the reflection says 'Saved on this device'. Guarded by tests/lm-ux-myday.test.cjs.
+  ---------------------------------------------------------------------------
+-->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js" data-theme-default="classroom"></script>
+<link rel="stylesheet" href="/api/education/education.css">
+<style>
+  /* Categorical class colours — the one thing the design system has no token for. A fixed, validated set
+     (dataviz validator: lightness band, chroma floor, adjacent CVD ΔE ≥ 8, normal ΔE ≥ 15, ≥ 3:1 vs surface)
+     per surface, chosen by each skin's color-scheme, so a class keeps a tellable colour in every skin.
+     Assigned in first-seen order and used only for identity marks (dots, bars, icon washes), never for text. */
+  :root {
+    --lm-class-1: #a072e6; --lm-class-2: #6ba211; --lm-class-3: #1f5dc2; --lm-class-4: #af2c1f;
+    --lm-class-5: #04a3aa; --lm-class-6: #953490; --lm-class-7: #0b764d; --lm-class-8: #d6638b;
+  }
+  @supports (color: light-dark(red, blue)) {
+    :root {
+      --lm-class-1: light-dark(#a072e6, #9477fc); --lm-class-2: light-dark(#6ba211, #258101);
+      --lm-class-3: light-dark(#1f5dc2, #a344b8); --lm-class-4: light-dark(#af2c1f, #979828);
+      --lm-class-5: light-dark(#04a3aa, #1c64d7); --lm-class-6: light-dark(#953490, #da4433);
+      --lm-class-7: light-dark(#0b764d, #0aa0d2); --lm-class-8: light-dark(#d6638b, #c4759c);
+    }
+  }
+  .wave { display: inline-block; animation: wave 1.6s ease-in-out 2; transform-origin: 70% 70%; }
+  @keyframes wave { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(18deg); } 75% { transform: rotate(12deg); } }
+  .glance .lm-help { margin-top: 8px; }
+
+  /* Class tiles: the class colour lives on the icon wash and its glyph; the name stays in ink. */
+  .class-tile .class-icon { background: color-mix(in srgb, var(--c) 18%, transparent); color: color-mix(in srgb, var(--c) 78%, var(--lm-ink)); font-weight: 800; font-size: 18px; }
+
+  /* Month calendar (the design system ships a week strip; the month grid is page-local). */
+  .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .cal-title { font-weight: 800; font-size: 17px; }
+  .cal-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .cal-chip { min-height: var(--lm-touch); padding: 6px 12px; border: 1px solid var(--lm-line); background: var(--lm-card); color: var(--lm-ink-2); cursor: pointer; }
+  .cal-chip[aria-pressed="false"] { opacity: 0.45; text-decoration: line-through; }
+  .cal-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--lm-accent)); flex: 0 0 auto; }
+  .cal-dow, .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .cal-dow span { text-align: center; font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--lm-muted); padding: 4px 0; }
+  .cal-cell { min-height: 48px; border-radius: 10px; border: 1px solid var(--lm-line); background: var(--lm-card); padding: 5px 6px; font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: left; color: var(--lm-ink-2); display: flex; flex-direction: column; align-items: flex-start; }
+  .cal-cell.is-empty { background: transparent; border-color: transparent; cursor: default; }
+  .cal-cell:not(.is-empty):hover { border-color: var(--lm-accent-line); background: var(--lm-card-hover); }
+  .cal-cell.is-today { border-color: var(--lm-accent); box-shadow: inset 0 0 0 1px var(--lm-accent); color: var(--lm-accent); font-weight: 800; }
+  .cal-cell.is-selected { background: var(--lm-accent); border-color: var(--lm-accent); color: var(--ds-on-accent, var(--lm-on-accent)); }
+  .cal-cell.is-selected .cal-dots i { box-shadow: 0 0 0 1.5px var(--ds-on-accent, var(--lm-on-accent)); }
+  .cal-grid.is-week .cal-cell { min-height: 56px; }
+  .cal-mode { margin: 0 auto 10px 0; }
+  .cal-mode .lm-tab[aria-pressed="true"] { background: var(--lm-card); color: var(--lm-accent); box-shadow: var(--lm-shadow-soft); }
+  .due-check { display: flex; align-items: center; justify-content: center; flex: 0 0 var(--lm-touch); height: var(--lm-touch); margin: -6px 0; cursor: pointer; }
+  .due-check input { width: 22px; height: 22px; accent-color: var(--lm-accent); cursor: pointer; }
+  .lm-item.is-done .lm-item-body strong { text-decoration: line-through; color: var(--lm-muted); }
+  .row-menu { position: relative; flex: 0 0 auto; }
+  .row-menu summary { list-style: none; display: grid; place-items: center; width: var(--lm-touch); height: var(--lm-touch); border-radius: 50%; cursor: pointer; font-size: 20px; font-weight: 800; color: var(--lm-ink-2); }
+  .row-menu summary::-webkit-details-marker { display: none; }
+  .row-menu summary:hover, .row-menu[open] summary { background: var(--lm-accent-wash); color: var(--lm-ink); }
+  .row-menu-list { position: absolute; right: 0; top: calc(100% + 4px); min-width: 140px; display: grid; padding: 6px; background: var(--lm-card); border: 1px solid var(--lm-line); border-radius: var(--lm-radius-md); box-shadow: var(--lm-shadow); z-index: 20; }
+  .row-menu-list button { min-height: var(--lm-touch); text-align: left; padding: 8px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--lm-ink); font: inherit; font-weight: 600; cursor: pointer; }
+  .row-menu-list button:hover { background: var(--lm-accent-wash); }
+  .due-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .cal-dots { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
+  .cal-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--c, var(--lm-accent)); }
+  .cal-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; font-size: 12.5px; color: var(--lm-muted); }
+  .cal-day { margin-top: 14px; }
+  .cal-bar { width: 4px; align-self: stretch; border-radius: 4px; background: var(--c, var(--lm-accent)); flex: 0 0 4px; }
+  .lm-empty.is-compact { padding: 16px; }
+
+  .lm-date.is-urgent { color: var(--lm-danger); }
+  .lm-date.is-soon { color: var(--lm-warning); }
+  .lm-item-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+
+  /* Focus timer */
+  .timer-ring { width: 156px; height: 156px; border-radius: 50%; margin: 6px auto 16px; display: grid; place-items: center; border: 8px solid var(--lm-accent-soft); }
+  .timer-ring.is-active { border-color: var(--lm-success); animation: timer-pulse 2s infinite; }
+  @keyframes timer-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--lm-success) 30%, transparent); } 50% { box-shadow: 0 0 0 14px transparent; } }
+  .timer-time { font-size: 38px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -1px; line-height: 1.1; }
+  .celebrate-inner { animation: lm-pop 0.4s ease; }
+  .celebrate-inner .lm-empty-icon { font-size: 64px; }
+
+  @media (max-width: 640px) {
+    .lm-item { flex-wrap: wrap; }
+    .lm-item-actions { flex-basis: 100%; margin-left: 0; }
+    #calWrap { padding: 14px 12px; }
+    .cal-dow, .cal-grid { gap: 3px; }
+    .cal-cell { min-height: 46px; padding: 4px; font-size: 12px; }
+    .timer-ring { width: 136px; height: 136px; }
+    .timer-time { font-size: 32px; }
+  }
+</style>
+</head>
+<body>
+<main class="lm-page">
+  <header class="lm-hero">
+    <div>
+      <div class="lm-eyebrow" id="todayDate"></div>
+      <h1 class="lm-display" id="greeting"><span class="wave" aria-hidden="true">👋</span> Hi there!</h1>
+      <p class="lm-lead">Your classes, what’s due and a calm place to focus — one day at a time.</p>
+    </div>
+    <img class="lm-hero-art" src="/api/education/logo-256.png" alt="" width="168" height="162">
+  </header>
+
+  <section class="lm-section">
+    <div class="lm-card" id="dueTodaySection">
+      <div class="lm-section-head due-head"><h2>Due today</h2>
+        <button type="button" class="lm-btn lm-btn-primary" id="addToDayBtn" aria-haspopup="dialog">+ Add to my day</button></div>
+      <div id="dueToday"><div class="lm-loading">Checking…</div></div>
+      <p class="lm-help">Ticks are saved on this device.</p>
+    </div>
+  </section>
+
+  <section class="lm-section">
+    <div class="lm-card" id="dueSoonSection">
+      <div class="lm-section-head"><h2>Coming up</h2></div>
+      <div id="dueSoon"><div class="lm-loading">Checking…</div></div>
+    </div>
+  </section>
+
+  <section class="lm-section lm-hide" id="notifSection">
+    <div class="lm-section-head"><h2>Notifications</h2><span class="lm-pill is-gold" id="notifCount"></span></div>
+    <ul class="lm-list" id="notifList"></ul>
+  </section>
+
+  <section class="lm-section">
+    <div class="lm-section-head"><h2>My calendar</h2><span class="lm-subtle lm-small">Every class and every due date, color-coded by class</span></div>
+    <div class="lm-card" id="calWrap">
+      <div class="lm-tabs cal-mode" role="group" aria-label="Calendar view">
+        <button type="button" class="lm-tab" data-mode="week" aria-pressed="true">Week</button>
+        <button type="button" class="lm-tab" data-mode="month" aria-pressed="false">Month</button>
+      </div>
+      <div class="cal-head">
+        <button type="button" class="lm-btn lm-btn-ghost lm-btn-icon" id="calPrev" onclick="calMove(-1)" aria-label="Previous week">‹</button>
+        <div class="cal-title" id="calTitle" aria-live="polite">—</div>
+        <button type="button" class="lm-btn lm-btn-ghost lm-btn-icon" id="calNext" onclick="calMove(1)" aria-label="Next week">›</button>
+      </div>
+      <div class="cal-filters" id="calFilters" aria-label="Show or hide a class"></div>
+      <div class="cal-dow" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+      <div class="cal-grid" id="calGrid"></div>
+      <div class="cal-legend" id="calLegend"></div>
+      <div class="cal-day" id="calDay"></div>
+    </div>
+  </section>
+
+  <section class="lm-section" id="timerSection">
+    <div class="lm-section-head"><h2>Focus time</h2></div>
+    <div class="lm-card lm-text-center">
+      <div class="timer-ring" id="timerRing"><div><div class="timer-time" id="timerDisplay">25:00</div><div class="lm-small lm-muted lm-strong" id="timerStatus">Ready</div></div></div>
+      <div class="lm-row is-wrap" style="justify-content:center">
+        <button type="button" class="lm-btn lm-btn-soft lm-btn-lg" id="timerStartBtn" onclick="toggleTimer()">Start</button>
+        <button type="button" class="lm-btn lm-btn-ghost" onclick="resetTimer()">Reset</button>
+      </div>
+      <p class="lm-help">25 minutes of focus, then a little break. Runs on this device.</p>
+    </div>
+  </section>
+
+  <section class="lm-section">
+    <div class="lm-section-head"><h2>What I learned today</h2></div>
+    <div class="lm-card">
+      <div class="lm-field">
+        <label for="reflectionText">A sentence or two is plenty.</label>
+        <textarea id="reflectionText" rows="3" placeholder="What did you learn today? What was interesting? What was hard?" oninput="saveReflection()"></textarea>
+      </div>
+      <div class="lm-row is-wrap">
+        <button type="button" class="lm-btn lm-btn-ghost" onclick="speakReflectionPrompt()">🔊 Read the prompt</button>
+        <button type="button" class="lm-btn lm-btn-ghost" id="reflectionMicBtn" onclick="voiceReflection()">🎤 Speak it</button>
+        <span class="lm-spacer"></span>
+        <span class="lm-status is-success" id="reflectionSaved" style="opacity:0;transition:opacity 0.3s">Saved</span>
+      </div>
+      <p class="lm-help">Saved on this device</p>
+    </div>
+  </section>
+
+  <section class="lm-section glance" aria-label="Today at a glance">
+    <div class="lm-grid is-tight" style="--min:150px">
+      <div class="lm-stat is-accent"><div class="lm-stat-icon" aria-hidden="true">📚</div><div class="lm-stat-value" id="studyTimeDisplay">—</div><div class="lm-stat-label">Minutes on this page today</div></div>
+      <div class="lm-stat" id="streakStat"><div class="lm-stat-icon" id="streakIcon" aria-hidden="true">🌱</div><div class="lm-stat-value" id="streakValue">—</div><div class="lm-stat-label" id="streakLabel">Streak</div></div>
+      <div class="lm-stat"><div class="lm-stat-icon" aria-hidden="true">📌</div><div class="lm-stat-value" id="dueTodayCount">—</div><div class="lm-stat-label">Due today</div></div>
+      <div class="lm-stat is-info"><div class="lm-stat-icon" aria-hidden="true">🗓️</div><div class="lm-stat-value" id="dueSoonCount">—</div><div class="lm-stat-label">Coming up</div></div>
+    </div>
+  </section>
+</main>
+
+<div class="lm-modal" id="celebrateOverlay" role="dialog" aria-live="polite" aria-labelledby="celebrateTitle">
+  <div class="lm-modal-card lm-text-center celebrate-inner">
+    <div class="lm-empty-icon" aria-hidden="true">🎉</div>
+    <h2 class="lm-display" id="celebrateTitle">Great job!</h2>
+    <p class="lm-lead" id="celebrateMsg" style="margin:10px auto 0">You completed a focus session!</p>
+  </div>
+</div>
+
+<div class="lm-modal" id="addSheet" role="dialog" aria-modal="true" aria-labelledby="addSheetTitle">
+  <form class="lm-modal-card" id="addForm" novalidate>
+    <div class="lm-modal-head"><h2 id="addSheetTitle">Add to my day</h2>
+      <button type="button" class="lm-btn lm-btn-ghost lm-btn-icon" id="addClose" aria-label="Close">✕</button></div>
+    <div class="lm-field"><label for="addTitle">What is it?</label><input id="addTitle" maxlength="200" placeholder="Finish the lab write-up" autocomplete="off" required></div>
+    <div class="lm-grid is-tight" style="--min:140px">
+      <div class="lm-field"><label for="addDate">Date</label><input id="addDate" type="date" required></div>
+      <div class="lm-field"><label for="addTime">Time (optional)</label><input id="addTime" type="time"></div>
+    </div>
+    <div class="lm-field"><label for="addType">Type</label>
+      <select id="addType"><option value="reminder">Reminder</option><option value="study-session">Study session</option><option value="test">Test</option></select></div>
+    <p class="lm-status is-error" id="addStatus" role="alert"></p>
+    <div class="lm-row is-wrap">
+      <button type="submit" class="lm-btn lm-btn-primary" id="addSave">Add</button>
+      <button type="button" class="lm-btn lm-btn-ghost" id="addCancel">Cancel</button>
+    </div>
+  </form>
+</div>
+
+<div id="mascot-container"></div>
+<script src="/api/education/mascot.js?v=4"></script>
+<script src="/api/education/lm-voice.js"></script>
+<script>
+var LM = window.LM;
+var esc = LM.esc;
+var today = new Date();
+var todayStr = ymd(today);
+var ME = null;
+
+/** Local calendar date as YYYY-MM-DD (never the UTC date, which flips in the evening). */
+function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+/** Parse a due/event date; a date without a clock time is due by the end of that local day. */
+function parseDue(s) {
+  s = String(s || '');
+  var m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.000)?Z)?$/);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3], 23, 59, 0, 0);
+  return new Date(s);
+}
+
+document.getElementById('todayDate').textContent = today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+if (typeof LMMascot !== 'undefined') new LMMascot(document.getElementById('mascot-container'), { initialMood: 'happy' });
+
+function navigate(view) { LM.navigate(view); }
+
+function speak(text) {
+  if (window.lmSpeak) { window.lmSpeak(text); return; } // neural voice + fallback
+  if ('speechSynthesis' in window && text) {
+    speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.9;
+    speechSynthesis.speak(u);
+  }
+}
+/** A read-aloud button; the text travels in a data attribute so titles can never break the markup. */
+function sayBtn(text) { return '<button type="button" class="lm-btn lm-btn-ghost lm-btn-icon say" data-say="' + esc(text) + '" aria-label="Read aloud">🔊</button>'; }
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('.say');
+  if (b) { e.stopPropagation(); speak(b.getAttribute('data-say')); }
+});
+
+function getTimeOfDay() {
+  var h = new Date().getHours();
+  if (h < 12) return 'morning';
+  if (h < 17) return 'afternoon';
+  return 'evening';
+}
+
+/** Who is here, from the page frame (one fetch per page): personalizes the greeting. */
+async function loadMe() {
+  try { ME = await LM.me(); } catch (_) { ME = null; }
+  if (ME && ME.name) document.getElementById('greeting').innerHTML = '<span class="wave" aria-hidden="true">👋</span> Good ' + getTimeOfDay() + ', ' + esc(String(ME.name).split(' ')[0]) + '!';
+  if (ME && ME.studentId) { try { localStorage.setItem('lm-student-id', ME.studentId); } catch (_) { /* storage unavailable */ } }
+  return ME;
+}
+var mePromise = loadMe();
+/** The learner id: the one the dashboard saved on this device, else the signed-in identity. */
+async function resolveStudentId() {
+  var id = null;
+  try { id = localStorage.getItem('lm-student-id'); } catch (_) { /* storage unavailable */ }
+  if (id) return id;
+  var me = await mePromise;
+  return me && me.studentId ? me.studentId : null;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MASTER CALENDAR — every class + every assignment, colour-coded by class & task type.
+// ─────────────────────────────────────────────────────────────────────────────
+var CLASS_SLOTS = 8;
+var classColor = {}; // class name -> a --lm-class-N token, assigned in first-seen order and never reassigned
+function colorFor(name) {
+  name = name || 'General';
+  if (!classColor[name]) classColor[name] = 'var(--lm-class-' + (1 + Object.keys(classColor).length % CLASS_SLOTS) + ')';
+  return classColor[name];
+}
+var TYPE_META = {
+  homework: { i: '📝', l: 'Homework' }, quiz: { i: '❓', l: 'Quiz' }, test: { i: '🧪', l: 'Test' }, exam: { i: '🧪', l: 'Exam' },
+  project: { i: '📦', l: 'Project' }, reading: { i: '📖', l: 'Reading' }, essay: { i: '✍️', l: 'Essay' }, lecture: { i: '🎤', l: 'Lecture' },
+  event: { i: '📅', l: 'Event' }, lab: { i: '🔬', l: 'Lab' }
+};
+function typeMeta(t) { return TYPE_META[(t || '').toLowerCase()] || { i: '•', l: (t || 'Task') }; }
+var calState = { events: [], hiddenClasses: {}, sel: null, mode: 'week' };
+var calCursor = new Date(today.getFullYear(), today.getMonth(), 1);
+var weekCursor = new Date(today.getFullYear(), today.getMonth(), today.getDate() - today.getDay());
+
+async function loadClassesAndCalendar() {
+  // Classes seed the colour order (first seen keeps its colour); the class tiles live on Class dashboard.
+  try {
+    var r = await fetch('/api/education/classes');
+    if (r.ok) ((await r.json()).classes || []).forEach(function (c) { colorFor(c.name); });
+  } catch (e) { /* the calendar colours events in the order it meets them */ }
+  // Merge assignments + calendar events
+  var events = [];
+  try {
+    var ar = await fetch('/api/education/assignments?status=active');
+    if (ar.ok) (((await ar.json()).assignments) || []).forEach(function (a) { if (a.due_date) events.push({ date: ymd(parseDue(a.due_date)), title: a.title, cls: a.class_name || 'General', type: a.assignment_type || 'homework', time: '' }); });
+  } catch (e) { /* the calendar shows what it could load */ }
+  try {
+    var cr = await fetch('/api/education/calendar');
+    if (cr.ok) (((await cr.json()).events) || []).forEach(function (ev) { if (ev.event_date) events.push({ date: ymd(parseDue(ev.event_date)), title: ev.title, cls: ev.class_name || 'General', type: ev.event_type || 'event', time: ev.event_time || '' }); });
+  } catch (e) { /* the calendar shows what it could load */ }
+  events.forEach(function (e) { colorFor(e.cls); }); // seed colours for any class only seen in events
+  calState.events = events;
+  renderFilters();
+  calRender();
+}
+
+function renderFilters() {
+  var box = document.getElementById('calFilters'); box.innerHTML = '';
+  Object.keys(classColor).forEach(function (name) {
+    var chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'lm-pill cal-chip';
+    chip.setAttribute('aria-pressed', calState.hiddenClasses[name] ? 'false' : 'true');
+    chip.innerHTML = '<span class="cal-dot" style="--c:' + classColor[name] + '" aria-hidden="true"></span>' + esc(name);
+    chip.addEventListener('click', function () {
+      calState.hiddenClasses[name] = !calState.hiddenClasses[name];
+      chip.setAttribute('aria-pressed', calState.hiddenClasses[name] ? 'false' : 'true');
+      calRender();
+    });
+    box.appendChild(chip);
+  });
+}
+
+function visibleEvents() { return calState.events.filter(function (e) { return !calState.hiddenClasses[e.cls]; }); }
+
+/** One day as a real button: aria-pressed marks the selected day, the dots its items' classes. */
+function dayCell(date, evs) {
+  var ds = ymd(date);
+  var cell = document.createElement('button'); cell.type = 'button';
+  cell.className = 'cal-cell' + (ds === todayStr ? ' is-today' : '') + (ds === calState.sel ? ' is-selected' : '');
+  cell.setAttribute('data-date', ds);
+  cell.setAttribute('aria-pressed', ds === calState.sel ? 'true' : 'false');
+  cell.setAttribute('aria-label', date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) + (evs.length ? ', ' + evs.length + (evs.length === 1 ? ' item' : ' items') : ''));
+  var dots = evs.slice(0, 6).map(function (e) { return '<i style="--c:' + colorFor(e.cls) + '"></i>'; }).join('');
+  cell.innerHTML = '<span class="num">' + date.getDate() + '</span><span class="cal-dots" aria-hidden="true">' + dots + '</span>';
+  cell.addEventListener('click', function () { calState.sel = ds; calRender(); });
+  return cell;
+}
+/** The days the calendar shows: this week's seven, or the month with blank cells before the 1st. */
+function calDays() {
+  if (calState.mode === 'week') return { blanks: 0, days: [0, 1, 2, 3, 4, 5, 6].map(function (i) { return new Date(weekCursor.getFullYear(), weekCursor.getMonth(), weekCursor.getDate() + i); }) };
+  var y = calCursor.getFullYear(), m = calCursor.getMonth(), n = new Date(y, m + 1, 0).getDate(), days = [];
+  for (var d = 1; d <= n; d++) days.push(new Date(y, m, d));
+  return { blanks: new Date(y, m, 1).getDay(), days: days };
+}
+function calTitle() {
+  if (calState.mode === 'month') return calCursor.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  var end = new Date(weekCursor.getFullYear(), weekCursor.getMonth(), weekCursor.getDate() + 6);
+  return weekCursor.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' – ' + end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+function calRender() {
+  var unit = calState.mode === 'week' ? 'week' : 'month', view = calDays();
+  document.getElementById('calTitle').textContent = calTitle();
+  document.getElementById('calPrev').setAttribute('aria-label', 'Previous ' + unit);
+  document.getElementById('calNext').setAttribute('aria-label', 'Next ' + unit);
+  document.querySelectorAll('.cal-mode [data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-mode') === calState.mode ? 'true' : 'false'); });
+  var byDay = {}; visibleEvents().forEach(function (e) { (byDay[e.date] = byDay[e.date] || []).push(e); });
+  var grid = document.getElementById('calGrid'); grid.innerHTML = '';
+  grid.classList.toggle('is-week', calState.mode === 'week');
+  for (var i = 0; i < view.blanks; i++) { var x = document.createElement('span'); x.className = 'cal-cell is-empty'; x.setAttribute('aria-hidden', 'true'); grid.appendChild(x); }
+  view.days.forEach(function (d) { grid.appendChild(dayCell(d, byDay[ymd(d)] || [])); });
+  var types = {}; visibleEvents().forEach(function (e) { types[(e.type || '').toLowerCase()] = true; });
+  document.getElementById('calLegend').innerHTML = Object.keys(types).map(function (t) { var mt = typeMeta(t); return '<span>' + mt.i + ' ' + esc(mt.l) + '</span>'; }).join('');
+  if (calState.sel) showDay(calState.sel); else document.getElementById('calDay').innerHTML = '';
+}
+/** Week | Month: the same calendar, one control (the separate 7-day strip is gone). */
+function setCalMode(mode) {
+  calState.mode = mode === 'month' ? 'month' : 'week';
+  var anchor = calState.sel ? parseDue(calState.sel) : today;
+  calCursor = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+  weekCursor = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - anchor.getDay());
+  calRender();
+}
+document.querySelectorAll('.cal-mode [data-mode]').forEach(function (b) { b.addEventListener('click', function () { setCalMode(b.getAttribute('data-mode')); }); });
+
+function showDay(ds) {
+  var items = visibleEvents().filter(function (e) { return e.date === ds; });
+  var box = document.getElementById('calDay');
+  var label = new Date(ds + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+  if (!items.length) { box.innerHTML = '<div class="lm-empty is-compact">Nothing on ' + esc(label) + '.</div>'; return; }
+  box.innerHTML = '<div class="lm-section-label">' + esc(label) + '</div><ul class="lm-list">' + items.map(function (e) {
+    var mt = typeMeta(e.type);
+    return '<li class="lm-item" style="--c:' + colorFor(e.cls) + '"><span class="cal-bar" aria-hidden="true"></span>' +
+      '<div class="lm-item-body"><strong>' + esc(e.title || 'Untitled') + '</strong><small>' + esc(e.cls) + (e.time ? ' · ' + esc(e.time) : '') + '</small></div>' +
+      '<span class="lm-pill is-neutral">' + mt.i + ' ' + esc(mt.l) + '</span></li>';
+  }).join('') + '</ul>';
+}
+function calMove(delta) {
+  if (calState.mode === 'week') weekCursor = new Date(weekCursor.getFullYear(), weekCursor.getMonth(), weekCursor.getDate() + 7 * delta);
+  else calCursor.setMonth(calCursor.getMonth() + delta);
+  calState.sel = null; calRender();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DUE TODAY / COMING UP
+// ─────────────────────────────────────────────────────────────────────────────
+async function loadDueItems() {
+  var items = null;
+  try {
+    var resp = await fetch('/api/education/assignments?status=active');
+    if (resp.ok) {
+      var data = await resp.json();
+      items = (data.assignments || []).filter(function (a) { return a.due_date; });
+    }
+  } catch (e) { items = null; }
+  // The person's own calendar items (an action item or reminder they or Jarvis saved) are due
+  // too. Only rows with a student_id: class-wide rows mirror teacher assignments listed above.
+  if (items !== null) {
+    try {
+      var cal = await fetch('/api/education/calendar');
+      if (cal.ok) (((await cal.json()).events) || []).forEach(function (ev) {
+        if (ev.student_id && ev.event_date && ymd(parseDue(ev.event_date)) >= todayStr) {
+          items.push({ title: ev.title, class_name: ev.class_name || '', due_date: ev.event_date, assignment_type: ev.event_type || 'reminder', event_id: ev.event_id || '' });
+        }
+      });
+    } catch (e) { /* the assignments above still show */ }
+    items.sort(function (a, b) { return parseDue(a.due_date) - parseDue(b.due_date); });
+  }
+  if (items === null) {
+    var failed = '<div class="lm-empty is-compact">Assignments could not be loaded right now.</div>';
+    document.getElementById('dueToday').innerHTML = failed;
+    document.getElementById('dueSoon').innerHTML = failed;
+    return;
+  }
+  var todayItems = [], soonItems = [];
+  items.forEach(function (a) {
+    var due = parseDue(a.due_date);
+    var item = { title: a.title, className: a.class_name || '', due: due, type: a.assignment_type || 'homework', urgency: getUrgency(due), eventId: a.event_id || '' };
+    if (ymd(due) <= todayStr) todayItems.push(item); else soonItems.push(item);
+  });
+  document.getElementById('dueTodayCount').textContent = String(todayItems.length);
+  document.getElementById('dueSoonCount').textContent = String(soonItems.length);
+  renderDueList('dueToday', todayItems, '<div class="lm-empty"><div class="lm-empty-icon">🎉</div><strong>Nothing due today.</strong>You’re all caught up.</div>');
+  renderDueList('dueSoon', soonItems.slice(0, 6), '<div class="lm-empty"><div class="lm-empty-icon">🌟</div><strong>Nothing coming up.</strong>Enjoy the breathing room.</div>');
+  speakBriefing(todayItems, soonItems);
+}
+
+function speakBriefing(todayItems, soonItems) {
+  var parts = ['Good ' + getTimeOfDay() + '!'];
+  if (todayItems.length === 0) parts.push('Nothing due today. You are all caught up!');
+  else if (todayItems.length === 1) parts.push('You have 1 thing due today: ' + todayItems[0].title + '.');
+  else parts.push('You have ' + todayItems.length + ' things due today.');
+  var tomorrow = soonItems.filter(function (i) { return i.urgency.indexOf('Due tomorrow') === 0; });
+  if (tomorrow.length > 0) parts.push(tomorrow.length + ' due tomorrow.');
+  setTimeout(function () { speak(parts.join(' ')); }, 500); // let the page paint first
+}
+
+function getUrgency(due) {
+  var now = new Date();
+  var diffHours = Math.round((due.getTime() - now.getTime()) / 3600000);
+  var startToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  var dueDay = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+  var diff = Math.round((dueDay - startToday) / 86400000);
+  if (diffHours < 0) return 'Overdue';
+  if (diff <= 0) return 'Due today (' + diffHours + 'h left)';
+  if (diff === 1) return 'Due tomorrow (' + diffHours + 'h)';
+  if (diff <= 7) return 'Due in ' + diff + ' days';
+  return 'Due ' + due.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+/** Today's ticks live on this device only (no route records completion). */
+var DONE_KEY = 'lm-myday-done-' + todayStr;
+function doneKeys() { try { return JSON.parse(localStorage.getItem(DONE_KEY) || '[]'); } catch (_) { return []; } }
+function itemKey(item) { return item.eventId || (item.title + '|' + ymd(item.due)); }
+function setDone(key, done) {
+  var keys = doneKeys().filter(function (k) { return k !== key; });
+  if (done) keys.push(key);
+  try { localStorage.setItem(DONE_KEY, JSON.stringify(keys)); } catch (_) { /* the tick still shows until reload */ }
+}
+/** The ⋯ menu of an item the person added themselves; teacher due dates have none. */
+function rowMenu(item) {
+  if (!item.eventId) return '';
+  return '<details class="row-menu"><summary aria-label="Options for ' + esc(item.title) + '">⋯</summary><div class="row-menu-list">' +
+    '<button type="button" data-remove="' + esc(item.eventId) + '">Remove</button></div></details>';
+}
+function dueRow(item, i, checklist, done) {
+  var u = item.urgency;
+  var tone = (u === 'Overdue' || u.indexOf('Due today') === 0) ? 'is-danger' : u.indexOf('Due tomorrow') === 0 ? 'is-warning' : 'is-info';
+  var dateCls = tone === 'is-danger' ? ' is-urgent' : tone === 'is-warning' ? ' is-soon' : '';
+  var key = itemKey(item), isDone = checklist && done.indexOf(key) !== -1, id = 'due-' + i;
+  var lead = checklist ? '<label class="due-check" for="' + id + '"><input type="checkbox" id="' + id + '" data-key="' + esc(key) + '"' + (isDone ? ' checked' : '') + ' aria-label="Done: ' + esc(item.title) + '"></label>'
+    : '<div class="lm-date' + dateCls + '"><b>' + item.due.getDate() + '</b>' + item.due.toLocaleDateString('en-US', { month: 'short' }) + '</div>';
+  return '<li class="lm-item' + (isDone ? ' is-done' : '') + '" style="--c:' + colorFor(item.className || 'General') + '"><span class="cal-bar" aria-hidden="true"></span>' + lead +
+    '<div class="lm-item-body"><strong>' + esc(item.title) + '</strong><small>' + esc([item.className, typeMeta(item.type).l].filter(Boolean).join(' · ')) + '</small></div>' +
+    '<div class="lm-item-actions"><span class="lm-pill ' + tone + '">' + esc(u) + '</span>' + sayBtn(item.title + '. ' + u) + rowMenu(item) + '</div></li>';
+}
+function renderDueList(containerId, items, emptyHtml) {
+  var container = document.getElementById(containerId), checklist = containerId === 'dueToday', done = doneKeys();
+  if (!items.length) { container.innerHTML = emptyHtml; return; }
+  container.innerHTML = '<ul class="lm-list">' + items.map(function (item, i) { return dueRow(item, containerId + i, checklist, done); }).join('') + '</ul>';
+  container.querySelectorAll('input[data-key]').forEach(function (box) {
+    box.addEventListener('change', function () { setDone(box.getAttribute('data-key'), box.checked); box.closest('.lm-item').classList.toggle('is-done', box.checked); });
+  });
+  container.querySelectorAll('[data-remove]').forEach(function (b) {
+    b.addEventListener('click', function () { b.closest('details').open = false; removeItem(b.getAttribute('data-remove')); });
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ADD TO MY DAY / REMOVE (the person's own calendar items, POST and DELETE /calendar)
+// ─────────────────────────────────────────────────────────────────────────────
+function refreshDay() { loadDueItems(); loadClassesAndCalendar(); }
+function openAddSheet() {
+  document.getElementById('addForm').reset();
+  document.getElementById('addDate').value = todayStr;
+  document.getElementById('addStatus').textContent = '';
+  document.getElementById('addSheet').classList.add('is-open');
+  document.getElementById('addTitle').focus();
+}
+function closeAddSheet() {
+  document.getElementById('addSheet').classList.remove('is-open');
+  document.getElementById('addToDayBtn').focus();
+}
+/** The body lm-add-reminder sends: title, eventDate (YYYY-MM-DD), eventType, and eventTime only when given. */
+function addBody() {
+  var body = { title: document.getElementById('addTitle').value.trim(), eventDate: document.getElementById('addDate').value, eventType: document.getElementById('addType').value };
+  var time = document.getElementById('addTime').value;
+  if (time) body.eventTime = time;
+  return body;
+}
+async function submitAdd(e) {
+  e.preventDefault();
+  var body = addBody(), status = document.getElementById('addStatus'), btn = document.getElementById('addSave');
+  if (!body.title) { status.textContent = 'Say what it is first.'; document.getElementById('addTitle').focus(); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(body.eventDate)) { status.textContent = 'Pick a date.'; document.getElementById('addDate').focus(); return; }
+  btn.disabled = true; status.textContent = '';
+  try {
+    var r = await fetch('/api/education/calendar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    var data = await r.json().catch(function () { return {}; });
+    if (!r.ok || !data.eventId) throw new Error(data.error || 'It could not be saved right now.');
+    closeAddSheet(); LM.toast('Added to your day.'); refreshDay();
+  } catch (err) {
+    status.textContent = err.message || 'It could not be saved right now.';
+  } finally { btn.disabled = false; }
+}
+async function removeItem(eventId) {
+  try {
+    var r = await fetch('/api/education/calendar/' + encodeURIComponent(eventId), { method: 'DELETE' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    LM.toast('Removed.'); refreshDay();
+  } catch (err) { LM.toast('That item could not be removed right now.'); }
+}
+document.getElementById('addToDayBtn').addEventListener('click', openAddSheet);
+document.getElementById('addClose').addEventListener('click', closeAddSheet);
+document.getElementById('addCancel').addEventListener('click', closeAddSheet);
+document.getElementById('addForm').addEventListener('submit', submitAdd);
+document.getElementById('addSheet').addEventListener('click', function (e) { if (e.target === e.currentTarget) closeAddSheet(); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.getElementById('addSheet').classList.contains('is-open')) closeAddSheet(); });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FOCUS TIMER (device-local)
+// ─────────────────────────────────────────────────────────────────────────────
+var timerSeconds = 25 * 60, timerRunning = false, timerInterval = null;
+
+function toggleTimer() {
+  if (timerRunning) { pauseTimer(); return; }
+  timerRunning = true;
+  document.getElementById('timerRing').classList.add('is-active');
+  document.getElementById('timerStartBtn').textContent = 'Pause';
+  document.getElementById('timerStatus').textContent = 'Focus!';
+  timerInterval = setInterval(tickTimer, 1000);
+}
+
+function pauseTimer() {
+  timerRunning = false; clearInterval(timerInterval);
+  document.getElementById('timerRing').classList.remove('is-active');
+  document.getElementById('timerStartBtn').textContent = 'Resume';
+  document.getElementById('timerStatus').textContent = 'Paused';
+}
+
+function resetTimer() {
+  pauseTimer(); timerSeconds = 25 * 60; updateTimerDisplay();
+  document.getElementById('timerStartBtn').textContent = 'Start';
+  document.getElementById('timerStatus').textContent = 'Ready';
+}
+
+function tickTimer() {
+  timerSeconds--;
+  updateTimerDisplay();
+  if (timerSeconds <= 0) {
+    clearInterval(timerInterval); timerRunning = false;
+    document.getElementById('timerRing').classList.remove('is-active');
+    document.getElementById('timerStatus').textContent = 'Done!';
+    document.getElementById('timerStartBtn').textContent = 'Start';
+    timerSeconds = 25 * 60;
+    var breaks = [
+      'Stand up and stretch your arms above your head for 10 seconds!',
+      'Walk to the kitchen, get some water, and come back.',
+      'Do 5 jumping jacks! Seriously, it helps your brain reset.',
+      'Close your eyes and take 3 deep breaths. In through your nose, out through your mouth.',
+      'Look out the window for 30 seconds. Give your eyes a rest from the screen.',
+      'Roll your shoulders back 5 times. Release the tension!',
+      'Dance to one song. Just one. You earned it!'
+    ];
+    var breakMsg = breaks[Math.floor(Math.random() * breaks.length)];
+    celebrate('Focus session complete!', breakMsg);
+    if (typeof lmConfetti === 'function') lmConfetti();
+    speak('Great job! You finished a focus session. ' + breakMsg);
+  }
+}
+
+function updateTimerDisplay() {
+  var m = Math.floor(timerSeconds / 60), s = timerSeconds % 60;
+  document.getElementById('timerDisplay').textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+
+function celebrate(title, msg) {
+  document.getElementById('celebrateTitle').textContent = title;
+  document.getElementById('celebrateMsg').textContent = msg;
+  document.getElementById('celebrateOverlay').classList.add('is-open');
+  setTimeout(function () { document.getElementById('celebrateOverlay').classList.remove('is-open'); }, 3000);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// NOTIFICATIONS & STREAK (from the learner's own records)
+// ─────────────────────────────────────────────────────────────────────────────
+async function loadNotifications() {
+  var studentId = await resolveStudentId();
+  if (!studentId) return;
+  try {
+    var resp = await fetch('/api/education/notifications?studentId=' + encodeURIComponent(studentId));
+    if (!resp.ok) return;
+    var data = await resp.json();
+    var list = data.notifications || [];
+    if (!list.length) return;
+    document.getElementById('notifSection').classList.remove('lm-hide');
+    var count = document.getElementById('notifCount');
+    if (typeof data.unreadCount === 'number') count.textContent = data.unreadCount + ' unread'; else count.classList.add('lm-hide');
+    document.getElementById('notifList').innerHTML = list.slice(0, 5).map(function (n) {
+      var body = String(n.body || '');
+      return '<li class="lm-item"><span class="lm-avatar is-gold" aria-hidden="true">🔔</span>' +
+        '<div class="lm-item-body"><strong>' + esc(n.title) + '</strong><small>' + esc(body.substring(0, 120)) + '</small></div>' +
+        sayBtn((n.title || '') + '. ' + body) + '</li>';
+    }).join('');
+  } catch (e) { /* the section stays hidden; nothing is assumed */ }
+}
+
+async function loadStudentStreak() {
+  var studentId = await resolveStudentId();
+  if (!studentId) return;
+  try {
+    var resp = await fetch('/api/education/student/' + encodeURIComponent(studentId) + '/dashboard');
+    if (!resp.ok) return;
+    var data = await resp.json();
+    renderStreak(data.student && typeof data.student.streak_days === 'number' ? data.student.streak_days : null);
+  } catch (e) { /* the tile keeps its "—" */ }
+}
+
+/** The streak tile: celebrate a real streak, be calm about none, and never show 0 as an achievement. */
+function renderStreak(days) {
+  var stat = document.getElementById('streakStat'), icon = document.getElementById('streakIcon');
+  var value = document.getElementById('streakValue'), label = document.getElementById('streakLabel');
+  if (typeof days === 'number' && days > 0) {
+    stat.classList.add('is-streak'); icon.textContent = '🔥';
+    value.textContent = String(days); label.textContent = 'Day streak';
+  } else if (days === 0) {
+    stat.classList.remove('is-streak'); icon.textContent = '🌱';
+    value.textContent = '—'; label.textContent = 'No streak yet';
+  } else {
+    stat.classList.remove('is-streak'); value.textContent = '—'; label.textContent = 'Streak';
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DAILY REFLECTION (device-local)
+// ─────────────────────────────────────────────────────────────────────────────
+function saveReflection() {
+  var key = 'lm-reflection-' + todayStr;
+  try { localStorage.setItem(key, document.getElementById('reflectionText').value); } catch (e) { return; }
+  var saved = document.getElementById('reflectionSaved');
+  saved.style.opacity = '1';
+  setTimeout(function () { saved.style.opacity = '0'; }, 1500);
+}
+
+function loadReflection() {
+  try {
+    var saved = localStorage.getItem('lm-reflection-' + todayStr);
+    if (saved) document.getElementById('reflectionText').value = saved;
+  } catch (e) { /* storage unavailable */ }
+}
+
+function speakReflectionPrompt() {
+  speak('What did you learn today? Tell me something interesting from class, or something you found hard.');
+}
+
+function voiceReflection() {
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { LM.toast('Speaking a reflection needs a browser with speech recognition — try Chrome.'); return; }
+  var r = new SR();
+  r.continuous = false; r.interimResults = true; r.lang = 'en-US';
+  var btn = document.getElementById('reflectionMicBtn');
+  r.onstart = function () { btn.textContent = '🔴 Listening…'; };
+  r.onresult = function (e) {
+    var t = '';
+    for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+    var el = document.getElementById('reflectionText');
+    el.value = (el.value ? el.value + ' ' : '') + t;
+  };
+  r.onend = function () { btn.textContent = '🎤 Speak it'; saveReflection(); };
+  r.onerror = function () { btn.textContent = '🎤 Speak it'; };
+  r.start();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STUDY TIME TRACKER (device-local: minutes this page has been open today)
+// ─────────────────────────────────────────────────────────────────────────────
+(function () {
+  var key = 'lm-study-time-' + todayStr;
+  var stored = 0;
+  try { stored = parseInt(localStorage.getItem(key) || '0', 10) || 0; } catch (e) { stored = 0; }
+  var startedAt = Date.now();
+  function updateDisplay() {
+    var total = stored + Math.floor((Date.now() - startedAt) / 60000);
+    var hours = Math.floor(total / 60), mins = total % 60;
+    document.getElementById('studyTimeDisplay').textContent = hours > 0 ? hours + 'h ' + mins + 'min' : total + ' min';
+  }
+  setInterval(function () {
+    try { localStorage.setItem(key, String(stored + Math.floor((Date.now() - startedAt) / 60000))); } catch (e) { /* storage unavailable */ }
+    updateDisplay();
+  }, 60000);
+  updateDisplay();
+})();
+
+calRender(); // paint the week before the network answers; it re-renders with events
+loadDueItems();
+loadClassesAndCalendar();
+loadNotifications();
+loadStudentStreak();
+loadReflection();
+</script>
+</body>
+</html>

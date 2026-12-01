@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<!--
+  Sports Edge — follow a team, then really know its next game (?app=sports-edge).
+
+  The layout follows the operator's framing exactly: you pick a team, and everything fans out from
+  there. My Teams is the entry point, Games lists only what your teams play next, and the Preview is
+  the whole point — our line built from the season tape, both injury reports weighted by what those
+  players actually produce, the unit matchup, rest, and the wire, sitting next to the book's number.
+
+  The Record tab is not decoration. This package stakes nothing until it proves it beats the closing
+  line, so the scorecard's verdict is shown with the same prominence as the picks themselves.
+
+  Self-contained: no external assets. Framework theme tokens + the shared glass sheet only.
+
+  2026-10-11 — background refresh is a person's own job. The pass runs only when the `refresh-pass`
+  schedule is activated for you (Jobs screen), so the header reads your job from the kernel's schedule
+  list and, when it is off, says so and where to turn it on instead of implying something refreshes on
+  its own. "refreshed" is your last pass as the server stored it, not this process's memory.
+
+  CHANGE LOG
+  1 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (Sports Edge, grade C): every visit opened on a 32-button team picker with Following at the bottom, and a banner sent people to the platform Jobs screen to turn on refresh. Sports Edge now opens on Games once a team is followed (My Teams only on first run); on a phone the five sections are a bottom bar; the team picker is league chips that load at once (no Load teams) with a search field, and Following comes first; the Jobs-screen banner is gone: Games carries the app's own "Keep refreshing previews in the background" toggle (it turns on this person's refresh job through the same schedule endpoint the Jobs screen uses), an "Updated <time>" line and one Refresh now (POST /refresh/run); Unfollow is a 44px action. Guard: tests/home-page.test.js.
+  2 | maintainer@emeraldcoastsystemsgroup.com | Sports Quant Concierge (F22/F24): collapsible right-rail Concierge with header toggle, × close, independent log scroll, quick prompt chips, and bottom-pinned Jarvis composer.
+  3 | maintainer@emeraldcoastsystemsgroup.com | 0.12.2 (Roger, 2026-11-16, "for the last time": every concierge is the core Jarvis
+    chat window, with its model menu): the Concierge rail draws no chat of its own (its header, log, prompt chips and
+    message box are gone, and so is the approval-card script only they used). It holds the kernel's one chat window as
+    Sports Quant's concierge (mounted by concierge.js), with its model menu, New conversation, Recent conversations,
+    Files, Tap to talk and Keep trying; the board on screen rides on every turn. The header's Concierge button still
+    opens and closes the rail; the window's own Close hides it.
+  4 | maintainer@emeraldcoastsystemsgroup.com | 0.12.4 (BACKLOG Item C): render line-movement history, open-window status, and the three-tier openerConfidence badge (confirmed-open, observed-early, late-pickup) on the Preview tab, and surface active tight open-window polling cadence in the status bar.
+-->
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sports Edge</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<link rel="stylesheet" href="/api/sports-edge/concierge.css" />
+<script src="/api/sports-edge/concierge.js" defer></script>
+<style>
+  /* Short aliases DERIVED from the framework theme, never literal hex — so all themes work. */
+  :root {
+    --bg: var(--bg-primary);
+    --panel: var(--bg-card);
+    --border: var(--border-color);
+    --text: var(--text-primary);
+    --dim: var(--text-muted);
+    --green: var(--status-success, #3fb950);
+    --red: var(--status-error, #f85149);
+    --amber: var(--status-warning, #d29922);
+    --blue: var(--accent-primary, #58a6ff);
+    --hdr-h: 44px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  header {
+    position: sticky; top: 0; z-index: 5; height: var(--hdr-h);
+    display: flex; align-items: center; gap: 14px; padding: 0 16px;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  header h1 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: .2px; }
+  header .sub { color: var(--dim); font-size: 12px; }
+  nav { display: flex; gap: 2px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  nav button {
+    background: none; border: none; border-bottom: 2px solid transparent; color: var(--dim);
+    padding: 9px 14px; font: inherit; cursor: pointer;
+  }
+  nav button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--blue); }
+  main { padding: 16px; max-width: 1180px; }
+  section[hidden] { display: none; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 16px; margin-bottom: 14px;
+  }
+  .card > h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; }
+  .muted { color: var(--dim); }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  button.act {
+    background: var(--blue); color: var(--bg); border: none; border-radius: 5px;
+    padding: 6px 12px; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  button.ghost {
+    background: none; color: var(--text); border: 1px solid var(--border);
+    border-radius: 5px; padding: 5px 10px; font: inherit; cursor: pointer;
+  }
+  button.ghost:hover { border-color: var(--blue); }
+  select, input {
+    background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 5px; padding: 6px 9px; font: inherit;
+  }
+  table { width: 100%; border-collapse: collapse; }
+  /* A wide table scrolls inside its card on a phone; the page itself never scrolls sideways. */
+  .card { overflow-x: auto; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--dim); font-weight: 500; font-size: 12px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pos { color: var(--green); } .neg { color: var(--red); }
+  .pill {
+    display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px;
+    border: 1px solid var(--border);
+  }
+  .pill.proven { color: var(--green); border-color: var(--green); }
+  .pill.failing { color: var(--red); border-color: var(--red); }
+  .pill.unproven { color: var(--amber); border-color: var(--amber); }
+  .teamgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
+  .teamgrid button {
+    text-align: left; background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    color: var(--text); padding: 7px 10px; font: inherit; cursor: pointer;
+  }
+  .teamgrid button:hover { border-color: var(--blue); }
+  .teamgrid button.on { border-color: var(--green); color: var(--green); }
+  .gamerow {
+    display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center;
+    padding: 11px 12px; border: 1px solid var(--border); border-radius: 7px; margin-bottom: 7px;
+    background: var(--bg); cursor: pointer;
+  }
+  .gamerow:hover { border-color: var(--blue); }
+  .gamerow .matchup { font-weight: 600; }
+  .lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .linebox { background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 10px 12px; }
+  .linebox .k { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
+  .linebox .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 3px; }
+  .banner {
+    border-left: 3px solid var(--amber); background: var(--bg); padding: 9px 12px;
+    border-radius: 0 6px 6px 0; margin-bottom: 12px; font-size: 12px;
+  }
+  .banner.hard { border-left-color: var(--red); }
+  ul.wire { list-style: none; margin: 0; padding: 0; }
+  ul.wire li { padding: 5px 0; border-bottom: 1px solid var(--border); }
+  ul.wire a { color: var(--blue); text-decoration: none; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+  /* UX audit 2026-11-06: league chips, team search, the refresh bar, a bottom bar on a phone. */
+  .leaguechips .chip { min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  .leaguechips .chip[aria-selected="true"] { background: var(--text-primary, #fff); color: var(--bg-primary, #000); }
+  #teamSearch { width: 100%; min-height: 44px; margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: inherit; font: inherit; }
+  .refreshbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+  .refreshbar .toggle { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; }
+  .refreshbar .toggle input { width: 22px; height: 22px; }
+  #refreshNow, [data-un] { min-height: 44px; }
+  @media (max-width: 640px) {
+    nav[role="tablist"] { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(5, 1fr);
+      gap: 0; margin: 0; padding: 0 0 env(safe-area-inset-bottom, 0); background: var(--bg-primary, #111); border-top: 1px solid var(--border); }
+    nav[role="tablist"] button { min-height: 56px; border-radius: 0; font-size: 13px; padding: 0 2px; }
+    main { padding-bottom: 76px; }
+  }
+</style>
+</head>
+<body>
+<div class="se-workspace">
+<header>
+  <h1>Sports Edge</h1>
+  <span class="sub" id="statusline">loading…</span>
+  <button type="button" class="concierge-toggle" id="conciergeToggle" aria-expanded="true" aria-controls="conciergeRail">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <span>Concierge</span>
+  </button>
+</header>
+<div class="banner" id="bgRefresh" style="display:none" hidden></div>
+<nav role="tablist">
+  <button role="tab" data-tab="teams" aria-selected="true">My Teams</button>
+  <button role="tab" data-tab="games" aria-selected="false">Games</button>
+  <button role="tab" data-tab="preview" aria-selected="false">Preview</button>
+  <button role="tab" data-tab="fantasy" aria-selected="false">Fantasy</button>
+  <button role="tab" data-tab="record" aria-selected="false">Record</button>
+</nav>
+<main>
+  <section id="tab-teams">
+    <div class="card">
+      <h2>Following</h2>
+      <div id="followed" class="muted">nothing yet</div>
+    </div>
+    <div class="card">
+      <h2>Follow a team</h2>
+      <p class="muted">Everything in this app fans out from a team you follow.</p>
+      <div class="row leaguechips" role="tablist" aria-label="League" style="margin-bottom:10px">
+        <button type="button" role="tab" class="chip" data-league="nfl" aria-selected="true">NFL</button>
+        <button type="button" role="tab" class="chip" data-league="ncaaf" aria-selected="false">NCAA Football</button>
+        <button type="button" role="tab" class="chip" data-league="nba" aria-selected="false">NBA</button>
+        <select id="leaguePick" hidden aria-hidden="true"><option value="nfl">NFL</option><option value="ncaaf">NCAA Football</option><option value="nba">NBA</option></select>
+      </div>
+      <input type="search" id="teamSearch" placeholder="Search teams" aria-label="Search teams" autocomplete="off">
+      <div class="teamgrid" id="teamgrid"></div>
+    </div>
+  </section>
+
+  <section id="tab-games" hidden>
+    <div class="card refreshbar" id="refreshBar">
+      <span id="updatedLine" class="muted"></span>
+      <label class="toggle"><input type="checkbox" id="bgToggle"> Keep refreshing previews in the background</label>
+      <button type="button" class="ghost" id="refreshNow">Refresh now</button>
+      <span id="refreshOut" class="muted" role="status"></span>
+    </div>
+    <div class="card">
+      <h2>Next up</h2>
+      <div id="gamelist" class="muted">loading…</div>
+    </div>
+  </section>
+
+  <section id="tab-preview" hidden>
+    <div id="previewBody" class="muted">Pick a game on the Games tab.</div>
+  </section>
+
+  <section id="tab-fantasy" hidden>
+    <div id="fantasyBody" class="muted">loading…</div>
+  </section>
+
+  <section id="tab-record" hidden>
+    <div class="banner hard" id="recordBanner">
+      Phase 1 stakes nothing. Every call is registered before kickoff and graded afterwards; a
+      strategy may only size a bet once it beats both the market's Brier score and the closing line.
+    </div>
+    <div class="card">
+      <h2>Strategy scorecard</h2>
+      <div id="scorecard" class="muted">loading…</div>
+    </div>
+    <div class="card">
+      <h2>Ledger</h2>
+      <div id="ledger" class="muted">loading…</div>
+    </div>
+  </section>
+</main>
+</div>
+
+<!-- The kernel's one chat window as Sports Quant's concierge (concierge.js mounts it here and it fills the rail). -->
+<aside id="conciergeRail" class="concierge-rail" aria-label="Sports Quant"></aside>
+
+<script>
+// Classic script, no modules — the surface convention across this codebase.
+var API = '/api/sports-edge';
+var state = { followed: [], games: [], currentEvent: null };
+
+function el(id) { return document.getElementById(id); }
+function esc(s) {
+  return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function signed(n, d) { var v = Number(n) || 0; return (v > 0 ? '+' : '') + v.toFixed(d === undefined ? 1 : d); }
+function pct(n) { return Number.isFinite(Number(n)) ? (Number(n) * 100).toFixed(1) + '%' : '—'; }
+function cls(n) { return Number(n) > 0 ? 'pos' : (Number(n) < 0 ? 'neg' : ''); }
+function american(n) { return Number.isFinite(Number(n)) ? (Number(n) > 0 ? '+' + n : String(n)) : '—'; }
+
+function jget(url) {
+  return fetch(url, { credentials: 'same-origin' }).then(function (r) {
+    return r.json().then(function (b) { if (!r.ok) throw new Error(b.error || r.status); return b; });
+  });
+}
+function jbody(method, url, obj) {
+  return fetch(url, {
+    method: method, credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: obj === undefined ? undefined : JSON.stringify(obj)
+  }).then(function (r) {
+    return r.json().then(function (b) { if (!r.ok) throw new Error(b.error || r.status); return b; });
+  });
+}
+
+// ---- tabs -------------------------------------------------------------------
+Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) {
+  b.addEventListener('click', function () { showTab(b.getAttribute('data-tab')); });
+});
+function showTab(name) {
+  Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) {
+    b.setAttribute('aria-selected', String(b.getAttribute('data-tab') === name));
+  });
+  ['teams', 'games', 'preview', 'fantasy', 'record'].forEach(function (t) { el('tab-' + t).hidden = (t !== name); });
+  if (name === 'games') loadGames();
+  if (name === 'fantasy') loadFantasy();
+  if (name === 'record') loadRecord();
+}
+
+// ---- teams ------------------------------------------------------------------
+/* League chips load at once; the hidden select keeps the one value loadTeams reads. */
+Array.prototype.forEach.call(document.querySelectorAll('.leaguechips [data-league]'), function (c) {
+  c.addEventListener('click', function () {
+    el('leaguePick').value = c.getAttribute('data-league');
+    Array.prototype.forEach.call(document.querySelectorAll('.leaguechips [data-league]'), function (x) { x.setAttribute('aria-selected', String(x === c)); });
+    loadTeams();
+  });
+});
+el('teamSearch').addEventListener('input', filterTeams);
+function filterTeams() {
+  var q = el('teamSearch').value.trim().toLowerCase();
+  Array.prototype.forEach.call(el('teamgrid').querySelectorAll('button'), function (b) {
+    b.hidden = !!q && String(b.getAttribute('data-name') || '').toLowerCase().indexOf(q) < 0;
+  });
+}
+function loadTeams() {
+  var league = el('leaguePick').value;
+  el('teamgrid').innerHTML = '<span class="muted">loading…</span>';
+  jget(API + '/teams?league=' + encodeURIComponent(league)).then(function (d) {
+    var followedKeys = state.followed.map(function (f) { return f.league + ':' + f.team; });
+    el('teamgrid').innerHTML = d.teams.map(function (t) {
+      var on = followedKeys.indexOf(league + ':' + t.abbreviation) >= 0;
+      return '<button class="' + (on ? 'on' : '') + '" data-team="' + esc(t.abbreviation) +
+        '" data-id="' + esc(t.id) + '" data-name="' + esc(t.displayName) + '">' +
+        esc(t.displayName) + '</button>';
+    }).join('');
+    filterTeams();
+    Array.prototype.forEach.call(el('teamgrid').querySelectorAll('button'), function (b) {
+      b.addEventListener('click', function () {
+        var on = b.classList.contains('on');
+        var league2 = el('leaguePick').value;
+        var p = on
+          ? fetch(API + '/follow/' + league2 + '/' + b.getAttribute('data-team'),
+              { method: 'DELETE', credentials: 'same-origin' }).then(function (r) { return r.json(); })
+          : jbody('POST', API + '/follow', {
+              league: league2, team: b.getAttribute('data-team'),
+              teamId: b.getAttribute('data-id'), displayName: b.getAttribute('data-name')
+            });
+        p.then(function (d2) { state.followed = d2.teams || []; b.classList.toggle('on'); renderFollowed(); })
+         .catch(function (e) { alert(e.message); });
+      });
+    });
+  }).catch(function (e) { el('teamgrid').innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; });
+}
+
+function renderFollowed() {
+  if (!state.followed.length) { el('followed').innerHTML = '<span class="muted">nothing yet</span>'; return; }
+  el('followed').innerHTML = '<table><tr><th>League</th><th>Team</th><th></th></tr>' +
+    state.followed.map(function (f) {
+      return '<tr><td>' + esc(f.league.toUpperCase()) + '</td><td>' +
+        esc(f.displayName || f.team) + '</td><td class="num"><button class="ghost" data-un="' +
+        esc(f.league) + '/' + esc(f.team) + '">Unfollow</button></td></tr>';
+    }).join('') + '</table>';
+  Array.prototype.forEach.call(el('followed').querySelectorAll('[data-un]'), function (b) {
+    b.addEventListener('click', function () {
+      fetch(API + '/follow/' + b.getAttribute('data-un'), { method: 'DELETE', credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { state.followed = d.teams || []; renderFollowed(); loadTeams(); });
+    });
+  });
+}
+
+// ---- games ------------------------------------------------------------------
+/**
+ * What an empty Games list says once the schedule read succeeded: the window it covered and, when
+ * the server found one further ahead, the next game (a bye week read as a broken schedule). The
+ * list is read live from the schedule; background refresh only builds previews.
+ */
+function emptyGamesText(d) {
+  var days = Number(d && d.horizonDays) || 0;
+  var head = 'No games for your teams in the next ' + (days ? days + ' day' + (days === 1 ? '' : 's') : 'few days') + '.';
+  var g = d && d.nextGame;
+  if (g && g.date) {
+    return head + ' Next: ' + g.awayTeam + ' @ ' + g.homeTeam + ', ' + new Date(g.date).toLocaleString(undefined,
+      { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '.';
+  }
+  var ahead = Number(d && d.nextGameLookaheadDays) || 0;
+  return head + (ahead ? ' None is scheduled in the next ' + ahead + ' days either.' : '');
+}
+function loadGames() {
+  el('gamelist').innerHTML = '<span class="muted">loading…</span>';
+  jget(API + '/games').then(function (d) {
+    state.games = d.games || [];
+    if (d.awaitingFollow) {
+      el('gamelist').innerHTML = '<span class="muted">Follow a team first — this app only looks at games your teams play.</span>';
+      return;
+    }
+    if (!state.games.length) {
+      // An empty list is only an ANSWER when the read succeeded. Saying "no games" after a failed
+      // upstream read is a lie the reader will act on.
+      el('gamelist').innerHTML = (d.upstreamOk === false)
+        ? '<div class="banner hard">Could not reach the schedule service just now, so this list is ' +
+          'incomplete — this is NOT "your teams have no games". Try again in a moment.</div>'
+        : '<span class="muted">' + esc(emptyGamesText(d)) + '</span>';
+      return;
+    }
+    if (d.upstreamOk === false) {
+      el('gamelist').innerHTML = '<div class="banner hard">Some schedule reads failed, so this list ' +
+        'may be incomplete.</div>';
+    } else {
+      el('gamelist').innerHTML = '';
+    }
+    el('gamelist').innerHTML += state.games.map(function (row, i) {
+      var g = row.game;
+      var h = row.headline;
+      var when = new Date(g.date).toLocaleString();
+      var mid = h
+        ? '<div>our line <strong>' + esc(g.homeTeam) + ' ' + signed(-h.projectedMargin) + '</strong>' +
+          ' &middot; ' + pct(h.homeWinProbability) + ' ' + esc(g.homeTeam) + '</div>'
+        : '<div class="muted">preview not built yet</div>';
+      var right = (h && h.topEdge)
+        ? '<span class="pill proven">' + esc(h.topEdge.selection) + ' &middot; ' +
+          (h.topEdge.edge * 100).toFixed(1) + ' pts</span>'
+        : '<span class="pill muted">no call</span>';
+      return '<div class="gamerow" data-i="' + i + '">' +
+        '<div><div class="matchup">' + esc(g.awayTeam) + ' @ ' + esc(g.homeTeam) + '</div>' +
+        '<div class="muted">' + esc(when) + (g.venue ? ' &middot; ' + esc(g.venue) : '') + '</div></div>' +
+        mid + right + '</div>';
+    }).join('');
+    Array.prototype.forEach.call(el('gamelist').querySelectorAll('.gamerow'), function (r) {
+      r.addEventListener('click', function () { openPreview(state.games[Number(r.getAttribute('data-i'))]); });
+    });
+  }).catch(function (e) { el('gamelist').innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; });
+}
+
+// ---- preview ----------------------------------------------------------------
+function openPreview(row) {
+  showTab('preview');
+  var g = row.game;
+  state.currentEvent = g;
+  var league = g.league || 'nfl';
+  el('previewBody').innerHTML = '<div class="muted">reading the preview for ' +
+    esc(g.awayTeam) + ' @ ' + esc(g.homeTeam) + '…</div>';
+  // GET only reads a stored preview; when none is stored yet the page asks the server to build one.
+  jget(API + '/preview/' + encodeURIComponent(g.eventId) + '?league=' + encodeURIComponent(league))
+    .then(function (d) {
+      if (d.built) return d;
+      el('previewBody').innerHTML = '<div class="muted">building the preview for ' +
+        esc(g.awayTeam) + ' @ ' + esc(g.homeTeam) + '…</div>';
+      return buildPreview(g.eventId, league, false);
+    })
+    .then(renderPreview)
+    .catch(function (e) { el('previewBody').innerHTML = '<div class="muted">' + esc(e.message) + '</div>'; });
+}
+
+/** Build (or rebuild) a game's preview on the server; it is stored and its calls registered. */
+function buildPreview(eventId, league, refresh) {
+  return jbody('POST', API + '/preview/' + encodeURIComponent(eventId) + '/build', { league: league, refresh: refresh });
+}
+
+function renderPreview(d) {
+  var p = d.preview, L = p.line, q = p.quote || {};
+  var marketMargin = Number.isFinite(q.homeSpread) ? -q.homeSpread : null;
+  var parts = [];
+
+  if (p.carriedOver) {
+    parts.push('<div class="banner">Ratings are leaning on last season — this season has too few ' +
+      'games to stand on its own yet, so Elo was carried over and regressed toward average. Treat ' +
+      'these numbers as softer than they will be in a month.</div>');
+  }
+
+  parts.push('<div class="card"><h2>' + esc(p.awayTeam) + ' @ ' + esc(p.homeTeam) + '</h2>' +
+    '<div class="muted">' + esc(new Date(p.date).toLocaleString()) +
+    (p.venue ? ' &middot; ' + esc(p.venue) : '') + (p.neutralSite ? ' &middot; neutral site' : '') +
+    ' &middot; rest ' + esc(p.context.restDays.home) + 'd / ' + esc(p.context.restDays.away) + 'd</div>' +
+    '<div class="lines" style="margin-top:12px">' +
+      box('Our line', esc(p.homeTeam) + ' ' + signed(-L.projectedMargin)) +
+      box('Book line', marketMargin === null ? '—' : esc(p.homeTeam) + ' ' + signed(-marketMargin)) +
+      box('Our ' + esc(p.homeTeam) + ' win', pct(L.homeWinProbability)) +
+      box('ESPN ' + esc(p.homeTeam) + ' win', p.context.espnHomeWinPct ? p.context.espnHomeWinPct.toFixed(1) + '%' : '—') +
+    '</div></div>');
+
+  // The calls.
+  if (p.edges && p.edges.length) {
+    parts.push('<div class="card"><h2>Calls</h2><table>' +
+      '<tr><th>Market</th><th>Selection</th><th class="num">Our %</th><th class="num">Market %</th>' +
+      '<th class="num">Edge</th><th class="num">Price</th><th class="num">Kelly</th></tr>' +
+      p.edges.map(function (e) {
+        return '<tr><td>' + esc(e.market) + '</td><td><strong>' + esc(e.selection) + '</strong> (' +
+          esc(e.side === 'home' ? p.homeTeam : p.awayTeam) + ')</td>' +
+          '<td class="num">' + pct(e.modelProbability) + '</td>' +
+          '<td class="num">' + pct(e.marketProbability) + '</td>' +
+          '<td class="num pos">' + (e.edge * 100).toFixed(1) + ' pts</td>' +
+          '<td class="num">' + american(e.price) + '</td>' +
+          '<td class="num">' + (e.kelly * 100).toFixed(2) + '%</td></tr>';
+      }).join('') + '</table>' +
+      '<p class="muted" style="margin:9px 0 0">Kelly is what we WOULD stake. Phase 1 stakes zero ' +
+      'until the scorecard says this model beats the closing line.</p></div>');
+  } else {
+    parts.push('<div class="card"><h2>Calls</h2><p class="muted">No disagreement with the book big ' +
+      'enough to bet. This is the normal outcome and it is not a failure — most games are priced ' +
+      'correctly.</p></div>');
+  }
+
+  // How the line was built.
+  parts.push('<div class="card"><h2>How the line was built</h2><table>' +
+    '<tr><th>Model</th><th class="num">Points</th><th>Basis</th></tr>' +
+    L.signals.map(function (s) { return modelRow(s, 'strength'); }).join('') +
+    L.adjustments.map(function (s) { return modelRow(s, 'context'); }).join('') +
+    '<tr><td><strong>Projected margin</strong></td><td class="num"><strong>' +
+      signed(L.projectedMargin) + '</strong></td><td class="muted">strength averaged, context added</td></tr>' +
+    '</table>' +
+    (L.shadow && L.shadow.length
+      ? '<p class="muted" style="margin:10px 0 0">Recorded but not voting: ' +
+        L.shadow.map(function (s) { return esc(s.model); }).join(', ') +
+        ' — these accumulate their own record so we can tell whether this model adds anything.</p>'
+      : '') +
+    '</div>');
+
+  parts.push('<div class="cols">' + injuryCard(p, 'home') + injuryCard(p, 'away') + '</div>');
+
+  // Unit matchup + form.
+  var r = p.ratings || {};
+  parts.push('<div class="card"><h2>Unit matchup</h2><table>' +
+    '<tr><th>Team</th><th class="num">Elo</th><th class="num">Power</th><th class="num">Offense</th>' +
+    '<th class="num">Defense</th><th>ATS</th><th>Last five</th></tr>' +
+    [p.homeTeam, p.awayTeam].map(function (t) {
+      var x = r[t] || {};
+      return '<tr><td><strong>' + esc(t) + '</strong></td>' +
+        '<td class="num">' + esc(x.elo) + '</td>' +
+        '<td class="num ' + cls(x.power) + '">' + signed(x.power) + '</td>' +
+        '<td class="num ' + cls(x.offense) + '">' + signed(x.offense) + '</td>' +
+        '<td class="num ' + cls(x.defense) + '">' + signed(x.defense) + '</td>' +
+        '<td>' + esc((p.context.ats || {})[t] || '—') + '</td>' +
+        '<td class="muted">' + esc((p.context.form || {})[t] || '—') + '</td></tr>';
+    }).join('') + '</table>' +
+    '<p class="muted" style="margin:9px 0 0">Offense and defense are points per game better than ' +
+    'average, adjusted for who each team played.</p></div>');
+
+  if (p.context.news && p.context.news.length) {
+    parts.push('<div class="card"><h2>The wire</h2><ul class="wire">' +
+      p.context.news.map(function (n) {
+        return '<li>' + (n.link ? '<a href="' + esc(n.link) + '" target="_blank" rel="noopener">' +
+          esc(n.headline) + '</a>' : esc(n.headline)) + '</li>';
+      }).join('') + '</ul>' +
+      '<p class="muted" style="margin:9px 0 0">Headlines are shown for you to read. They are not ' +
+      'parsed into a hidden adjustment — nothing here silently moves the line.</p></div>');
+  }
+
+  if (d.calls && d.calls.length) {
+    parts.push('<div class="card"><h2>What we have already registered</h2><table>' +
+      '<tr><th>Strategy</th><th>Selection</th><th class="num">Our %</th><th class="num">Edge</th>' +
+      '<th>Status</th></tr>' +
+      d.calls.map(function (c) {
+        var status = c.settled
+          ? (c.won ? '<span class="pos">won</span>' : '<span class="neg">lost</span>')
+          : '<span class="muted">pending</span>';
+        return '<tr><td>' + esc(c.strategy) + '</td><td>' + esc(c.selection) + '</td>' +
+          '<td class="num">' + pct(c.model_prob) + '</td>' +
+          '<td class="num">' + (Number(c.edge) * 100).toFixed(1) + '</td><td>' + status + '</td></tr>';
+      }).join('') + '</table></div>');
+  }
+
+  parts.push('<div class="card" id="previewLineCard"><h2>Line movement &amp; opener confidence</h2>' +
+    '<div id="previewLineHistory" class="muted">checking captured lines…</div></div>');
+
+  parts.push('<div class="row" style="margin-bottom:20px"><button class="ghost" id="rebuild">Rebuild this preview</button>' +
+    '<span class="muted">built ' + esc(new Date(d.generatedAt).toLocaleString()) + '</span></div>');
+
+  el('previewBody').innerHTML = parts.join('');
+  loadPreviewLineHistory(p);
+  var rb = el('rebuild');
+  if (rb) {
+    rb.addEventListener('click', function () {
+      rb.disabled = true; rb.textContent = 'rebuilding…';
+      buildPreview(p.eventId, p.league, true)
+        .then(renderPreview).catch(function (e) { rb.disabled = false; rb.textContent = 'Rebuild this preview'; alert(e.message); });
+    });
+  }
+}
+
+function openerBadge(conf) {
+  if (conf === 'confirmed-open') return '<span class="pill proven">Confirmed open</span>';
+  if (conf === 'observed-early') return '<span class="pill unproven">Observed early</span>';
+  if (conf === 'late-pickup') return '<span class="pill">Late pickup</span>';
+  return '<span class="pill muted">Unknown opener</span>';
+}
+
+function loadPreviewLineHistory(p) {
+  var boxEl = el('previewLineHistory');
+  if (!boxEl || !p || !p.eventId) return;
+  var url = API + '/lines/' + encodeURIComponent(p.eventId) + (p.date ? '?kickoff=' + encodeURIComponent(p.date) : '');
+  fetch(url, { credentials: 'same-origin' }).then(function (r) {
+    if (!r.ok) return null;
+    return r.json();
+  }).then(function (data) {
+    if (!data || !data.movement || !data.movement.firstSeen) {
+      boxEl.innerHTML = '<span class="muted">No captured line history for this game yet.</span>';
+      return;
+    }
+    var m = data.movement, first = m.firstSeen, latest = m.latest || first;
+    var winTag = m.firstInOpenWindow ? 'in open window' : 'outside open window';
+    var priorTag = m.firstPriorPollAbsent ? 'prior poll had no price' : 'no prior empty poll';
+    var lead = Number.isFinite(m.openerLeadHours) ? ' &middot; ' + m.openerLeadHours + 'h before kickoff' : '';
+    var moveTxt = m.netSpreadMove === null ? 'no spread move recorded' : 'net move ' + signed(m.netSpreadMove) + ' pts';
+    boxEl.innerHTML = '<div class="row" style="margin-bottom:8px">' + openerBadge(m.openerConfidence) +
+      '<span class="pill">' + esc(winTag) + '</span>' +
+      '<span class="pill">' + esc(priorTag) + '</span>' +
+      '<span class="muted">' + esc(first.book || 'book') + lead + '</span></div>' +
+      '<div class="muted">First seen: ' + esc(first.homeSpread === null ? '—' : p.homeTeam + ' ' + signed(first.homeSpread)) +
+      ' &rarr; Latest: ' + esc(latest.homeSpread === null ? '—' : p.homeTeam + ' ' + signed(latest.homeSpread)) +
+      ' &middot; ' + esc(moveTxt) + ' &middot; ' + esc((data.observations || []).length) + ' quote step(s)</div>';
+  }).catch(function () {
+    boxEl.innerHTML = '<span class="muted">Line history unavailable.</span>';
+  });
+}
+
+function box(k, v) { return '<div class="linebox"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>'; }
+
+function modelRow(s, kind) {
+  var pts = Number.isFinite(s.points) ? signed(s.points) : '—';
+  return '<tr><td>' + esc(s.model) + ' <span class="muted">(' + kind + ')</span></td>' +
+    '<td class="num ' + cls(s.points) + '">' + pts + '</td>' +
+    '<td class="muted">' + esc(s.basis) + '</td></tr>';
+}
+
+function injuryCard(p, side) {
+  var team = side === 'home' ? p.homeTeam : p.awayTeam;
+  var a = p.line.availability[side] || { points: 0, keyLosses: [] };
+  var rows = a.keyLosses.length
+    ? a.keyLosses.map(function (l) {
+        return '<tr><td>' + esc(l.player) + '</td><td>' + esc(l.position) + '</td>' +
+          '<td>' + esc(l.status) + '</td><td class="num neg">' + l.points.toFixed(2) + '</td></tr>';
+      }).join('')
+    : '<tr><td colspan="4" class="muted">clean report</td></tr>';
+  return '<div class="card"><h2>' + esc(team) + ' availability &middot; ' +
+    '<span class="' + cls(a.points) + '">' + signed(a.points, 2) + ' pts</span></h2>' +
+    '<table><tr><th>Player</th><th>Pos</th><th>Status</th><th class="num">Cost</th></tr>' +
+    rows + '</table>' +
+    '<p class="muted" style="margin:9px 0 0">Cost is positional leverage scaled by the player\'s ' +
+    'real share of his team\'s production, and by how likely he is to actually miss.</p></div>';
+}
+
+// ---- record -----------------------------------------------------------------
+function loadRecord() {
+  jget(API + '/scorecard').then(function (d) {
+    if (!d.verdicts.length) {
+      el('scorecard').innerHTML = '<span class="muted">Nothing graded yet. Verdicts appear once ' +
+        'games finish and the grader has run.</span>';
+      return;
+    }
+    el('scorecard').innerHTML = '<table><tr><th>Strategy</th><th>Verdict</th><th class="num">Graded</th>' +
+      '<th class="num">W-L</th><th class="num">Brier</th><th class="num">Market Brier</th>' +
+      '<th class="num">Mean CLV</th><th class="num">P&amp;L (u)</th></tr>' +
+      d.verdicts.map(function (v) {
+        var r = v.rollup;
+        return '<tr><td><strong>' + esc(v.strategy) + '</strong><div class="muted">' + esc(v.reason) + '</div></td>' +
+          '<td><span class="pill ' + v.verdict.toLowerCase() + '">' + esc(v.verdict) + '</span></td>' +
+          '<td class="num">' + r.graded + '</td>' +
+          '<td class="num">' + r.wins + '-' + (r.graded - r.wins) + '</td>' +
+          '<td class="num">' + r.brier.toFixed(4) + '</td>' +
+          '<td class="num">' + r.marketBrier.toFixed(4) + '</td>' +
+          '<td class="num ' + cls(r.meanClv) + '">' + (r.meanClv * 100).toFixed(2) + '</td>' +
+          '<td class="num ' + cls(r.pnlUnits) + '">' + r.pnlUnits.toFixed(2) + '</td></tr>';
+      }).join('') + '</table>';
+  }).catch(function (e) { el('scorecard').innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; });
+
+  jget(API + '/ledger?limit=100').then(function (d) {
+    if (!d.rows.length) { el('ledger').innerHTML = '<span class="muted">no calls registered yet</span>'; return; }
+    el('ledger').innerHTML = '<table><tr><th>When</th><th>Game</th><th>Strategy</th><th>Selection</th>' +
+      '<th class="num">Our %</th><th class="num">Edge</th><th>Result</th></tr>' +
+      d.rows.map(function (r) {
+        var res = r.settled ? (r.won ? '<span class="pos">won</span>' : '<span class="neg">lost</span>')
+                            : '<span class="muted">pending</span>';
+        return '<tr><td class="muted">' + esc(new Date(r.created_at).toLocaleDateString()) + '</td>' +
+          '<td>' + esc(r.away_team) + ' @ ' + esc(r.home_team) + '</td>' +
+          '<td>' + esc(r.strategy) + '</td><td>' + esc(r.selection) + '</td>' +
+          '<td class="num">' + pct(r.model_prob) + '</td>' +
+          '<td class="num">' + (Number(r.edge) * 100).toFixed(1) + '</td><td>' + res + '</td></tr>';
+      }).join('') + '</table>';
+  }).catch(function (e) { el('ledger').innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; });
+}
+
+
+// ---- fantasy ----------------------------------------------------------------
+// The fantasy half moved to its own app, Fantasy Football (ADR-146 D1). This tab stays so the
+// person who looks for it here is told where it went instead of finding it silently gone; its
+// old routes answer 410 with the same address.
+function loadFantasy() {
+  el('fantasyBody').innerHTML = '<div class="card"><h2>Fantasy moved to its own app</h2>' +
+    '<p>Your fantasy leagues, the lineup advisor and the start/sit record now live in ' +
+    '<strong>Fantasy Football</strong>, where your team, leagues and ledger are yours alone — ' +
+    'no other user, operator included, can see them, and only your own ESPN connection is used.</p>' +
+    '<p class="muted">A league linked here needs linking once more there (the same league id). ' +
+    'Calls recorded here are not carried over and are no longer graded.</p>' +
+    '<p><a class="act" target="_top" href="/cockpit/?app=fantasy-football">Open Fantasy Football</a></p></div>';
+}
+
+// ---- boot -------------------------------------------------------------------
+jget(API + '/follow').then(function (d) {
+  state.followed = d.teams || [];
+  renderFollowed();
+  loadTeams();
+  if (state.followed.length) showTab('games');
+}).catch(function (e) { el('followed').innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; });
+
+// ---- background refresh: the person's own refresh-pass job ---------------------
+/* What the header says about the background pass, from the person's schedule row (GET /api/v1/agent/schedules).
+   listed=false means the host gave no schedule list at all, so nothing is claimed either way. */
+function backgroundRefreshState(row, listed, hours) {
+  if (!listed) return { on: null, line: 'background refresh: unknown on this host', banner: '' };
+  var active = Boolean(row && row.activation && row.status === 'active');
+  if (active) return { on: true, line: 'background refresh on (every ' + hours + 'h)', banner: '' };
+  var offer = row && row.offer ? row.offer : 'Keep my followed teams\u2019 previews, lines and graded calls fresh';
+  var why = row && row.status && row.status !== 'not-activated' ? ' (your job is ' + esc(row.status) + (row.reason ? ': ' + esc(row.reason) : '') + ')' : '';
+  return { on: false, line: 'background refresh off',
+    banner: '<b>Background refresh is off' + why + '.</b> Lines, grades and previews update only when your ' +
+      'refresh job runs. Turn on \u201c' + esc(offer) + '\u201d on the <a target="_top" href="/swarm-admin/jobs">Jobs screen</a>.' };
+}
+function refreshScheduleRow(sched) {
+  return fetch('/api/v1/agent/schedules', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (j) {
+      var rows = j.schedules || j.jobs || [];
+      return rows.find(function (x) { return x.app === sched.app && x.name === sched.name; }) || null;
+    });
+}
+
+var refreshRow = null;
+/* The app's own background-refresh toggle: it turns this person's refresh job on or off through the schedule endpoint. */
+el('bgToggle').addEventListener('change', function () {
+  var want = el('bgToggle').checked; el('refreshOut').textContent = 'Saving…';
+  (refreshRow ? refreshScheduleRow(refreshRow) : Promise.resolve(null)).then(function (row) {
+    if (!row || !row.id) throw new Error('This installation has no refresh job for Sports Edge.');
+    return fetch('/api/v1/agent/schedules/' + encodeURIComponent(row.id) + '/' + (want ? 'activate' : 'deactivate'), {
+      method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(want ? { class: 'person' } : {}) });
+  }).then(function (resp) {
+    if (!resp.ok) throw new Error('The refresh job could not be changed (HTTP ' + resp.status + ').');
+    el('refreshOut').textContent = want ? 'Saved. Previews keep refreshing in the background.' : 'Saved. Background refresh is off.';
+  }).catch(function (e) { el('bgToggle').checked = !want; el('refreshOut').textContent = e.message; });
+});
+el('refreshNow').addEventListener('click', function () {
+  var b = el('refreshNow'); b.disabled = true; el('refreshOut').textContent = 'Refreshing…';
+  jbody('POST', API + '/refresh/run', {}).then(function () { el('refreshOut').textContent = 'Updated just now.'; loadGames(); })
+    .catch(function (e) { el('refreshOut').textContent = 'Refresh failed: ' + e.message; })
+    .then(function () { b.disabled = false; });
+});
+jget(API + '/status').then(function (d) {
+  var r = d.refresh || {}, last = r.lastPassAt || r.lastRun;
+  el('updatedLine').textContent = last ? 'Updated ' + new Date(last).toLocaleString() : 'Not refreshed yet';
+  var cad = r.lineCaptureCadence;
+  var winNote = cad && cad.activeWindowLeagues && cad.activeWindowLeagues.length
+    ? ' · open window (' + cad.activeWindowLeagues.join('/').toUpperCase() + ' ' + cad.currentMinutes + 'm poll)'
+    : '';
+  var head = 'NFL ' + d.season.nfl + ' · NBA ' + d.season.nba +
+    (last ? ' · refreshed ' + new Date(last).toLocaleString() : ' · not refreshed yet') + winNote;
+  el('statusline').textContent = head;
+  if (!r.schedule) return;
+  var hours = Math.round((Number(r.intervalMinutes) || 180) / 6) / 10;
+  refreshScheduleRow(r.schedule).then(function (row) { return backgroundRefreshState(row, true, hours); },
+    function () { return backgroundRefreshState(null, false, hours); })
+    .then(function (st) {
+      el('statusline').textContent = head + ' · ' + st.line;
+      el('bgToggle').checked = st.on === true;
+      el('bgToggle').disabled = st.on === null;
+    });
+  refreshRow = r.schedule;
+}).catch(function () { el('statusline').textContent = ''; });
+</script>
+</body>
+</html>

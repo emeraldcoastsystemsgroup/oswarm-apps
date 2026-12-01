@@ -1,0 +1,936 @@
+# 1.12.3 | maintainer@emeraldcoastsystemsgroup.com | Declare restricted source editing with paired native public-share and typed-object authorization.
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | 1.6.2: ship the manual timeline editor's pure half (CREATE-EDIT-05a) - the shared timeline document contract, immutable operations, bounded history and the timeline-to-FFmpeg compiler - with two registered Lab cases. No route, table, permission or surface change.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.7.0: the manual editor's persistence and routes (CREATE-EDIT-05b) - migration 068 (private forced-RLS projects, immutable revisions and owned media), the /api/video/editor routes mounted beside the studio, and Video's first named authorization catalog, which binds every existing studio, series, pump, summary and readiness endpoint as well. Activating this release on an installation with existing Video grants needs the reviewed AUTH-07 catalog migration; a legacy app-admin assignment is not translated.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.8.0: export jobs for the manual editor (CREATE-EDIT-05c) - migration 069 (forced two-arm owner RLS), the runtime FFmpeg behind a Video-owned adapter with one encode per process, one job per owner, four queued, cancellation that terminates only the tracked child, a private work directory that is always removed, epoch-scoped interruption on restart and publication only after the real output is decoded and verified. Five export bindings join the catalog; no new permission or role.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.9.0: the manual editor screen (CREATE-EDIT-05d) - a Video editor tile at /api/video/editor: import clips and music with the native picker, trim, split, reorder and remove, clip and music volume, titles, undo and redo, frame-exact in-browser preview, save and reopen, and export or preview through the export jobs; every action has a keyboard equivalent. Three bindings join the catalog: the page and its fixed module allowlist under editor.view, and deleting one unused upload under editor.delete. Ships the installed-box acceptance walk (tests/editor-live-acceptance.mjs) with its committed one-second clip.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.9.2: authorization.yaml binds the package's three bots to studio.generate, so a protected chat turn to the concierge (screenplay-writer) is admitted instead of refused authorization_operation_unbound. No route, tool or bot change.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Import vids-operator from its single owning application, vids, instead of relying on global aliases or duplicate bot ownership.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.9.4: declare existing series storyboarding and pump schema; await native ticket and screenplay acknowledgements.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.9.5: use declared native media transport and full-read-set transactions while retaining ordinary PostgreSQL behavior.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | video-editor routing words "video studio" and "video project": "Create a new project in Video Studio" scored Scene Studio's "studio" and never this app, so Jarvis offered Scene Studio for it. No route, tool, permission or binding change.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Sweep 13: the held editor tools read 'Video New Project' / 'Video Apply Edits' with no sentence on their approval cards; they are 'New video project' / 'Apply video edits' with a cardText each. Words only: no route, scope, schema or binding change.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Declare protected owned-job discovery and approval-held Motion job import with closed inputs.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 1.11.1: save the current timeline automatically before concierge reads and refresh its native document on return.
+# -----------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — video ("Video Studio")
+# Carved out of OSHAL core 2026-07-19 (ADR-085 Wave 3, "skill with a surface" —
+# ONLY the surface carves). This package is the app: the /api/video routes
+# (storyboard / generate / list / series lifecycle — routes/video-routes.js built
+# from src-routes/), the studio surface (tools/video.html, self-served at
+# /api/video/ui from ctx.appPackageDir), package COPIES of the three personas for
+# the registrar, and migration COPIES for fresh installs.
+#
+# What STAYS framework-resident per ADR-093 (this package ships none of it):
+#   - the video-series CONDUCTOR engine (src/app/series-pipeline.ts /
+#     series-orchestrator.ts / series-dispatch.ts / series-drive.ts) + the
+#     startSeriesReconciler cron in server.ts — the packaged routes reach it via
+#     @/ aliases; the conductor is the runtime (ADR-082);
+#   - the src/features/video-generation slice (renderVideo, storyboard sanitizer,
+#     Veo cost model);
+#   - the video-director (…048) + screenplay-writer (…052) INLINE nodes,
+#     registered in BOTH swarm-bot-registry blocks, + the kernel personas;
+#   - scripts/migrations/066-video-series.sql + 067-video-episode-scenes.sql
+#     (kernel-owned history; this package ships migrations/ COPIES so fresh
+#     installs create the hand-off tables);
+#   - the SHARED vids-operator remote-client desktop worker
+#     (packages/oshal-vids-operator) + its registry entries — the render stage.
+# Framework: OSHAL (see docs/adr/085-remote-app-packages-and-registries.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 1.12.0: shared direct editor with selectable native content, typed properties, compact commands and verified saved outputs.
+# 25 | maintainer@emeraldcoastsystemsgroup.com | 1.12.2: admit the manual timeline without Vids while retaining explicit generation dependencies.
+# 26 | maintainer@emeraldcoastsystemsgroup.com | 1.12.4: on a phone an empty project shows Add a clip as its one first action and the app bar is one row; the manifest no longer forces the sakura theme, so Video wears the person's portal theme (Roger, trial.oswarm.ai, 2026-11-06, F4).
+# 27 | maintainer@emeraldcoastsystemsgroup.com | 1.13.0, the oshal design standard (docs/ux/design-standard.md §2.8, §5.1; CapCut and InShot, REFP CONVENTIONS §5.3): the editor screen declares its contract, keeps the preview, transport, timeline and one bottom tool row (Add, Text, Audio, Concierge, More; a clip's own tools when one is selected), puts Add a clip inside the empty timeline as the one first action and Export as the one primary once there is a clip, opens every tool as an opaque sheet the phone's Back closes, greys the functions both references have that Video lacks (RP-VID-01..10, RP-ALL-01) and declares graphite, the dark category look D2 allows the video editors, worn only when the person saved no theme. No route, permission or binding change.
+# 28 | maintainer@emeraldcoastsystemsgroup.com | 1.13.1: put Video editor first in ui.static, withhold Video Studio's render form behind an Open Video editor card when rendering is unconfigured, step Video Studio 1-2-3-4 with Cancel, draft persistence and 44px controls when configured, and offer Generate a clip inside Video editor's Add sheet only when a Vids worker is online.
+# 29 | maintainer@emeraldcoastsystemsgroup.com | 1.14.0: ship RP-VID-01..10 vertical slices — per-clip speed (0.25x-4x) with pitch-preserving atempo, acoustic auto-captions, procedural CC0 stickers, named color looks, chroma key, foreground background matting, libflite TTS voice clips, 3-level stabilization, 720p/1080p/4K 30/60fps exports, and CC0-1.0 procedural music & sound-effects library.
+# 30 | maintainer@emeraldcoastsystemsgroup.com | 1.14.1 (RP-ALL-01): remove the duplicate greyed Summarize planned chip from the Video Concierge panel so only the kernel's live Summarize and Suggest improvements prompt chips appear.
+# 31 | maintainer@emeraldcoastsystemsgroup.com | 1.14.2: person-facing and model-facing product references name Open Swarm; technical identifiers remain unchanged. Guard: tests/product-name.test.js.
+# 32 | maintainer@emeraldcoastsystemsgroup.com | 1.14.3 (Roger, 2026-11-17, in production: the video editor's concierge did not work): on a phone the editor's Concierge sheet holds the one Jarvis chat window, and the window's own Close now closes that sheet too, so the editor takes the next tap instead of the window. Presentation only: no route, tool, binding or permission change. Guard: tests/video-one-chat-window.test.mjs.
+# 33 | maintainer@emeraldcoastsystemsgroup.com | 1.14.4: claim Today's concierge entry synchronously when editor.html parses (editor-concierge-early.js under the existing editor/assets/:asset allowlist) and honor any Concierge press that arrives while Video's 15 ES modules are still loading, so switching to create-video inside Create never flashes Create's floating ball or collapses an early press into zero open windows. No permission, tool or catalog binding change. Guard: tests/video-one-chat-window.test.mjs.
+# 34 | maintainer@emeraldcoastsystemsgroup.com | 1.14.5 (CREATE-TOOL-VIDEO-02): vertical (9:16), square (1:1) and landscape (16:9) projects on screen, in the concierge (video-new-project aspectRatio and video-apply-edits project patch), in preview canvas sizing and in real FFmpeg MP4 export across v1 and v2 timelines. No permission, role template, migration or authorization.yaml change. Guard: tests/editor-aspect-ratio.test.mjs.
+# 35 | maintainer@emeraldcoastsystemsgroup.com | 1.14.6 (CREATE-TOOL-VIDEO-04, -09, -12): owned media listing (GET /editor/media, video-list-media, Uploaded library panel), non-destructive version history and restore (POST /editor/projects/:id/revisions/restore, video-list-revisions, video-restore-revision, Version history sheet), and timeline management (duplicateClip, renameTrack, deleteTrack on screen and in video-apply-edits). Uses existing own editor permissions only. Guard: tests/video-tool-parity.test.mjs.
+# 36 | maintainer@emeraldcoastsystemsgroup.com | 1.14.7: share canvas-relative title fitting between the browser and export.
+# 37 | maintainer@emeraldcoastsystemsgroup.com | 1.14.8: keep shared title sizing within the fixed native renderer helper contract.
+# 38 | maintainer@emeraldcoastsystemsgroup.com | 1.14.9: preserve complete Unicode title endings in native exports.
+# 39 | maintainer@emeraldcoastsystemsgroup.com | 1.14.10: Register current source companions and actual uploaded-speech acceptance; preserve the demonstrated caption-word failure.
+# 40 | maintainer@emeraldcoastsystemsgroup.com | 1.14.11: Keep transferred storyboards visible and save names entered in the phone editor.
+# 41 | maintainer@emeraldcoastsystemsgroup.com | 1.14.12: Open the editable Idea step directly after a brief handoff.
+# 42 | maintainer@emeraldcoastsystemsgroup.com | 1.14.13: Caption owned uploaded media through the local speech recognizer.
+name: video
+suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: video-editing-command
+      unit: editing command
+      tier: T1
+      generation: none
+      degrade: disable
+    - id: storyboard
+      unit: storyboard
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: clip-render
+      unit: short video
+      tier: T2
+      generation: hosted
+      degrade: disable
+    - id: series-episode
+      unit: series episode
+      tier: T3
+      generation: hosted
+      degrade: disable
+displayName: Video Studio
+description: "Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor."
+version: 1.14.13
+status: active
+lastingStorage: true
+chatBot: video-editor
+artifacts:
+  accepts:
+    - id: edit-video
+      label: Edit clip in Video
+      types: [video/mp4]
+      mode: open
+
+# D2 (docs/ux/design-standard.md §2.8, decided 2026-11-06): the video editors may declare one dark category look from
+# black, graphite, midnight or amber, worn only when the person saved no theme; a saved theme always wins. Sakura is not
+# on that list (Roger, 2026-11-06, F4: "has a theme that I've never seen before").
+theme: graphite
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: video
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/video/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# Kernel skills this package IMPORTS (ADR-085 §2). Declared because an undeclared import is
+# invisible to the prune guard: the first carve that drops the skill would break this app at
+# MOUNT time, not at compile time. See docs/apps/kernel-skills.md.
+uses:
+  - media-generation # video-routes.js renders through the video-generation slice (Veo + storyboard)
+  - storage          # video-routes.js saves finished MP4s through the kernel storage target
+  - app-dependencies # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - test-catalog
+  - authenticated-artifacts # protected MP4 handle import uses the shared artifact exchange
+  - application-authorization # the named catalog below; older cores refuse it instead of ignoring it
+  - experience-roles
+
+# ADR-149 named catalog: studio view/read/generate, pump management, and the manual editor's own
+# view/read/create/change/delete/export. Every endpoint of every route below has a binding.
+authorization:
+  version: 1
+  catalog: authorization.yaml
+  roleTemplates:
+    - id: admin
+      version: 2
+      label: Video Studio Administrator
+      members:
+        - { app: video, role: admin }
+        - { app: vids, role: admin }
+        - { app: create, role: admin }
+        - { app: motion-studio, role: administrator }
+    - id: creator
+      version: 2
+      label: Video Creator
+      members:
+        - { app: video, role: producer }
+        - { app: video, role: creator }
+        - { app: video, role: editor }
+        - { app: video, role: exporter }
+        - { app: vids, role: admin }
+        - { app: create, role: creator }
+        - { app: motion-studio, role: creator }
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+# ── Cross-package prerequisites: what this package actually reaches ─────────
+# The manual timeline owns its documents, media and exports and does not call Vids.
+# Keep Vids declared for the generation workflow without requiring its authority
+# merely to open an editor. Generation templates still grant Vids explicitly, and
+# every generation/pump operation retains its own native permission binding.
+# OPTIONAL, NOT REQUIRED: tools/video.html:461 reads /api/create/brand-kit to offer the "in brand
+# colours" chip. The chip stays hidden when the read returns nothing, so storyboarding, generation
+# and the series lifecycle are identical without Create.
+dependencies:
+  required:
+    apps: []
+    bots: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [create, motion-studio, vids] # brand kit, exact Motion source and the separate generation workflow
+    bots:
+      - app: vids
+        name: vids-operator
+    tools: []
+    connectors: []
+
+# Server-side TTS for narration defers to the swarm default (Google Cloud TTS when the
+# operator OAuth profile is present). Override here to pin a specific provider.
+voice:
+  tts:
+    provider: swarm-default
+
+# The Video Studio's bots — inline on the api, registered in BOTH swarm-bot-registry
+# blocks (kernel-resident). The personas here are package COPIES for the registrar;
+# the inline nodes keep using /app/ai-lab (core).
+bots:
+  - agentId: c504b2de-81f6-44c9-bad5-b4c042b7c4c6
+    name: video-editor
+    persona: personas/video-editor.yaml
+    posture: inline
+    role: creative/video-editor
+    capabilities:
+      - video-project-inspection
+      - video-revision-editing
+    selectorDescriptor: >-
+      Select for owned Video manual timeline projects: multitrack clips, linked audio, fades, keyframes,
+      captions and render jobs. Prompted video storyboards remain video-director; series scripts remain
+      screenplay-writer.
+    routingKeywords:
+      - video studio
+      - video project
+      - multitrack
+      - video editing
+      - timeline
+      - trim clips
+      - video captions
+  - agentId: a0000000-0000-0000-0000-000000000048
+    name: video-director
+    persona: personas/video-director.yaml
+    role: video/storyboard-director
+    capabilities:
+      - video-storyboard
+      - scene-direction
+      - short-form-scripting
+      - caption-writing
+
+  # The SERIES screenwriter (ticketType video-series). Reason-only, inline on the api.
+  # Its persona is the quality gate: four scenes, dialogue on every scene, no narrator,
+  # a distinct camera per frame, motion-only direction. It writes; it never renders.
+  - agentId: a0000000-0000-0000-0000-000000000052
+    name: screenplay-writer
+    persona: personas/screenplay-writer.yaml
+    role: media/screenplay-writer
+    capabilities:
+      - episode-scripting
+      - series-bible
+      - dialogue-writing
+      - shot-direction
+
+# Vids owns the renderer. Its stable bot identity is imported above.
+
+# A series is a queued, multi-stage job (unlike a single clip, which is interactive).
+ticketType: video-series
+
+# The stage hand-off store (video_series / video_episodes / episode scenes). COPIES of
+# the kernel-owned 066/067 so fresh installs create the tables; both are idempotent.
+migrations:
+  - migrations/066-video-series.sql
+  - migrations/067-video-episode-scenes.sql
+  - migrations/070-video-series-storyboarding-status.sql
+  - migrations/071-video-pump.sql
+  - migrations/068-video-edit-projects.sql   # the manual editor's own private, forced-RLS tables
+  - migrations/072-video-motion-sources.sql # immutable exact-owner editable Motion source lineage
+  - migrations/069-video-edit-exports.sql    # its export jobs, same forced two-arm policy
+  - migrations/073-video-edit-export-profiles.sql # 720p/1080p/4K 30/60fps export profiles and frame ceilings
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ROUTES — the packaged surface router, mounted /api/video on activation. (In core
+# server.ts this was createBotVideoRoutes behind requiresAuth; it now mounts from
+# this package, auth: oidc — ADR-085 D2.)
+# ─────────────────────────────────────────────────────────────────────────────
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/video/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/video/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/video-routes.js
+    factory: createBotVideoRoutes
+    mountPath: /api/video
+    auth: oidc   # what core server.ts mounted (requiresAuth — ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+  # The manual timeline editor (CREATE-EDIT-05): its own projects, owned media and revisions under
+  # /api/video/editor. Mounted beside the studio; it makes no provider call and spends nothing.
+  - module: routes/video-editor-routes.js
+    factory: createVideoEditorRoutes
+    mountPath: /api/video
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  # The joke-shorts pump's controls: import the show library, enrol a show (the operator's
+  # one-time authorization for its render spend), read the node's availability + the run
+  # ledger, run one cycle on demand. The pump ENGINE is framework-resident (ADR-093:
+  # src/app/series-pump.ts + vids-node-availability.ts); this package owns the content and
+  # the switches. Auth-gated exactly like the studio — enrolling a show authorizes spend.
+  - module: routes/video-pump-routes.js
+    factory: createVideoPumpRoutes
+    mountPath: /api/video/pump
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+
+# ── The series pipeline ────────────────────────────────────────────────────────────────
+#
+#   describe -> WRITE -> [approve the script] -> STORYBOARD -> RENDER (remote node) -> ASSEMBLE
+#
+# THE CONDUCTOR IS THE PIPELINE, NOT A GRAPH (ADR-082, resolved 2026-07-19): the
+# state-machine conductor (advanceVideoSeries in the kernel's series-orchestrator)
+# is the runtime — it holds at the approval gate ON THE SCRIPT, serializes renders,
+# and hands off through the user_sub-keyed video_series / video_episodes tables.
+# The workflow below only registers the `video-series` ticket type; a queue-approved
+# ticket lands on the screenplay-writer — the same first step the conductor drives.
+# (The dead `pipeline: graph` block was retired 2026-07-19; this package's
+# tests/video-manifest-no-graph.spec.ts guards it never returns.)
+workflow:
+  name: Video Series Pipeline
+  pipeline: manifest-worker
+  workerBot: screenplay-writer
+
+ui:
+  static:
+    # The manual timeline editor: your own clips, trimmed, split, reordered, titled and scored, then exported.
+    - toolName: video-editor
+      label: Video editor
+      icon: codicon codicon-edit
+      iframeUrl: /api/video/editor
+      section: top
+    - toolName: video-studio
+      label: Video Studio
+      icon: codicon codicon-device-camera-video
+      iframeUrl: /api/video/ui
+      section: top
+
+# Trim the ribbon to the studio + the essentials. Hide the generic framework items.
+ribbon:
+  hideFrameworkItems:
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - operations
+  defaultView: video-editor
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-video
+      label: Prepare a video clip
+      targetApp: vids
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+  accepts:
+    - id: prepare-brief
+      contextType: research-brief
+      version: 1
+      surface: video-studio
+      fields:
+        - title
+        - notes
+        - sourceUrl
+
+summary:
+  path: /api/video/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+# Route-backed tools run as the original caller; edits use the existing approval cards.
+tools:
+  - name: video-editing-contract
+    displayName: Video Editing Contract
+    type: api
+    category: creative
+    description: Read the installed editing operations, examples, limits and unsupported features.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/video/editor/editing-contract
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    usageInstructions: >-
+      Read this before constructing edits. It describes the installed source contract; it does not certify
+      installed rendering.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: video-list-projects
+    displayName: Video List Projects
+    type: api
+    category: creative
+    description: List this person’s own saved editing projects.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/video/editor/projects
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    usageInstructions: Choose a project returned here; never guess an id or ownership.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: video-read-project
+    displayName: Video Read Project
+    type: api
+    category: creative
+    description: Inspect an owned project document and its exact current revision.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/video/editor/projects/{input.id}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: >-
+      Read before editing; use actual layer/track/source/clip ids and returned revision. Large documents may
+      exceed bounded tool output; ask for the editor surface rather than invent missing data.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: video-new-project
+    displayName: New video project
+    type: api
+    category: creative
+    description: Create an empty owned editable project.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/video/editor/agent-projects
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Creates an empty video project you can open from the Video editor tab.
+    inputSchema:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        aspectRatio:
+          type: string
+          enum:
+            - "16:9"
+            - "9:16"
+            - "1:1"
+      required:
+        - title
+      additionalProperties: false
+    usageInstructions: >-
+      Create only when requested. Returns an owned saved project. Optional aspectRatio picks 16:9 (landscape,
+      default), 9:16 (vertical) or 1:1 (square). Video starts with empty video1/audio1 tracks; Create starts
+      with an empty canvas.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: video-apply-edits
+    displayName: Apply video edits
+    type: api
+    category: creative
+    description: Apply a bounded batch of immutable editing operations as one new owned revision.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/video/editor/projects/{input.id}/operations
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Saves these edits to your video project as a new revision.
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        operations:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - type
+            properties:
+              type:
+                type: string
+                enum:
+                  - migrate
+                  - rename
+                  - project
+                  - addSource
+                  - removeSource
+                  - replaceMotionSource
+                  - addTrack
+                  - renameTrack
+                  - deleteTrack
+                  - track
+                  - addClip
+                  - duplicateClip
+                  - clip
+                  - moveClip
+                  - removeClip
+                  - split
+                  - extractAudio
+                  - unlink
+                  - text
+                  - updateText
+                  - removeText
+                  - addSticker
+                  - updateSticker
+                  - removeSticker
+                  - setProfile
+              id:
+                type: string
+                maxLength: 100
+              name:
+                type: string
+                minLength: 1
+                maxLength: 120
+              key:
+                type: string
+                maxLength: 32
+              kind:
+                type: string
+                enum:
+                  - video
+                  - audio
+              track:
+                type: string
+                maxLength: 100
+              patch:
+                type: object
+              entry:
+                type: object
+              start:
+                type: integer
+                minimum: 0
+                maximum: 1800
+              in:
+                type: integer
+                minimum: 0
+                maximum: 1800
+              out:
+                type: integer
+                minimum: 1
+                maximum: 1800
+              frame:
+                type: integer
+                minimum: 0
+                maximum: 1800
+              ripple:
+                type: boolean
+              sourceKey:
+                type: string
+                maxLength: 32
+              sourceMetadata:
+                type: object
+      required:
+        - id
+        - baseRevision
+        - operations
+      additionalProperties: false
+    usageInstructions: >-
+      Read editing-contract and read-project first. Use returned revision exactly; at most16 operations/16KiB
+      total. One batch saves one revision. The editor automatically saves the current draft before concierge reading and refreshes the saved edit on return. Concurrent browser drafts are preserved. On conflict
+      re-read and reconsider intent; never retry blindly. The person approves the exact edit card before
+      execution.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: video-render-project
+    displayName: Video Render Project
+    type: api
+    category: creative
+    description: Start an actual owned preview or MP4 export job for an explicit saved revision.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/video/editor/projects/{input.id}/exports
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        revision:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        variant:
+          type: string
+          enum:
+            - preview
+            - export
+        resolution:
+          type: string
+          enum:
+            - 720p
+            - 1080p
+            - 4k
+        fps:
+          type: integer
+          enum:
+            - 30
+            - 60
+      required:
+        - id
+        - revision
+        - variant
+      additionalProperties: false
+    usageInstructions: >-
+      Do not claim completion from accepted/queued. Poll video-render-status; native/runtime failures are real
+      and must be reported.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: video-list-renders
+    displayName: Video List Renders
+    type: api
+    category: creative
+    description: List owned render jobs for a project.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/video/editor/projects/{input.id}/exports
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: Read actual job states; no rendering is started.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: video-render-status
+    displayName: Video Render Status
+    type: api
+    category: creative
+    description: Read one owned render job status and output measurements.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/video/editor/exports/{input.id}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: >-
+      Only a succeeded job has a usable output. Link /api/video/editor/exports/<returned id>/download only
+      after succeeded. Do not invent output or provider results.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: video-cancel-render
+    displayName: Video Cancel Render
+    type: api
+    category: creative
+    description: Cancel one owned render job.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/video/editor/exports/{input.id}/cancel
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: Cancel only the job the person requested. Report actual returned state.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+
+  - name: video-list-motion-renders
+    displayName: Find owned Motion renders
+    type: api
+    category: creative
+    description: List every ready owned Motion MP4 with its actual composition title, immutable revision and render profile. Requires original Writer and current Motion export access.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/video/editor/motion-renders
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties: {}
+    usageInstructions: >-
+      Discover actual ready Motion jobs before proposing an import. Resolve a named composition from the protected
+      returned title and revision; ask if ambiguous. Returns jobs, at most two complete ready MP4 receipts;
+      overflow refuses rather than silently omitting a render. This metadata call creates no project, render,
+      handle or media. It still requires original Writer Video read/change and current Motion export authority.
+      Report source duration/size/profile incompatibility honestly; never invent a job or handle.
+    routingTags: [creative, editing, motion]
+    skills: [creative-editing]
+    tags: [route-backed]
+  - name: video-list-media
+    displayName: Video List Media
+    type: api
+    category: creative
+    description: List this person’s own uploaded video clips and audio files with ready sourceMetadata for the timeline.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/video/editor/media
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    usageInstructions: >-
+      Discover owned uploads before proposing addSource and addClip. Match a requested clip by upload time,
+      kind, dimensions or duration (ask if ambiguous), copy its sourceMetadata into addSource, and pair with
+      addClip in one video-apply-edits batch. Never invent an upload id or metadata.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: video-list-revisions
+    displayName: Video List Revisions
+    type: api
+    category: creative
+    description: List saved version history revisions for one owned video project.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/video/editor/projects/{input.id}/revisions
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: >-
+      Inspect saved revisions (newest first) before restoring an earlier version. Never invent a project id or revision.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: video-restore-revision
+    displayName: Restore video revision
+    type: api
+    category: creative
+    description: Restore an earlier saved revision of an owned video project as a new immutable revision.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/video/editor/projects/{input.id}/revisions/restore
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Restores an earlier saved version of your video project as a new revision.
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        revision:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 100000
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: >-
+      Use when the person asks to undo the last edit or restore an earlier saved version. Omit revision to restore
+      the immediately previous retained revision, or pass a specific prior revision from video-list-revisions.
+      Always saves a new immutable revision without erasing prior history.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: video-import-motion-render-job
+    displayName: Import owned Motion render
+    type: api
+    category: creative
+    description: Import an actual discovered owned ready Motion job through native typed exchange and preserve its editable composition source.
+    cardText: Import this owned Motion render into your Video media with its editable source link.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/video/editor/motion-render-jobs/{input.id}/import
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, name, requestKey]
+      properties:
+        id: { type: string, minLength: 36, maxLength: 36 }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        requestKey: { type: string, minLength: 36, maxLength: 36 }
+    usageInstructions: >-
+      Use the actual id returned by video-list-motion-renders, not a guessed source or caller lineage.
+      Generate one requestKey UUID and retain it for an uncertain same-render reply; native recovery is bounded
+      to one hour and the current source generation. Approval mints a typed owned Motion handle internally
+      and uses the existing verified H264 import. It returns sourceMetadata and sourceUrl, not a saved Video edit.
+      Freshly read the target Video project, then propose video-apply-edits addSource or replaceMotionSource
+      with this exact sourceMetadata and current baseRevision; keep existing trims and locked tracks.
+      Graph edits happen in Motion at the pinned revision. Current Video source limit is H264 MP4
+      up to100MiB/30s/1920px, even if Motion can render more. Never claim import or save before success.
+    routingTags: [creative, editing, motion]
+    skills: [creative-editing]
+    tags: [route-backed]
+
+  - name: video-import-motion-render
+    displayName: Import Motion Composition Render
+    type: api
+    category: creative
+    description: Import an owned verified Motion render and preserve its editable native composition source revision.
+    cardText: Add this rendered Motion composition to your Video media with its editable source link.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/video/editor/motion-media
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ref, name, requestKey]
+      properties:
+        ref: { type: string, minLength: 68, maxLength: 68 }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        requestKey: { type: string, minLength: 36, maxLength: 36 }
+    usageInstructions: >-
+      Use only a real original-owned Motion render handle minted from a ready MP4 render job.
+      Generate one requestKey UUID and retain it when an uncertain reply is retried; never reuse it for another render.
+      Returns sourceMetadata with immutable motion lineage and sourceUrl. Use addSource or replaceMotionSource
+      in video-apply-edits to save it into a project. Never fabricate lineage. Source graph edits open in Motion
+      at the pinned revision; the Video media is an immutable rendered cache. Requires current Motion Writer
+      export access and Video read/change; current native Video source profile is H264 MP4 <=100MiB/30s/1920px,
+      while its output timeline can be 60s. Existing cache survives source removal; graph access does not.
+    routingTags: [creative, editing, motion]
+    skills: [creative-editing]
+    tags: [route-backed]

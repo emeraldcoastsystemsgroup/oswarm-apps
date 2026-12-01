@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Monsters — Home</title>
+<!--
+  CHANGE LOG
+  ---------------------------------------------------------------------------
+  SEQ | AUTHOR                                    | DESCRIPTION
+  ---------------------------------------------------------------------------
+  1   | maintainer@emeraldcoastsystemsgroup.com   | Initial student dashboard
+  2   | maintainer@emeraldcoastsystemsgroup.com   | Follow the parent cockpit theme via a theme reader so the iframe recolors when the operator cycles themes
+  3   | maintainer@emeraldcoastsystemsgroup.com   | Time-of-day greeting, stat count-up, hover lift, skeleton loading, recent lectures strip
+  4   | maintainer@emeraldcoastsystemsgroup.com   | Quick action "Record Lecture" targets the lm-recorder ribbon tool
+  5   | maintainer@emeraldcoastsystemsgroup.com   | Entry-screen invite: open classes strip + join chips inside the first-run overlay, fed by the published catalog
+  6   | maintainer@emeraldcoastsystemsgroup.com   | ADR-139 class-material destination: keep the receiving action id and let the owner choose an accessible class before importing
+  7   | maintainer@emeraldcoastsystemsgroup.com   | The home page of the Little Monsters UX: one page, two honest views by real role (learner: progress, coming up, study actions, classes; teacher: classes you teach with rosters and quiz averages, lecture and class actions). Design system + shared theme bootstrap + page frame replace the per-page theme reader, glass and inline palettes; recording is offered only to teachers/admins because lecture writes are teacher-only; the streak tile shows only when a streak exists
+  8   | maintainer@emeraldcoastsystemsgroup.com   | The greeting read 'Up late?. Little Monsters is ...': greetLine() ends 'Up late' with a question mark and every other part with a full stop, with or without a name.
+  9   | maintainer@emeraldcoastsystemsgroup.com | Topic Study Pack and Textbook library (79 OpenStax, DK and training books) on the dashboard, and an optional library textbook when creating a class.
+  10  | maintainer@emeraldcoastsystemsgroup.com | Load the neural read-aloud helper (lm-voice.js): the textbook reader and Topic Study Pack notes always fell back to the browser's robotic speechSynthesis (the page never loaded lmSpeak, and the study pack called a nonexistent LMVoice.speak).
+  11  | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (lm-dashboard): the reason to open it comes first: Coming up (the next 3 due items as rows), then My classes with '+ Create a class' as the one primary (Class bank, Textbook library, Topic Study Pack secondary) and a ⋯ menu on each class card (Open; rename and archive stay in the class's own Manage tab, because this page does not know who owns a class), then the stat tiles, 2 per row on a phone. The XP card is one line under the title ('Level 1 · 45 / 100 XP', a waiting box beside it) that opens My Monsters. The 9-card 'What would you like to do?' launcher is gone: it repeated the navigation, which the phone bottom bar now carries. 'practice', not 'practise'.
+  12  | maintainer@emeraldcoastsystemsgroup.com | Add ?view=guardian parent and guardian progress summary view with email invite, daily/weekly cadence preference, link removal, and single-learner read-only summary cards (RP-LM-01).
+  ---------------------------------------------------------------------------
+-->
+<script>
+// ADR-139: the Tutor and class-material destinations share this app. Only the Tutor action
+// redirects immediately; class-material opens the receiving picker in this landing view.
+(function () {
+  var params = new URLSearchParams(location.search);
+  var ref = params.get('artifact');
+  var action = params.get('artifactAction');
+  if (ref && action !== 'class-material' && /^art_[A-Za-z0-9_-]{8,64}$/.test(ref)) {
+    location.replace('/api/education/tutor?artifact=' + encodeURIComponent(ref));
+  }
+})();
+</script>
+<script>
+// ADR-139 class-material receiver. The class is chosen in the destination after the
+// owner-bound handle arrives; a student can only submit to classes already returned by
+// the caller-scoped class list, and the server repeats that check before writing.
+(function () {
+  var params = new URLSearchParams(location.search);
+  var ref = params.get('artifact');
+  var action = params.get('artifactAction');
+  if (action !== 'class-material' || !/^art_[A-Za-z0-9_-]{8,64}$/.test(ref || '')) return;
+
+  function text(value) { return String(value == null ? '' : value); }
+  function status(host, message, error) {
+    var node = host.querySelector('[data-class-material-status]');
+    node.textContent = message || '';
+    node.className = 'lm-status lm-mt-md' + (error ? ' is-error' : ' is-success');
+  }
+  function showPicker() {
+    var host = document.createElement('section');
+    host.id = 'classMaterialImport';
+    host.className = 'lm-card is-accent lm-section';
+    var title = document.createElement('h2');
+    title.textContent = '📚 File this material into a class';
+    title.className = 'lm-mb-sm';
+    host.appendChild(title);
+    var detail = document.createElement('p');
+    detail.textContent = 'Loading the owner-bound artifact and your accessible classes…';
+    detail.className = 'lm-subtle lm-mb-md';
+    host.appendChild(detail);
+    var select = document.createElement('select');
+    select.className = 'lm-input';
+    select.disabled = true;
+    host.appendChild(select);
+    var button = document.createElement('button');
+    button.textContent = 'Import into selected class';
+    button.disabled = true;
+    button.className = 'lm-btn lm-btn-primary lm-mt-md';
+    host.appendChild(button);
+    var message = document.createElement('div');
+    message.setAttribute('data-class-material-status', '');
+    message.className = 'lm-status lm-mt-md';
+    host.appendChild(message);
+
+    document.addEventListener('DOMContentLoaded', function () {
+      var main = document.querySelector('main') || document.body;
+      main.insertBefore(host, main.firstChild || null);
+      Promise.all([
+        fetch('/api/artifacts/handles/' + encodeURIComponent(ref)).then(function (r) { if (!r.ok) throw new Error('This share expired — use Send to… again.'); return r.json(); }),
+        fetch('/api/education/classes').then(function (r) { if (!r.ok) throw new Error('Could not load accessible classes.'); return r.json(); })
+      ]).then(function (values) {
+        var meta = values[0];
+        var classes = values[1].classes || [];
+        if (meta.type !== 'application/pdf' && meta.type.indexOf('image/') !== 0) throw new Error('This destination accepts only an image or PDF.');
+        detail.textContent = '📎 ' + text(meta.name) + ' (' + text(meta.type) + ') — choose the class that should receive it.';
+        if (!classes.length) throw new Error('You do not currently have an accessible class.');
+        classes.forEach(function (item) {
+          var option = document.createElement('option');
+          option.value = text(item.class_id);
+          option.textContent = text(item.name || 'Class');
+          select.appendChild(option);
+        });
+        select.disabled = false;
+        button.disabled = false;
+      }).catch(function (error) {
+        detail.textContent = 'The class-material handoff is unavailable.';
+        status(host, error.message, true);
+      });
+    });
+
+    button.addEventListener('click', function () {
+      if (!select.value) return;
+      button.disabled = true;
+      status(host, 'Importing and grounding the material…');
+      fetch('/api/education/import-artifact', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref: ref, classId: select.value })
+      }).then(function (response) {
+        return response.json().then(function (body) { if (!response.ok) throw new Error(body.error || 'Import failed.'); return body; });
+      }).then(function (body) {
+        status(host, body.message + (body.shareStatus === 'requested' ? ' A teacher must approve sharing before classmates can use it.' : '.'), false);
+        try { window.parent.postMessage('lm-classes-changed', '*'); } catch (_) {}
+      }).catch(function (error) {
+        status(host, error.message, true);
+        button.disabled = false;
+      });
+    });
+  }
+  showPicker();
+})();
+</script>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js" data-theme-default="classroom"></script>
+<link rel="stylesheet" href="/api/education/education.css">
+<style>
+  /* Page-specific: the lecture card link row and the join chip. Everything else is the design system. */
+  .lecture-links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .lm-xp-line { display: block; padding: 4px 0 0; font-size: 15px; text-align: left; }
+  .lm-xp-line.hide { display: none; }
+  .class-card { position: relative; }
+  .class-card > .lm-card { width: 100%; height: 100%; text-align: left; padding-right: 56px; }
+  .class-menu { position: absolute; top: 8px; right: 8px; }
+  .class-menu summary { list-style: none; width: var(--lm-touch); height: var(--lm-touch); display: grid; place-items: center; border-radius: 12px; cursor: pointer; font-size: 20px; color: var(--lm-ink-2); }
+  .class-menu summary::-webkit-details-marker { display: none; }
+  .class-menu summary:hover, .class-menu[open] summary { background: var(--lm-accent-wash); }
+  .class-menu .lm-more-menu { min-width: 160px; }
+  .class-menu .lm-more-menu button { display: block; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-radius: 10px; background: none; font-weight: 600; font-size: 14px; cursor: pointer; }
+  .class-menu .lm-more-menu button:hover { background: var(--lm-accent-wash); }
+  @media (max-width: 720px) { .lm-stat-grid { grid-template-columns: 1fr 1fr; } .lm-xp-line { order: 1; flex-basis: 100%; padding: 0; } }
+  .onboard-step { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px; }
+  .onboard-step .lm-avatar { flex-basis: 32px; width: 32px; height: 32px; font-size: 13px; }
+  .celebrate-card { text-align: center; max-width: 360px; animation: lm-pop 0.4s ease; }
+  .celebrate-card img { width: 96px; height: 96px; margin: 0 auto 8px; border-radius: 24px; }
+</style>
+</head>
+<body>
+<main class="lm-page">
+
+  <!-- ── Hero ── -->
+  <header class="lm-hero is-mascot">
+    <div>
+      <div class="lm-eyebrow" id="heroEyebrow">Your classroom</div>
+      <h1 class="lm-display" id="greeting">Hello.</h1>
+      <button type="button" class="lm-text-button lm-xp-line hide" id="xpLine" data-go="monsters"><span id="xpLevel">Level 1</span> · <span id="xpCount">0 / 100 XP</span><span id="xpBoxes"></span></button>
+      <p class="lm-lead" id="greetingSub">Little Monsters, your study companion.</p>
+      <div class="lm-hero-actions" id="heroActions"></div>
+    </div>
+    <img class="lm-hero-art" src="/api/education/logo-256.png" alt="" width="168" height="162">
+  </header>
+
+  <!-- ── Coming up ── -->
+  <section class="lm-section" id="upcomingSection">
+    <div class="lm-section-head"><h2>Coming up</h2><button type="button" class="lm-text-button" data-nav="myday">Open My Day</button></div>
+    <ul class="lm-list" id="upcomingList"><li class="lm-loading">Loading what is due…</li></ul>
+  </section>
+
+  <!-- ── Recent lectures ── -->
+  <section class="lm-section hide" id="recentSection">
+    <div class="lm-section-head"><h2 id="recentTitle">Recent lectures</h2></div>
+    <div class="lm-grid" id="recentRow" style="--min:230px"></div>
+  </section>
+
+  <!-- ── Open classes invite ── -->
+  <section class="lm-section hide" id="demoStrip">
+    <div class="lm-card is-accent">
+      <div class="lm-section-head"><h2>Open classes you can join</h2><button type="button" class="lm-btn lm-btn-soft lm-btn-sm" onclick="showCatalog()">See all</button></div>
+      <div class="lm-grid is-tight" id="demoStripChips" style="--min:230px"></div>
+    </div>
+  </section>
+
+  <!-- ── My classes ── -->
+  <section class="lm-section" id="classesSection">
+    <div class="lm-section-head">
+      <h2 id="classesHeading">My classes</h2>
+      <div class="lm-row is-wrap">
+        <button type="button" class="lm-btn lm-btn-primary lm-btn-sm" onclick="showAddClass()">+ Create a class</button>
+        <button type="button" class="lm-btn lm-btn-ghost lm-btn-sm" onclick="showCatalog()">📚 Class bank</button>
+        <button type="button" class="lm-btn lm-btn-ghost lm-btn-sm" onclick="showTextbookLibrary()">📖 Textbook library</button>
+        <button type="button" class="lm-btn lm-btn-ghost lm-btn-sm" onclick="showTopicStudyPack()">✨ Topic Study Pack</button>
+      </div>
+    </div>
+    <div class="lm-grid" id="classList" style="--min:250px"><div class="lm-skeleton"></div><div class="lm-skeleton"></div><div class="lm-skeleton"></div></div>
+  </section>
+
+  <!-- ── Learner stats ── -->
+  <section class="lm-section hide" id="statsSection">
+    <div class="lm-grid is-tight is-fit lm-stat-grid" style="--min:150px">
+      <div class="lm-stat is-info"><div class="lm-stat-icon">🃏</div><div class="lm-stat-value" id="flashcardCount">—</div><div class="lm-stat-label">Cards reviewed</div></div>
+      <div class="lm-stat is-success"><div class="lm-stat-icon">🎯</div><div class="lm-stat-value" id="quizAvg">—</div><div class="lm-stat-label">Quiz average</div></div>
+      <div class="lm-stat is-accent"><div class="lm-stat-icon">🎤</div><div class="lm-stat-value" id="lectureCount">—</div><div class="lm-stat-label">Lectures</div></div>
+      <div class="lm-stat is-streak hide" id="streakStat"><div class="lm-stat-icon">🔥</div><div class="lm-stat-value" id="streakCount">—</div><div class="lm-stat-label">Day streak</div></div>
+    </div>
+  </section>
+
+  <!-- ── Teacher overview ── -->
+  <section class="lm-section hide" id="teacherSection">
+    <div class="lm-card is-feature">
+      <div class="lm-card-kicker">You teach</div>
+      <div class="lm-row is-between is-wrap">
+        <h2 class="lm-display" id="teachHeading">Your classes</h2>
+        <span class="lm-pill" id="teachPill">Teacher view</span>
+      </div>
+      <div class="lm-grid is-tight is-fit lm-mt-md" id="teachStats" style="--min:140px"></div>
+      <div class="lm-row is-wrap lm-mt-md" id="teachActions"></div>
+    </div>
+  </section>
+
+  <!-- ── Parent / guardian progress summary (RP-LM-01) ── -->
+  <section class="lm-section hide" id="guardianSummarySection" aria-labelledby="guardianHeading">
+    <div id="guardianLinkedLearners" class="lm-stack lm-mb-md hide"></div>
+    <div class="lm-columns">
+      <div class="lm-card">
+        <div class="lm-section-head"><h2 id="guardianHeading">Invite a parent or guardian</h2></div>
+        <p class="lm-subtle lm-small lm-mb-md">They see a read-only summary of your due and missing work, recent study, and level — never any other student.</p>
+        <form id="guardianInviteForm" novalidate>
+          <div class="lm-field">
+            <label for="guardianEmailInput">Parent or guardian email</label>
+            <input type="email" id="guardianEmailInput" class="lm-input" placeholder="parent@example.org" autocomplete="email">
+          </div>
+          <div class="lm-field">
+            <label for="guardianCadenceSelect">Summary cadence</label>
+            <select id="guardianCadenceSelect" class="lm-input">
+              <option value="weekly">Weekly summary</option>
+              <option value="daily">Daily summary</option>
+            </select>
+          </div>
+          <div class="lm-row is-wrap">
+            <button type="submit" class="lm-btn lm-btn-primary" id="guardianInviteBtn">Share progress summary</button>
+          </div>
+          <div id="guardianStatus" class="lm-status lm-mt-sm" role="status" aria-live="polite"></div>
+        </form>
+        <div class="lm-mt-md">
+          <h3 class="lm-mb-sm">Shared with</h3>
+          <ul class="lm-list" id="guardianLinksList"><li class="lm-loading">Loading shared links…</li></ul>
+        </div>
+      </div>
+      <div class="lm-card" id="guardianOwnPreview">
+        <div class="lm-loading">Loading your summary preview…</div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ── First-run onboarding ── -->
+  <div id="onboardOverlay" class="lm-modal" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">
+    <div class="lm-modal-card">
+      <div class="lm-eyebrow">Welcome</div>
+      <h2 id="onboardTitle" class="lm-display lm-mb-sm">Welcome to Little Monsters</h2>
+      <p id="onboardSub" class="lm-subtle lm-mb-lg">Let’s get you set up in under a minute.</p>
+      <div id="onboardSteps">
+        <div class="onboard-step"><span class="lm-avatar">1</span><div><strong>📚 Add your classes</strong><div class="lm-subtle lm-small">Join your teachers’ classes from the class bank, or create a private study class.</div></div></div>
+        <div class="onboard-step"><span class="lm-avatar is-info">2</span><div><strong>🧠 Study smarter</strong><div class="lm-subtle lm-small">Ask the tutor, review flashcards and take practice quizzes grounded in your class material.</div></div></div>
+        <div class="onboard-step"><span class="lm-avatar is-success">3</span><div><strong>🐾 Grow your monster</strong><div class="lm-subtle lm-small">Studying earns XP; every level drops a mystery box for My Monsters.</div></div></div>
+      </div>
+      <div id="onboardDemoClasses" class="lm-mt-md"></div>
+      <div class="lm-row is-wrap lm-mt-md">
+        <button type="button" id="onboardCta" class="lm-btn lm-btn-primary" onclick="onboardPrimary()">📚 Browse the class bank</button>
+        <button type="button" class="lm-btn lm-btn-ghost" onclick="dismissOnboard()">I’ll explore first</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Create a class ── -->
+  <div id="addClassModal" class="lm-modal" role="dialog" aria-modal="true" aria-labelledby="addClassTitle">
+    <div class="lm-modal-card">
+      <div class="lm-modal-head"><div><h2 id="addClassTitle">Create a class</h2><p class="lm-subtle lm-small" id="addClassHint">A private class just for you, such as homeroom or self-study. Only you can see it unless you share it.</p></div><button type="button" class="lm-btn lm-btn-quiet lm-btn-icon" aria-label="Close" onclick="hideAddClass()">✕</button></div>
+      <div class="lm-field"><label for="nc-name">Class name *</label><input type="text" id="nc-name" placeholder="e.g. Biology 101"></div>
+      <div class="lm-field"><label for="nc-subject">Subject *</label><input type="text" id="nc-subject" placeholder="e.g. Biology"></div>
+      <div class="lm-field"><label for="nc-teacher">Teacher name</label><input type="text" id="nc-teacher" placeholder="e.g. Mrs. Johnson"></div>
+      <div class="lm-field"><label for="nc-grade">Grade level</label><input type="text" id="nc-grade" placeholder="e.g. 10th grade"></div>
+      <div class="lm-field"><label for="nc-room">Room / period</label><input type="text" id="nc-room" placeholder="e.g. Room 204, Period 3"></div>
+      <div class="lm-field"><label for="nc-website">Class website</label><input type="url" id="nc-website" placeholder="https://…"></div>
+      <div class="lm-field"><label for="nc-schedule">Schedule</label><input type="text" id="nc-schedule" placeholder="e.g. MWF 9:00–9:50 AM"></div>
+      <div class="lm-field"><label for="nc-desc">Description</label><textarea id="nc-desc" rows="2"></textarea></div>
+      <div class="lm-callout lm-mb-md">
+        <p class="lm-small lm-mb-sm">Pick a textbook from the Training Programs library or upload your own PDF:</p>
+        <div class="lm-field"><label for="nc-staged-textbook">Training Programs textbook (optional)</label><select id="nc-staged-textbook" class="lm-input"><option value="">— Optional: choose from 79 training textbooks —</option></select></div>
+        <div class="lm-field"><label for="nc-textbook">Or upload textbook (PDF)</label><input type="file" id="nc-textbook" accept=".pdf"></div>
+        <div class="lm-field" style="margin-bottom:0"><label for="nc-syllabus">Syllabus (PDF)</label><input type="file" id="nc-syllabus" accept=".pdf"></div>
+      </div>
+      <div id="nc-status" class="lm-status lm-mb-md" aria-live="polite"></div>
+      <div class="lm-row is-wrap">
+        <button type="button" class="lm-btn lm-btn-primary" onclick="submitNewClass()">Create class</button>
+        <button type="button" class="lm-btn lm-btn-ghost" onclick="hideAddClass()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Class bank ── -->
+  <div id="catalogModal" class="lm-modal" role="dialog" aria-modal="true" aria-labelledby="catalogTitle">
+    <div class="lm-modal-card is-wide">
+      <div class="lm-modal-head"><div><h2 id="catalogTitle">📚 Class bank</h2><p class="lm-subtle lm-small">Classes your school’s teachers have published. Join one to add it to your home; you can leave any time.</p></div><button type="button" class="lm-btn lm-btn-quiet lm-btn-icon" aria-label="Close" onclick="hideCatalog()">✕</button></div>
+      <div id="catalogList" class="lm-list"><div class="lm-loading">Loading classes…</div></div>
+    </div>
+  </div>
+
+  <!-- ── Training Programs Textbook Library ── -->
+  <div id="textbookLibraryModal" class="lm-modal" role="dialog" aria-modal="true" aria-labelledby="tbLibTitle">
+    <div class="lm-modal-card is-wide" style="max-width:920px">
+      <div class="lm-modal-head">
+        <div>
+          <h2 id="tbLibTitle">📖 Training Programs Textbook Library <span class="lm-pill is-info" id="tbCountPill">79 books</span></h2>
+          <p class="lm-subtle lm-small">Browse OpenStax, DK Encyclopedias, and staged curriculum textbooks from the training programs directory. Read any book inline or attach it to a class to ground the AI Tutor, Flashcards, and Quizzes.</p>
+        </div>
+        <button type="button" class="lm-btn lm-btn-quiet lm-btn-icon" aria-label="Close" onclick="hideTextbookLibrary()">✕</button>
+      </div>
+      <div class="lm-row is-wrap lm-mb-md" style="gap:10px">
+        <input type="search" id="tbSearch" class="lm-input" placeholder="Search by title, subject, author, or topic…" style="flex:1;min-width:220px" oninput="filterTextbookLibrary()">
+        <select id="tbSubjectFilter" class="lm-input" style="width:auto;min-width:190px" onchange="filterTextbookLibrary()">
+          <option value="">All subjects</option>
+          <option value="Mathematics">Mathematics</option>
+          <option value="Biology & Life Science">Biology &amp; Life Science</option>
+          <option value="Chemistry & Physics">Chemistry &amp; Physics</option>
+          <option value="History & Social Studies">History &amp; Social Studies</option>
+          <option value="English & Humanities">English &amp; Humanities</option>
+          <option value="Business & Economics">Business &amp; Economics</option>
+          <option value="Encyclopedias & Reference">Encyclopedias &amp; Reference</option>
+        </select>
+        <select id="tbTargetClass" class="lm-input" style="width:auto;min-width:200px" aria-label="Target class for attaching textbooks">
+          <option value="">Attach to class…</option>
+        </select>
+      </div>
+      <div id="tbStatus" class="lm-status lm-mb-sm" aria-live="polite"></div>
+      <div id="tbList" class="lm-list" style="max-height:58vh;overflow:auto"><div class="lm-loading">Loading textbooks…</div></div>
+    </div>
+  </div>
+
+  <!-- ── Textbook Reader Modal ── -->
+  <div id="textbookReaderModal" class="lm-modal" role="dialog" aria-modal="true" aria-labelledby="tbReaderTitle">
+    <div class="lm-modal-card is-wide" style="max-width:960px">
+      <div class="lm-modal-head">
+        <div>
+          <div class="lm-eyebrow" id="tbReaderMeta">Textbook</div>
+          <h2 id="tbReaderTitle">Reading…</h2>
+        </div>
+        <div class="lm-row is-wrap">
+          <button type="button" class="lm-btn lm-btn-ghost lm-btn-sm" id="tbReaderSpeakBtn" onclick="speakTextbookExcerpt()">🔊 Read aloud</button>
+          <a class="lm-btn lm-btn-soft lm-btn-sm hide" id="tbReaderPdfBtn" href="#" target="_blank" rel="noopener">📄 Open PDF ↗</a>
+          <button type="button" class="lm-btn lm-btn-soft lm-btn-sm" id="tbReaderTopicBtn" onclick="topicPackFromCurrentTextbook()">✨ Make Summary, PPTX &amp; Flashcards</button>
+          <button type="button" class="lm-btn lm-btn-primary lm-btn-sm" id="tbReaderAttachBtn" onclick="attachCurrentTextbook()">➕ Add to class</button>
+          <button type="button" class="lm-btn lm-btn-quiet lm-btn-icon" aria-label="Close" onclick="hideTextbookReader()">✕</button>
+        </div>
+      </div>
+      <div id="tbReaderContent" class="lm-card" style="max-height:66vh;overflow:auto;white-space:pre-wrap;line-height:1.7;font-size:14.5px">Loading textbook content…</div>
+    </div>
+  </div>
+
+  <!-- ── Topic Study Pack Modal (Summary + PowerPoint + Flashcards) ── -->
+  <div id="topicStudyPackModal" class="lm-modal" role="dialog" aria-modal="true" aria-labelledby="tspTitle">
+    <div class="lm-modal-card is-wide" style="max-width:960px">
+      <div class="lm-modal-head">
+        <div>
+          <div class="lm-eyebrow">AI Study Generator · Grounded in Class &amp; Training Textbooks</div>
+          <h2 id="tspTitle">✨ Topic Study Pack: Summary, PowerPoint &amp; Flashcards</h2>
+          <p class="lm-subtle lm-small">Type any topic and pick a class (or a Training Programs textbook). Little Monsters will generate a structured Markdown Summary, an interactive Slide Presentation + downloadable PowerPoint (<code>.pptx</code>), and a Flashcard Deck.</p>
+        </div>
+        <button type="button" class="lm-btn lm-btn-quiet lm-btn-icon" aria-label="Close" onclick="hideTopicStudyPack()">✕</button>
+      </div>
+      <div class="lm-grid is-tight" style="--min:240px">
+        <div class="lm-field">
+          <label for="tspClass">Class *</label>
+          <select id="tspClass" class="lm-input"><option value="">Loading classes…</option></select>
+        </div>
+        <div class="lm-field">
+          <label for="tspTextbook">Training Programs Textbook (optional grounding)</label>
+          <select id="tspTextbook" class="lm-input"><option value="">— Auto-match from class &amp; 79 textbooks —</option></select>
+        </div>
+      </div>
+      <div class="lm-field">
+        <label for="tspTopic">Topic or Chapter Focus *</label>
+        <input type="text" id="tspTopic" class="lm-input" placeholder="e.g. Solving Two-Step Linear Equations, Photosynthesis &amp; Cellular Respiration, The Bill of Rights…">
+      </div>
+      <div class="lm-row is-wrap lm-mb-md" style="gap:6px">
+        <span class="lm-subtle lm-small">Quick topics:</span>
+        <button type="button" class="lm-chip" onclick="pickStudyTopic('Solving Linear Equations &amp; Balancing Proportions')">Solving Linear Equations &amp; Proportions</button>
+        <button type="button" class="lm-chip" onclick="pickStudyTopic('Photosynthesis &amp; Cellular Respiration')">Photosynthesis &amp; Cellular Respiration</button>
+        <button type="button" class="lm-chip" onclick="pickStudyTopic('The U.S. Constitution &amp; Bill of Rights')">U.S. Constitution &amp; Bill of Rights</button>
+        <button type="button" class="lm-chip" onclick="pickStudyTopic('Pythagorean Theorem &amp; Right Triangle Trigonometry')">Pythagorean Theorem &amp; Right Triangles</button>
+        <button type="button" class="lm-chip" onclick="pickStudyTopic('Newton\'s Three Laws of Motion &amp; Forces')">Newton's Laws of Motion</button>
+      </div>
+      <div class="lm-row is-wrap lm-mb-md">
+        <button type="button" class="lm-btn lm-btn-primary" id="tspGenerateBtn" onclick="submitTopicStudyPack()">✨ Generate Summary, PowerPoint &amp; Flashcards</button>
+        <button type="button" class="lm-btn lm-btn-ghost" onclick="hideTopicStudyPack()">Close</button>
+      </div>
+      <div id="tspStatus" class="lm-status lm-mb-md" aria-live="polite"></div>
+      <div id="tspResults" class="hide" style="max-height:54vh;overflow:auto;padding-right:4px">
+        <div class="lm-card is-accent lm-mb-md">
+          <div class="lm-row is-between is-wrap">
+            <div>
+              <div class="lm-card-kicker">Generated Study Pack Ready</div>
+              <h3 id="tspResultHeading" style="margin:2px 0 4px">Topic Pack</h3>
+              <div class="lm-subtle lm-small" id="tspResultMeta">Summary notes, PowerPoint deck, and flashcards saved to your class.</div>
+            </div>
+            <div class="lm-row is-wrap" id="tspActionButtons"></div>
+          </div>
+        </div>
+        <div class="lm-grid" style="--min:280px;align-items:start">
+          <div class="lm-card">
+            <div class="lm-row is-between is-wrap lm-mb-sm">
+              <div class="lm-card-kicker" style="margin:0">📝 Summary &amp; Study Notes</div>
+              <div class="lm-row is-wrap">
+                <button type="button" class="lm-btn lm-btn-ghost lm-btn-sm" onclick="speakStudyPackNotes()">🔊 Read</button>
+                <button type="button" class="lm-btn lm-btn-soft lm-btn-sm" onclick="saveStudyPackNotes()">💾 Save to My Files</button>
+              </div>
+            </div>
+            <div id="tspNotesOut" style="white-space:pre-wrap;font-size:13.5px;line-height:1.65;max-height:320px;overflow:auto"></div>
+          </div>
+          <div class="lm-card">
+            <div class="lm-row is-between is-wrap lm-mb-sm">
+              <div class="lm-card-kicker" style="margin:0" id="tspSlidesKicker">📽️ Presentation Slides &amp; PowerPoint</div>
+            </div>
+            <div id="tspSlidesOut" class="lm-stack" style="gap:8px;max-height:320px;overflow:auto"></div>
+          </div>
+        </div>
+        <div class="lm-card lm-mt-md">
+          <div class="lm-row is-between is-wrap lm-mb-sm">
+            <div class="lm-card-kicker" style="margin:0" id="tspCardsKicker">🃏 Generated Flashcards</div>
+          </div>
+          <div id="tspCardsOut" class="lm-grid is-tight" style="--min:220px"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Level-up celebration ── -->
+  <div id="levelUp" class="lm-modal" role="dialog" aria-modal="true" aria-labelledby="levelUpTitle">
+    <div class="lm-modal-card celebrate-card">
+      <img src="/api/education/mascot.png" alt="">
+      <h2 id="levelUpTitle" class="lm-display">Level up!</h2>
+      <p id="levelUpSub" class="lm-subtle lm-mt-md"></p>
+      <div class="lm-row is-wrap lm-mt-md" style="justify-content:center">
+        <button type="button" class="lm-btn lm-btn-primary" id="levelUpOpen">🎁 Open my box</button>
+        <button type="button" class="lm-btn lm-btn-ghost" id="levelUpClose">Maybe later</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="mascot-container"></div>
+</main>
+
+<script src="/api/education/mascot.js?v=4"></script>
+<script src="/api/education/lm-voice.js"></script>
+<script>
+/**
+ * Little Monsters home. One page, two honest views chosen by the caller's real role from
+ * /api/education/me; every number comes from a route the caller is allowed to read.
+ */
+var LM = window.LM, esc = LM.esc;
+var ME = null, OPEN_CLASSES = null, mascot = null;
+var $ = function (id) { return document.getElementById(id); };
+var show = function (id, on) { var el = $(id); if (el) el.classList.toggle('hide', !on); };
+var isTeacher = function () { return Boolean(ME && (ME.role === 'teacher' || ME.role === 'admin')); };
+var firstName = function () { return ME && ME.name ? String(ME.name).split(' ')[0] : ''; };
+var daypart = function () { var h = new Date().getHours(); return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+/* The greeting as one sentence: 'Up late' is a question, the others end with a full stop (it read 'Up late?.'). */
+var greetLine = function (part, name) { return part + (name ? ', ' + name : '') + (part === 'Up late' ? '?' : '.'); };
+
+/* ── Hero and role framing ─────────────────────────────────────────────── */
+function paintHero() {
+  var name = firstName(), teacher = isTeacher();
+  $('heroEyebrow').textContent = teacher ? 'Teacher · your classroom' : 'Your classroom';
+  $('greeting').textContent = teacher ? greetLine(daypart(), name) : (name ? 'Ready to explore, ' + name + '?' : 'Ready to explore?');
+  $('greetingSub').textContent = teacher ? 'Your classes, their progress and what needs you today.' : greetLine(daypart(), '') + ' Little Monsters is your study companion: ask, practice, play, grow.';
+  var count = ME && typeof ME.classCount === 'number' ? ME.classCount : null;
+  $('heroActions').innerHTML = ME ? '<span class="lm-pill">' + (teacher ? (ME.role === 'admin' ? 'Admin' : 'Teacher') : 'Student') + (count !== null ? ' · ' + count + (count === 1 ? ' class' : ' classes') : '') + '</span>' : '';
+  $('classesHeading').textContent = teacher ? 'Classes you teach' : 'My classes';
+  $('addClassHint').textContent = teacher ? 'Create a class for your students. Publish it so they can find it in the class bank.' : 'A private class just for you, such as homeroom or self-study. Only you can see it unless you share it.';
+  show('xpLine', !teacher); show('statsSection', !teacher); show('teacherSection', teacher);
+}
+
+function go(view) {
+  if (view === 'topicpack') return showTopicStudyPack();
+  if (view === 'create') return showAddClass();
+  if (view === 'textbooks') return showTextbookLibrary();
+  if (view === 'quiz') return openPage('quiz');
+  LM.navigate(view);
+}
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('.class-menu[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+  var t = e.target.closest('[data-go],[data-nav]'); if (!t) return;
+  go(t.dataset.go || t.dataset.nav);
+});
+
+/* ── Learner progress ──────────────────────────────────────────────────── */
+function updateXP(xp, level) {
+  var xpForLevel = Math.floor(100 * Math.pow(1.5, (level || 1) - 1));
+  var xpInLevel = xp % xpForLevel;
+  var pct = Math.min(100, Math.round((xpInLevel / xpForLevel) * 100));
+  $('xpLevel').textContent = 'Level ' + (level || 1);
+  $('xpCount').textContent = xpInLevel + ' / ' + xpForLevel + ' XP';
+  $('xpLine').setAttribute('aria-label', 'Level ' + (level || 1) + ', ' + xpInLevel + ' of ' + xpForLevel + ' XP (' + pct + '%). Open My Monsters');
+}
+/** A waiting mystery box rides on the XP line; My Monsters opens it. */
+function paintProgressActions(rewards) {
+  var boxes = rewards && typeof rewards.boxes === 'number' ? rewards.boxes : 0;
+  $('xpBoxes').textContent = boxes > 0 ? ' · 🎁 ' + (boxes === 1 ? '1 box to open' : boxes + ' boxes to open') : '';
+}
+function countUp(elId, target, suffix) {
+  var el = $(elId); if (!el) return;
+  var n = parseInt(target, 10);
+  if (!Number.isFinite(n) || n <= 0) { el.textContent = (target == null ? '—' : target) + (n > 0 ? (suffix || '') : ''); if (n === 0) el.textContent = '0' + (suffix || ''); return; }
+  var steps = Math.min(n, 24), i = 0;
+  var t = setInterval(function () { i++; el.textContent = Math.round((n * i) / steps) + (suffix || ''); if (i >= steps) clearInterval(t); }, 28);
+}
+
+/* ── Teacher overview ──────────────────────────────────────────────────── */
+async function loadTeacherOverview() {
+  var host = $('teachStats');
+  host.innerHTML = '<div class="lm-loading">Reading your classes…</div>';
+  var resp = null;
+  try { resp = await fetch('/api/education/teacher/classes?surface=1'); } catch (e) { resp = null; }
+  if (!resp || !resp.ok) { host.innerHTML = '<div class="lm-callout is-warning">Class analytics are unavailable right now' + (resp ? ' (HTTP ' + resp.status + ')' : '') + '. Nothing is assumed in their place.</div>'; return null; }
+  var data = await resp.json();
+  if (data.allowed === false) { host.innerHTML = '<div class="lm-callout">Teaching analytics need the teacher role.</div>'; return null; }
+  var classes = data.classes || [];
+  var students = classes.reduce(function (s, c) { return s + (Number(c.student_count) || 0); }, 0);
+  var lectures = classes.reduce(function (s, c) { return s + (Number(c.lecture_count) || 0); }, 0);
+  var avgs = classes.map(function (c) { return c.class_quiz_average; }).filter(function (v) { return v != null; });
+  var avg = avgs.length ? Math.round(avgs.reduce(function (s, v) { return s + Number(v); }, 0) / avgs.length) + '%' : '—';
+  $('teachHeading').textContent = classes.length ? classes.length + (classes.length === 1 ? ' class, ' : ' classes, ') + students + (students === 1 ? ' student.' : ' students.') : 'No classes yet.';
+  host.innerHTML = stat(classes.length, 'Classes') + stat(students, 'Students', 'is-info') + stat(lectures, 'Lectures', 'is-accent') + stat(avg, 'Class quiz avg', avgs.length ? 'is-success' : '');
+  $('teachActions').innerHTML = '<button type="button" class="lm-btn lm-btn-primary" onclick="showTopicStudyPack()">✨ Make Topic Study Pack</button><button type="button" class="lm-btn lm-btn-soft" data-go="teacher">📊 Open the teacher view</button><button type="button" class="lm-btn lm-btn-ghost" data-go="recorder">🎤 Record a lecture</button><button type="button" class="lm-btn lm-btn-soft" onclick="showTextbookLibrary()">📖 Textbook library</button>' + (classes.length ? '' : '<button type="button" class="lm-btn lm-btn-ghost" data-go="create">➕ Create your first class</button>');
+  return classes;
+}
+function stat(v, l, tone) { return '<div class="lm-stat ' + (tone || '') + '"><div class="lm-stat-value">' + esc(v) + '</div><div class="lm-stat-label">' + esc(l) + '</div></div>'; }
+
+/* ── Recent lectures ───────────────────────────────────────────────────── */
+async function loadRecentLectures() {
+  try {
+    var resp = await fetch('/api/education/lectures/recent?limit=6');
+    if (!resp.ok) return;
+    var data = await resp.json();
+    var lectures = (data.lectures || []).filter(function (l) { return l.has_slides || l.flashcard_set_id || l.has_audio; });
+    if (lectures.length === 0) return;
+    $('recentRow').innerHTML = lectures.map(function (l) {
+      var when = new Date(l.created_at || l.lecture_date), links = '';
+      if (l.has_slides) links += '<a class="lm-btn lm-btn-primary lm-btn-sm" href="/api/education/presentation?lectureId=' + encodeURIComponent(l.lecture_id) + '&classId=' + encodeURIComponent(l.class_id) + (l.flashcard_set_id ? '&setId=' + encodeURIComponent(l.flashcard_set_id) : '') + '">▶ Replay</a>';
+      if (l.flashcard_set_id) links += '<a class="lm-btn lm-btn-ghost lm-btn-sm" href="/api/education/flashcards?setId=' + encodeURIComponent(l.flashcard_set_id) + '&classId=' + encodeURIComponent(l.class_id) + '">🃏 Cards</a>';
+      if (l.has_audio) links += '<a class="lm-btn lm-btn-quiet lm-btn-sm" href="/api/education/lectures/' + encodeURIComponent(l.lecture_id) + '/audio" target="_blank" rel="noopener">🎧 Listen</a>';
+      return '<article class="lm-card is-compact"><h3>' + esc(l.class_name || 'Class') + '</h3><div class="lm-card-meta">' + esc(when.toLocaleDateString([], { month: 'short', day: 'numeric' })) + ' · ' + esc(when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + '</div><div class="lecture-links">' + links + '</div></article>';
+    }).join('');
+    show('recentSection', true);
+  } catch (e) { /* the strip is optional; the home works without it */ }
+}
+
+/* ── Navigation helpers ────────────────────────────────────────────────── */
+function navigate(view) { LM.navigate(view); }
+function openClass(classId) { LM.openClass(classId); }
+/** Pages without a ribbon tool (the quiz) open in this same pane. */
+function openPage(page) { window.location.href = '/api/education/' + page; }
+
+/* ── Classes and upcoming ──────────────────────────────────────────────── */
+var MY_CLASSES_CACHE = [];
+function renderClasses(classes) {
+  MY_CLASSES_CACHE = classes || [];
+  populateTextbookTargetClassSelect();
+  var container = $('classList');
+  if (!classes || classes.length === 0) {
+    container.innerHTML = '<div class="lm-empty" style="grid-column:1/-1"><div class="lm-empty-icon">🎒</div><strong>No classes yet.</strong>' + (isTeacher() ? 'Create a class and publish it so your students can join.' : 'Join your teachers’ classes from the class bank, or create a private study class.') + '<div class="lm-row is-wrap lm-mt-md" style="justify-content:center">' + (isTeacher() ? '<button type="button" class="lm-btn lm-btn-primary" onclick="showAddClass()">➕ Create a class</button>' : '<button type="button" class="lm-btn lm-btn-primary" onclick="showCatalog()">📚 Browse the class bank</button><button type="button" class="lm-btn lm-btn-ghost" onclick="showAddClass()">Create my own</button>') + '</div></div>';
+    return;
+  }
+  container.innerHTML = classes.map(function (cls) {
+    var facts = [];
+    if (cls.studentCount != null) facts.push(cls.studentCount + (cls.studentCount === 1 ? ' student' : ' students'));
+    facts.push((cls.lectureCount || 0) + ' lectures');
+    facts.push((cls.flashcardCount || 0) + ' cards');
+    var card = '<button type="button" class="lm-card is-clickable lm-card-stripe" data-class="' + esc(cls.id) + '"><h3>' + esc(cls.name) + '</h3><div class="lm-card-meta">' + esc(cls.teacher || cls.subject || '') + '</div><div class="lm-row is-wrap lm-mt-md">' + facts.map(function (f) { return '<span class="lm-pill is-neutral">' + esc(f) + '</span>'; }).join('') + (cls.quizAverage != null ? '<span class="lm-pill is-success">' + esc(cls.quizAverage) + '% quiz avg</span>' : '') + '</div></button>';
+    var menu = '<details class="class-menu"><summary aria-label="' + esc('Actions for ' + cls.name) + '">⋯</summary><div class="lm-more-menu"><button type="button" data-class="' + esc(cls.id) + '">Open</button></div></details>';
+    return '<div class="class-card">' + card + menu + '</div>';
+  }).join('');
+  container.querySelectorAll('[data-class]').forEach(function (b) { b.addEventListener('click', function () { openClass(b.dataset.class); }); });
+
+}
+function renderUpcoming(items) {
+  var container = $('upcomingList');
+  if (!items || items.length === 0) { container.innerHTML = '<li class="lm-empty"><strong>Nothing due soon.</strong>When a teacher publishes an assignment it appears here with its date.</li>'; return; }
+  container.innerHTML = items.slice(0, 3).map(function (item) {
+    var date = new Date(item.dueDate), valid = !isNaN(date.getTime());
+    return '<li class="lm-item"><span class="lm-date">' + (valid ? '<b>' + date.getDate() + '</b>' + esc(date.toLocaleString('en-US', { month: 'short' })) : '<b>?</b>') + '</span><span class="lm-item-body"><strong>' + esc(item.title) + '</strong><small>' + esc(item.className || '') + '</small></span></li>';
+  }).join('');
+}
+
+/* ── Identity and first run ────────────────────────────────────────────── */
+function isGuardianMode() {
+  return new URLSearchParams(window.location.search).get('view') === 'guardian';
+}
+async function loadMe() {
+  try {
+    ME = await LM.me();
+    if (ME && ME.studentId) localStorage.setItem('lm-student-id', ME.studentId);
+    if (!isGuardianMode()) paintHero();
+    if (!isGuardianMode() && ME && ME.isNew && localStorage.getItem('lm-onboarded') !== '1') showOnboard();
+    return ME;
+  } catch (e) { if (!isGuardianMode()) paintHero(); return null; }
+}
+function formatShortDate(iso) {
+  if (!iso) return 'No due date';
+  var d = new Date(iso);
+  return isNaN(d.getTime()) ? 'Scheduled' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+function renderSummaryRows(rows, emptyCopy, rowFn) {
+  if (!rows || !rows.length) return '<li class="lm-subtle lm-small">' + esc(emptyCopy) + '</li>';
+  return rows.map(rowFn).join('');
+}
+function renderGuardianSummaryCard(summary, opts) {
+  var s = summary || { learnerName: 'Student', level: 1, xp: 0, due: [], missing: [], recentStudy: [] };
+  var o = opts || {};
+  var kicker = o.isPreview ? 'Preview · what your guardian sees' : 'Read-only learner summary';
+  var cadenceCtl = o.linkId
+    ? '<label class="lm-small lm-subtle" for="cad-' + esc(o.linkId) + '">Summary cadence</label>' +
+      '<select id="cad-' + esc(o.linkId) + '" class="lm-input" style="width:auto;min-width:150px" data-link-cadence="' + esc(o.linkId) + '">' +
+      '<option value="weekly"' + (o.cadence !== 'daily' ? ' selected' : '') + '>Weekly summary</option>' +
+      '<option value="daily"' + (o.cadence === 'daily' ? ' selected' : '') + '>Daily summary</option></select>'
+    : '<span class="lm-pill is-neutral">Read-only</span>';
+  var dueHtml = renderSummaryRows(s.due, 'Nothing due right now.', function (it) {
+    return '<li class="lm-item"><span class="lm-item-body"><strong>' + esc(it.title) + '</strong><small>' + esc(it.className) + ' · Due ' + esc(formatShortDate(it.dueAt)) + '</small></span></li>';
+  });
+  var missingHtml = renderSummaryRows(s.missing, 'No missing work.', function (it) {
+    return '<li class="lm-item"><span class="lm-item-body"><strong>' + esc(it.title) + '</strong><small>' + esc(it.className) + ' · Past due ' + esc(formatShortDate(it.dueAt)) + '</small></span></li>';
+  });
+  var studyHtml = renderSummaryRows(s.recentStudy, 'No recent quiz or flashcard sessions yet.', function (it) {
+    return '<li class="lm-item"><span class="lm-item-body"><strong>' + esc(it.kind) + '</strong><small>' + esc(it.detail) + '</small></span></li>';
+  });
+  return '<div class="lm-card-kicker">' + esc(kicker) + '</div>' +
+    '<div class="lm-row is-between is-wrap lm-mb-md"><h2 style="margin:0">' + esc(s.learnerName || 'Student') + '</h2><div class="lm-row is-wrap">' +
+    '<span class="lm-pill is-info">Level ' + esc(s.level || 1) + ' · ' + esc(s.xp || 0) + ' XP</span>' + cadenceCtl + '</div></div>' +
+    '<div class="lm-stack">' +
+      '<div><h3 class="lm-mb-sm">Due soon</h3><ul class="lm-list">' + dueHtml + '</ul></div>' +
+      '<div><h3 class="lm-mb-sm">Missing work</h3><ul class="lm-list">' + missingHtml + '</ul></div>' +
+      '<div><h3 class="lm-mb-sm">Recent study</h3><ul class="lm-list">' + studyHtml + '</ul></div>' +
+    '</div>';
+}
+function renderGuardianLinks(links) {
+  var list = $('guardianLinksList');
+  if (!links || !links.length) {
+    list.innerHTML = '<li class="lm-empty"><strong>Not shared yet.</strong>Invite a parent or guardian above; you can remove access any time.</li>';
+    return;
+  }
+  list.innerHTML = links.map(function (lnk) {
+    return '<li class="lm-item" data-link-row="' + esc(lnk.linkId) + '">' +
+      '<span class="lm-item-body"><strong>' + esc(lnk.guardianEmail) + '</strong><small>Read-only summary</small></span>' +
+      '<div class="lm-row is-wrap" style="gap:6px">' +
+        '<select class="lm-input" style="width:auto;min-width:136px" aria-label="Summary cadence for ' + esc(lnk.guardianEmail) + '" data-link-cadence="' + esc(lnk.linkId) + '">' +
+          '<option value="weekly"' + (lnk.cadence !== 'daily' ? ' selected' : '') + '>Weekly</option>' +
+          '<option value="daily"' + (lnk.cadence === 'daily' ? ' selected' : '') + '>Daily</option>' +
+        '</select>' +
+        '<button type="button" class="lm-btn lm-btn-ghost lm-btn-sm" data-link-remove="' + esc(lnk.linkId) + '">Remove</button>' +
+      '</div></li>';
+  }).join('');
+}
+function setGuardianStatus(msg, isError) {
+  var el = $('guardianStatus');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.className = 'lm-status lm-mt-sm' + (msg ? (isError ? ' is-error' : ' is-success') : '');
+}
+async function loadGuardianSummary() {
+  try {
+    var resp = await fetch('/api/education/student/guardian-summary/dashboard');
+    var data = await resp.json().catch(function () { return {}; });
+    if (!resp.ok) throw new Error(data.error || ('HTTP ' + resp.status));
+    $('guardianOwnPreview').innerHTML = renderGuardianSummaryCard(data.ownSummary, { isPreview: true });
+    renderGuardianLinks(data.guardians || []);
+    var linked = data.linkedLearners || [];
+    var host = $('guardianLinkedLearners');
+    show('guardianLinkedLearners', linked.length > 0);
+    host.innerHTML = linked.map(function (entry) {
+      return '<article class="lm-card is-feature" data-linked-learner="' + esc(entry.linkId) + '">' +
+        renderGuardianSummaryCard(entry.summary, { linkId: entry.linkId, cadence: entry.cadence }) + '</article>';
+    }).join('');
+  } catch (e) {
+    $('guardianOwnPreview').innerHTML = '<div class="lm-callout is-warning">Could not load the progress summary (' + esc(e.message) + ').</div>';
+    $('guardianLinksList').innerHTML = '';
+  }
+}
+async function submitGuardianInvite(e) {
+  if (e) e.preventDefault();
+  var email = $('guardianEmailInput').value.trim();
+  var cadence = $('guardianCadenceSelect').value || 'weekly';
+  if (!email) { setGuardianStatus('Enter a parent or guardian email address.', true); $('guardianEmailInput').focus(); return; }
+  $('guardianInviteBtn').disabled = true;
+  setGuardianStatus('Saving progress summary link…', false);
+  try {
+    var resp = await fetch('/api/education/notify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guardianAction: 'invite', guardianEmail: email, cadence: cadence }),
+    });
+    var body = await resp.json().catch(function () { return {}; });
+    if (!resp.ok) throw new Error(body.error || 'Could not save guardian link.');
+    $('guardianEmailInput').value = '';
+    setGuardianStatus('Shared with ' + (body.guardianEmail || email) + ' (' + (body.cadence || cadence) + ').', false);
+    await loadGuardianSummary();
+  } catch (err) {
+    setGuardianStatus(err.message, true);
+  } finally {
+    $('guardianInviteBtn').disabled = false;
+  }
+}
+async function updateGuardianLink(payload, okMsg) {
+  try {
+    var resp = await fetch('/api/education/notify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    var body = await resp.json().catch(function () { return {}; });
+    if (!resp.ok) throw new Error(body.error || 'Update failed.');
+    setGuardianStatus(okMsg, false);
+    await loadGuardianSummary();
+  } catch (err) {
+    setGuardianStatus(err.message, true);
+  }
+}
+async function initGuardianSummary() {
+  ['upcomingSection', 'recentSection', 'demoStrip', 'classesSection', 'statsSection', 'teacherSection', 'xpLine'].forEach(function (id) { show(id, false); });
+  show('guardianSummarySection', true);
+  $('heroEyebrow').textContent = 'Family · progress summary';
+  $('greeting').textContent = 'Parent summary.';
+  $('greetingSub').textContent = 'Read-only progress summary: due and missing work, recent study, and level for one learner.';
+  $('heroActions').innerHTML = '<a class="lm-btn lm-btn-ghost lm-btn-sm" href="/api/education/dashboard">← Back to Home</a>';
+  var form = $('guardianInviteForm');
+  if (form && !form.dataset.bound) {
+    form.dataset.bound = '1';
+    form.addEventListener('submit', submitGuardianInvite);
+    $('guardianSummarySection').addEventListener('change', function (ev) {
+      var sel = ev.target.closest('[data-link-cadence]');
+      if (sel) updateGuardianLink({ guardianAction: 'cadence', linkId: sel.dataset.linkCadence, cadence: sel.value }, 'Summary cadence updated to ' + sel.value + '.');
+    });
+    $('guardianSummarySection').addEventListener('click', function (ev) {
+      var btn = ev.target.closest('[data-link-remove]');
+      if (btn) updateGuardianLink({ guardianAction: 'remove', linkId: btn.dataset.linkRemove }, 'Removed parent summary access.');
+    });
+  }
+  await loadGuardianSummary();
+}
+function showOnboard() {
+  var teacher = isTeacher(), name = firstName();
+  $('onboardTitle').textContent = 'Welcome' + (name ? ', ' + name : '') + '!';
+  $('onboardSub').textContent = teacher ? 'Let’s create your first class. It takes under a minute.' : 'Let’s add your classes. It takes under a minute.';
+  $('onboardCta').textContent = teacher ? '➕ Create your first class' : '📚 Browse the class bank';
+  $('onboardOverlay').classList.add('is-open');
+  fetchOpenClasses().then(function (rows) {
+    var open = rows.filter(function (c) { return !c.enrolled; }).slice(0, 3);
+    var host = $('onboardDemoClasses');
+    if (!host || !open.length) return;
+    host.innerHTML = '<p class="lm-subtle lm-small lm-mb-sm">Or jump straight in. These classes are open, textbook included:</p><div class="lm-stack">' + open.map(function (c) { return joinChip(c, true); }).join('') + '</div>';
+  });
+}
+function onboardPrimary() { hideOnboard(true); if (isTeacher()) showAddClass(); else showCatalog(); }
+function dismissOnboard() { hideOnboard(true); }
+function hideOnboard(remember) { $('onboardOverlay').classList.remove('is-open'); if (remember) localStorage.setItem('lm-onboarded', '1'); }
+
+/* ── Boot ───────────────────────────────────────────────────────────────── */
+async function init() {
+  await loadMe();
+  if (isGuardianMode()) {
+    await initGuardianSummary();
+    return;
+  }
+  loadRecentLectures();
+  fetchOpenClasses().then(renderDemoStrip);
+  if (typeof LMMascot !== 'undefined' && !mascot) { mascot = new LMMascot($('mascot-container')); mascot.setMood('happy'); }
+  var teacherClasses = isTeacher() ? await loadTeacherOverview() : null;
+  var byId = {};
+  (teacherClasses || []).forEach(function (c) { byId[c.class_id] = c; });
+
+  var studentId = ME && ME.studentId ? ME.studentId : localStorage.getItem('lm-student-id');
+  if (studentId) {
+    try {
+      var resp = await fetch('/api/education/student/' + encodeURIComponent(studentId) + '/dashboard');
+      if (resp.ok) {
+        var data = await resp.json();
+        if (!isTeacher()) {
+          updateXP(data.student.xp || 0, data.student.level || 1);
+          countUp('flashcardCount', data.stats.flashcardsReviewed || 0);
+          var quizAvg = Number(data.stats.quizAverage);
+          $('quizAvg').textContent = Number.isFinite(quizAvg) && quizAvg > 0 ? Math.round(quizAvg) + '%' : '—';
+          var streak = Number(data.student.streak_days) || 0;
+          if (streak > 0) { show('streakStat', true); countUp('streakCount', streak); if (mascot && streak >= 3) mascot.setMood('hyped'); }
+          fetch('/api/education/rewards').then(function (r) { return r.ok ? r.json() : null; }).then(paintProgressActions).catch(function () { paintProgressActions(null); });
+        }
+        countUp('lectureCount', data.classes.reduce(function (sum, c) { return sum + (parseInt(c.lecture_count, 10) || 0); }, 0));
+        renderClasses(data.classes.map(function (c) {
+          var t = byId[c.class_id] || {};
+          return { id: c.class_id, name: c.name, teacher: c.teacher_name, lectureCount: c.lecture_count, flashcardCount: c.flashcard_count, studentCount: t.student_count != null ? Number(t.student_count) : null, quizAverage: t.class_quiz_average != null ? t.class_quiz_average : null };
+        }));
+        renderUpcoming(data.upcoming.map(function (a) { return { title: a.title, dueDate: a.due_date, className: a.class_name }; }));
+        return;
+      }
+    } catch (e) { /* fall through to the class list */ }
+  }
+  await loadClassList();
+  renderUpcoming([]);
+  if (!isTeacher()) { updateXP(0, 1); paintProgressActions(null); }
+}
+
+/* ── Open-classes invite & textbook cache ──────────────────────────────── */
+var TEXTBOOKS_CACHE = [];
+var CURRENT_TEXTBOOK = null;
+async function fetchOpenClasses() {
+  try {
+    var data = await (await fetch('/api/education/catalog')).json();
+    OPEN_CLASSES = data.classes || [];
+    if (Array.isArray(data.textbooks) && data.textbooks.length) {
+      TEXTBOOKS_CACHE = data.textbooks;
+      populateStagedTextbookSelect();
+    }
+  } catch (e) { OPEN_CLASSES = []; }
+  return OPEN_CLASSES;
+}
+function joinChip(c, fromOnboard) {
+  var meta = [c.subject, c.teacher_name].filter(Boolean).map(esc).join(' • ');
+  return '<div class="lm-item"><span class="lm-item-body"><strong>' + esc(c.name) + '</strong><small>' + meta + '</small></span><button type="button" class="lm-btn lm-btn-primary lm-btn-sm" onclick="joinOpenClass(\'' + esc(c.class_id) + '\',' + (fromOnboard ? 'true' : 'false') + ')">Join</button></div>';
+}
+function renderDemoStrip() {
+  var open = (OPEN_CLASSES || []).filter(function (c) { return !c.enrolled; }).slice(0, 4);
+  if (!open.length) { show('demoStrip', false); return; }
+  $('demoStripChips').innerHTML = open.map(function (c) { return joinChip(c, false); }).join('');
+  show('demoStrip', true);
+}
+async function joinOpenClass(classId, fromOnboard) {
+  try {
+    var resp = await fetch('/api/education/classes/' + encodeURIComponent(classId) + '/enroll', { method: 'POST' });
+    if (!resp.ok) throw new Error((await resp.json().catch(function () { return {}; })).error || 'join failed');
+    if (fromOnboard) hideOnboard(true);
+    LM.classesChanged();
+    await fetchOpenClasses();
+    renderDemoStrip();
+    LM.toast('Joined. The class is on your home now.');
+    init();
+  } catch (e) { LM.toast('Could not join: ' + e.message); }
+}
+
+/* ── Training Programs Textbook Library ────────────────────────────────── */
+function populateStagedTextbookSelect() {
+  var sel = $('nc-staged-textbook');
+  if (!sel || !TEXTBOOKS_CACHE.length) return;
+  var opts = '<option value="">— Optional: choose from ' + TEXTBOOKS_CACHE.length + ' training textbooks —</option>';
+  TEXTBOOKS_CACHE.forEach(function (tb) {
+    opts += '<option value="' + esc(tb.id) + '">' + esc(tb.title) + ' (' + esc(tb.subject || tb.collection || 'Textbook') + ')</option>';
+  });
+  sel.innerHTML = opts;
+}
+function populateTextbookTargetClassSelect() {
+  var sel = $('tbTargetClass');
+  if (!sel) return;
+  var prev = sel.value;
+  var opts = '<option value="">Attach to class…</option>';
+  (MY_CLASSES_CACHE || []).forEach(function (c) {
+    opts += '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>';
+  });
+  sel.innerHTML = opts;
+  if (prev && (MY_CLASSES_CACHE || []).some(function (c) { return c.id === prev; })) sel.value = prev;
+  else if (MY_CLASSES_CACHE && MY_CLASSES_CACHE[0]) sel.value = MY_CLASSES_CACHE[0].id;
+}
+async function showTextbookLibrary() {
+  $('textbookLibraryModal').classList.add('is-open');
+  $('tbStatus').textContent = '';
+  if (!TEXTBOOKS_CACHE.length) {
+    await fetchOpenClasses();
+  }
+  populateTextbookTargetClassSelect();
+  filterTextbookLibrary();
+}
+function hideTextbookLibrary() { $('textbookLibraryModal').classList.remove('is-open'); }
+function filterTextbookLibrary() {
+  var list = $('tbList');
+  var q = String(($('tbSearch') && $('tbSearch').value) || '').trim().toLowerCase();
+  var subj = String(($('tbSubjectFilter') && $('tbSubjectFilter').value) || '').trim();
+  var rows = (TEXTBOOKS_CACHE || []).filter(function (tb) {
+    if (subj && tb.subject !== subj) return false;
+    if (!q) return true;
+    var hay = [tb.title, tb.author, tb.subject, tb.collection, tb.description, tb.gradeBand].filter(Boolean).join(' ').toLowerCase();
+    return hay.indexOf(q) !== -1;
+  });
+  $('tbCountPill').textContent = rows.length + (rows.length === 1 ? ' book' : ' books');
+  if (!rows.length) {
+    list.innerHTML = '<div class="lm-empty"><strong>No matching textbooks.</strong>Try another search term or subject filter.</div>';
+    return;
+  }
+  list.innerHTML = rows.map(function (tb) {
+    var badges = [
+      tb.subject ? '<span class="lm-pill is-neutral">' + esc(tb.subject) + '</span>' : '',
+      tb.gradeBand ? '<span class="lm-pill is-neutral">' + esc(tb.gradeBand) + '</span>' : '',
+      tb.collection ? '<span class="lm-pill is-info">' + esc(tb.collection) + '</span>' : ''
+    ].filter(Boolean).join(' ');
+    var pdfBtn = tb.hasPdf
+      ? '<a class="lm-btn lm-btn-ghost lm-btn-sm" href="/api/education/catalog?textbookId=' + encodeURIComponent(tb.id) + '&format=pdf" target="_blank" rel="noopener">📄 PDF</a>'
+      : '';
+    return '<div class="lm-item" style="align-items:flex-start">' +
+      '<span class="lm-avatar" aria-hidden="true">📖</span>' +
+      '<div class="lm-item-body">' +
+        '<strong>' + esc(tb.title) + '</strong>' +
+        '<small>' + esc(tb.author || 'OpenStax / Curriculum') + (tb.description ? ' — ' + esc(tb.description) : '') + '</small>' +
+        '<div class="lm-row is-wrap lm-mt-sm" style="gap:6px;margin-top:6px">' + badges + '</div>' +
+      '</div>' +
+      '<div class="lm-row is-wrap" style="gap:6px">' +
+        '<button type="button" class="lm-btn lm-btn-soft lm-btn-sm" onclick="readTextbook(\'' + esc(tb.id) + '\')">📖 Read</button>' +
+        pdfBtn +
+        '<button type="button" class="lm-btn lm-btn-primary lm-btn-sm" onclick="attachTextbookToSelectedClass(\'' + esc(tb.id) + '\')">➕ Add to class</button>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+async function readTextbook(textbookId) {
+  $('textbookReaderModal').classList.add('is-open');
+  $('tbReaderTitle').textContent = 'Loading textbook…';
+  $('tbReaderMeta').textContent = 'Training Programs Textbook';
+  $('tbReaderContent').textContent = 'Loading full text…';
+  $('tbReaderPdfBtn').classList.add('hide');
+  CURRENT_TEXTBOOK = null;
+  try {
+    var resp = await fetch('/api/education/catalog?textbookId=' + encodeURIComponent(textbookId));
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    var data = await resp.json();
+    var tb = data.textbook || {};
+    CURRENT_TEXTBOOK = tb;
+    $('tbReaderTitle').textContent = tb.title || 'Textbook';
+    $('tbReaderMeta').textContent = [tb.subject, tb.author, tb.gradeBand, tb.collection].filter(Boolean).join(' · ') || 'Textbook';
+    $('tbReaderContent').textContent = tb.content || tb.description || 'No text preview available.';
+    if (tb.hasPdf && tb.pdfUrl) {
+      $('tbReaderPdfBtn').href = tb.pdfUrl;
+      $('tbReaderPdfBtn').classList.remove('hide');
+    }
+  } catch (e) {
+    $('tbReaderTitle').textContent = 'Could not load textbook';
+    $('tbReaderContent').textContent = 'Error loading textbook: ' + e.message;
+  }
+}
+function hideTextbookReader() {
+  $('textbookReaderModal').classList.remove('is-open');
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+}
+function speakTextbookExcerpt() {
+  var text = ($('tbReaderContent') && $('tbReaderContent').textContent) || '';
+  if (!text) return;
+  var excerpt = text.slice(0, 1800);
+  if (window.lmSpeak) { window.lmSpeak(excerpt); return; }
+  if ('speechSynthesis' in window) {
+    speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(excerpt);
+    u.rate = 0.95;
+    speechSynthesis.speak(u);
+  }
+}
+function attachCurrentTextbook() {
+  if (!CURRENT_TEXTBOOK || !CURRENT_TEXTBOOK.id) return;
+  attachTextbookToSelectedClass(CURRENT_TEXTBOOK.id);
+}
+async function attachTextbookToSelectedClass(textbookId) {
+  var sel = $('tbTargetClass');
+  var classId = sel && sel.value ? sel.value : (MY_CLASSES_CACHE[0] && MY_CLASSES_CACHE[0].id);
+  var statusEl = $('tbStatus');
+  if (!classId) {
+    LM.toast('Join or create a class first so you have a class to attach this textbook to.');
+    return;
+  }
+  if (statusEl) {
+    statusEl.className = 'lm-status lm-mb-sm';
+    statusEl.textContent = 'Attaching textbook and grounding for the AI Tutor…';
+  }
+  try {
+    var resp = await fetch('/api/education/materials', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ classId: classId, textbookId: textbookId, share: true })
+    });
+    var body = await resp.json().catch(function () { return {}; });
+    if (!resp.ok) throw new Error(body.error || ('HTTP ' + resp.status));
+    var clsName = (MY_CLASSES_CACHE.find(function (c) { return c.id === classId; }) || {}).name || 'your class';
+    var msg = 'Added "' + (body.title || textbookId) + '" to ' + clsName + (body.grounded ? ' — grounded for the AI Tutor, Flashcards & Quizzes!' : '.');
+    if (statusEl) {
+      statusEl.className = 'lm-status lm-mb-sm is-success';
+      statusEl.textContent = msg;
+    }
+    LM.toast(msg);
+  } catch (e) {
+    if (statusEl) {
+      statusEl.className = 'lm-status lm-mb-sm is-error';
+      statusEl.textContent = 'Could not attach textbook: ' + e.message;
+    }
+    LM.toast('Could not attach textbook: ' + e.message);
+  }
+}
+
+/* ── Topic Study Pack (Summary + PowerPoint + Flashcards) ─────────────── */
+var LAST_STUDY_PACK = null;
+async function showTopicStudyPack(prefillTopic, prefillTextbookId) {
+  $('topicStudyPackModal').classList.add('is-open');
+  if (prefillTopic) $('tspTopic').value = prefillTopic;
+  var classSel = $('tspClass');
+  if (classSel) {
+    if (!MY_CLASSES_CACHE || !MY_CLASSES_CACHE.length) {
+      try {
+        var cr = await fetch('/api/education/classes');
+        var cd = cr.ok ? await cr.json() : { classes: [] };
+        MY_CLASSES_CACHE = (cd.classes || []).map(function (c) { return { id: c.class_id, name: c.name, subject: c.subject }; });
+      } catch (e) {}
+    }
+    classSel.innerHTML = MY_CLASSES_CACHE.length
+      ? MY_CLASSES_CACHE.map(function (c) {
+          return '<option value="' + esc(c.id) + '">' + esc(c.name) + (c.subject ? ' (' + esc(c.subject) + ')' : '') + '</option>';
+        }).join('')
+      : '<option value="">No classes yet — create or join a class first</option>';
+  }
+  var tbSel = $('tspTextbook');
+  if (tbSel) {
+    if (!TEXTBOOKS_CACHE || !TEXTBOOKS_CACHE.length) {
+      await fetchOpenClasses();
+    }
+    var books = TEXTBOOKS_CACHE || [];
+    tbSel.innerHTML = '<option value="">— Auto-match from class &amp; ' + (books.length || 79) + ' Training Textbooks —</option>' +
+      books.map(function (b) {
+        return '<option value="' + esc(b.id) + '">' + esc(b.title) + ' (' + esc(b.subject || 'General') + ')</option>';
+      }).join('');
+    if (prefillTextbookId) tbSel.value = prefillTextbookId;
+  }
+  setTimeout(function () { $('tspTopic').focus(); }, 60);
+}
+function hideTopicStudyPack() {
+  $('topicStudyPackModal').classList.remove('is-open');
+}
+function pickStudyTopic(topic) {
+  $('tspTopic').value = topic;
+  $('tspTopic').focus();
+}
+function topicPackFromCurrentTextbook() {
+  if (!CURRENT_TEXTBOOK) return;
+  hideTextbookReader();
+  hideTextbookLibrary();
+  showTopicStudyPack(CURRENT_TEXTBOOK.title + ' — Key Concepts & Formulas', CURRENT_TEXTBOOK.id);
+}
+async function submitTopicStudyPack() {
+  var classId = $('tspClass').value;
+  var topic = $('tspTopic').value.trim();
+  var textbookId = $('tspTextbook').value;
+  var statusEl = $('tspStatus');
+  var btn = $('tspGenerateBtn');
+  if (!classId) {
+    statusEl.className = 'lm-status lm-mb-md is-error';
+    statusEl.textContent = 'Please select a class first.';
+    return;
+  }
+  if (topic.length < 3) {
+    statusEl.className = 'lm-status lm-mb-md is-error';
+    statusEl.textContent = 'Please enter a topic (at least 3 characters).';
+    $('tspTopic').focus();
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = '⏳ Generating Summary, PowerPoint & Flashcards…';
+  statusEl.className = 'lm-status lm-mb-md';
+  statusEl.textContent = 'Reading class materials & Training Programs textbooks for "' + topic + '" and generating your Summary, Slide Deck (.pptx), and Flashcards…';
+  try {
+    var resp = await fetch('/api/education/process-transcript', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        classId: classId,
+        topic: topic,
+        title: 'Topic: ' + topic,
+        textbookId: textbookId || undefined
+      })
+    });
+    var data = await resp.json().catch(function () { return {}; });
+    if (!resp.ok) throw new Error(data.error || ('Generation failed (HTTP ' + resp.status + ')'));
+    LAST_STUDY_PACK = { topic: topic, classId: classId, data: data };
+    renderTopicStudyPackResult(topic, classId, data);
+    statusEl.className = 'lm-status lm-mb-md is-success';
+    statusEl.textContent = '✨ Study Pack ready! Summary notes, ' + ((data.slides || []).length) + ' presentation slides (.pptx), and ' + ((data.flashcards || []).length) + ' flashcards created.';
+    loadRecentLectures();
+    loadClassList();
+    if (mascot && typeof mascot.say === 'function') mascot.say('Your "' + topic + '" summary, PowerPoint, and flashcards are ready!');
+  } catch (e) {
+    statusEl.className = 'lm-status lm-mb-md is-error';
+    statusEl.textContent = 'Could not generate Topic Study Pack: ' + e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '✨ Generate Summary, PowerPoint & Flashcards';
+  }
+}
+function renderTopicStudyPackResult(topic, classId, data) {
+  show('tspResults', true);
+  $('tspResultHeading').textContent = '✨ ' + (data.title || ('Topic: ' + topic));
+  var slides = data.slides || [];
+  var cards = data.flashcards || [];
+  $('tspResultMeta').textContent = 'Saved to your class • ' + (data.notes ? 'Markdown Summary' : 'Notes') + ' • ' + slides.length + ' Slides (.pptx) • ' + cards.length + ' Flashcards';
+  if (data.lectureId && slides.length) {
+    try {
+      sessionStorage.setItem('lm-slides-preview', JSON.stringify({
+        lectureId: data.lectureId,
+        classId: classId,
+        title: data.title || ('Topic: ' + topic),
+        slides: slides
+      }));
+    } catch (e) {}
+  }
+  var actions = [];
+  if (data.pptx && data.pptx.downloadUrl) {
+    actions.push('<a class="lm-btn lm-btn-primary lm-btn-sm" href="' + esc(data.pptx.downloadUrl) + '" download="' + esc(data.pptx.fileName || 'study-pack.pptx') + '">⬇ Download PowerPoint (.pptx)</a>');
+  }
+  if (data.lectureId && slides.length) {
+    var presHref = '/api/education/presentation?lectureId=' + encodeURIComponent(data.lectureId) + '&classId=' + encodeURIComponent(classId) + (data.flashcardSetId ? '&setId=' + encodeURIComponent(data.flashcardSetId) : '');
+    actions.push('<a class="lm-btn lm-btn-soft lm-btn-sm" href="' + presHref + '">▶ Open Interactive Slide Deck (' + slides.length + ')</a>');
+  }
+  if (data.flashcardSetId) {
+    var fcHref = '/api/education/flashcards?setId=' + encodeURIComponent(data.flashcardSetId) + '&classId=' + encodeURIComponent(classId);
+    actions.push('<a class="lm-btn lm-btn-soft lm-btn-sm" href="' + fcHref + '">🃏 Study Flashcards (' + cards.length + ')</a>');
+  }
+  $('tspActionButtons').innerHTML = actions.join(' ');
+  $('tspNotesOut').textContent = data.notes || 'No summary notes generated.';
+  $('tspSlidesKicker').textContent = '📽️ Presentation Slides (' + slides.length + ' slides)';
+  $('tspSlidesOut').innerHTML = slides.length
+    ? slides.map(function (s, idx) {
+        var bullets = (s.bullets || []).map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('');
+        return '<div class="lm-card is-inset" style="padding:10px 12px"><strong>' + esc(s.emoji || '📌') + ' Slide ' + (idx + 1) + ': ' + esc(s.title) + '</strong><ul style="margin:6px 0 0 18px;padding:0;font-size:13px">' + bullets + '</ul></div>';
+      }).join('')
+    : '<div class="lm-subtle lm-small">No slides generated.</div>';
+  $('tspCardsKicker').textContent = '🃏 Generated Flashcards (' + cards.length + ' cards)';
+  $('tspCardsOut').innerHTML = cards.length
+    ? cards.map(function (c, i) {
+        return '<div class="lm-card is-inset" style="padding:10px 12px"><div class="lm-subtle lm-small">Card ' + (i + 1) + '</div><strong style="display:block;margin:2px 0 6px">' + esc(c.front) + '</strong><div class="lm-small">' + esc(c.back) + '</div></div>';
+      }).join('')
+    : '<div class="lm-subtle lm-small">No flashcards generated.</div>';
+}
+function speakStudyPackNotes() {
+  if (!LAST_STUDY_PACK || !LAST_STUDY_PACK.data || !LAST_STUDY_PACK.data.notes) return;
+  var text = String(LAST_STUDY_PACK.data.notes).replace(/[#*_`>-]/g, ' ').slice(0, 1800);
+  if (window.lmSpeak) {
+    window.lmSpeak(text);
+  } else if ('speechSynthesis' in window) {
+    speechSynthesis.cancel();
+    speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  }
+}
+async function saveStudyPackNotes() {
+  if (!LAST_STUDY_PACK || !LAST_STUDY_PACK.data || !LAST_STUDY_PACK.data.notes) return;
+  try {
+    var safeTopic = String(LAST_STUDY_PACK.topic || 'topic').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'topic';
+    var filePath = 'notes/summary-' + safeTopic + '.md';
+    var r = await fetch('/api/applications/little-monsters/storage/write', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: filePath, content: LAST_STUDY_PACK.data.notes, encoding: 'utf8' })
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    LM.toast('Saved summary to My Files (' + filePath + ')!');
+  } catch (e) {
+    LM.toast('Could not save summary: ' + e.message);
+  }
+}
+
+/* ── Class bank ────────────────────────────────────────────────────────── */
+function showCatalog() { $('catalogModal').classList.add('is-open'); loadCatalog(); }
+function hideCatalog() { $('catalogModal').classList.remove('is-open'); }
+async function loadCatalog() {
+  var list = $('catalogList');
+  list.innerHTML = '<div class="lm-loading">Loading classes…</div>';
+  try {
+    var data = await (await fetch('/api/education/catalog')).json();
+    var rows = data.classes || [];
+    if (!rows.length) { list.innerHTML = '<div class="lm-empty"><strong>No published classes yet.</strong>Create your own to get started.</div>'; return; }
+    list.innerHTML = rows.map(function (c) {
+      var meta = [c.subject, c.grade_level, c.teacher_name].filter(Boolean).map(esc).join(' • ');
+      var btn = c.enrolled
+        ? '<button type="button" class="lm-btn lm-btn-ghost lm-btn-sm" onclick="leaveClass(\'' + esc(c.class_id) + '\')">Joined ✓</button>'
+        : '<button type="button" class="lm-btn lm-btn-primary lm-btn-sm" onclick="joinClass(\'' + esc(c.class_id) + '\')">Join</button>';
+      return '<div class="lm-item"><span class="lm-item-body"><strong>' + esc(c.name) + '</strong><small>' + meta + (meta ? ' • ' : '') + (c.student_count || 0) + ' enrolled</small></span>' + btn + '</div>';
+    }).join('');
+  } catch (e) { list.innerHTML = '<div class="lm-empty"><strong>Could not load the class bank.</strong>Try again in a moment.</div>'; }
+}
+async function joinClass(classId) {
+  try {
+    var resp = await fetch('/api/education/classes/' + encodeURIComponent(classId) + '/enroll', { method: 'POST' });
+    if (!resp.ok) throw new Error((await resp.json().catch(function () { return {}; })).error || 'join failed');
+    await loadCatalog(); loadClassList(); LM.classesChanged(); LM.toast('Joined.');
+  } catch (e) { LM.toast('Could not join: ' + e.message); }
+}
+async function leaveClass(classId) {
+  if (!confirm('Remove this class from your home? You can rejoin from the class bank any time.')) return;
+  try {
+    var resp = await fetch('/api/education/classes/' + encodeURIComponent(classId) + '/leave', { method: 'POST' });
+    if (!resp.ok) throw new Error((await resp.json().catch(function () { return {}; })).error || 'leave failed');
+    await loadCatalog(); loadClassList(); LM.classesChanged();
+  } catch (e) { LM.toast('Could not leave: ' + e.message); }
+}
+
+/* ── Create a class ────────────────────────────────────────────────────── */
+function showAddClass() { populateStagedTextbookSelect(); $('addClassModal').classList.add('is-open'); $('nc-name').focus(); }
+function hideAddClass() { $('addClassModal').classList.remove('is-open'); $('nc-status').textContent = ''; }
+async function submitNewClass() {
+  var name = $('nc-name').value.trim(), subject = $('nc-subject').value.trim(), statusEl = $('nc-status');
+  if (!name || !subject) { statusEl.className = 'lm-status lm-mb-md is-error'; statusEl.textContent = 'Class name and subject are required.'; return; }
+  statusEl.className = 'lm-status lm-mb-md'; statusEl.textContent = 'Creating class…';
+  try {
+    var payload = { name: name, subject: subject, teacherName: $('nc-teacher').value.trim(), gradeLevel: $('nc-grade').value.trim(), description: $('nc-desc').value.trim(), website: $('nc-website').value.trim(), schedule: $('nc-schedule').value.trim(), room: $('nc-room').value.trim() };
+    var resp = await fetch('/api/education/classes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    if (!resp.ok) { var err = await resp.json(); throw new Error(err.error || 'Failed to create class'); }
+    var data = await resp.json(), classId = data.classId;
+    statusEl.className = 'lm-status lm-mb-md is-success'; statusEl.textContent = 'Class created. Attaching materials…';
+    var stagedTextbookId = $('nc-staged-textbook') ? $('nc-staged-textbook').value : '';
+    if (stagedTextbookId) {
+      statusEl.textContent = 'Attaching Training Programs textbook…';
+      await fetch('/api/education/materials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ classId: classId, textbookId: stagedTextbookId, share: true })
+      }).catch(function () {});
+    }
+    var textbookFile = $('nc-textbook').files[0];
+    if (textbookFile) {
+      statusEl.textContent = 'Uploading textbook: ' + textbookFile.name + '…';
+      var tbForm = new FormData(); tbForm.append('file', textbookFile); tbForm.append('classId', classId); tbForm.append('type', 'textbook'); tbForm.append('title', textbookFile.name.replace('.pdf', ''));
+      await fetch('/api/education/upload-material', { method: 'POST', body: tbForm }).catch(function () {});
+    }
+    var syllabusFile = $('nc-syllabus').files[0];
+    if (syllabusFile) {
+      statusEl.textContent = 'Uploading syllabus: ' + syllabusFile.name + '…';
+      var syForm = new FormData(); syForm.append('file', syllabusFile); syForm.append('classId', classId); syForm.append('type', 'syllabus');
+      await fetch('/api/education/upload-material', { method: 'POST', body: syForm }).catch(function () {});
+    }
+    statusEl.className = 'lm-status lm-mb-md is-success'; statusEl.textContent = 'Done. ' + name + ' is ready.';
+    await loadClassList(); LM.classesChanged();
+    setTimeout(function () { hideAddClass(); clearAddClassForm(); }, 1600);
+  } catch (e) { statusEl.className = 'lm-status lm-mb-md is-error'; statusEl.textContent = 'Error: ' + e.message; }
+}
+function clearAddClassForm() {
+  ['nc-name', 'nc-subject', 'nc-teacher', 'nc-grade', 'nc-room', 'nc-website', 'nc-schedule', 'nc-desc', 'nc-staged-textbook'].forEach(function (id) { var el = $(id); if (el) el.value = ''; });
+  $('nc-textbook').value = ''; $('nc-syllabus').value = '';
+}
+async function loadClassList() {
+  try {
+    var classResp = await fetch('/api/education/classes');
+    if (!classResp.ok) { renderClasses([]); return; }
+    var classData = await classResp.json();
+    renderClasses((classData.classes || []).map(function (c) { return { id: c.class_id, name: c.name, teacher: c.teacher_name, subject: c.subject, lectureCount: c.lecture_count || 0, flashcardCount: c.flashcard_set_count || 0 }; }));
+  } catch (e) { renderClasses([]); }
+}
+
+/* ── Level-up celebration: the first home visit after a level-up throws confetti and points at the box. ── */
+(function levelUpCelebration() {
+  if (isGuardianMode()) return;
+  try {
+    var ov = $('levelUp');
+    $('levelUpClose').onclick = function () { ov.classList.remove('is-open'); };
+    $('levelUpOpen').onclick = function () { ov.classList.remove('is-open'); LM.navigate('monsters'); };
+    fetch('/api/education/rewards').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d || typeof d.level !== 'number') return;
+      var KEY = 'lm-home-level', stored = localStorage.getItem(KEY);
+      if (stored === null) { localStorage.setItem(KEY, String(d.level)); return; }
+      if (d.level > (parseInt(stored, 10) || 0)) {
+        localStorage.setItem(KEY, String(d.level));
+        try { if (window.lmConfetti) window.lmConfetti(); } catch (e) {}
+        $('levelUpTitle').textContent = 'You reached Level ' + d.level + '!';
+        $('levelUpSub').textContent = d.boxes > 0 ? 'You have ' + d.boxes + ' mystery box' + (d.boxes > 1 ? 'es' : '') + ' waiting to open.' : 'Amazing work. Keep it going!';
+        $('levelUpOpen').style.display = d.boxes > 0 ? '' : 'none';
+        ov.classList.add('is-open');
+      }
+    }).catch(function () {});
+  } catch (e) { /* celebration is best-effort */ }
+})();
+
+// Close any open modal on Escape or on a backdrop click.
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') document.querySelectorAll('.lm-modal.is-open').forEach(function (m) { m.classList.remove('is-open'); }); });
+document.querySelectorAll('.lm-modal').forEach(function (m) { m.addEventListener('click', function (e) { if (e.target === m) m.classList.remove('is-open'); }); });
+
+init();
+</script>
+</body>
+</html>

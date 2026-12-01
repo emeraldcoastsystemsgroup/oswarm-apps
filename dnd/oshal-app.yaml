@@ -1,0 +1,283 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# DATE/TIME           | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 2026-07-21 20:05:19 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.13 with explicit multiplayer turn guidance, durable automation phases, reusable character libraries, timeline rewinds, and natural server-provider narration.
+# 2026-07-21 20:13:59 | roger.murphy@emeraldcoastsystemsgroup.com   | Remove unconsumed read-aloud, grid-unit, and variant-human settings so the launch manifest exposes no dead controls.
+# 2026-07-21 20:19:00 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.13.1 with the configured key-backed Gemini natural narrator instead of the unavailable OAuth-only Cloud voice.
+# 2026-07-21 20:38:00 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.13.2 with OpenAI Marin narration, shared synthesis caching, and browser-global boot collision protection.
+# 2026-07-21 21:58:00 | roger.murphy@emeraldcoastsystemsgroup.com   | Install durable structured roll events for synchronized dice presentation and replay-safe retries.
+# 2026-07-21 23:14:22 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.13.3 with explicit phased turns, exact shared dice, natural-only narration, rewind-safe history, atomic multiplayer seats, and host AI takeover.
+# 2026-07-21 23:31:42 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.13.4 with non-blocking resume recaps, fast abandoned-turn recovery, truthful automation controls, and audible-only Web Audio status.
+# 2026-07-22 00:50:36 | roger.murphy@emeraldcoastsystemsgroup.com   | Route the accountable Dungeon Master through the OpenAI Codex harness instead of the package registrar's legacy Claude default.
+# 2026-07-22 01:35:14 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.14.0 with deterministic staged turns, natural-audio autoplay recovery for every player, guarded OpenAI story beats, and read-only campaign playback with confirmed rewind branching.
+# 2026-07-22 01:59:22 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.14.1 with terrain-costed monster movement that remains accepted by the authoritative turn guard.
+# 2026-07-22 10:10:58 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.14.2 with serialized text-aware automated-turn pacing that cannot outrun natural narration.
+# 2026-07-22 21:59:59 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.14.3 with defeated-target turn recovery and one natural narration path for synchronized Story and combat beats.
+# 2026-07-22 22:19:02 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.14.4 with an active cinematic combat storyteller, silent exact rules ledger, and concise question-free turn handoffs.
+# 2026-07-22 22:50:00 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.14.5 with responsive live DM conversation isolated from optional combat narration and aligned client/server deadlines.
+# 2026-07-22 23:04:49 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.14.6 with persistent quest continuity, varied cinematic turns, round highlights, periodic cutaways, and table-only full screen.
+# 2026-07-22 23:23:32 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.14.7 with a visually verified single-scroll My Games campaign library.
+# 2026-07-22 23:30:56 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.14.8 with honest spell-resource locks and a full-surface current-versus-potential character view.
+# 2026-07-23 00:10:04 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.14.9 with durable story continuity, contextual loop-breaking DM help, an immersive gameplay rail, and deduplicated round and kill illustrations.
+# 2026-07-23 00:49:00 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.15.0 with simultaneous turn budgets, move-action-move validation, persistent named NPCs, and restrained Cedar narration.
+# 2026-07-23 02:35:01 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.15.1 with configured gravelly Algenib narration and no Kore fallback.
+# 2026-07-23 09:30:00 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.15.2 with recovered split turns and configurable spoken actions, dice math, and NPC pace.
+# 2026-07-23 11:10:07 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.15.3 with an always-visible Return to Game control in Timeline Playback.
+# 2026-07-23 11:21:50 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.15.4 with uninterrupted natural narration, visible speaking feedback, and post-action movement during speech.
+# 2026-07-23 13:15:00 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.16.0 with four story-first campaigns, shared evidence-driven investigations, campaign selection, and themed illustrated maps.
+# 2026-07-23 13:30:00 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.16.1 with a visually verified unclipped campaign shelf at desktop and phone sizes.
+# 2026-07-27 22:05:00 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.16.2 so a joined player leaves the lobby for any live quest mode and sees their seat instead of the host join code.
+# 2026-07-27 23:10:00 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.17.1 so a discovered lead walks onto the map: the person, place, or object the party found becomes a real figure on the hero's square instead of a line in the log.
+# 2026-07-27 23:55:00 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.17.2: every lead attempt walks the acting hero across the map in the authoritative write, discovery and chapter art generate server-side, and a stale tab is told to refresh after a mid-session deploy.
+# 2026-07-28 00:20:00 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.17.3 from the adversarial verify pass: serve leads.js (client nomination/walk was dead in production without it), keep figures off walls and spawn seats, log soft illustrator outages, and dedupe raced attempts on found clues.
+# 2026-07-31 23:55:00 | roger.murphy@emeraldcoastsystemsgroup.com   | Release v0.19.0 (roadmap #13): a lead attempt opens the big SHARED d20 — the request carries the lead contract and true skill modifier, the die lands via the same /roll route as every check, and the exploration commit applies discovery-or-miss while resolving the die in one write. Lead crits ride the shared die; the DM narration path refuses lead rolls.
+# 2026-08-06 02:43:35 | maintainer@emeraldcoastsystemsgroup.com     | Release v0.19.1 with FORCE RLS on all six tenant tables, derived owner columns, member-safe shared-table policies, and transaction-local join-code admission.
+# 2026-09-28 08:52:00 | maintainer@emeraldcoastsystemsgroup.com     | Release v0.21.4 with the family audience view for the Home shell (ADR-164 D6) on the first surface, tools/review.html: the saved games, where the story left off and the saved heroes from the existing GET /campaigns, /characters and /home-summary reads, never a turn, narration, dice, illustration, seat change or join code; declare the package test catalog (testing: + uses: test-catalog) with its audience-view case.
+# 2026-09-28 23:05:00 | maintainer@emeraldcoastsystemsgroup.com     | Release v0.21.5 with the family audience view on the table, ui/table.html at /api/dnd/table, the games group's first surface that the Jarvis shell frames (ADR-164 D6): the saved games with their adventure and chapter, where each stands, the saved heroes and the adventure shelf from the table's own GET /campaigns, /characters and /content reads; the tabletop start paths (boot, animation loop, narrator status, glitch banner, audio unlock, immersive wiring) run only when no audience view renders, so no turn, narration, dice, illustration, seat change or join code happens under the view. No route, schema or authorization change.
+# 2026-10-10 18:00:00 | maintainer@emeraldcoastsystemsgroup.com     | Declare nativeMigrations: the native kernel skips 005 (a DO-guarded constraint, now in 001's dnd_archive) and 006 (PL/pgSQL owner/member triggers and caller-GUC RLS; routes write owner_sub and the per-person scope enforces ownership natively). The PostgreSQL runtime still applies both.
+# 2026-10-30 00:30:00 | maintainer@emeraldcoastsystemsgroup.com   | 0.21.8: the review page no longer forces color-scheme: dark, so its native form controls follow the portal theme like the rest of the page.
+# 2026-10-30 23:10:00 | maintainer@emeraldcoastsystemsgroup.com   | 0.21.9: as the Games concierge, the Dungeon Master names Game Show's real buttons after its one-press start. 0.21.10: this log entry.
+# 2026-11-06 09:45:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.22.0, UX audit 2026-11-06: the table is a dark set under every theme (its palette is pinned; light-blue had put navy ink on the drawer), screens over the board are opaque, the HUD is one row of five with a More menu, Delete Campaign and Recap live in a row's ⋯ menu, End Turn and Move hide with no campaign, zoom is unlocked (board data-ds-game). Review, Party and How to Play are no longer tiles (The Table is first and paints the family view). How to play, My Characters and TV Mode follow the audit. The Games concierge names Game Show's moved controls. No route, schema or authorization change.
+# 2026-11-06 15:45:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.22.1: the review page's buttons are on the design standard's scale (docs/ux/design-standard.md §4.1; Roger F14, 2026-11-06: "not following the general sizing of objects"): body-size labels at 600 (15px on a desktop with a fine pointer), 44px tall with 16px sides, radius m, a solid secondary fill with the control edge, and the label on one line, so a button hugs its label instead of wrapping into a two-line bubble.
+# 2026-11-07 01:12:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.22.2: My Characters card ⋯ menu adds View sheet for read-only character inspection before play, and the TV lobby shows the direct join address below the join code badge.
+# 2026-11-07 04:05:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.22.3: narration plays again on the native kernel (Roger: "the audio doesnt work on the d&d game"). /tts found no narrator because it looked up the retired platform voice registry, so the table fell to captions; ui/table-voice.js now asks the kernel speech service (/api/voice/synthesize) when /tts is unavailable. Guard: tests/dnd-voice-ui.test.js (two cases).
+# 2026-11-07 07:05:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.22.4 (F20): move table chrome, drawer, HUD, dock, and overlay screens from pinned dark wood colors to shared design tokens (--ds-* / --bg-*) so the table follows light and dark themes while keeping serif story typography and >= 13.86:1 story-panel contrast across all 20 themes.
+# 2026-11-17 00:20:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.22.5 (lane mobilesweep2, the phone first-screen sweep of 2026-11-16): in Today on a phone My Games (Dungeon Master, and Games, which opens the same table) floated in the middle of a black stage 291 px down a 915 px phone (32%) with its four buttons wrapping into two ragged rows. On a phone My Games is a page at the top of the table on the page colour, full width, Start New Campaign across the card and Join with Code, My Characters and How to Play in one row of three. Guard tests/dnd-phone-library.test.js. Presentation only; the desktop is unchanged.
+# 2026-11-25 14:25:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.22.6 (Roadmap #2, richer end-of-game replay and export): persist lightweight deduplicated board revisions (rev:*) across play mutations, correlate cutaway artwork links into read-only playback frames while keeping manual save listings clean and legacy gaps honest, add authenticated read-only GET /api/dnd/replay-export (md, html, json), and expose inline cutaway previews and Export Recap controls in Timeline Playback. No new route mounts, schema migrations, or permission changes.
+# 2026-11-25 14:40:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.22.7 (Roadmap #7, deeper spellcasting): add deterministic ui/spellcasting.js module (sphere AoE templates like Fireball/Shatter, concentration tracking and Constitution saves, canonical SRD 5.1 conditions with advantage/disadvantage and speed enforcement, and per-round reactions for Shield, Opportunity Attack, and Counterspell), preserve and validate spellcasting state in multiplayer-guard, enrich starter casters with Bless, Shield, Ray of Sickness, and Faerie Fire, and render sphere previews, status pills, and in-page reaction prompts. No new route mounts, schema migrations, or permission changes.
+# 2026-11-25 15:15:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.22.8 (Roadmap #8, Level 3+ and longer campaign arc): expand srd-leveling.json across Levels 2-5 for all eight hero classes (2nd/3rd-level spell slots, Fireball, Counterspell, Shatter, Hold Person, Spirit Guardians, Mass Healing Word, Hypnotic Pattern, Extra Attack, 2d6/3d6 Sneak Attack, L4 ASI, and L5 proficiency +3), unify multi-threshold advancement across ui/engine.js and lib/dnd-timeline-service.js, add seven Tier 1-2 SRD 5.1 monsters and the 5-chapter Levels 1-5 campaign arc The Ashen Citadel, expose leveling in GET /content, and display live Level/XP progress and multi-tier slots on the character sheet and dock. No new route mounts, schema migrations, or permission changes.
+# 2026-11-25 18:00:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.22.9 (Roadmap #12, many more cutaways): add shared ui/cutaway-beats.js and lib/dnd-cutaway-beats.js classifying six big combat beats (nat20, nat1, first-blood, hero-down, level-up, boss-reveal) for keyed generated art while reserving cheap local CSS/DOM transitions for common beats (hit, miss, spell, heal, advance), enforce a per-campaign cutaway cap (default 20, bounded 1..50) after deduplication and before image provider calls in lib/dnd-media-service.js, expose read-only seat-checked GET /api/dnd/cutaway-budget and live cutawayBudget on GET /state and GET /playback, and display the visible Art X/20 budget badge and non-blocking local beat banner in the tabletop UI. No new route mounts, schema migrations, or permission changes.
+# 2026-11-26 01:55:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.22.10 (Roadmap #1, game-neutral tabletop runtime): extract game-neutral lib/tabletop-runtime.js behind a versioned GameDefinition v1 contract and session/seat/turn/shared-roll/story/media/rewind delegation loops with zero D&D-specific rules or imports, register D&D 5e SRD (dnd-5e-srd) as the first ruleset pack in lib/dnd-ruleset-pack.js, expose authenticated read-only GET /api/dnd/runtime under the existing /api/dnd mount, and prove runtime neutrality with a synthetic starship-skirmish second pack and static leakage guard. No new route mounts, schema migrations, or permission changes.
+# 2026-11-28 01:45:00 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL App Package — Dungeon Master (AI D&D at the table)
+# Format: ADR-085 (remote app packages). Every path below is RELATIVE TO THIS
+# PACKAGE. Installing this package clones it into the swarm's deployed-apps/ and
+# hot-loads it — nothing is compiled into the core image.
+#
+# What this is: a tablet-first, lay-it-flat-on-the-table Dungeons & Dragons
+# surface with an AI Dungeon Master. The DM narrates, free-talks, and adjudicates;
+# the surface is a grid battle map with a full turn loop (highlight the active
+# character → tap → movement radius lights up → move → pick a weapon/spell from
+# their sheet → resolve → the DM narrates the outcome and archives the story).
+#
+# RULES CONTENT IS OPEN: everything the DM reasons over — monsters, spells,
+# weapons, actions — comes from the D&D System Reference Document (SRD 5.1),
+# released by Wizards of the Coast under CC-BY-4.0. This package ships no
+# proprietary Wizards content. See data/LICENSE-SRD.md.
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: dnd
+suite: ai-creative   # ADR-097: primary catalog shelf (games/entertainment live under creative)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: dm-narration
+      unit: narration turn
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: story-art-cutaway
+      unit: scene illustration
+      tier: T0
+      generation: hosted
+      degrade: disable
+    - id: narration-voice
+      unit: narration read-aloud
+      tier: T0
+      generation: hosted
+      degrade: disable
+displayName: Dungeon Master
+description: >-
+  Play D&D with an AI Dungeon Master on a cinematic shared board: claimed heroes and visible AI
+  companions follow an explicit move, action, target, dice, result, and advance loop with
+  natural narration, saved characters, multiplayer join codes, playback, and rewind. Open SRD
+  5.1 (CC-BY).
+version: 0.22.10
+
+# ADR-139 wave 2 — "Send to…" destination (open mode): a D&D Beyond PDF or JSON export from
+# anywhere in the swarm imports through the table's existing lane and lands in My Characters.
+artifacts:
+  accepts:
+    - id: character
+      label: Import as a D&D character
+      icon: 🐉
+      types: [application/pdf, application/json]
+      mode: open
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+theme: black
+
+# The app TILE is public so every signed-in player sees it in the ribbon (a
+# person-scoped app auto-loaded at boot has no owner stamped, so RLS hides it
+# from every session — the little-monsters lesson). Per-PLAYER data isolation is
+# NOT this flag: it is enforced in the app's own dnd_* tables, which carry
+# user_sub and are filtered on it in every query.
+scope: public
+
+# Where this package came from — the installer pins ref+sha at install time.
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: dnd
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/dnd/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# ── ADR-090 D8: kernel SKILLS this app calls ────────────────────────────────
+# The DM bot uses the shared LLM/harness access (tool-registry) for reasoning and
+# the pluggable voice layer to read the story aloud at the table.
+uses:
+  - tool-registry
+  - voice
+  - media-generation   # AI cutaway illustrations at story milestones (fail-soft when unconfigured)
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - test-catalog
+
+# ── ADR-085: dependencies ───────────────────────────────────────────────────
+# Self-contained: the open SRD rules pack and the starter adventure are bundled.
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BOTS — one accountable Dungeon Master. agentId is this app's OWN (dd0000…) and
+# must not collide with another installed app (ADR-085 exclusive-ownership rule).
+# ─────────────────────────────────────────────────────────────────────────────
+bots:
+  - agentId: dd000000-0000-0000-0000-000000000001
+    name: dungeon-master
+    harnessType: codex-cli
+    apiType: openai-codex
+    persona: personas/dungeon-master.yaml
+    role: games/dungeon-master
+    capabilities: [narration, encounter-adjudication, npc-roleplay, rules-lookup, story-archival, text-to-speech]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# UI SURFACES — the tabletop is the app. It is a VIEW over the DM's per-user
+# encounter store (ADR-036): the surface renders board state and posts player
+# actions; all reasoning/narration runs on the DM bot.
+# ─────────────────────────────────────────────────────────────────────────────
+ui:
+  static:
+    # UX audit 2026-11-06 (MERGE): Review, Party and How to Play are no longer tiles. The Table is the first tile (the Home
+    # shell opens it with ?audience=family, which table.html paints); My Characters opens from The Table's Party, How to
+    # play from its More menu. The routes stay mounted and ?panel=party / ?panel=help still open those sheets. To bring
+    # a tile back, restore its entry:
+    #   - { toolName: dnd-review, label: Dungeon Master Review, icon: codicon codicon-notebook, iframeUrl: /api/dnd/review, section: top }
+    #   - { toolName: dnd-party, label: Party, icon: codicon codicon-organization, iframeUrl: "/api/dnd/table?panel=party", section: top }
+    #   - { toolName: dnd-help, label: How to Play, icon: codicon codicon-book, iframeUrl: "/api/dnd/table?panel=help", section: bottom }
+    - { toolName: dnd-table,  label: The Table, icon: codicon codicon-game,      iframeUrl: /api/dnd/table,          section: top }
+    - { toolName: dnd-tv,     label: TV Mode,   icon: codicon codicon-device-desktop, iframeUrl: "/api/dnd/table?mode=tv", section: top }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ROUTES — compiled JS bundled in this package, mounted in-process at activation
+# (ADR-085 P1, flag APP_PACKAGE_DYNAMIC_ROUTES). This module is self-contained
+# except for the framework AppContext it receives (pool, botNodeClient).
+# ─────────────────────────────────────────────────────────────────────────────
+routes:
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/dnd/review
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/dnd/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/dnd/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - { module: routes/dnd-routes.js, factory: createDndRoutes, mountPath: /api/dnd, requiresAuth: true, requiresContext: true }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# MIGRATIONS — this app's OWN schema, applied idempotently on install and scoped
+# per user (every row carries user_sub; every query filters on it).
+# ─────────────────────────────────────────────────────────────────────────────
+migrations:
+  - migrations/001-dnd.sql
+  - migrations/002-multiplayer.sql
+  - migrations/003-snapshots.sql
+  - migrations/004-character-library.sql
+  - migrations/005-roll-events.sql
+  - migrations/006-owner-rls.sql
+
+# The native kernel does not run procedural SQL. It applies the list above except
+# these; the PostgreSQL runtime reads only `migrations:` and still applies all six.
+nativeMigrations:
+  - id: migrations/005-roll-events.sql
+    native: skip
+    reason: "Its only native-relevant effects (the payload column, CHECK ck_dnd_archive_roll_payload and index uq_dnd_archive_roll_event) are in 001's dnd_archive; the DO block that adds the constraint idempotently is PostgreSQL-only."
+  - id: migrations/006-owner-rls.sql
+    native: skip
+    reason: "Its triggers only stamp owner_sub/member_subs and its policies scope rows by caller GUCs; routes write owner_sub explicitly and the native per-person scope enforces ownership."
+
+# Read-the-story-aloud requires the configured natural server provider; the game
+# reports narration unavailable instead of falling back to a robotic browser voice.
+voice:
+  tts: { provider: google-cloud-tts }
+
+# Shared CSS loaded into the app's surfaces (the surface also styles itself).
+sharedCss: ui/dnd.css
+
+# Ribbon shape when /cockpit?app=dnd is focused — clear the office chrome, this is
+# a game table.
+ribbon:
+  hideFrameworkItems: [tickets, chat, calendar, addressbook, dashboard, logs, operations]
+  hideChatPanel: true
+  hideAssistant: true
+  defaultView: dnd-table
+
+summary:
+  path: /api/dnd/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: plan-meal
+      label: Plan a gathering meal
+      targetApp: eats
+      targetAction: plan-meal
+      contextType: planning-brief
+      version: 1

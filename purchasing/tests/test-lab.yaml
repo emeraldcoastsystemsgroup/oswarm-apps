@@ -1,0 +1,433 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register every shipped Shopping suite (TLAB-07 "adopt existing suites" plus the commerce-surface suites): the readiness smoke, the assistant-rail and cart-total unit suites, the compiled-route money and hand-off boundary, the carved Walmart catalog policy spec under Vitest, and the 390 px Chromium commerce smoke with its real prerequisites.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Register the audience view contract (ADR-164 D6): the dashboard's family view for the Home shell over the shared kit, its gated start and its reads kept to this package's own routes.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | The audience-view case also covers the concierge chat page, Shopping's first surface, whose company (Studio, Orbit, Commons) and family (Jarvis) views run over the package's real list and home-summary handlers, and its three gated start paths; the case now declares the in-memory route harness it loads as its disposable fixture.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | GET /cart is read-only under the native admission rule: the route and Chromium cases now expect a fresh shopper's cart read to create nothing and the first add to create the list through POST /lists.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Register the not-connected / honest-state surface test added with the native provider rails.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Register the concierge's list and cart reads: the declared tools reach the real routes under read admission, and Home borrows the inline concierge.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Register the no-rail route suite: with no Walmart rail the concierge turn answers without touching the refusing catalog, adds nothing, and /config names the absent rail.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Register shopping-chat-markdown: the concierge reply renders its Markdown through the shared escape-first renderer instead of printing it raw.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Register shopping-list-add: the approval-held tool that puts an item on the shopping list reaches the real route under writer admission (sweep 9: no concierge could add to the list).
+# 10 | maintainer@emeraldcoastsystemsgroup.com | shopping-list-add also proves the persona emits the tool call in the same reply and asks nothing first, and the tool's prompt line reads as "call it now" (sweep 10: "I propose adding ... Please confirm" with no card, 0 of 5).
+# 11 | maintainer@emeraldcoastsystemsgroup.com | The shopping-list-add case also expects the card named by its item, never by its place (sweep 13).
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Register shopping-list-add-many: several free-text items behind one approval card through the compiled route.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | Register shopping-list-rows (UX audit 2026-11-05): the List screen's Add an item field, row tick-off and quantity, and List as the one tile.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | Shopping 1.5.0: register shopping-order (the order made from the list, on the compiled routes, with the native kernel's Walmart answer and with a rail; the grocery chain through the tools' own endpoints) and shopping-order-browser (Order on the List screen in Chromium at 412x915).
+# 15 | maintainer@emeraldcoastsystemsgroup.com | Add explicit installation: never on shopping-order and align shopping-order-browser sideEffects/cleanup with the kernel catalog loader contract.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | Shopping 1.5.1: replace retired shopping-chat-markdown with shopping-one-chat-window (Chromium proof of the kernel's one chat window on shopping-chat.html and Today's Shopping screen).
+# 17 | maintainer@emeraldcoastsystemsgroup.com | Register suggest-from-history: behaviour coverage of the suggest-from-history tool and compiled GET /api/purchasing/suggestions route (owner-scoped ordering, cross-shopper isolation, read-only admission, 401 refusal).
+# 18 | maintainer@emeraldcoastsystemsgroup.com | Register search-products, compare-prices, scan-deals, and explain-pick on routes-money-handoff and not-connected so tool-level searches find their compiled route and UI coverage.
+# -----------------------------------------------------------------------------
+version: 1
+cases:
+  - id: shopping-one-chat-window
+    name: Shopping Concierge opens the kernel's one chat window
+    purpose: Verify in Chromium at 1440x900 and 412x915 (touch) over the compiled Shopping router and a kernel platform export that shopping-chat.html and Today's Shopping screen mount the kernel's one chat window as shopping-concierge, pass screen_state, send zero bespoke POST /api/purchasing/chat turns, and refresh the cart when an approval card runs.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-one-chat-window.test.js
+    expected:
+      - shopping-chat.html mounts iframe.jarvis-chat-frame as purchasing / shopping-concierge with model menu, conversations, Files, Tap to talk and Keep trying, sends screen_state, and posts zero bespoke /api/purchasing/chat requests.
+      - Approving a shopping-list-add card inside the chat window stores the item once and refreshes the Cart panel.
+      - Pressing Shopping's Concierge entry inside Today (/cockpit/?app=purchasing&screen=shop-lists) opens the one chat window with shopping-concierge.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+      - harness:oshal-kernel-platform
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close Chromium and the loopback fixture server in test.after.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 512
+    installation: never
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify the existing metadata-only readiness probe without provider or user-data access.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed purchasing package identity satisfies its manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+  - id: commerce-bridge
+    name: Shopping assistant rail contract
+    purpose: Prove the manifest declares its surface-bridge ops from the closed vocabulary, the page loads the shared client and producer, advertises exactly the custom ops it applies, opens Walmart only from the explicit checkout, sends no price on a direct add, and keeps its context digest under the contract cap.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-commerce-bridge.test.js
+    expected:
+      - surface.ops lists context, set_field, field_change, custom, propose, submit and notify, all from the bridge vocabulary.
+      - The only window.open is inside checkout(); the chat reply turns a proposal into a propose card.
+      - A 40-product, 60-line digest stays at or under 4000 characters.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: cart-totals
+    name: Integer-cent cart totals
+    purpose: Known-value checks on the compiled cart-totals module that every Shopping total goes through.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-cart-totals.test.js
+    expected:
+      - 2.78 is 278 cents, 0.10 + 0.20 is exactly 30 cents, an unpriced line is counted not zero-priced, and cents format without floating point.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: routes-money-handoff
+    name: Server-priced lines and the confirmation-gated checkout
+    purpose: Drive the compiled Shopping routes with an in-memory pool and a recording Walmart provider through pricing, totals, ownership, the chat checkout proposal and the confirmed hand-off, covering search-products (GET /search), compare-prices (GET /search), scan-deals (GET /deals), and explain-pick (POST /chat).
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-routes.test.js
+    expected:
+      - A line is priced from the catalog by exact productId; a browser-sent price, brand or image is ignored and an unconfirmed id is 422 with nothing stored.
+      - Another shopper's list is 403 before any provider call and cannot be checked out; an anonymous caller is 401 before any query.
+      - A chat checkout returns a proposal with the integer-cent total and neither builds the deep link nor writes shop_purchase_history; POST /checkout builds it once and records the exact total.
+      - Under the native read-only admission a fresh shopper's GET /cart answers 200 with listId null and creates nothing, every GET route answers without attempting a SQL write, and the list POST /lists creates is the one the next GET /cart reads.
+      - Tool endpoints for search-products and compare-prices (GET /api/purchasing/search?q=), scan-deals (GET /api/purchasing/deals), and explain-pick (POST /api/purchasing/chat with message) execute under the compiled router with auth and read-only admission enforced.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/shopping-routes-harness.js
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: walmart-catalog-policy
+    name: Walmart catalog action policy
+    purpose: The carved policy spec over the TypeScript route source - bounded provider diagnostics and the rule that only an unqualified live Walmart catalog may add to the cart or start checkout from chat.
+    level: unit
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/walmart-catalog-policy.spec.ts
+    expected:
+      - Provider diagnostics are re-bounded; demo or failed catalogs clear model-requested add and checkout actions.
+    prerequisites:
+      - runner:vitest
+      - harness:oshal-core-root
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: surface-mobile-commerce
+    name: Shopping at phone width in Chromium
+    purpose: Drive the actual Shopping surface at 390 x 844 inside a parent frame over the compiled router and the real core bridge client - browse, search and scroll, two adds and their exact total, a chat checkout that waits for Confirm, the floating assistant's relayed ops, and the context envelopes the parent receives.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/surface.core.spec.mjs
+    expected:
+      - No horizontal overflow; a search fills a grid the page scrolls to the end of.
+      - Two adds show $4.90 from the server and no request body carries a price.
+      - A chat checkout renders a confirm card with no hand-off POST and no window.open; Confirm fires exactly one POST /checkout and opens the Walmart link once; Cancel on a relayed proposal hands off nothing.
+      - The parent frame receives context envelopes with the cart total and a submit for the confirm; the page raises no errors.
+      - Under the native admission rule the first add creates the default list through exactly one POST /lists before its item POST, and no GET in the session attempts a SQL write.
+    prerequisites:
+      - runner:playwright
+      - harness:oshal-core-root
+      - browser:chromium
+      - core:dependencies
+      - core:surface-bridge
+      - core:shared-theme-assets
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/surface.core.fixture.mjs
+        - tests/shopping-routes-harness.js
+      cleanup: Close the owned Chromium process and the loopback HTTP server; carts, lists and the recorded hand-off stay in the disposable in-memory pool, with no database, provider or model.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: shopping-suggestions
+    name: Suggest from history tool and route contract
+    purpose: >-
+      Drive the compiled GET /api/purchasing/suggestions route behind the suggest-from-history tool under
+      native read-only admission: verify owner-scoped ordering and 8-item cap, cross-shopper isolation,
+      empty history for new shoppers, and 401 refusal before any SQL query.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-suggestions.test.js
+    expected:
+      - Manifest declares suggest-from-history backed by GET /api/purchasing/suggestions.
+      - Signed-in shoppers receive only their own buy_count >= 1 history ordered by buy_count DESC, updated_at ASC (capped at 8) with zero writes.
+      - Cross-shopper preferences never leak and unauthenticated callers receive 401 before any SQL query runs.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/shopping-routes-harness.js
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify both pages provide their audience views through the shared kit: the dashboard's family (Home
+      shell) view, and the concierge chat page (the first surface the shells frame) with its company (Business
+      shells) and family (Jarvis) views. Kit loaded after the theme bootstrap, boot with this application's own
+      name and exactly its audiences, every full-page start gated on the kit's decision, head blocks parse and
+      read only this package's own routes; the chat views run over the package's real list and summary handlers.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once on each page.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - On the chat page both views read only /lists, the active list's items and /home-summary, and the routes run only SELECTs; never /cart, /deals, the concierge or a write.
+      - The company view shows the cart newest first with unit and line prices, a total equal to the routes' cart-totals module, and the lists with the cart's list marked; the family view uses the dashboard's words.
+      - No list, an empty list, a partial or failed summary, the real 401, a 403 and the real 500 are each named, never a database message.
+      - Under either chat view the concierge start reads nothing, the assistant rail is not attached and no handoff or connected-actions mount runs; without a view every start step runs.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/shopping-routes-harness.js
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: not-connected
+    name: Walmart not connected
+    purpose: >-
+      A refused Walmart call (HTTP 503) reads as not connected on the shopping page and the dashboard, and no comparison price is invented; covers the client flows behind search-products, compare-prices, and scan-deals.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/purchasing-not-connected.test.js
+    expected:
+      - A refused search, deals feed and checkout say the installation has no Walmart rail, never that a Walmart connection can be added.
+      - A real empty search still reads as no matches.
+      - Amazon and Target show no price.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: concierge-list-cart-reads
+    name: The shopping concierge reads the list and cart
+    purpose: >-
+      The Home assistant could not see a shopping list that showed an item. Verify the declared read tools are automatic GETs
+      inside /api/purchasing, that each endpoint rendered as the kernel renders it reaches the real route and returns the item
+      under the native host's read admission, and that the inline shopping-concierge is Home's concierge.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-concierge-reads.test.cjs
+    expected:
+      - shopping-lists, shopping-list-items and shopping-cart are GET api tools with requiresApproval false and defaultAuthMode auto.
+      - The lists read names list-a with one pending item, the items read and the cart read both return sweep2-milk-test, and nothing is written.
+      - shopping-concierge has posture inline, and home-experience imports it as its chatBot.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: no-rail
+    name: Shopping with no Walmart rail
+    purpose: >-
+      Where the runtime reports Walmart not connected, the compiled chat route answers through the concierge without calling the
+      refusing catalog, adds nothing to the list, and /config names the absent rail.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/purchasing-no-rail.test.js
+    expected:
+      - Only the status probe reaches the provider, the turn answers 200 with nothing added, and the prompt forbids "connect Walmart".
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: shopping-list-add
+    name: The concierge puts an item on the shopping list, with approval
+    purpose: >-
+      Render shopping-list-add's endpoint as the kernel renders it and call the real compiled route under the native writer
+      admission double over the in-memory pool.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-list-add.test.cjs
+    expected:
+      - "The persona names the card by the item it holds, never by where it sits (sweep 13)."
+      - shopping-list-add is a POST api tool held for approval that needs only the title.
+      - The item lands, as written, on the shopper's first active list (the one Home shows); a shopper with none gets a list first.
+      - Another shopper's list id answers 403 and nothing is written.
+      - The persona calls shopping-list-add in the same reply (words alone make no card), asks for no brand, quantity or typed yes and needs no Walmart rail, says it waits on the card until the tool answers and never quotes its instructions.
+      - The tool's description, the line the kernel puts in the prompt, says to call it as soon as an item is asked for, the card being the confirmation.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: shopping-list-add-many
+    name: Several shopping list items behind one card
+    purpose: The approval-held shopping-list-add-many body puts every item on the list Home shows as written; bad entries and
+      another shopper's list are refused.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/shopping-list-add-many.test.cjs
+    expected:
+    - Four items land in one call; refused bodies write nothing.
+    prerequisites:
+    - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: shopping-list-rows
+    name: List fills from the screen and each row ticks off and steps
+    purpose: The compiled routes under the native writer admission and the shipped List screen (UX audit 2026-11-05, shop-lists) - the Add an item field writes free text, POST /lists/:listId/items/:itemId ticks a row off or back and steps its quantity, another shopper's row is refused, and List is the one tile.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/shopping-list-rows.test.js
+    expected:
+    - A tick sets status done and unticking sets pending; a quantity clamps from 1 to the line cap; another shopper, a removed row and an empty change change nothing.
+    - The manifest's only tile is List (the default view); Order is disabled while nothing is pending.
+    prerequisites:
+    - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: shopping-order
+    name: The grocery order is made from the list
+    purpose: Drive POST /order on the compiled routes with the native kernel's Walmart answer (status not connected, every other operation refused) and with a rail, then the chain through the tools' own endpoints as the kernel renders them.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-order.test.js
+    expected:
+      - Three written items are answered each with its address at Walmart, the order is recorded once, no Walmart operation is asked and nothing is marked bought.
+      - With a rail, lines matched to a product go in one cart link and written lines keep their search address; the total is in integer cents.
+      - An empty list, only ticked or removed lines, or no list answers 409 nothing_to_order, records nothing and makes no list.
+      - An item's words are carried into the address as text; nobody signed in is refused; a list id in the body is not read.
+      - shopping-list-add-many then shopping-order, through their declared endpoints, order exactly the items added.
+      - POST /checkout answers 400 for a list with no matched line instead of asking Walmart for an empty cart.
+      - shopping-order is the one order tool, held for approval; prepare-checkout is gone; the description names the grocery list and the order; the persona never says anything was bought.
+    prerequisites:
+      - runner:node-test
+      - dependency:js-yaml
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: shopping-order-browser
+    name: Order on the List screen in Chromium
+    purpose: Open the List page as the compiled router serves it, at 412x915, over the route's own SQL on the package test pool and a Walmart rail that answers as the native kernel does.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-order-browser.test.js
+    expected:
+      - An empty list cannot be ordered; with three items Order is enabled without a rail.
+      - Order shows Your order with every item and a Find at Walmart link that opens in a new tab; the note says nothing is bought or charged here.
+      - A ticked item is left out of the next order; with nothing left Order is off.
+      - Nothing scrolls sideways, every control is at least 44px, no page error, and no request leaves the installation.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the browser and loopback server; synthetic browser fixtures only.
+    limits:
+      timeoutMs: 120000
+    installation: never

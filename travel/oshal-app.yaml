@@ -1,0 +1,452 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | 1.2.5: declare travel-concierge as the chatBot, so a request from Jarvis that asks to make, build, order or plan something reaches it. A workflow application with no chatBot keeps every creation request with the assistant (jarvis_creation_kept), which answered without this application's tools.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.2.6: with no Duffel rail, flight, hotel and car searches answer the Google Flights, Booking.com and Kayak search links for the trip (no fares invented); search-flights says to hand the person that link. Guarded by travel/tests/travel-search-handoff.test.js.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.3.0: Duffel flight search on the native kernel through its fenced egress: api.duffel.com is declared below with the kernel-held `duffel` key (OSHAL_CONNECTOR_SECRET_DUFFEL) as the bearer token, so the package never holds it. Hotels and cars stay search links. A test-mode key's offers are labelled Duffel test fares and kept out of the price history. Guarded by travel/tests/travel-duffel-egress.test.js.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.3.1 (UX audit 2026-11-06): one assistant entry (ribbon.hideAssistant, so the orb no longer covers the concierge Send); Watch turns to Watching (aria-pressed) once the server stored it and a Watched routes list with Stop watching sits under the results; Flights, Hotels and Cars are real tab buttons with arrow keys; wider airport fields with a swap button; cabins in words; the greeting names no fixed date; the test-fares notice is one legible line. Guard: tests/travel-watch-and-tabs.test.js.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.3.2 (UX audit 2026-11-06, travel--travel-concierge): on a phone the Travel concierge opens as an opaque bottom half sheet from one 48px neutral button instead of sitting below the form.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.3.3: Jarvis routing words (backlog P4-16j): travel-concierge adds 'fare drops', 'fare drop' and 'fare alert'. "Watch the DEN-PNS route and tell me when the fare drops" scored Get a Ride higher on its 'drop off' and 'fare estimate' words and now reaches Travel; "What's the fare to downtown in an Uber?" stays with Get a Ride. No route, tool or permission changed.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.3.4 (lane mobilesweep2, the phone first-screen sweep of 2026-11-16): results started 618 px down a 915 px phone (68%) under a title, a tagline, the tabs and a seven-row search form (Swap on a row of its own). On a phone, as flight apps do, From and To stack with Swap beside them, Depart and Return share a row, Cabin and Search flights share a row and the tagline steps aside; after a search that found options the form folds into one line naming the trip with Edit search, so the results start near the top. Guard tests/travel-phone-first-screen.test.js. Presentation only; the desktop is unchanged.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.3.5 (lane CHATCORE3; Roger, 2026-11-16: every concierge is the core Jarvis chat window, with its model menu). The page's own concierge chat over POST /api/travel/chat is replaced by the kernel's one chat window as the Travel Concierge (travel-concierge), told the screen before each turn (the tab, the trip in the form, the trip searched, the price read, the options with their ids and prices, the watched routes, whether this installation has a Duffel rail). What the page's chat route gave the bot in its prompt (the traveller's profile and remembered notes) and did on its reply (opening a fare watch, saving notes) are now its tools over the package's own routes: three new ones, read-travel-notes, remember-travel-note (new GET and POST /api/travel/notes) and list-fare-watches (GET /api/travel/watches), and create-fare-watch takes the return date, cabin and the fare the traveller saw. The persona's loop names them. Needs a kernel with /shared/ui/js/jarvis-chat-frame.js (00c62f98 or later).
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 1.3.6: declare explicit posture: inline on travel-concierge and verify bot-tool contract on oshald.
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — travel ("Travel", the AI travel concierge — ADR-059)
+# Carved out of OSHAL core 2026-07-19 (ADR-085 Wave 3, "skill with a surface" —
+# ADR-093). This package is the app: the /api/travel routes + the concierge surface
+# (tools/travel-app.html) + the manifest (ticketType `travel` + the concierge
+# workflow + the route-backed tools) + package COPIES of the travel-concierge and
+# travel-foundation personas for the registrar.
+#
+# What STAYS framework-resident per ADR-093 (this package ships none of it):
+#   - the swarm-shared PRICE ENGINE + fare-watch cron
+#     (@/app/routes/travel-farewatch: ensureTravelSchema / routeKeyFor /
+#     recordObservations / priceRead + startTravelFareWatchCron) — travel_observations
+#     is the swarm-wide price DB other bots read; the packaged route imports the
+#     engine back via the @/ alias;
+#   - scripts/oshal-duffel.js (the Duffel CLI) + the `duffel` connector + the
+#     per-user token broker (OSHAL_CRED_DUFFEL);
+#   - migrations 050-travel-platform.sql + 051-seed-travel-bots.sql
+#     (scripts/migrations/* are framework-owned, applied by the boot bootstrap);
+#   - the travel-concierge NODE (container + BOTH swarm-bot-registry blocks; the
+#     personas here are package COPIES for the registrar).
+# Framework: OSHAL (see docs/adr/085-remote-app-packages-and-registries.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: travel
+suite: ai-home   # ADR-097: primary catalog shelf (tools keep their own category:)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: travel-concierge-chat
+      unit: concierge chat turn
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: travel-ticket
+      unit: travel request ticket
+      tier: T4
+      generation: none
+      degrade: disable
+displayName: Travel
+description: >-
+  AI travel concierge (ADR-059) — search flights through Duffel, see an honest price read from
+  the swarm's shared price history, watch routes for a fare drop, and book via a deep-link
+  handoff. Hotels and cars are deep-link handoffs (Google Flights, Booking.com, Kayak). Other swarm bots can ask it to plan a
+  trip or check a fare on a traveller's behalf.
+version: 1.3.6
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+# Guest tier REQUEST (ADR-085 D4): travel was core Tier-A (deep-link handoff, does not
+# really book). Unapproved packages default to guest read-only until the operator approves.
+guestTier: full
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: travel
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/travel/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# Runtime connector allow-list — the flight-search API the concierge drives. On the native kernel the
+# Duffel access token is the installation's (OSHAL_CONNECTOR_SECRET_DUFFEL), applied at the egress below.
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: [duffel]
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+# Outbound hosts (native kernel: the sandbox reaches only these). Duffel answers flight offers; the kernel adds
+# the duffel key as the bearer token and this package never sees it.
+egress:
+  - host: api.duffel.com
+    credential: { connector: duffel, header: authorization, prefix: "Bearer " }
+
+# Kernel skills this app declares (ADR-090 uses: contract, fail-closed at load).
+# `app-dependencies` is the compatibility floor for the tiered dependencies block above: a core
+# that predates required/optional refuses this package instead of installing it without its
+# required dependencies and without its connector allow-list.
+uses:
+  - app-dependencies
+  - test-catalog
+
+bots:
+  - agentId: b00c0000-0000-0000-0000-000000000001
+    name: travel-concierge
+    posture: inline
+    persona: personas/travel-concierge.yaml
+    role: travel/concierge
+    capabilities:
+      - flight-search
+      - hotel-search
+      - car-search
+      - fare-price-intelligence
+      - fare-watch
+      - trip-itinerary-planning
+      - traveller-preference-learning
+      - booking-handoff
+
+# (toolsDir dropped at the carve: the field is inert — D12 — and the kernel dir it
+#  pointed at held only the surface html, which now ships in this package's tools/.)
+
+tools:
+  - name: search-flights
+    displayName: Search Flights
+    type: api
+    category: travel
+    description: Search flight options and price intelligence for the route. Where this installation has no flight-search rail it returns the Google Flights search link for the exact trip and no fares; give the person that link and never name a fare it did not return.
+    executor: { executorType: api, apiEndpoint: "GET /api/travel/flights?origin={input.origin}&destination={input.destination}&departDate={input.departDate}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        origin: { type: string }
+        destination: { type: string }
+        departDate: { type: string }
+      required: [origin, destination, departDate]
+    usageInstructions: >-
+      Call with {origin,destination,departDate}. Use only returned flights and price readouts.
+    routingTags: [travel, flights, price]
+    skills: [flight-search, price-intelligence]
+    tags: [travel, route-backed]
+
+  - name: search-hotels
+    displayName: Search Hotels
+    type: api
+    category: travel
+    description: Search hotel handoff options for a city and dates.
+    executor: { executorType: api, apiEndpoint: "GET /api/travel/hotels?city={input.city}&checkIn={input.checkIn}&checkOut={input.checkOut}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        city: { type: string }
+        checkIn: { type: string }
+        checkOut: { type: string }
+      required: [city, checkIn, checkOut]
+    usageInstructions: >-
+      Call with {city,checkIn,checkOut}. Never claim a booking is complete; return options and handoff links.
+    routingTags: [travel, hotels]
+    skills: [hotel-search, booking-handoff]
+    tags: [travel, route-backed]
+
+  - name: search-cars
+    displayName: Search Rental Cars
+    type: api
+    category: travel
+    description: Search rental car handoff options for a city and dates.
+    executor: { executorType: api, apiEndpoint: "GET /api/travel/cars?city={input.city}&pickupDate={input.pickupDate}&dropoffDate={input.dropoffDate}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        city: { type: string }
+        pickupDate: { type: string }
+        dropoffDate: { type: string }
+      required: [city, pickupDate, dropoffDate]
+    usageInstructions: >-
+      Call with {city,pickupDate,dropoffDate}. Return options and handoff links only.
+    routingTags: [travel, cars]
+    skills: [car-search, booking-handoff]
+    tags: [travel, route-backed]
+
+  - name: read-price-intelligence
+    displayName: Read Travel Price Intelligence
+    type: api
+    category: travel
+    description: Read route price intelligence by refreshing the route search.
+    executor: { executorType: api, apiEndpoint: "GET /api/travel/flights?origin={input.origin}&destination={input.destination}&departDate={input.departDate}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        origin: { type: string }
+        destination: { type: string }
+        departDate: { type: string }
+      required: [origin, destination, departDate]
+    usageInstructions: >-
+      Call with the route and date to get the current price read. Report whether the fare looks high, normal, or low from the returned price block.
+    routingTags: [travel, price-intelligence, fare]
+    skills: [price-intelligence, flight-search]
+    tags: [travel, route-backed]
+
+  - name: create-fare-watch
+    displayName: Create Fare Watch
+    type: api
+    category: travel
+    description: Create a user-scoped fare watch for a route or trip.
+    executor: { executorType: api, apiEndpoint: "POST /api/travel/watches" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        kind: { type: string }
+        origin: { type: string }
+        destination: { type: string }
+        departDate: { type: string }
+        returnDate: { type: string, description: "The return date of a round trip, YYYY-MM-DD" }
+        cabin: { type: string, description: "economy, premium_economy, business or first" }
+        targetPrice: { type: number }
+        lastPrice: { type: number, description: "The fare the traveller saw for this trip, from a search result" }
+    usageInstructions: >-
+      Call when the traveller asks to watch, track, or alert on a fare drop, with the searched trip and the fare it
+      returned as lastPrice. Never where this installation has no Duffel rail.
+    routingTags: [travel, fare-watch, price]
+    skills: [fare-watch, price-intelligence]
+    tags: [travel, route-backed]
+
+  # The Travel Concierge's window tools (1.3.5): what the page's chat route handed the bot in its prompt or did on its reply.
+  - name: list-fare-watches
+    displayName: List Fare Watches
+    type: api
+    category: travel
+    description: The routes this traveller is watching for a fare drop, with the fare last seen for each.
+    executor: { executorType: api, apiEndpoint: "GET /api/travel/watches" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
+    usageInstructions: Call with {} when the traveller asks what they are watching, or before opening a watch they may already have.
+    routingTags: [travel, fare-watch]
+    skills: [fare-watch]
+    tags: [travel, route-backed]
+
+  - name: read-travel-notes
+    displayName: Read the Traveller's Preferences
+    type: api
+    category: travel
+    description: What the concierge keeps about this traveller - remembered notes and the profile's home airport, cabin, airlines, hotel brands and what they avoid.
+    executor: { executorType: api, apiEndpoint: "GET /api/travel/notes" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
+    usageInstructions: Read before searching or recommending, so every search and pick follows how they like to travel.
+    routingTags: [travel, preferences]
+    skills: [preference-learning]
+    tags: [travel, route-backed]
+
+  - name: remember-travel-note
+    displayName: Remember a Travel Preference
+    type: api
+    category: travel
+    description: Keep a preference the traveller states (a home airport, a cabin, an airline, what they avoid) for later trips.
+    executor: { executorType: api, apiEndpoint: "POST /api/travel/notes" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        note: { type: string, description: "The short note to keep, such as \"avoids red-eye flights\"" }
+        said: { type: string, description: "The traveller's own words this turn that state it, copied exactly" }
+      required: [note, said]
+    usageInstructions: Call when the traveller states a preference worth keeping, with said copied from their own words; a note their words do not state is not kept.
+    routingTags: [travel, preferences]
+    skills: [preference-learning]
+    tags: [travel, route-backed]
+
+  # Renamed from `explain-pick` 2026-07-13 (ADR-085 D11). purchasing declares that name too,
+  # with a DIFFERENT executor (POST /api/purchasing/chat). Tool names are global and the runtime
+  # executor upsert is ON CONFLICT (tool_name) DO UPDATE — last writer wins — so whichever manifest
+  # loaded last owned the row. readdirSync put travel after purchasing, which meant the SHOPPING
+  # concierge's `explain-pick` was live-routing to /api/travel/chat. Tool names are now globally
+  # unique across active manifests, enforced at load.
+  - name: explain-travel-pick
+    displayName: Explain Travel Pick
+    type: api
+    category: travel
+    description: Ask the travel concierge to explain or refine options using the traveller profile and search context.
+    executor: { executorType: api, apiEndpoint: "POST /api/travel/chat" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        message: { type: string }
+      required: [message]
+    usageInstructions: >-
+      Call with {message} when explaining why an itinerary is a good fit or asking for refinements.
+    routingTags: [travel, explanation, itinerary]
+    skills: [itinerary-planning, preference-learning]
+    tags: [travel, route-backed]
+
+  - name: prepare-booking
+    displayName: Prepare Booking Handoff
+    type: api
+    category: travel
+    description: Prepare a booking handoff through the travel concierge. No booking or payment is completed in OSHAL.
+    executor: { executorType: api, apiEndpoint: "POST /api/travel/chat" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        message: { type: string }
+      required: [message]
+    usageInstructions: >-
+      Call only after the traveller asks to book or proceed. It returns handoff guidance/links; the traveller completes booking externally.
+    routingTags: [travel, booking, handoff]
+    skills: [booking-handoff, itinerary-planning]
+    tags: [travel, route-backed, approval-required]
+
+ui:
+  static:
+    - toolName: travel-concierge
+      label: Travel
+      icon: codicon codicon-globe
+      iframeUrl: /api/travel/app
+      section: top
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ROUTES — the packaged surface router, mounted /api/travel on activation. (In core
+# server.ts this was createTravelRoutes behind serviceSecretOr(requiresAuth).)
+# ─────────────────────────────────────────────────────────────────────────────
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/travel/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/travel/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/travel-routes.js
+    factory: createTravelRoutes
+    mountPath: /api/travel
+    auth: service-or-oidc   # what server.ts ACTUALLY mounted (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+# The package owns its travel_* tables: the native kernel has no boot bootstrap and its
+# price engine creates nothing, so the concierge's tables exist only because this declares them.
+migrations:
+  - migrations/050-travel-platform.sql
+
+# The bot a Jarvis creation request goes to (its own workflow bot).
+chatBot: travel-concierge
+
+ticketType: travel
+workflow:
+  name: Travel Concierge Pipeline
+  pipeline: travel
+  workerBot: travel-concierge
+  phases:
+    - intake
+    - search
+    - handoff
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  # One assistant entry (UX audit 2026-11-06): the in-page Travel concierge is the entry, so the shell's orb is hidden
+  # here (as game-show does); it also no longer sits on the concierge's Send button.
+  hideAssistant: true
+  hideChatPanel: true
+  defaultView: travel-concierge
+
+integrations:
+  accepts:
+    - id: plan-trip
+      contextType: planning-brief
+      version: 1
+      surface: travel-concierge
+      fields:
+        - title
+        - notes
+        - sourceUrl
+  offers:
+    - id: plan-ride
+      label: Plan a ride
+      targetApp: rides
+      targetAction: plan-ride
+      contextType: planning-brief
+      version: 1
+    - id: plan-meal
+      label: Plan a meal
+      targetApp: eats
+      targetAction: plan-meal
+      contextType: planning-brief
+      version: 1
+    - id: plan-shopping
+      label: Plan shopping
+      targetApp: purchasing
+      targetAction: plan-purchase
+      contextType: planning-brief
+      version: 1
+    - id: plan-movie
+      label: Plan a movie night
+      targetApp: movies
+      targetAction: plan-movie
+      contextType: planning-brief
+      version: 1
+    - id: plan-music
+      label: Plan music
+      targetApp: spotify
+      targetAction: plan-music
+      contextType: planning-brief
+      version: 1
+
+summary:
+  path: /api/travel/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items

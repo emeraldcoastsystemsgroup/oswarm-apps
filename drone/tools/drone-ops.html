@@ -1,0 +1,1912 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OSHAL Drone Ops</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- CHANGE LOG
+     1 | maintainer@emeraldcoastsystemsgroup.com | The Fleet hint told the person to run `npm run drone:node`, a script of the retired
+       platform checkout; the native kernel ships no drone node and refuses the legacy service-secret heartbeat. It now
+       says no drone node or flight simulator ships with this installation (the fleet answers no_drone_node).
+     2 | maintainer@emeraldcoastsystemsgroup.com | K4: with no drone registered the operator chat stays off (input and Send
+       disabled, saying why) instead of answering a raw 'drone.getState is unavailable' error; a no-drone answer from the
+       server prints its plain reply, and any other chat failure reads in plain words, not the raw error.
+     3 | maintainer@emeraldcoastsystemsgroup.com | Draft show is off with the other flight commands while no drone is registered
+       (it stayed on and answered 'pattern generation failed ... needs 2-8 drones, got 0'); a switched-off flight command says
+       why in its title and gets its own hint back when a drone appears.
+     4 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (layout only, no flight logic changed): Land, Return home
+       and Abort ALL sit in a 52px flight bar fixed at the bottom of the canvas, and on a phone at the bottom of the screen,
+       so scrolling the rail never moves them off screen; the rail is two views, Fly (fleet, telemetry, flight controls,
+       event log) and Plan (patterns, mission builder, saved missions, operator chat); Plan waypoints, Direct goto, 3D and
+       CAM are one exclusive segmented control; with no drone one empty state on the canvas says so once; the event and
+       capture polls ask only for a registered drone; Prepare a diagnostic brief opens as a sheet from Brief in the app
+       row; small buttons are 44px; on desktop the canvas keeps at least 60% of the width and the rail scrolls on its own.
+     5 | maintainer@emeraldcoastsystemsgroup.com | 1.4.1 (lane mobilesweep2, the phone first-screen sweep of 2026-11-16: the
+       no-drone card started 306 px down a 915 px phone, 33%, in the middle of an empty map under a two-row header): on a
+       phone with no drone the header is one row (the provider pill only repeated NO DRONE and the battery read –%) and the
+       card sits at the top of the map under the view control. The desktop is unchanged. Presentation only.
+     6 | maintainer@emeraldcoastsystemsgroup.com | 1.4.2 (Roger, 2026-11-16, "for the last time": every chat surface is the
+       core Jarvis chat window, with its model menu). The Operator chat in the Plan view drew a chat of its own over
+       POST /api/drone/chat (a log, a message box, Send and an Execute draft button): no model menu, no conversations, no
+       files, no voice. It is now the kernel's one chat window as Drone Ops' concierge (/shared/ui/js/jarvis-chat-frame.js,
+       the bot drone-operator) in the same place, after Missions. Every turn carries what this screen shows
+       (droneScreenState: the Fleet list, the selected drone's telemetry and home, the geofence, the saved missions, the
+       mission builder and the map) as context.screen_state, the facts the old request made the route put in its prompt.
+       After a turn the page reads its missions again and draws on the map the draft the turn saved (draft-drone-mission
+       saves it as the old chat did); flying a mission stays Execute in Missions, with its own dialogs, or the window's
+       approval card for execute-drone-mission, and the page reads missions, fleet and show again when a Drone Ops card
+       ran (oshal-package-tool-done). With no drone registered the window's help line says nothing can be drafted or flown
+       yet. The page no longer reads GET /api/drone/conversation; routes, tools and the persona are unchanged. -->
+<!-- Audience view (ADR-164 D6). The Home shell opens this page with ?audience=family: the signed-in account's OWN saved
+     flight plans (how many, which are not flown yet, the latest ones with their shape and where each one stands) from
+     the SAME GET /api/drone/missions the full page reads, plus two counts of GET /api/drone/home-summary (plans started
+     and commands turned down in the last five days), painted by the shared kit in the family grammar. On open it makes
+     only those two reads, owner-scoped SELECTs under the caller's session. It never reads live telemetry, the fleet, the
+     show conductor or the operator chat, never sends a vehicle command, never drafts, saves, executes or deletes a plan
+     and mounts no connected actions. Any other request runs the full Drone Ops page below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<style>
+  /* This page pins its body to one screen with overflow hidden for the map console; under an audience view the kit's page grows and scrolls. */
+  html[data-audience] body { height: auto; overflow: visible; }
+</style>
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var FULL = '/cockpit/?app=drone', KICKER = 'Drone flights', SHOWN = 6, LISTED = 20, CAP = 50;
+  var BADGES = { draft: 'Draft', ready: 'Ready', flown: 'Started' };
+  var SOURCES = { manual: 'made on the map', concierge: 'drafted in the operator chat', pattern: 'made from a show pattern', show: 'made in the show builder' };
+  function read(path) {
+    return fetch('/api/drone' + path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j }; }, function () { return { ok: r.ok, status: r.status, body: null }; });
+    });
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  // home-summary sends each count as digits in a string ('0', '12'), or the word 'Unavailable' when that source failed.
+  function count(value) { return typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : null; }
+  function metric(summary, id) {
+    var m = ((summary && (summary.metrics || summary.tiles)) || []).filter(function (x) { return x && x.id === id; })[0];
+    return m ? count(m.value) : null;
+  }
+  // A saved plan has one of three shapes (routes/drone-routes.js): a show timeline (kind 'show', cues of drone slots),
+  // a fleet plan (one assignment per drone) or a single-drone waypoint list.
+  function shape(plan) {
+    var p = plan && typeof plan === 'object' ? plan : {};
+    if (p.kind === 'show' && Array.isArray(p.cues)) {
+      var slots = p.cues[0] && Array.isArray(p.cues[0].slots) ? p.cues[0].slots.length : 0;
+      return { icon: '✨', text: 'Timed show · ' + plural(p.cues.length, 'move', 'moves') + ' · ' + plural(slots, 'drone', 'drones') };
+    }
+    if (Array.isArray(p.assignments)) return { icon: '🛸', text: p.assignments.length === 1 ? 'One drone' : p.assignments.length + ' drones flying together' };
+    if (Array.isArray(p.waypoints)) return { icon: '📍', text: 'One drone · ' + plural(p.waypoints.length, 'stop', 'stops') };
+    return { icon: '📍', text: 'Flight plan' };
+  }
+  function waiting(m) { return m.status === 'draft' || m.status === 'ready'; }
+  // The route writes status 'flown' and last_flown_at the moment a flight STARTS, never when it finishes: 'started'.
+  function timing(m) { return m.status === 'flown' ? 'started ' + A.when(m.last_flown_at || m.updated_at) : 'saved ' + A.when(m.created_at); }
+  function badge(m) { return BADGES[m.status] || (m.status ? 'Status: ' + m.status : 'No status'); }
+  function item(m) {
+    var s = shape(m.plan), from = SOURCES[m.source];
+    return { icon: s.icon, title: m.name || 'Untitled plan', text: s.text + (from ? ' · ' + from : ''), meta: timing(m), badge: badge(m) };
+  }
+  function stat(id, label, n, tone, hint) {
+    return { id: id, label: label, value: n === null ? '—' : n, tone: n === null ? null : tone, hint: n === null ? 'Could not check' : hint };
+  }
+  // GET /missions lists the newest 50 plans; a count read from it says so when the list is full.
+  function stats(rows, summary) {
+    var full = rows.length >= CAP, started = metric(summary, 'started-5d'), refused = metric(summary, 'rejected-5d');
+    return [
+      stat('plans', 'Saved flight plans', rows.length, null, full ? 'Newest ' + CAP + ' only' : null),
+      stat('waiting', 'Not flown yet', rows.filter(waiting).length, null, full ? 'Among the newest ' + CAP : 'Drafts and ready plans'),
+      stat('started', 'Plans started, last 5 days', started, null, 'Started, not a finished flight'),
+      stat('refused', 'Commands turned down, last 5 days', refused, refused > 0 ? 'warn' : null, 'By the flight checks')
+    ];
+  }
+  function headline(rows, started) {
+    var open = rows.filter(waiting).length;
+    if (started > 0) return plural(started, 'flight plan', 'flight plans') + ' started in the last 5 days';
+    if (open > 0) return plural(open, 'flight plan', 'flight plans') + ' not flown yet';
+    return rows.length ? plural(rows.length, 'saved flight plan', 'saved flight plans') : 'No saved flight plans yet';
+  }
+  function lede(rows) {
+    var first = rows[0];
+    if (first) return 'Latest: ' + (first.name || 'Untitled plan') + ', ' + timing(first) + '. Nothing flies from here: a person approves every flight in Drone Ops.';
+    return 'Drone Ops plans drone flights inside a safety fence. Plans saved there show up here, and nothing flies until a person approves it in Drone Ops.';
+  }
+  function model(rows, summary) {
+    return { kicker: KICKER, title: headline(rows, metric(summary, 'started-5d')), lede: lede(rows),
+      actions: [{ label: 'Open Drone Ops', primary: true, onClick: function () { A.open(FULL); } }],
+      stats: stats(rows, summary),
+      sections: [
+        { kind: 'tiles', id: 'plans', title: 'Latest flight plans', empty: 'No saved flight plans yet.', items: rows.slice(0, SHOWN).map(item),
+          note: 'Only this account’s saved plans show here. Started means a person approved the flight and it began; it does not say the flight finished. Nothing on this page flies, saves or changes a plan.' },
+        rows.length > SHOWN ? { kind: 'list', id: 'earlier', title: 'Saved earlier', items: rows.slice(SHOWN, LISTED).map(item) } : null
+      ] };
+  }
+  function family() {
+    // The counts are extra: when home-summary fails, the saved plans still show and the two counts read Could not check.
+    var summary = read('/home-summary').then(function (res) { return res.ok && res.body ? res.body : null; }, function () { return null; });
+    return Promise.all([read('/missions'), summary]).then(function (r) {
+      var res = r[0];
+      if (res.status === 401 || res.status === 403) return { kicker: KICKER, title: res.status === 401 ? 'Sign in to see the saved flights' : 'This account cannot open Drone Ops',
+        lede: res.status === 401 ? 'Drone Ops shows the saved flight plans of whoever is signed in, and this session is not signed in.' : 'The Drone Ops routes refused this account (HTTP 403).' };
+      if (!res.ok) throw new Error('Drone Ops could not read the saved flight plans (HTTP ' + res.status + ').');
+      if (!res.body || !Array.isArray(res.body.missions)) throw new Error('Drone Ops sent an answer this view could not read.');
+      return model(res.body.missions, r[1]);
+    }, function () { throw new Error('Drone Ops could not be reached just now.'); });
+  }
+  // ADR-164 D6: the other shells' audience (company) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'drone', escapeLabel: 'Open Drone Ops in the cockpit', audiences: { family: family, company: family } });
+})();
+</script>
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<style>
+  /* Surface-local palette: consumes framework theme tokens read-only (dark fallbacks). */
+  :root {
+    --dr-bg: var(--bg-primary, #0f1115);
+    --dr-surface: var(--bg-card, #171a21);
+    --dr-surface-2: var(--bg-secondary, #20242d);
+    --dr-line: var(--border-color, rgba(255,255,255,.12));
+    --dr-text: var(--text-primary, #f6f7fb);
+    --dr-muted: var(--text-secondary, #a8adba);
+    --dr-accent: var(--accent-primary, #4da3ff);
+    --dr-ok: #25c06d;
+    --dr-warn: #f4b64a;
+    --dr-bad: #f06278;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    height: 100vh; overflow: hidden;
+    background: var(--dr-bg); color: var(--dr-text);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px;
+  }
+  .btn, input, select { font: inherit; }
+  .app { height: 100vh; display: grid; grid-template-rows: auto auto 1fr; }
+  .topbar {
+    display: flex; align-items: center; gap: 14px; padding: 10px 16px;
+    border-bottom: 1px solid var(--dr-line); background: var(--dr-surface);
+  }
+  .topbar h1 { font-size: 16px; margin: 0; letter-spacing: .3px; }
+  .pill {
+    padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--dr-surface-2); border: 1px solid var(--dr-line); text-transform: uppercase;
+  }
+  .pill.flying { color: var(--dr-accent); border-color: var(--dr-accent); }
+  .pill.alert { color: var(--dr-bad); border-color: var(--dr-bad); }
+  .pill.ok { color: var(--dr-ok); border-color: var(--dr-ok); }
+  /* No drone connected (GET /fleet answered configured:false): the server's own reason, shown above the console. */
+  .nodrone { padding: 8px 14px; border-bottom: 1px solid var(--dr-line); color: var(--dr-muted); font-size: 13px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nodrone strong { color: var(--dr-bad); }
+  .spacer { flex: 1; }
+  .batt { display: flex; align-items: center; gap: 6px; color: var(--dr-muted); font-size: 12px; }
+  .batt-bar { width: 90px; height: 8px; border-radius: 4px; background: var(--dr-surface-2); border: 1px solid var(--dr-line); overflow: hidden; }
+  /* Empty until telemetry reports a charge: with no drone the bar read full and green beside "–%" (sweep 14). */
+  .batt-fill { height: 100%; background: var(--dr-ok); width: 0; transition: width .5s; }
+  .main { display: grid; grid-template-columns: 1fr 380px; min-height: 0; }
+  .map-wrap { position: relative; min-width: 0; }
+  #map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+  .map-hint {
+    position: absolute; left: 12px; bottom: 12px; font-size: 12px; color: var(--dr-muted);
+    background: color-mix(in srgb, var(--dr-surface) 82%, transparent); border: 1px solid var(--dr-line);
+    padding: 4px 10px; border-radius: 8px; pointer-events: none;
+  }
+  .mode-toggle { position: absolute; top: 12px; left: 12px; display: flex; gap: 6px; }
+  .side { border-left: 1px solid var(--dr-line); overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; background: var(--dr-bg); }
+  .panel-box { background: var(--dr-surface); border: 1px solid var(--dr-line); border-radius: 12px; padding: 12px; }
+  .panel-box h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--dr-muted); }
+  .tele-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .tele { background: var(--dr-surface-2); border: 1px solid var(--dr-line); border-radius: 8px; padding: 8px; }
+  .tele .k { font-size: 10px; text-transform: uppercase; color: var(--dr-muted); letter-spacing: .5px; }
+  .tele .v { font-size: 16px; font-weight: 600; margin-top: 2px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .btn {
+    padding: 7px 12px; border-radius: 8px; border: 1px solid var(--dr-line);
+    background: var(--dr-surface-2); color: var(--dr-text); cursor: pointer; font-weight: 600; font-size: 13px;
+  }
+  .btn:hover { border-color: var(--dr-accent); }
+  .btn.primary { background: var(--dr-accent); border-color: var(--dr-accent); color: #0b1020; }
+  .btn.danger { color: var(--dr-bad); border-color: var(--dr-bad); }
+  .btn.small { padding: 4px 8px; font-size: 12px; }
+  .btn[disabled] { opacity: .45; cursor: not-allowed; }
+  input[type="number"], input[type="text"], select {
+    background: var(--dr-surface-2); border: 1px solid var(--dr-line); color: var(--dr-text);
+    border-radius: 8px; padding: 6px 8px; width: 78px;
+  }
+  input[type="text"].wide, select.wide { flex: 1; width: auto; }
+  .wp-list { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; max-height: 140px; overflow-y: auto; }
+  .wp-list li { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dr-muted); background: var(--dr-surface-2); border: 1px solid var(--dr-line); border-radius: 6px; padding: 4px 8px; }
+  .wp-list li .n { color: var(--dr-accent); font-weight: 700; }
+  .wp-list li .x { margin-left: auto; cursor: pointer; color: var(--dr-bad); background: none; border: none; font-size: 13px; }
+  .mission-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--dr-line); border-radius: 8px; margin-top: 6px; background: var(--dr-surface-2); font-size: 13px; }
+  .mission-row .meta { color: var(--dr-muted); font-size: 11px; }
+  .mission-row .grow { flex: 1; min-width: 0; }
+  .events { max-height: 130px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+  .ev { color: var(--dr-muted); }
+  .ev.warn { color: var(--dr-warn); } .ev.alert { color: var(--dr-bad); font-weight: 600; }
+  /* The Operator chat is the one chat window (jarvis-chat-frame.js): it fills its panel in the Plan view. */
+  #operatorChat { color: var(--dr-muted); font-size: 12px; }
+  #operatorChat .jarvis-chat-frame { display: block; width: 100%; height: 460px; border: 0; border-radius: 8px; }
+  .toast {
+    position: absolute; top: 12px; right: 12px; max-width: 46%; z-index: 5;
+    background: var(--dr-surface); border: 1px solid var(--dr-bad); color: var(--dr-text);
+    border-radius: 10px; padding: 10px 12px; font-size: 13px; display: none; white-space: pre-wrap;
+  }
+  @media (max-width: 760px) {
+    body {
+      height: auto; min-height: 100vh; min-height: 100dvh;
+      overflow-x: hidden; overflow-y: auto;
+    }
+    .app {
+      height: auto; min-height: 100vh; min-height: 100dvh;
+      grid-template-rows: auto auto;
+    }
+    .topbar {
+      position: sticky; top: 0; z-index: 20;
+      flex-wrap: wrap; gap: 6px 8px; padding: 8px 10px;
+    }
+    .topbar h1 { flex: 1 1 130px; }
+    .topbar .spacer { display: none; }
+    .pill {
+      max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .batt { flex: 1 1 120px; justify-content: flex-end; min-width: 0; }
+    .batt-bar { width: min(90px, 26vw); }
+    .main {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: clamp(320px, 52svh, 460px) auto;
+      min-height: 0;
+    }
+    .map-wrap { min-height: 320px; }
+    .side {
+      border-left: 0; border-top: 1px solid var(--dr-line);
+      overflow: visible; padding: 8px; gap: 8px;
+    }
+    .mode-toggle {
+      top: 10px; left: 10px; right: 10px;
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+    }
+    .mode-toggle .btn { min-width: 0; }
+    .map-hint {
+      left: 10px; right: 10px; bottom: 10px;
+      line-height: 1.3; text-align: center;
+    }
+    #previewBar {
+      left: 10px !important; right: 10px; bottom: 62px !important;
+      flex-wrap: wrap;
+    }
+    #pvScrub { width: auto !important; min-width: 80px; flex: 1 1 120px; }
+    .toast { top: 108px; left: 10px; right: 10px; max-width: none; }
+    .panel-box { padding: 10px; border-radius: 10px; }
+    .tele-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .row { gap: 8px; }
+    .btn, .btn.small { min-height: 42px; padding: 9px 11px; }
+    input[type="number"], input[type="text"], select { min-height: 42px; }
+    input[type="text"].wide, select.wide { flex: 1 1 180px; min-width: 0; width: 100%; }
+    input[type="color"] { width: 44px !important; height: 42px !important; }
+    input[type="checkbox"] { width: 20px; height: 20px; }
+    .mission-row, .wp-list li { flex-wrap: wrap; min-width: 0; }
+    .mission-row canvas { max-width: 100%; height: auto; }
+    .wp-list { max-height: none; overflow: visible; }
+    .panel-box, .mission-row, .wp-list li, code { overflow-wrap: anywhere; }
+    #operatorChat .jarvis-chat-frame { height: min(560px, 75dvh); }
+  }
+</style>
+<style>
+  /* UX audit 2026-11-06: the flight bar, Fly | Plan views, the exclusive map view control, the canvas empty state, 44px targets. */
+  .btn, .btn.small { min-height: 44px; }
+  @media (min-width: 761px) { .main { grid-template-columns: minmax(0, 1fr) minmax(300px, min(380px, 40%)); } .side { overflow-y: auto; overscroll-behavior: contain; } }
+  .side[data-view="plan"] #eventBox { display: none; }
+  .view-tabs { position: sticky; top: -12px; z-index: 3; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: -4px 0 0; border: 1px solid var(--dr-line); border-radius: 10px; background: var(--dr-surface); }
+  .view-tab { min-height: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--dr-text); font: inherit; font-weight: 600; cursor: pointer; }
+  .view-tab[aria-selected="true"] { background: var(--dr-text); color: var(--dr-bg); }
+  .side-view { display: flex; flex-direction: column; gap: 12px; }
+  .side-view[hidden] { display: none; }
+  .segmented { gap: 0 !important; background: var(--dr-surface); border: 1px solid var(--dr-line); border-radius: 10px; padding: 3px; }
+  .segmented .btn { border: 0; background: transparent; }
+  .segmented .btn[aria-pressed="true"] { background: var(--dr-accent); color: #0b1020; }
+  .flight-bar { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 6; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; padding: 6px; border: 1px solid var(--dr-line); border-radius: 12px; background: var(--dr-surface); }
+  .flight-bar .btn { min-height: 52px; font-size: 15px; }
+  .map-wrap #previewBar { bottom: 84px !important; }
+  .map-wrap .map-hint { bottom: 84px; }
+  .canvas-empty { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; width: min(360px, calc(100% - 32px)); text-align: center; padding: 16px; border: 1px solid var(--dr-line); border-radius: 12px; background: var(--dr-surface); }
+  .canvas-empty strong { font-size: 17px; }
+  .canvas-empty p { margin: 6px 0 0; color: var(--dr-muted); font-size: 14px; }
+  @media (max-width: 760px) {
+    body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+    .flight-bar { position: fixed; left: 0; right: 0; bottom: 0; border-radius: 0; border-width: 1px 0 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); }
+    .map-wrap #previewBar { bottom: 62px !important; }
+    .map-wrap .map-hint { bottom: 10px; }
+    .mode-toggle.segmented { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .mode-toggle.segmented .btn { padding: 6px 4px; font-size: 12px; }
+    .view-tabs { position: static; margin: 0; }
+  }
+  /* 1.4.1, the phone first screen: with no drone the header is one row (the provider pill only repeats NO DRONE and the
+     battery reads –%), and the no-drone card sits at the top of the map, under the view control, not in its middle. */
+  @media (max-width: 760px) {
+    .app:has(#canvasEmpty:not([hidden])) :is(#providerPill, .batt) { display: none; }
+    .app:has(#canvasEmpty:not([hidden])) .topbar { flex-wrap: nowrap; }
+    .canvas-empty { top: 70px; transform: translateX(-50%); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <h1>🛸 Drone Ops</h1>
+    <span id="statusPill" class="pill">…</span>
+    <span id="failsafePill" class="pill alert" style="display:none"></span>
+    <span id="providerPill" class="pill">SIM</span>
+    <div class="spacer"></div>
+    <div class="batt"><span id="battPct">–%</span><div class="batt-bar"><div id="battFill" class="batt-fill"></div></div></div>
+    <button id="briefBtn" class="btn small" type="button" aria-haspopup="dialog" aria-controls="evidenceReview">Brief</button>
+  </div>
+  <div id="noDroneBanner" class="nodrone" role="status" hidden></div>
+  <div class="main">
+    <div class="map-wrap">
+      <canvas id="map"></canvas>
+      <div class="mode-toggle segmented" role="group" aria-label="Map view">
+        <button id="modePlan" class="btn small primary" aria-pressed="true" onclick="setView('plan')">Plan waypoints</button>
+        <button id="modeGoto" class="btn small" aria-pressed="false" onclick="setView('goto')">Direct goto</button>
+        <button id="mode3d" class="btn small" aria-pressed="false" onclick="setView('3d')" title="Perspective view — drag to orbit, wheel to zoom, double-click for auto-orbit">3D</button>
+        <button id="modeCam" class="btn small" aria-pressed="false" onclick="setView('cam')" title="Synthetic FPV — simulated view from the selected drone's nose (not a camera feed)">CAM</button>
+      </div>
+      <div id="canvasEmpty" class="canvas-empty" role="status" hidden><strong>No drone connected</strong><p id="canvasEmptyText">Flight and planning start when a drone node or flight simulator is registered with this installation.</p></div>
+      <div class="map-hint" id="mapHint">Click the map to add waypoints · rings every 100 m · dashed circle = geofence</div>
+      <div id="previewBar" style="position:absolute;left:12px;bottom:130px;display:none;gap:6px;align-items:center;background:color-mix(in srgb, var(--dr-surface) 90%, transparent);border:1px solid var(--dr-line);border-radius:8px;padding:6px 10px;z-index:4">
+        <button id="pvPlay" class="btn small primary" onclick="pvToggle()">▶ Preview</button>
+        <input id="pvScrub" type="range" min="0" max="140" value="0" style="width:200px" oninput="pvSeek(this.value)">
+        <span id="pvTime" style="color:var(--dr-muted);font-size:11px;min-width:56px">0s</span>
+        <button class="btn small" id="pvSpeedBtn" onclick="pvSpeed()">4x</button>
+        <button class="btn small" onclick="pvStop()" title="Close preview">✕</button>
+      </div>
+      <div class="toast" id="toast"></div>
+      <div class="flight-bar" id="flightBar" role="group" aria-label="Flight safety">
+        <button class="btn" onclick="cmd('land')">Land</button>
+        <button class="btn" onclick="cmd('rtl')">Return home</button>
+        <button class="btn danger" onclick="abortAll()" title="Abort every drone's mission — fleet-wide safety sweep">Abort ALL</button>
+      </div>
+    </div>
+    <div class="side">
+      <div class="view-tabs" role="tablist" aria-label="Ground station">
+        <button id="tabFly" class="view-tab" role="tab" type="button" aria-selected="true" aria-controls="sideFly" onclick="showSide('fly')">Fly</button>
+        <button id="tabPlan" class="view-tab" role="tab" type="button" aria-selected="false" aria-controls="sidePlan" onclick="showSide('plan')">Plan</button>
+      </div>
+      <div id="sideFly" class="side-view" role="tabpanel" aria-labelledby="tabFly">
+      <div class="panel-box">
+        <h2>Fleet</h2>
+        <div id="fleetList"></div>
+        <div id="fleetJoinHint" style="color:var(--dr-muted);font-size:11px;margin-top:6px">Real drones join through a drone node on their companion box.</div>
+      </div>
+      <div class="panel-box" id="videoBox" style="display:none">
+        <h2>Live camera — <span id="videoDrone"></span></h2>
+        <img id="videoFeed" style="width:100%;border-radius:8px;border:1px solid var(--dr-line)" alt="drone camera feed">
+        <div style="color:var(--dr-muted);font-size:11px;margin-top:4px">Real feed declared by the drone node (DRONE_VIDEO_URL). For sim drones use the CAM view — a labeled synthetic FPV.</div>
+      </div>
+      <div class="panel-box" id="capBox" style="display:none">
+        <h2>Captures — <span id="capDrone"></span></h2>
+        <div id="capList"></div>
+        <div style="color:var(--dr-muted);font-size:11px;margin-top:4px">Every 📷/⏺ the camera equipment fired — manual or as an arrival action. Frames are SYNTHETIC renders of the shot parameters (sim camera); real image ingestion is a MAVLink follow-up.</div>
+      </div>
+      <div class="panel-box">
+        <h2>Telemetry</h2>
+        <div class="tele-grid">
+          <div class="tele"><div class="k">Altitude</div><div class="v" id="tAlt">–</div></div>
+          <div class="tele"><div class="k">Speed</div><div class="v" id="tSpd">–</div></div>
+          <div class="tele"><div class="k">From home</div><div class="v" id="tDist">–</div></div>
+          <div class="tele"><div class="k">Heading</div><div class="v" id="tHdg">–</div></div>
+          <div class="tele"><div class="k">Mission</div><div class="v" id="tMission">–</div></div>
+          <div class="tele"><div class="k">Battery</div><div class="v" id="tBatt">–</div></div>
+          <div class="tele"><div class="k">Odometer</div><div class="v" id="tOdo">–</div></div>
+          <div class="tele"><div class="k">Flight time</div><div class="v" id="tFtime">–</div></div>
+          <div class="tele"><div class="k">Rotors</div><div class="v" id="tRpm">–</div></div>
+        </div>
+      </div>
+      <div class="panel-box">
+        <h2>Flight controls</h2>
+        <div class="row">
+          <button class="btn" onclick="cmd('arm')">Arm</button>
+          <button class="btn" onclick="cmd('disarm')">Disarm</button>
+          <label style="color:var(--dr-muted);font-size:12px">Alt <input id="takeoffAlt" type="number" value="30" min="2" max="120"> m</label>
+          <button class="btn primary" onclick="takeoff()">Takeoff</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn danger" onclick="cmd('abort')">Abort mission</button>
+          <button class="btn small" onclick="cmd('battery')">Swap battery</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <label style="color:var(--dr-muted);font-size:12px">Rotate <input id="yawDeg" type="number" value="0" min="0" max="359" style="width:56px">°</label>
+          <button class="btn small" onclick="doYaw()">Set heading</button>
+          <label style="color:var(--dr-muted);font-size:12px">LED <input id="ledColor" type="color" value="#00ff66" style="width:40px;height:26px;padding:1px"></label>
+          <button class="btn small" onclick="doLed(false)">On</button>
+          <button class="btn small" onclick="doLed(true)">Off</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <label style="color:var(--dr-muted);font-size:12px" title="Camera gimbal azimuth relative to the nose">Cam pan <input id="camPan" type="number" value="0" min="-180" max="180" style="width:56px">°</label>
+          <button class="btn small" onclick="doCamera('photo')" title="Camera equipment: take a still (records a capture)">📷 Photo</button>
+          <button class="btn small" onclick="doCamera('record')" title="Camera equipment: start recording">⏺ Rec</button>
+          <button class="btn small" onclick="doCamera('stop')" title="Camera equipment: stop recording (records the clip)">⏹ Stop</button>
+          <span id="camState" style="color:var(--dr-muted);font-size:11px"></span>
+        </div>
+      </div>
+      </div>
+      <div id="sidePlan" class="side-view" role="tabpanel" aria-labelledby="tabPlan" hidden>
+      <div class="panel-box">
+        <h2>Fleet show — choreographed patterns</h2>
+        <div class="row">
+          <select id="patternSel" class="wide" onchange="updatePatternHint()"></select>
+          <label style="color:var(--dr-muted);font-size:12px">Size <input id="patternSize" type="number" value="160" min="20" max="800"> m</label>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn primary" onclick="draftPattern()">Draft show</button>
+          <button class="btn primary" onclick="draftBallet()" title="A 5-cue timeline: launch line, crescent, cascade, V, bow — synchronized arrivals">Draft ballet timeline ✦</button>
+          <button class="btn danger small" onclick="stopShow()">Stop show</button>
+        </div>
+        <div id="showStatus" style="font-size:11px;color:var(--dr-muted);margin-top:6px"></div>
+        <div id="patternHint" style="color:var(--dr-muted);font-size:11px;margin-top:6px"></div>
+      </div>
+      <div class="panel-box">
+        <h2>Mission builder — one line per drone</h2>
+        <div style="color:var(--dr-muted);font-size:11px;margin-bottom:6px">
+          Select a drone, click its path; select another drone for a NEW line. Drag points in the
+          elevation strip to set altitude; each point's <b>@s</b> field is WHEN to be there.
+          <b>Save mission</b> = fly in order (fleet mission if several drones).
+          <b>Save as timeline</b> = fly ON the clock — arrivals land at each point's @seconds.
+        </div>
+        <div class="row">
+          <input id="missionName" type="text" class="wide" placeholder="Mission name" value="Manual mission">
+          <label style="color:var(--dr-muted);font-size:12px">Alt <input id="wpAlt" type="number" value="30" min="2" max="120"></label>
+        </div>
+        <div id="draftChips" class="row" style="margin-top:6px"></div>
+        <div class="row" style="margin-top:6px">
+          <label style="color:var(--dr-muted);font-size:12px"><input type="checkbox" id="lineLedOn" onchange="setLineLed()"> LED at stops</label>
+          <input id="lineLedColor" type="color" value="#00ff66" style="width:40px;height:24px;padding:1px" onchange="setLineLed()" title="Equipment: this drone's LED fires this color at every point it reaches">
+          <span style="color:var(--dr-muted);font-size:11px">equipment on "<span id="lineLedDrone"></span>"</span>
+        </div>
+        <ul class="wp-list" id="wpList"></ul>
+        <div class="row" style="margin-top:8px">
+          <button class="btn" onclick="clearDraftWps()">Clear this drone</button>
+          <button class="btn" onclick="clearAllDrafts()">Clear all</button>
+          <button class="btn primary" onclick="saveMission()">Save mission</button>
+          <button class="btn primary" onclick="saveTimeline()" title="Use each waypoint's @seconds: same-time points across drones become one cue, and the conductor flies everyone to arrive ON those timestamps">Save as timeline ▶</button>
+          <button class="btn danger" id="retaskBtn" style="display:none" onclick="retaskLive()" title="Replace the REMAINDER of the running show with these draft lines — @s values are seconds from NOW. Only drones already flying in the show; validated against live positions before anything changes.">⚡ Retask live</button>
+        </div>
+      </div>
+      <div class="panel-box">
+        <h2>Missions</h2>
+        <div id="missionList"></div>
+      </div>
+      <div class="panel-box">
+        <h2>Operator chat — drafts only, you approve every flight</h2>
+        <!-- The one chat window as Drone Ops' concierge (mounted by the module at the end of the page). -->
+        <div id="operatorChat" aria-label="Operator chat"></div>
+      </div>
+      </div>
+      <div class="panel-box" id="eventBox">
+        <h2>Event log</h2>
+        <div class="events" id="events"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const M_PER_DEG_LAT = 111320;
+let state = null;            // selected drone's telemetry
+let fence = null;
+let home = null;
+let trails = {};             // droneId → recent positions (every airborne drone paints)
+let drafts = {};             // droneId → mission-builder waypoints [{lat,lon,alt,at,headingDeg}] — one LINE per drone
+let lineLed = {};            // droneId → LED color fired at every stop (equipment), or null
+let profileDrag = null;      // waypoint index being dragged in the elevation profile
+let preview = { on: false, playing: false, t: 0, speed: 4, last: 0, lastMs: 0 };
+let shownMission = null;     // mission plan overlaid on the map
+let lastEventSeq = 0;
+let mode = 'plan';
+let fleetList = [];          // all drones from GET /fleet
+let selDrone = 'alpha';      // command target
+let showStatus = null;       // GET /show/status snapshot (the conductor)
+let view3d = false;          // perspective orbit view
+let viewCam = false;         // synthetic FPV from the selected drone (labeled — not a feed)
+let cam = { yaw: 0.7, pitch: 0.45, dist: 420, auto: true };
+let renderCam = cam;         // camera used by proj3 this frame (orbit or FPV)
+let renderOff = { e: 0, n: 0, u: 30 };
+let rafHandle = null;
+
+function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toast._h); toast._h = setTimeout(() => { t.style.display = 'none'; }, 6000);
+}
+async function api(path, opts) {
+  const res = await fetch('/api/drone' + path, Object.assign({ headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' }, opts));
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = Array.isArray(body.errors) ? '\n• ' + body.errors.join('\n• ') : '';
+    throw new Error((body.detail || body.message || body.error || ('HTTP ' + res.status)) + detail);
+  }
+  return body;
+}
+
+// ── Commands (always target the SELECTED drone) ──────────────────────────────
+function selInfo() { return fleetList.find((f) => f.droneId === selDrone) || null; }
+/** Real hardware needs an explicit human confirm; the flag rides to the API's confirm rail. */
+function hwConfirm(what) {
+  const f = selInfo();
+  if (!f || f.kind === 'sim') return { ok: true, confirm: false };
+  return { ok: confirm('"' + selDrone + '" is REAL HARDWARE (' + f.kind + ').\n' + what + ' — proceed?'), confirm: true };
+}
+async function cmd(name) {
+  const gate = ['land', 'rtl', 'abort', 'disarm', 'battery'].includes(name) ? { ok: true, confirm: false } : hwConfirm('Command: ' + name);
+  if (!gate.ok) return;
+  try { applyFleet(await api('/fleet/' + selDrone + '/' + name, { method: 'POST', body: JSON.stringify({ confirm: gate.confirm }) })); }
+  catch (e) { toast(e.message); }
+}
+/** Rotate the selected drone in place (actuation → hardware confirm rail applies). */
+async function doYaw() {
+  const gate = hwConfirm('Rotate to ' + $('yawDeg').value + '°');
+  if (!gate.ok) return;
+  try { applyFleet(await api('/fleet/' + selDrone + '/yaw', { method: 'POST', body: JSON.stringify({ deg: Number($('yawDeg').value), confirm: gate.confirm }) })); }
+  catch (e) { toast(e.message); }
+}
+/** Fire the selected drone's LED equipment (payload op — no confirm needed). */
+async function doLed(off) {
+  try { applyFleet(await api('/fleet/' + selDrone + '/led', { method: 'POST', body: JSON.stringify({ color: off ? 'off' : $('ledColor').value }) })); }
+  catch (e) { toast(e.message); }
+}
+/** Operate the selected drone's camera equipment (payload op — no confirm needed). */
+async function doCamera(op) {
+  try {
+    const action = { op, panDeg: Math.max(-180, Math.min(180, Number($('camPan').value) || 0)) };
+    applyFleet(await api('/fleet/' + selDrone + '/camera', { method: 'POST', body: JSON.stringify({ action }) }));
+    pollCaptures();
+  } catch (e) { toast(e.message); }
+}
+/** Captures gallery: structured shot records → small SYNTHETIC frame renders (labeled). */
+let capturesCache = [];
+async function pollCaptures() {
+  if (!fleetList.some((f) => f.droneId === selDrone)) return; // no registered drone: nothing to ask for
+  try {
+    const r = await api('/fleet/' + selDrone + '/captures');
+    capturesCache = r.captures || [];
+    renderCaptures();
+  } catch (e) { /* transient */ }
+}
+function renderCaptures() {
+  const box = $('capBox');
+  if (!capturesCache.length) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  $('capDrone').textContent = selDrone;
+  // Coerce every field to a number / whitelisted kind before it touches the DOM — captures
+  // can arrive from a remote node's heartbeat, so treat them as untrusted (defense in depth;
+  // the controller also sanitizes at ingest).
+  const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+  const list = capturesCache.slice(-12).reverse().map((c) => ({
+    seq: Math.trunc(num(c.seq)),
+    kind: c.kind === 'video' ? 'video' : 'photo',
+    ts: num(c.ts),
+    durationS: c.durationS != null ? num(c.durationS) : null,
+    position: { lat: num(c.position && c.position.lat), lon: num(c.position && c.position.lon), alt: num(c.position && c.position.alt) },
+    headingDeg: num(c.headingDeg), panDeg: num(c.panDeg), tiltDeg: num(c.tiltDeg),
+  }));
+  $('capList').innerHTML = list.map((c) =>
+    '<div class="mission-row"><canvas width="96" height="54" data-cap="' + c.seq + '" style="border-radius:6px;border:1px solid var(--dr-line)"></canvas>' +
+    '<div class="grow" style="margin-left:8px"><div>' + (c.kind === 'photo' ? '📷 photo' : '🎞 video' + (c.durationS != null ? ' · ' + c.durationS + 's' : '')) + ' #' + c.seq + '</div>' +
+    '<div class="meta">' + new Date(c.ts).toLocaleTimeString() + ' · ' + c.position.alt.toFixed(0) + 'm · hdg ' + c.headingDeg + '° · pan ' + c.panDeg + '° tilt ' + c.tiltDeg + '°</div></div></div>').join('');
+  for (const cv of $('capList').querySelectorAll('canvas[data-cap]')) {
+    const cap = list.find((c) => String(c.seq) === cv.dataset.cap);
+    if (cap) drawCaptureFrame(cv, cap);
+  }
+}
+/** A tiny synthetic frame from the shot parameters: horizon by tilt, home-direction tick,
+ *  altitude readout. Honest by construction — it is a render, and it says so. */
+function drawCaptureFrame(cv, c) {
+  const g = cv.getContext('2d');
+  const w = cv.width, h = cv.height;
+  const horizon = Math.max(6, Math.min(h - 6, h / 2 + (c.tiltDeg / 90) * (h / 2)));
+  const sky = g.createLinearGradient(0, 0, 0, horizon);
+  sky.addColorStop(0, '#0e2a4a'); sky.addColorStop(1, '#2d5b8a');
+  g.fillStyle = sky; g.fillRect(0, 0, w, horizon);
+  const ground = g.createLinearGradient(0, horizon, 0, h);
+  ground.addColorStop(0, '#274d33'); ground.addColorStop(1, '#152a1c');
+  g.fillStyle = ground; g.fillRect(0, horizon, w, h - horizon);
+  g.strokeStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.moveTo(0, horizon); g.lineTo(w, horizon); g.stroke();
+  // Home-direction tick along the horizon: where home sits relative to the camera axis. No home is
+  // known while the selected drone's home is withheld (ADR-169 L6: the caller is outside its group),
+  // and the captures still arrive, so the frame is drawn without the tick.
+  if (home) {
+    const camAxis = (c.headingDeg + c.panDeg) * Math.PI / 180;
+    const toHome = Math.atan2(home.lon - c.position.lon, home.lat - c.position.lat);
+    let rel = toHome - camAxis;
+    while (rel > Math.PI) rel -= 2 * Math.PI;
+    while (rel < -Math.PI) rel += 2 * Math.PI;
+    if (Math.abs(rel) < Math.PI / 2) {
+      const x = w / 2 + (rel / (Math.PI / 2)) * (w / 2);
+      g.fillStyle = '#ffd166'; g.beginPath(); g.moveTo(x, horizon - 5); g.lineTo(x - 3, horizon + 1); g.lineTo(x + 3, horizon + 1); g.closePath(); g.fill();
+    }
+  }
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.font = '7px sans-serif';
+  g.fillText('SYNTHETIC', 3, 8);
+  g.fillText(c.position.alt.toFixed(0) + 'm', w - 22, h - 4);
+  if (c.kind === 'video') { g.fillStyle = '#ff5566'; g.beginPath(); g.arc(w - 8, 8, 3, 0, Math.PI * 2); g.fill(); }
+}
+/** Fleet-wide abort: confirm-exempt safety sweep — reports what happened to every drone. */
+async function abortAll() {
+  try {
+    const r = await api('/fleet/abort-all', { method: 'POST', body: JSON.stringify({}) });
+    toast('Fleet abort:\n' + (r.results || []).map((x) => x.droneId + ': ' + x.outcome).join('\n'));
+    pollState();
+  } catch (e) { toast(e.message); }
+}
+/** Hardware confirm across a set of drones: one confirm covers all named hardware members. */
+function fleetHwConfirm(ids, what) {
+  const hw = ids.filter((id) => {
+    const f = fleetList.find((x) => x.droneId === id);
+    return f && f.kind !== 'sim';
+  });
+  if (!hw.length) return { ok: true, confirm: false };
+  return { ok: confirm('This order includes REAL HARDWARE: ' + hw.join(', ') + '.\n' + what + ' — proceed?'), confirm: true };
+}
+async function takeoff() {
+  const gate = hwConfirm('Takeoff to ' + $('takeoffAlt').value + 'm');
+  if (!gate.ok) return;
+  try { applyFleet(await api('/fleet/' + selDrone + '/takeoff', { method: 'POST', body: JSON.stringify({ alt: Number($('takeoffAlt').value), confirm: gate.confirm }) })); }
+  catch (e) { toast(e.message); }
+}
+function selectDrone(id) {
+  if (selDrone !== id) { lastEventSeq = 0; $('events').innerHTML = ''; capturesCache = []; }
+  selDrone = id;
+  renderFleet();
+  renderDraftWps(); // the builder list + chips follow the selection (one line per drone)
+  pollState();
+  pollCaptures();
+}
+function renderFleet() {
+  $('fleetList').innerHTML = fleetList.map((f) => {
+    const t = f.telemetry;
+    return '<div class="mission-row" style="cursor:pointer;' + (f.droneId === selDrone ? 'border-color:var(--dr-accent)' : '') + '" onclick="selectDrone(\'' + esc(f.droneId) + '\')">' +
+      '<div class="grow"><div>' + (f.droneId === selDrone ? '▶ ' : '') + esc(f.droneId) + ' <span class="meta">' + esc(f.kind) + (f.remote ? ' · node' : ' · embedded') + '</span></div>' +
+      '<div class="meta">' + (f.online ? (t ? esc(t.status) + ' · ' + t.batteryPct.toFixed(0) + '%' : 'online') : 'OFFLINE') + '</div></div>' +
+      '<span class="pill ' + (f.online ? (t && !['disarmed','armed'].includes(t.status) ? 'flying' : 'ok') : 'alert') + '" style="font-size:10px">' + (f.online ? 'LIVE' : 'DOWN') + '</span></div>';
+  }).join('') || '<div class="meta" style="color:var(--dr-muted);font-size:12px">' + (fleetUnavailable ? esc(fleetUnavailable) : 'No drones yet.') + '</div>';
+  // Live-video card: only when the selected drone's node declared a real feed URL.
+  const sel = selInfo();
+  const vurl = sel && sel.videoUrl;
+  const box = $('videoBox');
+  if (vurl) {
+    box.style.display = '';
+    $('videoDrone').textContent = selDrone;
+    const img = $('videoFeed');
+    if (img.dataset.src !== vurl) { img.dataset.src = vurl; img.src = vurl; }
+  } else {
+    box.style.display = 'none';
+  }
+}
+function setMode(m) {
+  mode = m;
+  syncSegment();
+  updateMapHint();
+}
+function updateMapHint() {
+  $('mapHint').textContent = mode === 'plan'
+    ? 'Drawing path for "' + selDrone + '" — click to add its 3D waypoints · switch drones in the Fleet panel for a NEW line · drag points in the elevation strip to set altitude'
+    : 'Click the map to fly "' + selDrone + '" directly to that point (uses the Alt field)';
+}
+
+// ── State polling (fleet-wide; the SELECTED drone drives the panels) ─────────
+function applyFleet(payload) {
+  if (payload && payload.state && payload.state.droneId === selDrone) applyTelemetry(payload.state.telemetry);
+  pollState();
+}
+function applyTelemetry(t) {
+  state = t;
+  if (!state) return;
+  // ADR-169 L6: position and home are null for a caller outside the drone's group (positionWithheld).
+  home = state.home || home;
+  const f = selInfo();
+  $('providerPill').textContent = ((f && f.kind) || 'sim').toUpperCase() + (f && f.remote ? ' NODE' : '');
+  const airborne = !['disarmed', 'armed'].includes(state.status);
+  const pill = $('statusPill');
+  pill.textContent = selDrone.toUpperCase() + ' · ' + state.status.toUpperCase() + (state.positionWithheld ? ' · POSITION WITHHELD' : '');
+  pill.className = 'pill ' + (state.failsafe ? 'alert' : airborne ? 'flying' : state.status === 'armed' ? 'ok' : '');
+  const fs = $('failsafePill');
+  fs.style.display = state.failsafe ? '' : 'none';
+  fs.textContent = state.failsafe ? 'FAILSAFE: ' + state.failsafe : '';
+  // A charge the telemetry does not report reads "–%" over an empty bar, never a full green one.
+  const charge = Number.isFinite(state.batteryPct) ? state.batteryPct : null;
+  $('battPct').textContent = charge == null ? '–%' : charge.toFixed(0) + '%';
+  const fill = $('battFill');
+  fill.style.width = (charge == null ? 0 : charge) + '%';
+  fill.style.background = charge == null ? 'transparent' : charge > 30 ? 'var(--dr-ok)' : charge > 15 ? 'var(--dr-warn)' : 'var(--dr-bad)';
+  $('tAlt').textContent = state.position ? state.position.alt.toFixed(1) + ' m' : 'withheld';
+  $('tSpd').textContent = state.groundSpeedMps.toFixed(1) + ' m/s';
+  $('tDist').textContent = state.distanceFromHomeM.toFixed(0) + ' m';
+  $('tHdg').textContent = state.headingDeg + '°';
+  $('tBatt').textContent = charge == null ? '–' : charge.toFixed(0) + '%';
+  $('tMission').textContent = state.mission ? (state.mission.index + 1) + '/' + state.mission.total : '–';
+  $('tOdo').textContent = state.odometerM != null
+    ? (state.odometerM >= 1000 ? (state.odometerM / 1000).toFixed(2) + ' km' : state.odometerM + ' m') : '–';
+  $('tFtime').textContent = state.flightTimeS != null
+    ? Math.floor(state.flightTimeS / 60) + ':' + String(Math.round(state.flightTimeS % 60)).padStart(2, '0') : '–';
+  $('tRpm').textContent = state.rotorRpm != null ? state.rotorRpm + ' rpm' : '–';
+  $('camState').textContent = state.camera
+    ? (state.camera.recording ? '⏺ REC · ' : '') + 'pan ' + state.camera.panDeg + '° tilt ' + state.camera.tiltDeg + '° · ' + state.camera.captures + ' captures'
+    : '';
+  draw();
+}
+// Flight commands that need a connected drone (planning and saving a mission do not).
+const FLIGHT_COMMANDS = /^(takeoff|cmd|doYaw|doLed|doCamera|abortAll|retaskLive|executeMission|draftPattern|draftBallet|stopShow)\(/;
+let fleetUnavailable = null;
+/**
+ * @description Show the fleet's availability marker ({configured:false, reason, detail}) as prose and switch off every
+ * flight command while no drone or simulator is registered, instead of a SIM badge over controls that can only fail.
+ * @param {object} r - GET /fleet answer.
+ * @returns {void}
+ */
+/** Why the map takes no waypoints: every waypoint is an offset from the drone's home inside its geofence, and both come from a registered drone or simulator. */
+const NO_FENCE = 'Planning needs a geofence and a home position, which come from a registered drone or flight simulator; none is known here, so the map takes no waypoints and missions cannot be saved yet.';
+function applyFleetAvailability(r) {
+  fleetUnavailable = r && r.configured === false ? (r.detail || r.reason || 'No drone is connected to this installation.') : null;
+  const banner = $('noDroneBanner');
+  // One empty state, on the canvas (UX audit 2026-11-06): the banner, map hint, Fleet card and Mission builder no longer repeat it.
+  const empty = typeof document.getElementById === 'function' ? document.getElementById('canvasEmpty') : null;
+  banner.hidden = true;
+  if (empty) { empty.hidden = !fleetUnavailable; const line = document.getElementById('canvasEmptyText'); if (line) line.textContent = r && r.fence ? 'Flight commands start when a drone node or flight simulator is registered here. You can still plan and save missions.' : 'Flight and planning start when a drone node or flight simulator is registered with this installation.'; }
+  if (fleetUnavailable) {
+    banner.innerHTML = '<strong>No drone connected.</strong> ' + esc(fleetUnavailable);
+    $('providerPill').textContent = 'NOT CONNECTED'; $('providerPill').className = 'pill alert';
+    $('statusPill').textContent = 'NO DRONE';
+  }
+  // A show pattern is laid out over the registered drones (2-8 of them), so Draft show is off with the rest; each keeps its own hint when on.
+  const offHint = 'Needs a registered drone or flight simulator; none is registered with this installation.';
+  document.querySelectorAll('button[onclick]').forEach((b) => {
+    if (!FLIGHT_COMMANDS.test(b.getAttribute('onclick'))) return;
+    if (!('hint' in b.dataset)) b.dataset.hint = b.title || '';
+    b.disabled = !!fleetUnavailable; b.title = fleetUnavailable ? offHint : b.dataset.hint;
+  });
+  $('modeGoto').disabled = !!fleetUnavailable;
+  // The operator chat (the one chat window) says it in its help line: syncOperatorChat, after every fleet read.
+  // The server validates every saved mission against the fence; with none there is nothing a save could pass.
+  // Save as timeline saves the same fenced waypoints, so it is off for the same reason (keeping its own hint when on).
+  const noFence = !r || !r.fence;
+  for (const b of document.querySelectorAll('button[onclick="saveMission()"], button[onclick="saveTimeline()"]')) {
+    if (!('hint' in b.dataset)) b.dataset.hint = b.title || '';
+    b.disabled = noFence; b.title = noFence ? NO_FENCE : b.dataset.hint;
+  }
+  // Inputs and Clear that cannot lead to a save are off with Save (no fence, nothing to plan against).
+  for (const b of document.querySelectorAll('button[onclick="clearDraftWps()"], button[onclick="clearAllDrafts()"], #missionName, #wpAlt, #lineLedOn, #lineLedColor')) b.disabled = noFence;
+}
+async function pollState() {
+  try {
+    const r = await api('/fleet');
+    fleetList = r.fleet || [];
+    applyFleetAvailability(r);
+    syncOperatorChat();
+    fence = r.fence || fence;
+    if (!fleetList.find((f) => f.droneId === selDrone) && fleetList.length) selDrone = fleetList[0].droneId;
+    // Every airborne drone paints a trail, not just the selected one.
+    for (const f of fleetList) {
+      const t = f.telemetry;
+      if (!f.online || !t || !t.position || ['disarmed', 'armed'].includes(t.status)) continue;
+      const arr = trails[f.droneId] = trails[f.droneId] || [];
+      arr.push({ lat: t.position.lat, lon: t.position.lon, alt: t.position.alt });
+      if (arr.length > 400) arr.shift();
+    }
+    renderFleet();
+    const f = selInfo();
+    if (f && f.telemetry) applyTelemetry(f.telemetry); else draw();
+  } catch (e) { /* transient; keep last state */ }
+}
+async function pollEvents() {
+  if (!fleetList.some((f) => f.droneId === selDrone)) return; // no registered drone: nothing to ask for
+  try {
+    const { events } = await api('/fleet/' + selDrone + '/events?since=' + lastEventSeq);
+    for (const ev of events) {
+      lastEventSeq = Math.max(lastEventSeq, ev.seq);
+      const div = document.createElement('div');
+      div.className = 'ev ' + ev.level;
+      div.textContent = new Date(ev.ts).toLocaleTimeString() + ' — ' + ev.message;
+      const box = $('events');
+      box.prepend(div);
+      while (box.children.length > 60) box.removeChild(box.lastChild);
+    }
+  } catch (e) { /* transient */ }
+}
+
+// ── Map (canvas, local ENU around home) ──────────────────────────────────────
+function project(pt) {
+  const c = $('map');
+  const scale = Math.min(c.width, c.height) / 2 / (fence.maxRadiusM * 1.15);
+  const mLon = M_PER_DEG_LAT * Math.cos(home.lat * Math.PI / 180);
+  const x = c.width / 2 + (pt.lon - home.lon) * mLon * scale;
+  const y = c.height / 2 - (pt.lat - home.lat) * M_PER_DEG_LAT * scale;
+  return { x, y, scale };
+}
+function unproject(x, y) {
+  const c = $('map');
+  const scale = Math.min(c.width, c.height) / 2 / (fence.maxRadiusM * 1.15);
+  const mLon = M_PER_DEG_LAT * Math.cos(home.lat * Math.PI / 180);
+  return {
+    lat: home.lat + (c.height / 2 - y) / scale / M_PER_DEG_LAT,
+    lon: home.lon + (x - c.width / 2) / scale / mLon,
+  };
+}
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888'; }
+function draw() { if (view3d) draw3d(); else draw2d(); }
+function draw2d() {
+  const c = $('map');
+  // The hint says why the map is blank instead of promising "click the map to add waypoints".
+  if (!fence || !home) { $('mapHint').textContent = fleetUnavailable ? '' : 'Waiting for the drone\'s home position and geofence…'; $('mapHint').hidden = !!fleetUnavailable; return; }
+  $('mapHint').hidden = false;
+  const g = c.getContext('2d');
+  const wrap = c.parentElement.getBoundingClientRect();
+  if (c.width !== Math.floor(wrap.width) || c.height !== Math.floor(wrap.height)) {
+    c.width = Math.floor(wrap.width); c.height = Math.floor(wrap.height);
+  }
+  g.clearRect(0, 0, c.width, c.height);
+  const { scale } = project(home);
+  const cx = c.width / 2, cy = c.height / 2;
+  // range rings + geofence
+  g.strokeStyle = css('--dr-line'); g.fillStyle = css('--dr-muted'); g.font = '10px sans-serif';
+  for (let r = 100; r < fence.maxRadiusM; r += 100) {
+    g.beginPath(); g.arc(cx, cy, r * scale, 0, Math.PI * 2); g.stroke();
+    g.fillText(r + 'm', cx + r * scale + 3, cy - 2);
+  }
+  g.setLineDash([6, 5]); g.strokeStyle = css('--dr-bad');
+  g.beginPath(); g.arc(cx, cy, fence.maxRadiusM * scale, 0, Math.PI * 2); g.stroke();
+  g.setLineDash([]);
+  // home
+  g.fillStyle = css('--dr-ok');
+  g.beginPath(); g.arc(cx, cy, 6, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#0b1020'; g.font = 'bold 9px sans-serif'; g.fillText('H', cx - 3, cy + 3);
+  drawMissionOverlay(g);
+  drawDraftWps(g);
+  drawTrailAndDrone(g);
+  drawPreviewGhosts(g, false);
+  drawProfile(g, c);
+}
+const FLEET_COLORS = ['#4da3ff', '#f4b64a', '#25c06d', '#f06278', '#b78cff', '#59d3e8', '#ffd166', '#8bd450'];
+function drawMissionOverlay(g) {
+  if (!shownMission) return;
+  if (shownMission.kind === 'show' && Array.isArray(shownMission.cues)) {
+    // SHOW timeline: each drone's journey across the cues, in its fleet color.
+    const byDrone = {};
+    shownMission.cues.forEach((c) => c.slots.forEach((s) => { (byDrone[s.droneId] = byDrone[s.droneId] || []).push(s); }));
+    Object.keys(byDrone).forEach((id) => drawPlanPolyline(g, byDrone[id], droneColor(id), id));
+    return;
+  }
+  if (Array.isArray(shownMission.assignments)) {
+    // FLEET plan: one colored polyline per drone, labeled at its first waypoint.
+    shownMission.assignments.forEach((a, k) => {
+      const wps = (a.plan && a.plan.waypoints) || a.waypoints || [];
+      drawPlanPolyline(g, wps, FLEET_COLORS[k % FLEET_COLORS.length], a.droneId);
+    });
+    return;
+  }
+  drawPlanPolyline(g, shownMission.waypoints, css('--dr-accent'), null);
+}
+function drawPlanPolyline(g, wps, color, label) {
+  g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 1.5;
+  let prev = null;
+  wps.forEach((wp, i) => {
+    const p = project(wp);
+    if (prev) { g.beginPath(); g.moveTo(prev.x, prev.y); g.lineTo(p.x, p.y); g.stroke(); }
+    g.beginPath(); g.arc(p.x, p.y, 8, 0, Math.PI * 2); g.globalAlpha = .25; g.fill(); g.globalAlpha = 1;
+    g.beginPath(); g.arc(p.x, p.y, 8, 0, Math.PI * 2); g.stroke();
+    g.font = 'bold 10px sans-serif'; g.fillText(String(i + 1), p.x - 3, p.y + 3);
+    if (label && i === 0) { g.font = 'bold 11px sans-serif'; g.fillText(label + ' @' + wp.alt + 'm', p.x + 11, p.y - 9); }
+    prev = p;
+  });
+  g.lineWidth = 1;
+}
+function drawDraftWps(g) {
+  // Every drone's draft line in its fleet color; the selected drone's line is bolder.
+  for (const id of draftIds()) {
+    const sel = id === selDrone;
+    g.strokeStyle = droneColor(id); g.fillStyle = droneColor(id);
+    g.lineWidth = sel ? 2 : 1.2; g.globalAlpha = sel ? 1 : .6;
+    let prev = null;
+    drafts[id].forEach((wp, i) => {
+      const p = project(wp);
+      if (prev) { g.beginPath(); g.moveTo(prev.x, prev.y); g.lineTo(p.x, p.y); g.stroke(); }
+      g.beginPath(); g.arc(p.x, p.y, 7, 0, Math.PI * 2); g.stroke();
+      g.font = 'bold 10px sans-serif'; g.fillText(String(i + 1), p.x - 3, p.y + 3);
+      g.font = '9px sans-serif'; g.fillText(wp.alt + 'm' + (wp.at != null ? ' @' + wp.at + 's' : ''), p.x + 9, p.y + 4);
+      if (i === 0) { g.font = 'bold 11px sans-serif'; g.fillText(id + (sel ? ' ◀ drawing' : ''), p.x + 10, p.y - 11); }
+      prev = p;
+    });
+    g.globalAlpha = 1; g.lineWidth = 1;
+  }
+}
+
+// ── Elevation profile strip: the vertical grid — drag points to set altitude ──
+const PROFILE_H = 110;
+const PROFILE_PAD = 36;
+function profileVisible() { return draftIds().length > 0; }
+function distM(a, b) {
+  const mLon = M_PER_DEG_LAT * Math.cos(a.lat * Math.PI / 180);
+  return Math.hypot((b.lat - a.lat) * M_PER_DEG_LAT, (b.lon - a.lon) * mLon);
+}
+function altToY(c, alt) { return c.height - PROFILE_H + 14 + (1 - alt / 120) * (PROFILE_H - 34); }
+function yToAlt(c, y) { return Math.max(2, Math.min(120, Math.round((1 - (y - (c.height - PROFILE_H) - 14) / (PROFILE_H - 34)) * 120))); }
+/** The strip is a TIME × ELEVATION graph: x is the waypoint's @seconds. */
+function profileMaxAt() {
+  let max = 40;
+  for (const id of draftIds()) for (const wp of drafts[id]) if ((wp.at ?? 0) > max) max = wp.at;
+  return max + 15;
+}
+function profileXAt(c, at) {
+  return PROFILE_PAD + (at / profileMaxAt()) * (c.width - PROFILE_PAD - 16);
+}
+function xToAt(c, x) {
+  return Math.max(5, Math.min(900, Math.round(((x - PROFILE_PAD) / (c.width - PROFILE_PAD - 16)) * profileMaxAt())));
+}
+/** Nearest-neighbor time bounds so a dragged point can't cross its line-mates. */
+function atBounds(wps, i) {
+  const mine = wps[i].at ?? 0;
+  let lo = 5, hi = 900;
+  wps.forEach((w, j) => {
+    if (j === i) return;
+    const a = w.at ?? 0;
+    if (a <= mine && a + 1 > lo) lo = a + 1;
+    if (a >= mine && a - 1 < hi) hi = a - 1;
+  });
+  return { lo, hi };
+}
+function drawProfile(g, c) {
+  if (!profileVisible()) return;
+  const top = c.height - PROFILE_H;
+  g.fillStyle = 'rgba(10,14,20,.85)'; g.fillRect(0, top, c.width, PROFILE_H);
+  g.strokeStyle = css('--dr-line'); g.beginPath(); g.moveTo(0, top); g.lineTo(c.width, top); g.stroke();
+  g.font = '9px sans-serif';
+  for (let a = 0; a <= 120; a += 20) {
+    const y = altToY(c, a);
+    g.strokeStyle = a === 0 || a === 120 ? 'rgba(240,98,120,.35)' : 'rgba(120,140,170,.22)';
+    g.beginPath(); g.moveTo(PROFILE_PAD, y); g.lineTo(c.width - 14, y); g.stroke();
+    g.fillStyle = css('--dr-muted'); g.fillText(a + 'm', 6, y + 3);
+  }
+  // TIME grid: vertical lines so left/right reads as sooner/later.
+  const maxAt = profileMaxAt();
+  const stepS = maxAt <= 180 ? 20 : Math.ceil(maxAt / 9 / 10) * 10;
+  for (let s = 0; s <= maxAt; s += stepS) {
+    const x = profileXAt(c, s);
+    g.strokeStyle = 'rgba(120,140,170,.15)';
+    g.beginPath(); g.moveTo(x, top + 14); g.lineTo(x, c.height - 8); g.stroke();
+    g.fillStyle = css('--dr-muted'); g.fillText(s + 's', x - 6, c.height - 2);
+  }
+  g.fillStyle = css('--dr-muted');
+  g.fillText('TIME × ELEVATION — drag points: up/down = altitude, left/right = sooner/later (selected drone)', PROFILE_PAD, top + 10);
+  for (const id of draftIds()) {
+    const wps = drafts[id];
+    const sel = id === selDrone;
+    g.strokeStyle = droneColor(id); g.fillStyle = droneColor(id);
+    g.lineWidth = sel ? 2 : 1; g.globalAlpha = sel ? 1 : .5;
+    const ordered = wps.slice().sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+    let prev = null;
+    for (const wp of ordered) {
+      const x = profileXAt(c, wp.at ?? 0), y = altToY(c, wp.alt);
+      if (prev) { g.beginPath(); g.moveTo(prev.x, prev.y); g.lineTo(x, y); g.stroke(); }
+      prev = { x, y };
+    }
+    wps.forEach((wp) => {
+      const x = profileXAt(c, wp.at ?? 0), y = altToY(c, wp.alt);
+      g.beginPath(); g.arc(x, y, sel ? 5 : 3, 0, Math.PI * 2); g.fill();
+      if (sel) { g.font = '9px sans-serif'; g.fillText(wp.alt + 'm @' + (wp.at ?? 0) + 's', x - 12, y - 8); }
+    });
+    g.globalAlpha = 1; g.lineWidth = 1;
+  }
+}
+/** Which selected-drone profile point is under the cursor; 'panel' = strip background. */
+function profileHit(c, mx, my) {
+  if (!profileVisible() || my < c.height - PROFILE_H) return null;
+  const wps = drafts[selDrone] || [];
+  for (let i = 0; i < wps.length; i++) {
+    if (Math.hypot(mx - profileXAt(c, wps[i].at ?? 0), my - altToY(c, wps[i].alt)) < 12) return i;
+  }
+  return 'panel';
+}
+/** STABLE color per drone — never changes with selection (selection shows as boldness),
+ *  so a line keeps its identity when you switch drones instead of appearing to recolor. */
+function droneColor(droneId) {
+  const i = fleetList.findIndex((f) => f.droneId === droneId);
+  return FLEET_COLORS[(i < 0 ? 0 : i) % FLEET_COLORS.length];
+}
+function drawTrailAndDrone(g) {
+  // One colored trail per airborne drone — the air show paints itself.
+  for (const id of Object.keys(trails)) {
+    const t = trails[id];
+    if (t.length < 2) continue;
+    g.strokeStyle = droneColor(id); g.globalAlpha = id === selDrone ? .6 : .35;
+    g.beginPath();
+    t.forEach((pt, i) => { const p = project(pt); if (i === 0) g.moveTo(p.x, p.y); else g.lineTo(p.x, p.y); });
+    g.stroke(); g.globalAlpha = 1;
+  }
+  // Every online drone in the fleet; the selected one is accent-colored + labeled larger.
+  for (const f of fleetList) {
+    const t = f.droneId === selDrone ? state : f.telemetry;
+    if (!t || !f.online || !t.position) continue;
+    const sel = f.droneId === selDrone;
+    const p = project(t.position);
+    if (t.led) { g.fillStyle = t.led; g.globalAlpha = .4; g.beginPath(); g.arc(p.x, p.y, 15, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; }
+    const a = (t.headingDeg - 90) * Math.PI / 180;
+    g.save(); g.translate(p.x, p.y); g.rotate(a + Math.PI / 2);
+    g.globalAlpha = sel ? 1 : .7;
+    g.fillStyle = ['disarmed', 'armed'].includes(t.status) ? css('--dr-muted') : droneColor(f.droneId);
+    const s = sel ? 1 : .8;
+    g.beginPath(); g.moveTo(0, -9 * s); g.lineTo(6 * s, 7 * s); g.lineTo(-6 * s, 7 * s); g.closePath(); g.fill();
+    g.restore(); g.globalAlpha = 1;
+    g.fillStyle = css('--dr-text'); g.font = sel ? '11px sans-serif' : '10px sans-serif';
+    g.fillText(f.droneId + ' ' + t.position.alt.toFixed(0) + 'm', p.x + 10, p.y - 8);
+  }
+}
+// ── 3D perspective view (self-contained — no external libs; CSP-safe) ────────
+function toggle3d() { view3d = !view3d; if (view3d) viewCam = false; syncViewButtons(); }
+function toggleCam() { viewCam = !viewCam; if (viewCam) view3d = false; syncViewButtons(); }
+/** One exclusive map view (UX audit 2026-11-06: Plan waypoints and CAM stayed selected together). Plan and goto are the 2D map's click modes; 3D and CAM replace the 2D map. */
+function setView(v) {
+  if (v === 'plan' || v === 'goto') { view3d = false; viewCam = false; setMode(v); syncViewButtons(); return; }
+  view3d = v === '3d'; viewCam = v === 'cam'; syncViewButtons();
+}
+function syncSegment() {
+  const on = viewCam ? 'modeCam' : view3d ? 'mode3d' : mode === 'goto' ? 'modeGoto' : 'modePlan';
+  for (const id of ['modePlan', 'modeGoto', 'mode3d', 'modeCam']) { const b = $(id); if (!b) continue; b.classList.toggle('primary', id === on); b.setAttribute('aria-pressed', String(id === on)); }
+}
+/** The rail's two views: Fly (fleet, telemetry, flight controls, event log) and Plan (patterns, missions, chat). */
+function showSide(view) {
+  const plan = view === 'plan';
+  $('sideFly').hidden = plan; $('sidePlan').hidden = !plan;
+  $('tabFly').setAttribute('aria-selected', String(!plan)); $('tabPlan').setAttribute('aria-selected', String(plan));
+  document.querySelector('.side').dataset.view = plan ? 'plan' : 'fly';
+}
+function syncViewButtons() {
+  syncSegment();
+  const want = view3d || viewCam;
+  if (want && !rafHandle) animate3d();
+  if (!want && rafHandle) { cancelAnimationFrame(rafHandle); rafHandle = null; draw(); }
+}
+function animate3d() {
+  if (!(view3d || viewCam)) return;
+  if (view3d && cam.auto) cam.yaw += 0.0018;
+  draw();
+  rafHandle = requestAnimationFrame(animate3d);
+}
+/** World = ENU meters around the selected drone's home; returns screen pos + depth or null. */
+function proj3(e, n, u) {
+  const c = $('map');
+  const f = c.height * 1.2;
+  const cy_ = Math.cos(renderCam.yaw), sy = Math.sin(renderCam.yaw);
+  const cp = Math.cos(renderCam.pitch), sp = Math.sin(renderCam.pitch);
+  const x1 = (e - renderOff.e) * cy_ - (n - renderOff.n) * sy;
+  const y1 = (e - renderOff.e) * sy + (n - renderOff.n) * cy_;
+  const z1 = u - renderOff.u;
+  const y2 = y1 * cp + z1 * sp;
+  const z2 = -y1 * sp + z1 * cp;
+  const depth = renderCam.dist - y2;
+  if (depth < 10) return null;
+  const s = f / depth;
+  return { x: c.width / 2 + x1 * s, y: c.height / 2 - z2 * s, s, depth };
+}
+function world3(pt) {
+  const mLon = M_PER_DEG_LAT * Math.cos(home.lat * Math.PI / 180);
+  return { e: (pt.lon - home.lon) * mLon, n: (pt.lat - home.lat) * M_PER_DEG_LAT, u: pt.alt || 0 };
+}
+function projPt(pt) { const w = world3(pt); return proj3(w.e, w.n, w.u); }
+function line3(g, a, b) {
+  const p = proj3(a.e, a.n, a.u), q = proj3(b.e, b.n, b.u);
+  if (!p || !q) return;
+  g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(q.x, q.y); g.stroke();
+}
+function draw3d() {
+  const c = $('map');
+  if (!fence || !home) return;
+  // Pick this frame's camera: FPV rides the selected drone's nose; orbit uses the user cam.
+  if (viewCam && state && state.position) {
+    const w = world3(state.position);
+    renderOff = { e: w.e, n: w.n, u: state.position.alt + 1.5 };
+    renderCam = { yaw: Math.PI + state.headingDeg * Math.PI / 180, pitch: 0.10, dist: 10, auto: false };
+  } else {
+    renderOff = { e: 0, n: 0, u: 30 };
+    renderCam = cam;
+  }
+  const g = c.getContext('2d');
+  const wrap = c.parentElement.getBoundingClientRect();
+  if (c.width !== Math.floor(wrap.width) || c.height !== Math.floor(wrap.height)) {
+    c.width = Math.floor(wrap.width); c.height = Math.floor(wrap.height);
+  }
+  const f = c.height * 1.2;
+  // Sky above the horizon, ground below — the clear-horizon split.
+  const yh = Math.max(0, Math.min(c.height, c.height / 2 - f * Math.tan(renderCam.pitch)));
+  const sky = g.createLinearGradient(0, 0, 0, yh);
+  sky.addColorStop(0, '#0a0e1c'); sky.addColorStop(1, '#16213e');
+  g.fillStyle = sky; g.fillRect(0, 0, c.width, yh);
+  const ground = g.createLinearGradient(0, yh, 0, c.height);
+  ground.addColorStop(0, '#101a14'); ground.addColorStop(1, '#0a0f0c');
+  g.fillStyle = ground; g.fillRect(0, yh, c.width, c.height - yh);
+  g.strokeStyle = 'rgba(150,190,255,.5)'; g.beginPath(); g.moveTo(0, yh); g.lineTo(c.width, yh); g.stroke();
+  // Ground grid (50m) out to 300m.
+  g.strokeStyle = 'rgba(120,160,140,.18)'; g.lineWidth = 1;
+  for (let m = -300; m <= 300; m += 50) {
+    line3(g, { e: m, n: -300, u: 0 }, { e: m, n: 300, u: 0 });
+    line3(g, { e: -300, n: m, u: 0 }, { e: 300, n: m, u: 0 });
+  }
+  // Geofence cylinder: ground ring, ceiling ring, posts.
+  const ringPts = (alt) => Array.from({ length: 65 }, (_, i) => {
+    const a = (i / 64) * Math.PI * 2;
+    return { e: Math.cos(a) * fence.maxRadiusM, n: Math.sin(a) * fence.maxRadiusM, u: alt };
+  });
+  const drawRing = (pts) => { for (let i = 0; i < pts.length - 1; i++) line3(g, pts[i], pts[i + 1]); };
+  g.setLineDash([5, 5]); g.strokeStyle = 'rgba(240,98,120,.5)';
+  drawRing(ringPts(0)); drawRing(ringPts(fence.maxAltM));
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    line3(g, { e: Math.cos(a) * fence.maxRadiusM, n: Math.sin(a) * fence.maxRadiusM, u: 0 },
+             { e: Math.cos(a) * fence.maxRadiusM, n: Math.sin(a) * fence.maxRadiusM, u: fence.maxAltM });
+  }
+  // Vertical grid: faint altitude rings every 20m up the cylinder — heights read at a glance.
+  g.setLineDash([2, 8]); g.strokeStyle = 'rgba(240,98,120,.16)';
+  for (let a = 20; a < fence.maxAltM; a += 20) drawRing(ringPts(a));
+  g.setLineDash([]);
+  // Altitude post at home: a labeled vertical scale, 0 → fence ceiling.
+  g.strokeStyle = 'rgba(150,190,255,.45)';
+  line3(g, { e: 0, n: 0, u: 0 }, { e: 0, n: 0, u: fence.maxAltM });
+  g.fillStyle = 'rgba(150,190,255,.6)'; g.font = '9px sans-serif';
+  for (let a = 20; a <= fence.maxAltM; a += 20) {
+    const p = proj3(0, 0, a);
+    if (p) { g.beginPath(); g.arc(p.x, p.y, 1.5, 0, Math.PI * 2); g.fill(); g.fillText(a + 'm', p.x + 4, p.y + 3); }
+  }
+  // Home pad marker.
+  g.fillStyle = css('--dr-ok');
+  const hp = proj3(0, 0, 0);
+  if (hp) { g.beginPath(); g.arc(hp.x, hp.y, Math.max(3, 300 * (1 / renderCam.dist) * 4), 0, Math.PI * 2); g.fill(); }
+  // Trails in 3D.
+  for (const id of Object.keys(trails)) {
+    const t = trails[id];
+    if (t.length < 2) continue;
+    g.strokeStyle = droneColor(id); g.globalAlpha = id === selDrone ? .65 : .4; g.lineWidth = 1.5;
+    g.beginPath();
+    let started = false;
+    for (const pt of t) {
+      const p = projPt(pt);
+      if (!p) { started = false; continue; }
+      if (!started) { g.moveTo(p.x, p.y); started = true; } else g.lineTo(p.x, p.y);
+    }
+    g.stroke(); g.globalAlpha = 1; g.lineWidth = 1;
+  }
+  // Planned paths at their TRUE elevations: the draft under construction + the shown plan.
+  drawPlans3d(g);
+  // Next-formation ghosts while a show runs.
+  if (showStatus && showStatus.active && shownMission && shownMission.kind === 'show' && showStatus.formingCue > 0) {
+    const cue = shownMission.cues[showStatus.formingCue - 1];
+    if (cue) {
+      g.setLineDash([3, 4]);
+      for (const s of cue.slots) {
+        const w = world3(s);
+        const p = proj3(w.e, w.n, w.u);
+        if (!p) continue;
+        g.strokeStyle = droneColor(s.droneId);
+        g.beginPath(); g.arc(p.x, p.y, 7, 0, Math.PI * 2); g.stroke();
+        g.globalAlpha = .35; line3(g, { e: w.e, n: w.n, u: 0 }, w); g.globalAlpha = 1;
+      }
+      g.setLineDash([]);
+      if (cue.name) { g.fillStyle = css('--dr-muted'); g.font = '11px sans-serif'; g.fillText('next: ' + cue.name + ' @' + cue.at + 's', 12, yh + 16); }
+    }
+  }
+  // Drones: altitude stem + marker + label, far-to-near.
+  const bodies = [];
+  for (const fl of fleetList) {
+    if (viewCam && fl.droneId === selDrone) continue; // FPV never renders its own airframe
+    const t = fl.droneId === selDrone ? state : fl.telemetry;
+    if (!t || !fl.online || !t.position) continue;
+    const w = world3(t.position);
+    const p = proj3(w.e, w.n, w.u);
+    if (p) bodies.push({ fl, t, w, p });
+  }
+  bodies.sort((a, b) => b.p.depth - a.p.depth);
+  for (const b of bodies) {
+    g.strokeStyle = droneColor(b.fl.droneId); g.globalAlpha = .45;
+    line3(g, { e: b.w.e, n: b.w.n, u: 0 }, b.w);
+    g.globalAlpha = 1;
+    const r = Math.max(2.5, Math.min(9, 1400 / b.p.depth));
+    if (b.t.led) { g.fillStyle = b.t.led; g.globalAlpha = .4; g.beginPath(); g.arc(b.p.x, b.p.y, r + 8, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; }
+    g.fillStyle = ['disarmed', 'armed'].includes(b.t.status) ? css('--dr-muted') : droneColor(b.fl.droneId);
+    g.beginPath(); g.arc(b.p.x, b.p.y, r, 0, Math.PI * 2); g.fill();
+    g.fillStyle = css('--dr-text'); g.font = (b.fl.droneId === selDrone ? '11px' : '10px') + ' sans-serif';
+    g.fillText(b.fl.droneId + ' ' + b.t.position.alt.toFixed(0) + 'm', b.p.x + r + 3, b.p.y - 3);
+  }
+  if (viewCam) {
+    g.fillStyle = 'rgba(246,247,251,.85)'; g.font = 'bold 12px sans-serif';
+    g.fillText('SYNTHETIC FPV — simulated view from "' + selDrone + '" (not a camera feed)', 12, 20);
+    if (state) {
+      g.font = '11px sans-serif'; g.fillStyle = 'rgba(246,247,251,.65)';
+      g.fillText('hdg ' + state.headingDeg + '° · alt ' + state.position.alt.toFixed(0) + 'm · ' + state.groundSpeedMps.toFixed(1) + ' m/s', 12, 36);
+    }
+  }
+  drawPreviewGhosts(g, true);
+  drawProfile(g, c);
+}
+/** 3D planning view: every path polyline drawn at altitude, each point with a ground stem. */
+function drawPlans3d(g) {
+  const paths = [];
+  for (const id of draftIds()) paths.push({ wps: drafts[id], color: droneColor(id) });
+  if (shownMission) {
+    if (shownMission.kind === 'show' && Array.isArray(shownMission.cues)) {
+      const byDrone = {};
+      shownMission.cues.forEach((c) => c.slots.forEach((s) => { (byDrone[s.droneId] = byDrone[s.droneId] || []).push(s); }));
+      Object.keys(byDrone).forEach((id) => paths.push({ wps: byDrone[id], color: droneColor(id) }));
+    } else if (Array.isArray(shownMission.assignments)) {
+      shownMission.assignments.forEach((a) => paths.push({ wps: (a.plan && a.plan.waypoints) || [], color: droneColor(a.droneId) }));
+    } else if (Array.isArray(shownMission.waypoints)) {
+      paths.push({ wps: shownMission.waypoints, color: css('--dr-accent') });
+    }
+  }
+  for (const path of paths) {
+    g.strokeStyle = path.color; g.fillStyle = path.color; g.lineWidth = 1.5;
+    let prev = null;
+    path.wps.forEach((wp, i) => {
+      const w = world3(wp);
+      const p = proj3(w.e, w.n, w.u);
+      if (p && prev) { g.beginPath(); g.moveTo(prev.x, prev.y); g.lineTo(p.x, p.y); g.stroke(); }
+      if (p) {
+        g.globalAlpha = .3; line3(g, { e: w.e, n: w.n, u: 0 }, w); g.globalAlpha = 1;
+        g.beginPath(); g.arc(p.x, p.y, 5, 0, Math.PI * 2); g.stroke();
+        g.font = '10px sans-serif';
+        g.fillText((i + 1) + ' ' + wp.alt + 'm' + (wp.at != null ? ' @' + wp.at + 's' : ''), p.x + 7, p.y - 5);
+      }
+      prev = p;
+    });
+    g.lineWidth = 1;
+  }
+}
+
+// Camera controls: drag = orbit, wheel = zoom, double-click = auto-orbit toggle.
+// Every start step of the full page (this wiring, the map click, the resize redraw, the chat key and the boot below)
+// runs only when no audience view renders: under ?audience=family the shared kit paints instead (see the head script).
+if (!window.AppView || !AppView.active()) (function wireCamera() {
+  const c = $('map');
+  let dragging = false, lx = 0, ly = 0;
+  c.addEventListener('mousedown', (e) => {
+    const rect = c.getBoundingClientRect();
+    const hit = profileHit(c, e.clientX - rect.left, e.clientY - rect.top);
+    if (hit !== null) { if (typeof hit === 'number') profileDrag = hit; return; } // strip owns it
+    if (view3d) { dragging = true; lx = e.clientX; ly = e.clientY; cam.auto = false; }
+  });
+  window.addEventListener('mouseup', () => { dragging = false; profileDrag = null; });
+  window.addEventListener('mousemove', (e) => {
+    if (profileDrag !== null) {
+      const rect = c.getBoundingClientRect();
+      const wps = drafts[selDrone] || [];
+      if (wps[profileDrag]) {
+        wps[profileDrag].alt = yToAlt(c, e.clientY - rect.top);
+        const b = atBounds(wps, profileDrag);
+        wps[profileDrag].at = Math.max(b.lo, Math.min(b.hi, xToAt(c, e.clientX - rect.left)));
+        renderDraftWps();
+        draw();
+      }
+      return;
+    }
+    if (!dragging || !view3d) return;
+    cam.yaw += (e.clientX - lx) * 0.005;
+    cam.pitch = Math.max(0.05, Math.min(1.35, cam.pitch + (e.clientY - ly) * 0.004));
+    lx = e.clientX; ly = e.clientY;
+  });
+  c.addEventListener('wheel', (e) => { if (view3d) { e.preventDefault(); cam.dist = Math.max(80, Math.min(1400, cam.dist * (e.deltaY > 0 ? 1.1 : 0.9))); } }, { passive: false });
+  c.addEventListener('dblclick', () => { if (view3d) cam.auto = !cam.auto; });
+})();
+
+if (!window.AppView || !AppView.active()) $('map').addEventListener('click', async (e) => {
+  if (view3d || viewCam) return; // planning clicks are a top-down (2D) interaction
+  // A tap with no fence or home has nowhere to land; say so instead of dropping it.
+  if (!fence || !home) { toast(NO_FENCE); return; }
+  const rect = $('map').getBoundingClientRect();
+  const my = e.clientY - rect.top;
+  if (profileVisible() && my > $('map').height - PROFILE_H) return; // the profile strip owns this area
+  const pt = unproject(e.clientX - rect.left, my);
+  const alt = Number($('wpAlt').value) || 30;
+  if (mode === 'plan') {
+    const line = curDraft();
+    const prevAt = line.length ? (line[line.length - 1].at || 0) : 0;
+    line.push({ lat: pt.lat, lon: pt.lon, alt, at: prevAt + 20 }); // auto-schedule +20s per point
+    renderDraftWps(); draw();
+  } else {
+    if (!confirm('Fly "' + selDrone + '" directly to this point at ' + alt + 'm?')) return;
+    const gate = hwConfirm('Direct goto');
+    if (!gate.ok) return;
+    try { applyFleet(await api('/fleet/' + selDrone + '/goto', { method: 'POST', body: JSON.stringify({ lat: pt.lat, lon: pt.lon, alt, confirm: gate.confirm }) })); }
+    catch (err) { toast(err.message); }
+  }
+});
+if (!window.AppView || !AppView.active()) window.addEventListener('resize', draw);
+
+// ── Mission builder + list ───────────────────────────────────────────────────
+function curDraft() { return drafts[selDrone] = drafts[selDrone] || []; }
+function draftIds() { return Object.keys(drafts).filter((id) => (drafts[id] || []).length); }
+function renderDraftWps() {
+  const cur = drafts[selDrone] || [];
+  $('wpList').innerHTML = cur.length ? cur.map((wp, i) =>
+    '<li><span class="n">' + (i + 1) + '</span>' + wp.lat.toFixed(5) + ',' + wp.lon.toFixed(5) +
+    ' <input type="number" value="' + wp.alt + '" min="2" max="120" style="width:50px;padding:2px 4px;font-size:11px" ' +
+    'title="Altitude (m AGL)" onchange="setWpAlt(' + i + ', this.value)">m' +
+    ' @<input type="number" value="' + (wp.at ?? (i + 1) * 20) + '" min="5" max="900" style="width:50px;padding:2px 4px;font-size:11px" ' +
+    'title="Arrive at this many seconds after show start (used by Save as timeline)" onchange="setWpAt(' + i + ', this.value)">s' +
+    ' <input type="number" placeholder="°" value="' + (wp.headingDeg ?? '') + '" min="0" max="359" style="width:44px;padding:2px 4px;font-size:11px" ' +
+    'title="Face this compass heading on arrival (blank = keep course)" onchange="setWpHeading(' + i + ', this.value)">' +
+    ' <select style="width:44px;padding:2px;font-size:11px" title="Camera equipment on arrival: photo / start recording / stop recording" ' +
+    'onchange="setWpCam(' + i + ', this.value)">' +
+    ['', 'photo', 'record', 'stop'].map((op) =>
+      '<option value="' + op + '"' + ((wp.cam || '') === op ? ' selected' : '') + '>' +
+      (op === '' ? '—' : op === 'photo' ? '📷' : op === 'record' ? '⏺' : '⏹') + '</option>').join('') +
+    '</select>' +
+    '<button class="x" onclick="removeWp(' + i + ')">✕</button></li>').join('')
+    : '<li style="color:var(--dr-muted)">No waypoints for "' + esc(selDrone) + '" yet — click the map to draw ITS path.</li>';
+  $('lineLedDrone').textContent = selDrone;
+  $('lineLedOn').checked = !!lineLed[selDrone];
+  if (lineLed[selDrone]) $('lineLedColor').value = lineLed[selDrone];
+  updateMapHint();
+  $('draftChips').innerHTML = draftIds().map((id) =>
+    '<span class="pill" style="cursor:pointer;font-size:10px;border-color:' + droneColor(id) + ';color:' + droneColor(id) + '" ' +
+    'onclick="selectDrone(\'' + esc(id) + '\')">' + esc(id) + ' · ' + drafts[id].length + ' pts</span>').join(' ');
+}
+/** Per-waypoint elevation on the SELECTED drone's line: missions are fully 3D. */
+function setWpAlt(i, v) {
+  const cur = drafts[selDrone];
+  if (!cur || !cur[i]) return;
+  cur[i].alt = Math.max(2, Math.min(120, Number(v) || 30));
+  renderDraftWps();
+  draw();
+}
+/** Per-waypoint TIME: "be at this point AT t seconds" — the trigger Save-as-timeline uses. */
+function setWpAt(i, v) {
+  const cur = drafts[selDrone];
+  if (!cur || !cur[i]) return;
+  cur[i].at = Math.max(5, Math.min(900, Math.round(Number(v) || 20)));
+  renderDraftWps();
+  draw();
+}
+/** ROTATION per waypoint: face this heading on arrival (blank clears). */
+function setWpHeading(i, v) {
+  const cur = drafts[selDrone];
+  if (!cur || !cur[i]) return;
+  if (v === '' || v === null) delete cur[i].headingDeg;
+  else cur[i].headingDeg = ((Math.round(Number(v)) % 360) + 360) % 360;
+  renderDraftWps();
+}
+/** CAMERA per waypoint: fire this camera op on arrival ('' clears). */
+function setWpCam(i, v) {
+  const cur = drafts[selDrone];
+  if (!cur || !cur[i]) return;
+  if (!v) delete cur[i].cam;
+  else cur[i].cam = v;
+  renderDraftWps();
+}
+/** EQUIPMENT per drone line: LED color fired at every stop this drone reaches. */
+function setLineLed() {
+  lineLed[selDrone] = $('lineLedOn').checked ? $('lineLedColor').value : null;
+}
+/** Stamp a drafted waypoint with its drone's equipment triggers for saving. */
+function stampWp(id, wp) {
+  const out = { lat: wp.lat, lon: wp.lon, alt: wp.alt };
+  if (wp.headingDeg != null) out.headingDeg = wp.headingDeg;
+  if (lineLed[id]) out.led = lineLed[id];
+  if (wp.cam) out.camera = { op: wp.cam };
+  return out;
+}
+function removeWp(i) { (drafts[selDrone] || []).splice(i, 1); renderDraftWps(); draw(); }
+function clearDraftWps() { delete drafts[selDrone]; renderDraftWps(); draw(); }
+function clearAllDrafts() { drafts = {}; renderDraftWps(); draw(); }
+/** One drone drafted → single mission (flies on the selected drone, as always).
+ *  Several drones drafted → a FLEET mission: each line flies on ITS drone, one Execute. */
+/** The trigger you asked for: each waypoint's @seconds becomes a cue — "fly to X AT t".
+ *  Same-time waypoints across drones merge into one cue (a formation moment); drones with
+ *  no waypoint at that time simply hold. The conductor flies arrivals ON the timestamps. */
+async function saveTimeline() {
+  if (!fence || !home) { toast(NO_FENCE); return; }
+  const ids = draftIds();
+  if (!ids.length) { toast('Add waypoints first (click the map in Plan mode).'); return; }
+  const byTime = {};
+  for (const id of ids) {
+    let prev = 0;
+    for (const wp of drafts[id]) {
+      const at = wp.at ?? 0;
+      if (at <= prev) { toast('"' + id + '": waypoint times must strictly increase (found @' + at + 's after @' + prev + 's). Fix the @s fields.'); return; }
+      prev = at;
+      (byTime[at] = byTime[at] || []).push({ droneId: id, ...stampWp(id, wp) });
+    }
+  }
+  const cues = Object.keys(byTime).map(Number).sort((a, b) => a - b)
+    .map((at) => ({ at, slots: byTime[at] }));
+  try {
+    const r = await api('/show/draft', { method: 'POST', body: JSON.stringify({
+      timeline: { name: $('missionName').value || 'Timed mission', cues, rtlAfterShow: true },
+    }) });
+    clearAllDrafts();
+    await loadMissions();
+    shownMission = r.mission.plan;
+    draw();
+    toast('Timeline "' + r.mission.name + '" drafted (' + cues.length + ' cues) — press Execute to fly it on the clock.');
+  } catch (e) { toast(e.message); }
+}
+
+async function saveMission() {
+  const ids = draftIds();
+  if (!ids.length) { toast('Add at least one waypoint (click the map in Plan mode).'); return; }
+  const name = $('missionName').value || (ids.length > 1 ? 'Manual fleet mission' : 'Manual mission');
+  try {
+    const body = ids.length === 1
+      ? { name, waypoints: drafts[ids[0]].map((wp) => stampWp(ids[0], wp)), speedMps: 8, rtlAfterMission: true }
+      : { name, assignments: ids.map((id) => ({ droneId: id, waypoints: drafts[id].map((wp) => stampWp(id, wp)), speedMps: 8, rtlAfterMission: true })) };
+    await api('/missions', { method: 'POST', body: JSON.stringify(body) });
+    clearAllDrafts();
+    await loadMissions();
+  } catch (e) { toast(e.message); }
+}
+async function loadMissions() {
+  try {
+    const { missions } = await api('/missions');
+    $('missionList').innerHTML = missions.length ? missions.map((m) => {
+      const isFleet = !!(m.plan && Array.isArray(m.plan.assignments));
+      const isShow = !!(m.plan && m.plan.kind === 'show');
+      const wps = isShow
+        ? 'SHOW · ' + m.plan.cues.length + ' cues · ' + m.plan.cues[0].slots.length + ' drones'
+        : isFleet
+          ? 'FLEET · ' + m.plan.assignments.length + ' drones'
+          : ((m.plan && m.plan.waypoints) ? m.plan.waypoints.length : '?') + ' waypoints';
+      return '<div class="mission-row"><div class="grow"><div>' + esc(m.name) + '</div>' +
+        '<div class="meta">' + wps + ' · ' + esc(m.status) + ' · ' + esc(m.source) + '</div></div>' +
+        '<button class="btn small" onclick="showMission(\'' + m.mission_id + '\')">Map</button>' +
+        '<button class="btn small primary" onclick="executeMission(\'' + m.mission_id + '\', \'' + esc(m.name).replace(/'/g, '') + '\')">Execute</button>' +
+        '<button class="btn small danger" onclick="deleteMission(\'' + m.mission_id + '\')">✕</button></div>';
+    }).join('') : '<div class="meta" style="color:var(--dr-muted);font-size:12px">No saved missions yet — build one on the map or ask the operator chat.</div>';
+    loadMissions._cache = missions;
+  } catch (e) { /* surface stays with last list */ }
+}
+function showMission(id) {
+  const m = (loadMissions._cache || []).find((x) => x.mission_id === id);
+  shownMission = m ? m.plan : null;
+  draw();
+}
+async function executeMission(id, name) {
+  const m = (loadMissions._cache || []).find((x) => x.mission_id === id);
+  const isFleet = !!(m && m.plan && Array.isArray(m.plan.assignments));
+  const isShow = !!(m && m.plan && m.plan.kind === 'show');
+  let gate;
+  if (isShow) {
+    const ids = m.plan.cues[0].slots.map((s) => s.droneId);
+    if (!confirm('Run SHOW "' + name + '" (' + m.plan.cues.length + ' cues) on: ' + ids.join(', ') + '?\nThe conductor will fly the WHOLE timeline — launch, formations, and return.')) return;
+    gate = fleetHwConfirm(ids, 'Run show "' + name + '"');
+  } else if (isFleet) {
+    const ids = m.plan.assignments.map((a) => a.droneId);
+    if (!confirm('Execute FLEET mission "' + name + '" on: ' + ids.join(', ') + '?\nEVERY listed drone WILL take off and fly its assignment.')) return;
+    gate = fleetHwConfirm(ids, 'Execute fleet mission "' + name + '"');
+  } else {
+    if (!confirm('Execute mission "' + name + '" on drone "' + selDrone + '"?\nIt WILL take off and fly it.')) return;
+    gate = hwConfirm('Execute mission "' + name + '"');
+  }
+  if (!gate.ok) return;
+  try {
+    const body = (isFleet || isShow) ? { confirm: gate.confirm } : { droneId: selDrone, confirm: gate.confirm };
+    const r = await api('/missions/' + id + '/execute', { method: 'POST', body: JSON.stringify(body) });
+    shownMission = m ? m.plan : shownMission;
+    if (r.show) { showStatus = r.show; renderShowStatus(); }
+    if (r.state) applyFleet(r); else pollState();
+    await loadMissions();
+  } catch (e) { toast(e.message); }
+}
+async function deleteMission(id) {
+  try { await api('/missions/' + id, { method: 'DELETE' }); await loadMissions(); } catch (e) { toast(e.message); }
+}
+
+// ── Fleet show (deterministic patterns → ordinary drafts) ────────────────────
+async function loadPatterns() {
+  try {
+    const { patterns } = await api('/fleet/patterns');
+    loadPatterns._list = patterns;
+    $('patternSel').innerHTML = patterns.map((p) => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('');
+    updatePatternHint();
+  } catch (e) { /* panel stays empty */ }
+}
+function updatePatternHint() {
+  const p = (loadPatterns._list || []).find((x) => x.id === $('patternSel').value);
+  $('patternHint').textContent = p
+    ? p.description + ' Uses every online drone. Drafts only — you still press Execute.'
+    : '';
+}
+async function draftPattern() {
+  try {
+    const r = await api('/fleet/patterns/' + $('patternSel').value + '/draft', {
+      method: 'POST',
+      body: JSON.stringify({ sizeM: Number($('patternSize').value) || undefined }),
+    });
+    await loadMissions();
+    shownMission = r.mission.plan;
+    draw();
+    toast('Draft "' + r.mission.name + '" is ready — press Execute in Missions when you are.');
+  } catch (e) { toast(e.message); }
+}
+
+// ── PREVIEW PLAYER: simulated playback of the shown timeline (nothing flies) ──
+/** Ephemeral timeline built from the CURRENT draft lines (what Save as timeline would
+ *  produce, LED stamps included) — so ▶ previews your clicks immediately, unsaved. */
+function draftTimeline() {
+  const ids = draftIds();
+  if (!ids.length) return null;
+  const byTime = {};
+  for (const id of ids) {
+    for (const wp of drafts[id]) {
+      const at = wp.at ?? 0;
+      if (at > 0) (byTime[at] = byTime[at] || []).push({ droneId: id, ...stampWp(id, wp) });
+    }
+  }
+  const cues = Object.keys(byTime).map(Number).sort((a, b) => a - b).map((at) => ({ at, slots: byTime[at] }));
+  return cues.length ? { kind: 'show', name: 'Draft preview (unsaved)', cues, rtlAfterShow: true } : null;
+}
+function previewTimeline() {
+  const d = draftTimeline();
+  if (d) return d;
+  return shownMission && shownMission.kind === 'show' && Array.isArray(shownMission.cues) ? shownMission : null;
+}
+function updatePreviewBar() {
+  const t = previewTimeline();
+  $('previewBar').style.display = t ? 'flex' : 'none';
+  if (t) { preview.last = t.cues[t.cues.length - 1].at + 8; $('pvScrub').max = preview.last; }
+  else if (preview.on) pvStop();
+}
+function pvToggle() {
+  if (!previewTimeline()) return;
+  preview.on = true;
+  preview.playing = !preview.playing;
+  $('pvPlay').textContent = preview.playing ? '⏸' : '▶ Preview';
+  if (preview.playing) { preview.lastMs = performance.now(); requestAnimationFrame(pvLoop); }
+}
+function pvSeek(v) { preview.on = true; preview.t = Number(v); pvRender(); }
+function pvSpeed() { preview.speed = preview.speed === 4 ? 1 : 4; $('pvSpeedBtn').textContent = preview.speed + 'x'; }
+function pvStop() {
+  preview.on = false; preview.playing = false; preview.t = 0;
+  $('pvPlay').textContent = '▶ Preview'; $('pvScrub').value = 0; $('pvTime').textContent = '0s';
+  draw();
+}
+function pvLoop() {
+  if (!preview.playing) return;
+  const now = performance.now();
+  preview.t += ((now - preview.lastMs) / 1000) * preview.speed;
+  preview.lastMs = now;
+  if (preview.t >= preview.last) { preview.t = preview.last; preview.playing = false; $('pvPlay').textContent = '▶ Preview'; }
+  pvRender();
+  if (preview.playing) requestAnimationFrame(pvLoop);
+}
+function pvRender() { $('pvScrub').value = preview.t; $('pvTime').textContent = 't+' + preview.t.toFixed(1) + 's'; draw(); }
+function lerpPos(a, b, k) { return { lat: a.lat + (b.lat - a.lat) * k, lon: a.lon + (b.lon - a.lon) * k, alt: a.alt + (b.alt - a.alt) * k }; }
+/** Where every drone is (and what its LED shows) at preview time T — the intended profile:
+ *  climb off the pad, fly legs that ARRIVE at each cue time, hold when untasked. */
+function previewGhosts(T) {
+  const t = previewTimeline();
+  if (!t) return [];
+  const byDrone = {};
+  t.cues.forEach((c) => c.slots.forEach((s) => { (byDrone[s.droneId] = byDrone[s.droneId] || []).push({ at: c.at, s: s }); }));
+  const ghosts = [];
+  for (const id of Object.keys(byDrone)) {
+    const seq = byDrone[id];
+    const f = fleetList.find((x) => x.droneId === id);
+    const pad = (f && f.telemetry && f.telemetry.home) || home;
+    if (!pad) continue;
+    const firstAlt = seq[0].s.alt;
+    const climbT = firstAlt / 2.5;
+    let led = null, rec = false, flash = false;
+    for (const e of seq) {
+      if (e.at > T) continue;
+      if (e.s.led !== undefined) led = e.s.led === 'off' ? null : e.s.led;
+      if (e.s.camera) {
+        if (e.s.camera.op === 'record') rec = true;
+        else if (e.s.camera.op === 'stop') rec = false;
+        else if (e.s.camera.op === 'photo' && T - e.at < 1.5) flash = true; // brief shutter flash
+      }
+    }
+    let pos;
+    if (T <= climbT) pos = { lat: pad.lat, lon: pad.lon, alt: Math.max(0, T * 2.5) };
+    else if (T <= seq[0].at) pos = lerpPos({ lat: pad.lat, lon: pad.lon, alt: firstAlt }, seq[0].s, Math.min((T - climbT) / Math.max(seq[0].at - climbT, 0.1), 1));
+    else {
+      let i = 0;
+      while (i < seq.length - 1 && seq[i + 1].at <= T) i++;
+      if (i >= seq.length - 1) pos = { lat: seq[seq.length - 1].s.lat, lon: seq[seq.length - 1].s.lon, alt: seq[seq.length - 1].s.alt };
+      else pos = lerpPos(seq[i].s, seq[i + 1].s, (T - seq[i].at) / (seq[i + 1].at - seq[i].at));
+    }
+    ghosts.push({ id, pos, led, rec, flash });
+  }
+  return ghosts;
+}
+function drawPreviewGhosts(g, is3d) {
+  if (!preview.on || !previewTimeline()) return;
+  for (const gh of previewGhosts(preview.t)) {
+    let p;
+    if (is3d) {
+      const w = world3(gh.pos);
+      p = proj3(w.e, w.n, w.u);
+      if (p) { g.strokeStyle = droneColor(gh.id); g.globalAlpha = .3; line3(g, { e: w.e, n: w.n, u: 0 }, w); g.globalAlpha = 1; }
+    } else p = project(gh.pos);
+    if (!p) continue;
+    if (gh.led) { g.fillStyle = gh.led; g.globalAlpha = .45; g.beginPath(); g.arc(p.x, p.y, 15, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; }
+    if (gh.flash) { g.fillStyle = '#ffffff'; g.globalAlpha = .7; g.beginPath(); g.arc(p.x, p.y, 20, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; }
+    g.strokeStyle = droneColor(gh.id); g.setLineDash([3, 3]); g.lineWidth = 2;
+    g.beginPath(); g.arc(p.x, p.y, 7, 0, Math.PI * 2); g.stroke();
+    g.setLineDash([]); g.lineWidth = 1;
+    if (gh.rec) { g.fillStyle = '#ff5566'; g.beginPath(); g.arc(p.x + 11, p.y - 11, 3, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = css('--dr-text'); g.font = '10px sans-serif';
+    g.fillText(gh.id + ' ' + gh.pos.alt.toFixed(0) + 'm' + (gh.led ? ' ●' : '') + (gh.rec ? ' ⏺' : '') + (gh.flash ? ' 📷' : ''), p.x + 10, p.y - 6);
+  }
+  g.fillStyle = css('--dr-warn'); g.font = 'bold 11px sans-serif';
+  const pvName = (previewTimeline() || {}).name || '';
+  g.fillText('PREVIEW ' + pvName + ' t+' + preview.t.toFixed(1) + 's — simulated playback, nothing is flying', 12, 54);
+}
+
+// ── Show timeline (the conductor) ────────────────────────────────────────────
+async function draftBallet() {
+  try {
+    const r = await api('/show/draft', { method: 'POST', body: JSON.stringify({ preset: 'ballet' }) });
+    await loadMissions();
+    shownMission = r.mission.plan;
+    draw();
+    toast('Show "' + r.mission.name + '" drafted — press Execute in Missions to run the timeline.');
+  } catch (e) { toast(e.message); }
+}
+async function stopShow() {
+  try {
+    const r = await api('/show/stop', { method: 'POST', body: JSON.stringify({}) });
+    showStatus = r.show;
+    renderShowStatus();
+  } catch (e) { toast(e.message); }
+}
+/** LIVE RETASK: send the current draft lines as the show's new remainder — "changes on
+ *  demand" without stop → re-execute. @s values are seconds from NOW; only drones already
+ *  flying in the show; the controller re-validates against live positions first. */
+async function retaskLive() {
+  const t = draftTimeline();
+  if (!t) { toast('Draw the new remainder first — click waypoints with @s times (seconds from NOW).'); return; }
+  if (!showStatus || !showStatus.active || showStatus.phase !== 'cues') { toast('No retaskable show — the conductor must be in the cues phase.'); return; }
+  const outsiders = t.cues.flatMap((c) => c.slots.map((s) => s.droneId)).filter((id) => !showStatus.drones.includes(id));
+  if (outsiders.length) { toast('These drones are not flying in the show: ' + [...new Set(outsiders)].join(', ') + ' — a retask cannot add drones.'); return; }
+  // A retask re-actuates the whole roster — hardware members need a fresh confirm.
+  const gate = fleetHwConfirm(showStatus.drones, 'Live retask of the running show');
+  if (!gate.ok) return;
+  try {
+    const r = await api('/show/retask', { method: 'POST', body: JSON.stringify({
+      timeline: { name: ($('missionName').value || 'Live retask'), cues: t.cues, rtlAfterShow: true },
+      confirm: gate.confirm,
+    }) });
+    clearAllDrafts();
+    showStatus = r.show;
+    renderShowStatus();
+    toast('⚡ Show retasked — the fleet is flying the new remainder (clock restarted).');
+  } catch (e) { toast(e.message); }
+}
+async function pollShow() {
+  try { showStatus = await api('/show/status'); renderShowStatus(); } catch (e) { /* transient */ }
+}
+function renderShowStatus() {
+  const el = $('showStatus');
+  const retaskable = !!(showStatus && showStatus.active && showStatus.phase === 'cues');
+  $('retaskBtn').style.display = retaskable ? '' : 'none';
+  if (!showStatus) { el.textContent = ''; return; }
+  if (showStatus.active) {
+    el.textContent = '▶ ' + showStatus.name + ' — ' + showStatus.phase + ' · t+' + showStatus.elapsedS + 's · cue ' +
+      showStatus.formingCue + '/' + showStatus.totalCues +
+      (showStatus.nextCueName ? ' · forming "' + showStatus.nextCueName + '" @' + showStatus.nextCueAt + 's' : '');
+  } else {
+    el.textContent = showStatus.phase !== 'idle'
+      ? 'last show: ' + showStatus.phase + (showStatus.reason ? ' — ' + showStatus.reason : '')
+      : '';
+  }
+}
+
+// ── Operator chat: the one chat window (the module at the end of the page mounts it) ──
+/** Bytes of screen text a turn carries; the kernel keeps at most 10 KiB of it. */
+const SCREEN_TEXT_BYTES = 8 * 1024;
+/** The window's help line and starters while a drone is registered, and while none is. */
+const CHAT_HELP = 'Say what to fly and it is drafted inside the geofence and saved under Missions. Nothing flies until you press Execute in Missions or Approve its card here.';
+const CHAT_PROMPTS = ['Fly a 100 m box at 40 m and come home', 'Survey a 200 m square at 30 m', 'Plan a formation for every online drone', 'How is the fleet doing?'];
+const NO_DRONE_CHAT_HELP = 'No drone or flight simulator is registered here, so nothing can be drafted or flown yet.';
+const NO_DRONE_CHAT_PROMPTS = ['Why can\'t I fly a drone here?', 'What does Drone Ops do?'];
+/** What the window was last told: 'drone' or 'none' ('' before it is there). */
+let chatTold = '';
+/** Saved missions when the window's turn began, so a draft the turn saved can be drawn after it. */
+let missionsBeforeTurn = null;
+
+/**
+ * @description Tell the operator chat window its help line and starters for the drone state on screen, once per change:
+ * with no drone registered it says nothing can be drafted or flown yet. Runs after every fleet read and once when the
+ * module has mounted the window.
+ * @returns {void}
+ */
+function syncOperatorChat() {
+  const chat = window.droneOperatorChat, told = fleetUnavailable ? 'none' : 'drone';
+  if (!chat || told === chatTold) return;
+  chatTold = told;
+  chat.setHelp(fleetUnavailable ? NO_DRONE_CHAT_HELP : CHAT_HELP);
+  chat.setPrompts((fleetUnavailable ? NO_DRONE_CHAT_PROMPTS : CHAT_PROMPTS).map((prompt) => ({ label: prompt, prompt })));
+}
+/** @description A value with its unit as the panels show it, or – when the telemetry has none. @returns {string} */
+function shownValue(value, digits, unit) { return Number.isFinite(value) ? value.toFixed(digits) + unit : '–'; }
+/** @description A WGS-84 point with six decimals, as the route's prompt writes one. @returns {string} */
+function shownPoint(p) { return p.lat.toFixed(6) + ', ' + p.lon.toFixed(6); }
+/**
+ * @description One drone of the Fleet list: kind, embedded or node, online, status, battery and home; a drone whose
+ * position this account may not see shows no home.
+ * @param {object} f - A GET /fleet row. @returns {string}
+ */
+function fleetScreenLine(f) {
+  const t = f.telemetry, parts = [f.kind || 'sim', f.remote ? 'node' : 'embedded', f.online ? 'online' : 'OFFLINE'];
+  if (t) {
+    parts.push(t.status);
+    if (Number.isFinite(t.batteryPct)) parts.push('battery ' + t.batteryPct.toFixed(0) + '%');
+    parts.push(t.home ? 'home ' + shownPoint(t.home) : 'position withheld');
+  }
+  return f.droneId + (f.droneId === selDrone ? ' (selected)' : '') + ': ' + parts.join(', ');
+}
+/** @description The selected drone's telemetry as its panels show it, and where it is when this account may see that. @returns {string[]} */
+function selectedScreenLines() {
+  const f = selInfo();
+  if (!f) return [];
+  // The fleet row's telemetry is always this drone's own (the panels' copy can trail a new selection by one read).
+  const t = f.telemetry || null, lines = ['# Selected drone: ' + selDrone];
+  if (!t) return lines.concat(f.online ? 'no telemetry yet' : 'OFFLINE');
+  lines.push('Telemetry: ' + [t.status, 'altitude ' + (t.position ? shownValue(t.position.alt, 1, ' m') : 'withheld'),
+    'speed ' + shownValue(t.groundSpeedMps, 1, ' m/s'), shownValue(t.distanceFromHomeM, 0, ' m') + ' from home',
+    'heading ' + (Number.isFinite(t.headingDeg) ? t.headingDeg + '°' : '–'), 'battery ' + shownValue(t.batteryPct, 0, '%'),
+    'mission ' + (t.mission ? (t.mission.index + 1) + '/' + t.mission.total : '–')].join(', '));
+  lines.push(t.position && t.home ? 'Position ' + shownPoint(t.position) + '; home (launch point) ' + shownPoint(t.home) : 'Position and home: withheld for this account');
+  if (t.failsafe) lines.push('FAILSAFE: ' + t.failsafe);
+  return lines;
+}
+/** @description The geofence the server validates every plan against. @returns {string} */
+function fenceScreenLine() {
+  const min = Number.isFinite(fence.minAltM) ? fence.minAltM : null, max = Number.isFinite(fence.maxAltM) ? fence.maxAltM : null;
+  return '# Geofence: within ' + fence.maxRadiusM + ' m of home' + (min !== null || max !== null ? ', altitude ' + (min === null ? 0 : min) + '–' + (max === null ? '?' : max) + ' m' : '');
+}
+/** @description A saved mission as the Missions list shows it: name, shape, state and where it came from. @returns {string} */
+function missionScreenLine(m) {
+  const p = m.plan || {};
+  const shape = p.kind === 'show' && Array.isArray(p.cues)
+    ? 'SHOW · ' + p.cues.length + ' cues' + (p.cues[0] && Array.isArray(p.cues[0].slots) ? ' · ' + p.cues[0].slots.length + ' drones' : '')
+    : Array.isArray(p.assignments) ? 'FLEET · ' + p.assignments.length + ' drones' : (Array.isArray(p.waypoints) ? p.waypoints.length : '?') + ' waypoints';
+  return m.name + ': ' + shape + ' · ' + m.status + ' · ' + m.source;
+}
+/** @description The mission builder: its name and altitude fields and the points drawn per drone. @returns {string[]} */
+function builderScreenLines() {
+  const ids = draftIds(), lines = ['# Mission builder: name "' + $('missionName').value + '", altitude ' + $('wpAlt').value + ' m'];
+  if (!ids.length) lines.push('no waypoints drawn yet');
+  for (const id of ids) lines.push(id + ': ' + drafts[id].length + ' points drawn');
+  return lines;
+}
+/**
+ * @description What this screen shows, for every turn of the operator chat window (its context.screen_state): the rail's
+ * view and the map view, why there is no drone when there is none, the Fleet list, the selected drone's telemetry and
+ * home, the geofence, the saved missions (the newest ten, as the old chat's route told its planner), the mission
+ * builder, the mission drawn on the map and the show's state. A withheld position stays withheld. No document is named:
+ * the conversation is the bot's own.
+ * @returns {{screen_state: {title: string, tab: string, text: string, truncated: boolean}}}
+ */
+function droneScreenState() {
+  const tab = $('tabPlan').getAttribute('aria-selected') === 'true' ? 'Plan' : 'Fly';
+  const view = document.querySelector('.mode-toggle [aria-pressed="true"]'), missions = loadMissions._cache || [];
+  const lines = ['Drone Ops, ' + tab + ' view; map: ' + (view ? view.textContent.trim() : 'Plan waypoints')];
+  if (fleetUnavailable) lines.push('No drone connected: ' + fleetUnavailable);
+  lines.push('# Fleet', ...(fleetList.length ? fleetList.slice(0, 24).map(fleetScreenLine) : ['no drones']), ...selectedScreenLines());
+  if (fence) lines.push(fenceScreenLine());
+  lines.push('# Missions (newest first)', ...(missions.length ? missions.slice(0, 10).map(missionScreenLine) : ['none saved']), ...builderScreenLines());
+  if (shownMission && shownMission.name) lines.push('On the map: ' + shownMission.name);
+  if ($('showStatus').textContent.trim()) lines.push('# Fleet show: ' + $('showStatus').textContent.trim());
+  let text = '', truncated = false;
+  for (const line of lines) {
+    if (new TextEncoder().encode(text + line + '\n').length > SCREEN_TEXT_BYTES) { truncated = true; break; }
+    text += line + '\n';
+  }
+  return { screen_state: { title: 'Drone Ops', tab, text: text.trim(), truncated } };
+}
+/** @description The screen for a turn of the window, noting which missions were saved before it. @returns {object} */
+function beforeOperatorTurn() {
+  missionsBeforeTurn = new Set((loadMissions._cache || []).map((m) => m.mission_id));
+  return droneScreenState();
+}
+/**
+ * @description After a turn of the window: read the saved missions again and draw on the map the newest draft the turn
+ * saved (draft-drone-mission saves it as the old chat did), as the old chat drew its reply's draft; then the fleet.
+ * @returns {Promise<void>}
+ */
+async function afterOperatorTurn() {
+  const before = missionsBeforeTurn;
+  missionsBeforeTurn = null;
+  await loadMissions();
+  const made = before && (loadMissions._cache || []).find((m) => !before.has(m.mission_id) && m.source === 'concierge');
+  if (made) { shownMission = made.plan; draw(); }
+  pollState();
+}
+/** @description A Drone Ops card the person approved in the window ran (it flew a mission): read missions, fleet and show again. @returns {void} */
+function afterOperatorCard() { loadMissions(); pollState(); pollShow(); }
+
+// ── Boot ─────────────────────────────────────────────────────────────────────
+// The full page only (see the gate note above wireCamera): no fleet, mission, pattern, event, show or capture poll and
+// no interval starts behind an audience view.
+if (!window.AppView || !AppView.active()) (async function boot() {
+  await pollState();
+  await loadMissions();
+  await loadPatterns();
+  renderDraftWps();
+  setInterval(pollState, 1000);
+  setInterval(pollEvents, 2000);
+  setInterval(pollShow, 2000);
+  setInterval(pollCaptures, 5000);
+  setInterval(updatePreviewBar, 1000);
+  pollEvents();
+  pollShow();
+})();
+</script>
+
+<style>/* Prepare a diagnostic brief opens from Brief in the app row (UX audit 2026-11-06): over the canvas on a wide screen, so the
+   rail's operator chat and Event log stay uncovered; a full-width sheet on a phone. Closed, it takes no space and covers nothing. */
+.handoff-dock:not([open]){display:none}
+.handoff-dock>summary{display:none}
+.handoff-dock[open]{position:fixed;left:16px;top:72px;z-index:1000;width:min(380px,calc(100vw - 32px))}
+.brief-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.brief-head h2{margin:0;font-size:16px}
+@media (max-width:760px){.handoff-dock[open]{left:0;right:0;top:auto;bottom:0;width:auto;max-height:85vh!important;border-radius:16px 16px 0 0!important}}</style>
+<details id="evidenceReview" class="handoff-dock" style="max-height:65vh;overflow:auto;background:#142034;color:#edf4ff;border:1px solid #557399;border-radius:14px;padding:12px;box-sizing:border-box;box-shadow:0 8px 30px #0005">
+ <summary style="cursor:pointer;font-weight:600">Prepare a diagnostic brief</summary>
+ <div class="brief-head"><h2>Prepare a diagnostic brief</h2><button id="briefDone" class="btn small" type="button">Done</button></div>
+ <p id="evidenceState" role="status">Choose recorded evidence, then review what to share.</p>
+ <label>Saved evidence<select id="evidenceChoice" style="width:100%;margin:6px 0"></select></label>
+ <label>Brief<textarea id="evidenceNotes" rows="5" style="width:100%;box-sizing:border-box;margin:6px 0"></textarea></label>
+ <div id="evidenceActions"></div>
+</details>
+<script>
+// The full page only: behind an audience view no connected-actions plan is fetched, no offer is mounted and no evidence listener is bound.
+if (!window.AppView || !AppView.active()) (async()=>{
+const {mountConnectedActions}=await import('/cockpit/js/app-workflows.js');
+const panel=document.getElementById('evidenceReview'),pick=document.getElementById('evidenceChoice'),notes=document.getElementById('evidenceNotes'),state=document.getElementById('evidenceState');let records=[],loaded=false;
+await mountConnectedActions({element:document.getElementById('evidenceActions'),app:"drone",contextForOffer:()=>({title:records[pick.selectedIndex]?.text||'Diagnostic review',notes:notes.value})});
+pick.addEventListener('change',()=>{notes.value=records[pick.selectedIndex]?.actions?.find(a=>a.integration==='prepare-document')?.context?.notes||'';});
+panel.addEventListener('toggle',async()=>{if(!panel.open||loaded)return;try{const response=await fetch("/api/drone/home-summary",{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw Error();const body=await response.json();records=(body.items||[]).filter(i=>i.actions?.some(a=>a.integration==='prepare-document'));pick.replaceChildren(...records.map(i=>{const option=document.createElement('option');option.textContent=i.text;return option;}));pick.dispatchEvent(new Event('change'));state.textContent=body.partial?'Some evidence is unavailable. Review the saved details.':records.length?'Edit the brief before opening Office.':'No recorded evidence yet. You can write a review brief.';loaded=true;}catch{state.textContent='Saved evidence is unavailable. You can write a review brief.';}});
+if(panel.open)panel.dispatchEvent(new Event('toggle'));
+})().catch(()=>{document.getElementById('evidenceState').textContent='Connected actions are unavailable.';});
+</script>
+<script>
+// Brief opens the diagnostic brief sheet; Done and Escape close it (the connected-actions script above loads it on first open).
+(function () {
+  const panel = document.getElementById('evidenceReview'), open = document.getElementById('briefBtn'), done = document.getElementById('briefDone');
+  if (!panel || !open) return;
+  open.addEventListener('click', () => { panel.open = !panel.open; if (panel.open) done.focus(); });
+  done.addEventListener('click', () => { panel.open = false; open.focus(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel.open) panel.open = false; });
+})();
+// On a phone the flight bar is the screen's bottom bar: tell the Today page its height so the concierge button rests above it, never on Abort ALL.
+(function () {
+  const bar = document.getElementById('flightBar');
+  let outer = null; try { if (window.top !== window && window.top.document) outer = window.top.document.documentElement; } catch (_) { outer = null; }
+  if (!bar || !outer) return;
+  const sync = () => { if (window.matchMedia('(max-width: 760px)').matches) outer.style.setProperty('--oshal-app-bottom-inset', Math.round(bar.getBoundingClientRect().height) + 'px'); else outer.style.removeProperty('--oshal-app-bottom-inset'); };
+  sync(); window.addEventListener('resize', sync);
+  window.addEventListener('pagehide', () => { try { outer.style.removeProperty('--oshal-app-bottom-inset'); } catch (_) {} });
+})();
+</script>
+<script type="module">
+// The full page only: under an audience view the shared kit paints instead (see the head block) and nothing more loads.
+// The Operator chat is the one chat window as Drone Ops' concierge, its bot drone-operator: each turn carries what this
+// screen shows (beforeOperatorTurn), after it the page reads its missions and draws the draft the turn saved
+// (afterOperatorTurn), and a card the person approved there makes the page read missions, fleet and show again. It loads
+// once the Plan view shows it. A kernel without the window gets a plain line in its place, never a page error.
+if (!window.AppView || !window.AppView.active()) {
+  const host = document.getElementById('operatorChat');
+  let mountJarvisChat = null;
+  try { ({ mountJarvisChat } = await import('/shared/ui/js/jarvis-chat-frame.js')); } catch (_) { mountJarvisChat = null; }
+  if (typeof mountJarvisChat !== 'function') host.textContent = 'The operator chat needs the Open Swarm chat window, which this installation does not have yet.';
+  else {
+    window.droneOperatorChat = mountJarvisChat(host, { app: 'drone', bot: 'drone-operator', title: 'Drone operator', closable: false, lazy: true,
+      chatHost: { prepare: async () => window.beforeOperatorTurn(), refresh: async () => window.afterOperatorTurn() } });
+    if (typeof window.syncOperatorChat === 'function') window.syncOperatorChat();
+    // A card the person approved in the window flew a mission: read missions, fleet and show again now, not at the next poll.
+    window.addEventListener('oshal-package-tool-done', (event) => { if (event.detail && event.detail.app === 'drone') window.afterOperatorCard(); });
+  }
+}
+</script>
+
+</body>
+</html>

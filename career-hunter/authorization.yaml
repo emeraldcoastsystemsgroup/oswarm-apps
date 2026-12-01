@@ -1,0 +1,367 @@
+# CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Bind original-owner per-press evidence reads to career.read.
+# 32 | maintainer@emeraldcoastsystemsgroup.com | 1.78.0, applications that improve themselves: bind POST /apply-batch/tick (the career-apply-queue schedule's step, which moves the queue on as /apply-batch/advance does) to career.execute, as advance is, and POST /apply-runs/:id/record-answers (the person's page hands the waiting cards it read; Career keeps their questions and says which its record settles) to career.change, as /apply-runs/:id/kept is. No new permission and no role change.
+# 31 | maintainer@emeraldcoastsystemsgroup.com | 1.77.6, Didn't go through on My jobs (lib/career-didnt-go-through.js): bind GET /didnt-go-through, the signed-in person's own read of what Career tried to apply to and did not submit, to career.read, as its neighbours GET /apply-runs and GET /apply-batch are. No new permission and no role change.
+# 33 | maintainer@emeraldcoastsystemsgroup.com | 1.79.0, Answers to review (lib/career-answers-review-routes.js): each route bound once to the permission its neighbour of the same kind has. The page (GET /answers-to-review-ui) needs app.open; reading what it shows (GET /answers-to-review) needs career.read; Skip and Review again (POST /answers-to-review/skip, /reopen) change a question's state and need career.change; refresh (POST /answers-to-review/refresh, also the career-answers-review schedule's step) may ask Career's specialist for drafts and puts jobs back in Fill in several, and approve (POST /answers-to-review/approve) keeps the answer and approves each waiting job again into Fill in several, so both need career.change and career.execute, as POST /apply-batch does. No new permission and no role change.
+# 34 | maintainer@emeraldcoastsystemsgroup.com | 1.80.8 (lib/career-apply-settle.js): bind POST /apply-settle, the answer the person's own record gives a question their assisted application run meets, asked by the kernel's own run while the form is open (the manifest's applyCardSettle), to career.change, as its neighbour POST /apply-code, the kernel run's other route, is. No new permission and no role change.
+# 35 | maintainer@emeraldcoastsystemsgroup.com | 1.80.16, the quality panel on My jobs (lib/career-apply-quality.js): bind GET /apply-quality, the signed-in person's own read of how their applications went (attempts submitted, questions sent to them per job, wrong answers caught, Chrome hours per submission, the top reasons runs stopped), to career.read, as its neighbours GET /apply-runs, GET /apply-batch and GET /didnt-go-through are. It reads only. No new permission and no role change.
+# 30 | maintainer@emeraldcoastsystemsgroup.com | The smart build of Fill it in on my Chrome (lib/career-apply-codes.js): bind POST /apply-code, the lookup of one verification code in the person's own mailbox for the kernel's own run of his approved application, to career.change, the permission the scheduled mailbox check (POST /jobs/updates/check) already needs. No new permission and no role change.
+# 29 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-REGEN, Generate again (lib/career-regenerate-routes.js): each new route bound once to the permission its single-job neighbour has. Reading the queue and the jobs with older documents (GET /regenerate, /regenerate/older) needs career.read; queueing jobs (POST /regenerate) needs career.change and career.execute, as saving a job's tailoring and generating it do; moving it on and Go on (POST /regenerate/advance, /go-on), which start the next job's generation, need career.execute, as POST /jobs/:id/generate does; Pause, Stop and Clear (POST /regenerate/pause, /stop, /clear) need career.change. No new permission and no role change.
+# 28 | maintainer@emeraldcoastsystemsgroup.com | Lane APPLY-BATCH, Fill in several on my Chrome (lib/career-apply-batch-routes.js): each new route bound once to the permission its single-job neighbour has. Reading the queue (GET /apply-batch) needs career.read; approving jobs into it (POST /apply-batch) needs career.change and career.execute, as approving and starting one job do; moving it on and Go on (POST /apply-batch/advance, /go-on), which start the next job, need career.execute; Pause, Stop, Skip, Next job and Clear (POST /apply-batch/pause, /stop, /skip, /next, /clear) need career.change. No new permission and no role change.
+# 27 | maintainer@emeraldcoastsystemsgroup.com | 1.70.0, Fill it in on my Chrome (lib/career-apply-routes.js): bind each new route once to the permission its neighbour of the same kind has. Reads (GET /apply-review/:postingId, /apply-runs, /apply-runs/:id/receipt, /picture/:attempt/:n, /confirmation, /saved-answers) need career.read; the page GET /saved-answers-ui needs app.open; approving a packet, binding its ticket, reading the kernel's record back, keeping card answers and changing Saved answers (POST /apply-runs, /bind, /sync, /kept, /saved-answers) need career.change, as the submission queue's do; starting a run and Go on (POST /apply-runs/:id/start, /go-on) need career.execute, as submission-start does. The new planner bot career-apply-assist (cb000000-0000-0000-0000-000000000007) is bound like the browser worker. No new permission and no role change, so every assignment grants what it did.
+# 26 | maintainer@emeraldcoastsystemsgroup.com | 1.68.6 (Roger, 2026-11-16: the My jobs posting sheet said there was no information about his Torch Technologies jobs): bind POST /jobs/:id/details (lib/career-job-details.js) to career.change, an existing permission: it reads one job's missing description from the employer's posting through the kernel's egress and keeps it in the caller's own store (a state write that spends nothing). The GET /jobs/:id?details=read view read rides the existing job binding on career.read. No new permission and no role change, so every assignment grants what it did.
+# 25 | maintainer@emeraldcoastsystemsgroup.com | 1.62.0, one concierge (Roger, 2026-11-14: "one concierge for the entire app that can do everything that needs to be done in the app"): bind 29 new concierge tools, each to exactly the permission of the route it calls (the kernel withholds a tool bound differently from its route; tests/career-concierge-tools.test.mjs checks each one by the kernel's rule). No permission, role, grant or route binding changed, so every assignment grants what it granted before. The five job-source tools carry career.administer, as their routes do.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | 1.61.0, Work history: bind its page (GET /work-history) to app.open like every Career page, and Undo of a main-résumé change (POST /resume/master-undo, the caller's own store) to career.change like the edit it undoes. Job edits ride the existing POST /resume/master-edit and career_resume_patch bindings. No new permission and no role change, so every assignment grants what it granted before.
+# 23 | maintainer@emeraldcoastsystemsgroup.com | Bind owner outcome statements and retained browser-picture reads to existing change/read permissions.
+# CHANGE LOG
+# 22 | maintainer@emeraldcoastsystemsgroup.com | Bind owner preparation preferences to existing read/change permissions.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | Bind the optional original-owner application goal change to career.change; progress reads use the existing job parameter binding on career.read.
+# 21 | maintainer@emeraldcoastsystemsgroup.com | Bind original-owner source decision preparation/reconciliation to existing Execute plus Administer, keeping human confirmations on the native ticket routes.
+# 19 | maintainer@emeraldcoastsystemsgroup.com | 1.57.0, T9: bind the front-desk concierge (career-concierge) like career-hunter: app.open and career.execute (its turns spend the caller's provider money). No new permission and no role change.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | 1.56.0, T6: bind Find jobs' remembered searches kept on the account, GET /search-memory to career.read and POST /search-memory (remember, save, remove, clear the last, hand over a browser's older searches; the caller's own file only) to career.change. No new permission and no role change, so every assignment grants what it granted.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | Bind the two source maintenance routes to career.administer, the permission the Companies list and every source change already need: POST /companies-admin/keep (keep trying a source maintenance asked about) and POST /companies-admin/maintenance-report (the daily briefing job reads last night's maintenance). No new permission and no role change, so every assignment grants what it granted before.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | Bind Career's home page (GET /home) to app.open, the permission every other Career page opens under. It is a page; what it shows comes from routes already bound (home summary, job counts, resume state). No new permission and no role change, so every assignment grants what it granted before.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | Bind Add, Remove and Put back on the Companies page (POST /companies-admin/add, /remove, /restore) to career.administer, the permission the list and the source change route already need. No new permission and no role change, so every assignment grants what it granted before.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | Bind the 1.52.0 local round-trip master resume routes and tools: GET /resume/local-export rides the existing resume-item (GET /resume/:id -> career.read) parameter binding, POST /resume/local-import binds to career.change, career_resume_local_export binds to career.read, and career_resume_local_import binds to career.change.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | Bind the read-only Master record (1.51.0): its page to app.open, its data route and the career_master_record tool to career.read. No new permission and no role change, so every assignment grants what it granted before.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Bind the owner-private additional experience library to existing open/read/change grants and expose its read-only selection tool.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Bind the reserved owner-run cancellation control and Jarvis tool to existing career.change authority.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Bind bounded master reads/approved edits and native score-run receipts to the existing owner read/change grants.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Bind the native job read, save, promote and document tools to existing read/change grants.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Bind original-owner interview UI, private reads and model-backed preparation/practice to existing app.open, career.read and career.execute permissions; add matching Jarvis tool bindings.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Bind native submission reads, approval, dispatch, question answers, reconciliation and the dedicated browser worker to existing owner permissions.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Bind the original-owner read-only mailbox check and private status projection to career.change.
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | First Intelligent Career authorization catalog (ADR-149, 1.25.1). The engine's model rail moves onto the kernel's signed-package-callbacks rail, which the loader admits only for a package that declares a catalog, so every mounted route, the eight framework tools, the Career bot and the Send-to-Career artifact action are bound to named permissions here. Until now the package had no catalog and, under enforce, admitted only callers holding the application's app-admin assignment; that posture is mirrored, not widened: one member role carries the whole app, admin adds the operator-only routes.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Bind the Companies ribbon surface (GET /companies-admin, the page the manifest's iframe opens) beside its list and seturl data routes: the first catalog bound only the data routes, so under enforce the kernel answered the operator's Companies page 403 authorization_operation_unbound before the handler's own admin gate ran. Bind the classic-board wildcard one depth further (four segments) and say what a deeper legacy path gets. Both gaps were invisible to oshal-app validate, which sees the catalog and not the routers; tests/career-catalog-route-bindings.test.mjs now enumerates every literal route in src-routes and requires exactly one binding under the kernel's segment rule.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Bind the two owner-scoped removals 1.26.0 adds, each once, to career.change (a state write that spends nothing): DELETE /stories/test-lab/:tag removes only the caller's stories carrying that acceptance run's Test Lab mark, and DELETE /jobs/:id/packet discards the caller's own generated packet for one posting. Both exist so the story review's live acceptance can leave the owner's store exactly as it found it. A new catalog revision: the install needs its AUTH-07 review.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Bind the Test Lab application seam 1.27.0 adds, each route once, to career.change (a state write that spends nothing; the approve that follows is its own binding): POST /test-lab/applications plants one application marked with an acceptance run's tag on one untouched posting of the caller, and DELETE /test-lab/applications/:postingId/:tag removes only the caller's application whose ticket carries that tag. Both exist so the Career worker rail's live acceptance can drive a real approve -> draft and leave the owner's store as it found it. A new catalog revision: the install needs its AUTH-07 review.
+#
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Bind DELETE /jobs/purge-generated to career.change for the caller's previewed, seven-day-old generated packets. The existing GET /jobs/:id read binding covers the matching preview path; the purge cannot reach other users or shared postings. A new catalog revision: the install needs its AUTH-07 review.
+#
+# One resource with `own` scope only. Row ownership stays where it always was: every route reads
+# and writes the caller's own store, the Postgres tables are FORCE-RLS per user_sub, and the
+# operator-only handlers (cutover status, the portal companies table, the shared refresh) keep
+# their own checks. The catalog decides which named permission a request needs.
+#
+# Bindings are matched on the path relative to whichever mount owns the request, and the runtime
+# also tries every shorter mount, so one entry covers every mount that serves that method and
+# path: GET / is the Home summary and the install-readiness smoke; POST /complete is the engine
+# rail; POST /ingest and GET /insights are the graph mount; GET /status is the cutover mount.
+# Where Express serves a literal beside a parameter (GET /jobs/stats beside GET /jobs/:id,
+# GET /resume/state and /resume/doc beside GET /resume/:id, POST /run/refresh beside
+# POST /run/:verb) only the parameter form is bound: the kernel refuses overlapping bindings, and
+# the parameter binding matches the literal request with the same permission.
+#
+# Effects: read for every GET; change for a state write; execute for anything that launches the
+# engine or dispatches the Career bot (it spends the caller's provider money); administer for the
+# operator-only routes. The engine rail's callback runs as the run owner the grant names and needs
+# that owner's current career.execute.
+
+version: 1
+resources:
+  career: { scopes: [own] }
+permissions:
+  app.open: { resource: career, effect: read, minimumTier: viewer }
+  career.read: { resource: career, effect: read, minimumTier: viewer }
+  career.change: { resource: career, effect: write, minimumTier: editor }
+  career.execute: { resource: career, effect: execute, minimumTier: editor }
+  career.administer: { resource: career, effect: administer, minimumTier: admin }
+roles:
+  member:
+    tier: editor
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: career.read, scope: own }
+      - { permission: career.change, scope: own }
+      - { permission: career.execute, scope: own }
+  admin:
+    tier: admin
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: career.read, scope: own }
+      - { permission: career.change, scope: own }
+      - { permission: career.execute, scope: own }
+      - { permission: career.administer, scope: own }
+bindings:
+  http:
+    - { id: interview-ui, method: GET, path: /interview, allOf: [app.open] }
+    - { id: interview-read, method: GET, path: /interview/:postingId, allOf: [career.read] }
+    - { id: interview-prepare, method: POST, path: /interview/:postingId/prepare, allOf: [career.execute] }
+    - { id: interview-practice, method: POST, path: /interview/:postingId/practice, allOf: [career.execute] }
+    - { id: submission-list, method: GET, path: /submission-queue, allOf: [career.read] }
+    - { id: submission-review, method: GET, path: /submission-review/:postingId, allOf: [career.read] }
+    - { id: submission-approve, method: POST, path: /submission-queue, allOf: [career.change] }
+    - { id: submission-bind, method: POST, path: /submission-queue/:id/bind, allOf: [career.change] }
+    - { id: submission-start, method: POST, path: /submission-queue/:id/start, allOf: [career.execute] }
+    - { id: submission-sync, method: POST, path: /submission-queue/:id/sync, allOf: [career.change] }
+    - { id: submission-answers, method: POST, path: /submission-queue/:id/answers, allOf: [career.change] }
+    - { id: submission-resolve, method: POST, path: /submission-queue/:id/resolve, allOf: [career.change] }
+    - { id: submission-press-picture, method: GET, path: /submission-queue/:id/press-picture/:step, allOf: [career.read] }
+    - { id: submission-outcome-picture, method: GET, path: /submission-queue/:id/outcome-picture, allOf: [career.read] }
+    - { id: submission-cancel, method: POST, path: /submission-queue/:id/cancel, allOf: [career.change] }
+    - { id: submission-confirmation, method: GET, path: /submission-queue/:id/confirmation, allOf: [career.read] }
+    # Fill it in on my Chrome (lib/career-apply-routes.js): the assisted application and Saved answers.
+    - { id: apply-review, method: GET, path: /apply-review/:postingId, allOf: [career.read] }
+    - { id: apply-runs, method: GET, path: /apply-runs, allOf: [career.read] }
+    - { id: apply-approve, method: POST, path: /apply-runs, allOf: [career.change] }
+    - { id: apply-bind, method: POST, path: /apply-runs/:id/bind, allOf: [career.change] }
+    - { id: apply-start, method: POST, path: /apply-runs/:id/start, allOf: [career.execute] }
+    - { id: apply-go-on, method: POST, path: /apply-runs/:id/go-on, allOf: [career.execute] }
+    - { id: apply-sync, method: POST, path: /apply-runs/:id/sync, allOf: [career.change] }
+    - { id: apply-kept, method: POST, path: /apply-runs/:id/kept, allOf: [career.change] }
+    - { id: apply-record-answers, method: POST, path: /apply-runs/:id/record-answers, allOf: [career.change] }
+    - { id: apply-receipt, method: GET, path: /apply-runs/:id/receipt, allOf: [career.read] }
+    - { id: apply-picture, method: GET, path: /apply-runs/:id/picture/:attempt/:n, allOf: [career.read] }
+    - { id: apply-confirmation, method: GET, path: /apply-runs/:id/confirmation, allOf: [career.read] }
+    - { id: apply-batch-read, method: GET, path: /apply-batch, allOf: [career.read] }
+    - { id: apply-batch-approve, method: POST, path: /apply-batch, allOf: [career.change, career.execute] }
+    - { id: apply-batch-advance, method: POST, path: /apply-batch/advance, allOf: [career.execute] }
+    - { id: apply-batch-tick, method: POST, path: /apply-batch/tick, allOf: [career.execute] }
+    - { id: apply-batch-go-on, method: POST, path: /apply-batch/go-on, allOf: [career.execute] }
+    - { id: apply-batch-pause, method: POST, path: /apply-batch/pause, allOf: [career.change] }
+    - { id: apply-batch-stop, method: POST, path: /apply-batch/stop, allOf: [career.change] }
+    - { id: apply-batch-skip, method: POST, path: /apply-batch/skip, allOf: [career.change] }
+    - { id: apply-batch-next, method: POST, path: /apply-batch/next, allOf: [career.change] }
+    - { id: apply-batch-clear, method: POST, path: /apply-batch/clear, allOf: [career.change] }
+    - { id: didnt-go-through, method: GET, path: /didnt-go-through, allOf: [career.read] }
+    - { id: apply-quality, method: GET, path: /apply-quality, allOf: [career.read] }
+    - { id: answers-to-review-ui, method: GET, path: /answers-to-review-ui, allOf: [app.open] }
+    - { id: answers-to-review, method: GET, path: /answers-to-review, allOf: [career.read] }
+    - { id: answers-to-review-refresh, method: POST, path: /answers-to-review/refresh, allOf: [career.change, career.execute] }
+    - { id: answers-to-review-approve, method: POST, path: /answers-to-review/approve, allOf: [career.change, career.execute] }
+    - { id: answers-to-review-skip, method: POST, path: /answers-to-review/skip, allOf: [career.change] }
+    - { id: answers-to-review-reopen, method: POST, path: /answers-to-review/reopen, allOf: [career.change] }
+    - { id: regenerate-read, method: GET, path: /regenerate, allOf: [career.read] }
+    - { id: regenerate-older, method: GET, path: /regenerate/older, allOf: [career.read] }
+    - { id: regenerate-start, method: POST, path: /regenerate, allOf: [career.change, career.execute] }
+    - { id: regenerate-advance, method: POST, path: /regenerate/advance, allOf: [career.execute] }
+    - { id: regenerate-go-on, method: POST, path: /regenerate/go-on, allOf: [career.execute] }
+    - { id: regenerate-pause, method: POST, path: /regenerate/pause, allOf: [career.change] }
+    - { id: regenerate-stop, method: POST, path: /regenerate/stop, allOf: [career.change] }
+    - { id: regenerate-clear, method: POST, path: /regenerate/clear, allOf: [career.change] }
+    - { id: saved-answers-ui, method: GET, path: /saved-answers-ui, allOf: [app.open] }
+    - { id: saved-answers-read, method: GET, path: /saved-answers, allOf: [career.read] }
+    - { id: saved-answers-write, method: POST, path: /saved-answers, allOf: [career.change] }
+    - { id: application-mail-check, method: POST, path: /jobs/updates/check, allOf: [career.change] }
+    - { id: apply-code, method: POST, path: /apply-code, allOf: [career.change] }
+    - { id: apply-settle, method: POST, path: /apply-settle, allOf: [career.change] }
+    # Surfaces (career-surface-routes, career-profile-studio-routes): the app's own pages and assets.
+    - { id: board-native, method: GET, path: /board-native, allOf: [app.open] }
+    - { id: search-ui, method: GET, path: /search-ui, allOf: [app.open] }
+    - { id: recruiters-ui, method: GET, path: /recruiters-ui, allOf: [app.open] }
+    - { id: strengthen-ui, method: GET, path: /strengthen-ui, allOf: [app.open] }
+    - { id: insights-ui, method: GET, path: /insights-ui, allOf: [app.open] }
+    - { id: approvals-ui, method: GET, path: /approvals, allOf: [app.open] }
+    - { id: settings-ui, method: GET, path: /settings, allOf: [app.open] }
+    - { id: home-ui, method: GET, path: /home, allOf: [app.open] }
+    - { id: resume-studio-ui, method: GET, path: /resume-studio, allOf: [app.open] }
+    - { id: work-history-ui, method: GET, path: /work-history, allOf: [app.open] }
+    - { id: mobile-ui, method: GET, path: /mobile, allOf: [app.open] }
+    - { id: submissions-ui, method: GET, path: /submissions, allOf: [app.open] }
+    - { id: profile-studio-ui, method: GET, path: /profile-studio, allOf: [app.open] }
+    - { id: static-asset, method: GET, path: /static/:file, allOf: [app.open] }
+    # The classic-board redirect (GET /board/*boardPath, a 308 to /board-native for legacy
+    # bookmarks): the kernel's matcher has no wildcard grammar, so the wildcard is bound one depth
+    # at a time, one to four segments under /board. A legacy path deeper than that is refused
+    # authorization_operation_unbound (403) before the redirect runs.
+    # tests/career-catalog-route-bindings.test.mjs checks exactly these depths.
+    - { id: classic-board, method: GET, path: /board, allOf: [app.open] }
+    - { id: classic-board-1, method: GET, path: /board/:a, allOf: [app.open] }
+    - { id: classic-board-2, method: GET, path: /board/:a/:b, allOf: [app.open] }
+    - { id: classic-board-3, method: GET, path: /board/:a/:b/:c, allOf: [app.open] }
+    - { id: classic-board-4, method: GET, path: /board/:a/:b/:c/:d, allOf: [app.open] }
+    # Home summary (its own mount) and the install-readiness smoke (its own mount): both GET /.
+    - { id: summary, method: GET, path: /, allOf: [career.read] }
+    - { id: review, method: GET, path: /review, allOf: [career.read] }
+    - { id: readiness, method: GET, path: /readiness, allOf: [career.read] }
+    - { id: experience-library-ui, method: GET, path: /experience-library, allOf: [app.open] }
+    - { id: experience-bank-read, method: GET, path: /experience-bank, allOf: [career.read] }
+    - { id: experience-bank-write, method: POST, path: /experience-bank, allOf: [career.change] }
+    # The Master record (career-master-record-routes): the page, and everything Career keeps for the caller, read-only.
+    - { id: master-record-ui, method: GET, path: /master-record-ui, allOf: [app.open] }
+    - { id: master-record-read, method: GET, path: /master-record, allOf: [career.read] }
+    # Board, search and job detail (career-board-routes, career-browse-routes, career-job-guide).
+    - { id: jobs, method: GET, path: /jobs, allOf: [career.read] }
+    - { id: job, method: GET, path: /jobs/:id, allOf: [career.read] }
+    - { id: job-goal, method: POST, path: /jobs/goal, allOf: [career.change] }
+    - { id: job-status, method: POST, path: /jobs/:id/status, allOf: [career.change] }
+    - { id: job-details, method: POST, path: /jobs/:id/details, allOf: [career.change] }
+    - { id: job-generated-purge, method: DELETE, path: /jobs/purge-generated, allOf: [career.change] }
+    - { id: job-generate, method: POST, path: /jobs/:id/generate, allOf: [career.execute] }
+    - { id: job-packet-remove, method: DELETE, path: /jobs/:id/packet, allOf: [career.change] }
+    - { id: job-guide, method: POST, path: /jobs/:id/guide, allOf: [career.execute] }
+    - { id: analytics, method: GET, path: /analytics, allOf: [career.read] }
+    - { id: browse, method: GET, path: /browse, allOf: [career.read] }
+    - { id: search-memory-read, method: GET, path: /search-memory, allOf: [career.read] }
+    - { id: search-memory-change, method: POST, path: /search-memory, allOf: [career.change] }
+    - { id: company-referral, method: POST, path: /company/:id/referral, allOf: [career.change] }
+    # Applications (career-application-routes).
+    - { id: applications, method: GET, path: /applications, allOf: [career.read] }
+    - { id: application-approve, method: POST, path: /applications/:postingId/approve, allOf: [career.change] }
+    - { id: application-applied, method: POST, path: /applications/:postingId/applied, allOf: [career.change] }
+    - { id: application-deny, method: POST, path: /applications/:postingId/deny, allOf: [career.change] }
+    - { id: enqueue-drafts, method: POST, path: /enqueue-drafts, allOf: [career.execute] }
+    - { id: test-lab-application-plant, method: POST, path: /test-lab/applications, allOf: [career.change] }
+    - { id: test-lab-application-remove, method: DELETE, path: /test-lab/applications/:postingId/:tag, allOf: [career.change] }
+    # Resume, onboarding and the resume studio (career-board-routes, career-onboarding-routes,
+    # career-resume-studio-routes, career-resume-upload).
+    - { id: resume, method: GET, path: /resume, allOf: [career.read] }
+    - { id: resume-item, method: GET, path: /resume/:id, allOf: [career.read] }
+    - { id: resume-upload, method: POST, path: /resume/upload, allOf: [career.execute] }
+    - { id: resume-guide, method: POST, path: /resume/guide, allOf: [career.execute] }
+    - { id: resume-save, method: POST, path: /resume/save, allOf: [career.change] }
+    - { id: resume-master-edit, method: POST, path: /resume/master-edit, allOf: [career.change] }
+    - { id: resume-master-undo, method: POST, path: /resume/master-undo, allOf: [career.change] }
+    - { id: resume-local-import, method: POST, path: /resume/local-import, allOf: [career.change] }
+    # Artifacts, including the ADR-139 Send-to-Career destination (career-artifacts).
+    - { id: artifacts, method: GET, path: /artifacts, allOf: [career.read] }
+    - { id: artifact-upload, method: POST, path: /artifacts/upload, allOf: [career.execute] }
+    - { id: artifact-import, method: POST, path: /artifacts/import, allOf: [career.execute] }
+    - { id: autofill-bookmarklet, method: GET, path: /autofill/bookmarklet, allOf: [career.read] }
+    # Profile studio (career-profile-studio-routes).
+    - { id: profile-plan, method: GET, path: /profile-studio/plan, allOf: [career.read] }
+    - { id: profile-plan-save, method: POST, path: /profile-studio/plan, allOf: [career.change] }
+    - { id: profile-draft, method: POST, path: /profile-studio/draft, allOf: [career.execute] }
+    - { id: profile-background, method: GET, path: /profile-studio/background, allOf: [career.read] }
+    - { id: profile-background-save, method: PUT, path: /profile-studio/background, allOf: [career.change] }
+    - { id: profile-photo, method: GET, path: /profile-studio/photo, allOf: [career.read] }
+    - { id: profile-photo-save, method: PUT, path: /profile-studio/photo, allOf: [career.change] }
+    - { id: profile-resume-save, method: PUT, path: /profile-studio/resume, allOf: [career.change] }
+    - { id: profile-approve, method: POST, path: /profile-studio/approve, allOf: [career.change] }
+    - { id: profile-dispatch, method: POST, path: /profile-studio/dispatch, allOf: [career.execute] }
+    - { id: profile-reset, method: POST, path: /profile-studio/reset, allOf: [career.change] }
+    - { id: profile-abandon, method: POST, path: /profile-studio/abandon, allOf: [career.change] }
+    # Stories and Strengthen (career-stories-routes, career-strengthen-routes).
+    - { id: stories, method: GET, path: /stories, allOf: [career.read] }
+    - { id: stories-answer, method: POST, path: /stories/answer, allOf: [career.execute] }
+    - { id: stories-test-lab-remove, method: DELETE, path: /stories/test-lab/:tag, allOf: [career.change] }
+    - { id: strengthen, method: GET, path: /strengthen, allOf: [career.read] }
+    - { id: strengthen-changelog, method: GET, path: /strengthen/changelog, allOf: [career.read] }
+    - { id: strengthen-scan, method: POST, path: /strengthen/scan, allOf: [career.execute] }
+    - { id: strengthen-answer, method: POST, path: /strengthen/answer, allOf: [career.execute] }
+    - { id: strengthen-status, method: POST, path: /strengthen/:key/status, allOf: [career.change] }
+    # Recruiters (career-recruiter-routes).
+    - { id: recruiters, method: GET, path: /recruiters, allOf: [career.read] }
+    - { id: recruiter-create, method: POST, path: /recruiters, allOf: [career.change] }
+    - { id: recruiter-update, method: POST, path: /recruiters/:id, allOf: [career.change] }
+    - { id: recruiter-delete, method: DELETE, path: /recruiters/:id, allOf: [career.change] }
+    - { id: application-workflow-read, method: GET, path: /application-workflow, allOf: [career.read] }
+    - { id: application-workflow-save, method: POST, path: /application-workflow, allOf: [career.change] }
+    # Settings, targets, automation, digest and the title profile.
+    - { id: settings-state, method: GET, path: /settings/state, allOf: [career.read] }
+    - { id: settings-anthropic, method: POST, path: /settings/anthropic, allOf: [career.change] }
+    - { id: settings-firecrawl, method: POST, path: /settings/firecrawl, allOf: [career.change] }
+    - { id: settings-key-delete, method: DELETE, path: /settings/key/:provider, allOf: [career.change] }
+    - { id: settings-targets, method: GET, path: /settings/targets, allOf: [career.read] }
+    - { id: settings-target-add, method: POST, path: /settings/targets, allOf: [career.change] }
+    - { id: settings-target-delete, method: DELETE, path: /settings/targets/:id, allOf: [career.change] }
+    - { id: settings-automation, method: POST, path: /settings/automation, allOf: [career.change] }
+    - { id: automation-state, method: GET, path: /automation/state, allOf: [career.read] }
+    - { id: settings-digest, method: POST, path: /settings/digest, allOf: [career.change] }
+    - { id: digest-state, method: GET, path: /digest/state, allOf: [career.read] }
+    - { id: digest-preview, method: GET, path: /digest/preview, allOf: [career.read] }
+    - { id: digest-send-now, method: POST, path: /digest/send-now, allOf: [career.change] }
+    - { id: settings-remote-only, method: POST, path: /settings/remote-only, allOf: [career.change] }
+    - { id: settings-title-profile, method: POST, path: /settings/title-profile, allOf: [career.change] }
+    - { id: title-profile-state, method: GET, path: /title-profile/state, allOf: [career.read] }
+    - { id: title-pass-run-now, method: POST, path: /title-pass/run-now, allOf: [career.execute] }
+    # Engine runs (career-run-routes): the owner's own runs; POST /run/:verb also matches the
+    # administrator refresh (POST /run/refresh), whose handler keeps its own admin gate.
+    - { id: runs, method: GET, path: /runs, allOf: [career.read] }
+    - { id: run-refresh-state, method: GET, path: /run/refresh, allOf: [career.read] }
+    - { id: run-verb, method: POST, path: /run/:verb, allOf: [career.execute] }
+    - { id: run-cancel, method: POST, path: /run/:runId/cancel, allOf: [career.change] }
+    - { id: native-run-cancel, method: POST, path: /_runtime/runs/:runId/cancel, allOf: [career.change] }
+    # The guest tier's seed (handler admits guest subjects only).
+    - { id: guest-seed, method: POST, path: /guest-seed, allOf: [career.change] }
+    # Graph mount (career-graph-routes).
+    - { id: graph-ingest, method: POST, path: /ingest, allOf: [career.change] }
+    - { id: graph-insights, method: GET, path: /insights, allOf: [career.read] }
+    # The engine worker rail: signed per-run callbacks running as the run owner.
+    - { id: engine-complete, method: POST, path: /complete, allOf: [career.execute] }
+    # Operator-only: the portal companies table (CAREER_HUNTER_ADMIN_SUBS) and the storage-cutover
+    # observation status (swarm operator); both handlers keep their own checks. The Companies
+    # ribbon item opens the page itself (GET /companies-admin, career-companies.html) before the
+    # page calls the list; the page is bound like the data it shows.
+    - { id: companies-admin-ui, method: GET, path: /companies-admin, allOf: [career.administer] }
+    - { id: companies-admin-list, method: GET, path: /companies-admin/list, allOf: [career.administer] }
+    - { id: companies-admin-seturl, method: POST, path: /companies-admin/seturl, allOf: [career.administer] }
+    - { id: companies-admin-add, method: POST, path: /companies-admin/add, allOf: [career.administer] }
+    - { id: companies-admin-remove, method: POST, path: /companies-admin/remove, allOf: [career.administer] }
+    - { id: companies-admin-restore, method: POST, path: /companies-admin/restore, allOf: [career.administer] }
+    - { id: companies-admin-keep, method: POST, path: /companies-admin/keep, allOf: [career.administer] }
+    - { id: companies-admin-decision-sync, method: POST, path: /companies-admin/decision-sync, allOf: [career.administer, career.execute] }
+    - { id: companies-admin-maintenance-report, method: POST, path: /companies-admin/maintenance-report, allOf: [career.administer, career.execute] }
+    - { id: cutover-status, method: GET, path: /status, allOf: [career.administer] }
+  tools:
+    - { id: career_job, allOf: [career.read] }
+    - { id: career_save, allOf: [career.change] }
+    - { id: career_promote, allOf: [career.change] }
+    - { id: career_documents, allOf: [career.read] }
+    - { id: career_interview, allOf: [career.read] }
+    - { id: career_interview_prepare, allOf: [career.execute] }
+    - { id: career_interview_practice, allOf: [career.execute] }
+    - { id: career_submission_review, allOf: [career.read] }
+    - { id: career_submission_approve, allOf: [career.change] }
+    - { id: career_submission_bind, allOf: [career.change] }
+    - { id: career_submission_start, allOf: [career.execute] }
+    - { id: career_submissions, allOf: [career.read] }
+    - { id: career_submission_sync, allOf: [career.change] }
+    - { id: career_submission_answers, allOf: [career.change] }
+    - { id: career_database, allOf: [career.read] }
+    - { id: career_draft, allOf: [career.execute] }
+    - { id: career_experience_bank, allOf: [career.read] }
+    - { id: career_master_record, allOf: [career.read] }
+    - { id: career_draft_oshal, allOf: [career.execute] }
+    - { id: career_score, allOf: [career.execute] }
+    - { id: career_refresh, allOf: [career.execute] }
+    - { id: career_refresh_status, allOf: [career.read] }
+    - { id: career_runs, allOf: [career.read] }
+    - { id: career_run_cancel, allOf: [career.change] }
+    - { id: career_resume_read, allOf: [career.read] }
+    - { id: career_resume_section, allOf: [career.read] }
+    - { id: career_resume_patch, allOf: [career.change] }
+    - { id: career_resume_save, allOf: [career.change] }
+    - { id: career_resume_local_export, allOf: [career.read] }
+    - { id: career_resume_local_import, allOf: [career.change] }
+    # 1.62.0, one concierge: the tools for the rest of what a person does in Career. Each is bound to exactly the
+    # permission of the route it calls (the kernel withholds a tool bound differently from its route).
+    - { id: career_jobs, allOf: [career.read] }
+    - { id: career_job_update, allOf: [career.change] }
+    - { id: career_job_track, allOf: [career.change] }
+    - { id: career_market, allOf: [career.read] }
+    - { id: career_submission_cancel, allOf: [career.change] }
+    - { id: career_resume_undo, allOf: [career.change] }
+    - { id: career_experience_save, allOf: [career.change] }
+    - { id: career_strengthen, allOf: [career.read] }
+    - { id: career_strengthen_answer, allOf: [career.execute] }
+    - { id: career_settings, allOf: [career.read] }
+    - { id: career_titles_set, allOf: [career.change] }
+    - { id: career_area_set, allOf: [career.change] }
+    - { id: career_remote_only_set, allOf: [career.change] }
+    - { id: career_preparation, allOf: [career.read] }
+    - { id: career_preparation_set, allOf: [career.change] }
+    - { id: career_digest, allOf: [career.read] }
+    - { id: career_digest_set, allOf: [career.change] }
+    - { id: career_targets, allOf: [career.read] }
+    - { id: career_target_add, allOf: [career.change] }
+    - { id: career_target_remove, allOf: [career.change] }
+    - { id: career_companies, allOf: [career.administer] }
+    - { id: career_company_add, allOf: [career.administer] }
+    - { id: career_company_remove, allOf: [career.administer] }
+    - { id: career_company_restore, allOf: [career.administer] }
+    - { id: career_company_board, allOf: [career.administer] }
+    - { id: career_recruiters, allOf: [career.read] }
+    - { id: career_recruiter_add, allOf: [career.change] }
+    - { id: career_recruiter_update, allOf: [career.change] }
+    - { id: career_recruiter_remove, allOf: [career.change] }
+  bots:
+    - { id: cb000000-0000-0000-0000-000000000005, allOf: [app.open, career.execute] }
+    - { id: cb000000-0000-0000-0000-000000000001, allOf: [app.open, career.execute] }
+    - { id: cb000000-0000-0000-0000-000000000004, allOf: [app.open, career.execute] }
+    - { id: cb000000-0000-0000-0000-000000000006, allOf: [app.open, career.execute] }
+    - { id: cb000000-0000-0000-0000-000000000007, allOf: [app.open, career.execute] }
+  artifactActions:
+    - { id: absorb, allOf: [app.open, career.execute] }

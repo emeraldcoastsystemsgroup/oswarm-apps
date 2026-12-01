@@ -1,0 +1,1137 @@
+# 1.7.2 | maintainer@emeraldcoastsystemsgroup.com | Preserve reviewed Office app-admin authority through the declared admin role; all other workspace grants are unchanged.
+# CHANGE LOG
+# 36 | maintainer@emeraldcoastsystemsgroup.com | 1.7.1: the page frame's More menu carries All applications back to the main cockpit: the frame hides the cockpit's menu, and that menu now opens every Little Monsters screen. A child-safe kiosk does not get the link. No contract change.
+# 35 | maintainer@emeraldcoastsystemsgroup.com | 1.7.0: the 21 Study Lab lessons are real videos taught by the app's monsters: directed voices, a rigged fur puppet, chalk writing and math that move on the spoken word (scripts/lesson-studio). The retired videos were five still cards read by a flat synthesizer. Videos stream with byte ranges from lasting storage (routes/education-prep-media.js), because a package reply stops at 8 MiB and every package file is copied into every sandbox: each installation runs scripts/lesson-studio/install-videos.py. The lesson list shows posters. No contract change.
+# 34 | maintainer@emeraldcoastsystemsgroup.com | 1.6.0: shared SAT/ACT question bank, private transactional answer ledger, progress dashboard, Test Prep Coach and eight additional Jarvis tools; saved topic lessons and optional personalized training with review progress.
+# 34 | maintainer@emeraldcoastsystemsgroup.com | 1.5.0: SAT/ACT Study Lab, original practice curriculum, private saved sessions and captioned videos.
+# 37 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | 1.4.11: class-tutor declares routing words (practice quiz, quiz for my kid, homework help, homework, ...): asked from Jarvis, the request went to another application (Video Studio, Scan to Print) or to none. Guarded by the kernel's jarvis_routing_store_tests sweep_requests_reach_the_application_that_does_the_work.
+# 37 | maintainer@emeraldcoastsystemsgroup.com | Release 1.9.2 (concierge audit batch 2a; Roger, 2026-11-10: "make sure it holds the existing pattern that was designated in Create"): the side-chat bot runs inline and its persona follows Create's create-editor: the plain-prose answer rule, the ```tool_call fence when the package offers route tools, and runtime harness claude-code (metadata; the kernel takes inference from the installation).
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1   | maintainer@emeraldcoastsystemsgroup.com     | Add issuer-bound identity migration 032 and collision-resistant RAG collection ownership patterns
+# 2   | maintainer@emeraldcoastsystemsgroup.com     | Add private-study ownership, revocable material RAG, tenant enrollment, and authoritative progress migrations
+# 3   | maintainer@emeraldcoastsystemsgroup.com     | Describe caller-owned and teacher-approved per-material grounding so catalog and operator expectations match runtime authorization
+# 4   | maintainer@emeraldcoastsystemsgroup.com     | Correct inline UI capability and theme rationale after the app-dependency removal; the assistant is declarative and theme fallback remains host-owned
+# 5   | maintainer@emeraldcoastsystemsgroup.com     | Route the Presentations tab to the package-owned lecture picker instead of the unmounted AI Office surface
+# 6   | maintainer@emeraldcoastsystemsgroup.com     | Align the package description with authoritative quiz grading and the live caller/teacher/admin material-approval boundary
+# 7   | maintainer@emeraldcoastsystemsgroup.com     | Add migration 037 for atomic append-only roster authorization audit facts
+# 8   | maintainer@emeraldcoastsystemsgroup.com     | Record what the dependency tiers mean for this package: both stay empty because nothing here reads another package, the empty connector list is what keeps the provider catalog out of a children's app, and the reasoning credentials are process-level rather than connectors
+# 9   | maintainer@emeraldcoastsystemsgroup.com     | Import student, teacher and admin structural roles and register existing and new package tests
+# 10  | maintainer@emeraldcoastsystemsgroup.com     | Resolve package-owned migrations/019-education-platform.sql from package directory rather than pre-carve-out kernel path
+# 11  | maintainer@emeraldcoastsystemsgroup.com     | Declare the compatibility floor for the existing shared orchestration prompt-containment import
+# 12  | maintainer@emeraldcoastsystemsgroup.com     | Add the owner-bound class-material destination for cockpit images and PDFs with teacher/requested sharing semantics
+# 13  | maintainer@emeraldcoastsystemsgroup.com     | 1.4.0: the Little Monsters UX. One design system and page frame across every surface (shared theme bootstrap, classroom skin default, learner and teacher views by real role), plain Home and Voice labels
+# 14  | maintainer@emeraldcoastsystemsgroup.com     | 1.4.1: the page frame ships inside the already-bound mascot script; the frame route and its bindings are withdrawn so the authorization catalog keeps the revision installed assignments reference (activation refused 1.4.0 with authorization_catalog_migration_required)
+# 15  | maintainer@emeraldcoastsystemsgroup.com     | 1.4.2: the visibility rule covers every lm-* tool through GET /tool-keys (teacher-only tabs are not offered to learners in any rail), the class-material import is bound, lm_rewards ships as migration 038
+# 16  | maintainer@emeraldcoastsystemsgroup.com     | 1.4.3: authorization.yaml back to the bytes installations were granted under (1.4.2 could not activate where assignments exist: a changed catalog needs an operator migration this build cannot complete for a self-held sensitive role); the visibility answer moves onto the already-bound /class-tool-keys; the import binding waits for that migration
+# 17  | maintainer@emeraldcoastsystemsgroup.com     | 1.4.4: bind POST /import-artifact and the class-material artifact action (material.create + material.share) so File into a class is no longer refused as authorization_operation_unbound; this moves the catalog revision, so an installation with existing assignments runs the docs/authorization.md migration before 1.4.4 activates
+# 18  | maintainer@emeraldcoastsystemsgroup.com     | 1.4.5: enterprise-authorization pilot suites (directory-group grants and the delegated-AI execution guard, record rights on a disposable PostgreSQL through the compiled routes, permission-aware pages in Chromium) registered in tests/test-lab.yaml; authorization.yaml and every route are unchanged, so the catalog revision stays what 1.4.4 installs
+# 19  | maintainer@emeraldcoastsystemsgroup.com     | 1.4.6: the File into a class import hands its own request to core redeemArtifactViaRelay, so the loopback redeem carries the caller's session or PAT; the core relay refuses the service rail for a principal-bound handle, and 1.4.5 answered 404 "artifact handle not found" for a handle minted seconds earlier. Needs core with the request-carrying redeem. authorization.yaml, pages and migrations unchanged
+# 20  | maintainer@emeraldcoastsystemsgroup.com     | Include AI Office and Circuit Lab in native student, teacher and admin application composites while preserving school record authority and the empty child connector filter.
+# 21  | maintainer@emeraldcoastsystemsgroup.com     | 1.4.8: honor native admitted identity and avoid hidden enrollment or reward writes during reads.
+# 22  | maintainer@emeraldcoastsystemsgroup.com     | Native schema: migrations/native/001-little-monsters.sql carries the native final shape of 020/031/032/033/035/036/037, which nativeMigrations skips on the native kernel (their DO guards and PL/pgSQL triggers refused the whole provisioning, so no person ever got lm_students and every screen answered "complete school setup").
+# 23  | maintainer@emeraldcoastsystemsgroup.com     | Name the concierge (chatBot: class-tutor): with none declared the cockpit panel opened on the first bot, lecture-scribe (lecture processing), which refused a practice quiz. The tutor answers questions and writes practice quizzes. Version unchanged.
+# 24  | maintainer@emeraldcoastsystemsgroup.com     | The dashboard tab (lm-dashboard) is labelled Classroom, not Home: the Home experience composes it beside its own Home tab and Smart Home's, and sweep 9 found three tabs all labelled Home opening three different applications.
+# 25  | maintainer@emeraldcoastsystemsgroup.com     | The dashboard tab (lm-dashboard) is labelled Class dashboard: sweep 10 found the Classroom experience showing two tabs both labelled Classroom (its own home, then this dashboard). Distinct in both the Home and the Classroom experiences. Version unchanged.
+# 26  | maintainer@emeraldcoastsystemsgroup.com     | 1.4.12: Jarvis works inside Little Monsters. A student asked Jarvis to add a class, list action items and say what is due, and got "This application cannot add a new class": the package declared no tools. Route-backed tools over the existing caller-scoped routes (lm-my-classes, lm-add-class, lm-my-schedule, lm-my-assignments, lm-add-reminder, lm-remove-reminder; writes held for approval) with matching bindings.tools, class-tutor routing words for classes and school schedule, and the floating Tutor bubble (ui.assistant) is withdrawn so the corner button is the Jarvis orb; the Tutor stays a tab.
+# 27  | maintainer@emeraldcoastsystemsgroup.com     | 1.4.13: commits the work live since 2026-10-18 01:00-03:04: Training Programs textbook library (/catalog over OSHAL_PACKAGE_DATA_DIR/textbooks; attach a book to a class as material), Topic Study Pack (summary, PowerPoint and flashcards on any topic via /process-transcript), topic-focused flashcards and quizzes, the full-window page frame, and lastingStorage: true. storage/relationships.json: any teacher or admin of a school may now read every lm_students row of that school (was: students enrolled in their own classes) and may create learner rows; lm_xp_events is unique on (student_id, dedupe_key).
+# 28  | maintainer@emeraldcoastsystemsgroup.com     | 1.4.14: My Day's Due today and Coming up include the student's own calendar items; validated as a student through the front end, an action item saved by Jarvis showed on the month calendar but Coming up said "Nothing coming up". Guarded by tests/lm-myday-due.test.cjs.
+# 29  | maintainer@emeraldcoastsystemsgroup.com     | 1.4.15: lectures for students, validated through the front end. A class's owner (a student's own private class) records and generates lectures and flashcards (the routes refused every student); the recorder records audio when the browser has no live captions and transcribes it on the kernel's local STT (/process-lecture transcribeOnly); POST /lectures/:lectureId/summary-pdf renders the notes as a PDF (education-notes-pdf); the quiz page takes a topic; Jarvis tools lm-my-lectures, lm-lecture-notes, lm-make-flashcards, lm-make-quiz and lm-lecture-summary-pdf with their bindings (contract change). Validated as a student through the front end after the 2026-10-22 outage: record → server transcription → 7 slides/7 cards; Jarvis flashcards (6/6) and a graded quiz from the lecture; a lecture summary PDF. Routing words lecture, lectures, lecture as a pdf, notes as a pdf send those requests here; flashcards and quizzes answer exact studyUrl/quizUrl links; generation falls back to the class lecture notes when nothing is indexed; the finished flashcard deck reads 6/6.
+# 30  | maintainer@emeraldcoastsystemsgroup.com     | 1.4.16: Email and Storage tabs. lm-email opens the standard email viewer (Intelligent Communication's /api/email/inbox; each person connects their own mailbox) and lm-storage the core personal file browser (/api/files), where the lecture PDFs and decks Little Monsters saves appear. The student, teacher and admin templates (version 2) include email-summarizer @app-admin and it is a required application. The Record tab is offered to students too: a student records into a class they own (1.4.15), and the recorder explains the rest.
+# 31  | maintainer@emeraldcoastsystemsgroup.com     | 1.4.17: the Email and Storage tabs keep the Little Monsters top bar. They linked the standard viewers directly (/api/email/inbox, /api/files), which replaced the whole page frame, so a student who opened Storage had no way back but the browser's Back button. They now open /api/education/email and /api/education/storage (tools/standard-view.html): the top bar, then the standard viewer below it. New HTTP bindings for the two pages (app.open).
+# 32  | maintainer@emeraldcoastsystemsgroup.com     | The description states the lecture summary PDF, classes, schedule and action items. Jarvis treats an application as doing only what its description states: on the Claude Code default it told a student nothing installed exports a PDF and handed Little Monsters a plain "summarize" request. Version unchanged.
+# 33  | maintainer@emeraldcoastsystemsgroup.com     | 1.4.18: books and chapters through Jarvis. Tools lm-my-books (GET /my-books: the books a student can read in their classes) and lm-book-chapter (GET /materials/:materialId/chapters/:chapter: a chapter's heading and text, or the chapters the book has); lm-make-flashcards takes materialId + chapter to make cards from that chapter. The tutor asks which book or class when "my math book" matches more than one. Routing phrases my textbook, math book, my math book, from chapter, lesson summary, my books, my textbooks, textbook, class books, school books, and the description names the class textbooks (Jarvis answered "What books do I have?" with "none of the installed apps holds a book library"). New bindings use app.open + study.read, which every role holds (contract change).
+# 34  | maintainer@emeraldcoastsystemsgroup.com     | 1.8.0: UX audit fixes (2026-11-06). LM-FRAME: one 56px phone top bar and a bottom bar (Home, Tutor, Flashcards, Games, More) for every screen; Presentations' class picker fills again; Class dashboard puts Coming up and My classes first; Tutor, Citations, SAT & ACT (Plan · Practice · Lessons, exam mode), My Files (My notes · Textbooks), My Day (+ Add to my day), Record, STEM (Calculator · Formulas · Links) and Games fixes. No route, permission or lesson-content change.
+# 35  | maintainer@emeraldcoastsystemsgroup.com     | 1.8.1: Formula Lab merges into STEM as its Formulas tab (UX audit 2026-11-06): its tile leaves ui.static and /api/education/formula-lab opens /api/education/stem-helpers?tab=formulas (the route and its permission stay). To bring the tile back, restore `- { toolName: lm-formula-lab, label: Formula Lab, icon: codicon codicon-symbol-operator, iframeUrl: /api/education/formula-lab, section: top }` under ui.static and remove the redirect line in tools/formula-lab.html. Flashcards, Timelines and My Monsters P2 fixes; planned controls (Not available yet) for Parent summary, Tutor history, Look up, Shuffle and New timeline.
+# 36  | maintainer@emeraldcoastsystemsgroup.com     | 1.8.2: the lm-formula-lab tile is back in ui.static. home-experience and classroom-experience name that surface, so removing it in 1.8.1 left every composite of those experiences component_unavailable on the trial (rolled back at once, never in production). Its address still opens STEM's Formulas tab. Guarded by tests/lm-ux-formula-lab.test.cjs: every surface an experience names exists in ui.static.
+# 37  | maintainer@emeraldcoastsystemsgroup.com     | 1.8.3: the review page's 'Your next brief' form shows only when a connected action renders (UX audit P1, @ux-career's fix shape); it took text and lost it since the shared panel went off. Guard: tests/lm-review-brief.test.cjs. On the trial the door's floating '← All apps' pill rests above the phone bottom bar instead of covering Home (tests/lm-ux-frame.test.cjs).
+# 38  | maintainer@emeraldcoastsystemsgroup.com     | 1.8.4: UX audit batch 7 (lm-storage MERGE, lm-voice-settings SPLIT): merge Storage into My Files -> Saved (?view=saved) and remove lm-storage from ui.static (verified zero experience references); split Voice Settings into Voice (picker + Hear a sample) and Details (collapsible advanced playback/voice details with Save, Play sample and Reset defaults). Guard: tests/lm-ux-batch7.test.cjs.
+# 39  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.0: Study Lab curriculum video browser across 8 courses (168 topics, 338 monster-taught video lessons streamed from lasting storage) plus RP-LM-01 parent progress summary, RP-LM-02 saved tutoring thread history drawer, RP-LM-03 ISBN/DOI/URL citation lookup over keyless egress, RP-LM-04 per-set flashcard shuffle and prompt-side preferences, and RP-LM-05 account-synced named timelines. Migration 042-reference-features.sql adds owner-scoped tables; authorization.yaml unchanged.
+# 40  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.1: the old /api/education/index.html address answers a hand-off page to the arcade. It called a redirect, which the native kernel does not relay from a package (no `redirect` on its response, no Location header passed on), so the address answered HTTP 500 there. No contract change. Guard: tests/lm-index-handoff.test.cjs.
+# 41  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.3: Study opens the chosen set (Roger's phone, 2026-11-16: "i pick the set it returns me to the pick a set selection screen"). GET /flashcards/sets/:setId/cards?includePrefs=1 read the learner's Shuffle/Term-first choice from lm_flashcard_study_prefs in the same request; an installation whose relationship policy was installed before 1.9.0 refuses every statement on that table ("SQL table is outside installed relationship policy"), so the route answered 500 for the cards too and the study page showed "No flashcards yet. Pick a set", whose only button led back to the list. The route now answers the cards with preferences null when they cannot be read (logged), and the page says a set could not be opened and offers Try again instead of the "Pick a set" screen. The class page's Topic Study Pack refreshes the class's sets with loadFlashcardSets (it called loadFlashcards, which is not defined, and reported a saved pack as failed). No contract change. Guard: tests/lm-flashcard-study-opens.test.cjs.
+# 42  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.4: Class Tutor mounts the kernel's one chat window over the bounded same-origin transport adapter (`tools/tutor-chat.html` `#tutorChatWindow` + `routes/education-tutor-routes.js`), preserving classroom UI, school-scoped `lm_tutor_threads` UUID history list/replay/delete, per-class textbook RAG grounding badge, server-deduped XP, optional closed `choice:{provider,model}`, single-pass image/document attachments, and truthful `AbortController` Stop. Guard: tests/lm-shared-window-adapter.test.cjs.
+# 43  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.5: Restore the Little Monsters Concierge panel (`ribbon.hideChatPanel: false`; page frame keeps `#chatPanel` and `.panel-resize-handle` visible without forcing `body.zen-mode`), style `.jarvis-chat` and `--text-on-accent` in `ui/little-monsters.css` so both the Concierge and Tutor inherit Little Monsters' look (or user theme preference), and make the Class Tutor page full-bleed desktop width with a single slim class-grounding bar and native starter prompts inside `#tutorChatWindow` (no 980px box or duplicate headers/controls). Guard: tests/lm-concierge-and-tutor-layout.test.cjs.
+# -----------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL App Package — Little Monsters
+# Format: ADR-085 (remote app packages). This file is self-contained: every path
+# below is RELATIVE TO THIS PACKAGE, never the framework repo. Installing this
+# package clones it into the swarm's deployed-apps/ and hot-loads it — nothing is
+# compiled into the core image.
+#
+# Provenance is stamped by the installer from `source` (git-subdir). This is the
+# first app carved out of the OSHAL monolith to prove the format (ADR-085 P2).
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: little-monsters
+suite: ai-home   # ADR-097: primary catalog shelf (tools keep their own category:)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: lecture-study-materials
+      unit: lecture study pack
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: lecture-recording-pipeline
+      unit: lecture recording ticket
+      tier: T4
+      generation: none
+      degrade: disable
+    - id: study-set-generation
+      unit: flashcard set or quiz
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: tutoring-turn
+      unit: tutoring turn
+      tier: T3
+      generation: hosted
+      degrade: disable
+    - id: personalized-test-prep
+      unit: personalized topic training pack
+      tier: T2
+      generation: hosted
+      degrade: template
+displayName: Little Monsters
+description: >-
+  SAT and ACT Study Lab with a shared question bank, private answer and timing history, progress
+  dashboard, saved topic training, monster-taught lesson videos and a Jarvis study coach, plus
+  class lectures, flashcards and tutoring.
+version: 1.9.5
+lastingStorage: true
+chatBot: class-tutor # Concierge the cockpit offers beside this application's screens.
+
+authorization:
+  version: 1
+  catalog: authorization.yaml
+  roleTemplates:
+    - id: student
+      version: 3
+      label: Student
+      members:
+        - app: little-monsters
+          role: student
+        - app: presentations
+          role: 'admin'
+        - app: circuit-lab
+          role: '@app-admin'
+        - app: email-summarizer
+          role: '@app-admin'
+    - id: teacher
+      version: 3
+      label: Teacher
+      members:
+        - app: little-monsters
+          role: teacher
+        - app: presentations
+          role: 'admin'
+        - app: circuit-lab
+          role: '@app-admin'
+        - app: email-summarizer
+          role: '@app-admin'
+    - id: admin
+      version: 3
+      label: School administrator
+      members:
+        - app: little-monsters
+          role: admin
+        - app: presentations
+          role: 'admin'
+        - app: circuit-lab
+          role: '@app-admin'
+        - app: email-summarizer
+          role: '@app-admin'
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+# ADR-139 wave 1/2 — "Send to…" destinations: an image or PDF can open in the Tutor as a
+# pending attachment, or open the dashboard's class picker for teacher/requested class filing.
+artifacts:
+  accepts:
+    - id: tutor
+      label: Ask the Tutor about it
+      icon: 🧑‍🏫
+      types: [image/*, application/pdf]
+      mode: open
+    - id: class-material
+      label: File into a class
+      icon: 📚
+      keywords: [class, classroom, handout, material, school]
+      useWhen: Choose a class before filing this owner-bound image or PDF as a class material.
+      types: [image/*, application/pdf]
+      mode: open
+status: active
+# ADR-085 §5: RAG collections this app OWNS. Reported by uninstall-impact; deleted
+# at uninstall ONLY under the operator's explicit ?dropData=true (toggle-off never
+# touches them). `lm-cls-*` remains cleanup-only for collision-prone historical
+# collections; each newly grounded upload uses one exact lm-material collection so a single
+# moderation or deletion action never leaves text mixed into a shared bucket.
+ragCollections:
+  - "lm-class-*"
+  - "lm-cls-*"
+  - "lm-prv-*"
+  - "lm-shr-*"
+  - "lm-material-*"
+  - "lm-global-*"
+# Deployment-wide visibility, matching the pre-carve-out behavior (the in-repo
+# manifest had no scope → defaulted public). 'person' made the installed row
+# RLS-visible ONLY to its owner — and the installer didn't even stamp one, so
+# every non-operator session (the students this app exists for) lost the app
+# and fell back to a stale disk profile. A classroom/family app is shared.
+scope: public
+
+# Where this package came from — the installer pins ref+sha at install time.
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: little-monsters
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/little-monsters/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# ── ADR-090 D8: kernel SKILLS this app calls ────────────────────────────────
+# Derived from what this package's code ACTUALLY imports, not from its description:
+#   @/features/presentation-generation → deck-generation   (the Presentations tab)
+#   @/features/voice-providers         → voice             (lecture recording / TTS)
+#   @/features/rag                     → rag               (textbook-grounded tutor)
+#   @/features/llm-provider            → tool-registry     (harness + model access)
+#   @/app/routes/storage-target        → storage           (materials → Dropbox/GitHub/local)
+#
+# These are KERNEL SKILLS — shared capabilities the framework always provides. A skill is not an
+# app: it never installs, never ref-counts, and can never be uninstalled out from under this app.
+#
+# This supersedes the old `dependencies.apps: [presentations]`, which was a mis-declaration: what
+# LM needs is the always-present deck-generation ENGINE, not the presentations app's surface. When
+# presentations carves to the store, only its SURFACE carves — the engine stays kernel (migration
+# plan §2, "skills with a surface"). Declaring the skills here is also what keeps their modules in
+# the built image: scripts/check-kernel-skills.ts fails CI if a declared skill goes missing, so LM
+# can never again be broken at mount by a core-side prune (which is exactly how it lost
+# google-calendar, and how `notifications` was pruned).
+uses:
+  - bound-workflow-results # prompt-containment imports the shared orchestration module
+  - application-authorization
+  - experience-roles
+  - test-catalog
+  - deck-generation
+  - voice
+  - rag
+  - tool-registry
+  - storage
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+
+# ── ADR-090 addendum (skill profiles) ───────────────────────────────────────
+# Teach the generic `summarize` capability the CLASS-NOTES domain, declaratively. `summarize`
+# is a profileable CAPABILITY (bot reasoning), NOT a kernel module — so it is NOT in `uses:`
+# above (that list is for importable modules and its validator would reject a non-module id).
+# The lecture-scribe persona STAYS and still runs the full audio→transcript→notes→flashcards
+# pipeline; this block makes the notes SHAPE a declared profile the dispatch path composes into
+# the worker prompt, so the same capability yields class-notes here and meeting-notes elsewhere.
+skillProfiles:
+  summarize:
+    pattern: class-notes
+    instructions: >-
+      Turn the lecture transcript into study notes a K-12 student can revise from. Use plain,
+      grade-appropriate language. Pull out the key concepts, define every new term, capture any
+      formulas with a worked example, and list the homework/assignments mentioned. Where the
+      class knowledge base supports a point, cite the source (e.g. "See textbook Chapter 5,
+      p.47"). Do not invent facts, dates, or assignments that are not in the transcript.
+    sections:
+      - key-concepts
+      - definitions
+      - formulas-and-examples
+      - homework-and-assignments
+    outputContract: markdown study notes, concept-first
+
+# ── ADR-085: complete application prerequisites ──────────────────────────────
+# The product bundle includes the full AI Office and Circuit Lab applications for every
+# student/teacher/admin role. The local lecture player and PPTX export still use the
+# kernel deck-generation engine; these requirements describe the complete learning
+# workspace, including the prepare-study-plan handoff, rather than a new code import.
+# Each native role template above names all included application roles explicitly.
+#
+# Both connector tiers stay DECLARED and empty: this keeps the general connector
+# catalog out of the child-facing ribbon. Kernel voice/model/storage readiness and
+# caller-owned provider connections are separate from application role assignments.
+# Teacher/admin catalog grants still require the existing issuer-bound school roster;
+# a composite never creates a school membership, enrollment or provider credential.
+dependencies:
+  required:
+    apps:
+      - presentations
+      - circuit-lab
+      - email-summarizer
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+egress:
+  # Citations Look up (RP-LM-03, routes/education-catalog-routes.js): public and keyless, no credential attached.
+  - host: openlibrary.org
+  - host: covers.openlibrary.org
+  - host: api.crossref.org
+  - host: doi.org
+  - host: dx.doi.org
+  - host: en.wikipedia.org
+  - host: '*.wikipedia.org'
+  - host: www.britannica.com
+  - host: www.nationalgeographic.com
+  - host: kids.nationalgeographic.com
+  - host: science.nasa.gov
+  - host: www.nasa.gov
+
+# ── ADR-085: app-scoped settings (typed keys the app reads; per-app settings panel) ──
+settings:
+  schema:
+    dailyGoalMinutes:
+      type: integer
+      default: 30
+      label: Daily study goal (minutes)
+    gamesRequireStudy:
+      type: boolean
+      default: true
+      label: Require study time before the games arcade unlocks
+    readAloudVoice:
+      type: string
+      default: gemini-tts
+      label: Read-aloud voice provider
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BOTS — agentIds are this app's OWN (ed0000…). A package may NOT re-declare a
+# bot owned by another installed app (validator rule, ADR-085) — manifest upserts
+# clobber base_capabilities whole-array, so ownership must be exclusive.
+# ─────────────────────────────────────────────────────────────────────────────
+bots:
+  - agentId: ed000000-0000-0000-0000-000000000001
+    name: lecture-scribe
+    persona: personas/lecture-scribe.yaml
+    role: education/lecture-processing
+    capabilities: [audio-transcription, note-generation, assignment-extraction, flashcard-generation, knowledge-indexing]
+  - agentId: ed000000-0000-0000-0000-000000000002
+    name: class-tutor
+    posture: inline
+    routingKeywords:
+      - practice quiz
+      - quiz for my kid
+      - homework help
+      - homework
+      - study guide
+      - flashcards
+      - my kid
+      - for my son
+      - for my daughter
+      - little monsters
+      - my classes
+      - new class
+      - add a class
+      - add class
+      - add my class
+      - my assignments
+      - assignments due
+      - school reminder
+      - study reminder
+      - school action items
+      - school calendar
+      - my school
+      - homework list
+      - lecture
+      - lectures
+      - my lecture
+      - the lecture
+      - lecture summary
+      - lecture as a pdf
+      - notes as a pdf
+      - lecture notes
+      - practice quiz on
+      - my textbook
+      - math book
+      - my math book
+      - from chapter
+      - lesson summary
+      - my books
+      - my textbooks
+      - textbook
+      - class books
+      - school books
+    persona: personas/class-tutor.yaml
+    role: education/tutor
+    capabilities: [tutoring, socratic-method, subject-expertise, rag-query, text-to-speech]
+  - agentId: ed000000-0000-0000-0000-000000000007
+    name: test-prep-coach
+    persona: personas/test-prep-coach.yaml
+    role: education/test-prep
+    capabilities: [tutoring, test-preparation, study-planning, training-generation]
+    routingKeywords: [SAT prep, ACT prep, SAT practice, ACT practice, test prep progress, SAT shortcuts, ACT shortcuts, test prep training]
+  - agentId: ed000000-0000-0000-0000-000000000003
+    name: quiz-master
+    persona: personas/quiz-master.yaml
+    role: education/assessment
+    capabilities: [quiz-generation, assessment, bloom-taxonomy, performance-analysis]
+  - agentId: ed000000-0000-0000-0000-000000000004
+    name: textbook-librarian
+    persona: personas/textbook-librarian.yaml
+    role: education/knowledge-management
+    capabilities: [pdf-ingestion, knowledge-management, content-indexing, quality-verification]
+  - agentId: ed000000-0000-0000-0000-000000000005
+    name: study-coach
+    persona: personas/study-coach.yaml
+    role: education/planning
+    capabilities: [study-planning, performance-analysis, motivation, scheduling]
+  - agentId: ed000000-0000-0000-0000-000000000006
+    name: writing-coach
+    persona: personas/writing-coach.yaml
+    role: education/writing
+    capabilities: [writing-feedback, essay-structure, grammar-guidance, rubric-analysis]
+
+# NOTE: no toolsDir. The field is DECLARED-BUT-DEAD in the framework — nothing in core consumes it,
+# so bundled tool JS under tools/ is not callable (ADR-085 D12). The loader WARNs on it and the field
+# is removed in the next store release. The tools/ folder is kept for the execution path if it lands.
+
+# Route-backed tools for Jarvis and this app's bots (native kernel: executorType api, inside this
+# package's /api/education mount). Each one calls an existing caller-scoped route, so a student sees
+# and changes only their own classes and events; the two writes are held for the person's approval.
+tools:
+  - name: lm-test-prep-progress
+    displayName: My SAT and ACT Progress
+    type: api
+    category: education
+    description: Read the student's saved test-prep accuracy, speed, focus skills, practice history and study plan. Returns the Study Lab link for lessons, videos and timed practice.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/prep/progress" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        exam: { type: string, enum: [SAT, ACT] }
+        science: { type: boolean, description: "Include optional ACT Science skills." }
+      required: [exam]
+    usageInstructions: Read before describing test-prep progress. Link studyUrl for diagnostics, lessons and practice. These are raw original-practice results, not official or predicted scaled scores. Never infer mastery from a watched video or one diagnostic answer.
+    routingTags: [education, sat, act, test-prep]
+    tags: [education, route-backed]
+  - name: lm-test-prep-topics
+    displayName: SAT and ACT Training Topics
+    type: api
+    category: education
+    description: Find supported SAT/ACT topic IDs, sections, tips, limitations and related foundation lesson IDs.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/education/prep/topics
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        exam:
+          type: string
+          enum:
+            - SAT
+            - ACT
+        query:
+          type: string
+          maxLength: 120
+      required:
+        - exam
+    usageInstructions: >-
+      Call before creating training or choosing a practice skill. Use topic ids for training and lessonId for
+      focused practice.
+    routingTags:
+      - education
+      - sat
+      - act
+      - test-prep
+    tags:
+      - education
+      - route-backed
+  - name: lm-test-prep-start
+    displayName: Prepare SAT or ACT Practice
+    type: api
+    category: education
+    description: >-
+      Save a private diagnostic, focused practice or full-length pacing session ready for the student. Timer
+      starts only when the student presses Begin practice.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/education/prep/launch
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        exam:
+          type: string
+          enum:
+            - SAT
+            - ACT
+        mode:
+          type: string
+          enum:
+            - diagnostic
+            - practice
+            - simulation
+        skill:
+          type: string
+          description: Optional foundation lessonId returned by topics or progress.
+        science:
+          type: boolean
+        multiplier:
+          type: number
+          enum:
+            - 1
+            - 1.5
+            - 2
+      required:
+        - exam
+        - mode
+    usageInstructions: >-
+      Call once when asked for practice. For weak areas read progress first; omit skill to target the focus
+      queue. Return practiceUrl exactly. Never answer the questions for the student or promise an official
+      score.
+    routingTags:
+      - education
+      - sat
+      - act
+      - test-prep
+    tags:
+      - education
+      - route-backed
+  - name: lm-test-prep-answers
+    displayName: My Test Prep Answer History
+    type: api
+    category: education
+    description: >-
+      Read the caller’s latest graded answer records: correctness, active question time, confidence, flags,
+      mistake category and reflection. Includes review links.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/education/prep/answers
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        exam:
+          type: string
+          enum:
+            - SAT
+            - ACT
+        skill:
+          type: string
+      required:
+        - exam
+    usageInstructions: >-
+      Use for completed-practice review or slow-question analysis. These are this student’s saved records. Do
+      not invent timing or results; use reviewUrl to inspect the finished session.
+    routingTags:
+      - education
+      - sat
+      - act
+      - test-prep
+    tags:
+      - education
+      - route-backed
+  - name: lm-test-prep-create-training
+    displayName: Create My Test Prep Training
+    type: api
+    category: education
+    description: >-
+      Create and save a private topic training pack with lesson steps, worked examples, recall cards, tips and
+      relevant practice links. Guided packs use the reviewed method library; personalized packs ask the study
+      model for a tailored explanation.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/education/prep/training
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        exam:
+          type: string
+          enum:
+            - SAT
+            - ACT
+        strategyIds:
+          type: array
+          items:
+            type: string
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+        mode:
+          type: string
+          enum:
+            - guided
+            - personalized
+        goal:
+          type: string
+          maxLength: 300
+      required:
+        - exam
+        - strategyIds
+    usageInstructions: >-
+      Find topic IDs with topics first. Use guided unless the student asks for a tailored explanation. Include
+      only a learning goal, not personal details. Return trainingUrl exactly; creation succeeds only with a
+      returned id. Existing progress and the shared bank are unchanged.
+    routingTags:
+      - education
+      - sat
+      - act
+      - test-prep
+    tags:
+      - education
+      - route-backed
+  - name: lm-test-prep-my-training
+    displayName: My Saved Test Prep Training
+    type: api
+    category: education
+    description: List the caller’s saved topic training packs, reviewed cards, notes and completion state.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/education/prep/training
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        exam:
+          type: string
+          enum:
+            - SAT
+            - ACT
+      required:
+        - exam
+    usageInstructions: >-
+      Read before resuming an existing pack. Return its trainingUrl exactly. Lesson completion means study
+      activity, not demonstrated mastery.
+    routingTags:
+      - education
+      - sat
+      - act
+      - test-prep
+    tags:
+      - education
+      - route-backed
+  - name: lm-test-prep-training-content
+    displayName: Read My Test Prep Training
+    type: api
+    category: education
+    description: Read one caller-owned saved training pack, its source methods, examples, recall cards and progress.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/education/prep/training/{input.trainingId}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        trainingId:
+          type: string
+          format: uuid
+      required:
+        - trainingId
+    usageInstructions: >-
+      Use the id from my-training or create-training. Teach from this saved content and link its sources. Never
+      read another student’s content.
+    routingTags:
+      - education
+      - sat
+      - act
+      - test-prep
+    tags:
+      - education
+      - route-backed
+  - name: lm-test-prep-save-training
+    displayName: Save My Training Reflection
+    type: api
+    category: education
+    description: Save the caller’s training note, a reviewed recall card or a student-reported lesson completion.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/education/prep/training/{input.trainingId}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        trainingId:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 0
+        action:
+          type: string
+          enum:
+            - note
+            - review-card
+            - complete
+        cardId:
+          type: string
+        note:
+          type: string
+          maxLength: 1000
+      required:
+        - trainingId
+        - revision
+        - action
+    usageInstructions: >-
+      Read training-content for the current revision. Save only the note or study activity the student reports.
+      Do not mark mastery or completion on their behalf without their request. On conflict reload rather than
+      overwriting.
+    routingTags:
+      - education
+      - sat
+      - act
+      - test-prep
+    tags:
+      - education
+      - route-backed
+  - name: lm-test-prep-save-plan
+    displayName: Save My SAT and ACT Study Plan
+    type: api
+    category: education
+    description: Save the caller’s test choice, daily study budget and optional test date.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/education/prep/profile
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        exam:
+          type: string
+          enum:
+            - SAT
+            - ACT
+        dailyMinutes:
+          type: integer
+          enum:
+            - 10
+            - 15
+            - 20
+            - 30
+        testDate:
+          type: string
+          description: YYYY-MM-DD or empty string when not set.
+      required:
+        - exam
+        - dailyMinutes
+        - testDate
+    usageInstructions: >-
+      Read progress first to retain settings the student did not change. Use the date and budget they requested.
+      Return studyUrl.
+    routingTags:
+      - education
+      - sat
+      - act
+      - test-prep
+    tags:
+      - education
+      - route-backed
+  - name: lm-my-classes
+    displayName: My Classes
+    type: api
+    category: education
+    description: The person's Little Monsters classes (the ones they created or are enrolled in), each with its class_id, name, subject, grade, teacher and schedule.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/classes" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} before naming any class, and to find a class_id. An empty list means the person has no classes yet; offer lm-add-class.
+    routingTags: [school, classes, education]
+    tags: [education, route-backed]
+  - name: lm-add-class
+    displayName: Add Class
+    type: api
+    category: education
+    description: Add a class to the person's Little Monsters and enroll them in it. Held for the person's approval.
+    cardText: Adds this class to your Little Monsters.
+    executor: { executorType: api, apiEndpoint: "POST /api/education/classes" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120, description: "The class name as the person said it (Biology, Period 3 English)." }
+        subject: { type: string, minLength: 1, maxLength: 80, description: "The subject (Biology, Math, English). Use the name when the person gave nothing else." }
+        gradeLevel: { type: string, maxLength: 40 }
+        teacherName: { type: string, maxLength: 120 }
+        schedule: { type: string, maxLength: 200, description: "When it meets, in the person's words (Tuesdays and Thursdays at 10am)." }
+        room: { type: string, maxLength: 80 }
+        description: { type: string, maxLength: 1000 }
+      required: [name, subject]
+    usageInstructions: Call once per class the person asked to add. Read lm-my-classes first and never add a class whose name is already listed. The approval card is the person's confirmation; never call it again because they said yes. Say a class is added only when its result shows a classId.
+    routingTags: [school, classes, education]
+    tags: [education, route-backed]
+  - name: lm-my-schedule
+    displayName: My School Calendar
+    type: api
+    category: education
+    description: The person's Little Monsters calendar - their own reminders and study sessions plus the due dates, quizzes and tests of their classes - each with event_id, title, event_type, event_date, event_time and class_name.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/calendar" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} for anything about what is coming up, due, scheduled or on their list, and to find an event_id before removing one. Answer only from what it returns, using the date on this turn's Current time line for "today" and "this week".
+    routingTags: [school, schedule, education]
+    tags: [education, route-backed]
+  - name: lm-my-assignments
+    displayName: My Assignments
+    type: api
+    category: education
+    description: The assignments of the person's classes, soonest due first, each with title, class_name, assignment_type, due_date and status.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/assignments" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks about homework, assignments or what is due.
+    routingTags: [school, assignments, education]
+    tags: [education, route-backed]
+  - name: lm-add-reminder
+    displayName: Add to My School Calendar
+    type: api
+    category: education
+    description: Put one item on the person's own Little Monsters calendar - an action item, reminder, study session, due date, quiz or test. Held for the person's approval.
+    cardText: Adds this item to your Little Monsters calendar.
+    executor: { executorType: api, apiEndpoint: "POST /api/education/calendar" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200, description: "The item in the person's words (Finish the lab write-up)." }
+        eventDate: { type: string, minLength: 10, maxLength: 10, description: "The day, as YYYY-MM-DD (2026-10-21). Use the date on this turn's Current time line to resolve today, tomorrow or a weekday." }
+        eventTime: { type: string, maxLength: 8, description: "Optional time of day, 24-hour HH:MM (15:30). Leave it out when the person gave no time." }
+        eventType: { type: string, enum: [reminder, study-session, assignment, quiz, test, custom], description: "reminder for an action item or to-do; study-session for planned study; assignment, quiz or test for something due." }
+        classId: { type: string, format: uuid, description: "Optional. The class_id from lm-my-classes when the item belongs to one of the person's classes, never a class name." }
+        description: { type: string, maxLength: 1000, description: "Optional. Only a note the person asked to keep, in their own words." }
+      required: [title, eventDate, eventType]
+    usageInstructions: Call once per item; a list of action items is one call per item, each with its own date (ask for a date only when the person gave none and none is implied). Each call makes one card, so name only the items you made a card for in this reply. Never call it again for an item already proposed or saved, or because the person said yes. Say an item is saved only when its result shows an eventId.
+    routingTags: [school, reminders, education]
+    tags: [education, route-backed]
+  - name: lm-remove-reminder
+    displayName: Remove from My School Calendar
+    type: api
+    category: education
+    description: Remove one item the person added to their own Little Monsters calendar. Held for the person's approval.
+    cardText: Removes this item from your Little Monsters calendar.
+    executor: { executorType: api, apiEndpoint: "DELETE /api/education/calendar/{input.eventId}" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        eventId: { type: string, format: uuid, description: "Call lm-my-schedule first: the event_id exactly as it lists it, never the title." }
+      required: [eventId]
+    usageInstructions: Read lm-my-schedule first and send the event_id of the item the person named. Class due dates set by a teacher cannot be removed here.
+    routingTags: [school, reminders, education]
+    tags: [education, route-backed]
+  - name: lm-my-lectures
+    displayName: My Lectures
+    type: api
+    category: education
+    description: The person's most recent lectures across their classes, newest first, each with lecture_id, class_id, class_name, lecture_date, flashcard_set_id and whether notes, slides, a transcript and a recording exist.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/lectures/recent" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} to find a lecture the person names ("today's lecture", "my photosynthesis lecture") and its lecture_id, class_id and flashcard_set_id before any other lecture tool.
+    routingTags: [school, lectures, education]
+    tags: [education, route-backed]
+  - name: lm-lecture-notes
+    displayName: Lecture Notes
+    type: api
+    category: education
+    description: One lecture's study notes (markdown) and transcript.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/lectures/{input.lectureId}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        lectureId: { type: string, format: uuid, description: "The lecture_id from lm-my-lectures, never a title." }
+      required: [lectureId]
+    usageInstructions: Read lm-my-lectures first. Use the notes to summarise or answer questions about the lecture; quote only what they say.
+    routingTags: [school, lectures, education]
+    tags: [education, route-backed]
+  - name: lm-make-flashcards
+    displayName: Make Flashcards
+    type: api
+    category: education
+    description: Generate a new flashcard set for one of the person's own classes, grounded in that class's material, focused on a topic when given, or made from one chapter of a class book (materialId + chapter).
+    executor: { executorType: api, apiEndpoint: "POST /api/education/flashcards/generate" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        classId: { type: string, format: uuid, description: "The class_id from lm-my-classes, lm-my-lectures or lm-my-books." }
+        topic: { type: string, maxLength: 200, description: "Optional focus, such as the lecture's topic (photosynthesis)." }
+        count: { type: integer, minimum: 3, maximum: 20 }
+        materialId: { type: string, format: uuid, description: "A book's materialId from lm-my-books, to make the cards from one of its chapters (with chapter and that book's classId)." }
+        chapter: { type: integer, minimum: 1, maximum: 99, description: "The chapter number, with materialId." }
+      required: [classId]
+    usageInstructions: Call once when the person asks for new flashcards. For a book chapter pass the book's classId, materialId and chapter from lm-my-books. Give the answer's studyUrl exactly as returned (a relative link starting /api/education/) as a markdown link named "Study the flashcards". Never write any other URL or host for it.
+    routingTags: [school, flashcards, education]
+    tags: [education, route-backed]
+  - name: lm-make-quiz
+    displayName: Make a Practice Quiz
+    type: api
+    category: education
+    description: Generate a multiple-choice practice quiz for one of the person's classes, grounded in the class material and focused on a topic when given.
+    executor: { executorType: api, apiEndpoint: "POST /api/education/quiz/generate" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        classId: { type: string, format: uuid, description: "The class_id from lm-my-classes or lm-my-lectures." }
+        topic: { type: string, maxLength: 200, description: "Optional focus, such as the lecture's topic." }
+        count: { type: integer, minimum: 3, maximum: 10 }
+      required: [classId]
+    usageInstructions: Call once when the person asks for a quiz. Show the questions and choices (the answers are not returned and are never invented), then give the answer's quizUrl exactly as returned (a relative link starting /api/education/) as a markdown link named "Take the quiz" so they can answer and get it graded. Never write any other URL or host for it.
+    routingTags: [school, quiz, education]
+    tags: [education, route-backed]
+  - name: lm-lecture-summary-pdf
+    displayName: Lecture Summary PDF
+    type: api
+    category: education
+    description: Make a PDF of one lecture's summary notes and save it to the person's files.
+    executor: { executorType: api, apiEndpoint: "POST /api/education/lectures/{input.lectureId}/summary-pdf" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        lectureId: { type: string, format: uuid, description: "The lecture_id from lm-my-lectures, never a title." }
+      required: [lectureId]
+    usageInstructions: Read lm-my-lectures first. The answer has downloadUrl and fileName; give the person the downloadUrl as a markdown link named with the fileName. Say the PDF is ready only when the answer has a downloadUrl.
+    routingTags: [school, lectures, pdf, education]
+    tags: [education, route-backed]
+  - name: lm-my-books
+    displayName: My Books
+    type: api
+    category: education
+    description: The books (class materials) the person can read in their classes, each with its materialId, title, class and subject.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/my-books" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call before reading or making cards from a book. When the person's words match more than one book or class (two math books, two math classes), ask which one and name the choices; do not pick one.
+    routingTags: [school, textbooks, education]
+    tags: [education, route-backed]
+  - name: lm-book-chapter
+    displayName: Book Chapter
+    type: api
+    category: education
+    description: One chapter of a class book - its heading and text - or, when the chapter is not found, the chapter headings the book has.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/materials/{input.materialId}/chapters/{input.chapter}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        materialId: { type: string, format: uuid, description: "The book's materialId from lm-my-books, never a title." }
+        chapter: { type: integer, minimum: 1, maximum: 99, description: "The chapter number." }
+      required: [materialId, chapter]
+    usageInstructions: Read lm-my-books first. Write lesson summaries and answers from the chapter text only. When found is false, say the chapter was not found and list the chapters it has (or that its text has no chapter headings).
+    routingTags: [school, textbooks, education]
+    tags: [education, route-backed]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# UI SURFACES — toolbar/ribbon config (ADR-085 `toolbar`). Static entries are
+# ribbon icons; the dynamic block generates one icon per lm_classes row.
+# ─────────────────────────────────────────────────────────────────────────────
+ui:
+  # No floating `assistant:` bubble. It sat in the corner where every other application shows the
+  # Jarvis orb, so a student pressing "Jarvis" reached the textbook Tutor, which cannot add a class
+  # or read their schedule. The Tutor is the lm-tutor tab below; the corner is Jarvis, which reaches
+  # this app through the tools declared under `tools:`.
+  static:
+    - { toolName: lm-test-prep, label: SAT & ACT, icon: codicon codicon-mortar-board, iframeUrl: /api/education/test-prep, section: top }
+    - { toolName: lm-dashboard,     label: Class dashboard,   icon: codicon codicon-home,        iframeUrl: /api/education/dashboard,        section: top }
+    - { toolName: lm-myday,         label: My Day,            icon: codicon codicon-calendar,            iframeUrl: /api/education/my-day,           section: top }
+    - { toolName: lm-tutor,         label: Tutor,             icon: codicon codicon-comment-discussion,  iframeUrl: /api/education/tutor,            section: top }
+    - { toolName: lm-flashcards,    label: Flashcards,        icon: codicon codicon-versions,            iframeUrl: /api/education/flashcards-hub,   section: top }
+    - { toolName: lm-arcade,        label: Games,             icon: codicon codicon-game,                iframeUrl: /api/education/arcade,           section: top }
+    - { toolName: lm-monsters,      label: My Monsters,       icon: codicon codicon-heart,               iframeUrl: /api/education/my-monsters,      section: top }
+    - { toolName: lm-recorder,      label: Record,            icon: codicon codicon-record,              iframeUrl: /api/education/recorder,         section: top }
+    # This package-owned lecture picker calls the framework-resident deck-generation skill
+    # declared in `uses`; it does not require the separately packaged AI Office surface.
+    - { toolName: lm-presentations, label: Presentations,     icon: codicon codicon-graph,               iframeUrl: /api/education/presentation, section: top }
+    - { toolName: lm-timelines,     label: Timelines,         icon: codicon codicon-history,             iframeUrl: /api/education/timelines,        section: top }
+    # Formula Lab is STEM's Formulas tab since 2026-11-06: /api/education/formula-lab opens /api/education/stem-helpers?tab=formulas.
+    # The tile stays because home-experience and classroom-experience name the lm-formula-lab surface (removing it suspends their composites).
+    - { toolName: lm-formula-lab,   label: Formula Lab,       icon: codicon codicon-symbol-operator,     iframeUrl: /api/education/formula-lab,      section: top }
+    - { toolName: lm-stem,          label: STEM Helpers,      icon: codicon codicon-beaker,              iframeUrl: /api/education/stem-helpers,     section: top }
+    - { toolName: lm-citations,     label: Citations,         icon: codicon codicon-quote,               iframeUrl: /api/education/citations,        section: top }
+    - { toolName: lm-files,         label: My Files,          icon: codicon codicon-folder,              iframeUrl: /api/education/files,            section: top }
+    # The standard email viewer (Intelligent Communication's inbox; each person connects their own mailbox),
+    # shown below the Little Monsters top bar by tools/standard-view.html. Saved lecture PDFs and decks live
+    # in My Files -> Saved (?view=saved), and /api/education/storage opens /api/education/files?view=saved.
+    - { toolName: lm-email,         label: Email,             icon: codicon codicon-mail,                iframeUrl: /api/education/email,            section: top }
+    - { toolName: lm-teacher,       label: Teacher,           icon: codicon codicon-mortar-board,        iframeUrl: /api/education/teacher,          section: bottom }
+    - { toolName: lm-voice-settings, label: Voice,            icon: codicon codicon-unmute,              iframeUrl: /api/education/voice-settings,   section: bottom }
+  dynamic:
+    source: lm_classes
+    where: "status = 'active'"
+    toolNameTemplate: "lm-class-{class_id_prefix}"
+    labelField: name
+    icon: codicon codicon-book
+    iframeUrlTemplate: /api/education/class?classId={class_id}
+    section: top
+    # ADR-085 generic per-user visibility: the framework asks THIS endpoint (with the
+    # caller's session) which lm-* tools the caller may see — the static surfaces for their
+    # role plus their class icons. Fail-closed.
+    visibility:
+      endpoint: /api/education/class-tool-keys
+      pattern: "lm-*"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ROUTES — compiled JS bundled in this package (routes/*.js), mounted in-process
+# by the loader at activation (ADR-085 P1, flag APP_PACKAGE_DYNAMIC_ROUTES).
+# The .js files are produced by the extraction build — see BUILD.md.
+# ─────────────────────────────────────────────────────────────────────────────
+routes:
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/little-monsters/review
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/little-monsters/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/little-monsters/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - { module: routes/education-routes.js,          factory: createEducationRoutes,         mountPath: /api/education, requiresAuth: true,  requiresContext: true }
+  - { module: routes/education-calendar-routes.js,  factory: createEducationCalendarRoutes, mountPath: /api/education, requiresAuth: true,  requiresContext: true }
+  - { module: routes/education-voice-routes.js,     factory: createEducationVoiceRoutes,    mountPath: /api/education, requiresAuth: true,  requiresContext: false }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# MIGRATIONS — this app's OWN schema, bundled and applied idempotently on install
+# (ADR-085 P2 migration runner). Tracked per-app so uninstall can optionally drop it.
+# ─────────────────────────────────────────────────────────────────────────────
+# Ordered: 019 creates the base lm_* schema; the rest ALTER/extend it.
+# (migrations/uninstall.sql is NOT listed — it is the explicit opt-in teardown, ADR-085 §5.)
+migrations:
+  - migrations/019-education-platform.sql
+  - migrations/020-seed-education-bots.sql
+  - migrations/021-calendar-and-notifications.sql
+  - migrations/024-lecture-slides.sql
+  - migrations/025-calendar-google-sync.sql
+  - migrations/026-education-identity.sql
+  - migrations/027-class-publishing.sql
+  - migrations/028-class-materials.sql
+  - migrations/029-material-sharing.sql
+  - migrations/030-multi-tenant.sql
+  - migrations/031-tenant-domain-uniqueness.sql
+  - migrations/032-oidc-principal-binding.sql
+  - migrations/033-flashcard-set-ownership.sql
+  - migrations/034-material-rag-lifecycle.sql
+  - migrations/035-enrollment-tenant-invariant.sql
+  - migrations/036-authoritative-progress.sql
+  - migrations/037-authorization-audit.sql
+  - migrations/038-rewards.sql
+  - migrations/039-test-prep.sql
+  - migrations/040-test-prep-records.sql
+  - migrations/041-test-prep-bank.sql
+  - migrations/042-reference-features.sql
+  - migrations/native/001-little-monsters.sql
+# The native kernel applies the final-shape native file above in place of the PostgreSQL-only
+# forms below (it accepts no PL/pgSQL triggers, catalog-probing DO guards or platform tables).
+nativeMigrations:
+  - id: migrations/020-seed-education-bots.sql
+    native: skip
+    reason: "It seeds the platform's agents and persona_layers tables, which are not package tables; the native kernel registers the six bots from this manifest's bots: block."
+  - id: migrations/031-tenant-domain-uniqueness.sql
+    native: skip
+    reason: "Its unique lower(domain) index is in migrations/native/001-little-monsters.sql; the DO block that refuses duplicate historical domains is PostgreSQL-only and a fresh native scope has none."
+  - id: migrations/032-oidc-principal-binding.sql
+    native: skip
+    reason: "Its external_issuer column and (external_issuer, external_id) unique index are in migrations/native/001-little-monsters.sql; the native kernel has no DROP INDEX, and the retired subject-only index 026 created admits one learner per subject in a person's own native scope, which is that person."
+  - id: migrations/033-flashcard-set-ownership.sql
+    native: skip
+    reason: "Its owner_student_id column and private-owner index are in migrations/native/001-little-monsters.sql; its DO-guarded NOT VALID constraints are PostgreSQL-only."
+  - id: migrations/035-enrollment-tenant-invariant.sql
+    native: skip
+    reason: "Its enrollment tenant_id column and the (student_id, tenant_id) and (class_id, tenant_id) unique indexes are in migrations/native/001-little-monsters.sql; its cross-tenant DO check, PL/pgSQL tenant trigger and composite foreign keys are PostgreSQL-only, and one person's native scope holds only the seeded default school."
+  - id: migrations/036-authoritative-progress.sql
+    native: skip
+    reason: "Its XP dedupe key and lm_quiz_attempts table are in migrations/native/001-little-monsters.sql; its PL/pgSQL tenant trigger and composite foreign keys are PostgreSQL-only."
+  - id: migrations/037-authorization-audit.sql
+    native: skip
+    reason: "Its lm_authorization_audit table and indexes are in migrations/native/001-little-monsters.sql; its PL/pgSQL stamp and append-only triggers are PostgreSQL-only."
+
+# Voice channels (provider ids from the swarm voice-providers registry; swarm-default defers).
+voice:
+  tts: { provider: gemini-tts }
+  stt: { provider: swarm-default }
+
+# ── Workflow + ticket type (rides the kernel queue; the app does not own it) ──
+ticketType: education
+workflow:
+  name: Education Processing Pipeline
+  pipeline: education
+  workerBot: lecture-scribe
+  phases: [intake, processing, delivery]
+
+# Theme is a requested host skin id; an unregistered id falls back to the operator's theme.
+# The education surface styling that must travel with the package is bundled via sharedCss.
+theme: little-monsters
+sharedCss: ui/education.css
+
+# Ribbon visibility when /cockpit?app=little-monsters is focused.
+ribbon:
+  hideFrameworkItems: [tickets, chat, calendar, addressbook, dashboard, logs, operations]
+  defaultView: lm-dashboard
+  # Offer the cockpit Concierge panel (backed by chatBot: class-tutor) beside Little Monsters screens.
+  hideChatPanel: false
+
+summary:
+  path: /api/little-monsters/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+integrations:
+  offers:
+    - id: prepare-study-plan
+      label: Prepare a study plan
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

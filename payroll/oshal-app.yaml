@@ -1,0 +1,181 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register every shipped test suite with explicit sealed-runner prerequisites; preserve readiness smoke (2.3.1).
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Declare the stable framework general-bot as Payroll's right-rail concierge (2.3.2); all payroll calculations and mutations remain deterministic.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Serialise the lazy schema bootstrap under a package-owned advisory lock so concurrent first requests on a fresh database no longer race on CREATE TABLE (2.3.5).
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 2.3.7: UX audit batch 7 (payroll-home SPLIT): 4-step Add Employee wizard (Name & status / Pay / Federal W-4 & state / Elections & prior YTD), semantic ARIA tablist + phone 4+More bottom bar, 44px W-4 switches, dynamic state picker from /api/payroll/states, and 1-sentence lede with Help sheet. Guard: tests/payroll-ux-batch7.test.mjs.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 2.3.8: what a person reads or hears in Payroll names the product Open Swarm; technical identifiers keep their forms.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 14): both banking calendars are transcribed tables with their years (Federal Reserve K.8 2026-2030; IRS Publication 15 (2026) list plus the 2027 early-release draft, marked unverified); a year a table does not hold is refused in words; run creation moves a pay date off a Federal Reserve holiday and says why.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 8): the deposit report groups paydays by deposit period with IRS-holiday due dates, applies the $100,000 rule to taxes accumulated in the period, reports a forced switch to semiweekly and the $2,500 pay-with-return test; Settings works out the depositor status from the four lookback quarters.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 7): garnishment orders through one allocator with cumulative federal ceilings (support at its own percentage, agency orders per 31 CFR 285.11, the federal levy against the 2026 Publication 1494 exempt amount), support before a levy only when entered before it, refusals where priority is state law; approval keeps earning-row lines on their engine and settles each order's balance; Employees > orders; migration 002 adds the order facts.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 3): hours by the workday on earning rows with the workweek from the employer's fixed workweek; a workweek two checks split is paid over the whole workweek; Reports > FLSA payroll record (29 CFR 516.2) from stored rows with keep-until dates; migration 003 adds the work date, the workweek start time and the employee's occupation and title.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
+# -----------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — payroll ("Payroll")
+#
+# Run an ADP-style payroll over your own employee roster: employees with W-4 +
+# election profiles, pay runs (gross → pre-tax → federal percentage-method
+# withholding + FICA with wage-base/additional-Medicare YTD caps → flat state →
+# net), printable pay stubs, and register / quarterly-liability / W-2-preview
+# reports.
+#
+# Deterministic I/O — no LLM and no packaged domain bot. Tax math is arithmetic over the versioned
+# tables in src-routes/payroll-tax-tables.ts (2026 figures, sources noted in the
+# module); an LLM never computes a dollar. The payments-pattern app shape.
+#
+# oshal COMPUTES payroll and PRODUCES the artifacts — the ACH file, the checks,
+# the 941/940/RT-6 worksheets, the W-2s and the EFW2 submission. Your own bank
+# and the tax agencies execute them; oshal transmits nothing and holds no funds.
+# Every irreversible action (approve, void, generate an ACH file, produce a W-2
+# or EFW2, allocate check numbers, rewrite an account from a notification of
+# change) sits behind the explicit-confirm 428 gate.
+#
+# Every table is user_sub-scoped (one OIDC sub = one company) with tier-1
+# owner RLS applied at the lazy-DDL chokepoint — no migrations needed.
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: payroll
+suite: ai-finance   # ADR-097: primary catalog shelf — the app serves the business owner-operator
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features: []   # no model in the loop (T0)
+displayName: Payroll
+description: >-
+  Run payroll for your team, ADP-style, then pay, file and RECONCILE from the same place.
+  Earnings codes with FLSA overtime computed per workweek; typed deductions with garnishment
+  priority; encrypted SSN/EIN; gross-up; void corrections. Produces the NACHA ACH file your own
+  bank executes, printable checks, Form 941/940 and Florida RT-6 worksheets, issuable W-2s and
+  the SSA EFW2 submission, then reads your bank's returns and notifications of change back in so
+  a failed deposit is visible instead of silent. Deterministic: no LLM computes a dollar, and
+  every tax constant cites the primary IRS/SSA document it was verified against.
+  Open Swarm computes and produces; your bank and the agencies execute. It transmits nothing.
+version: 2.4.0
+status: active
+
+theme: ocean
+# Payroll math remains deterministic; the stable framework concierge owns the conversational rail.
+chatBot: general-bot
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: payroll
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/payroll/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# Kernel skills this package IMPORTS (ADR-085 s2). Declared because an undeclared
+# import is invisible to the prune guard: the first carve that drops the skill
+# would break this app at MOUNT time, not at compile time.
+uses:
+  - test-catalog
+  - memory         # @/features/personal-data vault crypto — SSN/bank encryption at rest
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+# Payroll data is employee PII + compensation — guests never reach it.
+guestTier: blocked
+
+# Compiled-JS route (built from src-routes/ by `oshal-app build`). One OIDC mount;
+# every handler also self-checks callerSub; POST /runs/:id/approve additionally
+# requires the explicit write confirmation (428 without it).
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/payroll/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/payroll/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/payroll-routes.js
+    factory: createPayrollRoutes
+    mountPath: /api/payroll
+    auth: oidc
+    requiresContext: true
+
+# No ticketType / bots — payroll is a deterministic controller-side app.
+# No migrations: owner-scoped tables are created lazily at the RLS chokepoint.
+# Every payroll table is declared here in its final shape AND created lazily by the route (which
+# also adds the later columns with ALTER): the legacy platform applies the lazy DDL, the native
+# kernel provisions the declaration in each person's scope before their first read or write and
+# verifies the route's DDL against it.
+migrations:
+  - migrations/001-payroll.sql
+  - migrations/002-payroll-garnishment-orders.sql
+  - migrations/003-payroll-flsa-records.sql
+
+ui:
+  static:
+    - toolName: payroll-home
+      label: Payroll
+      icon: codicon codicon-organization
+      iframeUrl: /api/payroll/
+      section: top
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  defaultView: payroll-home
+
+summary:
+  path: /api/payroll/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+integrations:
+  offers:
+    - id: review-finance
+      label: Review with Finance
+      targetApp: finance
+      targetAction: review-context
+      contextType: financial-review
+      version: 1
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml

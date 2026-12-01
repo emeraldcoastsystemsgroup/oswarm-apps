@@ -1,0 +1,793 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<script>
+// Artifact exchange opens the app's first surface; its owned manual editor receives MP4 handles.
+{const refs=new URLSearchParams(location.search).getAll('artifact');if(refs.length&&new Set(refs).size===1&&/^art_[A-Za-z0-9_-]{8,64}$/.test(refs[0]))location.replace('/api/video/editor?artifact='+encodeURIComponent(refs[0]));}
+</script>
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Video Studio — Open Swarm</title>
+<!-- 1.14.12 | maintainer@emeraldcoastsystemsgroup.com | Open a transferred brief directly in the Idea step. -->
+<!-- 1.14.11 | maintainer@emeraldcoastsystemsgroup.com | Reveal the editable storyboard when a connected app hands off a brief. -->
+<!-- 1.14.2 | maintainer@emeraldcoastsystemsgroup.com | Surface title names Open Swarm. -->
+<!-- 1.13.1 | maintainer@emeraldcoastsystemsgroup.com | When rendering is unconfigured, withhold the studio split behind an Open Video editor card; when configured, step 1-2-3-4 with Cancel, localStorage draft persistence, 44px controls, and clean empty state. -->
+<!-- unreleased | maintainer@emeraldcoastsystemsgroup.com | With rendering not configured, the subtitle under the title says so from the first paint and names what Storyboard it does offer: the Generate hint showed only after a storyboard, so the screen and the concierge (sweep 9: "will generate a storyboard and render a real .mp4") promised a render this installation cannot make. -->
+<!-- unreleased | maintainer@emeraldcoastsystemsgroup.com | Generate video says when rendering is not configured on this installation: a 503 native_executor_unavailable shows "Video rendering is not configured on this installation" with the kernel's reason instead of the raw code, and when /pump/status reports the render executor unconfigured (check native-render-unconfigured) the Generate button is disabled with that reason in place of the "Veo renders each scene" promise. -->
+<!-- 1.6.1 | maintainer@emeraldcoastsystemsgroup.com | The family audience view for the Home shell (ADR-164 D6): with ?audience=family the shared kit paints the signed-in account's saved series (where each stands, episodes finished, season cut), the episodes and season cuts the studio saved a watch link for (opening in a new tab) and the home summary's counts, from GET /series and GET /home-summary only. Every start step of the full page (the videos list, which scans the caller's connected storage, the series read, the control and joke-pump listeners, Create's brand-kit read, the handoff listener and the connected-actions mount) runs only when no audience view renders. -->
+<!-- 1.6.0 | maintainer@emeraldcoastsystemsgroup.com | Show owner-scoped season artifacts, validate series watch links and clear stale success on failed reads. -->
+<!-- 1.5.0: Use my brand colors buttons add the Create brand kit's colors, in words, to the video and series style fields. -->
+<!-- Framework theme tokens + the bootstrap that picks the operator's theme (and follows it live).
+     Theme files scope to [data-theme="…"] with NO :root fallback, so the default on <html> above
+     matters — without it the surface would have no colors at all. -->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Home shell opens this page with ?audience=family: the signed-in account's saved
+     series (where each one stands and how many of its episodes are finished), the episodes and season cuts the studio
+     saved a watch link for, and the counts of the package's own home summary, painted by the shared kit in the family
+     grammar. On open it reads only GET /api/video/series and GET /api/video/home-summary, owner-scoped SELECTs under the
+     caller's session. It never reads /list (that scans the caller's connected storage), the joke pump, the render node
+     or Create's brand kit; it never storyboards, renders, uploads, writes a series or approves a script, and it writes
+     nothing. A watch link opens in a new tab. Any other request runs the full Video Studio page below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var FULL = '/cockpit/?app=video', KICKER = 'Our videos';
+  var SERIES_WORDS = { scripting: 'Being written', awaiting_approval: 'Waiting for your OK on the scripts', rendering: 'Being made', assembling: 'Being put together', done: 'Finished', failed: 'Did not finish' };
+  var EPISODE_WORDS = { planned: 'Not written yet', scripted: 'Script written', storyboarded: 'Scenes planned', rendering: 'Being made', rendered: 'Made, not put together yet', assembled: 'Finished', failed: 'Did not finish' };
+  function call(path) {
+    return fetch('/api/video' + path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error((j && j.error) || ('HTTP ' + r.status)); e.status = r.status; throw e; } return j || {}; });
+    }, function () { throw new Error('Video Studio could not be reached just now.'); });
+  }
+  function refused(e) { return !!e && (e.status === 401 || e.status === 403); }
+  // The home summary is its own mount and may fail on its own: the series still show and its counts read as not checked.
+  function summary() { return call('/home-summary').catch(function (e) { if (refused(e)) throw e; return null; }); }
+  // The route sends each count as digits in a string, or the word 'Unavailable' when that source failed.
+  function metric(sum, id) {
+    var m = ((sum && (sum.metrics || sum.tiles)) || []).filter(function (x) { return x && x.id === id; })[0];
+    return m && typeof m.value === 'string' && /^\d+$/.test(m.value.trim()) ? Number(m.value) : null;
+  }
+  // Artifact metadata is untrusted: only a credential-free http(s) link is offered, the full page's own rule.
+  function watchLink(value) {
+    if (typeof value !== 'string' || !value) return null;
+    try { var u = new URL(value); return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password ? u.href : null; } catch (_) { return null; }
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function word(words, status) { return words[status] || (status ? 'Status: ' + status : 'Status not recorded'); }
+  function lower(text) { return text.charAt(0).toLowerCase() + text.slice(1); }
+  function finished(s) { return (s.episodes || []).filter(function (e) { return e.status === 'assembled'; }).length; }
+  // A season cut uploaded with a link is ready to watch; one that exists only on the render computer says exactly that.
+  function seasonBadge(s) { return watchLink(s.seasonDriveUrl) ? 'Season cut ready' : s.seasonPath ? 'Season cut on the render computer' : null; }
+  function tile(s) {
+    var link = watchLink(s.seasonDriveUrl), count = Number(s.episode_count) || 0, waiting = s.status === 'awaiting_approval', failed = s.status === 'failed';
+    return { icon: failed ? '⚠️' : '🎬', title: s.title || 'Untitled series', text: word(SERIES_WORDS, s.status) + ' · ' + finished(s) + ' of ' + plural(count, 'episode', 'episodes') + ' finished',
+      meta: 'started ' + A.when(s.created_at), badge: waiting ? 'Needs your OK' : seasonBadge(s), tone: waiting || failed ? 'warn' : null, href: link, target: link ? '_blank' : null };
+  }
+  function watchItems(series) {
+    var out = [];
+    series.forEach(function (s) {
+      var season = watchLink(s.seasonDriveUrl), name = s.title || 'Untitled series';
+      if (season) out.push({ icon: '🎞️', title: name + ': the whole season', text: 'Every episode in one video', meta: 'opens in a new tab', href: season, target: '_blank' });
+      (s.episodes || []).forEach(function (e) {
+        var link = watchLink(e.drive_url), number = e.ordinal === null || e.ordinal === undefined ? '' : 'Episode ' + e.ordinal + ': ';
+        if (link) out.push({ icon: '▶️', title: number + (e.title || 'Untitled episode'), text: name, meta: word(EPISODE_WORDS, e.status), href: link, target: '_blank' });
+      });
+    });
+    return out;
+  }
+  function stat(id, label, n, tone, hint) { return { id: id, label: label, value: n === null ? '—' : n, tone: n ? tone : null, hint: n === null ? 'Could not check' : hint || null }; }
+  function stats(series, n) {
+    return [
+      { id: 'series', label: 'Series', value: series.length, hint: series.length >= 50 ? 'The newest 50' : null },
+      stat('review', 'Scripts to approve', n.review, 'warn'),
+      stat('active', 'Series in progress', n.active, null),
+      stat('saved', 'Videos saved, last 5 days', n.saved, null, 'Saves recorded, files not checked')
+    ];
+  }
+  // 'Nothing being made' is said only when the summary counted no script to approve and no series in progress.
+  function headline(series, n, ready) {
+    if (n.review > 0) return plural(n.review, 'series needs', 'series need') + ' your OK on the scripts';
+    if (n.active > 0) return plural(n.active, 'series', 'series') + ' in progress';
+    if (ready.length) return plural(ready.length, 'video', 'videos') + ' ready to watch';
+    if (n.saved > 0) return plural(n.saved, 'video', 'videos') + ' saved in the last 5 days';
+    if (n.review === null || n.active === null || n.saved === null) return 'Some saved work could not be checked';
+    return series.length ? 'Nothing being made right now' : 'No videos yet';
+  }
+  function lede(series) {
+    var first = series[0];
+    if (first) return 'Newest: ' + (first.title || 'Untitled series') + ', ' + lower(word(SERIES_WORDS, first.status)) + ', started ' + A.when(first.created_at) + '.';
+    return 'Video Studio turns an idea into a short video with a voiceover and captions, or writes a whole series of episodes for you to approve. Your series show up here.';
+  }
+  function model(series, sum) {
+    var n = { review: metric(sum, 'scripts-review'), active: metric(sum, 'series-active'), saved: metric(sum, 'videos-saved-5d') }, ready = watchItems(series);
+    return {
+      kicker: KICKER, title: headline(series, n, ready), lede: lede(series),
+      actions: [{ label: 'Open Video Studio', primary: true, onClick: function () { A.open(FULL); } }],
+      stats: stats(series, n),
+      sections: [
+        { kind: 'tiles', id: 'series', title: 'Our series', items: series.slice(0, 8).map(tile), empty: 'No series yet.',
+          note: 'Finished means the studio recorded the episode as put together. It does not mean it was posted anywhere.' },
+        { kind: 'list', id: 'watch', title: 'Ready to watch', items: ready.slice(0, 12), empty: 'Nothing ready to watch yet.',
+          note: 'Each one opens where the studio saved it, in a new tab. Single videos made in the studio are in its My videos list.' }
+      ]
+    };
+  }
+  function family() {
+    return Promise.all([call('/series'), summary()]).then(function (r) {
+      return model(Array.isArray(r[0].series) ? r[0].series : [], r[1]);
+    }).catch(function (e) {
+      if (!refused(e)) throw e && e.status ? new Error('Video Studio could not read the saved series (HTTP ' + e.status + ').') : e;
+      return { kicker: KICKER, title: e.status === 401 ? 'Sign in to see your videos' : 'This account cannot open Video Studio',
+        lede: e.status === 401 ? 'Video Studio shows the videos of whoever is signed in, and this session is not signed in.' : 'The Video Studio routes refused this account (HTTP 403).' };
+    });
+  }
+  // ADR-164 D6: the other shells' audience (company) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'video', escapeLabel: 'Open Video Studio in the cockpit', audiences: { family: family, company: family } });
+})();
+</script>
+<script src="/api/artifacts/send-to.js" defer></script>
+<style>
+  /* Short alias names kept, but each DERIVED from a framework token so all eleven themes work — not
+     just the dark one whose hex used to be hardcoded here. Status/accent aliases keep the old hex as
+     a fallback after the comma so the surface stays legible if a theme omits a token. */
+  :root {
+    --bg: var(--bg-primary);
+    --panel: var(--bg-card);
+    --panel2: var(--bg-tertiary);
+    --line: var(--border-color);
+    --text: var(--text-primary);
+    --muted: var(--text-muted);
+    --accent: var(--accent-primary, #ff5c8a);
+    --accent2: var(--status-success, #00d3a7);
+  }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  .brand-chip { margin-top:6px; min-height:44px; display:inline-flex; align-items:center; border:1px dashed var(--line); background:transparent; color:var(--text); border-radius:999px; padding:8px 14px; font:inherit; font-size:12.5px; cursor:pointer; }
+  .brand-chip:hover { border-color:var(--accent); }
+  body { margin:0; font-family: system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
+  .top { padding:14px 22px 10px; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .top h1 { font-size:18px; margin:0 0 2px; } .top .sub { color:var(--muted); font-size:12.5px; }
+  .unconfigured-card { max-width:560px; margin:48px auto; padding:24px; background:var(--panel); border:1px solid var(--line); border-radius:14px; }
+  .unconfigured-card h2 { margin:0 0 8px; font-size:18px; }
+  .unconfigured-card p { margin:0 0 18px; color:var(--muted); line-height:1.5; font-size:14px; }
+  .step-tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
+  .step-tab { min-height:44px; padding:8px 14px; border-radius:999px; border:1px solid var(--line); background:var(--panel); color:var(--muted); font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+  .step-tab[aria-selected="true"] { background:var(--panel2); color:var(--text); border-color:var(--accent); }
+  .split { display:flex; height:calc(100vh - 64px); }
+  .pane { overflow-y:auto; padding:18px 20px; }
+  .left { flex:1; border-right:1px solid var(--line); }
+  .right { flex:0 0 36%; }
+  .lbl { font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 10px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:12px 0 5px; }
+  input, textarea, select { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:14px; font-family:inherit; }
+  textarea { min-height:80px; resize:vertical; line-height:1.5; font-size:13.5px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; }
+  .toggles { display:flex; gap:18px; align-items:center; margin-top:12px; flex-wrap:wrap; }
+  .toggles label { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:4px 2px; margin:0; font-size:13px; color:var(--text); cursor:pointer; }
+  .toggles input { width:18px; height:18px; }
+  .rangewrap { display:flex; align-items:center; gap:10px; } .rangewrap input { flex:1; min-height:44px; }
+  .btn { min-height:44px; border:none; border-radius:9px; padding:10px 18px; font-size:14px; font-weight:600; cursor:pointer; background:var(--accent); color:var(--text-on-accent, #fff); }
+  .btn.ghost { background:var(--panel2); border:1px solid var(--line); color:var(--text); }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .bar { display:flex; align-items:center; gap:12px; margin-top:16px; flex-wrap:wrap; }
+  .hint { color:var(--muted); font-size:12px; }
+  .result { margin-top:14px; padding:12px 14px; border-radius:10px; font-size:13.5px; display:none; }
+  .result.ok { background:rgba(0,211,167,.1); border:1px solid var(--accent2); color:var(--accent2); display:block; }
+  .result.err { background:rgba(255,90,90,.1); border:1px solid #ff5a5a; color:#ff9a9a; display:block; }
+  .result a { color:inherit; font-weight:700; }
+  .scenes { margin-top:8px; }
+  .scene { background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:12px 13px; margin-bottom:10px; }
+  .scene .sh { display:flex; align-items:center; gap:8px; margin-bottom:7px; }
+  .scene .sn { flex:0 0 auto; width:22px; height:22px; border-radius:6px; background:var(--panel2); color:var(--muted); font-size:11px; text-align:center; line-height:22px; }
+  .scene .sd { margin-left:auto; color:var(--muted); font-size:11.5px; }
+  .scene textarea { min-height:46px; }
+  .scene .row { margin-top:7px; }
+  .vid { background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:12px 14px; margin-bottom:10px; }
+  .vid .vt { font-weight:600; font-size:13.5px; word-break:break-word; }
+  .vid .vm { color:var(--muted); font-size:11.5px; margin:3px 0 8px; }
+  .vid a { color:var(--accent); text-decoration:none; font-size:12.5px; font-weight:600; }
+  .vid video { width:100%; border-radius:8px; margin-top:6px; background:#000; }
+  .empty { background:var(--panel); border:1px dashed var(--line); border-radius:12px; padding:22px; text-align:center; color:var(--muted); font-size:13px; }
+  .spin { color:var(--muted); font-size:13px; }
+  ::-webkit-scrollbar{width:10px;height:10px} ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:var(--scrollbar-thumb,rgba(255,255,255,.14));border-radius:6px}
+  html{scrollbar-width:thin;scrollbar-color:var(--scrollbar-thumb,rgba(255,255,255,.14)) transparent}
+  @media (max-width: 640px) {
+    .split { flex-direction: column; height: auto; }
+    .left { border-right: none; border-bottom: 1px solid var(--line); }
+    .right { flex: none; width: 100%; }
+    .grid3, .grid2 { grid-template-columns: 1fr 1fr; }
+    input, textarea, select { font-size: 16px; }
+    .top { padding: 12px 14px 10px; }
+  }
+</style>
+  <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+</head>
+<body>
+  <section class="unconfigured-card" id="unconfiguredCard" hidden>
+    <h2>Video generation is off on this installation</h2>
+    <p id="unconfiguredReason">Video rendering is not configured on this installation. Use Video editor to trim, title, score and export clips.</p>
+    <div class="bar">
+      <button type="button" class="btn" id="openEditorBtn" onclick="openVideoEditor()">Open Video editor</button>
+      <button type="button" class="btn ghost" id="draftAnywayBtn" onclick="revealStoryboardOnly()">Draft a text storyboard</button>
+    </div>
+  </section>
+
+  <div class="top" id="studioHeader">
+    <div>
+      <h1>Video Studio</h1>
+      <div class="sub" id="studioSub">Shape an idea, review scenes, and render a short video with voiceover and captions.</div>
+    </div>
+  </div>
+  <div class="split" id="studioSplit">
+    <div class="pane left">
+      <nav class="step-tabs" role="tablist" aria-label="Video Studio steps">
+        <button type="button" class="step-tab" id="stepTab1" role="tab" aria-selected="true" onclick="setStep(1)">1 · Shape</button>
+        <button type="button" class="step-tab" id="stepTab2" role="tab" aria-selected="false" onclick="setStep(2)">2 · Idea</button>
+        <button type="button" class="step-tab" id="stepTab3" role="tab" aria-selected="false" onclick="setStep(3)">3 · Storyboard</button>
+        <button type="button" class="step-tab" id="stepTab4" role="tab" aria-selected="false" onclick="setStep(4)">4 · Generate</button>
+      </nav>
+
+      <div id="stepPane1">
+        <div class="lbl">1 · Shape</div>
+        <div class="grid2">
+          <div><label for="style">Style</label><input id="style" value="clean explainer" placeholder="e.g. clean documentary, illustrated" />
+            <button type="button" class="brand-chip" data-brand-target="style" hidden>Use my brand colors</button></div>
+          <div><label for="tone">Tone</label><input id="tone" value="energetic" placeholder="e.g. calm tutorial, upbeat" /></div>
+        </div>
+        <div class="grid3">
+          <div><label for="aspect">Aspect</label>
+            <select id="aspect"><option value="9:16">9:16 (Shorts/Reels/TikTok)</option><option value="1:1">1:1 (Square)</option><option value="16:9">16:9 (Wide)</option></select>
+          </div>
+          <div><label for="voice">Voice</label>
+            <select id="voice"><option value="swarm">Voiceover (default voice)</option><option value="none">No voiceover</option></select>
+          </div>
+          <div><label for="music">Music</label>
+            <select id="music"><option value="none">No music</option><option value="upbeat">Upbeat</option><option value="chill">Chill</option></select>
+          </div>
+        </div>
+        <label for="len">Target length: <b id="lenVal">20</b>s</label>
+        <div class="rangewrap"><span class="hint">4s</span><input id="len" type="range" min="4" max="90" step="2" value="20" /><span class="hint">90s</span></div>
+        <div class="toggles">
+          <label><input id="captions" type="checkbox" checked /> Burn-in captions</label>
+        </div>
+        <div class="bar">
+          <button type="button" class="btn" id="nextIdeaBtn" onclick="setStep(2)">Next: Idea</button>
+        </div>
+      </div>
+
+      <div id="stepPane2" hidden>
+        <div class="lbl">2 · Idea</div>
+        <textarea id="idea" placeholder="e.g. A four-shot morning coffee demo ending with a warm pour and a closing tip."></textarea>
+        <div class="bar">
+          <button type="button" class="btn" id="sbBtn" onclick="storyboard()">Storyboard it</button>
+          <button type="button" class="btn ghost" id="sbCancelBtn" onclick="cancelStoryboard()" hidden>Cancel</button>
+          <span class="hint" id="sbHint"></span>
+        </div>
+      </div>
+
+      <div id="sbWrap" style="display:none">
+        <div class="lbl" style="margin-top:8px">3 · Storyboard <span class="hint" id="sbMeta"></span></div>
+        <label for="title">Title</label><input id="title" />
+        <div class="scenes" id="scenes"></div>
+        <div class="bar" id="sbStepActions">
+          <button type="button" class="btn" id="toGenStepBtn" onclick="setStep(4)">Next: Generate</button>
+          <span class="hint" id="draftSavedHint"></span>
+        </div>
+      </div>
+
+      <div id="stepPane4" hidden>
+        <div class="lbl">4 · Generate</div>
+        <div class="bar">
+          <button type="button" class="btn" id="genBtn" onclick="generate()">Generate video</button>
+          <span class="hint" id="genHint">Renders each scene in order (about 2–5 minutes per scene).</span>
+        </div>
+      </div>
+
+      <div class="result" id="result"></div>
+
+      <details id="moreBox" style="margin-top:24px;border:1px solid var(--line,#2a2a3a);border-radius:10px;padding:12px 14px">
+        <summary style="cursor:pointer;font-weight:600;min-height:36px">More · Series &amp; scheduled production</summary>
+
+        <details id="seriesBox" style="margin-top:12px;border:1px solid var(--line,#2a2a3a);border-radius:10px;padding:12px 14px">
+          <summary style="cursor:pointer;font-weight:600">Series episodes</summary>
+          <div class="lbl" style="margin-top:14px">Series title</div>
+          <input id="seriesTitle" placeholder="e.g. The Breakfast Crew" />
+          <div class="lbl" style="margin-top:12px">Premise</div>
+          <textarea id="seriesPremise" placeholder="e.g. Short kitchen tutorials where each episode solves one everyday cooking mistake."></textarea>
+          <div class="lbl" style="margin-top:12px">Style lock</div>
+          <input id="seriesStyle" placeholder="e.g. warm natural kitchen morning light" />
+          <button type="button" class="brand-chip" data-brand-target="seriesStyle" hidden>Use my brand colors</button>
+          <div class="lbl" style="margin-top:12px">Cast <span class="hint">— one per line: Name — description</span></div>
+          <textarea id="seriesCast" rows="3" placeholder="Host — Friendly home cook in a linen apron."></textarea>
+          <div class="bar" style="margin-top:12px;gap:14px;align-items:center;flex-wrap:wrap">
+            <label>Episodes <input id="seriesCount" type="number" min="1" max="20" value="1" style="width:64px" /></label>
+            <label>Scenes each <input id="seriesScenes" type="number" min="2" max="10" value="4" style="width:64px" /></label>
+          </div>
+          <div class="bar" style="margin-top:10px">
+            <button type="button" class="btn ghost" id="seriesBtn" onclick="createSeries()">Write the series</button>
+            <span class="hint" id="seriesHint"></span>
+          </div>
+          <div id="seriesList" style="margin-top:12px"></div>
+        </details>
+
+        <details id="pumpBox" style="margin-top:12px;border:1px solid var(--line,#2a2a3a);border-radius:10px;padding:12px 14px">
+          <summary style="cursor:pointer;font-weight:600">Scheduled episodes</summary>
+          <div class="bar" style="margin-top:12px;gap:10px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="btn ghost" onclick="pumpLoad()">Refresh</button>
+            <button type="button" class="btn ghost" onclick="pumpImport()">Import show library</button>
+            <button type="button" class="btn ghost" id="pumpRunBtn" onclick="pumpRun()">Run one cycle</button>
+            <span class="hint" id="pumpHint"></span>
+          </div>
+          <div id="pumpNode" class="hint" style="margin-top:10px"></div>
+          <div id="pumpShows" style="margin-top:12px"></div>
+          <div class="lbl" style="margin-top:16px">Recent cycles</div>
+          <div id="pumpRuns" class="hint" style="margin-top:6px">—</div>
+        </details>
+      </details>
+    </div>
+
+    <div class="pane right">
+      <div class="lbl">My videos</div>
+      <div id="list"><div class="spin">Loading…</div></div>
+    </div>
+  </div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let SB = null; // current storyboard
+let SB_ABORT = null;
+const DRAFT_KEY = 'oshal.video.storyboardDraft.v1';
+let storyboardRequested = false;
+
+function setStep(step) {
+  [1, 2, 3, 4].forEach((n) => {
+    const tab = $('stepTab' + n);
+    if (tab) tab.setAttribute('aria-selected', n === step ? 'true' : 'false');
+  });
+  if ($('stepPane1')) $('stepPane1').hidden = step !== 1;
+  if ($('stepPane2')) $('stepPane2').hidden = step !== 2;
+  if ($('sbWrap')) $('sbWrap').style.display = step === 3 && SB ? 'block' : 'none';
+  if ($('stepPane4')) $('stepPane4').hidden = step !== 4;
+}
+
+function openVideoEditor() {
+  if (typeof window !== 'undefined' && window.top && window.top !== window && window.top.location) {
+    window.top.location.assign('/cockpit/?app=video&view=video-editor');
+    return;
+  }
+  if (typeof location !== 'undefined') location.assign('/api/video/editor');
+}
+
+function revealStoryboardOnly() {
+  storyboardRequested = true;
+  if ($('unconfiguredCard')) $('unconfiguredCard').hidden = true;
+  if ($('studioHeader')) $('studioHeader').hidden = false;
+  if ($('studioSplit')) $('studioSplit').hidden = false;
+}
+
+function openIncomingBrief(context) {
+  const idea = $('idea');
+  const source = context.sourceUrl ? 'Source: ' + context.sourceUrl : '';
+  idea.value = [context.title, context.notes, source].filter(Boolean).join('\n\n');
+  idea.dispatchEvent(new Event('input', { bubbles: true }));
+  revealStoryboardOnly();
+  setStep(2);
+  idea.focus();
+}
+
+function saveStoryboardDraft(metaText) {
+  if (!SB) return;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(DRAFT_KEY, JSON.stringify({
+        storyboard: SB,
+        meta: metaText || $('sbMeta').textContent || '',
+        idea: $('idea').value || '',
+      }));
+      if ($('draftSavedHint')) $('draftSavedHint').textContent = 'Draft kept on this device.';
+    }
+  } catch (_) { /* private/stub window without storage */ }
+}
+
+function restoreStoryboardDraft() {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const raw = window.localStorage.getItem(DRAFT_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (!saved || !saved.storyboard || !Array.isArray(saved.storyboard.scenes)) return;
+    SB = saved.storyboard;
+    if (saved.idea && !$('idea').value) $('idea').value = saved.idea;
+    $('title').value = SB.title || '';
+    $('sbMeta').textContent = saved.meta || '';
+    renderScenes();
+  } catch (_) { /* ignore malformed draft */ }
+}
+
+function cancelStoryboard() {
+  if (SB_ABORT) { SB_ABORT.abort(); SB_ABORT = null; }
+  $('sbBtn').disabled = false;
+  if ($('sbCancelBtn')) $('sbCancelBtn').hidden = true;
+  $('sbHint').textContent = 'Storyboard cancelled.';
+}
+
+function readShape() {
+  const voiceSel = $('voice').value;
+  return {
+    style: $('style').value.trim() || 'clean explainer',
+    tone: $('tone').value.trim() || 'energetic',
+    aspectRatio: $('aspect').value,
+    targetSeconds: Number($('len').value),
+    captions: $('captions').checked,
+    voice: voiceSel === 'none' ? 'none' : 'default',
+    music: $('music').value,
+  };
+}
+
+function renderScenes() {
+  $('scenes').innerHTML = '';
+  SB.scenes.forEach((sc, i) => {
+    const el = document.createElement('div'); el.className = 'scene';
+    el.innerHTML = `<div class="sh"><span class="sn">${i + 1}</span><span class="sd">${sc.durationSec}s</span></div>
+      <textarea data-i="${i}" data-k="prompt">${esc(sc.prompt)}</textarea>
+      ${sc.narration !== '' ? `<div class="row"><label>Voiceover</label><textarea data-i="${i}" data-k="narration">${esc(sc.narration)}</textarea></div>` : ''}
+      ${sc.caption !== '' ? `<div class="row"><label>Caption</label><input data-i="${i}" data-k="caption" value="${esc(sc.caption)}" /></div>` : ''}`;
+    $('scenes').appendChild(el);
+  });
+}
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function collectScenes() {
+  document.querySelectorAll('#scenes [data-i]').forEach((node) => {
+    const i = Number(node.getAttribute('data-i')), k = node.getAttribute('data-k');
+    if (SB.scenes[i]) SB.scenes[i][k] = node.value;
+  });
+}
+
+async function storyboard() {
+  const idea = $('idea').value.trim();
+  if (!idea) { $('sbHint').textContent = 'Type an idea first.'; return; }
+  $('sbBtn').disabled = true; $('sbHint').textContent = 'Writing scenes and narration…'; hideResult();
+  if ($('sbCancelBtn')) $('sbCancelBtn').hidden = false;
+  SB_ABORT = typeof AbortController === 'function' ? new AbortController() : null;
+  try {
+    const opts = { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ idea, shape: readShape() }) };
+    if (SB_ABORT) opts.signal = SB_ABORT.signal;
+    const r = await fetch('/api/video/storyboard', opts);
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j) throw new Error(storyboardError(r.status, j));
+    SB = j.storyboard;
+    $('title').value = SB.title;
+    $('sbMeta').textContent = `· ${SB.scenes.length} ${SB.scenes.length === 1 ? 'scene' : 'scenes'} · ~${j.seconds}s · est ~$${j.estCostUsd}`;
+    renderScenes();
+    saveStoryboardDraft($('sbMeta').textContent);
+    setStep(3);
+    $('sbWrap').style.display = 'block'; $('sbHint').textContent = '';
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    $('sbHint').textContent = e.message;
+  } finally {
+    SB_ABORT = null;
+    $('sbBtn').disabled = false;
+    if ($('sbCancelBtn')) $('sbCancelBtn').hidden = true;
+  }
+}
+
+async function generate() {
+  if (!SB) return;
+  collectScenes(); SB.title = $('title').value.trim() || SB.title;
+  $('genBtn').disabled = true; hideResult(); $('genHint').textContent = 'Rendering… keep this tab open (several minutes).';
+  try {
+    const r = await fetch('/api/video/generate', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ storyboard: SB, shape: readShape() }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(generateError(r.status, j));
+    showResult(`✅ Rendered ${j.seconds}s video (est $${j.estCostUsd}) → saved to ${j.provider}.` + (j.downloadUrl ? ` <a href="${j.downloadUrl}" target="_blank">Download</a>` : ''), true);
+    loadList();
+  } catch (e) { showResult('⚠️ ' + esc(e.message), false); }
+  finally { $('genBtn').disabled = !!RENDER_UNCONFIGURED; $('genHint').textContent = RENDER_UNCONFIGURED || ''; }
+}
+
+/* Why a storyboard did not come back, in words: the route's error, or the installation's refusal (a package call that
+   ran past the request limit is named as such), with the HTTP status. Never a bare "storyboard failed". */
+function storyboardError(status, j) {
+  const said = j && (j.error || j.message);
+  if (said) return 'The storyboard could not be written: ' + said + ' (HTTP ' + status + ').';
+  const detail = j && typeof j.detail === 'string' ? j.detail : '';
+  if (/timed out/i.test(detail)) {
+    return 'The storyboard took longer than this installation allows for one request (' + detail + '). Press Storyboard again, or try a shorter idea.';
+  }
+  if (status === 401) return 'Sign in again to write a storyboard (HTTP 401).';
+  if (detail) return 'The storyboard could not be written: ' + detail + (j.refused ? ' [' + j.refused + ']' : '') + ' (HTTP ' + status + ').';
+  return 'The storyboard could not be written: the server answered HTTP ' + status + ' with no reason it could read.';
+}
+
+/* A refusal in words: an unconfigured renderer is named as such, with the installation's own reason. */
+function generateError(status, j) {
+  if (status === 503 && j && j.error === 'native_executor_unavailable') {
+    return 'Video rendering is not configured on this installation' + (j.detail ? ' (' + j.detail + ')' : '') + '.';
+  }
+  return (j && (j.error || j.message)) || 'generation failed';
+}
+
+/* Generate stays off while the installation reports no render executor; the screen withholds the render split behind the Open Video editor card. */
+let RENDER_UNCONFIGURED = null;
+async function renderReadiness() {
+  try {
+    const r = await fetch('/api/video/pump/status', { credentials: 'same-origin', cache: 'no-store' });
+    if (!r.ok) return;
+    const node = ((await r.json()) || {}).node || {};
+    if (node.check !== 'native-render-unconfigured') return;
+    RENDER_UNCONFIGURED = 'Video rendering is not configured on this installation' + (node.reason ? ' (' + node.reason + ')' : '') + '.';
+    $('genBtn').disabled = true; $('genBtn').title = RENDER_UNCONFIGURED;
+    $('genHint').textContent = RENDER_UNCONFIGURED;
+    if ($('unconfiguredReason')) $('unconfiguredReason').textContent = RENDER_UNCONFIGURED + ' Open Video editor to assemble, caption and export clips.';
+    if (!storyboardRequested) {
+      if ($('unconfiguredCard')) $('unconfiguredCard').hidden = false;
+      if ($('studioHeader')) $('studioHeader').hidden = true;
+      if ($('studioSplit')) $('studioSplit').hidden = true;
+    }
+    // Said at the top from the first paint: the Generate hint only shows after a storyboard, so the screen (and the
+    // concierge reading it) promised a rendered .mp4 here. What this installation does offer is named instead.
+    $('studioSub').textContent = 'Shape it → storyboard it. ' + RENDER_UNCONFIGURED + ' Storyboard it writes the scenes, '
+      + 'narration and captions for you to read and edit here (they are not saved); Generate video stays off until rendering is set up.';
+  } catch (e) { /* status unreadable: Generate keeps its own answer */ }
+}
+
+function showResult(html, ok){ const el=$('result'); el.innerHTML=html; el.className='result '+(ok?'ok':'err'); }
+function hideResult(){ $('result').className='result'; }
+
+async function loadList() {
+  try {
+    const r = await fetch('/api/video/list'); const j = await r.json();
+    const vids = j.videos || [];
+    if (!vids.length) { $('list').innerHTML = '<div class="empty">No rendered videos yet.</div>'; return; }
+    // ADR-139 standard tag: a rendered short is a sendable artifact (chip + right-click
+    // injected by the shared component). Only kernel-proxied download URLs qualify.
+    $('list').innerHTML = vids.map((v) => `<div class="vid"${v.downloadUrl && String(v.downloadUrl).startsWith('/api/')
+        ? ` data-artifact-source="${esc(v.downloadUrl)}" data-artifact-type="video/mp4" data-artifact-name="${esc((v.title || v.fileName || 'video').replace(/\.mp4$/i, '') + '.mp4')}"`
+        : ''}>
+      <div class="vt">${esc(v.title || v.fileName)}</div>
+      <div class="vm">${v.seconds ? v.seconds + 's · ' : ''}${v.scenes ? v.scenes + (v.scenes === 1 ? ' scene · ' : ' scenes · ') : ''}${v.provider || ''}${v.costUsd ? ' · $' + v.costUsd : ''}</div>
+      ${v.downloadUrl ? `<video controls preload="none" src="${v.downloadUrl}"></video><div style="margin-top:6px"><a href="${v.downloadUrl}" target="_blank">Download</a></div>` : (v.url ? `<a href="${v.url}" target="_blank">Open</a>` : '')}
+    </div>`).join('');
+  } catch (e) { $('list').innerHTML = '<div class="empty">Could not load videos.</div>'; }
+}
+
+/* ── SERIES ────────────────────────────────────────────────────────────────────────────
+   Creating a series does NOT render anything. It queues a ticket: the screenplay-writer
+   drafts the episodes, they wait for your approval, and only then does the remote Vids
+   node spend a render. */
+
+/** Parse the cast textarea: "Name — description" (em dash, en dash, or a plain hyphen). */
+function parseCast(text) {
+  return String(text || '').split('\n').map((l) => l.trim()).filter(Boolean).map((line) => {
+    const m = line.match(/^(.+?)\s*[—–-]\s*(.+)$/);
+    return m ? { name: m[1].trim(), description: m[2].trim() } : { name: line, description: '' };
+  });
+}
+
+async function createSeries() {
+  const title = $('seriesTitle').value.trim();
+  const premise = $('seriesPremise').value.trim();
+  if (!title || !premise) { $('seriesHint').textContent = 'A title and a premise, please.'; return; }
+  const body = {
+    title, premise,
+    styleLock: $('seriesStyle').value.trim(),
+    cast: parseCast($('seriesCast').value),
+    episodeCount: Number($('seriesCount').value) || 1,
+    scenesPerEpisode: Number($('seriesScenes').value) || 4,
+    orientation: readShape().aspectRatio === '9:16' ? 'Portrait' : 'Landscape',
+  };
+  $('seriesBtn').disabled = true; $('seriesHint').textContent = 'Queueing…';
+  try {
+    const r = await fetch('/api/video/series', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'could not create the series');
+    $('seriesHint').textContent = j.message || 'Queued.';
+    loadSeries();
+  } catch (e) {
+    $('seriesHint').textContent = e.message;
+  } finally { $('seriesBtn').disabled = false; }
+}
+
+const EP_STATE = { planned:'⏳ planned', scripted:'📝 scripted', rendering:'🎥 rendering', rendered:'🎞️ rendered', assembled:'✅ done', failed:'⚠️ failed' };
+
+/* The season cut: what a finished MULTI-episode series produces, over and above its episodes.
+   Three honest states and no fourth. A Drive link is shown ONLY when the stitch actually returned
+   one - a season that exists only on the render node says exactly that, and a series still being
+   stitched says so rather than looking finished. Returns '' when there is no season at all, which
+   is the normal case for a one-episode series. */
+// Artifact metadata is untrusted: escaping HTML does not make javascript: a safe link.
+function seriesArtifactLink(value) {
+  if (typeof value !== 'string') return '';
+  try {
+    const url = new URL(value);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return '';
+    return ` · <a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">watch</a>`;
+  } catch { return ''; }
+}
+function seasonLine(s) {
+  const watch = seriesArtifactLink(s.seasonDriveUrl);
+  if (watch) return `<div class="vm">🎬 Season cut${watch}</div>`;
+  if (s.seasonPath) return '<div class="vm">🎬 Season cut ready on the render node</div>';
+  if (s.status === 'assembling') return '<div class="vm">🎬 stitching the season cut…</div>';
+  return '';
+}
+
+async function loadSeries() {
+  try {
+    const r = await fetch('/api/video/series');
+    if (!r.ok) throw new Error('Series read failed');
+    const { series } = await r.json();
+    if (!series || !series.length) { $('seriesList').innerHTML = ''; return; }
+    $('seriesList').innerHTML = series.map((s) => `<div class="vid" style="margin-top:10px">
+      <div class="vt">${esc(s.title)} <span class="hint">· ${esc(s.status)}</span></div>
+      <div class="vm">${s.episode_count} episode${s.episode_count === 1 ? '' : 's'} · ${s.scenes_per_episode} scenes each</div>
+      ${(s.episodes || []).map((e) => `<div class="vm">${e.ordinal}. ${esc(e.title || 'untitled')} — ${EP_STATE[e.status] || esc(e.status)}${seriesArtifactLink(e.drive_url)}</div>`).join('')}
+      ${seasonLine(s)}
+    </div>`).join('');
+  } catch (e) { $('seriesList').textContent = 'Could not load series. Refresh to try again.'; }
+}
+
+/* ── THE JOKE PUMP ─────────────────────────────────────────────────────────────────────
+   Two switches per show, and they are NOT the same switch:
+     On            — the show joins the rotation. Its episodes get written. Writing is free.
+     Auto-approve  — you standing in for the approval gate. This is the only thing that lets
+                     the pump spend render credits, and it is bounded by the daily cap.
+   Everything the pump does (including refusing to run, and why) lands in the cycle list. */
+
+const OUTCOME_LABEL = {
+  skipped: 'declined', started: 'writing', scripted: 'written, waiting for you',
+  rendering: 'rendering', delivered: 'delivered', failed: 'failed',
+};
+
+async function pumpLoad(probe) {
+  $('pumpHint').textContent = probe ? 'Asking the render node…' : '';
+  try {
+    const [showsRes, statusRes] = await Promise.all([
+      fetch('/api/video/pump/shows'),
+      fetch('/api/video/pump/status' + (probe ? '?probe=1' : '')),
+    ]);
+    const shows = await showsRes.json();
+    const st = await statusRes.json();
+    $('pumpHint').textContent = '';
+
+    const n = st.node || {};
+    $('pumpNode').innerHTML = (n.available ? 'Ready' : esc(n.reason || n.check || 'Paused'))
+      + (st.dueNext ? ` · Next: ${esc(st.dueNext.title)}` : '');
+
+    const rows = (shows.shows || []).map((s) => {
+      const e = s.enrollment;
+      const on = e && e.enabled;
+      const auto = e && e.standing_authorization;
+      const paused = e && e.paused_reason;
+      return `<div class="vid" style="margin-top:8px">
+        <div class="vt">${esc(s.title)} <span class="hint">· ${s.cast.length} characters · ${s.seeds} jokes queued</span></div>
+        ${e ? `<div class="vm">${e.episodes_made || 0} made${e.last_success_at ? ' · last ' + new Date(e.last_success_at).toLocaleString() : ''}${paused ? ' · <b style="color:#e88">paused: ' + esc(e.paused_reason) + '</b>' : ''}</div>` : '<div class="vm">not imported yet</div>'}
+        <div class="bar" style="gap:12px;flex-wrap:wrap;align-items:center;margin-top:4px">
+          <label><input type="checkbox" ${on ? 'checked' : ''} onchange="pumpEnroll('${esc(s.slug)}')" id="on-${esc(s.slug)}" /> On</label>
+          <label><input type="checkbox" ${auto ? 'checked' : ''} onchange="pumpEnroll('${esc(s.slug)}')" id="auto-${esc(s.slug)}" /> Auto-approve renders</label>
+          <label>Max/day <input type="number" min="0" max="24" value="${e ? e.daily_cap : 1}" style="width:56px" id="cap-${esc(s.slug)}" onchange="pumpEnroll('${esc(s.slug)}')" /></label>
+          ${paused ? `<button class="btn ghost" onclick="pumpResume('${esc(s.slug)}')">Resume</button>` : ''}
+        </div>
+      </div>`;
+    });
+    $('pumpShows').innerHTML = rows.join('') || '<div class="empty">No shows yet — hit “Import the show library”.</div>';
+    if ((shows.rejected || []).length) {
+      $('pumpShows').innerHTML += `<div class="hint" style="margin-top:8px;color:#e88">Refused: ${shows.rejected.map((r) => esc(r.file + ' — ' + r.why)).join('<br>')}</div>`;
+    }
+
+    const runs = st.runs || [];
+    $('pumpRuns').innerHTML = runs.length ? runs.map((r) => `<div>${new Date(r.created_at).toLocaleString()} · <b>${esc(r.show_slug || '')}</b> · ${esc(OUTCOME_LABEL[r.outcome] || r.outcome)}`
+      + `${r.episode_title ? ' — ' + esc(r.episode_title) : ''}`
+      + `${r.outcome_reason ? ' <span class="hint">(' + esc(r.outcome_reason) + ')</span>' : ''}`
+      + `${r.drive_url ? ' · <a href="' + r.drive_url + '" target="_blank">watch</a>' : ''}</div>`).join('') : '—';
+  } catch (e) { $('pumpHint').textContent = 'Could not load the pump.'; }
+}
+
+async function pumpImport() {
+  $('pumpHint').textContent = 'Importing…';
+  try {
+    const r = await fetch('/api/video/pump/shows/import', { method: 'POST' });
+    const j = await r.json();
+    $('pumpHint').textContent = j.message || (j.error || 'done');
+    pumpLoad();
+  } catch (e) { $('pumpHint').textContent = 'Import failed.'; }
+}
+
+async function pumpEnroll(slug) {
+  const body = {
+    enabled: $('on-' + slug).checked,
+    standingAuthorization: $('auto-' + slug).checked,
+    dailyCap: Number($('cap-' + slug).value),
+  };
+  try {
+    const r = await fetch(`/api/video/pump/shows/${encodeURIComponent(slug)}/enroll`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const j = await r.json();
+    $('pumpHint').textContent = j.error ? j.error : 'saved';
+  } catch (e) { $('pumpHint').textContent = 'Could not save.'; }
+}
+
+async function pumpResume(slug) {
+  await fetch(`/api/video/pump/shows/${encodeURIComponent(slug)}/resume`, { method: 'POST' });
+  pumpLoad();
+}
+
+async function pumpRun() {
+  $('pumpRunBtn').disabled = true;
+  $('pumpHint').textContent = 'Checking the node, then starting one episode… (up to two minutes)';
+  try {
+    const r = await fetch('/api/video/pump/run', { method: 'POST' });
+    const j = await r.json();
+    const c = j.cycle || {};
+    $('pumpHint').textContent = j.error ? j.error : `${c.action}: ${c.detail || ''}`;
+  } catch (e) { $('pumpHint').textContent = 'The cycle could not be run.'; }
+  $('pumpRunBtn').disabled = false;
+  pumpLoad();
+}
+
+/* Start. The full page only: under an audience view the shared kit paints instead (see the head script), so no control
+   is bound and nothing is read here - not the videos list (it scans the caller's connected storage), the series or the
+   joke pump. */
+if (!window.AppView || !AppView.active()) {
+  $('len').addEventListener('input', () => { $('lenVal').textContent = $('len').value; });
+  restoreStoryboardDraft();
+  loadList();
+  loadSeries();
+  renderReadiness();
+  $('pumpBox').addEventListener('toggle', () => { if ($('pumpBox').open) pumpLoad(); });
+}
+</script>
+
+<script>
+/* Your brand: Create's brand kit, read in the viewer's own session. A "Use my brand colors" button
+   adds the brand's colors, in words, to its field (a generator reads words, not hex codes). Without
+   Create access or a saved kit every button stays hidden and nothing else changes. */
+(function () {
+  'use strict';
+  // The full page only: under an audience view the buttons stay hidden and Create's brand kit is not read.
+  if (typeof AppView !== 'undefined' && AppView.active()) return;
+  var buttons = Array.prototype.slice.call(document.querySelectorAll('.brand-chip[data-brand-target]'));
+  if (!buttons.length || typeof fetch !== 'function') return;
+  fetch('/api/create/brand-kit', { credentials: 'same-origin', cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (j) {
+      if (!j || !j.kit || !j.words || typeof j.words.phrase !== 'string' || !j.words.phrase) return;
+      var phrase = 'in brand colors: ' + j.words.phrase;
+      buttons.forEach(function (button) {
+        var field = document.getElementById(button.dataset.brandTarget);
+        if (!field) return;
+        button.hidden = false; button.title = 'Adds: ' + phrase;
+        button.addEventListener('click', function () {
+          if (field.value.indexOf(phrase) !== -1) { field.focus(); return; }
+          var base = field.value.trim().replace(/[\s.,;]+$/, ''), limit = field.maxLength > 0 ? field.maxLength : 300;
+          field.value = (base ? base + ', ' : '') + phrase;
+          if (field.value.length > limit) field.value = field.value.slice(0, limit);
+          field.dispatchEvent(new Event('input', { bubbles: true })); field.focus();
+        });
+      });
+    })
+    .catch(function () { /* No Create access or no kit: the buttons stay hidden. */ });
+})();
+</script>
+<script type="module">
+import {receiveHandoff} from '/cockpit/js/app-handoff.js';
+import {mountConnectedActions} from '/cockpit/js/app-workflows.js';
+// The full page only: under an audience view no handoff listener is added, no section is appended and no connected-actions offer is fetched.
+if (!window.AppView || !AppView.active()) {
+const input=document.getElementById('idea');
+receiveHandoff({"app":"video","action":"prepare-brief","contextType":"research-brief","version":1,"fields":["title","notes","sourceUrl"]},context=>openIncomingBrief(context));
+const element=document.createElement('section');element.className='connected-app-actions';element.setAttribute('aria-label','Connected application actions');element.style.cssText='margin:16px auto;padding:16px;max-width:1200px;border:1px solid currentColor;border-radius:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap';document.body.append(element);
+void mountConnectedActions({app:'video',element,contextForOffer:()=>{const notes=input.value.trim().slice(0,2000);return notes?{title:'Review my video brief',notes}:null;}});
+}
+</script>
+</body>
+</html>

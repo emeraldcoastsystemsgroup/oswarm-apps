@@ -1,0 +1,308 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Declare explicit Print roles and optional existing Jarvis bot authority without inferring kernel operator admission.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Sweep 11: the description began "Print a document to the swarm" and Jarvis offered home printing ("choose your home printer as the destination", "queue it for printing"). It now says what the package is: an inbound virtual printer whose documents are filed into the swarm's inbox, never printed on paper, and that it cannot print to a home or office printer. Wording only; no capability, version or authorization change. Guarded by print-ingest/tests/description.test.cjs.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 0.3.7: declare print-ingest-bot as the chatBot, so a request from Jarvis that asks to make, build, order or plan something reaches it. A workflow application with no chatBot keeps every creation request with the assistant (jarvis_creation_kept), which answered without this application's tools.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 0.3.9 (UX audit 2026-11-06, P2): one primary (the selected tab is inverted ink with its count), the editable title as the heading with a 3-line excerpt of the printed text, Match words, one readers line, sticky Approve on a phone, the title named once. Guard: tests/ux-inbox.test.cjs.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 0.4.0 (T11): documents printed to the owner's own computers (Orbit's "Let people print to this computer") wait in the kernel, which reads their text and keeps it for the owner; opening Print Inbox takes them in the owner's own session (POST /api/print-ingest/printed/collect, kernel intents print_jobs.list and print_jobs.take) and files each one awaiting approval, marked as from a printer with the computer it was printed to, the sending address, pages, size and time. Nothing is filed until Approve. Guards: tests/printed-collect.test.cjs, tests/printed-row.test.cjs.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 0.4.1 (lane mobilesweep2, the phone first-screen sweep of 2026-11-16): the Print Inbox list started 264 px down a 915 px phone (29%) under two paragraphs and the tabs. On a phone the one-line explanation steps aside (the tabs say Awaiting approval) and the printed-documents note is one compact line. Guard tests/print-phone-first-screen.test.cjs. Presentation only; the desktop is unchanged.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 0.5.0 (lane QUANTLIB1; Roger 2026-11-17: "does the quant have finance books and finance research papers loaded in its rag"): Print owns the quant library shelf `quant-library` (tenant, rag.bot) whose audience is Intelligent Trades' trading-concierge (optional dependency + bot import), so the quant reads it through the engine's knowledge rail (kernel K1, db68776d). The curated shelf source is shelves/quant-library/ (works.json with every licence read at build time, documents.jsonl passages that each start with their citation line); scripts/load-shelf.mjs files it through Print's own intake and approval, re-runnable. No route, schedule, migration or authorization.yaml change.
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — Print Ingest
+#
+# Printing becomes an intake gesture. A document printed to the oshal virtual
+# printer arrives here as recovered TEXT, a `print-queue` ticket asks where it
+# belongs, and a human approves the answer before anything is written to a
+# corpus. Approved documents can be filed to SEVERAL destinations at once, on
+# purpose: retrieval ranks within a collection, so a copy close to the bot that
+# needs it is found where a single copy in a large corpus is buried.
+#
+# ADR-135. Installs INACTIVE — nothing is ingested until an operator enables it.
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: print-ingest
+suite: ai-knowledge   # ADR-097: primary catalog shelf
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: print-queue-classify
+      unit: printed document
+      tier: T1
+      generation: none
+      degrade: template
+displayName: Print Ingest
+description: >-
+  An inbound virtual printer for the swarm: a document printed to the oshal virtual
+  printer, or sent to its inbox, is filed into the swarm's knowledge, never printed on
+  paper. Everything lands in one inbox with a recommended filing — a bot's corpus, the
+  swarm's shared knowledge, or private to you — and nothing is written until you
+  approve it. It cannot print to a home or office printer.
+version: 0.5.0
+
+# ADR-139 wave 1 — "Send to…" destination: any document becomes a print-inbox intake
+# (extracted to text on the kernel rail, then the normal dedupe/rules/approval queue).
+artifacts:
+  accepts:
+    - id: file
+      label: File in the print inbox
+      icon: 🖨️
+      types:
+        - application/pdf
+        - text/*
+        - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+        - application/msword
+      mode: post
+      endpoint: /api/print-ingest/documents/import-artifact
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+# ADR-135 D11 + the standing automation directive: a fresh install does nothing
+# until an operator explicitly activates it.
+status: inactive
+scope: public
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: print-ingest
+  ref: main
+
+# CORE-05 install readiness: reads package metadata only. No user data, no
+# provider call, no state change, no tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/print-ingest/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# ── Kernel skills this app calls (ADR-090 D8) — derived from actual imports ──
+#   @/features/rag → rag (the corpus this app files into)
+uses:
+  - rag
+  - application-authorization
+  - experience-roles
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - test-catalog
+
+# ── ADR-141 per-user readiness (asked by the Intelligent Career group's setup page) ──
+#   subscription — at least one printed document has reached this caller's inbox, which
+#   is the only honest proof the print service is subscribed and working end to end.
+readiness:
+  - name: subscription
+    path: /api/print-ingest/readiness
+    readyPointer: /subscription/ready
+    detailPointer: /subscription/detail
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [jarvis, intelligent-trades]
+    bots:
+      - app: jarvis
+        name: oshal-assistant
+      # The quant library's reader (K1: a tier-model application imports a shelf into its own bot).
+      - app: intelligent-trades
+        name: trading-concierge
+    tools: []
+    connectors: []
+
+# Legacy lifecycle hint grants no access. Native bindings below own only the exact
+# package-qualified rows and preserve original caller/tenant provenance.
+# Declaring publisher/reader roles never assigns them; swarm writes additionally
+# require verified native operator admission.
+authorization:
+  version: 1
+  catalog: authorization.yaml
+  roleTemplates:
+  - id: printer
+    version: 1
+    label: Print operator
+    members:
+    - app: print-ingest
+      role: printer
+  - id: publisher
+    version: 1
+    label: Print publisher
+    members:
+    - app: print-ingest
+      role: publisher
+    - app: jarvis
+      role: chat-user
+  - id: administrator
+    version: 1
+    label: Print administrator
+    members:
+    - app: print-ingest
+      role: administrator
+    - app: jarvis
+      role: chat-user
+ragBindings:
+- alias: my-knowledge
+  owner: print-ingest
+  collection: my-knowledge
+  scope: own
+  resource: rag.private
+- alias: swarm-knowledge
+  owner: print-ingest
+  collection: swarm-knowledge
+  scope: tenant
+  resource: rag.shared
+- alias: assistant-knowledge
+  owner: print-ingest
+  collection: assistant-knowledge
+  scope: tenant
+  resource: rag.bot
+  bot:
+    app: jarvis
+    name: oshal-assistant
+# The quant library: curated finance texts and summaries (shelves/quant-library), filed by a publisher through this
+# inbox and recalled into Intelligent Trades' trading-concierge turns. One bot may have only one shelf here: Print's
+# destination id for a bot shelf is bot:<agentId>.
+- alias: quant-library
+  owner: print-ingest
+  collection: quant-library
+  scope: tenant
+  resource: rag.bot
+  bot:
+    app: intelligent-trades
+    name: trading-concierge
+
+ragCollections:
+  - print-drop-*
+
+# ── The classification ticket (ADR-135 D14) ─────────────────────────────────
+# The ticket's job is to answer WHERE a document belongs and have a human
+# confirm it; ingestion is what happens after approval. `graph` is the pipeline
+# that actually executes an approval gate — the interim `staged` executor was
+# retired and silently drops its gates.
+# The bot a Jarvis creation request goes to (its own workflow bot).
+chatBot: print-ingest-bot
+
+ticketType: print-queue
+workflow:
+  name: Print Queue
+  pipeline: graph
+  workerBot: print-ingest-bot
+  # `pipeline: graph` without a processDefinition does NOT run a graph. It falls through
+  # dispatch routing to manifest-worker and runs workerBot alone, so the approval gate the
+  # comment above promises never existed — the human confirmation step was silently absent.
+  # This is the graph that actually delivers it: the bot classifies and proposes, the gate
+  # suspends the run for a human, and only then does the ticket deliver.
+  processDefinition:
+    name: Print Queue
+    nodeGraph:
+      nodes:
+        - id: n-start
+          type: start
+          title: Start
+          config:
+            triggerMode: manual
+        - id: n-classify
+          type: execute-agent
+          title: Classify the document and propose a destination
+          config:
+            agentBinding: print-ingest-bot
+            workType: authored
+        - id: n-approve
+          type: approval-gate
+          title: Confirm the destination
+          config:
+            gateState: approval_required
+        - id: n-deliver
+          type: deliver
+          title: Deliver
+          config:
+            deliveryMode: standard
+      edges:
+        - id: e-start-classify
+          source: n-start
+          target: n-classify
+        - id: e-classify-approve
+          source: n-classify
+          target: n-approve
+        - id: e-approve-deliver
+          source: n-approve
+          target: n-deliver
+      topologicalOrder:
+        - n-start
+        - n-classify
+        - n-approve
+        - n-deliver
+
+# ── The bot that owns the domain (ADR-036) ──────────────────────────────────
+# Reason-only concierge: it classifies and proposes. It never files anything —
+# the human approves and the package writes. No container, so it runs inline.
+bots:
+  - agentId: b7c1e340-5a92-4f18-9d63-2f80c4a1e551
+    name: print-ingest-bot
+    persona: personas/print-ingest-bot.yaml
+    role: Print Intake Specialist
+    capabilities:
+      - document-triage
+      - corpus-classification
+      - provenance-review
+
+migrations:
+  - migrations/001-print-ingest.sql
+
+# ── Routes — compiled JS bundled in this package, mounted in-process ─────────
+# service-or-oidc: a person approves in the browser via OIDC; the edge printer
+# and internal callers pass X-Service-Secret + X-OSHAL-User-Sub, which the
+# mounter resolves into the caller sub.
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/print-ingest/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/print-ingest/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/print-ingest-routes.js
+    factory: createPrintIngestRoutes
+    mountPath: /api/print-ingest
+    auth: service-or-oidc
+    requiresContext: true
+    requiresAi: false
+
+ui:
+  static:
+    - toolName: print-ingest
+      label: Print Inbox
+      icon: codicon codicon-inbox
+      iframeUrl: /api/print-ingest/app
+      section: bottom
+
+summary:
+  path: /api/print-ingest/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

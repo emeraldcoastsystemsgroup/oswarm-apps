@@ -1,0 +1,2274 @@
+# CHANGE LOG: 45 | maintainer@emeraldcoastsystemsgroup.com | 1.62.3: register approvals-readonly-guard (`tests/native-approvals-readonly.test.js`).
+# CHANGE LOG: 44 | maintainer@emeraldcoastsystemsgroup.com | 1.62.2: quant-library states the persona's source line (copied from the passage's own line, a summary said as one, the last lines of the answer, only for what this turn recalled) and the one citation grade the live proof and the bot-fast replay share, which the persona's line passes for every shelf work.
+# CHANGE LOG: 43 | maintainer@emeraldcoastsystemsgroup.com | 1.62.1 (1.61.4 renumbered after 1.62.0): quant-lab no longer states a process copy of archived prices; the copy is removed because it never hit (a caller who can write gets a fresh process for every non-GET call). quant-lab-playbook states that every options question starts with trading_quant_options.
+# CHANGE LOG: 42 | maintainer@emeraldcoastsystemsgroup.com | Register quant-library (1.62.0; file tests/native-quant-library, named so the store's trading test command runs it): the trading concierge imports Print's quant library and the person's own Private to me filings read only (kernel K1), the shelf's every licence passes the shelf check, the fixed questions find the right work in the top three, and the persona cites what recall brought.
+# CHANGE LOG: 41 | maintainer@emeraldcoastsystemsgroup.com | 1.61.3: quant-lab states the process copy of archived day prices (ten minutes, shared, only missing names read); quant-lab-playbook states that trading_quant_run is the desk's own pass and never an answer, that explain computes nothing and is followed by the tool it names, that the lab tools work without Schwab, and that no lab answer names trading_quant_run.
+# CHANGE LOG: 40 | maintainer@emeraldcoastsystemsgroup.com | 1.61.2: quant-reference-options states that every reference read asks the kernel to end it within the budget with the plain agent, the kernel-shaped silent-host guard (the abort signal ends nothing, only timeoutMs does; the desk run with its read over inside 2 seconds), and that nothing is read on a kernel whose fetch cannot end a read early.
+# CHANGE LOG: 39 | maintainer@emeraldcoastsystemsgroup.com | 1.61.1: quant-reference-options states the cache-only interactive reads, the desk pass's bounded refresh with its rest after a failure, the Treasury bill-rate source, and the silent-host guard (every lab route and the desk run under 2 seconds); quant-lab-playbook states the explain-first rule.
+# CHANGE LOG: 38 | maintainer@emeraldcoastsystemsgroup.com | Register quant-reference-options (1.61.0; file tests/native-quant-reference): the official Fama-French factors and the Treasury bill rate read, cached, refreshed and attributed (never filled in), the official three-factor regression, and the option view over a real-shaped Schwab chain with no chain shown when there is none.
+# CHANGE LOG: 37 | maintainer@emeraldcoastsystemsgroup.com | Register quant-lab and quant-lab-playbook (1.60.0; files tests/native-quant-lab and native-quant-lab-playbook): the quant's tools over made-up markets (all fifty ideas explained, the calculator, a stock's five views, the World archive labelled when no Schwab login is connected, bounds, portfolios, pairs, Monte Carlo, backtest overfitting) and the read-in that names them; quant-desk states the lab's routes and intents.
+# CHANGE LOG: 36 | maintainer@emeraldcoastsystemsgroup.com | Register the quant's math core (1.59.0; files tests/native-quant-math-*, named so the store's trading test command runs them): textbook and reference-value guards for the statistics, option, volatility, portfolio, risk, time-series, overfitting, simulation, microstructure and factor math, and the boundary that keeps it pure and outside the order authority.
+# CHANGE LOG: 35 | maintainer@emeraldcoastsystemsgroup.com | Register account-details-history-browser (1.58.0; file tests/native-account-details-history-browser): the account details page draws an account's recorded value history from GET /paper/values and asks for no save; before, it said "Account history could not be read" on the native kernel, whose page reads cannot save.
+# CHANGE LOG: 34 | maintainer@emeraldcoastsystemsgroup.com | Register portfolio-overview and portfolio-overview-browser (1.58.0; files tests/native-portfolio-overview and native-portfolio-overview-browser, named so the store's trading test command runs them): Intelligent Trades opens on a portfolio overview drawn from recorded daily values, and the first screen's cards become its Trading status tab (today-home-browser opens that tab).
+# CHANGE LOG: 33 | maintainer@emeraldcoastsystemsgroup.com | Register review-blockers-browser (1.57.1): Review blockers did nothing visible when its section was already open. The suite drives the shipped account page over the shipped routes after the watcher's own tick and requires each next step to bring its content into view with focus; account-status-browser and account-status-evidence follow the steps' named content.
+# CHANGE LOG: 32 | maintainer@emeraldcoastsystemsgroup.com | Register today-read, account-story and today-home-browser (1.57.0; files tests/native-today-read, native-account-story and native-today-home-browser, named so the store's trading test command runs them): the first screen answers from saved records whether each account is running or parked and in what, what it did today and why its value moved, with a source and a time on each part, one button per card and no control that can change money; the two landing browser cases open the screen's closed section.
+# CHANGE LOG: 31 | maintainer@emeraldcoastsystemsgroup.com | Verify contextual account guidance, independently dated counts, disclosure accessibility, exact strategy binding and preserved explicit controls.
+# 26 | maintainer@emeraldcoastsystemsgroup.com | Register paper valuation and entry-fee reporting regressions without live account or order actions.
+# 25 | maintainer@emeraldcoastsystemsgroup.com | Register recovered tracking and dated account evidence; refresh device overview expectations.
+# CHANGE LOG: 30 | maintainer@emeraldcoastsystemsgroup.com | Register handoff-registration and page-title (1.54.1): the Trades page registers its document session with its application named and its start-up runs to the end; the page title is the display name.
+# CHANGE LOG: 29 | maintainer@emeraldcoastsystemsgroup.com | Register trading-create-concierge: Intelligent Trades conforms to the Create concierge pattern (inline front-desk trading-concierge, watchlist tools, registerDocumentSession, back-office trading-analyst hand-off).
+# CHANGE LOG: 28 | maintainer@emeraldcoastsystemsgroup.com | Register portfolio-record-read-conflict: a saved-record read that meets another writer mid-scan is read again (1.53.9).
+# CHANGE LOG: 27 | maintainer@emeraldcoastsystemsgroup.com | Register account-values-upsert: the five-minute account observation upsert keeps EXCLUDED inside DO UPDATE SET and updates only on newer timestamps.
+# CHANGE LOG: 26 | maintainer@emeraldcoastsystemsgroup.com | Register design-standard-landing: the Accounts landing's design-standard rules (contract, real-capital hero only for real accounts, tile as card, roster in Settings, scales, phone bottom bar).
+# CHANGE LOG: 25 | maintainer@emeraldcoastsystemsgroup.com | Register delayed Quant and native account navigation regressions against shipped browser code.
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | The package's first Test Lab catalog (trading 1.33.0): the readiness smoke under its existing identity, and the suites of the ADR-052 addendum paper-to-live parity work - the Strategy Lab knob reference and editor, the confirm-gated plan amend control, the yield-sleeve governance readout, and the confirm-gated promotion of the three knobs - each with its real runner and prerequisites. The remaining package suites are still to be registered (trading/BACKLOG.md T1). Registration does not execute a suite or certify a pass.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Two expectations for cases the suites gained before 1.33.0 shipped: sleeve-governance-readout states what the positions table shows for an armed sleeve's fund (the badge style, the sentence in the open in its own block, and that the fund is not counted under the engine-will-not-trade headline), and position-plan-amend states that a life below 1 or a fraction is refused on the card before any request.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Register event-plans-native: GET /events/plans on the native kernel answers 200 with the plans and scheduled false without calling the legacy schedule service the kernel bridge refuses.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register rail-guard-native: the watchlist, ledger and book reads answer the honest not-connected state when the host has no broker or market-data rail.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Register analyst-conversation: the trading analyst answers a conversational question in prose from its authorized read tools, keeping the json decision block for decision tasks.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Register the native paper engine suites (TRADE-01): paper-decide, paper-tick, paper-screen-routes and paper-broker-isolation.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | paper-decide and paper-tick expectations for the engine review fixes: no 1Week regime means hold, every weighed timeframe is reachable from the kernel's bounded windows, the NYSE early closes, rotation only for a buyable candidate and never under the drawdown halt, a mid-tick disarm or re-arm rolls the tick back, a re-arm cannot change an open book's starting cash, and /performance measures SPY over the book's own days or says the benchmark is unavailable.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Register autopilot-native (the /api/trading/autopilot switch over the native paper book; arming is never reported as scheduled) and native-paper-ui (the Trading page tells armed and scheduled apart and Start activates the person's own paper-autopilot job).
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Register research-native-market: Research on a host with no market-data rail prices from the World archive (labelled), keeps the SEC filings, and names each unavailable section's reason; no surface tells the person to set Alpaca keys.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Register paper-facts: the trading bots' specialist facts carry the person's native paper book (present, recorded equity, today's realized sells) instead of reporting no paper book; research-native-market also proves Major events follow the filings read.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | analyst-conversation states that the manifest declares chatBot trading-analyst, so the Intelligent Trades concierge converses instead of opening on futures-research-analyst.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Register research-handoff-summary: the hand-off to another app is the research report in plain sentences, not the screen's control text, and the Settings button shows a glyph.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | Register trading-api-person-words: a failed read reaches a panel in a person's words, never a server TypeError or module name (demo sweep 1: the paper book's Protected lots, Timed orders and Earnings rules panels).
+# 14 | maintainer@emeraldcoastsystemsgroup.com | Register paper-landing and paper-landing-browser: with no Schwab and no market-data connector the landing shows the native paper book (balances, day change, holdings) instead of $0 and "No accounts yet", the chart draws the World archive's stored prices as a line, the movers board and the watchlist's Today read the archive's day closes, and the paper book's Allocation/Exits say it needs no broker.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | Register off-notes: the earnings watcher and armed event-plan notes say in words what is off, never an environment-variable name (sweep 14).
+# 16 | maintainer@emeraldcoastsystemsgroup.com | Register coherent SEC annual financial statements and desktop/phone route-renderer acceptance.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | Register strategy-concierge: the concierge's research-only strategy tools, the analyst's hand-off to the Strategies screen, and the order authority that owner approvals bind to.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | Register paper-concierge: the concierge creates, starts and stops local paper accounts through the paper routes only, and its accounts read says whether the person's paper schedule has run.
+# 19 | maintainer@emeraldcoastsystemsgroup.com | Register quant-desk: fixed signals with no look-ahead, the history test's verdict rule, the forward scoreboard, the nightly pipeline against a real disposable PostgreSQL, no order path, and the screen at desktop and phone widths.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | Register watcher-autostart: activating an approval starts the watcher job, and the page restarts one the kernel suspended, never one the person turned off.
+# 21 | maintainer@emeraldcoastsystemsgroup.com | quant-desk covers the wider pool: who is in it, the trading floor, passes short enough not to hold up the watcher, statements that stay off whole-table reads, and reading the list by page and group. Its real-interpreter companion is the kernel's trading_quant_store.rs.
+# 22 | maintainer@emeraldcoastsystemsgroup.com | quant-desk covers the dip pair: the history-tested deep dip, the forward-judged quality dip, one pick rule for the cohort and the screen, and the brief's candidates with their forward verdict.
+# 23 | maintainer@emeraldcoastsystemsgroup.com | jobs-start-themselves: the exact list of Trading jobs allowed to start by themselves.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | Register paper-strategy-landing: with no brokerage connected the Strategies landing lists the person's paper accounts with their strategy, state and paths onward, keeps the dead-end copy only for a failed paper read, and never replaces a live account's strategy controls.
+# -----------------------------------------------------------------------------
+# CHANGE LOG: 46 | maintainer@emeraldcoastsystemsgroup.com | 1.62.4: register candidate continuity and versioned-authority cases while preserving every quant and read-only approval case.
+version: 1
+cases:
+  - id: research-handoff-summary
+    name: The research hand-off is the report, not the screen controls
+    purpose: Run the page's own researchSummaryText over a report and read the hand-off and header source.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/research-handoff-summary.test.js] }
+    expected:
+      - The summary states price, fundamentals, earnings, filings and events, and each unavailable section's reason.
+      - It carries no Buy, + Watchlist or chart timeframe text; connected-actions hands on the summary, not innerText.
+      - The Settings button shows a gear glyph and keeps aria-label Settings.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify the existing metadata-only readiness probe without broker, market-data, provider or user-data access.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed intelligent-trades package identity satisfies its manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+  - id: lab-parity-knobs
+    name: Strategy Lab documents and edits the three parity knobs (ADR-052 addendum)
+    purpose: Drive GET /lab/knobs and POST /lab/strategies through the package's real lab router and the kernel's normalizeConfig, and execute the shipped view-strategies.js over app.js's real api() so the knob reference and the three editor rows are exercised end to end. The pool is an in-memory recording double; no broker, market data or order path is touched.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-lab-parity-knobs.spec.ts
+    expected:
+      - GET /lab/knobs carries marketGapFilterPct, exitPlanSessions and yieldSleeveFloatPct, each stating it is OFF by default, what 0 and blank mean, its env arm, its pre-registered value and that it reaches an account only through a confirmed Apply.
+      - Every key the kernel's normalizeConfig emits is documented in the reference, so a kernel knob without a row fails the case.
+      - The Lab editor paints the three fields blank by default and filled from a drafted config; Save posts blank as null (inherit), 0 as an explicit off and a number as the arm, stored exactly as the kernel normalizes it (plan life clamped to 252).
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 512
+    installation: never
+  - id: position-plan-amend
+    name: Exit plans are readable and amendable only on purpose (ADR-052 addendum P4)
+    purpose: Drive GET /position-plans and the confirm-gated POST /position-plans/amend through the package's real router against the kernel's plan ledger functions, and execute the shipped position-plans.js amend card over app.js's real api() wired to that router. The pool is an in-memory recording double holding the plan rows.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-position-plans-surface.spec.ts
+    expected:
+      - The amend route answers 428 confirm_required before any statement without confirm:true, 400 on a bad posture, sessions, symbols or empty change, and re-prices open plans from their original entry with the caller and the note when confirmed.
+      - The amend card sends its first request without confirm, shows the route's 428 words, and sends confirm:true only after an explicit OK; declining leaves every plan unchanged.
+      - A re-read refreshes only the card's count so typed input survives, and the card leaves with the last open plan.
+      - A life of 0, a negative or a fraction is refused on the card before any request, with or without a posture beside it, and the confirmation names every term the request carries.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 512
+    installation: never
+  - id: sleeve-governance-readout
+    name: The positions readout says what the engine will not trade, including an armed yield sleeve's fund
+    purpose: Drive ledgerGovernance, bookGovernance and exitRuleRows over the kernel's real resolvers, ring-fence parse, pinned-lot subtraction and cost attachment, so the positions badge and the Exits card answer exactly as the dispatch behaves (ADR-159, ADR-052 addendum P6). The pool is an in-memory double for the order and lot ledgers.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-unmanaged-positions.spec.ts
+    expected:
+      - A holding the engine cannot account for reads not managed, a ring-fence reads as a setting, a failed read reads NOT KNOWN, and a holding pinned in full reads as protected lots.
+      - On a book where the yield sleeve is armed (env arm for the book's kind, or a strategy knob), the fund reads yield sleeve with no exits and orders still applying, and its Exits card rules are inactive with no would-fire reason; unarmed, the answer is unchanged.
+      - A kernel without armedYieldSleeve keeps the old answer instead of failing the payload, and both reads call bookGovernance in the source and in the compiled twin.
+      - The positions table, rendered from that armed answer, badges the fund yield sleeve in the settings style and never the not-known one, prints the server's sentence outside any title attribute in the fund's own block, and does not count the fund under the engine-will-not-trade headline; an unaccounted neighbour still sits under that headline, counted alone.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 512
+    installation: never
+  - id: parity-knob-promotion
+    name: The three parity knobs reach an account only through the confirm-gated applies
+    purpose: Drive POST /accounts/books/:bookId/strategy and /mix through the package's real account router with the kernel's normalizeConfig and resolvers, on the live and paper books. Needs a framework carrying ADR-052 addendum P6 (core 693e6f7a or later); on an older framework the case fails naming it rather than skipping.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-parity-feature-promotion.spec.ts
+    expected:
+      - Without confirm:true every promotion shape answers 428 and reads and writes nothing, on the live book as on paper.
+      - Confirmed, the knobs are stored through normalizeConfig and the stored value is what the dispatch resolves for the book; an explicit 0 disarms an env-armed book.
+      - Applying a knob to the live book does not arm live trading, which still needs TRADING_LIVE_ENABLED and TRADING_AUTOPILOT_LIVE.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 512
+    installation: never
+  - id: event-plans-native
+    name: The event-plans list loads on the native kernel without the legacy scheduler
+    purpose: Drive GET /events/plans through the package's real event-plan router with a schedule service shaped like the native kernel bridge's (every method refuses), under OSHAL_EGRESS=kernel and off it. The kernel plan store, book resolution and broker reader are in-memory doubles; no broker, market data or order path is touched.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-event-plans-native.spec.ts
+    expected:
+      - Under OSHAL_EGRESS=kernel the list answers 200 with the selected book's plans and every plan, scheduled false, and the schedule service is never called.
+      - Off the native kernel the list still asks the scheduler, and an active schedule owned by the caller reads scheduled true.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 512
+    installation: never
+  - id: rail-guard-native
+    name: The cockpit-open trading reads answer honestly when no broker or market-data rail exists
+    purpose: Drive GET /watchlist, /ledger, /account, /positions, /performance and /exposure through the package's real research, book-read and order-flow routers with rails shaped like the native kernel bridge's (getMarketData answers {} and the broker reader has no configured() probe). The book, schema bootstrap, world feed and pool are in-memory doubles; no broker, market data or order path is touched.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-rail-guard-native.spec.ts
+    expected:
+      - GET /watchlist answers 200 with every symbol and quote null.
+      - GET /status explains selected-book readiness using that exact bound reader, without reading an unrelated account.
+      - GET /ledger answers 200 with configured false, account null and no positions.
+      - GET /account, /positions, /performance and /exposure answer 409 broker_not_configured with the no-broker sentence, and no rail read is made.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 512
+    installation: never
+  - id: analyst-conversation
+    name: The trading analyst answers a conversation in prose, not a json decision
+    purpose: Read the shipped trading-analyst persona and prove the json decision block is required only when a task supplies a decision contract, that a conversational question is answered in prose, and that every read tool it names is authorized. No model, broker or database is reached.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/trading-analyst-conversation.test.js] }
+    expected:
+      - The json decision block is required only when the task hands over signals and a decision contract.
+      - A conversational question is answered in plain sentences and never as a json decision block.
+      - trading_status, trading_positions, trading_account, trading_book_facts and trading_performance are each authorized auto for the bot, and trading_performance reads GET /api/trading/performance for 1W, 1M, 3M or 1Y only.
+      - trading_status, trading_positions and trading_account are route reads (GET /api/trading/status, /positions, /account), never a cli script the native kernel does not run.
+      - The manifest declares chatBot trading-concierge (inline front-desk concierge) and keeps trading-analyst as the back-office specialist; Finance's money words are not trading routing words.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: trading-create-concierge
+    name: Intelligent Trades conforms to the Create concierge pattern
+    purpose: Verify that Intelligent Trades declares the inline front-desk concierge trading-concierge (personas/trading-concierge.yaml, claude-code, plain prose, ```tool_call fence, tool-first Schwab and watchlist rules, back-office hand-off to trading-analyst), screen-mirroring watchlist tools (trading_watchlist, trading_watchlist_add, trading_watchlist_remove), and registerDocumentSession in tools/ui/connected-actions.js.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/trading-create-concierge.test.js] }
+    expected:
+      - The manifest declares chatBot trading-concierge with posture inline and keeps workflow.workerBot trading-analyst in the back office.
+      - trading_watchlist, trading_watchlist_add and trading_watchlist_remove are declared route-backed tools with no caller-identity fields.
+      - personas/trading-concierge.yaml uses claude-code, teaches plain prose and the ```tool_call fence, authorizes every route-backed tool, mandates calling trading_accounts and trading_watchlist before answering, and is registered in scripts/check-store-bots.mjs.
+      - tools/ui/connected-actions.js registers a document session through /shared/ui/js/document-handoff.js that hands over the open view, selected book, focused symbol and connected account count and refreshes on completion.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: handoff-registration
+    name: The Trades page start-up runs to the end
+    purpose: Run tools/ui/connected-actions.js with the kernel's document hand-off helper (the helper itself when OSHAL_KERNEL_ROOT names a kernel checkout, otherwise a stand-in carrying its exact refusal). 1.54.0 registered without an application, the helper threw, and the research hand-off, the Go button and the connected actions never started.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-handoff-registration.test.js] }
+    expected:
+      - The registration names intelligent-trades and carries a save and a refresh; the hand-off receiver, the Go button and the connected actions all start.
+      - The same script without the application stops at the helper's refusal.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: page-title
+    name: The page title is the application's display name
+    purpose: The title reaches the assistant as the screen's name and shows in the browser tab; it read "Trading" while the application is Intelligent Trades.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-page-title.test.js] }
+    expected:
+      - tools/trading.html has one title and it equals the manifest's displayName.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: paper-decide
+    name: The native paper engine decides deterministically within the person's guardrails
+    purpose: Exercise the paper engine's pure decision rules ported from the legacy engine - the ensemble and multi-timeframe fold, the regime gate, the breakdown signature, stop-loss and take-profit, the trailing stop, the cap trim, rotation, conviction sizing, the drawdown breaker, the New York session clock and the tick planner's stale-quote rule. No database, kernel, broker or network is reached.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/paper-decide.test.js] }
+    expected:
+      - The same closes always produce the same call; an aligned uptrend buys, an aligned downtrend sells and a series too short to vote holds and says so.
+      - A weekly trend leaning against a buy vetoes it; a breakdown needs both short timeframes decisively bearish.
+      - Stops, take-profits, trailing exits, trims and rotation fire by their rules and never on an unpriced position; a trim never flattens.
+      - Entries are clipped by the person's max shares, max notional, cash, the sector cap and the position count; the drawdown breaker halts entries.
+      - A stale quote is never traded and a stale holding is valued at its last recorded price.
+      - Without a 1Week regime view the short timeframes alone hold, and the regime is reported missing rather than 0.
+      - Every timeframe the fold weighs is reachable through readMarket from the kernel's bounded price windows.
+      - The NYSE early closes (day after Thanksgiving, and July 3 / December 24 on Monday to Thursday) end the session at 13:00 New York.
+      - Rotation never benches a holding for a candidate with a stale quote, and never while the drawdown breaker halts entries.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: paper-tick
+    name: The native paper tick arms, trades, stays idempotent and keeps each person's book their own
+    purpose: Drive the package's real paper route handlers and router end to end over an in-memory SQL double that implements exactly the engine's declared statements and a recording prices-intent double - arming, a scheduled tick that buys at the kernel price, the same window again, a later stop-out, the not-armed refusal, the closed-market and price-failure no-ops, disarming, owner scoping and the screen-read answers.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/paper-tick.test.js] }
+    expected:
+      - A person who has not armed is refused 409 paper_not_armed before any price is read.
+      - A scheduled tick buys the uptrend at the latest kernel price and writes the fill, its decision, the position, the account, the daily equity and the tick record together.
+      - A second tick in the same five-minute window, or one that lost the window claim, writes nothing.
+      - A holding that falls past the posture's stop is sold at the kernel price with its realized P&L.
+      - Outside the session, or when the price read fails or is absent, nothing is traded or written.
+      - Person B never reads, sees or moves person A's paper book.
+      - A disarm, or a re-arm with new guardrails, that lands while a tick is reading prices makes that tick roll back as book_changed.
+      - Re-arming an open book with a different startingCash is refused 409 paper_book_open; leaving it out keeps the account's own.
+      - /performance measures SPY from the book's first snapshot date, and reports the benchmark unavailable when the archive has no SPY.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: paper-screen-routes
+    name: The shipped trading screens read the native paper book on a railless paper book
+    purpose: Load the shipped book-read and order-flow route files with the platform imports stood in by local bridge-shaped doubles and prove GET /status, /account, /positions, /performance, /ledger, /orders, /journal and /realized answer from the person's native paper book once it exists, while a person without one and a host without kernel prices keep the existing answers.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/paper-screen-routes.test.js] }
+    expected:
+      - Before arming, /account answers 409 broker_not_configured and /status offers the native paper book.
+      - After a tick, every listed read answers 200 from the native paper book with its cash, position, fill, decision rationale and returns.
+      - Another person and a host without kernel prices keep the existing answers.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: paper-broker-isolation
+    name: No native paper code path can reach a broker
+    purpose: Statically check every paper engine module for broker, platform-engine and network imports and for any intent other than the two price reads, then run a full trading tick with fetch and every broker and network module trapped to throw.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/paper-broker-isolation.test.js] }
+    expected:
+      - No paper engine module requires a broker adapter, the platform's trading engine, a network module or anything outside the package.
+      - The only kernel intents the engine names are prices.latest and prices.series.
+      - A trading tick completes with every trapped path untouched and its fill exists only as a row in the person's own book.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: autopilot-native
+    name: The autopilot switch answers from the native paper book and never claims an armed book is scheduled
+    purpose: Drive the shipped compiled autopilot router over the in-memory SQL double with every framework import refusing, and prove GET/POST/DELETE answer from the person's native paper book, a different cadence is refused, and arming reports armed apart from the person's schedule activation, which the package cannot read.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/autopilot-native.test.js] }
+    expected:
+      - GET answers native status with the manifest's paper-autopilot cadence and never reaches the legacy schedule service.
+      - POST arms the book and answers armed true with enabled and scheduleActive null, never enabled true; DELETE answers enabled false.
+      - A different cron is refused 400 cron_fixed; the newest schedule-fired tick is reported as lastScheduledRunAt.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: native-paper-ui
+    name: The Trading page tells an armed paper book apart from a scheduled one
+    purpose: Load the shipped tools/ui/native-paper.js with a recording fetch for the kernel schedule API and prove the header shows armed vs scheduled from the person's own paper-autopilot job and Start activates that job with class person.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-paper-ui.test.js] }
+    expected:
+      - An armed book whose job is not active shows "armed, not scheduled" and an Activate paper schedule button.
+      - An armed book whose job is active shows "autopilot on" and Stop.
+      - Start arms the book, then POSTs the job's activate with class person, and does not activate a job already active.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: research-native-market
+    name: Research on a host with no market-data rail says what it has and why the rest is missing
+    purpose: Load the shipped research routes with the platform imports stood in by the native bridge's shape (a not-connected rail whose reads reject with market_data_not_connected) and prove GET /research/NVDA prices from the World archive through ctx.intent, keeps the EDGAR filings, and names the reason for each unavailable section, and that the watchlist and the surfaces carry the same truth.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/research-native-market.test.js] }
+    expected:
+      - The NVDA quote is the archive's stored price with its own time, labelled not a live quote.
+      - The SEC filings section is ok; fundamentals and news are unavailable with the host's market-data sentence.
+      - A ticker the archive does not track, and a host without the archive, say so in the quote reason.
+      - The watchlist row carries the archive price labelled as stored.
+      - No shipped Trading surface tells the person to set Alpaca keys; the account view prints the host's broker reason.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: paper-facts
+    name: The trading bots' facts carry the native paper book
+    purpose: Load the shipped trading-book-facts.js with the legacy book store stood in as the native bridge answers it and prove the paper slot reports the person's native paper book after a tick, stays absent for a person without one, and is untouched on a host without the native paper engine.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/paper-facts.test.js] }
+    expected:
+      - After a tick, paper.present is true, books.paper is 1 and today's recorded equity is a number.
+      - Another person reads paper.present false and no figures.
+      - The declared fact key set is unchanged.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: trading-api-person-words
+    name: A failed read reaches the panel in a person's words
+    purpose: Run the shipped tools/ui/app.js api() (sliced verbatim) over recorded failed replies - no browser, network or server.
+    level: unit
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-api-person-words.spec.ts
+    expected:
+      - A server failure (500) reads as one plain sentence, never its TypeError text such as "(0 , trading_pinned_lots_1.pinnedQtyBySymbol) is not a function".
+      - The native not-available refusal reads as "this is not available on this installation yet."
+      - A route's own refusal words (a 503 naming the missing connector, a 428 confirm) are kept, with the status and code on the error.
+    prerequisites:
+      - runner:vitest
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: paper-landing
+    name: With no Schwab the landing, charts, movers and watchlist answer from the paper book and the World archive
+    purpose: Load the shipped accounts, book-read, research and chart route files with the platform imports answered as the native kernel bridge answers them (no broker, no market-data connector) and prove the landing lists the person's native paper book with its balances and holdings, and that the chart, the movers board and the watchlist read the World price archive through ctx.intent.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/paper-landing.test.js] }
+    expected:
+      - GET /accounts lists the paper book (no stored book id) before and after it is started; GET /summary says "not started" with no balances, then carries its equity, cash, day change and UPCO in the positions rollup and the total.
+      - Another person, a host without the archive and a connected paper rail keep their own or the existing answers.
+      - GET /api/trading-charts/bars answers a stored-price line for 5Min, 15Min, 1Hour, 1Day and 1Week (no candles), 404 for an untracked ticker and the 503 refusal without the archive.
+      - The movers board ranks the archive's day closes (labelled not live) and the watchlist carries the archive's day change; an untracked ticker has no price.
+      - GET /exposure on the paper book says it needs no broker instead of "Connect one in Settings".
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: paper-landing-browser
+    name: The Trading page shows the paper book and an archive chart with no Schwab
+    purpose: >-
+      Serve the shipped trading.html and ui scripts with the shipped routes on a native-kernel-shaped host (no broker, no
+      market-data connector, an armed paper book holding UPCO, a World price archive) and drive the page in Chromium.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/paper-landing-browser.test.js] }
+    expected:
+      - The first screen shows the paper book as a card that says it is simulated money and that its value counts prices only.
+      - Opening "Balances and holdings, read from your broker now" shows the Paper (reference book) tile with $100,000 and a PAPER pill, real capital apart from paper money, and the positions rollup listing UPCO in the paper book.
+      - Opening the account and the UPCO row draws a chart from the World archive with its stored-prices note, and Allocation says the paper book needs no broker.
+    prerequisites:
+      - runner:node-test
+      - dependency:express
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: off-notes
+    name: An off switch is said in words, never a variable name
+    purpose: >-
+      Run the shipped compiled watcherPosture with the leg off and the watcher off (sweep 14: the Earnings rules panel showed
+      "TRADING_EVENT_PLANS is off on this server"), and read the shipped armed-plan note.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/trading-off-notes.test.js] }
+    expected:
+      - The leg-off note reads "Event trading is switched off on this installation ..." and the watcher-off note "Earnings rules are switched off ...", neither naming a variable.
+      - With both on the posture is enabled with no note.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+
+  - id: paper-strategy-landing
+    name: The Strategies landing without a brokerage shows the paper accounts
+    purpose: Run the shipped landing module over route fixtures with zero live accounts.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-paper-strategy-landing.test.js] }
+    expected:
+      - With no live accounts the landing lists the paper accounts (label, value, assigned strategy, armed state, last pass) and both buttons navigate to Reports and Strategy research.
+      - A failed paper read keeps the honest "No connected trading accounts" copy and invents no roster; an archived paper account is not offered.
+      - A connected live account keeps the live account-strategies roster; the paper panel never replaces it.
+      - Paper failures and reference last passes retain their dates; Armed is a setting and missing order counts stay unknown.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+
+  - id: native-schwab-reads
+    name: Native Schwab summaries and read-only holdings
+    purpose: Verify shipped native summary and holdings code against explicit owner-scoped provider fixtures.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-schwab-reads.test.js] }
+    expected:
+      - Actual balances and holdings retain missing daily-change values and failed-read dispositions.
+      - Holdings are view-only; failed reads never claim an empty portfolio or offer real orders.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: native-schwab-browser
+    name: Native Schwab holdings on desktop and phone
+    purpose: Drive actual Trading assets and routes in Chromium with named provider and SQL fixture seams.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/native-schwab-browser.test.js] }
+    expected:
+      - A connected account with no saved record first shows as a card that says nothing is set to run on it, with the value the page read.
+      - Opening "Balances and holdings, read from your broker now", account balances, holdings and navigation work at desktop and phone widths.
+      - No unsupported book creation or live-order controls appear in native read-only accounts.
+      - Full-year execution CSV exports work on desktop and phone and deduplicate boundary fills.
+      - A failed history chunk withholds the export and replaces the loading status with an error.
+      - Reconciliation preview and confirmation work on desktop and phone; accounts without engine history are not enrolled.
+    prerequisites: [runner:node-test, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: native-schwab-movers
+    name: Connected native quotes preserve the archive Movers board
+    purpose: Ensure enabling Schwab quotes never calls the unavailable whole-market screener.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-schwab-movers.test.js] }
+    expected:
+      - Connected native quote posture still returns the correctly labelled World archive Movers board.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+
+  - id: native-schwab-history
+    name: Owner-account execution history refuses incomplete reconciliation evidence
+    purpose: Exercise the shipped authenticated history route and native intent input contract without placing orders.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-schwab-history.test.js] }
+    expected:
+      - Only the selected account, connection and date window reach the kernel intent; caller identity is never supplied by route input.
+      - Unauthenticated, invalid and failed reads never return an empty successful history.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+
+  - id: native-schwab-reconciliation
+    name: Exact historical close planning and atomic native ledger repair
+    purpose: Verify the shipped account-bound planner and preview/apply routes using owned provider and transactional SQL fixtures.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-schwab-reconciliation.test.js, tests/native-schwab-reconciliation-workflow.test.js] }
+    expected:
+      - Fractional shares, partial fills, fees and rejected twins produce deterministic separate historical closes without changing original rows.
+      - Manual purchases, incomplete history and ambiguous allocation remain explicit review exceptions.
+      - Apply requires a confirmed current preview, refetches venue evidence and rolls back changed ledgers or incomplete writes.
+      - Changed holdings during history reads refuse before any write; no broker orders or book activation occurs.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+
+  - id: native-jarvis-stock-tools
+    name: Jarvis stock research, chart and symbol tools
+    purpose: Verify read-only module tools and analyst data instructions without trading authority.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-schwab-tools.test.js] }
+    expected:
+      - Stock research, candles and symbol search use the declared Trading API mounts.
+      - Inputs select data only and preserve the current caller; no orders or account-owner overrides.
+      - The analyst requests actual data and discloses unavailable sections and quote provenance.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+
+  - id: native-company-directory
+    name: Company-name lookup uses real public directory identities
+    purpose: Exercise bounded directory matching and authenticated shipped routes using named SEC response fixtures.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-company-directory.test.js, tests/research-native-market.test.js] }
+    expected:
+      - Names and tickers come from actual directory rows with source and cache fetch time, capped at 25 matches.
+      - Missing identity and malformed queries refuse before egress; failed or malformed directory reads remain unavailable.
+      - Lookup reads no accounts, places no orders and never claims a directory entry proves broker tradability or a quote.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+
+  - id: suite-futures-archive-import
+    name: futures archive import
+    purpose: Run the maintained futures archive import assertions with their declared source fixtures and test doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/futures-archive-import.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-futures-predictions
+    name: futures predictions
+    purpose: Run the maintained futures predictions assertions with their declared source fixtures and test doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/futures-predictions.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-futures-research-review
+    name: futures research review
+    purpose: >-
+      Run the maintained futures research review assertions with their declared source fixtures and test
+      doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/futures-research-review.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-futures-schwab-capture
+    name: futures schwab capture
+    purpose: Run the maintained futures schwab capture assertions with their declared source fixtures and test doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/futures-schwab-capture.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-futures-schwab-probe
+    name: futures schwab probe
+    purpose: Run the maintained futures schwab probe assertions with their declared source fixtures and test doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/futures-schwab-probe.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-native-test-catalog
+    name: native test catalog
+    purpose: Run the maintained native test catalog assertions with their declared source fixtures and test doubles.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/native-test-catalog.test.js
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:node-test
+      - dependency:js-yaml
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: suite-realized-core
+    name: realized.core
+    purpose: >-
+      Verify shipped realized-profit helpers using the suite’s recording kernel double; this does not certify
+      engine ledger replay.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/realized.core.test.js
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: suite-trading-accounts-surface
+    name: trading accounts surface
+    purpose: >-
+      Run the maintained trading accounts surface assertions with their declared source fixtures and test
+      doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-accounts-surface.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-arm-acknowledgement
+    name: trading arm acknowledgement
+    purpose: >-
+      Run the maintained trading arm acknowledgement assertions with their declared source fixtures and test
+      doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-arm-acknowledgement.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-basis-divergence
+    name: trading basis divergence
+    purpose: >-
+      Run the maintained trading basis divergence assertions with their declared source fixtures and test
+      doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-basis-divergence.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-congress-disclosures
+    name: trading congress disclosures
+    purpose: >-
+      Run the maintained trading congress disclosures assertions with their declared source fixtures and test
+      doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-congress-disclosures.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-dated-orders-ui
+    name: trading dated orders ui
+    purpose: >-
+      Run the maintained trading dated orders ui assertions with their declared source fixtures and test
+      doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-dated-orders-ui.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-direct-trade
+    name: trading direct trade
+    purpose: Run the maintained trading direct trade assertions with their declared source fixtures and test doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-direct-trade.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-earnings-rules-surface
+    name: trading earnings rules surface
+    purpose: >-
+      Run the maintained trading earnings rules surface assertions with their declared source fixtures and test
+      doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-earnings-rules-surface.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-event-plans
+    name: trading event plans
+    purpose: Run the maintained trading event plans assertions with their declared source fixtures and test doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-event-plans.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-html-syntax
+    name: trading html syntax
+    purpose: Run the maintained trading html syntax assertions with their declared source fixtures and test doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-html-syntax.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-lab-book-scope
+    name: trading lab book scope
+    purpose: Run the maintained trading lab book scope assertions with their declared source fixtures and test doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-lab-book-scope.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-market-facts
+    name: trading market facts
+    purpose: Run the maintained trading market facts assertions with their declared source fixtures and test doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-market-facts.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-movers-screener
+    name: trading movers screener
+    purpose: >-
+      Run the maintained trading movers screener assertions with their declared source fixtures and test
+      doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-movers-screener.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-performance-fallback
+    name: trading performance fallback
+    purpose: >-
+      Run the maintained trading performance fallback assertions with their declared source fixtures and test
+      doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-performance-fallback.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-quote-stream-client
+    name: trading quote stream client
+    purpose: >-
+      Run the maintained trading quote stream client assertions with their declared source fixtures and test
+      doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-quote-stream-client.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-quote-stream
+    name: trading quote stream
+    purpose: Run the maintained trading quote stream assertions with their declared source fixtures and test doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-quote-stream.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-research-lots
+    name: trading research lots
+    purpose: Run the maintained trading research lots assertions with their declared source fixtures and test doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-research-lots.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-settlement-ticket
+    name: trading settlement ticket
+    purpose: >-
+      Run the maintained trading settlement ticket assertions with their declared source fixtures and test
+      doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-settlement-ticket.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-specialist-context
+    name: trading specialist context
+    purpose: >-
+      Run the maintained trading specialist context assertions with their declared source fixtures and test
+      doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-specialist-context.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-strategy-studio-refine
+    name: trading strategy studio refine
+    purpose: >-
+      Run the maintained trading strategy studio refine assertions with their declared source fixtures and test
+      doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-strategy-studio-refine.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-surface-expansion
+    name: trading surface expansion
+    purpose: >-
+      Run the maintained trading surface expansion assertions with their declared source fixtures and test
+      doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-surface-expansion.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-surface-live-gate
+    name: trading surface live gate
+    purpose: >-
+      Run the maintained trading surface live gate assertions with their declared source fixtures and test
+      doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-surface-live-gate.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: suite-trading-ui-loader-guards
+    name: trading ui loader guards
+    purpose: >-
+      Run the maintained trading ui loader guards assertions with their declared source fixtures and test
+      doubles.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/trading-ui-loader-guards.spec.ts
+    expected:
+      - The registered suite executes nonzero assertions successfully without skips.
+    prerequisites:
+      - runner:vitest
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+
+  - id: native-sec-financial-summary
+    name: SEC annual financial statements and source consistency
+    purpose: Run actual annual-fact selection and bounded concept-reader contracts with explicit synthetic SEC evidence.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-sec-fundamentals.test.js, tests/research-native-market.test.js] }
+    expected:
+      - Period-first selection handles changed revenue tags, amendments and comparative filing labels without inventing fiscal years.
+      - Revenue, net income and derived ratios retain exact period, currency, concept and accession; incoherent values stay missing.
+      - Public reads use fixed SEC paths and contact headers; missing identity and invalid inputs refuse before reads; failed sections stay independent.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: native-sec-financial-browser
+    name: Annual financial research on desktop and phone
+    purpose: Render the shipped Research financial route and component in Chromium with named SEC, quote and SQL fixtures.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/native-sec-financial-browser.test.js] }
+    expected:
+      - Annual figures retain currency, period, filing and retrieval dates and an exact SEC source link at desktop and phone widths.
+      - Financial source failure shows its reason instead of invented zero values, with no page errors or horizontal overflow.
+    prerequisites: [runner:node-test, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: native-company-news
+    name: Caller-scoped company news contracts
+    purpose: Verify exact-symbol recent Finnhub items, bounded safe URLs, provenance and honest transport failure handling using synthetic responses.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-company-news.test.js, tests/research-native-market.test.js] }
+    expected:
+      - Each read uses the fixed Finnhub endpoint without exposing credentials or sharing cached results across callers.
+      - Old, future, mismatched, duplicate or unsafe items are excluded; provider errors stay unavailable.
+      - News provenance appears in the research handoff and hostile links cannot execute.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: native-company-news-browser
+    name: Company news on desktop and phone
+    purpose: Drive the actual Research route and news renderer with synthetic Finnhub, SEC and price transport.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/native-company-news-browser.test.js] }
+    expected:
+      - Publisher, date, retrieval provenance and source coverage remain readable at desktop and phone widths.
+      - A refused provider authorization is unavailable rather than an empty successful feed.
+    prerequisites: [runner:node-test, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: native-paper-benchmark
+    name: The paper book's S&P comparison comes from Schwab when the archive cannot cover the period
+    purpose: Load the shipped trading-paper-benchmark route module with injected Schwab reads and prove an unavailable SPY benchmark (the World archive only holds SPY since the 2026-10-12 cutover) is filled from the caller's SPY day bars, and left unchanged when Schwab cannot cover the period.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-paper-benchmark.test.js] }
+    expected:
+      - SPY is measured from the last Schwab close on or before the base date and vs-market is the portfolio end minus SPY.
+      - Native reads off, no connection, a failed read, malformed bars or bars that start after the base date keep the unavailable reason.
+      - An available benchmark is not re-read.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: native-performance-summary
+    name: Reports says "S&P unavailable" instead of a flat +0.00% when there is no benchmark
+    purpose: Run the shipped tools/ui/view-account.js Performance summary with stood-in page globals and prove a null benchmark reads as unavailable with the server's reason, and a Schwab-filled benchmark shows its figures and names the source.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-performance-summary.test.js] }
+    expected:
+      - A null spyReturnPct shows "S&P unavailable" and the reason, with no +0.00% and no vs-market figure.
+      - A filled benchmark shows the S&P and vs-market percentages and "S&P 500 line from Schwab daily closes."
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: native-congress-filters
+    name: Research Congress chamber/party filters ask the server
+    purpose: Run the shipped tools/ui/view-research.js Congress panel with stood-in page globals and prove a chamber/party choice re-reads GET /reports/congress with those filters, shows the matching trades with their filer, and says no trades match instead of showing the unfiltered summary.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-congress-filters.test.js] }
+    expected:
+      - Choosing Senate requests /reports/congress?limit=50&chamber=Senate&view=trades and shows only the Senate trades.
+      - A party choice adds party= to the same request.
+      - A filter with no matching trades says "No congressional trades match your filter criteria." and never shows the unfiltered rows.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: native-predictions-migration
+    name: The Algorithms prediction ledger is a declared migration
+    purpose: Prove every oshal_trading_predictions column that recordPredictions inserts and /algo-stats reads is created by a migration the manifest declares, since the native kernel provisions only declared tables.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-predictions-migration.test.js] }
+    expected:
+      - A declared migration creates oshal_trading_predictions with user_sub NOT NULL.
+      - Every inserted column plus resolved, hit, mode, algo and created_at exists.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: native-paper-manual
+    name: Buy a stock on the native paper book fills in the paper engine
+    purpose: Prove a reviewed manual market order on the native paper book is filled once by the native paper engine at the latest price (cash, holding, order, equity), sells realize P&L, and limits, cash, holding, order types, market hours and other people's decisions refuse in words, both directly and through the shipped /decisions/manual and /orders routes, never a broker.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-paper-manual.test.js] }
+    expected:
+      - A reviewed 10-share buy fills at the stored price and a second fill is a duplicate.
+      - A sell realizes its P&L and closes the holding.
+      - Over-limit, unaffordable, unheld, non-market, after-hours and foreign fills refuse with nothing written.
+      - The shipped routes reach the paper engine, never the broker path.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: native-futures-study
+    name: The Futures study runs on the native kernel over the person's Schwab connection
+    purpose: Prove Save keeps one Futures study per person, Run once builds each root's series from dated contracts through paged trading.bars reads (never the bare stock ticker), optimizes walk-forward windows with the platform's staged optimizer and settles the run in the ledger, and that non-Schwab sources, impossible windows, a concurrent run, a failed read and another person's study refuse or settle in words, directly and through the shipped autopilot routes.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-futures-study.test.js] }
+    expected:
+      - Save keeps the person's study and refuses kibot, a daily chart, an unknown root and a window with no complete out-of-sample period.
+      - Run once pages intraday history with an end and settles completed with per-root bars, windows and OOS figures.
+      - A thin sample settles insufficient_sample, a running run blocks a second, a failed Schwab read settles failed in words.
+      - The shipped GET, POST and DELETE /futures reach the native study.
+      - The nightly tick skips without a study, runs a saved study once per New York day, and the manifest's futures-research schedule targets it as the person.
+      - A research review must cite each market's exact evidence fingerprint, may propose only grid changes inside the settings envelope, and settles failed (retryable) on an invalid answer; another person cannot review the run.
+      - Forward calls are frozen from the locked strategy over the live contract's completed bars, are owner-scoped, and are graded by directional ticks (matched, missed, flat, revised, out of window); the Schwab check reads the live contracts; capture, catch-up and archive import say they are not needed.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: native-futures-chart
+    name: A futures chart reaches Schwab as a futures contract
+    purpose: Prove GET /api/trading-charts/bars keeps a futures root or dated contract (/ESZ26, /CL) intact for the native Schwab bars read instead of stripping it to the stock ticker, leaves stock symbols unchanged, and refuses a futures chart in words when there is no Schwab rail.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-futures-chart.test.js] }
+    expected:
+      - /ESZ26 and /CL reach trading.bars with the slash; NVDA and BRK.B are unchanged.
+      - Without a Schwab rail /ES answers 400 futures_chart_unavailable and no bars are read.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: native-portfolio-research
+    name: Account coverage and reproducible historical portfolio research
+    purpose: Exercise pure capital/account models, NYSE coverage, caller-bound historical transport, and the shipped saved strategy, statement, backtest and research review routes using named synthetic provider and owner-aware SQL fixtures.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-portfolio-model.test.js, tests/native-portfolio-sim.test.js, tests/native-portfolio-history.test.js, tests/native-portfolio-routes.test.js] }
+    expected:
+      - Paper capital is excluded from real balances and concentration; all held names appear independently of watchlist status.
+      - Failed sources force partial totals, registration groups stay separate, and stale outside statements cannot establish complete concentration.
+      - Retirement and cash accounts refuse borrowed exposure; absent debt and settlement facts stay unknown.
+      - Saved strategies and exact price evidence remain owner-scoped, with prior-session signals, modeled costs, benchmark and drawdown.
+      - Missing sessions or unavailable data cannot produce a completed result, and changed balances invalidate a research approval.
+      - Research approval places zero orders and authorizes no borrowing; unclassified accounts, stale outside statements and expired confirmations refuse.
+      - Monday and holiday defaults end on the last completed session, independent of the browser clock.
+    prerequisites: [runner:node-test, dependency:express]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: native-portfolio-browser
+    name: Portfolio review and backtests on desktop and phone
+    purpose: Drive the actual native portfolio renderer and routes against named synthetic provider and SQL fixtures in Chromium.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/native-portfolio-browser.test.js] }
+    expected:
+      - Account classifications and strategies persist, and historical results display their price benchmark, costs, assumptions and exact retained receipt.
+      - A research envelope requires explicit confirmation; no live order, arming or borrowing control appears.
+      - Desktop and phone have no page errors or horizontal overflow.
+    prerequisites: [runner:node-test, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: native-strategy-navigation
+    name: Portfolio review preserves Futures research navigation
+    purpose: Drive the real Trading shell and view modules against explicit owner, API and cockpit-host fixtures in Chromium.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/native-strategy-navigation.test.js] }
+    expected:
+      - Portfolio review links to existing Futures studies and returns; both legacy Tuning bookmark shapes still open native Futures research.
+      - Native research calls no legacy optimizer endpoint and opening the screen makes only reads, without enabling, running or stopping a study.
+      - Native scheduling and source wording match the fixed New York Schwab study; legacy Tuning retains its optimizer controls.
+      - Desktop and phone have no page errors or horizontal overflow.
+    prerequisites: [runner:node-test, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: native-rebalance-preview
+    name: Concrete account rebalance previews and exact planning approval
+    purpose: Exercise the shipped planner and authenticated routes against explicit synthetic owner, broker and SQL fixtures. No broker writer is provided.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-rebalance-plan.test.js, tests/native-rebalance-routes.test.js] }
+    expected:
+      - All holdings participate, costs are reserved, and outside-strategy holdings are preserved unless whole-account scope is chosen explicitly.
+      - Cash and retirement funding cannot borrow or assume sale proceeds settled; margin uses measured provider capacity and never the compatibility fallback.
+      - Dollar/share/exposure exceptions and unmanaged sales need exact acknowledgements; missing facts, broker constraints, stale evidence or foreign ownership cannot be overridden.
+      - Completed-session targets exclude future prices; retained source evidence is fingerprint checked, and concurrent retries preserve the first approval receipt.
+      - No planning approval places an order, authorizes borrowing, applies a live strategy or changes a live limit.
+      - Account cards preserve measured broker balance facts without compatibility capacity fallbacks or inferred settlement.
+    prerequisites: [runner:node-test, dependency:express]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: native-rebalance-browser
+    name: Planning quantities, exceptions and blockers on desktop and phone
+    purpose: Drive actual portfolio/planning renderers and routes in Chromium using named synthetic broker, owner and storage fixtures.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/native-rebalance-browser.test.js] }
+    expected:
+      - Quantities, prices, funding and exact planning exceptions remain visible before acknowledgement.
+      - Planning acknowledgement persists across reload; missing broker facts leave the preview blocked with no approval button.
+      - No execute, borrowing or live-limit action exists, and desktop/phone show no page errors or horizontal overflow.
+    prerequisites: [runner:node-test, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: native-monthly-rotation
+    name: Calendar-month defensive rotation with complete fallback coverage
+    purpose: Exercise monthly trend and quarterly-rank targets, completed-month timing, missing data refusals and non-executing previews.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-monthly-rotation.test.js] }
+    expected:
+      - Version1 research remains unchanged; version2 rejects noncanonical knobs and excludes unfinished-month and fill-day data.
+      - BIL receives failed slots and participates in history, quote rosters and funding checks.
+      - No order, borrowing or account arming capability is added.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: native-congress-candidates
+    name: Source-bound Congress disclosed-stock candidate baskets
+    purpose: Verify both-chamber reads, conservative stock descriptions, primary filings, dates, deduplication and exact immutable basket provenance.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-congress-candidates.test.js] }
+    expected:
+      - Executive filers, uncertain instruments, derivatives, invalid dates and nonprimary filings cannot enter the candidate basket.
+      - Duplicate trades cannot invent distinct buyers; saturated source reads stay explicitly bounded.
+      - Server evidence validates selected symbols and equal weights; a current basket never claims historical Congress strategy performance.
+      - Stored filing identities and valid collector timestamps survive saving; unavailable timing is counted and never replaced with disclosure dates.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: native-management-routes
+    name: Native strategy monitor and exact live ticket boundaries
+    purpose: Synthetic owner-bound study monitoring, retained failures and separate exact real-order confirmation; no brokerage I/O.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-management-routes.test.js] }
+    expected:
+      - Foreign or mismatched studies and forged live ticket confirmations refuse before any submit.
+      - Review-only watcher checks retain failures and never submit real orders without an activated live mandate.
+      - Stopping a monitor prevents later ticket submission.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: native-management-browser
+    name: Native monitor and exact order review on desktop and phone
+    purpose: Verify honest scheduler refusal, separate live-order review and canceling the confirmation over synthetic provider boundaries.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-management-browser.test.js] }
+    expected:
+      - A suspended watcher is not reported as running and monitor checks submit no orders.
+      - Real order review names the account, quantity, day limit and exact notional.
+      - Canceling confirmation sends nothing; a counted synthetic submission is never labeled filled.
+    prerequisites: [runner:node-test, browser:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: native-automation-routes
+    name: Account-bound monthly execution and broker fill recovery
+    purpose: Validate explicit existing-holding adoption, measured debt and capital sizing, bounded allocation chunks, partial fills, renewal namespaces, later-study disclosure and stopped or uncertain execution using a synthetic broker.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-automation-routes.test.js] }
+    expected:
+      - Draft, forged, missing and foreign approvals cannot submit orders.
+      - Working allocation or uncertain orders prevent new submissions; exact native protective orders retain their share reservations.
+      - Stop works without successful broker account reads and leaves existing broker orders visible.
+      - Whole-account sales can repay existing debt while buys wait for verified funding; chunks never exceed native limits.
+      - Protective exits and manual holding changes prevent silent same-cycle reentry or resizing.
+      - Renewal uses the exact native approval; losing later studies remain visible in the financial review.
+      - Holding-specific stale quotes remain deferred and visible while independent sales proceed, largest reviewed dollar sales first.
+      - Unverified quote sources remain globally blocking, and deferred holdings cannot authorize buys beyond the capital cap.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: native-position-backstops
+    name: Ratcheting backstops and combined allocation research
+    purpose: Validate every-position evidence, never-lower stop memory, prior-stop OHLC execution, gap fills, chronological research and owner-isolated expected funding without broker writes.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-backstops.test.js] }
+    expected:
+      - Stale quotes, changed quantities and missing candles cannot invent protection or reset stops.
+      - Today's high cannot retroactively tighten today's stop; a gap can fill below the trigger.
+      - Pending funds never become current cash and no model check submits broker orders.
+      - Combined next-open allocations retain stop floors across partial sales, abort on stops, and carry positions through the chronological evaluation split.
+      - Explicit historical ends exclude later candles before comparison; conflicts inside the requested history still refuse and retain the exact session.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: native-account-management-browser
+    name: Dedicated account management on desktop and phone
+    purpose: Exercise exact owner-roster deep links, account strategy evidence, modeled versus broker stops, retained studies and expected funding using synthetic prices and counted broker doubles.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-account-management-browser.test.js] }
+    expected:
+      - After opening settings, saved approval terms, confirmation, cancellation and Stop assertions remain intact.
+      - A foreign connection cannot resolve another account page.
+      - Tracking and backtests never claim broker orders or spend expected funding.
+      - Account pages remain usable on desktop and phone with no brokerage writes.
+      - Whole-account review shows existing debt and fractional holdings before separate synthetic personal activation; canceling leaves the approval inactive.
+    prerequisites: [runner:node-test, browser:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: native-protective-execution
+    name: Source-bound sell-only protective authority and native coverage
+    purpose: Exercise exit-to-cash research, exact account review, native activation, bounded watcher protection, share reservations and uncertain-result recovery against a synthetic broker.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-protection.test.js] }
+    expected:
+      - Draft, forged, foreign, stopped, expired and source-changed authority dispatches no protection.
+      - Fresh native statuses reserve remaining shares when the order list lags; lost acknowledgements never trigger retries.
+      - Fractions, stale quotes and canceled stop floors stay visible as exceptions without silent replacement.
+      - Only exact retained native protection can coexist with allocation orders.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: native-review-recovery
+    name: Saved financial reviews survive account reloads
+    purpose: Recover exact original-owner account and broker-stop drafts read-only, preserving terms while refusing expired, changed or unavailable native authority.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-review-recovery.test.js] }
+    expected:
+      - A second tab receives the exact reviewed cap and proposal without writing or activating a mandate.
+      - Foreign owners and account bindings cannot receive another account's saved review.
+      - Expired, stopped, mismatched and unavailable native drafts retain terms with activation disabled.
+      - Protective drafts must match the current policy and retain their research evidence.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: local-paper-books
+    name: Independent local paper accounts, recoverable restart and private reports
+    purpose: Exercise the unchanged paper accounting across multiple books, full archive-before-reset rollback and private report evidence with a disposable PostgreSQL fixture; verify actual desktop and phone controls.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/local-paper-books.test.js, tests/local-paper-market.test.js, tests/local-paper-browser.test.js, tests/report-activity.test.js] }
+    expected:
+      - Owners and books retain independent balances, fills, tick idempotency and archive state.
+      - A failed archive rolls the reset back; a retry cannot reset or disarm the new reference twice.
+      - Stale archive prices use only explicit read-only native market intents and incomplete candles never create history.
+      - Private reports distinguish every connected account’s real/manual/partial executions, daily local-paper fills, effective authority and historical backtests; incomplete history is explicit.
+      - Desktop and phone iframe controls create a paper account, require an explicit simulated reset confirmation and present a report.
+    prerequisites: [runner:node-test, dependency:pg, browser:chromium]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close fixture servers and browsers and drop only UUID-named test databases on the explicit loopback PostgreSQL fixture. }
+    limits: { timeoutMs: 120000 }
+    installation: never
+
+  - id: native-watcher-exits
+    name: OSHAL trailing floors trigger reconciled extended-session limit exits
+    purpose: Exercise the saved backstop crossing through the actual owner watcher routes and review controls using synthetic brokerage receipts.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-watcher-exits.test.js, tests/native-watcher-exits-browser.test.js] }
+    expected:
+      - An after-hours crossing submits one sell limit with extended-session eligibility and repeated checks do not duplicate it.
+      - Partial fills and cancellations retain the original floor and cap remaining sales; stale or uncertain facts refuse.
+      - Desktop and phone iframe reviews show exact watcher authority and cancelling confirmation leaves it off.
+    prerequisites: [runner:node-test, browser:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: native-account-selection
+    name: Account-bound strategy selection and activation states
+    purpose: Verify that changing an account strategy cannot use another account or connection’s study, inherit an older activation review, or enable live trading.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-account-selection-browser.test.js] }
+    expected:
+      - Opening Strategy settings and approval preserves the original account selection, strategy save and activation assertions.
+      - Each account displays its own strategy, effective live authority and independent watcher state.
+      - Saving requires a completed study for the exact account and connection and leaves live execution inactive.
+      - Unsaved changes disable activation of older reviews and cancel restores the assigned selection.
+    prerequisites: [runner:node-test, browser:chromium]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close synthetic fixture servers and browsers. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: native-ui-navigation
+    name: Delayed native Trading responses stay with their originating view
+    purpose: Exercise the shipped Quant and account-detail loaders with delayed responses across render, sub-tab, request, host and selected-holding changes.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-ui-navigation.test.js] }
+    expected:
+      - Late Quant reads, errors and reviews cannot repaint a different view or overwrite its research state.
+      - Leaving a manual run stops further passes; returning releases its button and an old completion cannot stop a newer run.
+      - Account and holding comparisons refuse stale render tokens, detached hosts, superseded requests and changed holdings.
+      - Current responses still render normally.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 10000 }
+    installation: never
+
+  - id: native-account-details
+    name: Account holdings, measured history and comparison dashboard
+    purpose: Verify separate exact-account dashboard links, retained balance observations and honest benchmark/empty/error states without financial writes.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-account-details.test.js, tests/native-account-details-browser.test.js] }
+    expected:
+      - Owner and connection bindings isolate historical balances and reject unresolved accounts.
+      - History never reconstructs old equity from present holdings or presents account value change as a cash-flow-adjusted return.
+      - Dashboard links, symbol comparison, reload and cash-only accounts work on desktop and phone.
+      - A holding's price against the comparison symbol is drawn from daily prices read at GET /api/trading-charts/bars (holding and SPY, 1Day, the account's connection); nothing reads /api/trading/bars, which no route serves, and the fixture host serves only addresses the package serves (1.58.1).
+      - Ambiguous broker position day amounts cannot become account daily returns.
+    prerequisites: [runner:node-test, browser:chromium]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close synthetic fixture servers and browsers. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: strategy-concierge
+    name: The concierge drafts and backtests strategies; approvals bind to the order code
+    purpose: Verify the concierge's strategy tools stay research-only, the analyst hands any switch to the owner, and the declared order authority covers every module that submits or manages broker orders while pages and the persona stay outside it.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-strategy-concierge.test.js] }
+    expected:
+      - The strategy tools read, save and backtest through the research routes only; no tool assigns a strategy, activates authority or touches orders.
+      - The analyst is authorized for them, saves only after the owner agrees, compares with the assigned strategy and SPY, and names the owner's Strategies steps.
+      - The research read names each owner account's assigned strategy and no other owner's accounts.
+      - Every module that submits or manages broker orders is inside the literal-require closure of the declared order sources; pages, research routes and the persona are not.
+    prerequisites: [runner:node-test]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close synthetic fixture servers. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: paper-concierge
+    name: The concierge sets up and starts paper accounts; the schedule stays the person's consent
+    purpose: Verify the concierge's paper tools reach only the local paper account routes, the analyst creates after agreement and names the schedule button, and the accounts read reports armed accounts, last ticks and the last scheduled pass per owner.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-paper-concierge.test.js] }
+    expected:
+      - The paper tools list, create, start and stop through /api/trading/paper/books only; no tool resets, archives or ticks a ledger.
+      - The analyst is authorized for them, creates only after the person agrees, and names Reports, Local paper accounts, Activate / refresh paper schedule.
+      - A created account is armed, trades on a scheduled pass, and the read reports that pass; another owner sees none of it.
+      - A saved strategy assigned to a paper account arms it, rebalances it to the strategy's targets once per decision on a scheduled pass, is named in the read, and can be cleared.
+      - The page activates the paper schedule only for an armed, unarchived account whose job is not active.
+    prerequisites: [runner:node-test]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Drop the disposable PostgreSQL database. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: quant-desk
+    name: The Quant desk scores stocks, tests its signals and keeps an honest record, and cannot place an order
+    purpose: Verify the factors cannot see future prices, the history test judges each signal by its fixed rule, every pick is recorded before its outcome, the pipeline resumes across bounded passes per owner, and no module reaches an order.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-desk.test.js, tests/native-quant-desk-browser.test.js] }
+    expected:
+      - A factor or history row dated at a session does not change when later prices change; a forward return starts the session after the signal.
+      - A planted persistent signal holds up, a signal with no edge does not, and costs and too little history are counted.
+      - Picks are graded from the next session against SPY, a recorded grade never changes, and overlapping windows are not counted twice.
+      - The pipeline reads SPY first, resumes across passes, publishes, stops without Schwab, and keeps one owner's records from another.
+      - Quant modules name only read-only intents and no manifest route changes, so no person schedule is suspended.
+      - The pool holds the largest listed businesses, every name Congress has traded and the themes, and leaves out shells, warrants, closed-end, cash and mutual funds; a Congress name stays once seen.
+      - A stock trading under $5 million a day is not ranked or tested, judged only on what was known then, and a split cannot change that.
+      - A pass stops reading within 15 seconds, and no store statement uses a form that reads the whole table; the kernel's trading_quant_store.rs runs them on the real interpreter past the 64 MB limit.
+      - The list reads by page, group, search, signal and column; filings refresh it without moving a rank.
+      - The deep-dip signal sits in the history test like any other; the quality dip takes only a 25%+ fall with a profitable, growing filing, deepest first, the screen ranks by the exact rule the scoreboard grades, and the brief carries tonight's candidates with the forward verdict named.
+      - The screen runs the desk, pages, filters, searches and sorts across the whole list, explains a rank, shows holdings and the scoreboard at desktop and phone widths, and writes only to the desk and its own job.
+      - The Quant router also serves the quant lab under /lab (seven routes), each refusing a caller with no admitted identity; the lab adds only the read-only intents prices.series and trading.quotes, and no Quant file has an order path.
+    prerequisites: [runner:node-test]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Drop the disposable PostgreSQL database and close the synthetic servers. }
+    limits: { timeoutMs: 120000 }
+    installation: never
+
+  - id: watcher-autostart
+    name: The watcher starts when an approval is activated and comes back when the kernel suspended it
+    purpose: Verify activating live trading or watcher exits starts the watcher job, the page restarts a suspended job only while an approval is active, and a job the person deactivated or paused stays off.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-watcher-autostart.test.js] }
+    expected:
+      - Every path that activates an approval starts the watcher job right after it.
+      - A suspended job restarts while a strategy or exit approval is active, and not without one.
+      - A job the person deactivated or paused stays off, and a refused restart is not retried until the page is opened again.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: None. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: report-films
+    name: The OSHAL report films itself per account inside Trading, privately
+    purpose: Verify the report-video pipeline films the saved daily report inside the package (the installation's ffmpeg and the kernel's voice.speak), one account per pass, into the lasting directory with an owner-scoped index row; the stream route serves only the owner's own files; a finished file is indexed rather than filmed twice; and a missing report, a missing speech service or a bad presenter clip answer honestly.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-report-video.test.js, tests/native-report-film-status-browser.test.js] }
+    expected:
+      - Each pass films exactly one account into a real mp4 whose index row carries its exact size and playing time; narration length is measured from the bytes present.
+      - The slide layout never places a long value over its label, and every slide draws its title, header and footer.
+      - The stream route refuses an unauthenticated caller, a malformed name, and a caller without the index row; the owner is served the exact file.
+      - A complete file already on disk is indexed as ready without filming it again; Film again clears the day and films every account anew.
+      - A session without a saved report answers waiting; a speech service that fails marks the account failed with the reason, and the listing still reads.
+      - The presenter clip must be an MP4 of at most 4 MiB and lands only in the caller's own directory.
+      - A press after the session rolled films the newest saved report, and a report with no connected accounts says there is nothing to film.
+      - In a real browser the status line counts the accounts down, says why nothing was filmed, and never calls a failed account ready; one film loop runs at a time.
+    prerequisites: [runner:node-test, host:ffmpeg, browser:chromium]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Drop the disposable PostgreSQL database and remove the temporary lasting directory. }
+    limits: { timeoutMs: 180000 }
+    installation: never
+
+  - id: jobs-start-themselves
+    name: Only the Trading jobs that place no order and spend nothing start by themselves
+    purpose: Pin the exact list of jobs that declare startsItself, because adding one is a money decision. The order-placing watcher, the paper autopilot and the report film stay a person's decision.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-jobs-start-themselves.test.js] }
+    expected:
+      - The daily report, the Quant desk and the Futures study declare startsItself, and no other job does.
+      - The portfolio watcher, the paper autopilot and the report film are still declared.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: None. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+
+  - id: quant-strategy-review
+    name: Daily Quant strategy proposals stay unarmed and survive reloads
+    purpose: Review dated daily selection and exact-account holding comparisons without assigning or activating a trading strategy.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-strategy-review.test.js, tests/native-execution-evidence.test.js] }
+    expected:
+      - Stale, missing, duplicated or future evidence cannot propose account transitions.
+      - Price trend, current momentum, quality evidence, industry caps and rank hysteresis apply before proposing stock exposure.
+      - The review uses only an owner-admitted account read, persists its snapshot and restores through a new handler; another owner cannot read it.
+      - Existing history-test failures and the absence of daily-strategy validation stay visible; no mandate, assignment, schedule or order is created.
+      - Stock Quant proposals require owner-saved taxable registration and broker MARGIN; retirement, foreign classifications and older unclassified snapshots cannot receive stock targets.
+      - Each account shows its actual execution disposition and confirmed broker executions, with partial fills separate from mere submissions.
+    prerequisites: [runner:node-test]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Discard the isolated in-memory records. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: daily-account-strategies
+    name: Persisted daily margin and retirement strategies require their exact passing validation
+    purpose: Separate account classes and prove daily decision, settlement, validation and durable execution behavior with named synthetic SQL and native brokerage fixtures.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-daily-strategies.test.js] }
+    expected:
+      - Margin policies cannot run on retirement or cash accounts, and retirement policies cannot use margin funding.
+      - Prior-session signals exclude future prices; stopped instruments can qualify on a later session.
+      - Failed, tampered, foreign or differently funded backtests cannot authorize a live daily mandate.
+      - Monthly native terms cannot silently authorize daily execution.
+      - Persisted daily cycles wait for actual fills and never replay an acknowledged order.
+      - Fractional residuals remain valued without blocking independent whole-share actions.
+      - Protective fills predating a cycle cannot trigger old-signal repurchases, and observation refreshes cannot extend the re-entry wait.
+      - Account metadata updates preserve saved assignments and refuse silent replacement of active automation.
+    prerequisites: [runner:node-test]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Discard named synthetic SQL and broker records. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: design-standard-landing
+    name: The Accounts landing follows the design standard without touching order code
+    purpose: The landing's shipped UI files, read and run in a sandbox, keep the design-standard rules of UX audit decision intelligent-trades--intelligent-trades-home; nothing in the orderAuthority closure is involved.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-design-standard.test.js] }
+    expected:
+      - The page declares a dashboard contract (category dashboard, first action none) and the account tiles are its declared work.
+      - The real-capital hero is drawn only for a connected real account or a failed read, never for paper money alone, and keeps its honest text.
+      - An account tile is a card whose own buttons are the controls, never a button around buttons.
+      - The connected-login roster and Discover accounts are hidden on the landing and shown in Settings.
+      - A loading spinner is marked as progress and the watchlist Remove is a full 44px target.
+      - The page paints no wash, its font sizes and radii sit on the design standard's scales, and on a phone the four sections are one bottom bar.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: account-values-upsert
+    name: Five-minute account value observations upsert without referencing EXCLUDED in WHERE
+    purpose: Prove recordAccountValue and watch/tick five-minute sampling keep EXCLUDED strictly inside DO UPDATE SET, succeed against native package SQL rules and disposable PostgreSQL, and preserve the exact original version-one order authority.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-account-values-upsert.test.js] }
+    expected:
+      - No route SQL statement in trading references EXCLUDED outside an ON CONFLICT DO UPDATE SET assignment list.
+      - Repeated same-day five-minute observations insert once, update when observed_at advances, and ignore older or equal timestamps across ISO timezone formats.
+      - Version one remains anchored to routes/trading-native-management.js and routes/live/management.js with its original twenty-nine-file digest; account observations add no declared root or changed approved bytes in any supported version.
+    prerequisites: [runner:node-test]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Roll back disposable PostgreSQL transaction or discard isolated records. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: portfolio-record-read-conflict
+    name: A saved-record read that meets another writer mid-scan is read again
+    purpose: Prove getRecord, and the paper autopilot's strategy lookup through it, read again (twice at most) when the kernel refuses a scan because the scoped collection's revision changed under it, as the paper tick met on production 2026-11-09 while the same person's portfolio watcher saved its record; a pool double raises the kernel's exact words.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-portfolio-store-read-conflict.test.js] }
+    expected:
+      - One conflict and then the record answers the record after one more read of the same owner-bound statement.
+      - The paper autopilot's strategy lookup answers the assignment after two conflicts.
+      - A third conflict in a row, and any other failure at once, is the caller's.
+      - A missing record still answers 404 after a conflict, and a book with no strategy still reads as none.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: account-status-evidence
+    name: Account outcomes require dated exact-account evidence
+    purpose: Verify the pure account evidence reader and shipped UI with synthetic local receipts.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-account-status.test.js] }
+    expected:
+      - Approval is strict; stale, mismatched, malformed or missing evidence stays unknown. A completed cycle alone is not alignment.
+      - One next step follows the existing classification; recorded submitted zero and unknown retain their own observation date.
+      - Review blockers lists exactly the holdings the watcher's record names, with a plain reason and the person's step, marks only those rows, and says what an unnamed record leaves out.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close local fixture listener and browser. }
+    limits: { timeoutMs: 120000 }
+    installation: never
+
+  - id: account-status-browser
+    name: Account evidence on desktop and phone
+    purpose: Verify the pure account evidence reader and shipped UI with synthetic local receipts.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/native-account-status-browser.test.js] }
+    expected:
+      - Shipped renderers show dates and targets versus holdings at1440 and412px, separate approval, and send no mutations or page errors.
+      - Contextual actions only open local evidence or settings and move keyboard focus into the content they name, never onto the section heading; directly visible Deactivate and contextual actions are at least 44 px.
+      - Missing or mismatched account, connection or strategy withholds foreign execution evidence; a newer failed attempt never supplies the older submitted count date.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close local fixture listener and browser. }
+    limits: { timeoutMs: 120000 }
+    installation: never
+
+  - id: review-blockers-browser
+    name: Review blockers and every next step go visibly to their content
+    purpose: Drive the shipped account page in Chromium over the shipped routes and synthetic records, after the watcher's own tick; no broker, kernel or real account.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/native-review-blockers-browser.test.js] }
+    expected:
+      - The watcher's tick leaves a whole-account allocation waiting on one holding with a stale price, and the page shows Review blocked with Review blockers.
+      - With the evidence section already open, and again closed, Review blockers scrolls a list naming exactly the holdings the record names, each with its reason and step, into view and gives it a visible focus.
+      - Only the named holdings' rows are marked in the targets table, in words and colour; at 1440 and 412 px nothing scrolls sideways.
+      - Review recorded orders, See targets and holdings, Review last check and Review setup each move a visible focus to their own content the same way.
+      - Every page request that is not GET or HEAD is aborted and counted, none occurs, and no order is submitted.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close local fixture listener and browser. }
+    limits: { timeoutMs: 180000 }
+    installation: never
+  - id: today-read
+    name: The first screen's read answers from saved records only
+    purpose: Run the shipped GET /paper/today handler and its modules on a statement-exact in-memory database with invented accounts; no broker, kernel or real record.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-today-read.test.js] }
+    expected:
+      - The route is registered, refuses a caller who is not admitted, sends SELECT statements only, opens no transaction and calls no kernel intent.
+      - A connected account reports its plan with the share held in the strategy's fallback fund, today's orders and fills in New York time by who sent them, and a value change in two parts that add up to the cent.
+      - An unreadable order list is unknown, never empty or zero; a receipt for another account or strategy is dropped; nothing outside the listed fields is sent.
+      - One person never receives another person's accounts; paper accounts answer from their own ledgers on a prices-only basis and archived ones are left out.
+      - None of the read's files joins any supported order-authority version, and version one's roots and exact digest stay unchanged.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Discard the per-case in-memory records and ledgers. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: account-story
+    name: Each account card says in words what its saved records mean
+    purpose: Run the shipped card wording module on the facts the shipped read returns for invented accounts.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-account-story.test.js] }
+    expected:
+      - Each state has its own chip, sentence and one next step, taken from the status the Manage strategy page computes.
+      - Parked, mostly parked and partly parked follow the plan's fallback share and name the strategy's own rule; no plan means no chip.
+      - Today says what was sent and by whom, what filled and what is still open; the value is a change and two parts that add up, and Unknown stays Unknown.
+      - A paper card says it is simulated and that its value counts prices only, without interest or dividends.
+      - Every part names a source and a time, a hostile label is escaped, a card has one button and no control that can change money, and no sentence gives advice.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Discard the per-case in-memory records and ledgers. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: today-home-browser
+    name: The Trading status tab on desktop and phone
+    purpose: Drive the shipped page, scripts and route handlers in Chromium on a fixture host with invented accounts, on the Accounts screen's Trading status tab; no broker, kernel or real account.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/native-today-home-browser.test.js] }
+    expected:
+      - Opening the screen asks for saved records and the job list, starts no /portfolio or /summary read, and sends no POST, PATCH or DELETE and no statement but SELECT.
+      - Each card shows the plan, today and value with a source and a time, one button of at least 44 px, and no control that can change an order, a strategy, an approval or a job; at 412 px nothing scrolls sideways.
+      - Each button opens Manage strategy at the place it names, and the links open Account details or the paper account; none sends a mutation.
+      - The former landing opens from one closed section and is whole; the broker is read for it only then. A failed saved-record read is said in one line above the former landing.
+      - The screen paints while the roster read is still waiting; other screens wait for it; a later render reads the roster again and a roster that cannot be read is said.
+      - With an armed paper account and its job off, the only mutation is the page's existing keeper activating the person's own paper job.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close local fixture listener and browser. }
+    limits: { timeoutMs: 180000 }
+    installation: never
+
+  - id: portfolio-overview
+    name: The portfolio overview's read and arithmetic
+    purpose: Run the shipped GET /paper/values handler on a statement-exact in-memory database with invented accounts, and the overview's series and chart modules on invented values; no broker, kernel or real record.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-portfolio-overview.test.js] }
+    expected:
+      - The route is registered, refuses a caller who is not admitted, sends its one SELECT, calls no kernel intent, and none of its files joins the order-authority set.
+      - Each account's days come back oldest first, one per day, the later record winning; an unreadable row is skipped and another person's rows never appear.
+      - A day with no record is a gap with no bar on it or after it; a single day has no change; ranges are cut back from the newest day, month ends included, and say when the history starts.
+      - The total adds the accounts only on days every one is recorded; percent counts from the first value in the range; benchmark closes are read without guessing between two.
+      - An approval ending within 14 days warns with the days left, one ending before the account's next trade names that trade, a later one is a plain date, and none says nothing.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Discard the per-case in-memory records. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: account-details-history-browser
+    name: Account details draws the recorded history without a save
+    purpose: Drive the shipped account details page in Chromium at 1440 and 412 px on the overview's fixture host, which refuses a save during a page read as the native kernel does; invented accounts and closes only.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/native-account-details-history-browser.test.js] }
+    expected:
+      - The page draws the account's recorded value line and daily change bars from GET /paper/values, one point per recorded market day in the period, and its table lists the same days.
+      - It compares the change in value with SPY on matching dates, and switching the period redraws both.
+      - It never calls the account-details read that saves before it reads, sends no statement but reads, and no request that is not GET or HEAD.
+      - A card on the overview opens the same page with the history drawn.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close local fixture listener and browser. }
+    limits: { timeoutMs: 180000 }
+    installation: never
+
+  - id: portfolio-overview-browser
+    name: The portfolio overview on desktop and phone
+    purpose: Drive the shipped page, scripts and route handlers in Chromium at 1440 and 412 px on a fixture host with three invented accounts and made-up SPY and BIL closes; no broker, kernel or real account.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/native-portfolio-overview-browser.test.js] }
+    expected:
+      - Intelligent Trades opens on the overview; the total, today's change, the value line and the daily bars match the saved values, bars are green up and red down, a day with no record is a gap, and nothing sends a POST, PUT, PATCH or DELETE or a statement but SELECT.
+      - The range buttons switch the total, the cards and the comparison together and say when the history starts; nothing scrolls sideways at 1440, 1024, 768 or 412 px.
+      - Each account card shows its value, day change, trendline and status chip, and a tap opens the existing account details page.
+      - The comparison draws each account with SPY and BIL from the same day and says when a price read fails; the holdings table sorts by each column and leaves unknown figures as a dash.
+      - The Trading status tab is one tap away and shows the same cards and headline; a person with no connected account sees how to connect one; a failed saved-record read draws the former landing with one line.
+      - Under "Is it trading?" and on each card the approval's end date shows; one ending before the next trade says so and its link opens Strategy settings and approval without sending anything.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close local fixture listener and browser. }
+    limits: { timeoutMs: 240000 }
+    installation: never
+  - id: paper-strategy-valuation
+    name: Fresh paper marks preserve strategy decisions and risk anchors
+    purpose: Exercise real paper strategy, atomic store and screen modules against synthetic market data and an in-memory SQL transaction
+      fixture; no broker, real account or network.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/paper-strategy-valuation.test.js
+    expected:
+    - Already-checked and unchanged-decision passes mark fresh held-share values with no fills, signal/rebalance or cash/basis/peak/high-water
+      changes.
+    - Missing, stale, future and nonfinite quotes preserve last-known values and report failure; recovery is truthful.
+    - Committed daily state survives more than twenty valuations; window, version and disarm fences stay atomic and ordinary execution
+      remains unchanged.
+    prerequisites:
+    - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Discard per-case in-memory account, assignment, quote and SQL fixtures.
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: paper-realized-fees
+    name: Posted purchase costs appear exactly once in realized net
+    purpose: Exercise real paper strategy, atomic store and screen modules against synthetic market data and an in-memory SQL transaction
+      fixture; no broker, real account or network.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/paper-realized-fees.test.js
+    expected:
+    - Actual costed daily plan, atomic ledger/account and realized screen agree on posted entry fees.
+    - Net includes buys and sells; trade counts, win/loss rates and averages remain closing-fill metrics within the existing windows.
+    prerequisites:
+    - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Discard per-case in-memory account, assignment, quote and SQL fixtures.
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: quant-math-foundations
+    name: The quant's statistics, returns, money arithmetic and regressions match textbook and reference values
+    purpose: Check the math core's foundations against scipy and numpy values and closed forms, on made-up numbers only.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-math-core.test.js] }
+    expected:
+      - The normal and Student t distributions match scipy to machine precision; the 95% one-sided z is 1.6449.
+      - Simple, log and compound returns, CAGR, annualizing and the square-root-of-time rule are exact.
+      - Present value, net present value, annuities and expected value match their formulas; probabilities that do not add up to 1 are refused.
+      - Volatility drag is about half the variance; +50% then -50% loses a quarter.
+      - The Sharpe ratio is annualized by the square root of 252 with Lo's standard error.
+      - Skew, kurtosis, Jarque-Bera, Spearman, quantiles and t-tests match scipy; least squares with Newey-West errors matches numpy.
+      - A number the math cannot use is refused with a reason (status 400), never repaired.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: quant-math-derivatives-volatility
+    name: Option pricing and volatility models match textbook values and recover simulated parameters
+    purpose: Check Black-Scholes, the Greeks, parity, the binomial tree, implied volatility, Monte Carlo, delta hedging, the smile fit, GARCH, GJR-GARCH and volatility estimators on made-up inputs.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-math-options.test.js, tests/native-quant-math-volatility.test.js] }
+    expected:
+      - Black-Scholes (100, 100, 1 year, 5%, 20%) gives a 10.4506 call and a 5.5735 put, and put-call parity holds, with and without a dividend yield.
+      - Every Greek matches a finite difference of the price.
+      - The CRR tree converges to Black-Scholes; the American put (6.0902 at 5000 steps) carries an early-exercise premium and the American call none.
+      - Implied volatility round-trips across strikes and a price outside the no-arbitrage range has none.
+      - Monte Carlo agrees within three standard errors; delta hedging's error halves when rebalancing quadruples, and hedging at too low a volatility loses.
+      - GARCH(1,1) and GJR-GARCH recover simulated parameters within tolerance, the fit is the likelihood's maximum, the forecast decays to the long run, and the asymmetry test finds GJR data only.
+      - EWMA, Parkinson and Garman-Klass estimate a known volatility; volatility targeting caps exposure.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: quant-math-portfolio-risk-research
+    name: Portfolio, risk, time-series, overfitting, simulation, microstructure and factor math match closed forms and published examples
+    purpose: Check the efficient frontier, risk parity, Black-Litterman, Kelly, VaR and expected shortfall, unit-root and cointegration tests, the Kalman filter, the deflated Sharpe ratio and PBO, Monte Carlo and the bootstrap, market-maker and impact models, spread estimators and factor models on made-up data.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-math-portfolio-risk.test.js, tests/native-quant-math-timeseries.test.js, tests/native-quant-math-research.test.js] }
+    expected:
+      - The two-asset minimum-variance weight matches its closed form, no frontier point beats the tangency Sharpe ratio, and long-only weights stay long-only.
+      - Risk parity equalizes risk contributions; Black-Litterman with no views returns the market equilibrium; Kelly is (bp - q) / b.
+      - The 95% bell-curve VaR is 1.645 sigma; Cornish-Fisher and Student t raise it for fat tails; a bell-curve VaR on fat-tailed returns fails Kupiec's test and historical VaR passes.
+      - The ADF statistic matches numpy and MacKinnon's critical values; a random walk is not rejected and a mean-reverting series is; Engle-Granger finds a cointegrated pair only; the half-life, Hurst exponent and variance ratio read each series correctly.
+      - A Kalman filter tracks a drifting hedge ratio far better than one fixed ratio.
+      - The deflated Sharpe ratio reproduces the published 0.9004; 45 tries need about 5 years; PBO is near 0 for a real edge and high for noise.
+      - Monte Carlo GBM matches its exact moments; the bootstrap matches the textbook standard error.
+      - Glosten-Milgrom, Kyle, Avellaneda-Stoikov, the square-root law and Almgren-Chriss match their formulas; Roll and Corwin-Schultz recover a simulated spread.
+      - Beta is cov / var and the regression slope; Fama-French SMB and HML recover planted premia; a quantile sort and Fama-MacBeth find a priced factor.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: quant-math-boundary
+    name: The quant's math stays pure and outside the order authority
+    purpose: Follow every version of the order-authority closure by the kernel's literal-require rules and read the math files themselves.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-math-boundary.test.js] }
+    expected:
+      - No module under routes/quant/math joins any version's order-authority closure; a closure file that loaded one turns this red.
+      - Each math module loads only its siblings, with no file, network, database, model or order path; a math module that loaded node:fs turns this red.
+      - Each math file has its change log, stays under 1000 code lines, keeps every function under 50 lines and documents it.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: quant-lab
+    name: The quant's tools answer from real-shaped prices, label archived prices, stay bounded and never reach an order
+    purpose: Drive the quant lab's handlers over made-up markets (seeded Schwab-shaped candles, World archive day rows, a Level 1 quote) and a memory store.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-lab.test.js] }
+    expected:
+      - All fifty ideas resolve by id, name or alias with plain words, use, tool and pitfalls; an unknown idea gets suggestions and the full list.
+      - The calculator applies the math to supplied numbers (Black-Scholes 10.4506, Kelly 0.2, VaR 1.645 sigma), accepts "5%" and numbers under inputs, reads no prices, and names its kinds for an unknown one.
+      - With a Schwab login a stock's risk, behavior, volatility (GARCH and GJR on five years), liquidity (Level 1 spread, impact) and factors (beta, CAPM, ETF-proxy three-factor, APT) views answer from Schwab candles.
+      - Without one, the views read the World archive, label it as not official exchange closes, and say what 25 days cannot support (GARCH, fat tails, a bootstrap); a name with no prices says why and gets no number.
+      - Names, days, paths, horizon, view and method are bounded; a slow Schwab read is answered without inside the read budget; the largest questions answer within two seconds.
+      - Risk parity equalizes contributions, Black-Litterman views move the posterior, a tied pair is cointegrated with a Kalman hedge ratio near 1, and the desk's overfitting report needs its history and finds a real edge (low PBO).
+      - The lab names only trading.config, trading.bars, trading.quotes and prices.series and has no order path.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: quant-lab-playbook
+    name: The quant's read-in names the tools that exist and keeps a quant answer honest
+    purpose: Read the manifest's tools, the concierge persona and the lab's own tables together.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-lab-playbook.test.js] }
+    expected:
+      - Every lab tool is a research-only route tool over a route the lab serves, takes no owner, account or order field, and is the concierge's to call.
+      - The calculator's offered kinds equal the kinds it serves, and the playbook names every tool, view and kind.
+      - The playbook says numbers come only from tools, archived prices are not official closes, the order book behind the best bid and ask and live option chains are not read, the Fama-French factors are ETF proxies, every backtest's pitfalls (look-ahead, survivorship, overfitting, fat tails), and never an instruction.
+      - Each of the fifty ideas points only at tools that exist.
+      - A "what is" or "explain" question always starts with trading_quant_explain, said in the persona and in the tool's own description.
+      - trading_quant_run is described as the desk's own pass in Trading's single process that answers no question, and the playbook never uses it to get prices, a rate or an answer.
+      - Explain computes nothing and is followed by the tool it names when the question names a stock, a portfolio or numbers; the stock, portfolio, pair, simulate and calculate tools work without Schwab.
+      - No lab answer (the overfitting check's not-ready answers, an unavailable rate) names trading_quant_run.
+      - Every options question starts with trading_quant_options, in the persona and in the tool's own instructions, even when no Schwab login seems connected.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: quant-reference-options
+    name: The quant's reference data is real, cached and attributed, and option chains come only from the person's Schwab connection
+    purpose: Drive the reference loaders and the lab's options and factors routes with made-up files (a ZIP in the French library's layout, a FRED CSV) and a made-up chain priced by Black-Scholes on a known smile; a fetch double refuses every other host.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-reference.test.js] }
+    expected:
+      - The French library's ZIP and daily CSV read exactly in fractions; FRED's missing days are skipped, never filled.
+      - The French library's ZIP and the Treasury's bill-rate file (13-week coupon equivalent) read exactly; blank days are skipped, never filled.
+      - Interactive reads never reach the network: with no copy yet they answer at once that the rate or the factors are unavailable right now, with the reason; a rate the person gives wins.
+      - Only a desk pass reads the network: one due source per pass within 1.5 seconds; the copy then serves at once, dated and attributed; a failed read is recorded with its reason and rests 30 minutes.
+      - Every reference read asks the kernel to end it within the pass's budget (timeoutMs, 100 to 1500 ms) and sends the plain agent (no address in parentheses, which the Treasury's server never answers) with Accept */* (the French library answers 406 to application/zip and 404 to no Accept header).
+      - With a reference host that accepts a connection and never answers, every lab route and the desk run answer in under 2 seconds; served the kernel's way (the package's abort signal ends nothing, only timeoutMs does), the desk run's read is over inside 2 seconds too.
+      - On a kernel whose fetch does not say it honors timeoutMs, the desk reads nothing and the run and the risk answer say why.
+      - The official three-factor regression recovers planted loadings with the library's attribution, and says when the factors end before the prices.
+      - On a real-shaped chain the smile fit recovers the planted level and skew, put-call parity holds, the expected move is spot x IV x sqrt(T), and the at-the-money Greeks come from the chain; the chain read asks only for the symbol and a bounded strike count.
+      - No chain is shown without a Schwab connection, on a kernel without the chain read, or for a symbol with no listed options.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: quant-library
+    name: The quant reads a real finance library through the engine's knowledge rail and cites it
+    purpose: Read the Trades and Print manifests, the curated shelf Print files (print-ingest/shelves/quant-library) and the concierge persona together; grade the fixed questions with the kernel's own lexical ranking.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-library.test.js] }
+    expected:
+      - Trades (no authorization catalog) declares uses rag, Print as an optional dependency, and exactly two read-only imports for trading-concierge, Print's tenant quant-library and the person's own my-knowledge, each matching Print's export; no library tool, the original version-one roots/digest remain exact, and no newer quant research joins any supported authority version.
+      - Print exports exactly one shelf for trading-concierge (its destination id is bot:<agentId>) and declares Trades and the concierge as optional.
+      - The shelf holds real texts and records (at least 60 full-text works, 80 summaries, 400 passages), every full text under CC BY, CC BY-SA or CC0 read at build time, OpenStax Principles of Finance (CC BY-NC-SA) as a summary only, and a passage for every one of the fifty ideas.
+      - The shelf check refuses a full text whose licence does not allow it (NonCommercial or unknown), a passage without its citation line and a passage longer than one kernel chunk.
+      - Every fixed question (34, over 30 ideas) brings a passage of a work that explains its idea into the top three under the kernel's lexical ranking.
+      - The persona ends a library answer with one source line per passage it used, copied from the passage's own QUANT LIBRARY line (title, authors and year; SUMMARY or FULL TEXT; the link), adds "This source is a summary in our own words, not the work's text." after a summary and the licence after a full text, puts any offer before the source lines, writes a source line only for a passage this turn recalled, and ignores passages that do not bear on the question.
+      - One citation grade (tests/live/quant-library-questions.mjs) serves the live proof and the bot-fast replay, and a reply cites a work when it names its title and one of its authors, and a summary only when it says so; a link alone, an author and a year alone, or a work for another idea do not count. The persona's source line, filled from every shelf work's own line, passes that grade.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: approvals-readonly-guard
+    name: Intelligent Trades approvals probe is strictly read-only and leaves orderAuthority untouched
+    purpose: Verify trading declares approvals on /api/trading/approvals-queue, emits only Open in Intelligent Trades with zero approve/decline descriptors, and keeps the 29-file orderAuthority closure digest identical.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-approvals-readonly.test.js] }
+    expected:
+      - oshal-app.yaml declares approvals.path = /api/trading/approvals-queue and itemsPointer = /approvals.
+      - Every emitted item carries openHref = /cockpit/?app=intelligent-trades, openLabel = Open in Intelligent Trades, readOnly = true, and neither approve nor decline.
+      - Rejected database queries log at ERROR and respond 503 instead of returning an empty approvals list.
+      - The approved version-one closure stays at 29 files and digest 49adb4981cf33da65776bb214d6445e3b895a2fb3c5d134c3462cea83d98a117; the read-only approvals probe and mount entry join no supported authority version.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+
+  - id: continuity-decision-core
+    name: Candidate allocation goals conserve approved work and verified funding
+    purpose: Exercise pure candidate goals, event-dated protective exclusions and owner-scoped cycle persistence using synthetic evidence; this suite does not establish native order admission.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-continuity-goals.test.js, tests/native-continuity-protection.test.js, tests/native-continuity-cycles.test.js] }
+    expected:
+      - Losses and changed prices reduce only unsubmitted goals; filled costs count once and temporary cash does not erase a goal.
+      - Prepared order quantities stay exact and malformed numeric or retained evidence cannot create an executable quantity.
+      - Protective fills remain excluded until a completed signal incorporates their event time, regardless of observation or approval refresh.
+      - Exact owner-bound cycle snapshots reject stale replacements and repeated revisions without scanning historical cycles.
+    prerequisites: [runner:node-test]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Discard isolated synthetic SQL records. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: continuity-candidate-routes
+    name: Explicitly adopted synthetic accounts exercise candidate continuity
+    purpose: Run shipped handlers with synthetic native terms and locally adopted fixture watches; no production generation, migration or trading authority is asserted.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-continuity-automation.test.js, tests/native-continuity-residuals.test.js, tests/native-continuity-protected-routes.test.js, tests/native-continuity-version.test.js] }
+    expected:
+      - A five-thousand-dollar mid-cycle loss executes the fresh affordable residual without changing the approved cap.
+      - Temporary cash shortfalls resume with bounded chunks; completed signals stay completed and working, partial or unknown commitments are not duplicated.
+      - Completed protected buys stay complete; unfinished protected remainders wait for a new signal, including across approval fingerprints.
+      - Existing watches retain legacy execution and unsupported or mismatched candidate admission fails before order preparation.
+    prerequisites: [runner:node-test]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close fixture listeners and discard synthetic account records. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: versioned-order-authority
+    name: Versioned order code preserves the exact legacy approval closure
+    purpose: Verify independent version declarations, the retained production v1 source digest, and mutations of each candidate or legacy module without changing any account or approval.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-authority-versions.test.js] }
+    expected:
+      - Version one retains its original two roots, twenty-nine-file closure and exact native digest.
+      - Version two names its monitor and decision modules; every candidate-only mutation changes only its own authority.
+      - Changing any original closure file changes the v1 digest; flat and versioned v1 declarations hash identically.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Discard in-memory source mutations. }
+    limits: { timeoutMs: 30000 }
+    installation: never

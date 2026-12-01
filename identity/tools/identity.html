@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<!--
+  Identity Hub surface — a click-to-access launcher over the accounts the signed-in user
+  has ALREADY authorized on the Connections page. Self-contained iframe page (served by
+  createIdentityRoutes at /api/identity/). It reads the existing /api/connect/list (the
+  single source of truth for the catalog + connection state — no token is ever returned)
+  and /api/connect/liveness (whether the provider still HONORS each stored grant - a row can
+  hold a refresh token the provider has already revoked, which no stored field can show) and
+  renders one grid grouped by purpose, with three actions per provider:
+    • Open    — deep-link straight into the provider (Gmail, LinkedIn, …).
+    • Reconnect — re-run consent when a stored login has expired.
+    • Connect — start consent for a provider not yet connected.
+  Plus an optional Access review (the inline identity-advisor bot, metadata only).
+  OSHAL never shows or hands back a password — this only launches/relinks authorized accounts.
+  The native kernel answers the same list with its own connector kinds (oauth, personal_token,
+  api_key) and a per-provider liveness `status` instead of per-account rows; both shapes render.
+  Connect/Reconnect open the kernel's /api/connect/{id}/start in a new window inside the click, with no
+  request first; the kernel's connect window (/utilities?connected={id}&window=connect) says how it went.
+  CHANGE LOG
+  1 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (identity--identity-home, SPLIT): two views, one job
+    each. Your accounts (the default) lists only granted and needs-attention accounts, the attention item first, with
+    one primary Add a connection, Access review as a secondary and one meta line instead of the hero and four tiles.
+    The Connector catalog has search, a category filter, the status filters, a Show unavailable switch (connectors
+    with no configured sign-in hidden by default), 48 cards per page with Show more, and Other last. An unconnected
+    card loses its pill and its "Not connected yet." line and reads Set up; Open is no longer a second primary. One
+    label set: Needs attention, Available. Desktop: a tab row; phone: a bottom bar. No request or flow changed.
+  2 | maintainer@emeraldcoastsystemsgroup.com | 1.2.8 (Roger, 2026-11-15, Android phone, SmartThings, Reconnect: "Could not
+    start the connection: Failed to set the 'href' property on 'Location': The current window does not have permission
+    to navigate the target frame to 'https://oshal.agenticfederal.us/api/connect/smar…"; "I had a similar issue
+    yesterday on the desktop app"). Connect and Reconnect opened an empty window in the click and pointed it at the
+    sign-in after two requests. The shell frames this page in a sandbox that may steer another window only while the
+    click's activation lasts, and opening a window spends it; on the phone app the web view has no second windows, so
+    window.open handed back the top window itself and the late navigation was refused. The click now opens the kernel's
+    /api/connect/{id}/start directly, with nothing awaited first, and returns to the kernel's connect window, which says
+    how it went on the oshal-connections channel and closes; the hub then reads the list again (also when it is shown
+    again). With no second window, the whole window goes to the sign-in, still inside the click, and returns here. A
+    refusal is said in the kernel's words. The JSON /connectors/{id}/authorize fallback is gone: every kernel since
+    2026-10-10 serves the start route.
+-->
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Identity Hub</title>
+<script>
+  (() => {
+    const supported = ['midnight','daylight','ocean','sakura','forest','gray','black','light-blue','aurora','graphite','amber'];
+    try {
+      const saved = localStorage.getItem('cockpit-theme');
+      if (saved && supported.includes(saved)) {
+        document.documentElement.setAttribute('data-theme', saved);
+      }
+    } catch (_) {}
+  })();
+</script>
+<link rel="stylesheet" href="/fonts/codicon.css" />
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Business shell opens this page with ?audience=company: the connected accounts
+     and their health from the same connect list and summary the full page reads, painted by the shared kit. Any other
+     request runs the full Identity Hub below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  function call(path, body) {
+    var opt = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' } : { credentials: 'same-origin', headers: { Accept: 'application/json' } };
+    return fetch('/api/identity' + path, opt).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.message || j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; } return j; }); });
+  }
+  function openFull(query) { window.location.assign(window.location.pathname + (query || '')); }
+  function list() { return fetch('/api/connect/list', { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { if (!r.ok) throw new Error(r.status === 401 ? 'Sign in to see your connections.' : 'HTTP ' + r.status); return r.json(); }); }
+  function company(ctx) {
+    return Promise.all([list(), call('/summary').catch(function () { return null; })]).then(function (r) {
+      var providers = r[0].providers || [], summary = r[1];
+      var rows = [], expired = 0, accounts = 0;
+      providers.forEach(function (p) { (p.connections || []).forEach(function (c) { accounts++; if (c.expired) expired++; rows.push({ cells: [p.label || p.id, p.category || '', c.label || c.account || 'account', { text: c.expired ? 'Reconnect' : 'Connected', tone: c.expired ? 'bad' : 'ok' }], onClick: function () { openFull(); } }); }); });
+      var connected = providers.filter(function (p) { return p.connected; }).length;
+      var metrics = (summary && summary.metrics) || [];
+      var stats = metrics.length ? metrics.slice(0, 5).map(function (m) { return { id: m.id, label: m.label, value: m.value, tone: m.tone === 'warn' || m.tone === 'bad' ? m.tone : (m.id === 'reconnect' || m.id === 'expires-7d') && /^[1-9]/.test(String(m.value)) ? 'warn' : null }; })
+        : [{ id: 'saved-accounts', label: 'Saved accounts', value: accounts }, { id: 'reconnect', label: 'Need reconnect', value: expired, tone: expired ? 'bad' : null }, { id: 'providers', label: 'Providers connected', value: connected }];
+      var attention = summary && summary.items && summary.items.length ? summary.items.map(function (i) { return { title: i.text, tone: i.tone === 'warn' || i.tone === 'bad' ? i.tone : null, onClick: function () { openFull(); } }; })
+        : rows.filter(function (x) { return x.cells[3].tone === 'bad'; }).map(function (x) { return { title: x.cells[2] + ' needs reconnect', text: x.cells[0], tone: 'bad', onClick: function () { openFull(); } }; });
+      return {
+        kicker: 'Identity Hub', title: accounts ? 'Connected accounts' : 'No accounts connected yet',
+        lede: accounts ? connected + ' providers connected \u00b7 ' + accounts + ' accounts' + (expired ? ' \u00b7 ' + expired + ' need attention' : '') : 'Connect the services you sign in with; they appear here with their health.',
+        actions: [{ label: 'Manage connections', primary: true, onClick: function () { openFull(); } }],
+        stats: stats,
+        sections: [
+          { kind: 'list', id: 'attention', title: 'Needs attention', empty: 'Every connection is healthy.', items: attention },
+          { kind: 'table', id: 'connections', title: 'Connections', wide: true, empty: 'No connections yet.', columns: ['Provider', 'Category', 'Account', 'Status'], rows: rows }
+        ]
+      };
+    });
+  }
+  // ADR-164 D6: the other shells' audience (family) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'identity', escapeLabel: 'Open Identity Hub in the cockpit', audiences: { company: company, family: company } });
+})();
+</script>
+<style>
+  :root {
+    --bg:var(--bg-primary,#0a1420); --panel:var(--bg-card,#101f30); --panel2:var(--bg-card-hover,#16293d); --line:var(--border-color,#22384f);
+    --text:var(--text-primary,#e6f0fa); --muted:var(--text-secondary,#8fa9c2); --accent:var(--accent-primary,#39a0ff); --accent2:var(--accent-primary-hover,#9ed0ff);
+    --danger:#ff8b8b; --ok:#37d27f; --warn:#ffce6b;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
+  .page { max-width:920px; margin:0 auto; padding:30px 24px 70px; }
+  .head { display:flex; align-items:center; gap:12px; margin-bottom:4px; }
+  h1 { font-size:23px; margin:0; }
+  .badge { font-size:22px; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:20px; line-height:1.5; }
+  .actions { margin-left:auto; display:flex; gap:8px; }
+  .btn { border:none; border-radius:8px; padding:9px 15px; cursor:pointer; font-size:13px; font-weight:600; }
+  .btn.primary { background:var(--accent); color:#04121f; }
+  .btn.ghost { background:var(--panel2); border:1px solid var(--line); color:var(--text); }
+  .btn.sm { padding:6px 11px; font-size:12px; }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .cat { margin:22px 0 10px; font-size:12px; color:var(--accent2); text-transform:uppercase; letter-spacing:.6px; font-weight:700; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:13px; padding:15px; display:flex; flex-direction:column; gap:10px; }
+  .card .top { display:flex; align-items:center; gap:9px; }
+  .card .name { font-size:14px; font-weight:600; }
+  .card .ico { font-size:18px; color:var(--accent2); }
+  .pill { margin-left:auto; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.4px; padding:3px 8px; border-radius:20px; }
+  .pill.ok { background:rgba(55,210,127,.14); color:var(--ok); }
+  .pill.off { background:var(--panel2); color:var(--muted); }
+  .pill.exp { background:rgba(255,139,139,.14); color:var(--danger); }
+  .pill.soon, .pill.expiring { background:rgba(255,206,107,.14); color:var(--warn); }
+  .warn { color:var(--warn); }
+  .accts { display:flex; flex-direction:column; gap:5px; }
+  .acct { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px; }
+  .acct .star { color:var(--warn); }
+  .acct .shared { color:var(--accent2); font-size:10px; border:1px solid var(--line); border-radius:10px; padding:1px 6px; }
+  .row { display:flex; gap:7px; flex-wrap:wrap; margin-top:auto; }
+  .note { font-size:11px; color:var(--muted); }
+  .note.warn { color:var(--warn); }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px; margin:18px 0; }
+  .panel h2 { font-size:15px; margin:0 0 8px; color:var(--accent2); }
+  .review h2 { color:var(--accent2); font-size:15px; border-bottom:1px solid var(--line); padding-bottom:6px; margin:16px 0 9px; }
+  .review h3 { font-size:13px; margin:12px 0 5px; }
+  .review ul { margin:5px 0; padding-left:20px; }
+  .review li { font-size:13px; line-height:1.6; margin:3px 0; }
+  .review p { font-size:13px; line-height:1.6; color:#d6e6f5; }
+  .review a { color:var(--accent2); }
+  .review strong { color:var(--text); }
+  .spin { color:var(--muted); font-size:14px; padding:28px 0; text-align:center; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--accent); animation:p 1s infinite; }
+  @keyframes p { 0%,100%{opacity:.3} 50%{opacity:1} }
+  .err { color:var(--danger); }
+  .done { color:var(--ok); }
+  .foot { color:var(--muted); font-size:11px; margin-top:18px; line-height:1.5; }
+
+  @media (max-width: 640px) {
+    .page { padding:18px 14px 50px; }
+    .head { flex-wrap:wrap; gap:8px; }
+    .actions { margin-left:0; width:100%; display:flex; gap:8px; }
+    .actions .btn { flex:1; text-align:center; font-size:13px; padding:10px 8px; }
+    .grid { grid-template-columns:1fr; }
+    .card .top { flex-wrap:wrap; }
+    .btn, input, select, textarea { font-size:16px; }
+    .btn.sm { font-size:14px; padding:9px 12px; }
+  }
+
+  :root {
+    color-scheme: light dark;
+    --identity-page-max: 1360px;
+    --identity-bg: var(--bg-primary, #0a1420);
+    --identity-panel: var(--bg-card, rgba(16, 31, 48, 0.72));
+    --identity-panel-strong: var(--bg-card-hover, rgba(22, 41, 61, 0.88));
+    --identity-line: var(--border-color, rgba(255, 255, 255, 0.11));
+    --identity-line-strong: var(--border-color-hover, rgba(255, 255, 255, 0.2));
+    --identity-text: var(--text-primary, #e6f0fa);
+    --identity-muted: var(--text-secondary, #8fa9c2);
+    --identity-faint: var(--text-muted, #64748b);
+    --identity-accent: var(--accent-primary, #39a0ff);
+    --identity-accent-strong: var(--accent-primary-hover, #9ed0ff);
+    --identity-danger: var(--status-error, #ff8b8b);
+    --identity-ok: var(--status-success, #37d27f);
+    --identity-warn: var(--status-warning, #ffce6b);
+  }
+
+  html,
+  body {
+    min-height: 100%;
+  }
+
+  body {
+    background:
+      radial-gradient(circle at 12% 10%, color-mix(in srgb, var(--identity-accent) 18%, transparent), transparent 34rem),
+      linear-gradient(135deg, var(--identity-bg), color-mix(in srgb, var(--identity-bg) 70%, var(--bg-secondary, #111827)));
+    color: var(--identity-text);
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  .page {
+    width: min(var(--identity-page-max), calc(100% - 36px));
+    max-width: none;
+    margin: 0 auto;
+    padding: 26px 0 64px;
+  }
+
+  .head,
+  .toolbar,
+  .panel,
+  .card,
+  .metric-card,
+  .empty-card {
+    border: 1px solid var(--identity-line);
+    background: var(--identity-panel);
+    box-shadow: var(--panel-shadow, 0 18px 50px rgba(0, 0, 0, 0.22));
+    backdrop-filter: blur(var(--glass-blur-light, 12px)) saturate(130%);
+    -webkit-backdrop-filter: blur(var(--glass-blur-light, 12px)) saturate(130%);
+  }
+
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 22px;
+    align-items: center;
+    border-radius: 12px;
+    padding: 22px;
+    margin-bottom: 0;
+  }
+
+  .head-title {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    min-width: 0;
+  }
+
+  .badge {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: var(--accent-gradient, linear-gradient(135deg, var(--identity-accent), var(--identity-accent-strong)));
+    color: #fff;
+    font-size: 20px;
+    box-shadow: 0 12px 30px color-mix(in srgb, var(--identity-accent) 28%, transparent);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(30px, 3.6vw, 48px);
+    line-height: 1;
+    letter-spacing: 0;
+  }
+
+  .eyebrow,
+  .cat,
+  .panel h2 {
+    color: var(--identity-accent-strong);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .eyebrow {
+    margin: 0 0 7px;
+  }
+
+  .sub {
+    max-width: 900px;
+    margin: 9px 0 0;
+    color: var(--identity-muted);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  .actions,
+  .row,
+  .filters {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .actions {
+    justify-content: flex-end;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 38px;
+    border: 1px solid var(--identity-line);
+    border-radius: 8px;
+    padding: 0 14px;
+    color: var(--identity-text);
+    background: var(--identity-panel-strong);
+    font-size: 13px;
+    font-weight: 750;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .btn.primary {
+    border-color: transparent;
+    background: var(--identity-accent);
+    color: #06101f;
+  }
+
+  .btn.ghost:hover,
+  .filter-btn:hover,
+  .card:hover {
+    border-color: var(--identity-line-strong);
+  }
+
+  .btn.sm {
+    min-height: 32px;
+    padding: 0 11px;
+    font-size: 12px;
+  }
+
+  .metric-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin: 14px 0;
+  }
+
+  .metric-card {
+    border-radius: 10px;
+    padding: 14px 15px;
+  }
+
+  .metric-label {
+    display: block;
+    color: var(--identity-muted);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .metric-card strong {
+    display: block;
+    margin-top: 6px;
+    font-size: 26px;
+    line-height: 1;
+  }
+
+  .toolbar {
+    display: grid;
+    grid-template-columns: minmax(240px, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 16px;
+  }
+
+  .search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 42px;
+    border: 1px solid var(--identity-line);
+    border-radius: 8px;
+    padding: 0 13px;
+    background: color-mix(in srgb, var(--identity-bg) 38%, transparent);
+  }
+
+  .search input {
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--identity-text);
+    font: inherit;
+  }
+
+  .filter-btn {
+    min-height: 36px;
+    border: 1px solid var(--identity-line);
+    border-radius: 999px;
+    padding: 0 13px;
+    background: color-mix(in srgb, var(--identity-panel-strong) 70%, transparent);
+    color: var(--identity-muted);
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 800;
+  }
+
+  .filter-btn.is-active {
+    border-color: color-mix(in srgb, var(--identity-accent) 70%, transparent);
+    color: var(--identity-text);
+    background: color-mix(in srgb, var(--identity-accent) 16%, var(--identity-panel));
+  }
+
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  }
+
+  .card {
+    min-height: 156px;
+    border-radius: 10px;
+    padding: 15px;
+  }
+
+  .card .top {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .name {
+    display: block;
+    overflow: hidden;
+    color: var(--identity-text);
+    font-size: 14px;
+    font-weight: 800;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .provider-id {
+    display: block;
+    margin-top: 2px;
+    overflow: hidden;
+    color: var(--identity-muted, var(--identity-faint));
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .provider-type {
+    display: block;
+    margin-top: 2px;
+    overflow: hidden;
+    color: var(--identity-faint);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ico {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--identity-accent) 15%, transparent);
+    color: var(--identity-accent-strong);
+    font-size: 17px;
+  }
+
+  .pill {
+    border: 1px solid var(--identity-line);
+    border-radius: 999px;
+    padding: 4px 8px;
+    font-size: 10px;
+    font-weight: 850;
+    letter-spacing: .04em;
+    white-space: nowrap;
+  }
+
+  .pill.ok {
+    border-color: color-mix(in srgb, var(--identity-ok) 55%, transparent);
+    color: var(--identity-ok);
+    background: color-mix(in srgb, var(--identity-ok) 12%, transparent);
+  }
+
+  .pill.off {
+    color: var(--identity-muted);
+    background: color-mix(in srgb, var(--identity-panel-strong) 68%, transparent);
+  }
+
+  .pill.exp {
+    border-color: color-mix(in srgb, var(--identity-danger) 55%, transparent);
+    color: var(--identity-danger);
+    background: color-mix(in srgb, var(--identity-danger) 12%, transparent);
+  }
+
+  .pill.soon,
+  .pill.expiring {
+    border-color: color-mix(in srgb, var(--identity-warn) 55%, transparent);
+    color: var(--identity-warn);
+    background: color-mix(in srgb, var(--identity-warn) 12%, transparent);
+  }
+
+  .warn {
+    color: var(--identity-warn);
+  }
+
+  .acct {
+    min-width: 0;
+    font-size: 12px;
+  }
+
+  .acct-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .empty-card {
+    border-radius: 12px;
+    padding: 40px 18px;
+  }
+
+  @media (max-width: 760px) {
+    .page {
+      width: min(100% - 20px, var(--identity-page-max));
+      padding: 14px 0 44px;
+    }
+
+    .head,
+    .toolbar {
+      grid-template-columns: 1fr;
+    }
+
+    .actions,
+    .filters {
+      justify-content: stretch;
+    }
+
+    .actions .btn,
+    .filter-btn {
+      flex: 1;
+    }
+
+    .metric-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .page > .head,
+  .page > .sub {
+    display: none;
+  }
+
+  .identity-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 22px;
+    align-items: center;
+    border: 1px solid var(--identity-line);
+    border-radius: 12px;
+    padding: 22px;
+    background: var(--identity-panel);
+    box-shadow: var(--panel-shadow, 0 18px 50px rgba(0, 0, 0, 0.22));
+    backdrop-filter: blur(var(--glass-blur-light, 12px)) saturate(130%);
+    -webkit-backdrop-filter: blur(var(--glass-blur-light, 12px)) saturate(130%);
+  }
+
+  @media (max-width: 760px) {
+    .identity-hero {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* UX audit 2026-11-06: the two views and their bar, the meta line, catalog controls and the two-line names. */
+  .view-bar { display:flex; gap:4px; border-bottom:1px solid var(--identity-line); margin:0 0 16px; }
+  .view-tab { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 16px; border:0; border-bottom:2px solid transparent;
+    background:none; color:var(--identity-muted); font:inherit; font-size:14px; font-weight:700; cursor:pointer; }
+  .view-tab[aria-selected="true"] { color:var(--identity-text); border-bottom-color:var(--identity-accent); }
+  .view-tab:focus-visible { outline:2px solid var(--identity-accent); outline-offset:-2px; }
+  .view[hidden] { display:none !important; }
+  .view-head { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-bottom:16px; }
+  .view-head .actions { margin-left:auto; }
+  .meta-line { margin:0; color:var(--identity-muted); font-size:14px; }
+  .meta-line .metric-label { display:inline; font-size:14px; font-weight:600; color:var(--identity-muted); }
+  .meta-line strong { margin-left:6px; color:var(--identity-text); }
+  .meta-line .metric-item { white-space:nowrap; display:inline-block; }
+  .meta-line .metric-item + .metric-item::before { content:'·'; margin:0 10px; color:var(--identity-faint); }
+  .meta-line .metric-item.attention strong { color:var(--identity-warn); }
+  .toolbar { grid-template-columns:minmax(220px, 1fr) auto auto auto; }
+  .category-select { min-height:44px; border:1px solid var(--identity-line); border-radius:8px; padding:0 12px;
+    background:var(--bg-primary, #0a1420); color:var(--identity-text); font:inherit; font-size:14px; }
+  .switch-row { display:inline-flex; align-items:center; gap:8px; min-height:44px; color:var(--identity-text); font-size:14px; font-weight:600; cursor:pointer; }
+  .switch-row input { width:20px; height:20px; accent-color:var(--identity-accent); }
+  .more-row { display:flex; justify-content:center; margin-top:16px; }
+  .card .name { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .empty-accounts { text-align:center; padding:28px 16px; }
+  .empty-accounts .codicon { font-size:48px; color:var(--identity-muted); }
+  .empty-accounts h2 { margin:12px 0 6px; font-size:18px; }
+  .empty-accounts p { margin:0; color:var(--identity-muted); font-size:14px; }
+  @media (max-width: 900px) { .toolbar { grid-template-columns:1fr 1fr; } .toolbar .search { grid-column:1 / -1; } }
+  @media (max-width: 640px) {
+    .page { padding-bottom:calc(88px + env(safe-area-inset-bottom, 0px)); }
+    /* Phone: the view bar is the bottom bar (design standard 3.1); the right 72px stay free for the concierge button. */
+    .view-bar { position:fixed; left:0; right:0; bottom:0; z-index:20; margin:0; height:calc(56px + env(safe-area-inset-bottom, 0px));
+      padding:0 72px env(safe-area-inset-bottom, 0px) 8px; border-top:1px solid var(--identity-line-strong); border-bottom:0;
+      background:var(--bg-primary, #0a1420); }
+    .view-tab { flex:1; flex-direction:column; justify-content:center; gap:2px; min-height:56px; padding:0 4px; font-size:12px; border-bottom:0; border-top:2px solid transparent; }
+    .view-tab .codicon { font-size:20px; }
+    .view-tab[aria-selected="true"] { border-top-color:var(--identity-accent); }
+    .view-head .actions { margin-left:0; width:100%; flex-wrap:wrap; }
+    .view-head .actions .btn.primary { flex:1 1 100%; }
+    .toolbar { grid-template-columns:1fr; }
+  }
+</style>
+  <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+</head>
+<body>
+<div class="page">
+  <!-- Two views, one job each (UX audit 2026-11-06, SPLIT): Your accounts launches and repairs what is already
+       authorized; the Connector catalog finds and sets up a new one. Desktop: a tab row; phone: a bottom bar. -->
+  <nav class="view-bar" id="viewBar" role="tablist" aria-label="Identity Hub views">
+    <button class="view-tab" type="button" role="tab" id="tab-accounts" data-view="accounts" aria-controls="view-accounts" aria-selected="true"><span class="codicon codicon-account"></span><span>Your accounts</span></button>
+    <button class="view-tab" type="button" role="tab" id="tab-catalog" data-view="catalog" aria-controls="view-catalog" aria-selected="false"><span class="codicon codicon-library"></span><span>Connector catalog</span></button>
+  </nav>
+  <section class="view" id="view-accounts" role="tabpanel" aria-labelledby="tab-accounts">
+    <div class="view-head">
+      <p class="meta-line" id="identityMetrics" aria-label="Identity connection summary"></p>
+      <div class="actions">
+        <button class="btn primary" type="button" id="addBtn"><span class="codicon codicon-add"></span>Add a connection</button>
+        <button class="btn ghost" type="button" id="reviewBtn"><span class="codicon codicon-shield"></span>Access review</button>
+        <button class="btn ghost" type="button" id="manageBtn"><span class="codicon codicon-settings-gear"></span>Manage connections</button>
+      </div>
+    </div>
+    <div id="review"></div>
+    <div id="accounts"><div class="spin"><span class="dot"></span> Loading your accounts…</div></div>
+  </section>
+  <section class="view" id="view-catalog" role="tabpanel" aria-labelledby="tab-catalog" hidden>
+    <div class="toolbar" aria-label="Catalog filters">
+      <label class="search">
+        <span class="codicon codicon-search"></span>
+        <input id="identitySearch" type="search" placeholder="Search providers or categories" autocomplete="off" aria-label="Search the connector catalog" />
+      </label>
+      <select id="identityCategory" class="category-select" aria-label="Category"><option value="">All categories</option></select>
+      <div class="filters" id="identityFilters">
+        <button class="filter-btn is-active" type="button" data-filter="all">All</button>
+        <button class="filter-btn" type="button" data-filter="available">Available</button>
+        <button class="filter-btn" type="button" data-filter="needs-attention">Needs attention</button>
+        <button class="filter-btn" type="button" data-filter="connected">Connected</button>
+      </div>
+      <label class="switch-row"><input type="checkbox" id="identityUnavailable" role="switch" /><span>Show unavailable</span></label>
+    </div>
+    <div id="main"><div class="spin"><span class="dot"></span> Loading the catalog…</div></div>
+    <div class="more-row"><button class="btn ghost" type="button" id="catalogMore" hidden>Show more</button></div>
+  </section>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const main = $('main');
+const metrics = $('identityMetrics');
+const searchInput = $('identitySearch');
+const filters = $('identityFilters');
+const accountsBox = $('accounts');
+const categorySelect = $('identityCategory');
+const unavailableSwitch = $('identityUnavailable');
+const moreButton = $('catalogMore');
+let allProviders = [];
+let activeFilter = 'all';
+/** The open view ('accounts' or 'catalog'), the catalog's category, its "Show unavailable" switch and its page size. */
+let activeView = 'accounts';
+let activeCategory = '';
+let showUnavailable = false;
+const CATALOG_PAGE = 48;
+let catalogLimit = CATALOG_PAGE;
+/**
+ * Per-provider liveness verdicts from /api/connect/liveness, keyed by provider id:
+ * { status: 'ok' | 'needs_reconnect' | 'unknown', detail }. Empty until the probe answers, and
+ * left empty when it cannot - a probe failure must never repaint a working account red.
+ */
+let liveness = {};
+
+/**
+ * Has the PROVIDER stopped honoring this connection's stored grant? The connection list's
+ * `expired` flag cannot see this case: it means "lapsed AND nothing left to renew it", and a
+ * revoked grant keeps its refresh token, so `expired` stays false for it forever. Only a real
+ * refresh against the provider settles it, which is what /api/connect/liveness does.
+ */
+function grantRejected(p) {
+  return !!p.connected && !!liveness[p.id] && liveness[p.id].status === 'needs_reconnect';
+}
+
+/** Is this account broken - lapsed with nothing to renew it, or rejected by the provider? */
+function accountIsDead(p, c) { return !!c.expired || grantRejected(p); }
+
+/** Does this provider need the user's attention - is any of its accounts broken, or its native grant lapsed? */
+function needsAttention(p) { return lapsed(p) || (p.connections || []).some((c) => accountIsDead(p, c)); }
+
+/** Where "Open" deep-links to per provider (public app URLs — presentation data only). */
+const OPEN_URLS = {
+  google: 'https://mail.google.com', gcp: 'https://console.cloud.google.com',
+  facebook: 'https://www.facebook.com', 'meta-business': 'https://business.facebook.com/latest/home',
+  linkedin: 'https://www.linkedin.com/feed/', outlook: 'https://outlook.office.com/mail/',
+  twitter: 'https://x.com/home', github: 'https://github.com', dropbox: 'https://www.dropbox.com/home',
+  smartthings: 'https://my.smartthings.com', 'google-home': 'https://home.google.com',
+  spotify: 'https://open.spotify.com', tmdb: 'https://www.themoviedb.org',
+};
+/** Group headings + display order. Unknown categories fall through to "Other". */
+const CATEGORIES = [
+  ['identity', 'Sign-in & Identity'], ['email', 'Email & Calendar'], ['social', 'Social'],
+  ['storage', 'Storage & Code'], ['iot', 'Smart Home'], ['devops', 'Cloud & DevOps'],
+  ['music', 'Music'], ['media', 'Movies & TV'], ['llm', 'AI / LLM'], ['other', 'Other'],
+];
+
+const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+/** Tiny Markdown → HTML for the access review. */
+function renderMarkdown(md) {
+  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+  const lines = String(md || '').split(/\r?\n/);
+  let html = '', inList = false;
+  const closeList = () => { if (inList) { html += '</ul>'; inList = false; } };
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) { closeList(); continue; }
+    if (line.startsWith('## ')) { closeList(); html += '<h2>' + inline(line.slice(3)) + '</h2>'; }
+    else if (line.startsWith('### ')) { closeList(); html += '<h3>' + inline(line.slice(4)) + '</h3>'; }
+    else if (/^[-*]\s+/.test(line)) { if (!inList) { html += '<ul>'; inList = true; } html += '<li>' + inline(line.replace(/^[-*]\s+/,'')) + '</li>'; }
+    else { closeList(); html += '<p>' + inline(line) + '</p>'; }
+  }
+  closeList();
+  return html;
+}
+
+/** Open an OAuth/consent flow (or /utilities) in a new top-level tab — OAuth can't run in an iframe. */
+function openTop(url) { window.open(url, '_blank', 'noopener'); }
+
+/**
+ * The connector kind, folded across both list shapes: the framework says `token` / `llm` for a pasted
+ * credential and anything else for a redirect flow; the native kernel says `oauth`, `personal_token`
+ * or `api_key`. A personal token and an API key are pasted on /utilities like the framework's `token`.
+ */
+function authKind(p) {
+  const kind = String(p.auth || '').toLowerCase();
+  if (kind === 'llm') return 'llm';
+  if (kind === 'token' || kind === 'personal_token' || kind === 'api_key') return 'token';
+  return 'oauth';
+}
+
+/** How the kind reads on a card. */
+const AUTH_LABELS = { oauth: 'sign-in', personal_token: 'personal token', api_key: 'API key', token: 'token', llm: 'AI model' };
+
+/** Is this provider managed on /utilities (pasted token or BYO-LLM) rather than a redirect flow? */
+function isTokenSetup(p) { const kind = authKind(p); return kind === 'token' || kind === 'llm' || (!p.configured && p.tokenFallback); }
+
+/**
+ * The native kernel reports the provider's liveness as `status`, with or without per-account rows.
+ * An expired or revoked grant needs a reconnect even though `connected` is false for it: the kernel
+ * renews a lapsed grant with the provider before it answers, so a grant still listed as expired or
+ * revoked is one the provider will not honour (Roger, 2026-10-13: Schwab read Connected here while
+ * Settings > Connections said Expired).
+ */
+function lapsed(p) { return !p.connected && (p.status === 'expired' || p.status === 'revoked'); }
+
+/** Has this provider ever been granted - connected now, or lapsed and waiting for a reconnect? */
+function granted(p) { return !!p.connected || lapsed(p); }
+
+/** The channel the kernel's connect window (/utilities?connected={id}&window=connect) says how a sign-in went on. */
+const CONNECT_CHANNEL = 'oshal-connections';
+/** The sign-in being waited for: { id, label, channel }, or null. */
+let waiting = null;
+
+/**
+ * A same-origin path the kernel's callback may send the browser back to, else '': the kernel's own
+ * safe_return rule (one leading slash, no backslash or control character, at most 512 characters).
+ */
+function returnPath(path) {
+  const p = String(path || '');
+  return p.length <= 512 && /^\/(?![/\\])/.test(p) && !/[\\\u0000-\u001f\u007f]/.test(p) ? p : '';
+}
+
+/** Where the person is: the shell's address when it frames this page, else this page's own. */
+function hereAddress() {
+  try {
+    const own = window.location, top = window.top.location;
+    return returnPath(top.origin === own.origin ? top.pathname + top.search : own.pathname + own.search);
+  } catch (_) {
+    try { return returnPath(window.location.pathname + window.location.search); } catch (__) { return ''; }
+  }
+}
+
+/**
+ * The kernel's browser entry for one provider's consent: a navigation there goes to the provider's sign-in
+ * (or to Connections with the kernel's reason when it refuses), and the callback returns to `back`.
+ */
+function startAddress(id, back) {
+  return '/api/connect/' + encodeURIComponent(id) + '/start' + (back ? '?return=' + encodeURIComponent(back) : '');
+}
+
+/**
+ * Start consent for one provider (a provider's sign-in refuses to run in a frame). Everything happens
+ * in the click, with nothing awaited first: the shell's sandbox lets this page steer another window
+ * only while the click's activation lasts, opening a window spends it, and a phone app's web view
+ * without windows hands window.open the top window itself (Roger, 2026-11-15: "does not have
+ * permission to navigate the target frame"). The new window goes straight to the kernel's start and
+ * returns to the kernel's connect window, which says how it went and closes. With no second window,
+ * this whole window goes, still inside the click, and comes back here.
+ */
+function startConsent(id) {
+  const provider = allProviders.find((p) => p.id === id);
+  const label = (provider && provider.label) || id;
+  const inWindow = startAddress(id, '/utilities?connected=' + encodeURIComponent(id) + '&window=connect');
+  const tab = window.open(inWindow, '_blank');
+  if (tab) {
+    try { tab.opener = null; } catch (_) { /* nothing to cut: the window never had a handle on this page */ }
+  } else {
+    try { (window.top || window).location.href = startAddress(id, hereAddress()); } catch (e) { console.warn('identity: the sign-in could not open here', e); }
+  }
+  waitFor(id, label, inWindow);
+}
+
+/** Say what is happening and listen for the connect window's answer; the buttons stay usable. */
+function waitFor(id, label, url) {
+  stopWaiting();
+  waiting = { id, label, channel: null };
+  try {
+    waiting.channel = new BroadcastChannel(CONNECT_CHANNEL);
+    waiting.channel.onmessage = (event) => heard(event.data);
+  } catch (_) { /* no channel here: the list is read again when the page is shown again */ }
+  $('review').innerHTML = `<div class="panel review" role="status"><span>Waiting for ${esc(label)}. Finish signing in in the window that opened. </span><a href="${esc(url)}" target="_blank" rel="noopener">No window? Open it again.</a></div>`;
+}
+
+/** Stop listening for a sign-in. */
+function stopWaiting() {
+  if (waiting && waiting.channel) { try { waiting.channel.close(); } catch (_) { /* already closed */ } }
+  waiting = null;
+}
+
+/** Show a sign-in's outcome in one line. */
+function showOutcome(ok, text) {
+  $('review').innerHTML = `<div class="panel review" role="${ok ? 'status' : 'alert'}"><span class="${ok ? 'done' : 'err'}">${esc(text)}</span></div>`;
+}
+
+/** The connect window's answer, in the kernel's own words: say it and read the list again. */
+function heard(message) {
+  if (!waiting || !message || message.type !== 'connect-outcome' || message.connector !== waiting.id) return;
+  const label = waiting.label;
+  const ok = message.ok === true;
+  stopWaiting();
+  showOutcome(ok, String(message.text || (ok ? label + ' is connected.' : label + ' was not connected.')));
+  load();
+}
+
+/** Shown again (back from the sign-in, or from another app): read the list again; a now-connected card ends the wait. */
+async function refreshAfterSignIn() {
+  if (!waiting || (typeof document.visibilityState === 'string' && document.visibilityState !== 'visible')) return;
+  const { id, label } = waiting;
+  await load();
+  const p = allProviders.find((x) => x.id === id);
+  if (waiting && waiting.id === id && p && p.connected && !needsAttention(p)) { stopWaiting(); showOutcome(true, label + ' is connected.'); }
+}
+if (typeof document.addEventListener === 'function') document.addEventListener('visibilitychange', refreshAfterSignIn);
+
+/** Render the action buttons for one provider card. */
+function actionsFor(p) {
+  const openUrl = OPEN_URLS[p.id];
+  const btns = [];
+  if (p.connected && openUrl) {
+    btns.push(`<button class="btn ghost sm" data-open="${esc(openUrl)}">Open ↗</button>`);
+  }
+  if (isTokenSetup(p)) {
+    btns.push(`<button class="btn ghost sm" data-util="1">${granted(p) ? 'Manage' : 'Set up'}</button>`);
+  } else if (!p.configured) {
+    btns.push(`<button class="btn ghost sm" disabled title="This connector's OAuth client isn't configured yet">Not configured</button>`);
+  } else if (granted(p)) {
+    btns.push(`<button class="btn ghost sm" data-start="${esc(p.id)}">Reconnect</button>`);
+  } else {
+    btns.push(`<button class="btn ghost sm" data-start="${esc(p.id)}">Set up</button>`);
+  }
+  return `<div class="row">${btns.join('')}</div>`;
+}
+
+/** Render one provider card. */
+/**
+ * The provider's id beneath its name, as the Connections page shows it, so providers that share a label read apart
+ * (sweep 8: three 'Account API' cards - Adyen and two eBay entries - looked identical). Omitted when the id only
+ * restates the label (google under Google).
+ */
+function providerIdLine(p) {
+  const id = String(p.id || '');
+  const slug = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  if (!id || slug(id) === slug(p.label)) return '';
+  return `<span class="provider-id">${esc(id)}</span>`;
+}
+
+function cardFor(p) {
+  const iconByCategory = {
+    identity: 'codicon-key',
+    email: 'codicon-mail',
+    social: 'codicon-comment-discussion',
+    storage: 'codicon-folder-library',
+    iot: 'codicon-home',
+    devops: 'codicon-git-branch',
+    music: 'codicon-music',
+    media: 'codicon-device-camera-video',
+    llm: 'codicon-hubot',
+  };
+  const icon = p.id === 'any-llm' ? 'codicon-hubot' : (iconByCategory[p.category] || 'codicon-plug');
+  // A provider nobody has connected carries no pill and no "Not connected yet." line: in a catalog of 800 that
+  // repeated text was most of the page (UX audit 2026-11-06). Granted providers keep their state pill.
+  let pill = '';
+  const anyExpired = needsAttention(p);
+  const anyExpiring = (p.connections || []).some((c) => !!c.expiring) || p.status === 'expiring';
+  if (granted(p)) {
+    if (anyExpired) pill = '<span class="pill exp">Reconnect</span>';
+    else if (anyExpiring) pill = '<span class="pill soon">Expiring</span>';
+    else pill = '<span class="pill ok">Connected</span>';
+  }
+  const accts = (p.connections || []).map((c) => {
+    const nm = esc(c.label || c.account || 'account');
+    return `<div class="acct">${c.isDefault ? '<span class="star" title="Default">★</span>' : ''}${nm}${c.tenantId ? '<span class="shared">shared</span>' : ''}${accountIsDead(p, c) ? ' <span class="err">· expired</span>' : (c.expiring ? ' <span class="warn">· expiring</span>' : '')}</div>`;
+  }).join('');
+  return `
+    <div class="card">
+      <div class="top">
+        <span class="ico codicon ${icon}"></span>
+        <span><span class="name">${esc(p.label)}</span>${providerIdLine(p)}<span class="provider-type">${esc(p.category || 'other')} - ${esc(AUTH_LABELS[String(p.auth || '').toLowerCase()] || p.auth || 'connection')}</span></span>
+        ${pill}
+      </div>
+      ${accts ? `<div class="accts">${accts}</div>` : (granted(p) ? `<div class="note">${lapsed(p) ? 'Saved sign-in has lapsed.' : 'Connected.'}</div>` : '')}
+      ${actionsFor(p)}
+    </div>`;
+}
+
+/** Wire the data-attribute action buttons inside a container. */
+function wire(container) {
+  container.querySelectorAll('[data-open]').forEach((b) => b.onclick = () => openTop(b.getAttribute('data-open')));
+  container.querySelectorAll('[data-start]').forEach((b) => b.onclick = () => startConsent(b.getAttribute('data-start')));
+  container.querySelectorAll('[data-util]').forEach((b) => b.onclick = () => openTop('/utilities'));
+}
+
+function countExpired(providers) {
+  return providers.filter(needsAttention).length;
+}
+
+/** A connector whose sign-in is not configured on this installation: it cannot be set up, so the catalog hides it by default. */
+function isStub(p) { return !p.connected && !lapsed(p) && !p.configured && !isTokenSetup(p); }
+
+/** The one meta line over Your accounts (it replaced four KPI tiles); one label set: "Needs attention", "Available". */
+function renderMetrics(providers) {
+  const connected = providers.filter((p) => p.connected).length;
+  const expired = countExpired(providers);
+  const configured = providers.filter((p) => p.configured || isTokenSetup(p)).length;
+  const categories = new Set(providers.map((p) => p.category || 'other')).size;
+  metrics.innerHTML = [
+    ['Connected', connected, ''],
+    ['Needs attention', expired, expired ? ' attention' : ''],
+    ['Available', configured, ''],
+    ['Categories', categories, ''],
+  ].map(([label, value, tone]) => `<span class="metric-item${tone}"><span class="metric-label">${label}</span><strong>${value}</strong></span>`).join('');
+}
+
+function providerMatches(p) {
+  const query = (searchInput?.value || '').trim().toLowerCase();
+  const expired = needsAttention(p);
+  if (!showUnavailable && isStub(p)) return false;
+  if (activeCategory && (p.category || 'other') !== activeCategory) return false;
+  if (activeFilter === 'connected' && !p.connected) return false;
+  if (activeFilter === 'needs-attention' && !(expired || (p.connected && !p.configured))) return false;
+  if (activeFilter === 'available' && p.connected) return false;
+  if (!query) return true;
+  const haystack = [
+    p.id,
+    p.label,
+    p.category,
+    p.auth,
+    ...(p.connections || []).map((c) => c.label || c.account || ''),
+  ].join(' ').toLowerCase();
+  return haystack.includes(query);
+}
+
+/**
+ * How well a provider answers a search, highest first; 0 means it does not match. The catalog holds
+ * over a thousand declarations (two hundred of them Google Cloud APIs whose id merely starts with
+ * "googleapis"), so a search grouped by category and sorted by name buried the Google sign-in
+ * connector under "Abusive Experience Report API". Exact name or id first, then names that start
+ * with the words typed, then a word inside the name, then the id, then the category or auth kind.
+ */
+function searchRank(p, query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return 1;
+  const id = String(p.id || '').toLowerCase();
+  const label = String(p.label || '').toLowerCase();
+  const words = label.split(/[^a-z0-9]+/).filter(Boolean);
+  const idWords = id.split(/[^a-z0-9]+/).filter(Boolean);
+  const qWords = q.split(/[^a-z0-9]+/).filter(Boolean);
+  const accounts = (p.connections || []).map((c) => String(c.label || c.account || '').toLowerCase()).join(' ');
+  if (label === q || id === q || id === qWords.join('-')) return 100;
+  if (label.startsWith(q)) return 80;
+  if (qWords.length && qWords.every((w) => words.some((x) => x.startsWith(w)))) return 60;
+  if (qWords.length && qWords.every((w) => idWords.includes(w))) return 50;
+  if (label.includes(q)) return 40;
+  if (id.includes(q) || id.includes(qWords.join('-'))) return 20;
+  if (accounts.includes(q)) return 15;
+  if ([p.category, p.auth].join(' ').toLowerCase().includes(q)) return 10;
+  return 0;
+}
+
+/** Search results in rank order: connected first within a rank, then the shorter, plainer name. */
+function rankedMatches(providers, query) {
+  return providers
+    .map((p) => ({ p, rank: searchRank(p, query) }))
+    .filter((x) => x.rank > 0)
+    .sort((a, b) => (b.rank - a.rank) || (Number(b.p.connected) - Number(a.p.connected))
+      || (String(a.p.label || a.p.id).length - String(b.p.label || b.p.id).length)
+      || String(a.p.label || a.p.id).localeCompare(String(b.p.label || b.p.id)))
+    .map((x) => x.p);
+}
+
+/** The display label of a category id. */
+function categoryLabel(cat) {
+  return (CATEGORIES.find(([c]) => c === cat) || [cat, cat.charAt(0).toUpperCase() + cat.slice(1)])[1];
+}
+
+/** The catalog's category order: the known groups, then the rest by name, with "Other" last (it was first). */
+function orderedCategories(keys) {
+  const known = CATEGORIES.map(([k]) => k).filter((k) => k !== 'other' && keys.includes(k));
+  const rest = keys.filter((k) => k !== 'other' && !CATEGORIES.some(([c]) => c === k)).sort((a, b) => categoryLabel(a).localeCompare(categoryLabel(b)));
+  return [...known, ...rest, ...(keys.includes('other') ? ['other'] : [])];
+}
+
+/** Fill the category filter with every category in the catalog and its count; the choice survives a re-render. */
+function renderCategoryOptions(providers) {
+  if (!categorySelect) return;
+  const counts = new Map();
+  for (const p of providers) { const c = p.category || 'other'; counts.set(c, (counts.get(c) || 0) + 1); }
+  const cats = orderedCategories([...counts.keys()]);
+  categorySelect.innerHTML = `<option value="">All categories (${cats.length})</option>`
+    + cats.map((c) => `<option value="${esc(c)}"${c === activeCategory ? ' selected' : ''}>${esc(categoryLabel(c))} (${counts.get(c)})</option>`).join('');
+}
+
+/** The catalog list in display order: ranked when searching, else grouped by category. */
+function catalogRows(providers, query) {
+  if (query) return rankedMatches(providers, query).map((p) => ({ p, cat: null }));
+  const byCat = new Map();
+  for (const p of providers) {
+    const cat = p.category || 'other';
+    if (!byCat.has(cat)) byCat.set(cat, []);
+    byCat.get(cat).push(p);
+  }
+  const rows = [];
+  for (const cat of orderedCategories([...byCat.keys()])) {
+    byCat.get(cat).sort((a, b) => (b.connected - a.connected) || String(a.label).localeCompare(String(b.label))).forEach((p) => rows.push({ p, cat }));
+  }
+  return rows;
+}
+
+/** Render the Connector catalog: one page of cards (48, then Show more), category headings when not searching. */
+function renderProviders() {
+  const providers = allProviders.filter(providerMatches);
+  const query = (searchInput?.value || '').trim();
+  const rows = catalogRows(providers, query);
+  const shown = rows.slice(0, catalogLimit);
+  let html = query && shown.length ? `<div class="cat">Best matches for “${esc(query)}”</div><div class="grid">` : '';
+  let open = !!html, current = null;
+  for (const { p, cat } of shown) {
+    if (!query && cat !== current) {
+      if (open) html += '</div>';
+      html += `<div class="cat">${esc(categoryLabel(cat))}</div><div class="grid">`;
+      open = true; current = cat;
+    }
+    html += cardFor(p);
+  }
+  if (open) html += '</div>';
+  if (!shown.length) html = '<div class="empty-card">No connections match this search or filter.</div>';
+  const connected = allProviders.filter((p) => p.connected).length;
+  html += `<div class="foot">Showing ${shown.length} of ${rows.length}. ${connected} of ${allProviders.length} providers connected. Open launches a provider in a new tab; Reconnect and Set up run the consent flow. OSHAL stores authorization metadata for your bots without displaying secrets.</div>`;
+  main.innerHTML = html;
+  if (moreButton) moreButton.hidden = rows.length <= shown.length;
+  wire(main);
+}
+
+/** Your accounts: granted and needs-attention providers only, the ones needing attention first. */
+function accountRows(providers) {
+  const rank = (p) => (needsAttention(p) ? 0 : ((p.connections || []).some((c) => !!c.expiring) || p.status === 'expiring') ? 1 : 2);
+  return providers.filter((p) => granted(p) || needsAttention(p))
+    .sort((a, b) => (rank(a) - rank(b)) || String(a.label || a.id).localeCompare(String(b.label || b.id)));
+}
+
+/** Render Your accounts, or its empty state when nothing is connected (the one primary stays Add a connection). */
+function renderAccounts() {
+  if (!accountsBox) return;
+  const rows = accountRows(allProviders);
+  accountsBox.innerHTML = rows.length
+    ? `<div class="grid">${rows.map(cardFor).join('')}</div>`
+    : '<div class="empty-card empty-accounts"><span class="codicon codicon-account"></span><h2>No accounts connected yet</h2><p>Add a connection to open it from here.</p></div>';
+  wire(accountsBox);
+}
+
+/** Show one view; the address keeps it (#view=catalog) so Reload opens the same view. */
+function setView(view) {
+  activeView = view === 'catalog' ? 'catalog' : 'accounts';
+  ['accounts', 'catalog'].forEach((v) => {
+    const panel = $('view-' + v), tab = $('tab-' + v);
+    if (panel) panel.hidden = v !== activeView;
+    if (tab && tab.setAttribute) tab.setAttribute('aria-selected', String(v === activeView));
+  });
+  if (typeof history !== 'undefined' && history.replaceState && typeof location !== 'undefined') {
+    history.replaceState(null, '', location.pathname + location.search + (activeView === 'catalog' ? '#view=catalog' : ''));
+  }
+}
+
+/** Re-render everything that depends on the catalog and the liveness verdicts. */
+function renderAll() {
+  renderMetrics(allProviders);
+  renderCategoryOptions(allProviders);
+  renderAccounts();
+  renderProviders();
+}
+
+/**
+ * Ask the server whether each provider will still honor its stored grant (a real refresh probe,
+ * cached server-side for 15 minutes) and re-render. This only ever ADDS honesty: a probe that
+ * fails or answers `unknown` leaves the row-derived flags exactly as they were.
+ */
+async function loadLiveness() {
+  try {
+    const r = await fetch('/api/connect/liveness', { credentials: 'include' });
+    if (!r.ok) return;
+    const j = await r.json();
+    const verdicts = {};
+    (j.providers || []).forEach((x) => { verdicts[x.provider] = { status: x.status, detail: x.detail || '' }; });
+    liveness = verdicts;
+    renderAll();
+  } catch (e) {
+    // Never blank a page that already rendered; say why in the console instead.
+    console.warn('identity: liveness probe failed', e);
+  }
+}
+
+/** Load the catalog + connection state and render the grid grouped by purpose. */
+async function load() {
+  let providers;
+  try {
+    const r = await fetch('/api/connect/list', { credentials: 'include' });
+    if (r.status === 401) { main.innerHTML = '<div class="panel"><div class="err">Please sign in to see your connections.</div></div>'; if (accountsBox) accountsBox.innerHTML = main.innerHTML; return; }
+    const j = await r.json();
+    providers = j.providers || [];
+    allProviders = providers;
+    renderAll();
+    await loadLiveness();
+    return;
+  } catch (e) {
+    main.innerHTML = `<div class="panel"><div class="err">Couldn't load connections: ${esc(e.message)}</div></div>`;
+    if (accountsBox) accountsBox.innerHTML = main.innerHTML;
+    return;
+  }
+  const byCat = new Map();
+  for (const p of providers) {
+    const cat = p.category || 'other';
+    if (!byCat.has(cat)) byCat.set(cat, []);
+    byCat.get(cat).push(p);
+  }
+  const ordered = [...CATEGORIES.map(([k]) => k), ...[...byCat.keys()].filter((k) => !CATEGORIES.some(([c]) => c === k))];
+  const seen = new Set();
+  let html = '';
+  for (const cat of ordered) {
+    if (seen.has(cat) || !byCat.has(cat)) continue;
+    seen.add(cat);
+    const label = (CATEGORIES.find(([c]) => c === cat) || [cat, cat.charAt(0).toUpperCase() + cat.slice(1)])[1];
+    const cards = byCat.get(cat).sort((a, b) => (b.connected - a.connected)).map(cardFor).join('');
+    html += `<div class="cat">${esc(label)}</div><div class="grid">${cards}</div>`;
+  }
+  const connected = providers.filter((p) => p.connected).length;
+  html += `<div class="foot">${connected} of ${providers.length} providers connected. “Open” launches the provider in a new tab; “Reconnect”/“Connect” run their consent flow. OSHAL stores the authorization so your bots can act for you — it never shows you the secret.</div>`;
+  main.innerHTML = html;
+  wire(main);
+}
+
+/** Run the optional access review (inline identity-advisor bot, metadata only). */
+async function runReview() {
+  const box = $('review');
+  $('reviewBtn').disabled = true;
+  box.innerHTML = '<div class="panel review"><div class="spin"><span class="dot"></span> Reviewing your connected accounts…</div></div>';
+  try {
+    const r = await fetch('/api/identity/advice', { credentials: 'include' });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.message || j.error || ('HTTP ' + r.status));
+    box.innerHTML = `<div class="panel review"><h2>Access review</h2>${renderMarkdown(j.advice)}</div>`;
+  } catch (e) {
+    box.innerHTML = `<div class="panel review"><span class="err">Review failed: ${esc(e.message)}</span></div>`;
+  } finally {
+    $('reviewBtn').disabled = false;
+  }
+}
+
+$('reviewBtn').onclick = runReview;
+$('manageBtn').onclick = () => openTop('/utilities');
+$('addBtn').onclick = () => { setView('catalog'); if (searchInput && searchInput.focus) searchInput.focus(); };
+['accounts', 'catalog'].forEach((v) => { const tab = $('tab-' + v); if (tab) tab.onclick = () => setView(v); });
+/** A changed search or filter starts the catalog at its first page again. */
+const refilter = () => { catalogLimit = CATALOG_PAGE; renderProviders(); };
+searchInput?.addEventListener('input', refilter);
+categorySelect?.addEventListener('change', () => { activeCategory = categorySelect.value || ''; refilter(); });
+unavailableSwitch?.addEventListener('change', () => { showUnavailable = !!unavailableSwitch.checked; refilter(); });
+if (moreButton) moreButton.onclick = () => { catalogLimit += CATALOG_PAGE; renderProviders(); };
+filters?.querySelectorAll('[data-filter]').forEach((button) => {
+  button.addEventListener('click', () => {
+    activeFilter = button.getAttribute('data-filter') || 'all';
+    filters.querySelectorAll('[data-filter]').forEach((candidate) => candidate.classList.toggle('is-active', candidate === button));
+    refilter();
+  });
+});
+setView(typeof location !== 'undefined' && /(^|[#&])view=catalog\b/.test(location.hash || '') ? 'catalog' : 'accounts');
+// The full page only: under an audience view the shared kit paints instead (see the head script).
+if (!window.AppView || !AppView.active()) load();
+</script>
+</body>
+</html>

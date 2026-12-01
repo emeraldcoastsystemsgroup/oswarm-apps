@@ -1,0 +1,137 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR                                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1   | maintainer@emeraldcoastsystemsgroup.com     | Register the package's audience view contract test (ADR-164 D6) with its runner and isolation boundaries: the company view of the assistant page for the Business shells reads only GET /home-summary, GET /prefs and GET /local/list on open, never POSTs /assistant and never calls a provider, names signed-out, refused, unsaved, empty, partial and failed states for what they are, and leaves the full page's own start ungated only when no audience view renders.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.2.2: the family audience view registered beside the company one (ADR-164 D6); the audience-view case covers both and the browser fixture expects the same card under each.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Register the native-kernel egress case: the GitHub and Dropbox pickers, repo creation and the assistant's create_repo / list_files call the declared hosts with no Authorization header, GET /prefs reads connections from metadata, and a missing or unusable connection gives each route's own not-connected answer.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | kernel-egress also covers list_files by Files bucket: OSHAL local lists the caller's local store (no provider call, no Dropbox in the answer), Dropbox lists Dropbox, GitHub says it cannot list a repository here. The case writes a disposable temp directory, so its isolation is disposable.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | The audience-view case also expects the summary to say what Automatic resolves to (the concierge called the location unset while Settings showed OSHAL local).
+# 6 | maintainer@emeraldcoastsystemsgroup.com | The audience-view case asserts that expectation against the compiled routes/home-summary.js (stub Router and pool), not a copy of its text, and feeds the view the route's own JSON; the hand-shaped saved and failed summaries are checked against the route.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Register the notes case (save a text note with approval, read it back, list it from the kernel's file store under the native kernel); kernel-egress expects list_files and /local/list to read the kernel's file store under the kernel.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | The notes case also expects the usage answer (sweep 9: "How much space am I using?" had no answer) and the persona's one-step approval for held tools.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | The notes case also expects a .txt note to be saved as plain text (sweep 10: a saved note kept the chat's **bold** and * bullets) while a .md note keeps its Markdown.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Review of sweep 10: the notes case expects only word-bounded **bold** taken out of a .txt note; dunders, globs, # lines, code ticks, a crontab line, x**2, bullets and links are saved exactly as approved.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | The notes case also expects every delete request to call the delete tool and a card named by what it does (sweep 13).
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 1.3.0: register the file-sources case (the shared file picker's Dropbox, Google Drive, GitHub and OSHAL-local sources, Jarvis's "+ Add").
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 1.3.1: register storage-ux-batch7 (storage--storage-assistant MERGE + storage--storage-settings FIX-LAYOUT).
+# 14 | maintainer@emeraldcoastsystemsgroup.com | 1.4.3: register product-name (what a person reads or hears names the product Open Swarm; technical provider ids stay oshal-local).
+# 15 | maintainer@emeraldcoastsystemsgroup.com | 1.4.4: the assistant page is the kernel's one chat window as Storage's concierge: audience-view and storage-ux-batch7 expect the mount, the four starter prompts and the help line, and no chat of the page's own.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | Register storage-prefs, storage-github-repos, and storage-set-targets on kernel-egress-providers with PUT /prefs target validation coverage.
+# -----------------------------------------------------------------------------
+version: 1
+cases:
+  - id: file-sources-picker
+    name: Connected shares as file picker sources
+    purpose: Drive the compiled /api/storage/sources listings and file routes with OSHAL_EGRESS=kernel, a recording fetch that enforces the kernel's forwarded headers and declared hosts, synthetic connection metadata and a storage.* intent double.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/file-sources.test.cjs] }
+    expected:
+      - Dropbox, Google Drive, GitHub and OSHAL-local each answer {items, folders, nextCursor} with folder cursors, next pages and a q search (Dropbox inside the open folder, Drive by name, GitHub repository names and paths under the open folder, OSHAL-local by name).
+      - Every item's listed type is exactly the type its file route serves, so the kernel's handle check holds; Google documents are exported (document and slides as PDF, sheet as CSV) and a form is not offered.
+      - Provider calls carry no Authorization header and only headers the kernel forwards; each credential goes only to its connector's API host, and a Dropbox file comes through its credential-free *.dropboxusercontent.com temporary link.
+      - A source the person has not connected answers an empty page that says so and calls no provider; a file over 4 MB is 413; traversal paths and invalid cursors are 400; a signed-out caller is 401.
+      - The manifest declares each source's list route inside /api/storage/, routed by routes/file-sources.js, and the egress hosts the routes call.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: notes-save-read
+    name: Save a text note and read it back
+    purpose: Drive the compiled /local/save, /local/read and /local/list handlers under the native kernel (a storage.* intent double answering like the kernel's file store) and on the legacy per-user directory.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/notes.test.cjs] }
+    expected:
+      - "Every delete request calls storage-delete-note in that reply, nothing is called deleted or saved before the tool answers ok, and a card is named by what it does, never by where it sits (sweep 13)."
+      - An unconfirmed save touches nothing; a confirmed one saves the named .txt or .md note for the verified caller with OSHAL local forced.
+      - A file of the same name is never replaced unless replace is true; names, kinds and sizes are bounded before anything is written.
+      - GET /local/read returns the saved text; a missing note answers 404; the list shows the saved note.
+      - DELETE /local/note removes a saved note (storage.delete under the kernel); a missing one answers 404 and deletes nothing.
+      - The manifest offers storage-save-note held for approval and storage-read-file.
+      - GET /local/list answers usage (file count, total bytes and "<used> of 250.0 MB" with what it counts) and the assistant's usage action says it in words.
+      - The persona proposes a held tool at once (the card is the confirmation, never a typed yes first) and answers space questions from the usage.
+      - A .txt note is saved and read back without chat **bold** only; __init__, *.txt globs, # comment lines, `code` ticks, a crontab line, x**2, bullets and links are saved exactly as approved; a .md note is saved exactly as sent; the tool and persona ask for plain text.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: kernel-egress-providers
+    name: Native kernel GitHub and Dropbox calls through the declared egress
+    purpose: Drive the compiled storage handlers (including storage-prefs on GET /prefs, storage-github-repos on GET /github/repos, and storage-set-targets on PUT /prefs) with OSHAL_EGRESS=kernel, a recording fetch, a stubbed assistant reply and synthetic connection metadata.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/kernel-egress.test.cjs] }
+    expected:
+      - The repo list (storage-github-repos), repo creation, Dropbox folder picker and the assistant's create_repo and list_files reach api.github.com or api.dropboxapi.com with only accepted headers, no Authorization header and no key in the URL; answers map as before.
+      - GET /prefs (storage-prefs) lists the caller's usable connections from connection metadata (Google aliases as google) and does not read the framework connections table; PUT /prefs (storage-set-targets) validates and persists { code, files } targets and refuses invalid bodies (400) or signed-out callers (401).
+      - A kernel "not connected" refusal, or metadata with no usable connection, gives each route's own not-connected answer.
+      - Outside the kernel the brokered token is still sent as the Bearer header and the connections table still answers GET /prefs.
+      - The manifest declares api.github.com and api.dropboxapi.com with their Bearer credentials.
+      - 'List my files lists the store the Files bucket points at; with Files on OSHAL local it never answers about Dropbox.'
+      - Under the native kernel list_files and /local/list read the kernel's personal file store through storage.list, never the sandbox directory; the legacy framework lists its per-user directory.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its company (Business shell) and family (Home shell) audience views through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - With nothing saved the compiled route (routes/home-summary.js, run with a stub Router and pool) says the default target is in use and that Automatic resolves to Open Swarm (local) unless GitHub, Dropbox or Google Drive is connected, never that the location is unset; its saved and failed answers match the summaries the view is tested with.
+      - On open the company view reads only GET /home-summary, GET /prefs and GET /local/list; it never POSTs /assistant (the chat turn, which runs a model and acts with the caller's tokens) and never reads /dropbox/folders or /github/repos (live provider calls).
+      - The title names the effective code and files targets; the stats are the two targets with their saved or automatic state, the connected stores among GitHub, Dropbox and Google Drive, and the top-level file count of the oshal-local store; the table lists those files by name with their size, capped at twelve; the stores list marks each store connected or not and which bucket it serves.
+      - Signed out (401), refused (403), nothing saved, an empty store, a partial summary, a failed prefs read, a failed store listing and a failed summary read each read as what they are; only both the summary and the prefs failing raises the kit's failure notice.
+      - Under an audience view the page's own module mounts and loads nothing and fetches nothing; without the audience, and without the kit, it loads /shared/ui/js/jarvis-chat-frame.js and mounts the one chat window as Storage's concierge (storage-assistant, four starter prompts, no Close).
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: storage-ux-batch7
+    name: Storage assistant merge and settings save-on-change layout
+    purpose: Verify storage-assistant is declared as chatBot with storage-files as ribbon.defaultView, unconnected options in Storage Settings are disabled with a Connections link, selects save on change via PUT /api/storage/prefs with Saved feedback and role=alert errors, and local usage appears in help text with lowercase oshal copy.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/storage-ux-batch7.test.cjs] }
+    expected:
+      - The manifest declares chatBot storage-assistant, sets ribbon.defaultView to storage-files, and keeps storage-settings and storage-files in ui.static with zero cross-store experience dependencies on storage-assistant.
+      - Unconnected Dropbox and GitHub options in Storage Settings are disabled and followed by a Connections link; local usage (or the 250 MB limit) sits in the help line rather than option labels, and copy names the product Open Swarm.
+      - The assistant page mounts the kernel's one chat window as Storage's concierge with the four starter prompts and a help line naming Files and Storage Settings, and draws no transcript, message bar or chat request of its own.
+      - Changing a Backend select immediately sends PUT /api/storage/prefs and shows Saved beside the select; a failed save surfaces role="alert" with the reason, and no Save bar or opacity:.5 rule remains.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: product-name
+    name: What a person reads or hears names the product Open Swarm
+    purpose: Drive the Storage routes, Home summary, file-picker sources, manifest, persona and HTML surfaces and verify person-facing copy says Open Swarm while technical identifiers keep oshal.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/product-name.test.cjs] }
+    expected:
+      - Route answers, refusals and Home summary copy name the product Open Swarm and never OSHAL or oshal.
+      - Manifest display names, descriptions, card sentences, usage instructions and the storage-assistant persona name the product Open Swarm and instruct the assistant never to say the provider identifier oshal-local aloud.
+      - Shipped routes, TypeScript route sources and HTML surfaces contain no person-facing OSHAL or oshal outside allowlisted technical identifiers.
+      - Technical identifiers (provider id oshal-local, User-Agent OSHAL, route paths, environment variables and table names) remain unchanged.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 15000 }
+    installation: never

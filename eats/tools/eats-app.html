@@ -1,0 +1,1564 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OSHAL Eats</title>
+<!-- CHANGE LOG
+     1 | maintainer@emeraldcoastsystemsgroup.com | eats 1.5.7 (Roger, 2026-11-16: every concierge is the core Jarvis chat
+       window, with its model menu): the Eats Concierge panel no longer draws a chat of its own over POST /api/eats/chat. In
+       the same place (the side panel; on a phone the bottom sheet behind the Eats Concierge button) it holds the kernel's
+       one chat window as the Eats Concierge (eats-concierge, /shared/ui/js/jarvis-chat-frame.js), with its model menu, New
+       conversation, Recent conversations, Files, Tap to talk and Keep trying. Before each turn the window is told what this
+       screen shows (context.screen_state): the delivery address and search fields, the restaurants on screen with their
+       place ids, the restaurants held back for the diner's allergies, and the saved diet and allergies from Settings; a
+       typed address is saved as a concierge turn uses it, as before. The concierge searches (search-restaurants), keeps a
+       stated allergy (remember-eats-note) and opens Uber Eats with an approval card (open-uber-eats); an approved card
+       reloads Opened in Uber Eats. Its replies no longer fill the grid. A search the page runs shows which restaurants the
+       diner's allergies held back (the server holds them back for every caller since 1.5.7). A plan-meal brief from another
+       application goes into the window's message box. -->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Home shell opens this page with ?audience=family: what Eats keeps for the
+     household (the restaurants opened in Uber Eats, the saved tastes, the recent hand-off links, how ordering
+     works here) from the SAME /api/eats routes the full page reads, painted by the shared kit in the family
+     grammar. On open it reads only /home-summary, /profile, /orders/history and /config: never /search (the
+     restaurant source), never /photo, never the concierge, never a write. Ordering stays in the full page; the
+     one action opens Eats in the cockpit. Any other request runs the full Eats page below unchanged, and so does
+     a core without the shared kit. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<style>
+  /* This page pins its body to the viewport and hides overflow for its own two-pane layout; under an audience view
+     the kit's root must be free to grow and scroll. */
+  html[data-audience] body { height: auto; overflow: auto; }
+</style>
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var FULL = '/cockpit/?app=eats', OPENED = 'Opened in Uber Eats · ', LIMIT = 20;
+  function call(path) {
+    return fetch('/api/eats' + path, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; } return j; });
+    });
+  }
+  function refused(e) { return !!e && (e.status === 401 || e.status === 403); }
+  // The side reads may each fail on their own: a refusal ends the view, anything else reads as "could not check".
+  function optional(path) { return call(path).catch(function (e) { if (refused(e)) throw e; return null; }); }
+  function metric(sum, id) { return ((sum && sum.metrics) || []).filter(function (m) { return m.id === id; })[0] || null; }
+  function known(m) { return !!m && m.value !== 'Unavailable'; }
+  // A restaurant opened in Uber Eats, as the home summary lists it: text is the restaurant, detail is 'Opened in Uber Eats · <stamp>'.
+  function isHandoff(item) { return !!item && typeof item.detail === 'string' && item.detail.indexOf(OPENED) === 0; }
+  function opened(item) { var stamp = item.detail.slice(OPENED.length); return stamp === 'date unknown' ? 'time not saved' : A.when(stamp); }
+  function handoff(item) { return { icon: '🧾', title: item.text || 'A restaurant', text: 'Opened in Uber Eats', meta: 'opened ' + opened(item) }; }
+  function words(values) { return Array.isArray(values) ? values.filter(Boolean).map(String) : []; }
+  function budget(p) { var n = Number(p.budget_per_order); return p.budget_per_order !== null && p.budget_per_order !== undefined && p.budget_per_order !== '' && isFinite(n) ? A.money(n) : null; }
+  // The saved tastes, in the full page's own words for what is not set; nothing at all saved is an empty section, not four blanks.
+  function tastes(p) {
+    var cuisines = words(p.favorite_cuisines), diet = words(p.dietary), cap = budget(p), address = p.default_address ? String(p.default_address) : null;
+    if (!cuisines.length && !diet.length && !cap && !address) return [];
+    return [
+      { icon: '🍜', title: 'Favorite food', text: cuisines.length ? cuisines.join(', ') : 'Any craving' },
+      { icon: '🥗', title: 'Dietary needs', text: diet.length ? diet.join(', ') : 'No diet set' },
+      { icon: '💵', title: 'Budget per order', text: cap || 'Budget open' },
+      { icon: '📍', title: 'Delivers to', text: address || 'No address saved' }
+    ];
+  }
+  function link(o) { return { icon: '🔗', title: o.store_name || 'A restaurant', text: 'Uber Eats link', meta: A.when(o.created_at) }; }
+  function stats(sum, orders, cfg) {
+    var day = metric(sum, 'meal-handoffs-24h'), five = metric(sum, 'meal-handoffs-5d');
+    return [
+      { id: 'day', label: 'Opened today', value: known(day) ? day.value : '—', hint: known(day) ? 'Not placed orders' : 'Could not check' },
+      { id: 'links', label: 'Opened, 5 days', value: known(five) ? five.value : '—', hint: known(five) ? 'Not placed orders' : 'Could not check' },
+      { id: 'saved', label: 'Saved links', value: !orders ? '—' : orders.length >= LIMIT ? LIMIT + '+' : orders.length, hint: orders ? null : 'Could not check' },
+      { id: 'uber', label: 'Uber Eats', value: !cfg ? '—' : cfg.rail === 'places' ? 'Handoff' : 'Not set up', hint: !cfg ? 'Could not check' : cfg.rail === 'places' ? 'Opens at your address on your own sign-in' : 'This installation names no restaurant source' }
+    ];
+  }
+  // Nothing opened and no link to name: "Nothing saved yet" only when the history answered empty AND the profile
+  // answered with no tastes. A read that failed, or tastes that are saved, are named, never guessed over.
+  function idle(orders, profile) {
+    var saved = !!profile && tastes(profile).length > 0, said = [];
+    if (orders && profile && !saved) return { title: 'Nothing saved yet', lede: 'Open Eats to find the restaurants near you and open one in Uber Eats. You choose the dishes and pay in Uber Eats, never here.' };
+    if (!orders) said.push('Saved links could not be checked.');
+    if (!profile) said.push('Saved tastes could not be checked.');
+    if (saved) said.push('Eats keeps the saved tastes for the next order.');
+    return { title: 'No restaurant opened recently', lede: said.join(' ') };
+  }
+  function headline(n, items, orders, profile) {
+    var first = items[0], last = orders && orders[0];
+    if (n === null) return { title: 'Some saved data cannot be checked', lede: 'Eats could not read part of what it keeps. Open Eats to see the restaurants near you.' };
+    if (first) return { title: 'Last restaurant: ' + (first.text || 'a restaurant'), lede: 'Opened in Uber Eats ' + opened(first) + '. Open Eats to find another or open it again.' };
+    if (last) return { title: 'No restaurant opened recently', lede: 'Last Uber Eats link: ' + (last.store_name || 'a restaurant') + ', ' + A.when(last.created_at) + '.' };
+    return idle(orders, profile);
+  }
+  function model(sum, profile, orders, cfg) {
+    var five = metric(sum, 'meal-handoffs-5d'), n = known(five) && isFinite(Number(five.value)) ? Number(five.value) : null;
+    var items = ((sum && sum.items) || []).filter(isHandoff), head = headline(n, items, orders, profile), more = n !== null && n > items.length;
+    return {
+      kicker: 'Food delivery',
+      title: head.title,
+      lede: head.lede,
+      actions: [{ label: 'Order food in Eats', primary: true, onClick: function () { A.open(FULL); } }],
+      stats: stats(sum, orders, cfg),
+      sections: [
+        { kind: 'list', id: 'recent', title: 'Opened in Uber Eats lately', empty: n === null ? 'The recent restaurants could not be checked.' : 'No restaurant opened in the last five days.', items: items.map(handoff),
+          note: sum && sum.partial ? 'Some saved data could not be checked.' : more ? 'Showing the newest ' + items.length + ' of ' + n + '. Open Eats for all of them.' : null },
+        { kind: 'tiles', id: 'tastes', title: 'What Eats knows about us', empty: profile ? 'Nothing saved yet. Eats learns tastes as you order.' : 'Saved tastes could not be checked.', items: profile ? tastes(profile) : [] },
+        { kind: 'list', id: 'checkouts', title: 'Recent Uber Eats links', empty: orders ? 'No Uber Eats links yet.' : 'Saved links could not be checked.', items: (orders || []).slice(0, 8).map(link),
+          note: 'A link opens Uber Eats at your address with that restaurant searched. It does not mean an order was placed or delivered.' }
+      ]
+    };
+  }
+  function family() {
+    return Promise.all([call('/home-summary'), optional('/profile'), optional('/orders/history'), optional('/config')]).then(function (r) {
+      return model(r[0], r[1] && r[1].profile ? r[1].profile : null, r[2] && Array.isArray(r[2].orders) ? r[2].orders : null, r[3]);
+    }).catch(function (e) {
+      if (!refused(e)) throw e && e.status >= 500 ? new Error('Eats could not read the saved links (HTTP ' + e.status + ').') : e;
+      return { kicker: 'Food delivery', title: e.status === 401 ? 'Sign in to see your restaurants' : 'This account cannot open Eats',
+        lede: e.status === 401 ? 'Eats shows the restaurants of whoever is signed in, and this session is not signed in.' : 'The Eats routes refused this account (HTTP 403).' };
+    });
+  }
+  // ADR-164 D6: the other shells' audience (company) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'eats', escapeLabel: 'Open Eats in the cockpit', audiences: { family: family, company: family } });
+})();
+</script>
+<style>
+  :root {
+    --bg: var(--bg-primary, #0f1115);
+    --surface: var(--bg-card, #171a21);
+    --surface-2: var(--bg-card-hover, #20242d);
+    --line: var(--border-color, rgba(255,255,255,.1));
+    --text: var(--text-primary, #f6f7fb);
+    --muted: var(--text-secondary, #a8adba);
+    --dim: var(--text-muted, #747b8c);
+    --accent: var(--accent-primary, #25c06d);
+    --accent-2: var(--accent-primary-hover, #18a95d);
+    --warn: var(--status-warning, #f4b64a);
+    --bad: var(--status-error, #f06278);
+    /* Ink on the accent fill: the theme names it (dark on a light accent, white on a dark one). */
+    --on-accent: var(--ds-on-accent, var(--text-on-accent, #fff));
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    height: 100vh;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  button, input { font: inherit; }
+  button { cursor: pointer; }
+  .app {
+    height: 100vh;
+    display: grid;
+    grid-template-rows: auto 1fr;
+  }
+  .topbar {
+    min-height: 58px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 18px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 900;
+  }
+  .brand {
+    font-weight: 850;
+    line-height: 1.05;
+  }
+  .brand small {
+    display: block;
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 650;
+    text-transform: uppercase;
+  }
+  .connection {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--dim);
+  }
+  .dot.on { background: var(--accent); }
+  .layout {
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+    gap: 10px;
+    padding: 10px;
+  }
+  .main,
+  .side {
+    min-height: 0;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .main {
+    display: grid;
+    grid-template-rows: auto 1fr;
+  }
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+    gap: 12px;
+    padding: 14px;
+    border-bottom: 1px solid var(--line);
+    background: var(--ds-surface-2, var(--surface-2));
+  }
+  .location-card {
+    display: grid;
+    gap: 8px;
+    align-content: start;
+  }
+  .location-title {
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.1;
+  }
+  .location-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .field-label {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 850;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .input,
+  .search-input {
+    width: 100%;
+    min-height: 42px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--ds-surface, var(--bg));
+    color: var(--text);
+    padding: 0 12px;
+    outline: 0;
+    font-size: 16px;
+  }
+  .input:focus,
+  .search-input:focus { border-color: var(--accent); }
+  .btn {
+    min-height: 38px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: 800;
+    padding: 0 12px;
+  }
+  .btn.primary {
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .search-panel {
+    display: grid;
+    gap: 8px;
+  }
+  .search-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 88px;
+    gap: 8px;
+  }
+  .quick-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .chip {
+    min-height: 32px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--text);
+    padding: 0 11px;
+    font-size: 12px;
+    font-weight: 750;
+  }
+  .chip.active { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  .personal-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .mini {
+    min-width: 0;
+    min-height: 54px;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface-2);
+  }
+  .mini b {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+  .mini span {
+    display: block;
+    margin-top: 3px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .remembered { grid-column: 1 / -1; min-width: 0; font-size: 13px; }
+  .remembered summary { cursor: pointer; font-weight: 800; min-height: 32px; display: flex; align-items: center; }
+  .remembered-hint { margin: 4px 0 8px; color: var(--muted); font-size: 12px; }
+  .remembered ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .remembered li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+  .remembered li span { min-width: 0; overflow-wrap: anywhere; }
+  .remembered li .btn { min-height: 32px; flex: none; }
+  .results {
+    min-height: 0;
+    overflow: auto;
+    padding: 12px 14px 16px;
+  }
+  .section-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .section-head h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .section-head .back {
+    display: none;
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 800;
+    background: transparent;
+    border: 0;
+    padding: 0;
+  }
+  .section-head .sub {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .food-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+  }
+  .card {
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .card:hover { border-color: rgba(37,192,109,.55); }
+  .photo {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: var(--surface-2);
+  }
+  .photo img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .fallback {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    font-size: 34px;
+    font-weight: 900;
+  }
+  .badge {
+    position: absolute;
+    left: 8px;
+    top: 8px;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: rgba(0,0,0,.6);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+  }
+  .eta {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: rgba(0,0,0,.62);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 750;
+  }
+  .card-body {
+    padding: 10px;
+  }
+  .card-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 850;
+  }
+  .card-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 5px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .price { color: var(--accent); font-weight: 850; }
+  .add-btn {
+    width: 100%;
+    min-height: 34px;
+    margin-top: 9px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(37,192,109,.12);
+    color: var(--accent);
+    font-weight: 850;
+  }
+  .side {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) minmax(170px, 240px);
+  }
+  .side-head {
+    padding: 13px 14px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .side-head h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .side-head p {
+    margin: 5px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .handoffs {
+    min-height: 0;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    border-top: 1px solid var(--line);
+  }
+  .handoff-list {
+    min-height: 0;
+    overflow: auto;
+    padding: 8px 12px;
+  }
+  .handoff-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 9px;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .handoff-row b {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+  .handoff-row span {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .handoff-row a {
+    color: var(--accent);
+    font-weight: 800;
+    font-size: 12px;
+    text-decoration: none;
+  }
+  .note {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .field-hint { color: var(--muted); font-size: 12px; }
+  .saved-line { margin: -4px 0 10px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+  .saved-line.quota { color: var(--warn); font-weight: 700; }
+  .btn.refresh { min-height: 30px; padding: 0 10px; font-size: 12px; }
+  .feed-link { margin-left: auto; color: var(--accent); font-size: 12px; font-weight: 800; text-decoration: none; }
+  .card-address { margin-top: 5px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card-actions { display: flex; gap: 8px; align-items: center; margin-top: 9px; }
+  .card-actions .add-btn { margin-top: 0; }
+  .map-link { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); font-size: 13px; font-weight: 800; text-decoration: none; }
+  .handoff-line { margin: 12px 0 0; }
+  /* The cuisine chips: one row that scrolls sideways, each a 44px target (UX audit 2026-11-06). */
+  .quick-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; align-items: center; }
+  .quick-row .chip { flex: none; min-height: 44px; height: 44px; padding: 0 14px; }
+  /* 1.5.7: the Eats Concierge is the kernel's one chat window (jarvis-chat-frame.js); it fills this part of the panel. */
+  .assistant {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--line);
+  }
+  .sheet-bar { display: none; }
+  .concierge-window {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+  .concierge-window .jarvis-chat-frame {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+  }
+  .concierge-window.assistant-unavailable {
+    flex: none;
+    padding: 12px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .allergy-line { margin: -4px 0 10px; color: var(--warn); font-size: 12px; font-weight: 700; line-height: 1.4; }
+  .empty {
+    color: var(--muted);
+    padding: 22px 10px;
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 900;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease;
+    z-index: 10;
+  }
+  .toast.show { opacity: 1; }
+  @media (max-width: 1120px) {
+    .layout { grid-template-columns: 1fr; }
+    .side { grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); grid-template-rows: 480px; }
+    .assistant { border-top: 0; border-left: 1px solid var(--line); }
+  }
+  @media (max-width: 760px) {
+    body { height: auto; overflow: auto; padding-bottom: 72px; }
+    .app { height: auto; min-height: 100vh; display: block; }
+    .layout { display: block; padding: 8px; }
+    .main, .side { margin-bottom: 8px; }
+    .main { display: block; }
+    .hero { grid-template-columns: 1fr; }
+    .personal-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .side { display: block; }
+    .connection { display: none; }
+    .topbar .settings-btn { margin-left: auto; }
+  }
+
+  /* Theme-aware polish layer. Eats is embedded in Cockpit, so derive controls
+     from parent theme variables instead of preserving the original dark mockup. */
+  :root {
+    --eats-control: color-mix(in srgb, var(--surface-2) 70%, var(--bg));
+    --eats-control-strong: color-mix(in srgb, var(--surface-2) 88%, var(--text) 4%);
+    --eats-hero: color-mix(in srgb, var(--surface) 86%, transparent);
+    --eats-card: color-mix(in srgb, var(--surface) 92%, transparent);
+    --eats-shadow: 0 18px 48px rgba(15, 23, 42, .12);
+    --eats-shadow-strong: 0 22px 70px rgba(15, 23, 42, .18);
+  }
+
+  body {
+    background:
+      radial-gradient(circle at 12% 12%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 34rem),
+      linear-gradient(135deg, var(--bg), color-mix(in srgb, var(--bg) 68%, var(--surface)));
+  }
+
+  .topbar {
+    background: color-mix(in srgb, var(--surface) 86%, transparent);
+    box-shadow: var(--eats-shadow);
+    backdrop-filter: blur(18px) saturate(130%);
+    -webkit-backdrop-filter: blur(18px) saturate(130%);
+  }
+
+  .brand-mark {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: var(--on-accent);
+  }
+
+  .main,
+  .side,
+  .mini,
+  .card,
+  .handoff-row {
+    background: var(--eats-card);
+    box-shadow: var(--eats-shadow);
+  }
+
+  .main,
+  .side {
+    border-radius: 14px;
+  }
+
+  .hero {
+    border-bottom-color: var(--line);
+    background:
+      linear-gradient(135deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent 52%),
+      var(--eats-hero);
+  }
+
+  .location-title {
+    font-size: clamp(26px, 3vw, 40px);
+    letter-spacing: 0;
+  }
+
+  .input,
+  .search-input {
+    border-color: color-mix(in srgb, var(--line) 82%, transparent);
+    background: var(--eats-control);
+    color: var(--text);
+  }
+
+  .input::placeholder,
+  .search-input::placeholder {
+    color: color-mix(in srgb, var(--muted) 80%, transparent);
+  }
+
+  .btn,
+  .chip,
+  .add-btn {
+    border-color: color-mix(in srgb, var(--line) 86%, transparent);
+    background: var(--eats-control);
+    color: var(--text);
+    box-shadow: none;
+  }
+
+  .btn:hover,
+  .chip:hover,
+  .add-btn:hover {
+    border-color: color-mix(in srgb, var(--accent) 56%, var(--line));
+    background: var(--eats-control-strong);
+  }
+
+  .btn.primary,
+  .chip.active,
+  .toast {
+    border-color: transparent;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: var(--on-accent);
+  }
+
+  .add-btn {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  }
+
+  .card {
+    border-radius: 14px;
+    transition: transform .14s ease, border-color .14s ease, box-shadow .14s ease;
+  }
+
+  .card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--eats-shadow-strong);
+  }
+
+  .photo {
+    background:
+      radial-gradient(circle at 28% 22%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 44%),
+      color-mix(in srgb, var(--surface-2) 75%, var(--bg));
+  }
+
+  .fallback {
+    color: color-mix(in srgb, var(--text) 88%, transparent);
+  }
+
+  .badge,
+  .eta {
+    background: color-mix(in srgb, var(--text) 82%, transparent);
+    color: var(--bg);
+  }
+
+  .side-head,
+  .personal-strip {
+    background: color-mix(in srgb, var(--surface) 70%, transparent);
+  }
+
+  .price {
+    color: var(--accent);
+  }
+
+  /* The assistant rail's cards. Class names are the ones the SHARED surface-bridge client renders
+     (bridge-propose / bridge-confirm / bridge-cancel / bridge-notice); an order the concierge or
+     the floating assistant proposes lands here and opens nothing until the diner confirms. */
+  .bridge-dock:empty { display: none; }
+  .bridge-dock { display: grid; gap: 8px; padding: 0 12px 10px; }
+  .bridge-propose { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+  .bridge-propose p { margin: 0; font-size: 13px; line-height: 1.4; }
+  .bridge-confirm, .bridge-cancel { min-height: 36px; border-radius: 8px; font-weight: 850; border: 1px solid var(--line); background: var(--eats-control); color: var(--text); }
+  .bridge-confirm { border-color: transparent; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--on-accent); }
+  .bridge-option { display: grid; gap: 2px; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--eats-control); color: var(--text); }
+  .bridge-option-desc { color: var(--muted); font-size: 12px; }
+  .bridge-notices { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: grid; gap: 6px; z-index: 11; width: min(420px, calc(100vw - 20px)); }
+  .bridge-notice { padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--eats-shadow); font-size: 13px; }
+  .bridge-notice-warn, .bridge-notice-error { border-color: var(--warn); }
+  .deliver-to-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--line) 86%, transparent); border-radius: 10px; background: var(--eats-control); color: var(--text); font-size: 14px; font-weight: 800; text-align: left; }
+  .deliver-to-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .deliver-to-btn[hidden], .location-row[hidden], .field-label[hidden], .field-hint[hidden] { display: none; }
+  .topbar .settings-btn { min-height: 44px; padding: 0 14px; margin-left: 8px; }
+  .concierge-open-btn, .concierge-backdrop, .concierge-sheet-done { display: none; }
+  .eats-settings-dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); width: min(560px, calc(100vw - 24px)); max-height: 85dvh; padding: 0; box-shadow: var(--eats-shadow-strong); }
+  .eats-settings-dialog::backdrop { background: rgba(15, 23, 42, .48); }
+  .eats-settings-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .eats-settings-head h2 { margin: 0; font-size: 17px; }
+  .eats-settings-head .btn { min-height: 44px; padding: 0 14px; }
+  .eats-settings-dialog .personal-strip { border-bottom: 0; }
+  @media (max-width: 760px) {
+    .concierge-open-btn { position: fixed; right: 12px; bottom: 12px; z-index: 20; display: inline-flex; align-items: center; justify-content: center; height: 48px; min-height: 48px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-weight: 850; box-shadow: var(--eats-shadow-strong); }
+    .concierge-backdrop.open { display: block; position: fixed; inset: 0; z-index: 24; background: rgba(15, 23, 42, .48); }
+    .assistant { display: none; border-left: 0; border-top: 1px solid var(--line); }
+    .assistant.sheet-open { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; height: min(82dvh, 720px); border-radius: 16px 16px 0 0; background: var(--surface); box-shadow: var(--eats-shadow-strong); overflow: hidden; }
+    .assistant.sheet-open .sheet-bar { display: flex; justify-content: flex-end; padding: 8px 10px 4px; }
+    .concierge-sheet-done { display: inline-flex; min-height: 44px; padding: 0 12px; }
+  }
+  /* 1.5.6, Eats on a phone (lane mobilesweep1, 2026-11-16: the restaurants started 438 px down a 915 px phone, 48%, under
+     the brand bar, the "Food delivered where you are." headline, the address card with its labels and hint, and the
+     search card). Shaped like a delivery app (DoorDash, Uber Eats): the address or "Deliver to" row first with Settings
+     as an icon beside it, then search, then the cuisine chips, then the restaurants. Today's bar names the page, so the
+     brand and the headline step aside; the field labels stay for assistive technology only; the hint and the results'
+     "Delivering to" line (the Deliver to row says it) step aside. The desktop is unchanged. */
+  @media (max-width: 760px) {
+    .app { position: relative; }
+    .topbar { position: absolute; top: 18px; right: 20px; z-index: 3; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+    .topbar .brand-mark, .topbar .brand { display: none; }
+    .topbar .settings-btn { width: 44px; min-height: 44px; padding: 0; margin: 0; font-size: 0; display: inline-flex; align-items: center; justify-content: center; }
+    .topbar .settings-btn::before { content: "\2699"; font-size: 20px; line-height: 1; }
+    .layout { padding: 8px; }
+    .hero { padding: 10px 12px; gap: 8px; }
+    .location-card { gap: 6px; padding-right: 52px; }
+    .location-title, #placeLine { display: none; }
+    #addressFieldLabel, .search-panel > .field-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+    .location-row .btn { min-height: 44px; }
+    .search-row .btn { min-height: 44px; }
+    .search-panel { gap: 8px; }
+    .search-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .location-card { grid-template-columns: minmax(0, 1fr); } /* a long Deliver to address ellipsizes instead of widening the row */
+    .location-card .deliver-to-btn { box-sizing: border-box; min-width: 0; }
+    .results { padding-top: 10px; }
+    .section-head .sub { display: none; } /* "Delivering to <address>": the Deliver to row above already says it */
+  }
+</style>
+<!-- 1.5.1: no parent-token copy. surface-theme.js above sets this page's data-theme from the cockpit (and keeps it live),
+     and the aliases in :root resolve from that theme's own tokens; a copy frozen at load kept Ocean's navy after a switch
+     to Light Blue (white chat text on light grey, UX audit 2026-11-06). -->
+  <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand-mark">E</div>
+    <div class="brand">OSHAL Eats<small>Food delivery concierge</small></div>
+    <div class="connection"><span class="dot" id="connDot"></span><span id="connTxt">Checking restaurant source</span></div>
+    <button class="btn settings-btn" id="eatsSettingsBtn" type="button">Settings</button>
+  </header>
+
+  <div class="layout">
+    <main class="main">
+      <section class="hero">
+        <div class="location-card">
+          <h1 class="location-title">Food delivered where you are.</h1>
+          <button class="deliver-to-btn" id="deliverToBtn" type="button" hidden><span id="deliverToText"></span></button>
+          <label class="field-label" id="addressFieldLabel" for="address">Delivery address</label>
+          <div class="location-row">
+            <input class="input" id="address" data-bridge-field="address" placeholder="Street address, city" />
+            <button class="btn" id="locBtn" type="button">Use location</button>
+          </div>
+          <div class="field-hint" id="placeLine">Restaurants are found around this address.</div>
+        </div>
+        <div class="search-panel">
+          <label class="field-label" for="query">Restaurants and cravings</label>
+          <div class="search-row">
+            <input class="search-input" id="query" data-bridge-field="query" placeholder="Search food, restaurants, cravings" />
+            <button class="btn primary" id="searchBtn" type="button">Search</button>
+          </div>
+          <div class="quick-row" id="chips"></div>
+        </div>
+      </section>
+
+      <section class="results">
+        <div class="section-head">
+          <button class="back" id="backBtn" type="button">Restaurants</button>
+          <h2 id="sectionTitle">Restaurants near you</h2>
+          <span class="sub" id="sectionSub"></span>
+          <button class="btn refresh" id="refreshBtn" type="button" title="Ask Google again instead of showing the saved results" hidden>Refresh</button>
+          <a class="feed-link" id="feedLink" href="https://www.ubereats.com/feed?diningMode=DELIVERY" target="_blank" rel="noopener" hidden>Browse everything on Uber Eats</a>
+        </div>
+        <div class="saved-line" id="savedLine" role="status" hidden></div>
+        <div class="allergy-line" id="allergyLine" role="status" hidden></div>
+        <div class="food-grid" id="grid"></div>
+        <p class="note handoff-line" id="handoffLine">Order on Uber Eats opens Uber Eats at your address: you choose the dishes and pay there, never here.</p>
+      </section>
+    </main>
+
+    <aside class="side">
+      <div class="concierge-backdrop" id="eatsConciergeBackdrop"></div>
+      <section class="assistant" id="eatsConciergeSheet" aria-label="Eats Concierge">
+        <div class="sheet-bar"><button class="btn concierge-sheet-done" id="eatsConciergeDone" type="button">Done</button></div>
+        <div class="bridge-dock" id="bridgeOptions" data-bridge-host="options" aria-live="polite"></div>
+        <!-- The Eats Concierge (1.5.7): the kernel's one chat window, mounted by the module script at the end of the page. -->
+        <div class="concierge-window" id="eatsConcierge"></div>
+      </section>
+
+      <section class="handoffs">
+        <div class="side-head">
+          <h2>Opened in Uber Eats</h2>
+          <p>Restaurants you opened in Uber Eats.</p>
+        </div>
+        <div class="handoff-list" id="handoffList"></div>
+      </section>
+    </aside>
+  </div>
+</div>
+<button class="concierge-open-btn" id="eatsConciergeOpen" type="button" aria-controls="eatsConciergeSheet" aria-expanded="false">Eats Concierge</button>
+<dialog class="eats-settings-dialog" id="eatsSettingsDialog" aria-labelledby="eatsSettingsTitle">
+  <div class="eats-settings-head">
+    <h2 id="eatsSettingsTitle">Settings</h2>
+    <button class="btn" id="eatsSettingsClose" type="button">Done</button>
+  </div>
+  <section class="personal-strip">
+    <div class="mini"><b id="prefCuisine">Any craving</b><span>Learned favorite cuisines</span></div>
+    <div class="mini"><b id="prefDiet">No diet set</b><span>Dietary preferences</span></div>
+    <div class="mini"><b id="prefBudget">Budget open</b><span>Per-order budget</span></div>
+    <div class="mini"><b id="orderHistory">Nothing opened yet</b><span>Opened in Uber Eats</span></div>
+    <details class="remembered" id="rememberedBox" hidden>
+      <summary id="rememberedSummary">What the concierge remembers</summary>
+      <p class="remembered-hint">Saved from your conversations. Forget anything that is wrong and the concierge stops using it.</p>
+      <ul id="rememberedList"></ul>
+    </details>
+  </section>
+</dialog>
+<div class="toast" id="toast"></div>
+<div class="bridge-notices" data-bridge-host="notices"></div>
+
+<script>
+const API = '/api/eats';
+const $ = (selector) => document.querySelector(selector);
+const state = {
+  profile: null,
+  diet: [],
+  heldBack: [],
+  history: [],
+  restaurants: [],
+  place: null,
+  query: '',
+  heading: 'Restaurants near you',
+  proposedAction: null,
+  proposedPlaceId: ''
+};
+const chips = ['Pizza', 'Burgers', 'Sushi', 'Tacos', 'Healthy', 'Italian', 'Ramen', 'Thai'];
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function toast(message) {
+  const node = $('#toast');
+  node.textContent = message;
+  node.classList.add('show');
+  setTimeout(() => node.classList.remove('show'), 1800);
+}
+
+/** The parsed body, carrying the HTTP status so a refusal is never read as an empty result. */
+async function readBody(response) {
+  const body = await response.json().catch(() => ({}));
+  const value = body && typeof body === 'object' ? body : { value: body };
+  Object.defineProperty(value, 'httpStatus', { value: response.status });
+  return value;
+}
+
+async function getJson(url) {
+  return readBody(await fetch(url, { credentials: 'same-origin' }));
+}
+
+async function postJson(url, body) {
+  return readBody(await fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {})
+  }));
+}
+
+// The restaurants come from Google Places around the delivery address, through the server. A search needs an address
+// first; a refused or failed search (the server's key not configured, the Places API not enabled, quota) is shown in
+// the server's own words and never as "no restaurants matched".
+const ADDRESS_NEEDED = 'Set your delivery address first (type it above, or press Use location). Restaurants are found around it.';
+function searchFailed(result) {
+  return Boolean(result && result.httpStatus >= 400);
+}
+function showUnavailable(result) {
+  const message = (result && (result.message || result.error)) || ('Search failed (HTTP ' + (result && result.httpStatus) + ')');
+  $('#grid').innerHTML = `<div class="empty" role="alert">${escapeHtml(message)}</div>`;
+}
+function showAddressNeeded() {
+  $('#grid').innerHTML = `<div class="empty" role="status">${escapeHtml(ADDRESS_NEEDED)}</div>`;
+}
+
+function renderChips(active = '') {
+  $('#chips').innerHTML = chips.map((chip) => {
+    const on = chip.toLowerCase() === active.toLowerCase() ? ' active' : '';
+    return `<button class="chip${on}" type="button" data-chip="${escapeHtml(chip)}">${escapeHtml(chip)}</button>`;
+  }).join('');
+  document.querySelectorAll('[data-chip]').forEach((button) => {
+    button.addEventListener('click', () => {
+      $('#query').value = button.dataset.chip || '';
+      search(button.dataset.chip || '');
+    });
+  });
+}
+
+/** The facts line under a restaurant's name. */
+function restaurantMeta(item) {
+  return [
+    item.cuisine || 'Restaurant',
+    item.priceLabel || '',
+    item.openNow === true ? 'Open now' : item.openNow === false ? 'Closed now' : '',
+    item.distanceKm !== null && item.distanceKm !== undefined ? `${item.distanceKm} km` : ''
+  ].filter(Boolean).join(' · ');
+}
+
+function renderRestaurantCard(item) {
+  const letter = String(item.name || '?').trim().charAt(0).toUpperCase() || 'E';
+  const rating = item.rating ? `<span class="badge">★ ${escapeHtml(item.rating)}${item.ratingCount ? ` (${escapeHtml(item.ratingCount)})` : ''}</span>` : '';
+  const delivers = item.delivery === true ? '<span class="eta">Delivers</span>' : '';
+  const map = item.mapsUrl ? `<a class="map-link" href="${escapeHtml(item.mapsUrl)}" target="_blank" rel="noopener">Map</a>` : '';
+  return `<article class="card" data-place="${escapeHtml(item.placeId)}" data-place-name="${escapeHtml(item.name)}">
+    <div class="photo" data-photo="${escapeHtml(item.photo || '')}"><span class="fallback">${escapeHtml(letter)}</span>${rating}${delivers}</div>
+    <div class="card-body">
+      <div class="card-title">${escapeHtml(item.name)}</div>
+      <div class="card-meta"><span>${escapeHtml(restaurantMeta(item))}</span></div>
+      <div class="card-address">${escapeHtml(item.address || '')}</div>
+      <div class="card-actions">
+        <button class="add-btn" type="button" data-order="${escapeHtml(item.placeId)}">Order on Uber Eats</button>
+        ${map}
+      </div>
+    </div>
+  </article>`;
+}
+
+/** Load each card's photo through the server (the browser never needs the Places key). */
+function loadPhotos() {
+  document.querySelectorAll('[data-photo]').forEach(async (box) => {
+    const name = box.dataset.photo;
+    if (!name) return;
+    const result = await getJson(`${API}/photo?name=${encodeURIComponent(name)}`).catch(() => null);
+    if (!result || !result.photoUri || !box.isConnected) return;
+    const img = document.createElement('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.src = result.photoUri;
+    img.addEventListener('error', () => img.remove());
+    box.appendChild(img);
+  });
+}
+
+/** Wire every rendered card's Order button (search and chat cards alike) and remember what is shown. */
+function hydrateCards(items) {
+  state.restaurants = items.slice(0, 40);
+  document.querySelectorAll('[data-order]').forEach((button) => {
+    button.addEventListener('click', () => requestOrder(button.dataset.order || ''));
+  });
+  loadPhotos();
+  publishContext();
+}
+
+/** When a saved answer was fetched, in words. */
+function savedAgo(iso) {
+  const at = new Date(String(iso || ''));
+  if (!Number.isFinite(at.getTime())) return 'earlier';
+  const minutes = Math.round((Date.now() - at.getTime()) / 60000);
+  if (minutes < 2) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 36) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} days ago`;
+}
+
+/** The line under the heading: where the results came from, and Refresh when they are saved. */
+function showSavedLine(result) {
+  const line = $('#savedLine'), refresh = $('#refreshBtn');
+  if (!result || result.served !== 'saved') { line.hidden = true; line.textContent = ''; line.classList.remove('quota'); refresh.hidden = !result || !result.savedAt; return; }
+  const quota = Boolean(result.fallback);
+  line.textContent = quota
+    ? `Google could not be asked (${(result.fallback && result.fallback.message) || 'limit reached'}). Showing results saved ${savedAgo(result.savedAt)}.`
+    : `Saved results from ${savedAgo(result.savedAt)}; Google is asked again after a day, or press Refresh now.`;
+  line.classList.toggle('quota', quota);
+  line.hidden = false;
+  refresh.hidden = false;
+}
+
+/**
+ * The restaurants the server held back for the diner's allergies and diet (1.5.7: every caller of the search gets the
+ * same check), said under the heading so a missing restaurant is never a silent gap.
+ */
+function showHeldBack(result) {
+  const line = $('#allergyLine');
+  state.heldBack = (result && result.allergy && Array.isArray(result.allergy.heldBack)) ? result.allergy.heldBack : [];
+  line.hidden = !state.heldBack.length;
+  line.textContent = state.heldBack.length
+    ? `Held back for your allergies and diet: ${state.heldBack.map((h) => `${h.dish} (${h.label})`).join(', ')}.`
+    : '';
+}
+
+/**
+ * Search the restaurants near the address. The page's own start reads (a GET, which the server may answer from the
+ * saved rows but never writes); a search the person asks for, a chip or Refresh is a POST, which the server may save.
+ */
+/**
+ * The delivery address the person typed is theirs to keep: saved on the profile the first time a search or a concierge
+ * turn uses it (1.5.1; before, only Use location saved one, so every reload or second tile opened with the address empty).
+ * A boot read never saves, and an unchanged address is not written again.
+ */
+async function rememberAddress(address) {
+  const value = String(address || '').trim();
+  const saved = String((state.profile && state.profile.default_address) || '').trim();
+  if (!value || value === saved) return false;
+  const result = await postJson(`${API}/profile`, { defaultAddress: value });
+  if (result.httpStatus >= 400) return false;
+  state.profile = Object.assign({}, state.profile, { default_address: value });
+  state.editingAddress = false;
+  showHero();
+  return true;
+}
+
+/** The hero headline is for a first visit; once an address is saved it collapses into a one-line Deliver to row. */
+function showHero() {
+  const addr = String((state.profile && state.profile.default_address) || '').trim();
+  const saved = Boolean(addr);
+  const collapsed = saved && !state.editingAddress;
+  $('.location-title').hidden = saved;
+  $('#deliverToBtn').hidden = !collapsed;
+  $('#deliverToText').textContent = saved ? `Deliver to ${addr} ▾` : '';
+  $('#addressFieldLabel').hidden = collapsed;
+  $('.location-row').hidden = collapsed;
+  $('#placeLine').hidden = collapsed;
+}
+
+async function search(query = '', refresh = false, readOnly = false) {
+  state.query = query;
+  renderChips(query);
+  $('#backBtn').style.display = 'none';
+  const address = $('#address').value.trim();
+  state.heading = query ? `Results for "${query}"` : 'Restaurants near you';
+  $('#sectionTitle').textContent = state.heading;
+  if (!address) { state.restaurants = []; $('#sectionSub').textContent = ''; showSavedLine(null); showHeldBack(null); showAddressNeeded(); publishContext(); return; }
+  $('#sectionSub').textContent = `Delivering to ${address}`;
+  if (!readOnly) rememberAddress(address);
+  $('#grid').innerHTML = `<div class="empty">${refresh ? 'Asking Google again...' : 'Finding restaurants near you...'}</div>`;
+  const result = readOnly
+    ? await getJson(`${API}/search?q=${encodeURIComponent(query)}&address=${encodeURIComponent(address)}&limit=16`)
+    : await postJson(`${API}/search`, { query, address, limit: 16, refresh: Boolean(refresh) });
+  if (searchFailed(result)) { state.restaurants = []; showSavedLine(null); showHeldBack(null); showUnavailable(result); publishContext(); return; }
+  const items = result.items || [];
+  state.place = result.place || null;
+  if (state.place && state.place.address) $('#sectionSub').textContent = `Delivering to ${state.place.address}`;
+  if (result.feedUrl) { $('#feedLink').href = result.feedUrl; $('#feedLink').hidden = false; }
+  showSavedLine(result);
+  showHeldBack(result);
+  $('#grid').innerHTML = items.length ? items.map(renderRestaurantCard).join('') : '<div class="empty">No restaurants matched that craving near your address. Try another craving.</div>';
+  hydrateCards(items);
+}
+
+/** The hand-off: the server records it and answers the Uber Eats link at the delivery address; this is the ONLY place that opens it. */
+async function requestOrder(placeId) {
+  if (!placeId) return;
+  const known = state.restaurants.find((r) => String(r.placeId) === String(placeId));
+  const result = await postJson(`${API}/order`, { placeId, address: $('#address').value.trim() });
+  if (searchFailed(result) || !result.checkoutUrl) {
+    toast((result && (result.message || result.error)) || 'Uber Eats could not be opened');
+    return;
+  }
+  toast(`Opening Uber Eats for ${result.store || (known && known.name) || 'this restaurant'}`);
+  window.open(result.checkoutUrl, '_blank');
+  loadHistory();
+}
+
+// ── The Eats Concierge window's view of this screen (1.5.7) ──────────────────
+// The concierge is the kernel's one chat window (the module script at the end of the page mounts it). Before each turn it
+// is told what this screen shows, in the kernel's screen-snapshot shape (context.screen_state: "# heading", "[field] name:
+// value", "[button] words", the pieces of one row joined by " / "): the delivery address and search fields, the restaurants
+// on screen with their place ids (open-uber-eats takes one), the ones held back for the diner's allergies, and the saved
+// diet and allergies from Settings, which the page's own chat request used to carry to the concierge.
+
+/** The words an element shows, spaces collapsed. */
+function shownWords(el) {
+  return String((el && (el.innerText ?? el.textContent)) || '').replace(/\s+/g, ' ').trim();
+}
+
+/** One restaurant on screen as one line: its name, its facts, its rating, whether it delivers, and its place id. */
+function restaurantLine(item) {
+  const rating = item.rating ? `${item.rating} stars${item.ratingCount ? ` (${item.ratingCount})` : ''}` : '';
+  return [item.name, restaurantMeta(item), rating, item.delivery === true ? 'Delivers' : '', `place ${item.placeId}`, '[button] Order on Uber Eats']
+    .filter(Boolean).join(' / ');
+}
+
+/**
+ * What the concierge window is told this screen shows, read fresh before each turn.
+ * @returns {{title: string, tab: string, text: string}} The screen_state the window's turn carries.
+ */
+function eatsScreen() {
+  const address = $('#address').value.trim();
+  const active = document.querySelector('#chips .chip.active');
+  const lines = [`[field] Delivery address: ${address || '(empty)'}`, `[field] Search: ${$('#query').value.trim() || '(empty)'}`];
+  if (active) lines.push(`[button] ${shownWords(active)} (on)`);
+  lines.push(`# ${state.heading}`);
+  // A line the person cannot see (hidden, or set aside on a phone) is not on the screen.
+  for (const id of ['#sectionSub', '#savedLine', '#allergyLine']) { const el = $(id); if (el && !el.closest('[hidden]') && el.getClientRects().length && shownWords(el)) lines.push(shownWords(el)); }
+  if (state.restaurants.length) state.restaurants.forEach((item) => lines.push(restaurantLine(item)));
+  else lines.push(shownWords($('#grid .empty')) || 'No restaurants on screen.');
+  lines.push(`Saved diet and allergies (Settings): ${state.diet.length ? state.diet.join(', ') : 'none saved'}`);
+  lines.push('Order on Uber Eats opens Uber Eats at the delivery address; no menu or prices are known here.');
+  return { title: address ? `Eats near ${address}`.slice(0, 200) : 'Eats', tab: 'Order Food', text: lines.join('\n').slice(0, 9000) };
+}
+
+/**
+ * The context one concierge turn carries: a typed delivery address is saved first, as a concierge turn uses it (1.5.1's
+ * rule), so the concierge's search finds it on the profile too; then the screen.
+ * @returns {Promise<{screen_state: object}>}
+ */
+async function eatsTurnContext() {
+  await rememberAddress($('#address').value).catch(() => false);
+  return { screen_state: eatsScreen() };
+}
+
+/** An approved card of the concierge's (the Uber Eats hand-off records a link): Opened in Uber Eats reads the history again. */
+function onConciergeCard(event) {
+  if (event && event.detail && event.detail.app === EATS_APP) loadHistory();
+}
+
+// ── The assistant rail (shared surface bridge) ───────────────────────────────
+// The page publishes what it is showing (`context`) so the floating assistant answers about the
+// restaurants and the address on screen, and it takes the assistant's `custom` ops through the
+// same functions the buttons call. A hand-off the floating assistant proposes is a `propose` card
+// rendered by the shared client; only the diner's Confirm opens Uber Eats. (The Eats Concierge
+// window proposes its hand-off as its own approval card, open-uber-eats.)
+const EATS_APP = 'eats';
+const BRIDGE_CHANNEL = 'oshal-surface-bridge';
+const DIGEST_CAP = 3900;
+const SEARCH_DOC = 'Search restaurants near the delivery address and show them. data = {"query":"<craving, cuisine or restaurant name>"}.';
+const ORDER_DOC = 'Ask the diner to confirm opening one shown restaurant in Uber Eats at their address. It shows a confirm card; nothing opens until they click it. data = {"placeId":"<a restaurant id from the digest>"}.';
+
+/** The page state the digest summarises, read once so the digest itself stays a pure function. */
+function eatsView() {
+  return {
+    heading: state.heading,
+    address: $('#address').value.trim(),
+    restaurants: state.restaurants
+  };
+}
+
+// digest-helpers:start
+function eatsDigest(view) {
+  const lines = [`Deliver to: ${view.address || 'not set'}`, `Showing: ${view.heading}`];
+  if (view.restaurants.length) lines.push('Restaurants: ' + view.restaurants.map((r) => `${r.placeId} ${r.name}${r.cuisine ? ` (${r.cuisine})` : ''}${r.rating ? ` ${r.rating}★` : ''}${r.priceLabel ? ` ${r.priceLabel}` : ''}${r.openNow === true ? ' open' : ''}`).join('; '));
+  lines.push('Ordering opens Uber Eats at the address; no menu or prices are known here.');
+  const text = lines.join('\n');
+  return text.length > DIGEST_CAP ? text.slice(0, DIGEST_CAP) + '\n…(truncated)' : text;
+}
+// digest-helpers:end
+
+function publishContext() {
+  if (!window.__bridge) return;
+  const view = eatsView();
+  try {
+    window.__bridge.emitContext({
+      surface: 'eats-restaurants',
+      title: view.address ? `Eats near ${view.address}` : 'Eats',
+      digest: eatsDigest(view),
+      fields: {
+        address: view.address.slice(0, 200),
+        query: $('#query').value.trim().slice(0, 200),
+        restaurants: view.restaurants.length
+      },
+      can: ['set_field', 'custom', 'propose', 'notify'],
+      customOps: [
+        { name: 'search', description: SEARCH_DOC },
+        { name: 'open_uber_eats', description: ORDER_DOC }
+      ]
+    });
+  } catch (err) {
+    console.warn('[eats] context publish failed', err && err.message);
+  }
+}
+
+/** The confirm card for one shown restaurant (the server words the summary when the concierge proposes). */
+function restaurantProposal(placeId) {
+  const known = state.restaurants.find((r) => String(r.placeId) === String(placeId));
+  if (!known) return null;
+  const address = (state.place && state.place.address) || $('#address').value.trim() || 'your address';
+  return { placeId: known.placeId, store: known.name, summary: `Open Uber Eats at ${address} with ${known.name} searched? You pick the dishes, confirm the address and pay in Uber Eats; nothing is ordered or charged here.` };
+}
+
+/** Show a hand-off proposal as the shared client's confirm card; never opens anything itself. */
+function proposeOrder(proposal) {
+  const summary = String((proposal && proposal.summary) || '').trim();
+  if (!summary || !proposal.placeId) return;
+  state.proposedPlaceId = String(proposal.placeId);
+  if (window.__bridgeProducer) {
+    window.__bridgeProducer.emitOps([{ op: 'propose', actionId: 'open_uber_eats', summary, confirmLabel: 'Open Uber Eats', cancelLabel: 'Not yet' }]);
+    return;
+  }
+  // No bridge module (an old cockpit or a static preview): say it beside the cards, whose own button stays the only way out.
+  $('#bridgeOptions').textContent = `${summary} Use "Order on Uber Eats" on its card to continue.`;
+}
+
+function setConciergeSheet(open, fromPop = false) {
+  const sheet = $('#eatsConciergeSheet'), back = $('#eatsConciergeBackdrop'), btn = $('#eatsConciergeOpen');
+  if (!sheet || !back || !btn) return;
+  const was = sheet.classList.contains('sheet-open');
+  if (open === was) return;
+  sheet.classList.toggle('sheet-open', open);
+  back.classList.toggle('open', open);
+  btn.setAttribute('aria-expanded', String(open));
+  if (open) {
+    history.pushState({ eatsSheet: true }, '');
+    // The window loads once its sheet is on screen; its message box takes the focus.
+    setTimeout(() => { void window.__eatsChat?.then((chat) => chat?.focus()); }, 20);
+  } else if (!fromPop && history.state && history.state.eatsSheet) {
+    history.back();
+  }
+}
+
+function wireOverlays() {
+  const dlg = $('#eatsSettingsDialog');
+  $('#eatsSettingsBtn').addEventListener('click', () => { if (dlg && dlg.showModal && !dlg.open) dlg.showModal(); });
+  $('#eatsSettingsClose').addEventListener('click', () => { if (dlg && dlg.open) dlg.close(); });
+  if (dlg) dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  $('#deliverToBtn').addEventListener('click', () => {
+    state.editingAddress = true;
+    showHero();
+    const a = $('#address');
+    if (a && a.focus) a.focus();
+  });
+  $('#eatsConciergeOpen').addEventListener('click', () => setConciergeSheet(true));
+  $('#eatsConciergeDone').addEventListener('click', () => setConciergeSheet(false));
+  $('#eatsConciergeBackdrop').addEventListener('click', () => setConciergeSheet(false));
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') setConciergeSheet(false); });
+  window.addEventListener('popstate', () => { if ($('#eatsConciergeSheet').classList.contains('sheet-open')) setConciergeSheet(false, true); });
+}
+
+/** Remember which action the card on screen proposes (every propose replaces the last card). */
+function trackProposal(evt) {
+  if (evt.origin !== window.location.origin) return;
+  const d = evt.data;
+  if (!d || d.channel !== BRIDGE_CHANNEL || d.v !== 1 || d.app !== EATS_APP) return;
+  if (d.op === 'propose') {
+    state.proposedAction = String(d.actionId || '');
+    if (window.matchMedia && window.matchMedia('(max-width: 760px)').matches) setConciergeSheet(true);
+    setTimeout(() => $('#bridgeOptions').scrollIntoView({ block: 'nearest' }), 0);
+  } else if (d.op === 'render_options') {
+    state.proposedAction = null;
+  }
+}
+
+/** Capture-phase click on the options host: the diner's Confirm is the ONLY hand-off trigger. */
+function onProposalClick(event) {
+  const button = event.target && event.target.closest ? event.target.closest('button') : null;
+  if (!button) return;
+  const action = state.proposedAction;
+  if (button.classList.contains('bridge-cancel')) { state.proposedAction = null; state.proposedPlaceId = ''; return; }
+  if (!button.classList.contains('bridge-confirm')) return;
+  state.proposedAction = null;
+  if (action === 'open_uber_eats') requestOrder(state.proposedPlaceId);
+}
+
+/** The assistant's custom ops, applied through the same functions the page's own buttons use. */
+function onBridgeCustom(evt) {
+  const detail = evt.detail || {};
+  const data = detail.data || {};
+  if (detail.name === 'request_context') { publishContext(); return; }
+  if (detail.name === 'search') {
+    const query = String(data.query || '').trim().slice(0, 200);
+    $('#query').value = query;
+    search(query);
+    return;
+  }
+  if (detail.name === 'open_uber_eats') {
+    const proposal = restaurantProposal(String(data.placeId || '').trim());
+    if (proposal) proposeOrder(proposal); else toast('Search first, then name one of the restaurants shown');
+  }
+}
+
+async function requestLocation() {
+  if (!navigator.geolocation) {
+    toast('Browser location is not available');
+    return;
+  }
+  $('#locBtn').disabled = true;
+  $('#locBtn').textContent = 'Locating';
+  navigator.geolocation.getCurrentPosition(async (position) => {
+    const value = `${position.coords.latitude.toFixed(5)}, ${position.coords.longitude.toFixed(5)}`;
+    $('#address').value = value;
+    $('#locBtn').disabled = false;
+    $('#locBtn').textContent = 'Use location';
+    await postJson(`${API}/profile`, { defaultAddress: value, onboarded: true });
+    loadProfile();
+    search($('#query').value.trim());
+  }, () => {
+    toast('Location permission was not granted');
+    $('#locBtn').disabled = false;
+    $('#locBtn').textContent = 'Use location';
+  }, { enableHighAccuracy: true, timeout: 9000, maximumAge: 60000 });
+}
+
+async function loadProfile() {
+  try {
+    const result = await getJson(`${API}/profile`);
+    state.profile = result.profile || {};
+    const profile = state.profile;
+    $('#address').value = $('#address').value || profile.default_address || '';
+    $('#prefCuisine').textContent = Array.isArray(profile.favorite_cuisines) && profile.favorite_cuisines.length ? profile.favorite_cuisines.join(', ') : 'Any craving';
+    const remembered = Array.isArray(result.remembered) ? result.remembered : [];
+    const diet = (Array.isArray(profile.dietary) ? profile.dietary : []).concat(remembered.filter((r) => r.restriction).map((r) => r.note));
+    state.diet = diet;
+    $('#prefDiet').textContent = diet.length ? diet.join(', ') : 'No diet set';
+    showRemembered(remembered);
+    // A remembered spending note ("budget: cheap") shows on the card while no dollar cap is set.
+    const spending = remembered.filter((r) => r.budget).map((r) => r.note.replace(/^budget\s*:\s*/i, ''));
+    $('#prefBudget').textContent = profile.budget_per_order ? `$${Number(profile.budget_per_order).toFixed(0)}`
+      : spending.length ? `${spending.join(', ')} (remembered)` : 'Budget open';
+    showHero();
+  } catch {}
+}
+
+// What the concierge remembers, each with Forget. Forget asks first and removes every saved copy of that note.
+function showRemembered(remembered) {
+  const box = $('#rememberedBox'), list = $('#rememberedList');
+  list.replaceChildren();
+  box.hidden = !remembered.length;
+  $('#rememberedSummary').textContent = `What the concierge remembers (${remembered.length})`;
+  for (const item of remembered) {
+    const row = document.createElement('li'), text = document.createElement('span'), forget = document.createElement('button');
+    text.textContent = item.note;
+    forget.type = 'button'; forget.className = 'btn'; forget.textContent = 'Forget';
+    forget.setAttribute('aria-label', `Forget "${item.note}"`);
+    forget.addEventListener('click', () => forgetRemembered(item.note, forget));
+    row.append(text, forget);
+    list.append(row);
+  }
+}
+
+async function forgetRemembered(note, button) {
+  if (!window.confirm(`Forget "${note}"? The concierge will stop using it.`)) return;
+  button.disabled = true;
+  const result = await postJson(`${API}/notes/forget`, { note });
+  if (result.httpStatus >= 400) { toast(result.error || `Could not forget that (HTTP ${result.httpStatus}).`); button.disabled = false; return; }
+  toast(`Forgot "${note}".`);
+  await loadProfile();
+}
+
+/** When a hand-off happened, in the diner's own locale. */
+function whenOpened(value) {
+  const at = new Date(String(value || ''));
+  return Number.isFinite(at.getTime()) ? at.toLocaleString() : 'time not saved';
+}
+
+async function loadHistory() {
+  const list = $('#handoffList');
+  try {
+    const result = await getJson(`${API}/orders/history`);
+    state.history = result.orders || [];
+    $('#orderHistory').textContent = state.history.length ? `${state.history.length} opened` : 'Nothing opened yet';
+    list.replaceChildren();
+    if (!state.history.length) { list.innerHTML = '<div class="empty">Nothing opened yet. Pick a restaurant and press Order on Uber Eats.</div>'; return; }
+    for (const row of state.history) {
+      const item = document.createElement('div'), text = document.createElement('div'), name = document.createElement('b'), when = document.createElement('span');
+      item.className = 'handoff-row';
+      name.textContent = row.store_name || 'A restaurant';
+      when.textContent = whenOpened(row.created_at);
+      text.append(name, when);
+      item.append(text);
+      if (row.handoff_url) {
+        const again = document.createElement('a');
+        again.href = row.handoff_url; again.target = '_blank'; again.rel = 'noopener'; again.textContent = 'Open again';
+        item.append(again);
+      }
+      list.append(item);
+    }
+  } catch {
+    $('#orderHistory').textContent = 'Nothing opened yet';
+  }
+}
+
+/** The view an address asks for. 'browse' is the merged Restaurants tile (1.5.1): Order Food, opened on its results. */
+function requestedView(search) {
+  try { return new URLSearchParams(search || '').get('view') || ''; } catch { return ''; }
+}
+
+/**
+ * Open on the results: the restaurant grid in view and the search box ready, so the Restaurants address lands on them.
+ * With no delivery address yet there are no results to show, so the address field is the place to start instead.
+ */
+function openOnResults() {
+  const address = $('#address');
+  if (address && !String(address.value || '').trim()) { if (address.focus) address.focus(); return; }
+  const results = document.querySelector('.results');
+  if (results && results.scrollIntoView) results.scrollIntoView({ block: 'start' });
+  const query = $('#query');
+  if (query && query.focus) query.focus({ preventScroll: true });
+}
+
+async function boot() {
+  const view = requestedView((window.location || {}).search);
+  renderChips();
+  wireOverlays();
+  $('#searchBtn').addEventListener('click', () => { state.editingAddress = false; showHero(); search($('#query').value.trim()); });
+  $('#query').addEventListener('keydown', (event) => { if (event.key === 'Enter') search($('#query').value.trim()); });
+  $('#address').addEventListener('keydown', (event) => { if (event.key === 'Enter') search($('#query').value.trim()); });
+  $('#backBtn').addEventListener('click', () => search($('#query').value.trim()));
+  $('#refreshBtn').addEventListener('click', () => search($('#query').value.trim(), true));
+  $('#locBtn').addEventListener('click', requestLocation);
+  window.addEventListener('oshal-package-tool-done', onConciergeCard);
+  $('#address').addEventListener('change', publishContext);
+  $('#query').addEventListener('change', publishContext);
+  $('#bridgeOptions').addEventListener('click', onProposalClick, true);
+  window.addEventListener('message', trackProposal);
+  document.addEventListener('surface-bridge:custom', onBridgeCustom);
+  window.addEventListener('bridge-ready', publishContext);
+  await Promise.all([loadProfile(), loadHistory()]);
+  await search('', false, true);
+  if (view === 'browse') openOnResults();
+  try {
+    const config = await getJson(`${API}/config`);
+    $('#connDot').classList.toggle('on', config.rail === 'places');
+    $('#connTxt').textContent = config.rail === 'places' ? `${config.source || 'Google Places'}` : 'No restaurant source here';
+  } catch {
+    $('#connTxt').textContent = 'Restaurant source unknown';
+  }
+}
+
+// Under an audience view (ADR-164 D6) the kit paints from its own reads; the full page starts only when no view
+// renders, and always when the shared kit is absent.
+if (!window.AppView || !AppView.active()) boot();
+</script>
+
+<!-- The assistant rail: the shared surface-bridge client renders what the floating assistant sends
+     (set_field / propose / notify / custom) and publishes what this page shows (`context`). The
+     producer in 'self' mode lets a relayed open_uber_eats travel the SAME path as the client's own
+     ops, so it is one confirm card. Degrades silently without the module. -->
+<script type="module">
+  // Under an audience view the assistant rail stays off: the view publishes no context and takes no relayed op.
+  if (!window.AppView || !AppView.active()) {
+  try {
+    const { createSurfaceBridgeClient } = await import('/shared/ui/js/surface-bridge-client.js');
+    const { createSurfaceProducer } = await import('/shared/ui/js/surface-bridge-producer.js');
+    const bridge = createSurfaceBridgeClient({ app: 'eats' });
+    bridge.attach();
+    window.__bridge = bridge;
+    window.__bridgeProducer = createSurfaceProducer({ win: window, postTarget: 'self', app: 'eats' });
+    window.dispatchEvent(new Event('bridge-ready'));
+  } catch (err) {
+    console.warn('[eats] assistant rail unavailable', err && err.message);
+  }
+  }
+</script>
+
+<!-- The Eats Concierge (1.5.7): the kernel's one chat window as this application's concierge, the same window every
+     concierge is, with its model menu, conversations, Files, Tap to talk and Keep trying. It sits where the page's own
+     chat was (#eatsConcierge: the side panel, on a phone the sheet behind the Eats Concierge button) and is told this
+     screen before each turn (eatsTurnContext above). -->
+<script type="module">
+// The full page only: under an audience view no concierge is offered, so no chat window loads behind it.
+if (!window.AppView || !AppView.active()) {
+  const host = document.getElementById('eatsConcierge');
+  const PROMPTS = ['Something spicy for dinner', 'Thai food near me', 'Open a place on my screen in Uber Eats'];
+  const HELP = 'Tell me what sounds good. I know the restaurants near your delivery address, keep your tastes and allergies, and open Uber Eats at the one you choose once you approve it.';
+  // A promise of the mounted window: the sheet's open and the plan-meal hand-off put the person in its message box.
+  window.__eatsChat = (async () => {
+    try {
+      const { mountJarvisChat } = await import('/shared/ui/js/jarvis-chat-frame.js');
+      return mountJarvisChat(host, { app: 'eats', bot: 'eats-concierge', title: 'Eats Concierge', closable: false, lazy: true,
+        prompts: PROMPTS.map((prompt) => ({ label: prompt, prompt })), help: HELP,
+        chatHost: { prepare: () => window.eatsTurnContext() } });
+    } catch (err) {
+      host.classList.add('assistant-unavailable');
+      host.textContent = 'The Eats Concierge needs Open Swarm\'s chat window, which this installation does not serve. Search and Order on Uber Eats work without it.';
+      console.warn('[eats] concierge window unavailable', err && err.message);
+      return null;
+    }
+  })();
+}
+</script>
+
+<!-- App-owned context integration: drafts only; existing actions still execute explicitly. -->
+<script type="module">
+import { receiveHandoff } from '/cockpit/js/app-handoff.js';
+import { mountConnectedActions } from '/cockpit/js/app-workflows.js';
+// Under an audience view no handoff listener binds and the connected-actions plan is not read.
+if (!window.AppView || !AppView.active()) {
+const clip = value => String(value || '').slice(0,2000);
+const val = id => clip(document.getElementById(id)?.value?.trim());
+const brief = context => [context.title,context.notes,context.sourceUrl ? 'Source: '+context.sourceUrl : ''].filter(Boolean).join('\n\n');
+// A planning brief from another application goes into the concierge window's message box, ready to send (on a phone the
+// concierge's sheet opens first).
+receiveHandoff({"app":"eats","action":"plan-meal","contextType":"planning-brief","version":1,"fields":["title","notes","sourceUrl"]}, context => { if (window.matchMedia?.('(max-width: 760px)').matches) setConciergeSheet(true); void window.__eatsChat?.then((chat) => chat?.focus(brief(context))); });
+const element = document.createElement('section'); element.className='connected-app-actions'; element.setAttribute('aria-label','Connected application actions');
+element.style.cssText='margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel,var(--surface));display:flex;gap:8px;align-items:center;flex-wrap:wrap';
+document.querySelector('.results').prepend(element);
+void mountConnectedActions({ app:"eats", element, contextForOffer:()=>{ const notes=val('query'); if(!notes) return null; return {title:'Prepare for my meal request',notes:clip(notes+(val('address')?'\nMeal location: '+val('address'):''))}; } }).then(()=>element.querySelectorAll('button').forEach(button=>button.classList.add('btn')));
+}
+</script>
+</body>
+</html>

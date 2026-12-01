@@ -1,0 +1,1435 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OSHAL Camera Ops</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- CHANGE LOG
+     1 | maintainer@emeraldcoastsystemsgroup.com | The Fleet hint told the person to run `npm run camera:node`, a script of the retired
+       platform checkout; the native kernel ships no camera node and refuses the legacy service-secret heartbeat. It now
+       says no camera node ships with this installation (the fleet answers no_camera_node) and points to this browser's camera; an empty fleet
+       shows the fleet route's own detail instead of "start a camera node".
+     2 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (grade D, FIX-LAYOUT + SPLIT + HIDE): the page is split into two
+       screens. Camera, always: this device's full-width live preview from the browser camera, one round 72px shutter at the
+       bottom centre as the one primary, Photo · Video · Timelapse as a segmented control beside it (above it on a phone), and
+       the captures as a strip below, each saved to this computer as before (the laptop card's getUserMedia, MediaRecorder and
+       canvas capture kept; Timelapse is new for this camera: a frame a second, played back 30 times faster). Cameras, shown
+       only after the first GET /fleet lists a camera: the fleet, remote control, telemetry, live preview, settings, captures
+       and event log, unchanged in behaviour; with no camera node they are withheld, not disabled. The inline Concierge card is
+       removed (the shell's concierge button is the one assistant entry). Every control is at least 44px. Delete all media
+       moves into the Cameras screen's More with an in-page confirm, and Clear the captures list into the Camera screen's More
+       (no window.confirm). A refused or failed camera shows role="alert" saying how to allow the camera. The diagnostic brief
+       is a sheet from More painted with theme tokens, offered only when the cockpit's connected actions show this person one.
+     3 | maintainer@emeraldcoastsystemsgroup.com | The More menu, the in-page confirm, the diagnostic brief sheet and the camera stage
+       carry data-no-glass: the portal's glass layer marked them as glass in light-blue, so the confirm showed the screen
+       through it and the live camera sat on a pale card instead of black.
+     4 | maintainer@emeraldcoastsystemsgroup.com | Pace remote fleet reads, pause in hidden tabs and keep old camera replies out of a new selection.
+-->
+<!-- Audience view (ADR-164 D6). The Home shell opens this page with ?audience=family: the household's cameras (online,
+     recording or offline, battery, mode), the photos and videos they reported since Camera Ops last started, and the
+     latest recorded commands, from the SAME /api/camera routes the full page reads, painted by the shared kit in the
+     family grammar. On open it reads only /fleet, /captures for each online camera and /home-summary: no camera
+     command, no concierge turn, no live preview, no laptop camera, no thumbnail from a camera, no connected-actions
+     offer, no write. Acting on a camera stays in the full page; the one action escapes to Camera Ops in the cockpit.
+     Any other request runs the full Camera Ops page below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<style>
+  /* This page's body is a fixed-height console that never scrolls; under an audience view it scrolls like a document so the kit's root is never clipped. */
+  html[data-audience] body { height: auto; overflow: auto; }
+</style>
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var FULL = '/cockpit/?app=camera', MAX_CAMERAS = 6, MAX_CAPTURES = 12;
+  // What each logged command asked for, in plain words; the badge says whether the camera accepted it.
+  var OPS = { record: 'Start recording', stop: 'Stop recording', photo: 'Take a photo', setMode: 'Change the capture mode', loadPreset: 'Load a preset',
+    setSetting: 'Change a setting', startPreview: 'Start the live preview', stopPreview: 'Stop the live preview', keepAlive: 'Keep the camera link open',
+    connect: 'Connect the camera', disconnect: 'Disconnect the camera', deleteAll: 'Erase all media' };
+  var STATUS = { connected: ['Ready', 'ok'], recording: ['Recording', 'info'], busy: ['Busy', 'warn'], disconnected: ['Link closed', null] };
+  function call(path) {
+    return fetch('/api/camera' + path, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; } return j; });
+    });
+  }
+  function refused(e) { return !!e && (e.status === 401 || e.status === 403); }
+  // The photos and videos and the command log may fail on their own: the cameras still show and the missing part is named.
+  function soft(path) { return call(path).catch(function (e) { if (refused(e)) throw e; return null; }); }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function length(s) { s = Math.max(0, Math.round(Number(s) || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function isOn(f) { return !!f.online; }
+  function isRecording(f) { return !!f.online && !!f.telemetry && f.telemetry.recording === true; }
+  function battery(t) { var n = Number(t.batteryPct); return t.batteryPct === null || t.batteryPct === undefined || !isFinite(n) ? null : 'battery ' + Math.round(n) + '%'; }
+  function modeText(t) { return { video: 'Video mode', photo: 'Photo mode', timelapse: 'Timelapse mode' }[t.mode] || null; }
+  function badge(f) { return !f.online ? ['Offline', 'warn'] : !f.telemetry ? ['No reading', 'warn'] : STATUS[f.telemetry.status] || ['Online', null]; }
+  function cameraMeta(f) {
+    var t = f.telemetry || {};
+    if (!f.online) return f.lastSeenMs ? 'last seen ' + A.when(Number(f.lastSeenMs)) : 'not seen yet';
+    return [battery(t), isRecording(f) ? 'recording ' + length(t.recordElapsedS) : null].filter(Boolean).join(' · ') || null;
+  }
+  function cameraTile(f) {
+    var t = f.telemetry || {}, b = badge(f);
+    var what = f.kind === 'sim' ? 'Practice camera (simulated)' : (t.model || 'Camera');
+    return { icon: f.kind === 'sim' ? '🧪' : '🎥', title: String(f.cameraId), text: [what, modeText(t)].filter(Boolean).join(' · '), meta: cameraMeta(f), badge: b[0], tone: b[1] };
+  }
+  // A thumbnail can point at the camera node itself, so the view shows no image: the kind, length, file name and camera.
+  function captureItem(c) {
+    var video = c.kind === 'video', dur = video && c.durationS !== null && c.durationS !== undefined ? ' · ' + length(c.durationS) : '';
+    return { icon: video ? '🎞️' : '📷', title: (video ? 'Video' : 'Photo') + dur, text: 'On ' + c.cameraId + ' · ' + String(c.path || 'no file name'), meta: A.when(Number(c.ts)) };
+  }
+  // A command item as routes/home-summary.js writes it: text 'Camera <id>', detail '<op> / <ok|rejected> / <ISO time>'.
+  function commandItem(item) {
+    var parts = String(item.detail).split(' / '), rejected = parts[1] === 'rejected';
+    return { icon: '🎛️', title: OPS[parts[0]] || parts[0], text: item.text, meta: A.when(parts[2]), badge: rejected ? 'Refused' : 'Accepted', tone: rejected ? 'warn' : null };
+  }
+  function commands(sum) { return ((sum && sum.items) || []).filter(function (i) { return String(i.detail || '').split(' / ').length === 3; }).map(commandItem); }
+  function metric(sum, id) { var m = ((sum && sum.metrics) || []).filter(function (x) { return x.id === id; })[0]; return m && m.value !== 'Unavailable' ? m.value : null; }
+  function readCaptures(fleet) {
+    return Promise.all(fleet.filter(isOn).slice(0, MAX_CAMERAS).map(function (f) {
+      return soft('/captures?cameraId=' + encodeURIComponent(f.cameraId) + '&since=0').then(function (j) {
+        return { id: f.cameraId, rows: j ? (Array.isArray(j.captures) ? j.captures : []).map(function (c) { return Object.assign({}, c, { cameraId: f.cameraId }); }) : null };
+      });
+    })).then(function (all) {
+      var list = [].concat.apply([], all.map(function (a) { return a.rows || []; })).sort(function (a, b) { return (Number(b.ts) || 0) - (Number(a.ts) || 0); });
+      return { list: list, missed: all.filter(function (a) { return !a.rows; }).map(function (a) { return a.id; }) };
+    });
+  }
+  function stats(fleet, caps, sum) {
+    var on = fleet.filter(isOn).length, day = metric(sum, 'commands-24h');
+    return [
+      { id: 'online', label: 'Cameras online', value: on, hint: fleet.length > on ? plural(fleet.length - on, 'camera', 'cameras') + ' offline' : null },
+      { id: 'recording', label: 'Recording now', value: fleet.filter(isRecording).length },
+      { id: 'captures', label: 'Photos and videos', value: caps.list.length, hint: caps.missed.length ? 'Some could not be read' : 'Since Camera Ops started' },
+      { id: 'commands', label: 'Commands, last 24 h', value: day === null ? '—' : day, hint: day === null ? 'Could not check' : null, tone: day === null ? 'warn' : null }
+    ];
+  }
+  function title(fleet) {
+    var on = fleet.filter(isOn).length, rec = fleet.filter(isRecording).length;
+    if (!fleet.length) return 'No cameras yet';
+    if (rec) return plural(rec, 'camera', 'cameras') + ' recording';
+    return on ? plural(on, 'camera', 'cameras') + ' online' : 'No camera online right now';
+  }
+  function lede(fleet, caps) {
+    var rec = fleet.filter(isRecording)[0], newest = caps.list[0];
+    if (!fleet.length) return 'Cameras show up here once Camera Ops can reach them. Open Camera Ops to connect one.';
+    if (!fleet.some(isOn)) return 'A camera shows as online again once its camera node reports in.';
+    if (rec) return rec.cameraId + ' has been recording for ' + length(rec.telemetry.recordElapsedS) + '.';
+    if (newest) return 'Newest: a ' + (newest.kind === 'video' ? 'video' : 'photo') + ' on ' + newest.cameraId + ', ' + A.when(Number(newest.ts)) + '.';
+    return caps.missed.length ? 'Photos and videos could not be read just now.' : 'Nothing has been captured since Camera Ops last started.';
+  }
+  function capturesSection(fleet, caps) {
+    var on = fleet.filter(isOn).length, note = ['What the cameras reported since Camera Ops last started. The files stay on the camera.'];
+    if (on > MAX_CAMERAS) note.push('Shown for the first ' + MAX_CAMERAS + ' online cameras.');
+    if (caps.missed.length) note.push('Photos and videos from ' + caps.missed.join(', ') + ' could not be read just now.');
+    var empty = !on ? 'No camera is online, so there are no photos or videos to show.' : caps.missed.length ? 'Photos and videos could not be read just now.' : 'Nothing captured since Camera Ops last started.';
+    return { kind: 'list', id: 'captures', title: 'Latest photos and videos', empty: empty, items: caps.list.slice(0, MAX_CAPTURES).map(captureItem), note: on ? note.join(' ') : null };
+  }
+  function commandsSection(sum) {
+    var items = commands(sum);
+    var empty = !sum ? 'Recent commands could not be read just now.' : sum.partial ? 'Some saved commands could not be checked.' : 'No commands recorded yet.';
+    var note = items.length ? 'Accepted means the camera took the command; it does not prove a photo or video was made.' + (sum.partial ? ' Some saved commands could not be checked.' : '') : null;
+    return { kind: 'list', id: 'commands', title: 'Recent commands', empty: empty, items: items, note: note };
+  }
+  function model(fleet, caps, sum) {
+    return {
+      kicker: 'Our cameras', title: title(fleet), lede: lede(fleet, caps),
+      actions: [{ label: 'Open Camera Ops', primary: true, onClick: function () { A.open(FULL); } }],
+      stats: stats(fleet, caps, sum),
+      sections: [
+        { kind: 'tiles', id: 'cameras', title: 'Cameras', empty: 'No cameras yet.', items: fleet.map(cameraTile),
+          note: fleet.some(function (f) { return f.kind === 'sim'; }) ? 'A practice camera is simulated: it shows how Camera Ops works, and nothing it captures is real.' : null },
+        capturesSection(fleet, caps),
+        commandsSection(sum)
+      ]
+    };
+  }
+  function family() {
+    return Promise.all([call('/fleet'), soft('/home-summary')]).then(function (r) {
+      var fleet = Array.isArray(r[0].fleet) ? r[0].fleet : [];
+      return readCaptures(fleet).then(function (caps) { return model(fleet, caps, r[1]); });
+    }).catch(function (e) {
+      if (!refused(e)) throw e && e.status >= 500 ? new Error('Camera Ops could not read the cameras (HTTP ' + e.status + ').') : e;
+      return { kicker: 'Our cameras', title: e.status === 401 ? 'Sign in to see the cameras' : 'This account cannot open Camera Ops',
+        lede: e.status === 401 ? 'Camera Ops needs a signed-in session, and this session is not signed in.' : 'The Camera Ops routes refused this account (HTTP 403).' };
+    });
+  }
+  // ADR-164 D6: the other shells' audience (company) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'camera', escapeLabel: 'Open Camera Ops in the cockpit', audiences: { family: family, company: family } });
+})();
+</script>
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<style>
+  /* Surface-owned aliases consume the control-plane theme tokens read-only.
+     Local fallbacks keep the tool legible if it is opened outside the control plane. */
+  :root {
+    --c-bg: var(--bg-primary, #eef1f6);
+    --c-surface: var(--bg-card, #ffffff);
+    --c-surface-2: var(--bg-secondary, #f1f4f9);
+    --c-line: var(--border-color, rgba(20,24,34,.14));
+    --c-text: var(--text-primary, #1a1f2b);
+    --c-muted: var(--text-secondary, #5b6474);
+    --c-accent: var(--accent-primary, #2f6df6);
+    --c-on-accent: var(--text-on-accent, #fff);
+    --c-ok: #1f9d57; --c-warn: #c98a12; --c-bad: #d63a54; --c-rec: #e23b53;
+    --c-alert: var(--status-error, var(--c-bad));
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --c-bg: var(--bg-primary, #0f1115);
+      --c-surface: var(--bg-card, #171a21);
+      --c-surface-2: var(--bg-secondary, #20242d);
+      --c-line: var(--border-color, rgba(255,255,255,.12));
+      --c-text: var(--text-primary, #f6f7fb);
+      --c-muted: var(--text-secondary, #a8adba);
+      --c-accent: var(--accent-primary, #4da3ff);
+      --c-ok: #25c06d; --c-warn: #f4b64a; --c-bad: #f06278; --c-rec: #ff5566;
+    }
+  }
+  :root[data-theme="dark"] {
+    --c-bg: var(--bg-primary, #0f1115);
+    --c-surface: var(--bg-card, #171a21);
+    --c-surface-2: var(--bg-secondary, #20242d);
+    --c-line: var(--border-color, rgba(255,255,255,.12));
+    --c-text: var(--text-primary, #f6f7fb);
+    --c-muted: var(--text-secondary, #a8adba);
+    --c-accent: var(--accent-primary, #4da3ff);
+    --c-ok: #25c06d; --c-warn: #f4b64a; --c-bad: #f06278; --c-rec: #ff5566;
+  }
+  :root[data-theme="light"] {
+    --c-bg: var(--bg-primary, #eef1f6);
+    --c-surface: var(--bg-card, #ffffff);
+    --c-surface-2: var(--bg-secondary, #f1f4f9);
+    --c-line: var(--border-color, rgba(20,24,34,.14));
+    --c-text: var(--text-primary, #1a1f2b);
+    --c-muted: var(--text-secondary, #5b6474);
+    --c-accent: var(--accent-primary, #2f6df6);
+    --c-ok: #1f9d57; --c-warn: #c98a12; --c-bad: #d63a54; --c-rec: #e23b53;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    height: 100vh; overflow: hidden;
+    background: var(--c-bg); color: var(--c-text);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px;
+  }
+  [hidden] { display: none !important; }
+  .btn, input, select, button, textarea { font: inherit; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .muted { color: var(--c-muted); font-size: 12px; }
+  .hint { color: var(--c-muted); font-size: 12px; margin-top: 6px; }
+  code { background: var(--c-surface-2); border: 1px solid var(--c-line); border-radius: 5px; padding: 1px 5px; font-size: 12px; }
+
+  .app { height: 100vh; display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+  /* The app row: the app's name, the Camera | Cameras tabs (only with a camera node), More at the trailing end. */
+  .topbar {
+    display: flex; align-items: center; gap: 12px; padding: 4px 12px; min-height: 52px;
+    border-bottom: 1px solid var(--c-line); background: var(--c-surface);
+  }
+  .topbar h1 { font-size: 16px; margin: 0; letter-spacing: .3px; white-space: nowrap; }
+  .spacer { flex: 1; }
+  .tabs { display: inline-flex; gap: 4px; }
+  .tabs button { min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid transparent; background: none; color: var(--c-muted); font-weight: 600; cursor: pointer; }
+  .tabs button[aria-selected="true"] { color: var(--c-text); border-color: var(--c-line); background: var(--c-surface-2); }
+  .icon-btn { width: 44px; height: 44px; border-radius: 8px; border: none; background: none; color: var(--c-text); font-size: 22px; line-height: 1; cursor: pointer; }
+  .icon-btn:hover { background: var(--c-surface-2); }
+
+  /* More: a top-layer menu, opaque, 44px rows, the destructive item last. */
+  .menu { margin: 0; inset: auto; position: fixed; min-width: 220px; padding: 6px; border: 1px solid var(--c-line); border-radius: 12px;
+    background: var(--c-bg); background-image: linear-gradient(var(--c-surface), var(--c-surface)); color: var(--c-text); box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+  .menu button { display: block; width: 100%; min-height: 44px; padding: 0 12px; text-align: left; border: none; border-radius: 8px; background: none; color: var(--c-text); font-weight: 600; cursor: pointer; }
+  .menu button:hover:not([disabled]) { background: var(--c-surface-2); }
+  .menu button.danger { color: var(--c-bad); border-top: 1px solid var(--c-line); border-radius: 0 0 8px 8px; }
+  .menu button[disabled] { color: var(--c-muted); cursor: not-allowed; }
+
+  .screen { min-height: 0; overflow-y: auto; }
+
+  /* ── Camera: this device's live preview, shutter, mode and captures (DS §5.3 capture anatomy, N12). ── */
+  .cam-screen { max-width: 1100px; margin: 0 auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .stage { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 64vh; border-radius: 14px; overflow: hidden;
+    border: 1px solid var(--c-line); background: var(--c-surface-2); display: flex; align-items: center; justify-content: center; }
+  /* The live camera is dark because it is the camera (C-SCN-8); the stage takes the picture's own shape. */
+  .stage.live { background: #000; aspect-ratio: auto; }
+  .stage video { width: 100%; height: auto; max-height: 64vh; object-fit: contain; display: none; }
+  .stage.live video { display: block; }
+  .stage-off { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px; text-align: center; max-width: 420px; }
+  .stage.live .stage-off { display: none; }
+  .stage-off p { margin: 0; color: var(--c-muted); line-height: 1.45; }
+  .stage-close { position: absolute; top: 8px; left: 8px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--c-line);
+    background: var(--c-surface); color: var(--c-text); font-size: 18px; cursor: pointer; }
+  .stage-opts { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+  .stage-opts select { min-height: 44px; max-width: 220px; border-radius: 8px; border: 1px solid var(--c-line); background: var(--c-surface); color: var(--c-text); padding: 0 10px; }
+  .stage-rec { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 999px; font-weight: 700;
+    background: var(--c-rec); color: #fff; font-family: ui-monospace, Consolas, monospace; }
+  .alert { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--c-alert); color: var(--c-text);
+    background: color-mix(in srgb, var(--c-alert) 10%, var(--c-surface)); line-height: 1.45; }
+  .alert strong { color: var(--c-alert); display: block; margin-bottom: 2px; }
+
+  .transport { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; }
+  .transport .seg { justify-self: end; }
+  .transport-side { justify-self: start; color: var(--c-muted); font-size: 13px; }
+  .shutter { width: 72px; height: 72px; border-radius: 50%; border: 4px solid var(--c-accent); background: var(--c-surface); padding: 0;
+    display: grid; place-items: center; cursor: pointer; }
+  .shutter::after { content: ""; width: 52px; height: 52px; border-radius: 50%; background: var(--c-accent); transition: all .15s; }
+  .shutter[data-mode="video"]::after, .shutter[data-mode="timelapse"]::after { background: var(--c-rec); }
+  .shutter[data-mode="video"], .shutter[data-mode="timelapse"] { border-color: var(--c-rec); }
+  .shutter.busy::after { width: 26px; height: 26px; border-radius: 6px; }
+  .shutter[disabled] { border-color: var(--c-line); cursor: not-allowed; }
+  .shutter[disabled]::after { background: var(--c-line); }
+  .guide { margin: 0; min-height: 20px; text-align: center; color: var(--c-muted); }
+
+  .strip-box h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--c-muted); }
+  .strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+  .strip-item { flex: 0 0 auto; width: 112px; min-height: 44px; border-radius: 10px; border: 1px solid var(--c-line); background: var(--c-surface-2);
+    color: var(--c-text); text-decoration: none; overflow: hidden; display: flex; flex-direction: column; }
+  .strip-item img, .strip-ph { width: 112px; height: 72px; object-fit: cover; display: grid; place-items: center; font-size: 24px; background: var(--c-surface); }
+  .strip-cap { padding: 4px 8px; font-size: 12px; font-weight: 600; }
+
+  /* ── Cameras: the fleet, remote control, telemetry, event log and storage (only with a camera node). ── */
+  .cams-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--c-line); }
+  .subline { color: var(--c-muted); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pill {
+    padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--c-surface-2); border: 1px solid var(--c-line); text-transform: uppercase; white-space: nowrap;
+  }
+  .pill.ok { color: var(--c-ok); border-color: var(--c-ok); }
+  .pill.off { color: var(--c-muted); }
+  .pill.busy { color: var(--c-warn); border-color: var(--c-warn); }
+  .pill.rec { color: #fff; background: var(--c-rec); border-color: var(--c-rec); }
+  .pill.rec::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #fff; margin-right: 6px; vertical-align: middle; animation: blink 1.1s steps(2, start) infinite; }
+  @keyframes blink { to { opacity: .25; } }
+
+  .main { display: grid; grid-template-columns: 320px 1fr 340px; min-height: 0; }
+  .col { padding: 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .col.left { border-right: 1px solid var(--c-line); }
+  .col.right { border-left: 1px solid var(--c-line); }
+
+  .panel-box { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 12px; padding: 12px; }
+  .panel-box h2 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--c-muted); }
+
+  /* Fleet cards */
+  .cam-row {
+    border: 1px solid var(--c-line); border-radius: 10px; padding: 9px 10px; margin-bottom: 8px; min-height: 44px;
+    background: var(--c-surface-2); cursor: pointer; transition: border-color .12s;
+  }
+  .cam-row:hover { border-color: var(--c-accent); }
+  .cam-row.sel { border-color: var(--c-accent); box-shadow: inset 3px 0 0 var(--c-accent); }
+  .cam-top { display: flex; align-items: center; gap: 7px; }
+  .cam-id { font-weight: 700; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
+  .dot.on { background: var(--c-ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-ok) 22%, transparent); }
+  .dot.off { background: var(--c-muted); }
+  .badge { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--c-line); color: var(--c-muted); }
+  .badge.gopro { color: var(--c-accent); border-color: var(--c-accent); }
+  .badge.sim { color: var(--c-muted); }
+  .rec-mini { margin-left: auto; font-size: 10px; font-weight: 700; color: #fff; background: var(--c-rec); border-radius: 6px; padding: 2px 7px; letter-spacing: .3px; }
+  .cam-model { color: var(--c-muted); font-size: 12px; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cam-stats { display: flex; gap: 12px; flex-wrap: wrap; color: var(--c-muted); font-size: 11px; margin-top: 5px; }
+  .cam-stats b { color: var(--c-text); font-weight: 600; }
+  .cam-offline { color: var(--c-bad); font-weight: 600; font-size: 12px; margin-top: 4px; }
+
+  /* Telemetry tiles */
+  .tele-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .tele { background: var(--c-surface-2); border: 1px solid var(--c-line); border-radius: 8px; padding: 8px; min-width: 0; }
+  .tele .k { font-size: 10px; text-transform: uppercase; color: var(--c-muted); letter-spacing: .5px; }
+  .tele .v { font-size: 15px; font-weight: 600; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Controls: every one at least 44px (DS §4.1). */
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row + .row { margin-top: 8px; }
+  .btn {
+    min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--c-line);
+    background: var(--c-surface-2); color: var(--c-text); cursor: pointer; font-weight: 600; font-size: 14px;
+  }
+  .btn:hover:not([disabled]) { border-color: var(--c-accent); }
+  .btn.primary { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent); }
+  .btn.danger { color: var(--c-bad); border-color: color-mix(in srgb, var(--c-bad) 55%, var(--c-line)); }
+  .btn.danger.solid { background: var(--c-bad); border-color: var(--c-bad); color: var(--c-bg); }
+  .btn.tertiary { border: none; background: none; color: var(--c-accent); padding: 0 8px; }
+  .btn[disabled] { opacity: .42; cursor: not-allowed; }
+
+  .rec-btn { flex: 1; min-width: 150px; min-height: 48px; font-size: 15px; background: var(--c-accent); color: var(--c-on-accent); border-color: var(--c-accent); }
+  .rec-btn.recording { background: var(--c-rec); border-color: var(--c-rec); color: #fff; }
+  .rec-btn[disabled] { background: var(--c-surface-2); color: var(--c-text); border-color: var(--c-line); }
+  .rec-elapsed { font-family: ui-monospace, Consolas, monospace; font-size: 15px; font-weight: 700; color: var(--c-rec); min-width: 66px; }
+
+  .seg { display: inline-flex; border: 1px solid var(--c-line); border-radius: 10px; overflow: hidden; }
+  .seg button { min-height: 44px; border: none; background: var(--c-surface-2); color: var(--c-text); padding: 0 14px; cursor: pointer; font-weight: 600; font-size: 14px; border-right: 1px solid var(--c-line); }
+  .seg button:last-child { border-right: none; }
+  .seg button.active, .seg button[aria-pressed="true"] { background: var(--c-text); color: var(--c-bg); }
+  .seg button[disabled] { opacity: .42; cursor: not-allowed; }
+
+  .ctl-label { color: var(--c-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; margin: 4px 0 2px; }
+  .status-line { min-height: 16px; margin-top: 8px; font-size: 12px; }
+  .status-line.err { color: var(--c-bad); font-weight: 600; }
+  .status-line.ok { color: var(--c-ok); }
+
+  /* Settings readout */
+  .settings-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .set-cell { background: var(--c-surface-2); border: 1px solid var(--c-line); border-radius: 7px; padding: 6px 8px; min-width: 0; }
+  .set-k { font-size: 10px; text-transform: uppercase; letter-spacing: .4px; color: var(--c-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .set-v { font-size: 13px; font-weight: 600; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Remote preview */
+  .preview-frame { border: 1px solid var(--c-line); border-radius: 10px; overflow: hidden; background: var(--c-surface-2); position: relative; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; }
+  #previewImg { width: 100%; height: 100%; object-fit: contain; display: none; background: #000; }
+  .preview-note { color: var(--c-muted); font-size: 12px; text-align: center; padding: 14px; line-height: 1.5; }
+  .preview-note.active { color: var(--c-accent); }
+
+  /* Remote captures */
+  .cap-list { display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow-y: auto; }
+  .cap-item { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--c-line); border-radius: 9px; padding: 7px; background: var(--c-surface-2); }
+  .cap-thumb { width: 72px; height: 44px; flex: 0 0 auto; border-radius: 6px; border: 1px solid var(--c-line); object-fit: cover; background: var(--c-surface); }
+  .cap-thumb.ph { display: flex; align-items: center; justify-content: center; font-size: 20px; color: var(--c-muted); background: var(--c-bg); }
+  .cap-body { min-width: 0; flex: 1; }
+  .cap-title { display: flex; align-items: center; gap: 8px; }
+  .cap-kind { font-weight: 600; font-size: 13px; }
+  .cap-dur { color: var(--c-muted); font-size: 12px; }
+  .cap-path { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--c-text); margin-top: 3px; word-break: break-all; }
+  .cap-meta { color: var(--c-muted); font-size: 11px; margin-top: 3px; }
+
+  /* Events */
+  .events { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+  .ev { color: var(--c-muted); line-height: 1.4; }
+  .ev.warn { color: var(--c-warn); }
+  .ev.alert { color: var(--c-bad); font-weight: 600; }
+
+  /* Sheets, the menu and the in-page confirm: opaque (data-no-glass keeps the glass layer off), painted with theme tokens (DS §4.3, §4.4). */
+  dialog.sheet { border: 1px solid var(--c-line); border-radius: 16px; padding: 0; width: min(480px, calc(100vw - 24px)); max-height: 85vh;
+    background: var(--c-bg); background-image: linear-gradient(var(--c-surface), var(--c-surface)); color: var(--c-text); }
+  dialog.sheet::backdrop { background: rgba(0,0,0,.35); }
+  .sheet-head { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--c-line); }
+  .sheet-head h2 { margin: 0; flex: 1; font-size: 16px; }
+  .sheet-body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+  .sheet-body p { margin: 0; line-height: 1.45; }
+  .sheet-body label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+  .sheet-body select, .sheet-body textarea { min-height: 44px; border-radius: 8px; border: 1px solid var(--c-line); background: var(--c-surface-2); color: var(--c-text); padding: 8px 10px; font-weight: 400; }
+  .sheet-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
+  @media (max-width: 980px) {
+    body { overflow: auto; height: auto; }
+    .app { height: auto; min-height: 100vh; }
+    .screen { overflow-y: visible; }
+    .main { grid-template-columns: minmax(0, 1fr); }
+    .col.left, .col.right { border: none; border-bottom: 1px solid var(--c-line); }
+  }
+  @media (max-width: 600px) {
+    /* A phone: mode first, above the shutter (C-SCN-2), the shutter at the bottom centre. */
+    .transport { grid-template-columns: 1fr; justify-items: center; gap: 10px; }
+    .transport .seg { justify-self: center; order: -1; }
+    .transport-side { display: none; }
+    .stage { aspect-ratio: 3 / 4; max-height: 58vh; }
+    .stage video { max-height: 58vh; }
+    .topbar h1 { font-size: 15px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <h1>🎥 Camera</h1>
+    <div class="tabs" id="screenTabs" role="tablist" aria-label="Screens" hidden>
+      <button role="tab" id="tabCamera" data-screen="camera" aria-selected="true" aria-controls="screenCamera">Camera</button>
+      <button role="tab" id="tabCameras" data-screen="cameras" aria-selected="false" aria-controls="screenCameras">Cameras</button>
+    </div>
+    <div class="spacer"></div>
+    <button class="icon-btn" id="btnMore" aria-haspopup="menu" aria-label="More" title="More" popovertarget="moreMenu" hidden>⋯</button>
+  </div>
+  <div id="moreMenu" class="menu" popover role="menu" aria-label="More" data-no-glass>
+    <button role="menuitem" id="menuBrief" hidden>Prepare a diagnostic brief</button>
+    <button role="menuitem" id="menuClear" disabled>Clear the captures list</button>
+    <button role="menuitem" class="danger" id="btnDeleteAll" disabled hidden>Delete all media</button>
+  </div>
+
+  <!-- CAMERA: this device's live preview, shutter, mode and captures. -->
+  <main class="screen" id="screenCamera" role="tabpanel" aria-labelledby="tabCamera">
+    <div class="cam-screen">
+      <div class="stage" id="stage" data-no-glass>
+        <video id="localVideo" playsinline autoplay muted></video>
+        <div class="stage-off" id="stageOff">
+          <p id="stageNote">Uses this browser's camera (laptop or USB webcam). Photos and videos save to this computer; nothing is uploaded.</p>
+          <button class="btn primary" id="btnLocalConnect">Turn on camera</button>
+        </div>
+        <button class="stage-close" id="btnLocalStop" aria-label="Turn off the camera" title="Turn off the camera" hidden>✕</button>
+        <div class="stage-opts"><select id="localDeviceSel" aria-label="Camera" hidden></select></div>
+        <span class="stage-rec" id="localRecTime" hidden>0:00</span>
+      </div>
+      <div class="alert" id="localAlert" role="alert" hidden></div>
+      <div class="transport">
+        <div class="seg" id="localModeSeg" role="group" aria-label="Capture mode">
+          <button data-mode="photo" aria-pressed="true">Photo</button>
+          <button data-mode="video" aria-pressed="false">Video</button>
+          <button data-mode="timelapse" aria-pressed="false">Timelapse</button>
+        </div>
+        <button class="shutter" id="btnShutter" data-mode="photo" aria-label="Take a photo" disabled></button>
+        <span class="transport-side" id="localSide"></span>
+      </div>
+      <p class="guide" id="localStatus" role="status"></p>
+      <section class="strip-box" aria-label="Captures">
+        <h2>Captures</h2>
+        <div class="strip" id="localStrip"></div>
+        <div class="hint">Saved to this computer as you take them. Press one to save it again.</div>
+      </section>
+      <canvas id="localCanvas" hidden></canvas>
+    </div>
+  </main>
+
+  <!-- CAMERAS: shown only when a camera node is registered (the fleet lists a camera). -->
+  <main class="screen" id="screenCameras" role="tabpanel" aria-labelledby="tabCameras" hidden>
+    <div class="cams-head">
+      <span id="statusPill" class="pill">…</span>
+      <span id="recPill" class="pill rec" style="display:none">REC <span id="recTime" class="mono">0:00</span></span>
+      <span id="kindPill" class="pill" style="display:none"></span>
+      <span class="subline" id="subline">select a camera</span>
+    </div>
+    <div class="main">
+      <div class="col left">
+        <div class="panel-box">
+          <h2>Fleet</h2>
+          <div id="fleetList"></div>
+          <div class="hint" id="fleetHint">Real cameras (GoPro etc.) join through a camera node. No camera node ships with this installation, so none can be added here; use this browser's camera on the Camera screen.</div>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="panel-box">
+          <h2>Control — <span id="ctlCam">—</span></h2>
+          <div class="row">
+            <button class="btn rec-btn" id="btnRecord" disabled>● Record</button>
+            <span class="rec-elapsed" id="recElapsed" style="display:none"></span>
+            <button class="btn" id="btnPhoto" disabled>📷 Photo</button>
+          </div>
+          <div class="row">
+            <div>
+              <div class="ctl-label">Capture mode</div>
+              <div class="seg" id="modeSeg">
+                <button data-mode="video" disabled>Video</button>
+                <button data-mode="photo" disabled>Photo</button>
+                <button data-mode="timelapse" disabled>Timelapse</button>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <button class="btn" id="btnPreviewStart" disabled>Start preview</button>
+            <button class="btn" id="btnPreviewStop" disabled>Stop preview</button>
+            <span style="flex:1"></span>
+            <button class="btn" id="btnConnect" disabled title="Opens the link to the camera selected in the list; select a camera first">Connect</button>
+            <button class="btn" id="btnDisconnect" disabled title="Closes the link to the camera selected in the list">Disconnect</button>
+          </div>
+          <div class="status-line" id="statusLine" role="status"></div>
+        </div>
+
+        <div class="panel-box">
+          <h2>Telemetry</h2>
+          <div class="tele-grid">
+            <div class="tele"><div class="k">Battery</div><div class="v" id="tBatt">—</div></div>
+            <div class="tele"><div class="k">SD photos</div><div class="v" id="tSdP">—</div></div>
+            <div class="tele"><div class="k">SD video</div><div class="v" id="tSdV">—</div></div>
+            <div class="tele"><div class="k">Status</div><div class="v" id="tStatus">—</div></div>
+            <div class="tele"><div class="k">Mode</div><div class="v" id="tMode">—</div></div>
+            <div class="tele"><div class="k">Link</div><div class="v" id="tLink">—</div></div>
+            <div class="tele"><div class="k">Firmware</div><div class="v" id="tFw">—</div></div>
+            <div class="tele"><div class="k">Serial</div><div class="v" id="tSerial">—</div></div>
+            <div class="tele"><div class="k">Preview</div><div class="v" id="tPrev">—</div></div>
+          </div>
+        </div>
+
+        <div class="panel-box">
+          <h2>Live preview</h2>
+          <div class="preview-frame">
+            <img id="previewImg" alt="camera live preview">
+            <div class="preview-note" id="previewNote">Select a camera in the fleet list.</div>
+          </div>
+        </div>
+
+        <div class="panel-box">
+          <h2>Settings</h2>
+          <div class="settings-grid" id="settingsGrid"></div>
+        </div>
+      </div>
+
+      <div class="col right">
+        <div class="panel-box">
+          <h2>Captures</h2>
+          <div class="cap-list" id="capList"></div>
+        </div>
+        <div class="panel-box">
+          <h2>Event log</h2>
+          <div class="events" id="events"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- The in-page confirm for a destructive action (DS §4.8; never window.confirm). -->
+<dialog class="sheet" id="deleteConfirm" aria-labelledby="confirmTitle" data-no-glass>
+  <div class="sheet-head"><h2 id="confirmTitle">Are you sure?</h2></div>
+  <div class="sheet-body">
+    <p id="confirmText"></p>
+    <div class="sheet-actions">
+      <button class="btn tertiary" id="btnDeleteCancel">Cancel</button>
+      <button class="btn danger solid" id="btnDeleteConfirm">Delete</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+'use strict';
+// ── Everything here is same-origin (/api/camera/*). The camera node is UNTRUSTED: every
+//    server string reaches the DOM via textContent / a built element — never innerHTML. ──
+
+const $ = (id) => document.getElementById(id);
+
+let fleet = [];            // GET /fleet → FleetSummary[]
+let fleetRead = false;     // true after the first fleet read: the Cameras screen is decided once it answers
+let screen = 'camera';     // 'camera' (this device) | 'cameras' (the fleet; only with a camera node)
+let selCam = null;         // selected fleet cameraId
+let tele = null;           // selected camera's CameraTelemetry (or null)
+let captures = [];         // accumulated captures, newest first
+let capSince = 0;          // captures cursor
+let evSince = 0;           // events cursor
+let rec = { active: false, baseS: 0, baseMs: 0 };  // live record-timer interpolation
+
+// ── This device's camera — getUserMedia; capture is 100% client-side, no upload. ──
+let localCams = [];        // [{cameraId:'local:'+deviceId, deviceId, label}] from enumerateDevices
+let localStream = null;    // active MediaStream
+let localStarting = false; // a getUserMedia request is in flight
+let activeLocalId = '';    // cameraId of the streaming local camera
+let localRecorder = null, localChunks = [], localRecStartMs = 0;
+let localCaptures = [];    // [{seq, ts, kind, name, url, sizeKB, durationS}] newest first
+let localCapSeq = 0;
+let localMode = 'photo';   // 'photo' | 'video' | 'timelapse'
+let lapse = null;          // a running timelapse: { timer, frames: Blob[], startMs, rendering }
+const LAPSE_EVERY_MS = 1000, LAPSE_FPS = 30, LAPSE_MAX_FRAMES = 900;
+const KIND_WORD = { photo: 'Photo', video: 'Video', timelapse: 'Timelapse' };
+function haveMedia() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+function num(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
+/** Build an element with a class and (optionally) text — text is always set via textContent. */
+function mk(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function isSafeUrl(u) { return typeof u === 'string' && /^(https?:\/\/|\/)/.test(u); }
+function fmtSd(s) {
+  s = Math.max(0, Math.round(num(s)));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  if (h) return h + 'h ' + m + 'm';
+  if (m) return m + 'm';
+  return s + 's';
+}
+function fmtClip(s) {
+  s = Math.max(0, Math.round(num(s)));
+  const m = Math.floor(s / 60), sec = s % 60;
+  return m + ':' + String(sec).padStart(2, '0');
+}
+function fmtElapsed(s) {
+  s = Math.max(0, Math.floor(s));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + String(sec).padStart(2, '0');
+}
+function fmtBytes(b) {
+  b = num(b);
+  if (b <= 0) return '0 B';
+  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.min(u.length - 1, Math.floor(Math.log(b) / Math.log(1024)));
+  return (b / Math.pow(1024, i)).toFixed(i ? 1 : 0) + ' ' + u[i];
+}
+function relTime(ts) {
+  ts = num(ts);
+  if (!ts) return '';
+  const d = Date.now() - ts;
+  if (d < 0) return 'just now';
+  const s = Math.floor(d / 1000);
+  if (s < 60) return s + 's ago';
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + 'm ago';
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + 'h ago';
+  return new Date(ts).toLocaleDateString();
+}
+function wait(ms) { return new Promise((r) => setTimeout(r, ms)); }
+function selInfo() { return fleet.find((f) => f.cameraId === selCam) || null; }
+function status(kind, msg) {
+  const el = $('statusLine');
+  el.textContent = msg;
+  el.className = 'status-line ' + (kind === 'err' ? 'err' : 'ok');
+  clearTimeout(status._h);
+  status._h = setTimeout(() => { el.textContent = ''; el.className = 'status-line'; }, 5000);
+}
+async function getJson(path) {
+  const res = await fetch(path, { credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+}
+
+// ── Screens: Camera always; Cameras only while the fleet lists a camera (withheld, never deleted) ──
+function applyScreens() {
+  const hasNode = fleetRead && fleet.length > 0;
+  $('screenTabs').hidden = !hasNode;
+  if (!hasNode && screen === 'cameras') screen = 'camera';
+  $('screenCamera').hidden = screen !== 'camera';
+  $('screenCameras').hidden = screen !== 'cameras';
+  for (const t of $('screenTabs').querySelectorAll('[role="tab"]')) t.setAttribute('aria-selected', String(t.dataset.screen === screen));
+  renderMore();
+}
+function showScreen(name) {
+  screen = name === 'cameras' ? 'cameras' : 'camera';
+  applyScreens();
+  requestRemoteRefresh();
+}
+/** More holds this screen's own items; it is withheld when none of them is shown. */
+function renderMore() {
+  const onCams = screen === 'cameras';
+  $('menuClear').hidden = onCams;
+  $('menuClear').disabled = !localCaptures.length;
+  $('btnDeleteAll').hidden = !onCams;
+  $('menuBrief').hidden = $('menuBrief').dataset.offered !== 'true';
+  $('btnMore').hidden = ![...$('moreMenu').querySelectorAll('[role="menuitem"]')].some((b) => !b.hidden);
+}
+function placeMore() {
+  const r = $('btnMore').getBoundingClientRect(), m = $('moreMenu');
+  m.style.top = Math.round(r.bottom + 4) + 'px';
+  m.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
+}
+function closeMore() { try { $('moreMenu').hidePopover(); } catch (e) { /* already closed */ } }
+
+// ── In-page confirm (a destructive action never uses window.confirm) ─────────
+let confirmResolve = null;
+function askConfirm(text, yesLabel) {
+  $('confirmText').textContent = text;
+  $('btnDeleteConfirm').textContent = yesLabel;
+  const d = $('deleteConfirm');
+  if (!d.open) d.showModal();
+  return new Promise((resolve) => { confirmResolve = resolve; });
+}
+function answerConfirm(yes) {
+  $('deleteConfirm').close();
+  const r = confirmResolve; confirmResolve = null;
+  if (r) r(yes);
+}
+
+// ── Fleet ────────────────────────────────────────────────────────────────────
+/** The server's own sentence for an empty fleet (the native kernel: no camera node is registered). */
+let fleetDetail = '';
+function renderFleet() {
+  const box = $('fleetList');
+  box.innerHTML = '';
+  if (!fleet.length) { box.appendChild(mk('div', 'muted', fleetDetail || 'No cameras are connected.')); return; }
+  for (const f of fleet) {
+    const t = f.telemetry;
+    const row = mk('div', 'cam-row' + (f.cameraId === selCam ? ' sel' : ''));
+    row.addEventListener('click', () => selectCam(f.cameraId));
+
+    const top = mk('div', 'cam-top');
+    top.appendChild(mk('span', 'dot ' + (f.online ? 'on' : 'off')));
+    top.appendChild(mk('span', 'cam-id', f.cameraId));
+    top.appendChild(mk('span', 'badge ' + (f.kind === 'gopro' ? 'gopro' : 'sim'), f.kind === 'gopro' ? 'gopro' : 'sim'));
+    if (f.remote) top.appendChild(mk('span', 'badge', 'node'));
+    if (t && t.recording) top.appendChild(mk('span', 'rec-mini', '● REC'));
+    row.appendChild(top);
+
+    if (!f.online) {
+      row.appendChild(mk('div', 'cam-offline', 'OFFLINE'));
+    } else {
+      row.appendChild(mk('div', 'cam-model', (t && t.model ? t.model : 'online') + (t ? ' · ' + t.status + ' · ' + t.mode : '')));
+      if (t) {
+        const stats = mk('div', 'cam-stats');
+        if (t.batteryPct != null) { const s = mk('span'); s.append('🔋 '); s.appendChild(mk('b', null, Math.round(num(t.batteryPct)) + '%')); stats.appendChild(s); }
+        if (t.sdRemainingPhotos != null) { const s = mk('span'); s.append('📷 '); s.appendChild(mk('b', null, String(Math.trunc(num(t.sdRemainingPhotos))))); stats.appendChild(s); }
+        if (t.sdRemainingVideoS != null) { const s = mk('span'); s.append('🎞 '); s.appendChild(mk('b', null, fmtSd(t.sdRemainingVideoS))); stats.appendChild(s); }
+        row.appendChild(stats);
+      }
+    }
+    box.appendChild(row);
+  }
+}
+function selectCam(id, refresh = true) {
+  if (selCam === id) return;
+  selCam = id; remoteSelectionVersion++;
+  capSince = 0; evSince = 0; captures = [];
+  rec = { active: false, baseS: 0, baseMs: 0 };
+  $('capList').innerHTML = ''; $('events').innerHTML = '';
+  $('ctlCam').textContent = id || '—';
+  const f = selInfo();
+  applyTelemetry(f ? f.telemetry : null);
+  renderFleet();
+  if (refresh) requestRemoteRefresh();
+}
+
+// ── Telemetry / control state ────────────────────────────────────────────────
+/* kind-pill:start */
+// The header pill names the selected camera's kind (SIM, GOPRO) and whether a node serves it. With no camera selected it
+// is hidden: it used to read 'SIM' beside 'select a camera' on an installation with no camera at all.
+function renderKindPill(f) {
+  const label = f ? [f.kind ? String(f.kind).toUpperCase() : '', f.remote ? 'NODE' : ''].filter(Boolean).join(' · ') : '';
+  const pill = $('kindPill');
+  pill.textContent = label;
+  pill.style.display = label ? '' : 'none';
+}
+/* kind-pill:end */
+function applyTelemetry(t) {
+  tele = (t && typeof t === 'object') ? t : null;
+  const f = selInfo();
+  $('ctlCam').textContent = selCam || '—';
+  renderKindPill(f);
+
+  const st = tele ? String(tele.status || '—') : (f && !f.online ? 'offline' : '—');
+  const pill = $('statusPill');
+  pill.textContent = (selCam || '—') + ' · ' + st.toUpperCase();
+  pill.className = 'pill ' + (tele
+    ? (tele.recording ? 'rec' : tele.status === 'connected' ? 'ok' : tele.status === 'busy' ? 'busy' : 'off')
+    : 'off');
+
+  if (tele) {
+    const bits = [tele.model || 'camera'];
+    if (tele.link) bits.push('link ' + tele.link);
+    if (tele.firmware) bits.push('fw ' + tele.firmware);
+    $('subline').textContent = (selCam || '') + ' — ' + bits.join(' · ');
+  } else {
+    $('subline').textContent = f && !f.online ? (selCam || '') + ' — offline' : 'select a camera';
+  }
+
+  // Live record-timer base resyncs to the server each tick while recording.
+  if (tele && tele.recording) rec = { active: true, baseS: num(tele.recordElapsedS), baseMs: Date.now() };
+  else rec.active = false;
+
+  renderTiles(tele);
+  renderSettings(tele);
+  renderControls();
+  renderPreview();
+}
+function renderTiles(t) {
+  const set = (id, v) => { $(id).textContent = v; };
+  if (!t) { ['tBatt', 'tSdP', 'tSdV', 'tStatus', 'tMode', 'tLink', 'tFw', 'tSerial', 'tPrev'].forEach((id) => set(id, '—')); return; }
+  set('tBatt', t.batteryPct != null ? Math.round(num(t.batteryPct)) + '%' : '—');
+  const bt = $('tBatt');
+  bt.style.color = t.batteryPct != null ? (num(t.batteryPct) > 30 ? 'var(--c-ok)' : num(t.batteryPct) > 15 ? 'var(--c-warn)' : 'var(--c-bad)') : '';
+  set('tSdP', t.sdRemainingPhotos != null ? String(Math.trunc(num(t.sdRemainingPhotos))) : '—');
+  set('tSdV', t.sdRemainingVideoS != null ? fmtSd(t.sdRemainingVideoS) : '—');
+  set('tStatus', String(t.status || '—'));
+  set('tMode', String(t.mode || '—'));
+  set('tLink', String(t.link || '—'));
+  set('tFw', String(t.firmware || '—'));
+  set('tSerial', String(t.serial || '—'));
+  set('tPrev', t.previewActive ? 'on' : 'off');
+}
+function renderSettings(t) {
+  const g = $('settingsGrid');
+  g.innerHTML = '';
+  const s = (t && t.settings && typeof t.settings === 'object') ? t.settings : {};
+  const keys = Object.keys(s);
+  if (!keys.length) { g.appendChild(mk('div', 'muted', t ? 'No settings reported.' : '—')); return; }
+  for (const k of keys) {
+    const cell = mk('div', 'set-cell');
+    cell.appendChild(mk('div', 'set-k', k));            // key: untrusted → textContent
+    cell.appendChild(mk('div', 'set-v', String(s[k]))); // value: untrusted → textContent
+    cell.title = k + ': ' + String(s[k]);
+    g.appendChild(cell);
+  }
+}
+function renderControls() {
+  const f = selInfo();
+  const online = !!(f && f.online);
+  const t = tele;
+  const connected = online && !!t && t.connected && t.status !== 'disconnected';
+  const recording = !!(t && t.recording);
+  const busy = !!(t && (t.systemBusy || t.status === 'busy' || t.encoding));
+  const previewActive = !!(t && t.previewActive);
+
+  const rb = $('btnRecord');
+  rb.textContent = recording ? '■ Stop recording' : '● Record';
+  rb.classList.toggle('recording', recording);
+  rb.disabled = !connected || busy;
+
+  $('btnPhoto').disabled = !connected || recording || busy;
+  for (const b of $('modeSeg').querySelectorAll('button')) {
+    b.classList.toggle('active', !!t && b.dataset.mode === t.mode);
+    b.disabled = !connected || recording || busy;
+  }
+  $('btnPreviewStart').disabled = !connected || previewActive;
+  $('btnPreviewStop').disabled = !connected || !previewActive;
+  $('btnConnect').disabled = !online || connected;
+  $('btnDisconnect').disabled = !online || !connected;
+  $('btnDeleteAll').disabled = !connected || recording || busy;
+}
+function renderPreview() {
+  const f = selInfo();
+  const img = $('previewImg');
+  const note = $('previewNote');
+  const url = f && f.videoUrl;
+  if (isSafeUrl(url)) {
+    if (img.dataset.src !== url) { img.dataset.src = url; img.src = url; }
+    img.style.display = '';
+    note.textContent = '';
+    note.className = 'preview-note';
+  } else {
+    img.style.display = 'none';
+    img.removeAttribute('src');
+    img.dataset.src = '';
+    if (tele && tele.previewActive) {
+      note.className = 'preview-note active';
+      note.textContent = 'Preview stream running at the node (UDP :8554) — no browser-playable feed declared.';
+    } else if (f && !f.online) {
+      note.className = 'preview-note';
+      note.textContent = 'Camera offline.';
+    } else {
+      note.className = 'preview-note';
+      note.textContent = 'Preview off. Start preview, or connect a camera whose node declares a feed URL.';
+    }
+  }
+}
+
+// ── Control ops ──────────────────────────────────────────────────────────────
+async function sendControl(payload) {
+  try {
+    const res = await fetch('/api/camera/control', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(payload),
+    });
+    const body = await res.json().catch(() => ({}));
+    return { status: res.status, ok: res.ok, body };
+  } catch (e) {
+    return { status: 0, ok: false, body: { error: 'network error' } };
+  }
+}
+const OK_MSG = {
+  record: 'Recording started', stop: 'Recording stopped', photo: 'Photo captured',
+  setMode: 'Mode changed', startPreview: 'Preview started', stopPreview: 'Preview stopped',
+  connect: 'Connected', disconnect: 'Disconnected', deleteAll: 'All media deleted',
+};
+function handleErr(r) {
+  if (r.status === 422) {
+    const errs = Array.isArray(r.body.errors) ? r.body.errors : [];
+    status('err', (r.body.error || 'Invalid command') + (errs.length ? ': ' + errs.join(', ') : ''));
+  } else if (r.status === 409) {
+    status('err', r.body.error || 'Camera rejected the command');
+  } else if (r.status !== 428) {
+    status('err', r.body.error || ('Error ' + (r.status || '')));
+  }
+}
+/** Fire a non-destructive control op against the selected camera. */
+async function op(name, extra) {
+  if (!selCam) { status('err', 'No camera selected'); return; }
+  const r = await sendControl(Object.assign({ cameraId: selCam, op: name }, extra || {}));
+  if (r.ok) {
+    if (r.body.telemetry) applyTelemetry(r.body.telemetry);
+    status('ok', OK_MSG[name] || name);
+    requestRemoteRefresh();
+  } else {
+    handleErr(r);
+  }
+  return r;
+}
+// Delete-all: destructive → server answers 428, we show the in-page confirm, then re-send confirm:true.
+async function startDeleteAll() {
+  closeMore();
+  if (!selCam) { status('err', 'No camera selected'); return; }
+  const r = await sendControl({ cameraId: selCam, op: 'deleteAll' });
+  if (r.status === 428 || (r.body && r.body.confirmationRequired)) { showDeleteConfirm(); return; }
+  if (r.ok) { if (r.body.telemetry) applyTelemetry(r.body.telemetry); status('ok', 'All media deleted'); resetCaptures(); }
+  else handleErr(r);
+}
+async function confirmDeleteAll() {
+  const r = await sendControl({ cameraId: selCam, op: 'deleteAll', confirm: true });
+  if (r.ok) { if (r.body.telemetry) applyTelemetry(r.body.telemetry); status('ok', 'All media deleted'); resetCaptures(); }
+  else handleErr(r);
+}
+async function showDeleteConfirm() {
+  const yes = await askConfirm('This permanently erases ALL photos and video on ' + (selCam || 'the camera') + '. This cannot be undone.', 'Delete all media');
+  if (yes) confirmDeleteAll();
+}
+function resetCaptures() {
+  captures = []; capSince = 0; remoteSelectionVersion++;
+  $('capList').innerHTML = '';
+  renderCaptures();
+  requestRemoteRefresh();
+}
+
+// ── Polling ──────────────────────────────────────────────────────────────────
+const REMOTE_ACTIVE_MS = 1500, REMOTE_DISCOVERY_MS = 15000;
+let remoteTimer, remoteBusy = false, remoteRequested = false, remoteSelectionVersion = 0;
+
+function requestRemoteRefresh() {
+  clearTimeout(remoteTimer);
+  if (document.hidden) return;
+  if (remoteBusy) { remoteRequested = true; return; }
+  void refreshRemote();
+}
+
+async function refreshRemote() {
+  if (document.hidden) return;
+  remoteBusy = true;
+  try {
+    await pollFleet();
+    if (!document.hidden && screen === 'cameras') await Promise.all([pollState(), pollCaptures(), pollEvents()]);
+  } finally {
+    remoteBusy = false;
+    const delay = remoteRequested ? 0 : screen === 'cameras' ? REMOTE_ACTIVE_MS : REMOTE_DISCOVERY_MS;
+    remoteRequested = false;
+    if (!document.hidden) remoteTimer = setTimeout(refreshRemote, delay);
+  }
+}
+
+async function pollFleet() {
+  try {
+    const r = await getJson('/api/camera/fleet');
+    fleet = Array.isArray(r.fleet) ? r.fleet : [];
+    fleetDetail = typeof r.detail === 'string' ? r.detail : '';
+    fleetRead = true;
+    if (!fleet.some((f) => f.cameraId === selCam)) selectCam(fleet[0]?.cameraId ?? null, false);
+    renderFleet();
+    // Fleet telemetry is a fallback readout; /state stays authoritative when it answers.
+    const f = selInfo(); applyTelemetry(f ? f.telemetry : null);
+    applyScreens();
+  } catch (e) { /* transient — keep last state */ }
+}
+async function pollState() {
+  if (!selCam) return;
+  const version = remoteSelectionVersion;
+  try {
+    const r = await getJson('/api/camera/state?cameraId=' + encodeURIComponent(selCam));
+    if (version !== remoteSelectionVersion) return;
+    if (r && r.telemetry) applyTelemetry(r.telemetry);
+  } catch (e) { /* transient */ }
+}
+async function pollCaptures() {
+  if (!selCam) return;
+  const version = remoteSelectionVersion;
+  try {
+    const r = await getJson('/api/camera/captures?cameraId=' + encodeURIComponent(selCam) + '&since=' + capSince);
+    if (version !== remoteSelectionVersion) return;
+    const list = Array.isArray(r.captures) ? r.captures : [];
+    if (!list.length) return;
+    for (const c of list) { const seq = num(c.seq); if (seq > capSince) capSince = seq; }
+    captures = captures.concat(list).sort((a, b) => num(b.seq) - num(a.seq));
+    if (captures.length > 60) captures.length = 60;
+    renderCaptures();
+  } catch (e) { /* transient */ }
+}
+async function pollEvents() {
+  if (!selCam) return;
+  const version = remoteSelectionVersion;
+  try {
+    const r = await getJson('/api/camera/events?cameraId=' + encodeURIComponent(selCam) + '&since=' + evSince);
+    if (version !== remoteSelectionVersion) return;
+    const list = Array.isArray(r.events) ? r.events : [];
+    list.sort((a, b) => num(a.seq) - num(b.seq));
+    for (const ev of list) {
+      const seq = num(ev.seq);
+      if (seq > evSince) evSince = seq;
+      const level = ['info', 'warn', 'alert'].includes(ev.level) ? ev.level : 'info';
+      const line = new Date(num(ev.ts)).toLocaleTimeString() + ' — ' + String(ev.message == null ? '' : ev.message);
+      const box = $('events');
+      box.prepend(mk('div', 'ev ' + level, line));   // message: untrusted → textContent via mk
+      while (box.children.length > 60) box.removeChild(box.lastChild);
+    }
+  } catch (e) { /* transient */ }
+}
+
+// ── Remote captures gallery ──────────────────────────────────────────────────
+function renderCaptures() {
+  const box = $('capList');
+  box.innerHTML = '';
+  if (!captures.length) { box.appendChild(mk('div', 'muted', 'No captures yet.')); return; }
+  for (const c of captures) {
+    const kind = c.kind === 'video' ? 'video' : 'photo';
+    const item = mk('div', 'cap-item');
+
+    if (isSafeUrl(c.thumbUrl)) {
+      const th = document.createElement('img');
+      th.className = 'cap-thumb';
+      th.alt = 'capture thumbnail';
+      th.src = c.thumbUrl;
+      th.addEventListener('error', () => th.replaceWith(mk('div', 'cap-thumb ph', kind === 'video' ? '🎞' : '📷')));
+      item.appendChild(th);
+    } else {
+      item.appendChild(mk('div', 'cap-thumb ph', kind === 'video' ? '🎞' : '📷'));
+    }
+
+    const body = mk('div', 'cap-body');
+    const title = mk('div', 'cap-title');
+    title.appendChild(mk('span', 'cap-kind', kind === 'video' ? '🎞 video' : '📷 photo'));
+    if (kind === 'video' && c.durationS != null) title.appendChild(mk('span', 'cap-dur', fmtClip(c.durationS)));
+    body.appendChild(title);
+
+    body.appendChild(mk('div', 'cap-path', String(c.path == null ? '' : c.path))); // path: untrusted → textContent
+
+    let meta = relTime(num(c.ts));
+    if (c.sizeBytes != null) meta += (meta ? ' · ' : '') + fmtBytes(c.sizeBytes);
+    body.appendChild(mk('div', 'cap-meta', meta));
+
+    item.appendChild(body);
+    box.appendChild(item);
+  }
+}
+
+// ── Record timers (smooth local interpolation between polls) ──────────────────
+function tickTimer() {
+  const el = $('recElapsed');
+  const pill = $('recPill');
+  if (rec.active) {
+    const s = rec.baseS + (Date.now() - rec.baseMs) / 1000;
+    const txt = fmtElapsed(s);
+    el.textContent = '⏺ ' + txt;
+    el.style.display = '';
+    $('recTime').textContent = txt;
+    pill.style.display = '';
+  } else {
+    el.textContent = '';
+    el.style.display = 'none';
+    pill.style.display = 'none';
+  }
+  const busy = localRecording() || !!(lapse && !lapse.rendering);
+  const since = localRecording() ? localRecStartMs : lapse ? lapse.startMs : 0;
+  $('localRecTime').hidden = !busy;
+  if (busy) $('localRecTime').textContent = fmtElapsed((Date.now() - since) / 1000) + (lapse ? ' · ' + lapse.frames.length + ' frames' : '');
+}
+
+// ── This device: the live preview, the shutter, the mode and the captures strip ─────────────────────────────────
+function stamp() { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()); }
+function localRecording() { return !!(localRecorder && localRecorder.state === 'recording'); }
+function localBusy() { return localRecording() || !!lapse; }
+function localSay(msg) { $('localStatus').textContent = msg || ''; }
+/** Say what failed, with the fix, in the screen's role="alert" (DS §1 "Say what failed"). */
+function localFail(title, how) {
+  const box = $('localAlert');
+  box.replaceChildren(mk('strong', null, title), document.createTextNode(how || ''));
+  box.hidden = false;
+}
+function clearLocalFail() { $('localAlert').hidden = true; $('localAlert').replaceChildren(); }
+/** What a refused or failed getUserMedia means for the person, and how to fix it. */
+function cameraRefusal(e) {
+  const name = e && e.name;
+  if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'PermissionDeniedError') {
+    return ['Camera access is blocked for this page.', 'To allow it, press the camera or lock icon at the left of the address bar, set Camera to Allow, then press Turn on camera again. On a phone, also allow the camera for this browser in the phone\'s Settings, under Apps.'];
+  }
+  if (name === 'NotFoundError' || name === 'OverconstrainedError' || name === 'DevicesNotFoundError') {
+    return ['No camera was found on this computer.', 'Plug in a webcam or open this page on a device with a camera, then press Turn on camera again.'];
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return ['The camera is in use by another application.', 'Close the other application that uses the camera, then press Turn on camera again.'];
+  }
+  return ['The camera could not be turned on.', String((e && e.message) || e || '') + ' Press Turn on camera to try again.'];
+}
+
+async function refreshLocalDevices() {
+  if (!haveMedia() || !navigator.mediaDevices.enumerateDevices) return;
+  const devs = await navigator.mediaDevices.enumerateDevices();
+  const cams = devs.filter((d) => d.kind === 'videoinput');
+  localCams = cams.map((d, i) => ({ cameraId: 'local:' + (d.deviceId || ('cam' + i)), deviceId: d.deviceId, label: d.label || ('Camera ' + (i + 1)) }));
+  const sel = $('localDeviceSel');
+  sel.replaceChildren();
+  for (const c of localCams) { const o = document.createElement('option'); o.value = c.cameraId; o.textContent = c.label; if (c.cameraId === activeLocalId) o.selected = true; sel.appendChild(o); }
+  renderLocal();
+}
+async function localConnect(cameraId) {
+  if (!haveMedia()) { localFail('This browser cannot reach a camera from this page.', 'Open oshal over https:// (or http://localhost), then press Turn on camera again.'); return; }
+  if (localStarting) return;
+  const target = localCams.find((c) => c.cameraId === cameraId);
+  stopLocalStream(true);
+  localStarting = true; localSay('Turning on the camera…');
+  try {
+    const video = target && target.deviceId ? { deviceId: { exact: target.deviceId } } : true;
+    localStream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+  } catch (e) {
+    localStarting = false; localSay('');
+    const [title, how] = cameraRefusal(e); localFail(title, how); renderLocal(); return;
+  }
+  localStarting = false; clearLocalFail();
+  const track = localStream.getVideoTracks()[0];
+  const s = track ? track.getSettings() : {};
+  activeLocalId = 'local:' + (s.deviceId || (target && target.deviceId) || 'default');
+  $('localVideo').srcObject = localStream;
+  await refreshLocalDevices();
+  if (!localCams.find((c) => c.cameraId === activeLocalId)) localCams.unshift({ cameraId: activeLocalId, deviceId: s.deviceId || '', label: (track && track.label) || 'Camera' });
+  $('localDeviceSel').value = activeLocalId;
+  localSay('Live: ' + ((track && track.label) || 'camera') + '. Choose a mode and press the shutter.');
+  renderLocal();
+}
+function stopLocalStream(silent) {
+  if (lapse) { clearInterval(lapse.timer); lapse = null; }
+  if (localRecorder && localRecorder.state !== 'inactive') { try { localRecorder.stop(); } catch (e) { /* ignore */ } }
+  localRecorder = null;
+  if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
+  $('localVideo').srcObject = null;
+  activeLocalId = '';
+  if (!silent) { localSay('Camera off.'); renderLocal(); }
+}
+function pickMime() {
+  const prefs = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+  if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
+  return prefs.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+}
+function newRecorder(stream) {
+  const mime = pickMime();
+  return mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+}
+function localRecord() {
+  if (!localStream) return;
+  if (typeof MediaRecorder === 'undefined') { localFail('This browser cannot record video.', 'Use Photo, or open this page in a newer browser.'); return; }
+  if (localRecording()) return;
+  localChunks = [];
+  try { localRecorder = newRecorder(localStream); }
+  catch (e) { localFail('Recording could not start.', String(e.message || e)); return; }
+  localRecorder.ondataavailable = (e) => { if (e.data && e.data.size) localChunks.push(e.data); };
+  localRecorder.onstop = () => {
+    const type = (localRecorder && localRecorder.mimeType) || 'video/webm';
+    const blob = new Blob(localChunks, { type });
+    const dur = Math.max(0, Math.round((Date.now() - localRecStartMs) / 100) / 10);
+    const ext = type.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
+    localRecorder = null;
+    addLocalCapture('video', 'clip-' + stamp() + '.' + ext, blob, dur);
+  };
+  localRecStartMs = Date.now();
+  localRecorder.start();
+  localSay('Recording. Press the shutter again to stop.');
+  renderLocal();
+}
+function localStop() {
+  if (!localRecording()) return;
+  localRecorder.stop();
+  localSay('Recording stopped.');
+}
+function grabFrame(canvas, maxWidth) {
+  const v = $('localVideo');
+  const scale = maxWidth && v.videoWidth > maxWidth ? maxWidth / v.videoWidth : 1;
+  canvas.width = Math.round(v.videoWidth * scale); canvas.height = Math.round(v.videoHeight * scale);
+  canvas.getContext('2d').drawImage(v, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+function localPhoto() {
+  const v = $('localVideo');
+  if (!localStream || !v.videoWidth) { localSay('The camera is still starting. Try again in a moment.'); return; }
+  grabFrame($('localCanvas')).toBlob((b) => {
+    if (!b) { localFail('The photo could not be taken.', 'Press the shutter again.'); return; }
+    addLocalCapture('photo', 'photo-' + stamp() + '.png', b);
+  }, 'image/png');
+}
+// Timelapse: one frame a second while it runs; on stop the frames play back at 30 a second into one video.
+function lapseGrab() {
+  const run = lapse;
+  if (!run || run.rendering || !$('localVideo').videoWidth) return;
+  grabFrame(document.createElement('canvas'), 1280).toBlob((b) => {
+    if (!b || lapse !== run || run.rendering) return;
+    run.frames.push(b);
+    if (run.frames.length >= LAPSE_MAX_FRAMES) stopLapse();
+  }, 'image/jpeg', 0.85);
+}
+function startLapse() {
+  if (!localStream || lapse) return;
+  if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) {
+    localFail('This browser cannot make a timelapse.', 'Use Photo or Video, or open this page in a newer browser.'); return;
+  }
+  lapse = { frames: [], startMs: Date.now(), rendering: false, timer: 0 };
+  lapseGrab();
+  lapse.timer = setInterval(lapseGrab, LAPSE_EVERY_MS);
+  localSay('Timelapse: one frame a second, played back ' + LAPSE_FPS + ' times faster. Press the shutter to finish.');
+  renderLocal();
+}
+async function stopLapse() {
+  const run = lapse;
+  if (!run || run.rendering) return;
+  clearInterval(run.timer); run.rendering = true; renderLocal();
+  if (!run.frames.length) { lapse = null; localSay('No frame was taken yet. Let the timelapse run a little longer.'); renderLocal(); return; }
+  try {
+    const blob = await renderLapse(run.frames);
+    addLocalCapture('timelapse', 'timelapse-' + stamp() + '.' + (blob.type.indexOf('mp4') >= 0 ? 'mp4' : 'webm'), blob, run.frames.length / LAPSE_FPS);
+  } catch (e) {
+    localFail('The timelapse could not be made.', String((e && e.message) || e));
+  }
+  lapse = null; renderLocal();
+}
+async function renderLapse(frames) {
+  const cv = $('localCanvas'), first = await createImageBitmap(frames[0]);
+  cv.width = first.width; cv.height = first.height;
+  const ctx = cv.getContext('2d'), stream = cv.captureStream(LAPSE_FPS), recd = newRecorder(stream), chunks = [];
+  recd.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  const stopped = new Promise((r) => { recd.onstop = r; });
+  ctx.drawImage(first, 0, 0); first.close();
+  recd.start();
+  for (let i = 0; i < frames.length; i++) {
+    const bmp = await createImageBitmap(frames[i]);
+    ctx.drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close();
+    localSay('Making the timelapse: frame ' + (i + 1) + ' of ' + frames.length + '…');
+    await wait(1000 / LAPSE_FPS);
+  }
+  await wait(120);
+  recd.stop(); await stopped;
+  stream.getTracks().forEach((t) => t.stop());
+  return new Blob(chunks, { type: recd.mimeType || 'video/webm' });
+}
+function addLocalCapture(kind, name, blob, durationS) {
+  localCapSeq += 1;
+  const url = URL.createObjectURL(blob);
+  localCaptures.unshift({ seq: localCapSeq, ts: Date.now(), kind, name, url, sizeKB: Math.round(blob.size / 1024), durationS });
+  if (localCaptures.length > 60) { const drop = localCaptures.splice(60); drop.forEach((c) => URL.revokeObjectURL(c.url)); }
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  localSay(KIND_WORD[kind] + ' saved to this computer: ' + name);
+  renderLocal();
+}
+async function clearLocalCaptures() {
+  closeMore();
+  if (!localCaptures.length) return;
+  if (!(await askConfirm('Clear the captures list on this page? Files already saved stay on this computer.', 'Clear the list'))) return;
+  localCaptures.forEach((c) => URL.revokeObjectURL(c.url));
+  localCaptures = [];
+  localSay('The captures list is cleared.');
+  renderLocal();
+}
+/** The one primary: in Photo it takes a photo; in Video and Timelapse it starts, and pressed again, finishes. */
+function localShutter() {
+  if (!localStream) return;
+  if (localMode === 'photo') return localPhoto();
+  if (localMode === 'video') return localRecording() ? localStop() : localRecord();
+  return lapse ? stopLapse() : startLapse();
+}
+function setLocalMode(mode) {
+  if (localBusy() || !KIND_WORD[mode]) return;
+  localMode = mode;
+  renderLocal();
+}
+function renderShutter(live) {
+  const sh = $('btnShutter'), busy = localBusy();
+  sh.dataset.mode = localMode;
+  sh.classList.toggle('busy', busy);
+  sh.disabled = !live || !!(lapse && lapse.rendering);
+  const label = localMode === 'photo' ? 'Take a photo'
+    : localMode === 'video' ? (localRecording() ? 'Stop recording' : 'Start recording')
+      : lapse ? 'Finish the timelapse' : 'Start a timelapse';
+  sh.setAttribute('aria-label', label); sh.title = live ? label : 'Turn on the camera first';
+  for (const b of $('localModeSeg').querySelectorAll('button')) {
+    b.setAttribute('aria-pressed', String(b.dataset.mode === localMode));
+    b.disabled = busy;
+  }
+}
+function renderStrip() {
+  const box = $('localStrip');
+  box.replaceChildren();
+  if (!localCaptures.length) { box.appendChild(mk('p', 'muted', 'No captures yet. Press the shutter.')); return; }
+  for (const c of localCaptures) {
+    const a = mk('a', 'strip-item');
+    a.href = c.url; a.download = c.name; a.title = c.name + (c.sizeKB ? ' · ' + c.sizeKB + ' KB' : '');
+    a.setAttribute('aria-label', KIND_WORD[c.kind] + ' ' + c.name + ', save again');
+    if (c.kind === 'photo') { const img = mk('img'); img.src = c.url; img.alt = ''; a.appendChild(img); }
+    else a.appendChild(mk('span', 'strip-ph', c.kind === 'timelapse' ? '⏱' : '🎞'));
+    a.appendChild(mk('span', 'strip-cap', KIND_WORD[c.kind] + (c.durationS ? ' ' + fmtClip(c.durationS) : '')));
+    box.appendChild(a);
+  }
+}
+function renderLocal() {
+  const live = !!localStream;
+  $('stage').classList.toggle('live', live);
+  $('btnLocalStop').hidden = !live;
+  $('btnLocalConnect').disabled = localStarting;
+  $('localDeviceSel').hidden = localCams.length < 2;
+  $('localSide').textContent = live ? (localCaptures.length ? localCaptures.length + ' saved' : '') : '';
+  renderShutter(live);
+  renderStrip();
+  renderMore();
+}
+/** A camera already allowed turns on by itself; a refused one says how to allow it before anything is pressed. */
+async function readCameraPermission() {
+  if (!navigator.permissions || !navigator.permissions.query) return;
+  let p;
+  try { p = await navigator.permissions.query({ name: 'camera' }); } catch (e) { return; /* this browser has no camera permission name; the button still asks */ }
+  const act = () => {
+    if (p.state === 'denied') { stopLocalStream(true); const [title, how] = cameraRefusal({ name: 'NotAllowedError' }); localFail(title, how); renderLocal(); }
+    else if (p.state === 'granted' && !localStream && !localStarting) localConnect(activeLocalId || '');
+  };
+  act();
+  p.onchange = act;
+}
+
+// ── Wiring + boot ────────────────────────────────────────────────────────────
+function wire() {
+  // The Cameras screen drives the fleet's cameras (GoPro / simulator) through the server control ops.
+  $('btnRecord').addEventListener('click', () => op(tele && tele.recording ? 'stop' : 'record'));
+  $('btnPhoto').addEventListener('click', () => op('photo'));
+  for (const b of $('modeSeg').querySelectorAll('button')) b.addEventListener('click', () => op('setMode', { mode: b.dataset.mode }));
+  $('btnPreviewStart').addEventListener('click', () => op('startPreview'));
+  $('btnPreviewStop').addEventListener('click', () => op('stopPreview'));
+  $('btnConnect').addEventListener('click', () => op('connect'));
+  $('btnDisconnect').addEventListener('click', () => op('disconnect'));
+  $('btnDeleteAll').addEventListener('click', startDeleteAll);
+  $('btnDeleteConfirm').addEventListener('click', () => answerConfirm(true));
+  $('btnDeleteCancel').addEventListener('click', () => answerConfirm(false));
+  $('deleteConfirm').addEventListener('cancel', () => answerConfirm(false));
+  for (const t of $('screenTabs').querySelectorAll('[role="tab"]')) t.addEventListener('click', () => showScreen(t.dataset.screen));
+  $('moreMenu').addEventListener('beforetoggle', (e) => { if (e.newState === 'open') placeMore(); });
+  $('menuClear').addEventListener('click', clearLocalCaptures);
+
+  // This device's camera.
+  $('btnLocalConnect').addEventListener('click', () => localConnect(activeLocalId || (localCams[0] && localCams[0].cameraId) || ''));
+  $('btnLocalStop').addEventListener('click', () => stopLocalStream(false));
+  $('localDeviceSel').addEventListener('change', (e) => localConnect(e.target.value));
+  $('btnShutter').addEventListener('click', localShutter);
+  for (const b of $('localModeSeg').querySelectorAll('button')) b.addEventListener('click', () => setLocalMode(b.dataset.mode));
+
+  const img = $('previewImg');
+  img.addEventListener('error', () => {
+    img.style.display = 'none';
+    const note = $('previewNote');
+    note.className = 'preview-note';
+    note.textContent = 'Feed URL declared, but the browser could not load it.';
+  });
+}
+async function boot() {
+  wire();
+  renderLocal();
+  if (haveMedia()) {
+    try { await refreshLocalDevices(); } catch (e) { /* labels appear after the first permission grant */ }
+    if (navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => refreshLocalDevices().catch(() => {}));
+    readCameraPermission();
+  }
+  document.addEventListener('visibilitychange', requestRemoteRefresh);
+  requestRemoteRefresh();
+  setInterval(tickTimer, 250);
+}
+// The full page only: under an audience view the shared kit paints instead (see the head script), so no control is
+// wired, no laptop camera is enumerated and nothing is polled.
+if (!window.AppView || !AppView.active()) boot();
+</script>
+
+<!-- Prepare a diagnostic brief: a sheet opened from More, painted with theme tokens, offered only when the connected
+     actions (/cockpit/js/app-workflows.js) offer this person an action. -->
+<dialog class="sheet" id="evidenceReview" aria-labelledby="evidenceTitle" data-no-glass>
+  <div class="sheet-head"><h2 id="evidenceTitle">Prepare a diagnostic brief</h2><button class="btn tertiary" id="evidenceDone">Done</button></div>
+  <div class="sheet-body">
+    <p id="evidenceState" role="status">Choose recorded evidence, then review what to share.</p>
+    <label>Saved evidence<select id="evidenceChoice"></select></label>
+    <label>Brief<textarea id="evidenceNotes" rows="5"></textarea></label>
+    <div id="evidenceActions" class="sheet-actions"></div>
+  </div>
+</dialog>
+<script>
+// The full page only: under an audience view no connected-actions offer is fetched and no saved-evidence read is wired.
+if (!window.AppView || !AppView.active()) {
+(async()=>{
+const {mountConnectedActions}=await import('/cockpit/js/app-workflows.js');
+const sheet=document.getElementById('evidenceReview'),item=document.getElementById('menuBrief'),actions=document.getElementById('evidenceActions'),pick=document.getElementById('evidenceChoice'),notes=document.getElementById('evidenceNotes'),state=document.getElementById('evidenceState');let records=[],loaded=false;
+await mountConnectedActions({element:actions,app:"camera",contextForOffer:()=>({title:records[pick.selectedIndex]?.text||'Diagnostic review',notes:notes.value})});
+// Withheld when the connected actions offer this person nothing: the container stays hidden and empty.
+const offered=actions.hidden!==true&&actions.style?.display!=='none'&&actions.childElementCount>0;
+item.dataset.offered=String(offered);item.hidden=!offered;if(typeof renderMore==='function')renderMore();
+if(!offered)return;
+const load=async()=>{if(loaded)return;try{const response=await fetch("/api/camera/home-summary",{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw Error();const body=await response.json();records=(body.items||[]).filter(i=>i.actions?.some(a=>a.integration==='prepare-document'));pick.replaceChildren(...records.map(i=>{const option=document.createElement('option');option.textContent=i.text;return option;}));pick.dispatchEvent(new Event('change'));state.textContent=body.partial?'Some evidence is unavailable. Review the saved details.':records.length?'Edit the brief before opening Office.':'No recorded evidence yet. You can write a review brief.';loaded=true;}catch{state.textContent='Saved evidence is unavailable. You can write a review brief.';}};
+pick.addEventListener('change',()=>{notes.value=records[pick.selectedIndex]?.actions?.find(a=>a.integration==='prepare-document')?.context?.notes||'';});
+item.addEventListener('click',()=>{try{document.getElementById('moreMenu').hidePopover();}catch{}sheet.showModal();load();});
+document.getElementById('evidenceDone').addEventListener('click',()=>sheet.close());
+})().catch(()=>{const item=document.getElementById('menuBrief');item.hidden=true;item.dataset.offered='false';if(typeof renderMore==='function')renderMore();});
+}
+</script>
+
+</body>
+</html>

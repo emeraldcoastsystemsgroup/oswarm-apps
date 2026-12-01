@@ -1,0 +1,926 @@
+# 26 | maintainer@emeraldcoastsystemsgroup.com | Register native Orbit setup, exact device links and Linux-only bridge host boundaries.
+# 25 | maintainer@emeraldcoastsystemsgroup.com | Route and honesty cases pin TV link/show plans to their saved computer and closed one-use runner.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | Plans do not become successful history until an actual result is recorded.
+# 23 | maintainer@emeraldcoastsystemsgroup.com | Register recovered tracking and dated account evidence; refresh device overview expectations.
+# CHANGE LOG
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register unit/acceptance and host-process bridge dev-shim test cases for Phone & Device Control (phone-control).
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.1.0: every case crosses its real boundary. The 1.0.0 cases asserted the made-up key handshake with Bluetooth switched off and are deleted. Locally tested and live-proven are kept apart: routes, honesty, computer link and bridge run in store-ci; the kernel runner, real adb and the whole chain run on a computer that has them; the Bluetooth takeover and the Android phone are live and need the operator's own computer and phones.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.1.1: the live installation proof (tests/live/production-proof.cjs), run as the operator at 390x844 with touch and at 1440x900: with no computer nothing says connected, removed routes answer as routes that never existed, no fake text, no console error; on the operator's own computer Set up this computer, Replace the earlier test keyboard, Pair with a dead address, the computer's picture; with that computer's app closed it reads Not connected.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.2.0: browser regression case for Use this computer, busy Connect, non-admin 403 and TV remote (tests/phone-control-connect-ui.test.cjs), plus two-admin disposable-kernel isolation proof (tests/live/isolation-proof.sh).
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.3.0: register Batch-7 UX + UxPlay AirPlay mirroring regression guard (tests/phone-control-ux-batch7.test.cjs), update readiness to 1.3.0, and cover mirrored iPhone isolation in phone-control-isolation.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0: ship RP-PHC-01..13 session features, Phone & TV Concierge, learnable BLE pointer calibration, 1-step Fire TV Load oshal TV, and RDP setup/probe; register phone-control-rp-features and phone-control-rp-browser.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.4.1: update readiness to 1.4.1 and register phone-control-141 covering studio toolbar/fullscreen/concierge toggle, BLE bonded reconnect & non-flooding swipes, pre-mirror touchpad gestures, Fire TV DRM protectedSurface notice + fast frame wakeups, gated RDP polling, and guided Android pairing auto-connect.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.5.0: readiness 1.5.0, and phone-control-lan registers the bridge's TV module suite (Python unittest against local protocol fakes, run by tests/phone-control-lan.test.mjs). A real TV is never pressed by a test: the live press is the operator's own, on their own TV.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 1.5.1: readiness 1.5.1; phone-control-rp-browser now proves Connect in console and its sign-in fields are hidden, the RDP card's Check RDP port answers through the bridge, the page makes no /api/rdp/sessions call, and the Connection Concierge never offers Connect in console.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 1.5.2: readiness 1.5.2 (device-concierge routing words 'android', 'ipad' and 'iphone', backlog P4-16k).
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 1.5.3: readiness 1.5.3, and phone-control-module-names registers the guard that every name a phone-control browser module uses resolves to a declaration, an import or a browser global (red on 1.5.2, whose session-computer.js called isTvNode without importing it).
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 1.5.4: readiness 1.5.4, and phone-control-ble-pairing registers the Bluetooth pairing suite: the real bridge process against a scripted BlueZ on a private dbus-daemon (no pairing is answered or trusted until the person allows it).
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 1.6.0: readiness 1.6.0; register phone-control-home-tree (the first screen as a tree with details, rename, and Add a device buttons that show all of their words).
+# 14 | maintainer@emeraldcoastsystemsgroup.com | 1.8.0: readiness 1.8.0 (it still said 1.6.1); phone-control-lan expects what is playing and the media keys on an Android TV (T45 part 4).
+# 15 | maintainer@emeraldcoastsystemsgroup.com | 1.9.0: readiness 1.9.0; phone-control-lan expects a Marquee page opened in the oshal TV app (T45 part 2).
+# 16 | maintainer@emeraldcoastsystemsgroup.com | 1.9.1: readiness 1.9.1.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | 1.10.0: readiness 1.10.0; phone-control-home-tree also renames a computer through the kernel's given name.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | 1.11.0 (T80): phone-control-play registers the play-a-show suite (a scripted Fire TV: search, the matching show, Resume, playing).
+# 19 | maintainer@emeraldcoastsystemsgroup.com | 1.12.0 (T79): readiness 1.12.0 (it still said 1.10.0); phone-control-apps registers the TV apps suite (a scripted TV: which streaming apps it has from one read of its app list, nothing pressed, other packages only counted).
+# 20 | maintainer@emeraldcoastsystemsgroup.com | 1.13.0 (T79): readiness 1.13.0; phone-control-apps also expects the TV's model and maker from two reads (still nothing pressed); phone-control-inventory registers the record route (what the TV's computer printed, checked and handed to the kernel's device inventory as the person, against a stand-in intent).
+# 21 | maintainer@emeraldcoastsystemsgroup.com | 1.14.0 (T83): readiness 1.14.0; phone-control-own-devices registers who may use the application (a person who is not an administrator adds and presses their own device, another person's stays out of reach, a page-only account is refused, nothing in the catalog reaches beyond the person's own); phone-control-isolation now proves the same on a disposable kernel: an administrator, a person who is not one with their own computer and TV, a page-only account, and role administration refused to the person who is not an installation administrator; phone-control-delivery-carry proves what a delivery of this release does to access already held (the admin template and role, viewer and reader stay active; editor and operator, which gain permissions, wait for re-approval).
+# 22 | maintainer@emeraldcoastsystemsgroup.com | 1.14.0 (T83), the same release: phone-control-installation-address registers where a provisioned device is told to sign in (the kernel's own public origin, else the public host the request arrived on as https, else a refusal in words; never a fixed installation) and the guard that no file the package runs names an installation; phone-control-isolation proves the same through a real kernel.
+# 27 | maintainer@emeraldcoastsystemsgroup.com | Register the closed native relay mounted-HTTP contract and follow package1.17.0 readiness.
+# 28 | maintainer@emeraldcoastsystemsgroup.com | 1.18.0: readiness 1.18.0; phone-control-fire-tv-guide registers the Fire TV phone-app guide suite (tests/remote-guides.test.cjs): the mounted read-only route over real HTTP and SQLite, with a native-intent fixture that fails the case if the guide ever calls an action.
+# 29 | maintainer@emeraldcoastsystemsgroup.com | 1.19.0: readiness 1.19.0; phone-control-device-path registers the check of the Fire TV guide's devicePath declaration (tests/phone-control-device-path.test.cjs, which the gate job's own glob runs).
+# 30 | maintainer@emeraldcoastsystemsgroup.com | 1.20.0 (Lane TV1): readiness 1.20.0; phone-control-front registers the Roku and Samsung application suite (tests/phone-control-front.test.mjs, which the gate job's own glob runs).
+# 31 | maintainer@emeraldcoastsystemsgroup.com | 1.20.1: readiness 1.20.1 (refusal sentences; their guard is tests/phone-control-routes.test.cjs, already registered).
+# 32 | maintainer@emeraldcoastsystemsgroup.com | Align Test Lab catalog declarations with the kernel loader contract (remove unsupported regressionTests blocks, quote colon-containing expectations, set closed sideEffects/cleanup on disposable external suites, and bound timeoutMs to 300000).
+# 33 | maintainer@emeraldcoastsystemsgroup.com | 1.20.2: readiness 1.20.2; phone-control-phone-scroll registers the phone scroll guard (tests/phone-control-phone-scroll.test.cjs, which the gate job's own glob runs): in a stand-in Today frame at 412x915 with touch, a finger swipe and a wheel turn move the device list, every row's buttons can rest clear of the floating Jarvis button, the page paints no positioned dot, and a device screen is still the fixed full-frame session. tests/live/phone-scroll-live.cjs (case phone-control-live-phone-scroll) is the same check read-only on a loopback installation, with the list lengthened in the browser only.
+# 34 | maintainer@emeraldcoastsystemsgroup.com | 1.20.3: readiness 1.20.3; phone-control-one-chat-window registers the Chromium guard (tests/phone-control-one-chat-window.test.cjs) proving Device Concierge, Connection Concierge and Today's Phone & Device Control screen mount the kernel's one chat window with device-concierge.
+# 35 | maintainer@emeraldcoastsystemsgroup.com | 1.20.4: readiness 1.20.4; phone-control-device-path now holds two declarations: the Fire TV guide's and Play a Show on a TV's computer-plan way (the kernel's `template` checks in its own words, the tool's own input fields, and what the bridge's play_title does on a scripted Fire TV, so the case needs python3). phone-control-play-way-live registers the check on a test slot (tests/phone-control-play-way-live-proof.mjs): a made-up person, a made-up computer and a made-up Fire TV the application saved, and the kernel's own device.path answer; no real device is contacted. phone-control-play-way-proof registers the check of that check against a stand-in kernel (tests/phone-control-play-way-live-proof.test.mjs, which the gate job's own glob runs).
+# 36 | maintainer@emeraldcoastsystemsgroup.com | 1.20.4, the same release: phone-control-play-way-disposable registers the check on a throwaway kernel (tests/live/play-way-disposable.sh: a throwaway PostgreSQL and oshald on a random loopback port, this package as its only store application, one local model for Jarvis), which is how the kernel's reading of the declaration is known before any delivery. Its first run found two things the check then learned: a person needs the Jarvis application's chat-user role for a turn, and a computer reads as connected with its control off for 45 seconds after it joins, so the check waits before it asks.
+# 37 | maintainer@emeraldcoastsystemsgroup.com | Register all 15 Tier-B phone-control tools across phone-control-routes and phone-control-rp-features so tool-level searches find their compiled route suites.
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify the readiness probe answers the package identity, its version and that its own store opens.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed phone-control package answers its identity and version 1.20.4 with its store open.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+
+  - id: phone-control-routes
+    name: Routes over real HTTP and SQLite, owner isolation and the 1.0.0 cleanup
+    purpose: Prove what remains answers, what 1.0.0 faked answers 404, records are the caller's own, history and reports validate, the bridge files match their sha256, and an existing 1.0.0 store loses its starter rows.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-routes.test.cjs
+    expected:
+      - Fourteen removed 1.0.0 routes answer 404; no kernel caller is 401; a chosen tenant or owner is 400.
+      - Another person reads a phone, its history and the reports as missing or empty.
+      - Link, title, app-list and sequence plans return planned true and executed false, preserve the exact computer command and write no execution history; actual recorded success and failure remain owner-scoped.
+      - The Connection Concierge never offers Connect in console; an RDP question gets Check RDP port only, and a model reply naming connect_rdp is dropped.
+      - Every 1.0.0 device row (each carries the invented handshake), its frames and its blob files are deleted once; other rows stay.
+      - Tool routes phone-control-read-device, phone-control-hardware-status, phone-control-history, phone-control-plan-command, phone-control-rdp-command, phone-control-register-device, and phone-control-update-device enforce auth, validation, and owner isolation.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+    installation: never
+
+  - id: phone-control-honesty
+    name: Honesty guard against fakes returning
+    purpose: Go red if the package server reaches a network, process or radio, if a mirroring, receiver, key or OCR claim returns, if a public default secret returns, or if a button is not wired to a real call.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-honesty.test.cjs
+    expected:
+      - Every page button and form has a handler; every key button names a key the bridge has; every page verb is a bridge verb.
+      - Every route has exactly one catalog binding; the concierge's tools only read.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 20000
+    installation: never
+
+  - id: phone-control-module-names
+    name: Every name a browser module uses resolves
+    purpose: Go red when a page module calls a name that is neither declared, imported nor a browser global, or leaves a name a sibling module exports to the browser global of that name. 1.5.2 called isTvNode without importing it and Your devices could not be read.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-module-names.test.cjs
+    expected:
+      - Every tools/*.js and tools/*.mjs parses under the store's pinned TypeScript checker with no unresolved name in running code.
+      - No module leaves a sibling module's export to a browser global of the same name.
+      - session-computer.js with isTvNode taken out of its import is reported at its isTvNode call; a module calling close() that a sibling exports is reported.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+
+  - id: phone-control-home-tree
+    name: The first screen as a tree with details, rename, and Add a device buttons that fit
+    purpose: Open the real page in Chromium over a stand-in for its routes, at desktop and phone size, and check that each computer lists the phones and TVs that connect through it, rows start at the left, a device's Details are tables beside the tree (under the row on a phone), Rename saves through the device route, and no button in Add a device cuts its words.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-home-tree.test.mjs
+    expected:
+      - Search selects the matching child before its parent and connection help/control options preserve existing actions at 412px and desktop.
+      - Computers are listed connected first, each with its phones and TVs under it; devices attached to no listed computer are grouped apart.
+      - Details show How it connects, Through, State, Control and Address for a saved device, and What it can do for a computer.
+      - Rename posts the new name to the device route and the tree shows it.
+      - No button in the Add a device sheet has clipped text at 412 px or 1280 px.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: phone-control-phone-scroll
+    name: Your devices scrolls by finger on a phone, clear of the floating Jarvis button
+    purpose: Open the real page in Chromium at 412x915 with touch inside a stand-in Today frame (a 46 px bar, the application frame under it and the shell's floating Jarvis button at its phone place) over the stand-in routes, and check that the device list moves under a finger and a wheel, that every row's buttons can rest where the floating button does not cover them, that the page paints no small positioned dot, and that a device's screen still opens as the fixed full-frame session.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-phone-scroll.test.cjs
+    expected:
+      - A CDP touch swipe up and a mouse wheel turn over the list each move the frame's scrollTop by at least 150 px; the page still never scrolls sideways.
+      - Scrolled to its end, no row button is under the floating Jarvis button, and every row's Details can be brought to a place it does not cover.
+      - No element positioned fixed, absolute or sticky and at most 24 px wide is painted as a dot over the page.
+      - Pressing a computer's row opens the session view fixed over the whole frame, and the frame does not scroll behind it.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: phone-control-ux-batch7
+    name: Merged Connect sheet, full-frame session sheet UX, and real UxPlay mirroring guard
+    purpose: Verify single ui.static tile, Connect sheet ordering and 5s/2m auto-poll, full-frame session with 48px Session sheet handle, RP-PHC-01..13 backlog controls, real Start mirroring replacing RP-PHC-14, explicit Bluetooth peripheral pairing guidance, and lowercase oshal Node.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-ux-batch7.test.cjs
+    expected:
+      - phone-control-config is merged into phone-control-execution while /config/ui opens the Connect sheet.
+      - RP-PHC-14 and RP-PHC-01..13 ship as live controls with zero planned placeholders.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 20000
+    installation: never
+
+  - id: phone-control-native-relay
+    name: Saved native phone-to-TV connections and Open Orbit
+    purpose: Exercise the real mounted HTTP routes and SQLite with explicit native-intent and admission fixtures; actual original-Jarvis and native-device authority are verified separately by the core integration suite.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/native-relay.test.cjs
+    expected:
+      - Listing forwards an empty closed request and returns the native saved connection response unchanged.
+      - Open Orbit requires an exact canonical target and binding, and any echoed binding must match its path.
+      - Unknown fields, changed selectors and insufficient own permission are refused without a native action.
+      - Missing or refused native execution stays unavailable or refused with no retry, alternate bridge or local success record.
+      - Tool schemas, route bindings, the existing own-scope authorization and intent.run capability agree.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+    installation: never
+
+  - id: phone-control-fire-tv-guide
+    name: Fire TV phone-app guide (read only)
+    purpose: Exercise the real mounted guide route over HTTP and SQLite with a native-intent fixture that throws if called; a phone following the guide and what a TV then plays are outside this case.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/remote-guides.test.cjs
+    expected:
+      - The guide answers a fixed packet marked not executed, with connection and playback unverified, and writes no history.
+      - It names no phone, TV, address or saved connection, and both owners read the same text.
+      - The existing remote and its centre or select step come before any content search, which is only for different content.
+      - Any query field, an absent or inactive kernel caller and a chosen owner or scope are refused.
+      - The tool takes no input and is bound, like its route, to the existing own-scope read permissions only.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+    installation: never
+
+  - id: phone-control-device-path
+    name: The Fire TV guide and Play a Show on a TV declare ways the kernel's path planner can offer
+    purpose: Check both devicePath declarations against the closed shapes and lists the kernel accepts (crates/api/src/device_paths.rs template, in its words), the guide's against its own package and steps, and the play tool's against its own input fields and against what its plan does on a scripted Fire TV; the kernel's reading of them, a real phone and a real TV are outside this case.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-device-path.test.cjs
+    expected:
+      - Exactly two tools declare devicePath, the read-only Fire TV guide (companion-app) and Play a Show on a TV (computer-plan), and each is a declaration the kernel takes.
+      - Every field and value is on the lists the kernel accepts; a field outside a shape, a value off a list, a target or slot that is no input field name, or a computer-plan declaration on a tool with no computerPlan fails the case.
+      - The guide's declared application is the package the guide answers, its jobs are the wake and resume its steps describe, and it claims no read of the TV.
+      - "The play tool's target (id) and slot field (title) are its own input fields and fill every field it requires; its plan on a scripted Fire TV wakes first, opens Prime Video, presses the remote's keys, types nothing and answers what is playing, and is refused on a TV without Prime Video's Fire TV package."
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:python3
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: A scripted TV in memory and a temporary home folder that is removed; no adb, network or device is contacted.
+    limits:
+      timeoutMs: 120000
+    installation: never
+
+  - id: phone-control-play-way-proof
+    name: The test-slot check of the play way, against a stand-in kernel
+    purpose: Run tests/phone-control-play-way-live-proof.mjs as a child process against a stand-in kernel on a loopback port that answers the kernel's own addresses with made-up values, so the check's judgment and exit codes are known before its first run on an installed package. It proves nothing about the kernel.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-play-way-live-proof.test.mjs
+    expected:
+      - Production's port and an address that is not loopback are refused before any request.
+      - person makes the made-up person with this application's operator role and, where the installation lists a Jarvis application, its chat-user role, a computer by a join code and a join whose credential is not kept, and the TV by the application's device and record routes; no credential is printed.
+      - "check waits until the made-up computer reads as not connected, then exits 0 on a plan that offers the tool as declared, 2 when the turn carries no device.path answer for tv.play-title, and 1 on a plan without the tool's way, a way that cannot wake, a withheld way, an unexpected state or an older package; it never asks for a command as the made-up computer."
+      - remove forgets the kept ways, removes the TV and the computer, takes the role back and deactivates the person with the administrator's confirmation; when one of the person's records could not be removed it stops before that, exits 1 and keeps the person file.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: A stand-in kernel on a loopback port and a temporary folder, both removed; no kernel, network or device is contacted.
+    limits:
+      timeoutMs: 60000
+    installation: never
+
+  - id: phone-control-rp-features
+    name: Session preferences, captures, transfers, chat, whiteboard, and concierge turn planner
+    purpose: Verify owner-isolated SQLite persistence and binary payload storage under OSHAL_PACKAGE_DATA_DIR for RP-PHC-01..13 session routes and editor handoff snapshots, covering phone-control-session-preferences, phone-control-update-preferences, phone-control-list-chat, phone-control-send-chat, phone-control-list-whiteboard, phone-control-add-whiteboard, phone-control-clear-whiteboard, and phone-control-stage-transfer.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-rp-features.test.cjs
+    expected:
+      - Preferences, chat, whiteboard overlays, captures, and transfers validate inputs and enforce owner 404 isolation.
+      - Session tool routes phone-control-session-preferences, phone-control-update-preferences, phone-control-list-chat, phone-control-send-chat, phone-control-list-whiteboard, phone-control-add-whiteboard, phone-control-clear-whiteboard, and phone-control-stage-transfer persist under OSHAL_PACKAGE_DATA_DIR with owner isolation.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+    installation: never
+
+  - id: phone-control-rp-browser
+    name: Chromium proof for RP-PHC-01..13, Phone & TV Concierge, Fire TV 1-step loader, and RDP setup
+    purpose: Verify in headless Chromium at 1440x900 and 412x743 that computer session tools, Phone & TV Concierge, BLE calibration, 1-step Fire TV Load oshal TV, and RDP setup/probe operate with zero console errors or 404s.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-rp-browser.test.cjs
+    expected:
+      - Computer session dispatches desktop.control, monitor enumeration, captures, transfers, clipboard, chat, and whiteboard saves.
+      - Phone & TV Concierge execute bounded actions, Load oshal TV polls unauthorized to device and installs APK, and RDP probe verifies X.224.
+      - Connect in console and the RDP sign-in fields are hidden, Check RDP port answers through the bridge, and the Connect sheet makes no /api/rdp/sessions request.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+    installation: never
+
+  - id: phone-control-141
+    name: Studio workspace, BLE sync & swipe, Fire TV DRM notice, gated RDP, and guided Android pairing
+    purpose: Prove in Python, unit, and Chromium tests that 1.4.1 ships the compact screen-first studio toolbar, fullscreen stage + Escape exit, collapsible Concierge drawer, BLE 0x1801/connect_bonded/ble-sync and non-flooding swipes, pre-mirror iOS touchpad gestures, Fire TV protectedSurface notice + fast post-key frame wakeups, zero default /api/rdp/sessions calls, and guided Android pairing with IP prefill.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-141.test.cjs
+    expected:
+      - Default load issues zero /api/rdp/sessions requests; studio toolbar toggles fullscreen, Concierge drawer, and BLE sync; pre-mirror iPhone touchpad swipes work.
+      - Uniform black awake TV frames report protectedSurface with activePackage and show #protectedSurfaceNotice; guided Android pairing prefills host IP when mDNS is absent.
+    prerequisites:
+      - runner:node-test
+      - runtime:python3
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+    installation: never
+
+  - id: phone-control-link
+    name: Computer link commands run by real bash and python3
+    purpose: Prove only a closed verb and base64 reach the shell, the install command installs exactly the package bridge and refuses a damaged file before writing any, and a picture read in parts is checked by sha256.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-link.test.mjs
+    expected:
+      - Hostile typed text never appears in the command; nothing it names runs.
+      - After install the bridge reports the manifest's sha256 for every file.
+    prerequisites:
+      - runner:node-test
+      - runtime:python3
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+    installation: never
+
+  - id: phone-control-bridge
+    name: The bridge on a computer with no Bluetooth
+    purpose: Run the bridge with the system python3 where there is no system message bus and prove it says so, never answers sent, keeps its verb list closed, checks every argument before adb is touched and answers one bounded JSON line.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-bridge.test.mjs
+    expected:
+      - Every iPhone verb answers ble_not_running and never sent; the resident keyboard refuses to start and leaves no socket.
+    prerequisites:
+      - runner:node-test
+      - runtime:python3
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+    installation: never
+
+  - id: phone-control-play
+    name: A show plays by its name on a Fire TV, against a scripted TV
+    purpose: Prove the bridge's lan-control play_title (bridge/oshal_phone_play.py) does what a person does with the remote and reads the screen after every move (T80, Roger 2026-11-12, "hey jarvis in the game room open rings of power season 3 where i left off").
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-play.test.mjs
+    expected:
+      - Prime Video's search link opens its results; one Down moves onto the matching show; OK opens its page; OK presses Resume; the keys sent are wake, Down, OK, OK.
+      - The answer names the button pressed (Resume Episode 3), the episode line (Season 3, Episode 3 - The Secret Fire) and playing true from Prime Video's own session.
+      - A YouTube session left saying playing does not make it playing while Prime Video is paused.
+      - No matching show, another app, a one-letter name and Prime Video not installed are refused in words (not_found, not_yet, bad_title, not_installed).
+    prerequisites:
+      - runner:node-test
+      - runtime:python3
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "A scripted TV in memory; no adb, network or device is contacted." }
+    limits: { timeoutMs: 120000, maxMemoryMb: 256 }
+    installation: never
+  - id: phone-control-apps
+    name: Which streaming apps a TV has, against a scripted TV
+    purpose: Prove the bridge's lan-control tv_apps (bridge/oshal_phone_apps.py) says which streaming apps an Android or Fire TV has from one read of its package list, through a closed list of known apps, and presses nothing on the TV (T79, the device inventory, first slice).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-apps.test.mjs
+    expected:
+      - A Fire TV answers Netflix, Prime Video (its own Fire TV package), YouTube and the oshal TV app with their keys and packages, and counts its four other packages without naming them.
+      - The TV receives only reads (pm list packages, then its model and maker with getprop); no key, wake or app is sent. A property it cannot read, or one that is not a plain name, is left out and the apps are still answered.
+      - A Google TV answers its own packages, and one service installed twice is one app.
+      - An empty list and an adb failure are refused in words (no_app_list, not_connected); a Roku and a Samsung TV are refused in words (android_only), also by the installed bridge verb.
+    prerequisites:
+      - runner:node-test
+      - runtime:python3
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "A scripted TV in memory; no adb, network or device is contacted." }
+    limits: { timeoutMs: 120000, maxMemoryMb: 256 }
+    installation: never
+  - id: phone-control-front
+    name: An application opened, listed and read in front on a Roku or a Samsung TV, against stand-ins
+    purpose: Prove the bridge's lan-control launch_app, list_apps and active_app (bridge/oshal_phone_front.py) send only fixed paths with checked ids to a stand-in Roku ECP server and a stand-in Samsung TV on 127.0.0.1, and answer what the TV itself reported afterwards (Lane TV1; Roger, 2026-11-13, asked that Jarvis open an application such as Netflix on his Roku and Samsung TVs and know where it is).
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-front.test.mjs
+    expected:
+      - A Roku opens an installed application with POST /launch/<digits> after reading /query/apps, and the answer reads /query/active-app until that application is in front; one that stays behind is said, not assumed.
+      - A Roku title is sent as contentId and mediaType in the launch path; a web address, a space, a separator, an unknown media type or a media type with no content id sends nothing.
+      - A Roku's active_app names the application in front, the home screen, a screensaver over it and its player's state from two reads; list_apps answers the applications with digit ids and only counts a TV input.
+      - A Samsung TV opens an application with POST /api/v2/applications/<id> and answers running and visible from GET; when that POST is refused it sends ed.apps.launch on the paired remote channel, after Allow, and the pairing token never appears in an answer.
+      - A Samsung TV's active_app reads one named application and asks nothing when none is named; list_apps answers what ed.installedApp.get lists and says so when the TV lists nothing; a title on a Samsung TV is refused in words.
+      - An id outside its closed shape reaches no TV; an application the TV does not have answers app_not_installed; a Roku that refuses network control answers roku_control_off in words; an Android TV answers roku_samsung_only and no adb command runs.
+    prerequisites:
+      - runner:node-test
+      - runtime:python3
+      - runtime:openssl
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: The throwaway home, token folder, certificate and loopback stand-ins are removed when the suite ends; no TV, adb or network beyond 127.0.0.1 is contacted.
+    limits:
+      timeoutMs: 240000
+      maxMemoryMb: 256
+    installation: never
+  - id: phone-control-inventory
+    name: What a TV can play, kept in the person's device inventory
+    purpose: Prove POST /devices/:id/apps/record (routes/phone-control-inventory.js) checks the one JSON line the TV's computer printed for What a TV can play, records it against the TV, and hands the kernel's device.inventory.record, as the person, the TV, its ADB route through its own computer, its applications with the services they reach, what was looked for and the others counted (T79, the device inventory).
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-inventory.test.cjs
+    expected:
+      - The apps go through the closed list, each once, with a package only when it is a package name; a package outside the list never reaches the kernel; the read is recorded against the TV.
+      - The kernel is told the TV by its saved id and name, a Fire TV from its model (only a TV when nothing says which), its ADB route through the TV's own computer that worked, that its applications can be listed, the apps and their services, the seven looked for and the others.
+      - A read the TV refused records the route as down in the bridge's words and claims nothing else; a kernel that refuses, or has no inventory, is said in words while the apps are still answered.
+      - A phone, an unknown TV, another person's TV and a missing or foreign reply are refused in words, and nothing refused reaches the kernel.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "The package's own store in a throwaway folder and a stand-in kernel intent in memory; no device is contacted." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 256 }
+    installation: never
+  - id: phone-control-own-devices
+    # Also proven against a running installation by tests/live/isolation-proof.cjs (case phone-control-isolation below).
+    name: Every person uses their own devices; nothing reaches beyond them
+    purpose: Prove, with the permission catalog deciding each request in front of the package's real routes and store, that a person who is not an administrator (the operator or the editor role) adds a TV on their own computer, renames it, presses it, writes history, reads the bridge files and removes it; that another person's device, history and computer stay out of reach; that a page-only account (viewer, reader) reads the page and is refused every device feature; and that the catalog keeps both resources at the own scope.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-own-devices.test.cjs
+    expected:
+      - An operator and an editor each add a TV that their own computer connects (no computer named), rename it, press it (the command names their own computer), keep history, read the bridge manifest at the package version and remove it.
+      - The other person's TV answers 404 to read, rename, press, plan, open a link and remove; their history and computer reports are not listed; a person with no computer of their own is refused in words, never given someone else's.
+      - A viewer and a reader read the page with the Not available on your account card, which no longer names the administrator, and get 403 on every device feature.
+      - The eight working permissions sit at the tier their effect needs, the operator, editor and admin roles grant all ten at the own scope, every route, tool and bot is open to a person who is not an administrator, and a resource with a wider scope would have to keep its permissions at the admin tier.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "The package's own store in a throwaway folder; the catalog is read from the package; no device or kernel is contacted." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 256 }
+    installation: never
+  - id: phone-control-installation-address
+    # Also proven against a running installation by tests/live/isolation-proof.cjs (case phone-control-isolation below).
+    name: A device is told the installation it is on, never a fixed one
+    purpose: Prove over the real routes and real HTTP, with the headers the kernel hands a package, that POST /provision without a serverUrl plans the public origin the kernel declares for this installation, else the public host name the request arrived on as https whatever the request's protocol says, and otherwise answers server_required in words and plans nothing; that the page's four pushes of the oshal app send the page's own origin; and that no file the package runs names an installation.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-installation-address.test.cjs
+    expected:
+      - A tool call (x-oshal-public-origin, no Host) plans that origin, and the command the computer runs carries it; a declared http origin with a port is kept as declared.
+      - With no declared origin, a public host name is planned as https with protocol http on the request; the caller's serverUrl wins over both.
+      - A loopback or home-network address, a bare name, no Host, and a public-origin header that is not an origin answer 400 server_required ("Say which server this TV should connect to.") with no plan.
+      - The four pushes on the page send installationOrigin(), the page's own origin; outside a page there is none.
+      - The guard catches a fixed installation address with and without a scheme, an unknown outside host and a house network address, lets reserved names through, and finds none in the package's runtime files.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "The package's own store in a throwaway folder and a loopback server; no device or kernel is contacted." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 256 }
+    installation: never
+  - id: phone-control-lan
+    name: TVs and streaming sticks on the home network, against protocol fakes
+    purpose: Prove the bridge's lan-discover and lan-control verbs (bridge/oshal_phone_lan.py) refuse any address that is not a private home-network address and any action outside the closed list, send the exact Wake-on-LAN bytes only to the MACs named, read a Samsung, Roku or Cast device read-only, press keys on a fake Roku ECP server and a fake Samsung TLS WebSocket TV, keep the Samsung pairing token 0600 on the computer, and find two fake TVs without running adb or installing anything.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-lan.test.mjs
+    expected:
+      - A public address (8.8.8.8, 192.0.2.x, 100.64.x) answers public_address from the installed verb in one JSON line with exit 3.
+      - The Wake-on-LAN packet received on a local UDP socket is six 0xFF bytes and the MAC sixteen times.
+      - The fake Samsung TV gets no key before Allow ("Press Allow on the TV, then Retry."); after Allow the token is saved 0600 in a 0700 folder, never appears in an answer, and is used on the next connection.
+      - The fake Roku records one POST /keypress/<Key> per press; a 403 answers roku_control_off in words.
+      - Discovery of two fake TVs answers their kinds, names, power and MACs, sends no packet, and never calls adb.
+      - 1.9.0 launch_url with app oshal opens only a Marquee page of the installation in the oshal TV app as oshal://open?path=...; an app older than 0.8.6 answers app_too_old and a missing one not_installed.
+      - 1.8.0 On an Android TV, now_playing only reads (dumpsys media_session and dumpsys window) and names the app, the title, its state and that it is behind the home screen; pause, play, next, previous and stop send their media key and answer what the sessions say after; nothing played yet answers nothing_playing; a Roku or Samsung TV answers android_only.
+    prerequisites:
+      - runner:node-test
+      - runtime:python3
+      - runtime:openssl
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: The throwaway home, token folder, certificate and loopback servers are removed when the suite ends.
+    limits:
+      timeoutMs: 120000
+    installation: never
+
+  - id: phone-control-ble-pairing
+    name: Bluetooth pairing asks first and trusts only what the person allowed
+    purpose: Prove the resident Bluetooth bridge (bridge/oshal_phone_ble.py serve) answers no pairing by itself. Against a scripted BlueZ on a private dbus-daemon (tests/python/fake_bluez.py), each pairing request is held and listed with its name and number until Allow or Reject, no answer is Rejected after the limit, one Allow closes the window and turns the other requests away, only an allowed device is Trusted and written to the 0600 allow-list, a device paired before is never trusted or reconnected until Keep, and a device that paired in the window without an Allow is removed when the window closes.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-ble-pairing.test.mjs
+    expected:
+      - A RequestConfirmation from a device nobody allowed stays pending, is listed with its passkey, and is answered org.bluez.Error.Rejected after OSHAL_BLE_PAIR_ANSWER_S; the device is never Trusted.
+      - pair-answer allow=true answers the held request, sets Trusted on that device only, writes it to ble-allowed.json (mode 0600), rejects the other waiting request and any later one, and the window closes.
+      - Reading status and the device list, syncing and closing the window never set Trusted on a device that was paired before; sync on it answers not_allowed; keep trusts it and lets it reconnect.
+      - A device BlueZ pairs without asking the agent (Just Works) is listed as waiting within a second, is removed when nobody answers, and is kept and Trusted on Allow; a second one after that Allow is removed.
+    prerequisites:
+      - runner:node-test
+      - runtime:python3
+      - runtime:python3-dbus
+      - runtime:dbus-daemon
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: The private bus, the scripted BlueZ, the bridge process and the throwaway home are removed after each case.
+    limits:
+      timeoutMs: 120000
+    installation: never
+
+  - id: phone-control-runner
+    name: Under the kernel's real package runner
+    purpose: Load phone-control in crates/host-process/bridge/runner.js over its stdio protocol with the real catalog and prove routes, the runner's own grant gate, owner isolation and lasting storage.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/live/phone-control-runner.test.cjs
+    expected:
+      - A caller without the route's grants is refused 403 application_resource_denied by the runner.
+    prerequisites:
+      - runner:node-test
+      - harness:oshal-kernel-root
+      - runtime:store-pinned-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+    installation: never
+
+  - id: phone-control-connect-ui
+    name: Every Connect press answers, non-admin card, and TV remote in Chromium
+    purpose: Prove in Chromium that Use this computer answers on offline, control-off and Windows rows, busy Connect answers in its own card, 403 shows the not-allowed card, and a TV shows its remote and refuses screen taps.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-connect-ui.test.cjs
+    expected:
+      - Offline, control-off and Windows computer rows write guidance in #computersStatus and keep #setupCard hidden.
+      - A second press while a step runs writes busy text in the pressed card; 403 shows #notAllowed; a TV shows #tvRemote.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+    installation: never
+
+  - id: phone-control-isolation
+    name: Every person's own devices, and nobody else's, on a disposable kernel
+    purpose: Boot a disposable Postgres and oshald with a Device Control administrator, a person who is not an administrator (the operator template) and a page-only account (the viewer template), proving the person who is not an administrator adds a TV on their own computer and presses it there, sees and reaches nothing of the administrator's, cannot give anyone a role, and that the page-only account is refused every device feature.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/live/isolation-proof.sh
+        - tests/live/isolation-proof.cjs
+    expected:
+      - Person B (not an administrator) gets empty lists and 404 on Person A's TV and mirrored iPhone, history, reports, computer run, mirror-frame and screen, with zero commands delivered to Person A's computer.
+      - Person B then adds a TV on their own computer without naming one, presses it, and the kernel delivers that one command to Person B's computer and none to Person A's; Person A reads 404 on Person B's TV.
+      - "Person B is refused (403) when previewing or applying a role for themselves: giving access stays with the installation's administrators."
+      - Person C (page only) gets 200 on /api/phone-control/ui with the Not available on your account card, and 403 on listing, adding and the bridge files.
+      - POST /api/phone-control/provision without serverUrl answers server_required on the kernel's loopback address, also when the caller sends a public-origin header of its own; arriving on a public host name it plans https at that host; a named serverUrl is used as given.
+    prerequisites:
+      - service:docker
+      - fixture:oshald-binary
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Stop the disposable oshald and PostgreSQL container and remove temporary directories.
+    limits:
+      timeoutMs: 300000
+    installation: never
+
+  - id: phone-control-delivery-carry
+    name: A delivery of 1.14.0 keeps the access people hold, and new permissions wait
+    purpose: Start a disposable Postgres and oshald on the version before this one, give an administrator the Device Control Administrator template and a second person each role, replace the installed folder with this package's and reload it as a delivery does, and prove which assignments stay active with nothing pressed and which wait for re-approval.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/live/isolation-proof.sh
+        - tests/live/delivery-carry-proof.cjs
+    expected:
+      - The kernel lists the delivered version after POST /packages/phone-control/reload.
+      - The admin template and the admin role (their permissions only moved to a lower minimum tier) and the viewer and reader roles (unchanged) stay active, stamped with the delivered plan.
+      - The editor and operator roles, which gain the device permissions, read contract_changed and their re-approval preview says what is new.
+      - The second person still lists their devices (200) through the role that carried over.
+    prerequisites:
+      - service:docker
+      - fixture:oshald-binary
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Stop the disposable oshald and PostgreSQL container and remove temporary directories.
+    limits:
+      timeoutMs: 300000
+    installation: never
+
+  - id: phone-control-adb-host
+    name: Real adb on a Linux computer, no root and no phone
+    purpose: Set up's setup-adb downloads adb with apt-get download and dpkg-deb -x in a throwaway home, adb reports 30 or newer, its server starts on a private port, and pairing or connecting where no phone listens gives adb's own failure in words.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/live/adb-host.sh
+    expected:
+      - setup_ok, adb_30_or_newer, server_started, pair_no_answer and connect_no_answer are all true.
+    prerequisites:
+      - runtime:python3
+      - network:ubuntu-archive
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Stop the private-port adb server and remove the throwaway home directory.
+    limits:
+      timeoutMs: 300000
+    installation: never
+
+  - id: phone-control-chain
+    name: The whole chain on a throwaway installation with the real OSHAL Node app
+    purpose: Browser to kernel to command queue to the published OSHAL Node AppImage (real sign-in and Allow) to bash to the bridge to adb, pressed as a person presses it.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/live/chain-proof.sh
+        - tests/live/chain-browser.cjs
+        - tests/live/chain-node.cjs
+        - tests/live/chain-desktop.Dockerfile
+    expected:
+      - Set up this computer ends with Android tools ready and No Bluetooth adapter on this computer, and the bridge there has the package's sha256.
+      - Pair with an address where no phone listens says the phone did not answer, and History records it as failed.
+      - The computer's picture shows in Devices and inside the cockpit frame; Work on it opens the kernel's page; no removed route is requested; no sideways scroll at 412 px.
+    prerequisites:
+      - service:docker
+      - runtime:chromium
+      - fixture:oshald-binary
+      - fixture:oshal-node-appimage
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Stop the disposable containers, browser and oshald instance and remove temporary directories.
+    limits:
+      timeoutMs: 300000
+    installation: never
+
+  - id: phone-control-live-installation
+    name: The delivered package on a live installation, as its operator
+    purpose: Prove on the installation itself, at 390x844 with real touch and at 1440x900, that nothing claims a connection that is not there, that every 1.0.0 fake and route is gone, and that Set up this computer, Replace the earlier test keyboard and Pair answer what the operator's own computer answered.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/live/production-proof.cjs
+    expected:
+      - "Phase empty: no element says connected, no 1.0.0 starter device or fake text, every removed route answers as a route that never existed, no removed route requested, no console error, nothing scrolls sideways, every control at least 44 px on the phone."
+      - "Phase computer: after Replace the earlier test keyboard the setup table reads the iPhone keyboard On as OSHAL-KB from the bridge's own keyboard; Pair at a dead address says the phone did not answer."
+      - "Phase offline: with that computer's app closed its row reads Not connected and Use this computer is disabled."
+    prerequisites:
+      - runtime:chromium
+      - fixture:live-installation
+      - device:operator-computer
+    sideEffects: external-write
+    isolation:
+      mode: live
+    limits:
+      timeoutMs: 300000
+    installation: never
+
+  - id: phone-control-live-phone-scroll
+    name: Your devices scrolls by finger on a live installation, as its operator
+    purpose: Read only, on a loopback installation at 412x915 with touch as the installer's operator persona, open /cockpit/?app=phone-control, lengthen the device list in the browser only (its rendered rows are copied) and check that a finger swipe and a wheel turn move it and that at its end no row button sits under the shell's floating Jarvis button. Every request that is not a read is stopped in the browser, so no device command runs; --css checks a phone-control.css before it is delivered.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/live/phone-scroll-live.cjs
+    expected:
+      - "The receipt lists no problem: swipe and wheel each at least 150 px, nothing under the floating Jarvis button at the end; on 1.20.1 it reports both moves as 0 px."
+    prerequisites:
+      - runtime:chromium
+      - fixture:live-installation
+    sideEffects: none
+    isolation:
+      mode: live
+    limits:
+      timeoutMs: 120000
+    installation: never
+
+  - id: phone-control-play-way-live
+    name: On a test slot the kernel offers Play a Show on a TV as a way to a Fire TV the application saved
+    purpose: After phone-control 1.20.4 is installed on a test slot whose kernel reads how computer-plan (kernel commit 2816eff1 or later), as a made-up test person with a made-up computer (a record that never connects, so nothing can be sent to it) and a made-up Fire TV saved through the application's own routes, ask Jarvis how it reaches that TV to play a title and read the kernel's own device.path answer in the reply's tool record. Make the person once with `person`; run node phone-control/tests/phone-control-play-way-live-proof.mjs check http://127.0.0.1:38798 <person file> <out folder>; `remove` takes everything back. It refuses port 38788 and any address that is not loopback.
+    level: live
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/phone-control-play-way-live-proof.mjs
+    expected:
+      - The installed package answers version 1.20.4 or later, and the person's device inventory holds the made-up Fire TV as a Fire TV with its ADB route, recorded by Phone & Device Control.
+      - "The kernel's device.path answer for job tv.play-title lists a way whose second step is an application's own tool, run by a plan on your computer: hand the step to app phone-control, tool phone-control-play-show, with id the TV as it was saved and title the title; its wake words do not say it cannot wake, and its check asks what the TV says is playing."
+      - The way reads as not available now because the made-up computer is not connected, so no step is taken; the check exits 0, exits 2 when Jarvis did not call device.path (nothing is proven either way), and 1 on any other result.
+    prerequisites:
+      - runner:node
+      - credential:test-person
+      - install:phone-control-1.20.4
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: The check calls only the test slot and writes only the made-up person's own records there (a computer, a saved TV, its inventory record, the check's conversation). Where the kernel copies join codes and device records between its slots, it copies the made-up computer's too. `remove` forgets the kept ways, removes the TV and the computer, takes the role back and deactivates the person.
+    limits:
+      timeoutMs: 300000
+    installation: never
+
+  - id: phone-control-play-way-disposable
+    name: On a throwaway kernel the kernel offers Play a Show on a TV as a way, and a refused declaration is no way
+    purpose: Boot a throwaway PostgreSQL and oshald (a kernel at or after commit 2816eff1) on a random loopback port with this package as its only store application and one local model for Jarvis, and run the play-way check's person, check and remove against it. With MUTATE the copied manifest carries a declaration outside the shape, and the check must end with 1. No installation, slot or device is touched.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/live/play-way-disposable.sh
+        - tests/phone-control-play-way-live-proof.mjs
+    expected:
+      - "The check exits 0: the kernel's device.path answer lists the way by the application's own tool with id as the saved TV and title as the title, wake words that do not say it cannot wake, a check of what the TV says is playing, and the state not available now because the made-up computer is not connected."
+      - "With MUTATE='s/devicePath: { how: computer-plan, reaches/devicePath: { how: computer-plan, address: 192.0.2.7, reaches/' the package still loads, the plan lists no way by the application's own tool, and the check exits 1."
+      - The check exits 2 when the local model did not call device.path; nothing is proven either way by that run.
+    prerequisites:
+      - service:docker
+      - fixture:oshald-binary
+      - fixture:kernel-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Stop the throwaway oshald and PostgreSQL container and remove the temporary folder; the made-up person, computer and TV go with them.
+    limits:
+      timeoutMs: 300000
+    installation: never
+
+  - id: phone-control-ble-takeover
+    name: The iPhone keyboard takes over on the operator's computer
+    purpose: After Set up this computer and Replace the earlier test keyboard on the computer with the bonded iPhone, record that the earlier keyboard is gone, the bridge's keyboard advertises, the iPhone is connected and subscribed, a typed line is sent, and the pairing window closes back to not pairable.
+    level: live
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/live/ble-takeover.sh
+    expected:
+      - The receipt shows ble.registered and ble.advertising, a connected paired iPhone, its reports subscribed and ble-type answered sent true; the operator confirms the text on the phone.
+    prerequisites:
+      - device:bluetooth-adapter
+      - device:bonded-iphone
+    sideEffects: external-write
+    isolation:
+      mode: live
+    limits:
+      timeoutMs: 120000
+    installation: never
+
+  - id: phone-control-android-device
+    name: An Android phone after pairing
+    purpose: On the computer the phone is paired with, list it, read a picture whose aspect matches the phone, press Home and read the launcher, open an app and see it on screen.
+    level: live
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/live/android-device.sh
+    expected:
+      - adb-frame gives a JPEG or PNG matching the phone's size; after HOME adb-ui names the launcher; after adb-launch the chosen package is on screen.
+    prerequisites:
+      - device:paired-android-phone
+    sideEffects: external-write
+    isolation:
+      mode: live
+    limits:
+      timeoutMs: 120000
+    installation: never
+
+  - id: phone-control-native-orbit-setup
+    name: Native Orbit setup and optional Linux bridge
+    purpose: Show current Orbit downloads and exact registered-device links before optional Linux bridge setup while preserving direct device sessions.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-home-tree.test.mjs
+        - tests/phone-control-connect-ui.test.cjs
+        - tests/phone-control-ux-batch7.test.cjs
+    expected:
+      - Windows and Android devices remain directly selectable by exact identifiers with separately reported connection and control states.
+      - Native setup links to this installation's current downloads page without sending a device command.
+      - Only an explicitly reported Linux host can offer bridge setup; fresh platform changes invalidate an old selection.
+    prerequisites:
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 120000
+    installation: never
+
+  - id: phone-control-one-chat-window
+    name: Device Concierge, Connection Concierge and Today mount the kernel's one chat window
+    purpose: Verify in Chromium at 1440x900 and 412x915 (touch) over the real phone-control router and a kernel platform export that Device Concierge, Connection Concierge and Today's Phone & Device Control screen open the kernel's one chat window as device-concierge with live screen_state and zero bespoke /concierge/turn requests.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-one-chat-window.test.cjs
+    expected:
+      - Device Concierge and Connection Concierge mount iframe.jarvis-chat-frame as phone-control / device-concierge with model menu, conversations, Files, Tap to talk and Keep trying.
+      - Sending a turn carries the picked rail and live device or setup screen_state with zero POST /api/phone-control/concierge/turn requests.
+      - Today (/cockpit/?app=phone-control&screen=phone-control-execution) opens #chatWorkspaceFrame with device-concierge.
+    prerequisites:
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 120000
+    installation: never

@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<!--
+  AI Bake-Off — the console (?app=bake-off).
+
+  Three panels on one scroll: the lane roster (what you can race, and why a bot might be
+  missing), the job editor, and the report — cost x quality per lane, the recommendation, and
+  the caveats. Every number here comes from the server's computed report; this page does no
+  scoring of its own, so the table and the analyst's narrative can never disagree.
+
+  Self-contained: no external assets, framework theme tokens only.
+-->
+<html lang="en" data-theme="midnight" data-ds-category="form" data-ds-first-action="tap">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Bake-Off</title>
+<!--
+  CHANGE LOG
+  -----------------------------------------------------------------------------
+  SEQ | AUTHOR                                  | DESCRIPTION
+  -----------------------------------------------------------------------------
+  1   | maintainer@emeraldcoastsystemsgroup.com | Apply Design Standard v1.2 surface contract, button sizing, and in-shell header collapse.
+-->
+
+<!-- Framework theme tokens + the bootstrap that follows the operator's theme live. Theme files
+     scope to [data-theme="…"] with NO :root fallback, so the default on <html> above matters. -->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<script>if (window.parent && window.parent !== window) document.documentElement.setAttribute('data-embedded', '');</script>
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<style>
+  /* Derived from the framework theme, never hardcoded hex, so all themes work — not just dark. */
+  :root {
+    --bg: var(--bg-primary);
+    --panel: var(--bg-card);
+    --border: color-mix(in srgb, var(--text-primary) 24%, var(--bg-primary));
+    --edge: color-mix(in srgb, var(--text-primary) 48%, var(--bg-primary));
+    --text: var(--text-primary);
+    --dim: color-mix(in srgb, var(--text-primary) 72%, var(--bg-primary));
+    --green: var(--status-success, #2da44e);
+    --red: var(--status-error, #cf222e);
+    --amber: var(--status-warning, #9a6700);
+    --blue: var(--accent-primary, #2563eb);
+  }
+  * { box-sizing: border-box; }
+  html, body { overscroll-behavior-y: contain; }
+  body {
+    margin: 0; padding: 12px 16px 32px; background: var(--bg); color: var(--text);
+    font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  @media (pointer: fine) { body { font-size: 15px; } }
+  html[data-embedded] h1 { display: none; }
+  h1 { font-size: 24px; line-height: 1.25; margin: 0 0 4px; }
+  h2 { font-size: 16px; line-height: 1.35; margin: 0 0 8px; }
+  .sub { color: var(--dim); font-size: 14px; margin: 0 0 10px; max-width: 70ch; }
+  .grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+  .col-editor { order: -1; }
+  @media (min-width: 960px) {
+    .grid { grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); }
+    .col-editor { order: 0; }
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px 16px; min-width: 0;
+  }
+  label { display: block; font-size: 12px; font-weight: 600; color: var(--dim); margin: 10px 0 4px; }
+  input, textarea, select {
+    width: 100%; min-height: 44px; background: var(--bg); color: var(--text);
+    border: 1px solid var(--edge); border-radius: 10px; padding: 10px 12px;
+    font: inherit; font-size: 16px;
+  }
+  @media (pointer: fine) { input, textarea, select { font-size: 15px; } }
+  textarea { min-height: 88px; resize: vertical; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row > * { min-width: 0; }
+  button {
+    min-height: 44px; min-width: 44px; background: var(--blue); color: var(--ds-on-accent, #ffffff);
+    border: 1px solid var(--blue); border-radius: 10px; padding: 10px 16px;
+    font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+  button.ghost {
+    background: var(--bg-secondary, var(--bg)); color: var(--text);
+    border: 1px solid var(--edge); font-weight: 600;
+  }
+  button:disabled {
+    opacity: 1; background: var(--bg-secondary, var(--bg));
+    color: color-mix(in srgb, var(--text) 52%, var(--bg));
+    border-color: var(--border); cursor: not-allowed;
+  }
+  @media (max-width: 959px) {
+    #run:disabled, #verdict:disabled, #del:disabled { display: none; }
+  }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; min-width: 46rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--dim); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.win td { background: color-mix(in srgb, var(--green) 12%, var(--bg)); }
+  .tag {
+    display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 6px;
+    border: 1px solid var(--border); color: var(--dim);
+  }
+  .tag.bad { color: var(--red); border-color: var(--red); }
+  .tag.warn { color: var(--amber); border-color: var(--amber); }
+  .tag.ok { color: var(--green); border-color: var(--green); }
+  .headline { font-size: 16px; font-weight: 700; margin: 0 0 6px; }
+  .money { color: var(--green); font-variant-numeric: tabular-nums; }
+  .blocked { color: var(--amber); }
+  ul.caveats { margin: 8px 0 0; padding-left: 18px; color: var(--dim); font-size: 14px; }
+  ul.caveats li { margin-bottom: 4px; }
+  .lane { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--border); }
+  .lane:last-child { border-bottom: 0; }
+  .lane code { font-size: 12px; color: var(--dim); overflow-wrap: anywhere; }
+  .jobs button.ghost { width: 100%; text-align: left; margin-bottom: 6px; }
+  .jobs button.ghost.sel { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, var(--bg)); }
+  .msg { font-size: 14px; margin-top: 8px; }
+  .msg.err { color: var(--red); }
+  .msg.warn { color: var(--amber); margin: 0 0 10px; }
+  .scroll.stale { opacity: 1; }
+  pre.out {
+    white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+    font-size: 12px; max-height: 22rem; overflow-y: auto; margin: 8px 0 0;
+  }
+  .ask-sheet {
+    position: fixed; inset: auto 16px 16px 16px; max-width: 440px; margin: 0 auto; z-index: 40;
+    background: var(--bg); border: 1px solid var(--edge); border-radius: 14px; padding: 16px;
+  }
+</style>
+</head>
+<body>
+<h1>AI Bake-Off</h1>
+<p class="sub">Race one job across your lanes to find the lowest-cost match.</p>
+
+<div class="grid" data-ds-work>
+  <div>
+    <div class="card">
+      <h2>Your lanes</h2>
+      <div id="lanes">loading&hellip;</div>
+      <p class="sub" style="margin:10px 0 0">
+        Bots with an explicit harness and provider appear here as distinct lanes.
+      </p>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h2>Jobs</h2>
+      <div class="jobs" id="jobs"></div>
+      <button class="ghost" id="newJob" style="width:100%;margin-top:8px">+ New job</button>
+    </div>
+  </div>
+
+  <div class="col-editor">
+    <div class="card" id="editor">
+      <h2>Job</h2>
+      <label for="f-name">Name</label>
+      <input id="f-name" placeholder="Weekly customer-email triage" maxlength="120">
+      <label for="f-prompt">The prompt to race (at least 20 characters)</label>
+      <textarea id="f-prompt" placeholder="The exact prompt your recurring job sends. Include the instructions and the format you expect back."></textarea>
+      <label for="f-rubric">Rubric — one criterion per line (blank = the default rubric)</label>
+      <textarea id="f-rubric" style="min-height:64px"></textarea>
+      <label for="f-ref">Reference answer (optional — improves grading when you have a gold output)</label>
+      <textarea id="f-ref" style="min-height:56px"></textarea>
+      <div class="row">
+        <div style="flex:1 1 8rem"><label for="f-bar">Quality bar (0-100)</label><input id="f-bar" type="number" min="0" max="100" value="70"></div>
+        <div style="flex:1 1 8rem"><label for="f-vol">Runs per month</label><input id="f-vol" type="number" min="1" value="100"></div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button id="save" data-ds-primary>Save job</button>
+        <button class="ghost" id="run" disabled>Run bake-off</button>
+        <button class="ghost" id="verdict" disabled>Ask the analyst</button>
+        <button class="ghost" id="del" disabled>Delete</button>
+      </div>
+      <div class="msg" id="msg" role="alert"></div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h2>Report</h2>
+      <p class="msg warn" id="edited" role="status" hidden><strong>Not run with your edits.</strong> You changed the prompt, rubric or reference above; the results below measure the saved job. Save the changes (as a new job when this one has a run) and run it to measure them.</p>
+      <div id="report">No run yet. Save a job, then Run bake-off.</div>
+    </div>
+
+    <div class="card" style="margin-top:14px" id="recordedCard">
+      <h2>Recorded work</h2>
+      <div id="recorded">No recorded runs yet.</div>
+    </div>
+  </div>
+</div>
+
+<div id="askSheet" class="ask-sheet" role="dialog" aria-modal="true" data-ds-sheet data-no-glass hidden>
+  <p id="askText" style="margin:0 0 12px;font-size:14px"></p>
+  <div class="row">
+    <button id="askYes" class="ghost">Confirm</button>
+    <button id="askNo" class="ghost">Cancel</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+const API = '/api/bake-off';
+const $ = (id) => document.getElementById(id);
+let LANES = [];
+let JOBS = [];
+let SEL = null;      // selected job id
+let POLL = null;     // report poll timer
+let LANES_REASON = ''; // the server's reason this installation has no lanes, when it gives one
+let DEFAULT_RUBRIC = []; // the server's default rubric: a blank rubric field saves as this
+let SHOWN_RUN = null;    // the run the report shows, or null when it shows none
+
+/** Fetch JSON, surfacing the server's error text rather than a bare status code. */
+async function api(pathname, init) {
+  const res = await fetch(API + pathname, Object.assign({ headers: { 'content-type': 'application/json' } }, init || {}));
+  let body = null;
+  try { body = await res.json(); } catch (_) { /* non-JSON error page */ }
+  if (!res.ok) {
+    const err = new Error((body && (body.detail || body.message || body.error)) || ('HTTP ' + res.status));
+    err.code = body && body.code;  // a closed refusal code the page can act on (spec-has-runs)
+    throw err;
+  }
+  return body;
+}
+
+function say(text, isErr) {
+  $('msg').textContent = text || '';
+  $('msg').className = 'msg' + (isErr ? ' err' : '');
+}
+
+function usd(n) {
+  if (n === null || n === undefined) return '—';
+  const v = Number(n);
+  return v === 0 ? '$0' : (v < 0.01 ? '$' + v.toFixed(5) : '$' + v.toFixed(2));
+}
+
+function esc(s) {
+  return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// ── Lanes ────────────────────────────────────────────────────────────────────
+async function loadLanes() {
+  try {
+    const d = await api('/lanes');
+    LANES = d.lanes || [];
+    DEFAULT_RUBRIC = (d.defaults && d.defaults.rubric) || [];
+    // The server's own reason when this installation has no lanes to race ({configured:false, reason, detail}),
+    // instead of a generic "no lanes" hint, and Run stays off: a race needs at least two lanes.
+    LANES_REASON = d.configured === false ? (d.detail || d.reason || '') : '';
+    $('lanes').innerHTML = LANES_REASON
+      ? '<p class="msg err" style="margin:0"><strong>Not available here.</strong> ' + esc(LANES_REASON) + '</p>'
+      : LANES.length
+      ? LANES.map((l) => '<div class="lane"><div><strong>' + esc(l.bot) + '</strong><br><code>'
+          + esc(l.harness) + ' / ' + esc(l.provider) + '</code></div></div>').join('')
+      : '<p class="sub" style="margin:0">No lanes available to you. A bake-off needs at least two.</p>';
+    if (LANES.length === 1) {
+      $('lanes').innerHTML += '<p class="msg err">Only one lane — a field of one is not a comparison, so no recommendation is possible yet.</p>';
+    }
+  } catch (e) { $('lanes').innerHTML = '<p class="msg err">' + esc(e.message) + '</p>'; }
+}
+
+// ── Jobs ─────────────────────────────────────────────────────────────────────
+async function loadJobs() {
+  try {
+    JOBS = (await api('/jobs')).jobs || [];
+    $('jobs').innerHTML = JOBS.length
+      ? JOBS.map((j) => '<button class="ghost' + (j.id === SEL ? ' sel' : '') + '" data-id="' + esc(j.id) + '">'
+          + esc(j.name) + '</button>').join('')
+      : '<p class="sub" style="margin:0">No jobs yet.</p>';
+    Array.prototype.forEach.call($('jobs').querySelectorAll('button'), (b) => {
+      b.onclick = () => select(b.getAttribute('data-id'));
+    });
+  } catch (e) { $('jobs').innerHTML = '<p class="msg err">' + esc(e.message) + '</p>'; }
+}
+
+function fillEditor(job) {
+  $('f-name').value = job ? job.name : '';
+  $('f-prompt').value = job ? job.prompt : '';
+  $('f-rubric').value = job ? (job.rubric || []).join('\n') : '';
+  $('f-ref').value = job && job.reference ? job.reference : '';
+  $('f-bar').value = job ? job.qualityBar : 70;
+  $('f-vol').value = job ? job.monthlyVolume : 100;
+  ['run', 'del'].forEach((id) => { $(id).disabled = !job; });
+  if (LANES.length < 2) $('run').disabled = true;
+  verdictReady(null);
+  markEdited();
+}
+// The report measures the SAVED job. When the editor's prompt, rubric or reference differs from it, the report says
+// so: after an edit (or a declined save-as-new) the old run's results otherwise read as a measurement of the edit.
+function specEdited() {
+  const job = JOBS.find((j) => j.id === SEL);
+  if (!job) return false;
+  const lines = $('f-rubric').value.split('\n').map((s) => s.trim()).filter(Boolean);
+  const rubric = lines.length ? lines : DEFAULT_RUBRIC;
+  return $('f-prompt').value.trim() !== job.prompt
+    || $('f-ref').value.trim() !== (job.reference || '')
+    || JSON.stringify(rubric) !== JSON.stringify(job.rubric || []);
+}
+function markEdited() { $('edited').hidden = !(SHOWN_RUN && specEdited()); }
+['f-prompt', 'f-rubric', 'f-ref'].forEach((id) => { $(id).addEventListener('input', markEdited); });
+
+// The analyst narrates a finished run's table, so "Ask the analyst" waits for one: with no run (or one still
+// running) the button was enabled and the route answered with an error after the click.
+function verdictReady(run) {
+  const ready = Boolean(run && run.status !== 'running');
+  $('verdict').disabled = !ready;
+  $('verdict').title = ready ? '' : (run ? 'Wait for this run to finish.' : 'Run this job first; the analyst reads a finished run.');
+}
+
+function select(id) {
+  SEL = id;
+  fillEditor(JOBS.find((j) => j.id === id) || null);
+  loadJobs();
+  loadReport();
+  say('');
+}
+
+function body() {
+  const rubric = $('f-rubric').value.split('\n').map((s) => s.trim()).filter(Boolean);
+  const payload = {
+    name: $('f-name').value, prompt: $('f-prompt').value,
+    reference: $('f-ref').value, qualityBar: Number($('f-bar').value),
+    monthlyVolume: Number($('f-vol').value),
+  };
+  // Omit rubric entirely to take the server default — sending [] is an explicit error there.
+  if (rubric.length) payload.rubric = rubric;
+  return payload;
+}
+
+// ── Report ───────────────────────────────────────────────────────────────────
+function laneRow(l, winnerKey, reason) {
+  const tag = reason
+    ? '<span class="tag bad">' + esc(reason) + '</span>'
+    : (l.laneKey === winnerKey ? '<span class="tag ok">recommended</span>' : '');
+  return '<tr' + (l.laneKey === winnerKey ? ' class="win"' : '') + '>'
+    + '<td>' + esc(l.bot) + ' ' + tag + '</td>'
+    + '<td><code>' + esc(l.harness) + '/' + esc(l.provider) + '</code></td>'
+    + '<td>' + esc(l.model || '—') + '</td>'
+    + '<td class="num">' + (l.ok ? l.score.toFixed(1) : '—') + '</td>'
+    + '<td class="num">' + (l.costKnown ? usd(l.costUsd) : '<span class="tag warn">unknown</span>') + '</td>'
+    + '<td class="num">' + (l.totalTokens || '—') + '</td>'
+    + '<td class="num">' + (l.durationMs ? (l.durationMs / 1000).toFixed(1) + 's' : '—') + '</td>'
+    + '<td>' + esc(l.judgeMode || '—') + '</td></tr>';
+}
+
+function headline(rec, run) {
+  if (run && run.status === 'running') {
+    return '<p class="headline">Running&hellip; ' + run.lanesCompleted + '/' + run.lanesRequested + ' lanes graded.</p>';
+  }
+  if (rec.blocked) {
+    return '<p class="headline blocked">No recommendation — ' + esc(rec.blocked) + '</p>';
+  }
+  return '<p class="headline">Run this job on <strong>' + esc(rec.winner.bot) + '</strong> ('
+    + esc(rec.winner.harness) + '/' + esc(rec.winner.provider) + ')</p>'
+    + '<p class="sub" style="margin:0">Saves <span class="money">' + usd(rec.perRunSavingUsd)
+    + '</span>/run &mdash; <span class="money">' + usd(rec.monthlySavingUsd)
+    + '</span>/month vs your highest-scoring lane <strong>' + esc(rec.baseline.bot) + '</strong> ('
+    + rec.baseline.score.toFixed(1) + ' vs ' + rec.winner.score.toFixed(1) + ').</p>';
+}
+
+function renderReport(d) {
+  verdictReady(d.run || null);
+  SHOWN_RUN = d.run || null;
+  markEdited();
+  if (!d.run) { $('report').innerHTML = 'No run yet for this job. Run it, then the analyst can read the result.'; return; }
+  const rep = d.report;
+  const rec = rep.recommendation;
+  const winnerKey = rec.winner ? rec.winner.laneKey : null;
+  const rows = rep.qualifying.map((l) => laneRow(l, winnerKey, null))
+    .concat(rep.rejected.map((l) => laneRow(l, winnerKey, l.reason))).join('');
+  // A run graded on an earlier prompt, rubric or reference is marked, never shown as the current measurement.
+  const stale = d.stale ? '<p class="msg warn" data-stale="1" role="status"><strong>Out of date.</strong> '
+    + esc(d.stale.message) + '</p>' : '';
+  $('report').innerHTML = stale + headline(rec, d.run)
+    + '<div class="scroll' + (d.stale ? ' stale' : '') + '"><table><thead><tr><th>Lane</th><th>Harness / provider</th><th>Model</th>'
+    + '<th class="num">Score</th><th class="num">Cost/run</th><th class="num">Tokens</th>'
+    + '<th class="num">Latency</th><th>Graded by</th></tr></thead><tbody>'
+    + (rows || '<tr><td colspan="8">No lanes recorded yet.</td></tr>')
+    + '</tbody></table></div>'
+    + (rec.caveats.length ? '<ul class="caveats">' + rec.caveats.map((c) => '<li>' + esc(c) + '</li>').join('') + '</ul>' : '')
+    + '<div class="row" style="margin-top:.6rem">' + rep.lanes.map((l) =>
+        '<button class="ghost" data-out="' + esc(l.agentId) + '" data-run="' + esc(d.run.id) + '">'
+        + esc(l.bot) + ' output</button>').join('') + '</div>'
+    + '<div id="drawer"></div>';
+  Array.prototype.forEach.call($('report').querySelectorAll('button[data-out]'), (b) => {
+    b.onclick = () => showOutput(b.getAttribute('data-run'), b.getAttribute('data-out'));
+  });
+  // Keep polling while the run is open; a multi-lane race takes minutes by design.
+  if (d.run.status === 'running') POLL = setTimeout(loadReport, 6000);
+}
+
+async function showOutput(runId, agentId) {
+  try {
+    const d = await api('/runs/' + encodeURIComponent(runId) + '/output/' + encodeURIComponent(agentId));
+    $('drawer').innerHTML = '<pre class="out">' + esc(d.ok ? d.output : ('FAILED: ' + d.error))
+      + (d.judge && d.judge.rationale ? '\n\n--- judge (' + esc(d.judge.mode) + ', '
+        + esc(d.judge.score) + ') ---\n' + esc(d.judge.rationale) : '') + '</pre>';
+  } catch (e) { $('drawer').innerHTML = '<p class="msg err">' + esc(e.message) + '</p>'; }
+}
+
+async function loadReport() {
+  if (POLL) { clearTimeout(POLL); POLL = null; }
+  if (!SEL) { SHOWN_RUN = null; markEdited(); verdictReady(null); $('report').innerHTML = 'Select or save a job.'; return; }
+  try { renderReport(await api('/jobs/' + encodeURIComponent(SEL) + '/report')); }
+  catch (e) { SHOWN_RUN = null; markEdited(); verdictReady(null); $('report').innerHTML = '<p class="msg err">' + esc(e.message) + '</p>'; }
+}
+
+// ── Actions ──────────────────────────────────────────────────────────────────
+$('newJob').onclick = () => { SEL = null; fillEditor(null); loadJobs(); say(''); };
+
+function askInPage(text) {
+  return new Promise((resolve) => {
+    const sheet = $('askSheet');
+    $('askText').textContent = text;
+    sheet.hidden = false;
+    try { history.pushState({ dsLayer: 'ask' }, ''); } catch (_) {}
+    const finish = (ok) => { sheet.hidden = true; window.removeEventListener('popstate', onPop); resolve(ok); };
+    const onPop = () => { sheet.hidden = true; window.removeEventListener('popstate', onPop); resolve(false); };
+    window.addEventListener('popstate', onPop);
+    $('askYes').onclick = () => finish(true);
+    $('askNo').onclick = () => finish(false);
+  });
+}
+
+async function loadRecordedWork() {
+  try {
+    const d = await api('/home-summary');
+    const items = Array.isArray(d && d.items) ? d.items : [];
+    $('recorded').innerHTML = items.length
+      ? items.map((it) => '<div class="lane"><div><strong>' + esc(it.title || it.name || 'Run') + '</strong>'
+          + (it.detail ? '<br><code>' + esc(it.detail) + '</code>' : '') + '</div></div>').join('')
+      : 'No recorded runs yet.';
+  } catch (_) { $('recorded').textContent = 'No recorded runs yet.'; }
+}
+
+// Save edits the selected job in place (PATCH keeps its id and runs); with no job selected it
+// creates one. Saving always POSTed before, so editing a job made a duplicate.
+// A job with a run keeps the prompt, rubric and reference that run was graded on (409 spec-has-runs):
+// the page offers to save the changes as a new job, so the old report never reads as the new prompt's.
+async function saveAsNewIfAsked(e) {
+  if (e.code !== 'spec-has-runs') throw e;
+  const msg = e.message + '\n\nSave these changes as a new job?';
+  if (!(await (typeof askInPage === 'function' ? askInPage(msg) : confirm(msg)))) return null;
+  return api('/jobs', { method: 'POST', body: JSON.stringify(body()) });
+}
+$('save').onclick = async () => {
+  try {
+    const saved = SEL
+      ? await api('/jobs/' + encodeURIComponent(SEL), { method: 'PATCH', body: JSON.stringify(body()) }).catch(saveAsNewIfAsked)
+      : await api('/jobs', { method: 'POST', body: JSON.stringify(body()) });
+    if (!saved) { say('Not saved. This job still has the prompt, rubric and reference its runs measured.'); return; }
+    await loadJobs();
+    select(saved.job.id);
+    say('Saved.');
+  } catch (e) { say(e.message, true); }
+};
+
+$('run').onclick = async () => {
+  try {
+    const d = await api('/jobs/' + encodeURIComponent(SEL) + '/run', { method: 'POST' });
+    say(d.alreadyRunning ? 'A run is already in flight for this job.' : 'Started across ' + d.lanes + ' lanes. This takes minutes.');
+    loadReport();
+  } catch (e) { say(e.message, true); }
+};
+
+$('verdict').onclick = async () => {
+  say('Asking the analyst (this costs one model call)…');
+  try {
+    const d = await api('/jobs/' + encodeURIComponent(SEL) + '/verdict', { method: 'POST', body: '{}' });
+    $('drawer').innerHTML = '<pre class="out">' + esc(d.verdict) + '</pre>';
+    say('Analyst verdict below. Cost ' + usd(d.costUsd) + '.');
+  } catch (e) { say(e.message, true); }
+};
+
+// Deleting a job also deletes its runs and results, so it asks first.
+$('del').onclick = async () => {
+  const job = JOBS.find((j) => j.id === SEL);
+  const msg = 'Delete the job "' + (job ? job.name : 'this job') + '" and all of its runs? This cannot be undone.';
+  if (!SEL || !(await (typeof askInPage === 'function' ? askInPage(msg) : confirm(msg)))) return;
+  try {
+    await api('/jobs/' + encodeURIComponent(SEL), { method: 'DELETE' });
+    SEL = null; fillEditor(null); await loadJobs(); loadReport(); say('Deleted.');
+  } catch (e) { say(e.message, true); }
+};
+
+loadLanes();
+loadJobs();
+loadRecordedWork();
+</script>
+</body>
+</html>

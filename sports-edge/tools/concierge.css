@@ -1,0 +1,108 @@
+/* CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Collapsible right-rail Sports Quant Concierge styles (F22/F24): zero outer rail scrollbar, independent message log scroll, quick prompt chips, bottom-pinned rounded Jarvis composer (<= 20px bottom gap), >= 4.5:1 button contrast across light-blue and midnight themes, and 412px phone sheet layout.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | 0.12.2 (Roger, 2026-11-16: every concierge is the core Jarvis chat window): the rail holds the kernel's one chat window, which fills it: the right column, full height, on a desktop, and the whole screen on a phone. The old rail's own header, log, prompt chips, message box and approval-card styles are gone with them; the window brings its own.
+ */
+
+.se-workspace {
+  min-width: 0;
+}
+
+header .concierge-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+header .concierge-toggle:hover,
+header .concierge-toggle[aria-expanded="true"] {
+  border-color: var(--blue);
+}
+
+header .concierge-toggle svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.concierge-rail,
+.concierge-rail * {
+  box-sizing: border-box;
+}
+
+.concierge-rail {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  border-left: 1px solid var(--border);
+}
+
+/* The one chat window fills the rail. */
+.concierge-rail .jarvis-chat-frame {
+  flex: 1 1 auto;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+}
+
+body[data-concierge="closed"] .concierge-rail {
+  display: none !important;
+}
+
+@media (min-width: 960px) {
+  body.has-concierge {
+    display: flex;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  body.has-concierge .se-workspace {
+    flex: 1 1 0%;
+    min-width: 0;
+    min-height: 0;
+    height: 100dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+  body.has-concierge .concierge-rail {
+    flex: 0 0 356px;
+    width: 356px;
+    max-width: 38vw;
+    height: 100dvh;
+  }
+}
+
+@media (max-width: 959px) {
+  header .concierge-toggle {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  .concierge-rail {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    z-index: 40;
+    border-left: 0;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.24);
+  }
+}

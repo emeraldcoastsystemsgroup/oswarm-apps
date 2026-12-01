@@ -1,0 +1,997 @@
+<!doctype html>
+<!--
+  Create — Home workspace (/api/create/home): your work first, one New at the bottom right.
+  CHANGE LOG
+  -----------------------------------------------------------------------------
+  SEQ | AUTHOR | DESCRIPTION
+  -----------------------------------------------------------------------------
+  1 | maintainer@emeraldcoastsystemsgroup.com | Initial home surface — hero, search, starters, continue creating, studios, this week
+  2 | maintainer@emeraldcoastsystemsgroup.com | Unwrap the profile envelope ({ profile: {...} })
+  3 | maintainer@emeraldcoastsystemsgroup.com | Starters open their studio on a purpose (app-navigate + query)
+  4 | maintainer@emeraldcoastsystemsgroup.com | Authorization-aware studio access checks before probing
+  5 | maintainer@emeraldcoastsystemsgroup.com | Follow portal palette and bundled Create skin
+  6 | maintainer@emeraldcoastsystemsgroup.com | Compact recent-first workspace and responsive starter grid
+  7 | maintainer@emeraldcoastsystemsgroup.com | Add 3D Scan-to-Print to studios, quick starts and summary discovery
+  8 | maintainer@emeraldcoastsystemsgroup.com | Open owned editable images with saved-project context
+  9 | maintainer@emeraldcoastsystemsgroup.com | Forward admitted image artifact handoffs to the editor
+  10 | maintainer@emeraldcoastsystemsgroup.com | Saved brand kit row read after Create access is open
+  11 | maintainer@emeraldcoastsystemsgroup.com | Add Video Studio manual timeline editor card and quick start
+  12 | maintainer@emeraldcoastsystemsgroup.com | Add Brand Graphics studio card and quick start
+  13 | maintainer@emeraldcoastsystemsgroup.com | Add CAD Studio card, quick start and owner summary
+  14 | maintainer@emeraldcoastsystemsgroup.com | Picture cards newest first, skeletons, meta in words, merged New sheet
+  15 | maintainer@emeraldcoastsystemsgroup.com | Keep New open on refused starts and keep saved image previews uncropped
+  16 | maintainer@emeraldcoastsystemsgroup.com | Sized image blanks (1080 × 1080 and 1920 × 1080)
+  17 | maintainer@emeraldcoastsystemsgroup.com | Report New top edge as --oshal-app-bottom-inset
+  18 | maintainer@emeraldcoastsystemsgroup.com | Raise ACCESS_TIMEOUT_MS to 10 s for sequential studio probes
+  19 | maintainer@emeraldcoastsystemsgroup.com | Read New bounding box directly in clearOrb
+  20 | maintainer@emeraldcoastsystemsgroup.com | Plain-language Video clip template copy
+  21 | maintainer@emeraldcoastsystemsgroup.com | Live owner-scoped Rename, Duplicate and confirmed Delete on Home work cards (RP-CRE-01), Custom size 16–8192 px (RP-CRE-02) and Import a file for PDF, Office, SVG and raster images (RP-CRE-03)
+-->
+<html lang="en" data-theme="create">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Create</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6): owner-scoped image projects via GET /api/create/home-summary. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var KICKER = 'Creative · Create';
+  var LEDE = 'Say what you are making (a resume, a budget, a launch deck, a headshot, a short video) and Create opens the studio that owns it, already set up. Your own image projects are listed here; looking starts nothing.';
+  var AUDIENCE_STUDIOS = [
+    ['AI Office', 'Presentations, documents and spreadsheets'], ['Portrait Studio', 'Headshots and character portraits'], ['Video Studio', 'Short videos and the manual timeline editor'], ['Vids Studio', 'Clips rendered on your own worker'], ['Stories', 'Kid-safe animated episodes'], ['3D Scan-to-Print', 'Printable objects from photos'], ['CAD Studio', 'Parametric parts and editable dimensions'], ['LoRA Studio', 'Characters, training images and captions'], ['Image editor', 'Layered image designs']
+  ];
+  var REFUSALS = { 401: 'Sign in to see your projects.', 403: 'Create is not available to this account.' };
+  function read() {
+    return fetch('/api/create/home-summary', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, body: j && typeof j === 'object' ? j : {} }; });
+    }, function () { return { ok: false, status: 0, body: {} }; });
+  }
+  function openFull() { window.location.assign(window.location.pathname); }
+  function count(v) { return typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v) : null; }
+  function project(item) {
+    var d = String(item.detail || ''), at = d.indexOf(' · updated '), when = at < 0 ? '' : d.slice(at + 11), a = Array.isArray(item.actions) ? item.actions[0] : null;
+    var q = a && typeof a.query === 'string' && /^project=[A-Za-z0-9-]+$/.test(a.query) ? a.query : '';
+    return { title: String(item.text || 'Untitled project'), text: at < 0 ? d : d.slice(0, at), meta: /^\d{4}-\d{2}-\d{2}T/.test(when) ? 'Updated ' + A.when(when) : '', href: q ? '/api/create/editor?' + q : undefined };
+  }
+  function refusal(res) {
+    var why = REFUSALS[res.status] || (res.status ? 'Your projects cannot be checked right now (HTTP ' + res.status + ').' : 'Create could not be reached.');
+    return { kicker: KICKER, title: 'Your projects are not available right now', lede: why + ' No figure is shown in its place.', actions: [{ label: 'Open Create', primary: true, onClick: openFull }] };
+  }
+  function family() {
+    return read().then(function (res) {
+      if (!res.ok) return refusal(res);
+      var items = Array.isArray(res.body.items) ? res.body.items : [], metrics = Array.isArray(res.body.metrics) ? res.body.metrics : [], m = metrics[0] || null, n = m ? count(m.value) : null;
+      return { kicker: KICKER, title: n === null ? 'Your image projects' : n === 0 ? 'No image projects yet' : n + ' image project' + (n === 1 ? '' : 's'), lede: LEDE,
+        actions: [{ label: 'Open Create', primary: true, onClick: openFull }],
+        stats: m ? [{ id: 'image-projects', label: String(m.label || 'Image projects'), value: m.value, tone: n > 0 ? 'ok' : null, hint: n === null ? 'Could not be checked' : null }] : [],
+        sections: [{ kind: 'list', id: 'projects', title: 'Your image projects', wide: true, note: items.length ? 'Newest first. Each opens in the image editor.' : 'Nothing saved yet. Open Create to start one.', items: items.map(project) }, { kind: 'list', id: 'studios', title: 'What Create can open', wide: true, items: AUDIENCE_STUDIOS.map(function (s) { return { title: s[0], text: s[1] }; }) }] };
+    });
+  }
+  A.boot({ app: 'create', escapeLabel: 'Open Create in the cockpit', audiences: { family: family, company: family } });
+})();
+</script>
+<!-- The package skin: the SAME tokens the cockpit wears while this app is focused. -->
+<link rel="stylesheet" href="/api/create/theme/create.css" />
+<style>
+  /* Derived from the framework tokens the skin defines, with standalone fallbacks. */
+  :root {
+    --bg: var(--bg-primary, #f8f7fd); --paper: var(--bg-card-hover, #ffffff); --solid: var(--ds-surface, var(--bg-primary, #ffffff));
+    --panel: var(--bg-tertiary, #f3f0fb); --skel: var(--ds-surface-2, var(--bg-tertiary, #ece8f5));
+    --line: var(--border-color, rgba(23,18,54,.08)); --line-hover: var(--border-color-hover, rgba(23,18,54,.16));
+    --text: var(--text-primary, #171236); --muted: var(--text-secondary, #4b4670); --faint: var(--text-muted, #8b86a8);
+    --disabled: var(--ds-ink-disabled, color-mix(in srgb, var(--text) 45%, var(--bg)));
+    --accent: var(--accent-primary, #7d2ae8); --accent-hover: var(--accent-primary-hover, #6a1fcf); --on-accent: var(--text-on-accent, #ffffff);
+    --gradient: var(--accent-gradient, linear-gradient(135deg,#7d2ae8 0%,#a259ff 48%,#00c4cc 100%));
+    --ok: var(--status-success, #0f9d58); --warn: var(--status-warning, #d97706);
+    --peach: var(--create-tint-peach, #ffe6d9); --lilac: var(--create-tint-lilac, #ebe2ff); --sky: var(--create-tint-sky, #dcefff);
+    --mint: var(--create-tint-mint, #d9f7ec); --lemon: var(--create-tint-lemon, #fff3c9); --rose: var(--create-tint-rose, #ffe0ee);
+    --sheet-paper: var(--create-paper, #ffffff); --ink-on-tint: var(--create-ink-on-tint, #2a2350); --scrim: var(--ds-scrim, rgba(10, 8, 30, .45));
+    --shadow: var(--card-shadow, 0 2px 10px rgba(23,18,54,.06)); --shadow-deep: var(--depth-shadow, 0 24px 60px rgba(23,18,54,.12));
+  }
+  * { box-sizing: border-box; } html, body { margin: 0; background: var(--bg); color: var(--text); overscroll-behavior: contain; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; } a { color: var(--accent); } .hidden { display: none !important; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  main { max-width: 1240px; margin: 0 auto; padding: 0 24px 168px; } @media (max-width: 600px) { main { padding: 0 16px 160px; } }
+  .approw { display: flex; align-items: center; gap: 16px; min-height: 64px; padding: 10px 0 6px; }
+  .approw h1 { flex: 0 0 auto; margin: 0; font-size: 20px; letter-spacing: -0.02em; font-weight: 750; }
+  .search { flex: 1 1 auto; max-width: 560px; margin-left: auto; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 14px; height: 44px; border-radius: 12px; background: var(--solid); border: 1px solid var(--line-hover); }
+  .search:focus-within { border-color: var(--accent); } .search svg { flex: 0 0 auto; color: var(--faint); }
+  .search input { flex: 1; border: 0; background: transparent; font-size: 16px; color: var(--text); min-width: 0; } .search input::placeholder { color: var(--faint); }
+  .search .clear { border: 0; background: transparent; border-radius: 999px; width: 36px; height: 36px; cursor: pointer; color: var(--muted); display: none; font-size: 20px; line-height: 1; }
+  .search.has-q .clear { display: inline-flex; align-items: center; justify-content: center; }
+  .icon-btn { display: none; flex: 0 0 auto; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--text); cursor: pointer; align-items: center; justify-content: center; margin-left: auto; }
+  .icon-btn:hover { background: var(--panel); }
+  @media (max-width: 600px) { .icon-btn { display: inline-flex; } .approw .search, .approw.searching h1 { display: none; } .approw.searching .search { display: flex; max-width: none; margin-left: 0; } .approw.searching .icon-btn { margin-left: 0; } }
+  #filterStatus { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; margin: 0 0 12px; } #filterStatus[hidden], .brand-row[hidden] { display: none; }
+  .link { border: 0; background: none; color: var(--accent); font-weight: 700; cursor: pointer; padding: 0 4px; min-height: 44px; } .link:hover { text-decoration: underline; }
+  .brand-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; margin: 0 0 14px; padding: 6px 14px 6px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--solid); text-align: left; cursor: pointer; }
+  .brand-row:hover { border-color: var(--line-hover); } .brand-row b { font-weight: 700; } .brand-row .chev { color: var(--muted); font-size: 18px; }
+  .brand-row .logo { flex: 0 0 auto; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; background: var(--gradient); color: var(--on-accent); font-weight: 800; font-size: 14px; }
+  .brand-row .why { color: var(--muted); font-size: 13px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (max-width: 600px) { .brand-row .why { display: none; } .brand-row b { flex: 1; } }
+  section { margin: 0 0 30px; } h2 { margin: 0; font-size: 18px; letter-spacing: -0.02em; font-weight: 750; }
+  .sec-head { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; margin-bottom: 12px; }
+  .note { color: var(--muted); font-size: 12.5px; margin: 0; } #recentNote { margin: -2px 0 12px; }
+  .empty { color: var(--muted); padding: 26px; border: 1px dashed var(--line-hover); border-radius: 16px; text-align: center; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px; } @media (max-width: 600px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
+  .wcard { position: relative; min-width: 0; } .wopen:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 10px; }
+  .wopen { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; color: var(--text); }
+  .thumb { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); margin-bottom: 8px; }
+  .wopen:hover .thumb { border-color: var(--line-hover); box-shadow: var(--shadow); }
+  .thumb canvas.render { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--sheet-paper); }
+  .sheetp { position: relative; display: flex; flex-direction: column; gap: 4px; background: var(--sheet-paper); color: var(--ink-on-tint); border-radius: 4px; box-shadow: 0 6px 16px rgba(23,18,54,.14); padding: 8% 9%; overflow: hidden; }
+  .sheetp[data-shape="slide"] { width: 84%; aspect-ratio: 16 / 9; } .sheetp[data-shape="page"] { height: 86%; aspect-ratio: 1 / 1.294; }
+  .sheetp[data-shape="land"] { width: 80%; aspect-ratio: 4 / 3; } .sheetp[data-shape="square"] { height: 80%; aspect-ratio: 1 / 1; }
+  .sheetp svg { width: 30px; height: 22px; flex: 0 0 auto; }
+  .sheetp .ctitle { font-size: 11px; line-height: 1.25; font-weight: 800; letter-spacing: -0.01em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .wcard .title { font-weight: 650; font-size: 14px; line-height: 1.35; padding-right: 40px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .wcard .meta, .wcard .state { color: var(--muted); font-size: 12px; line-height: 1.4; padding-right: 36px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wcard .state.warn { color: var(--warn); }
+  .wcard .more { position: absolute; right: -8px; bottom: -6px; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--text); cursor: pointer; font-size: 20px; line-height: 1; }
+  .wcard .more:hover { background: var(--panel); } .wcard.locked .wopen { cursor: not-allowed; }
+  .skel .thumb, .skel .bar { background: var(--skel); border-color: transparent; }
+  .skel .bar { display: block; height: 12px; border-radius: 6px; margin: 6px 0; width: 80%; } .skel .bar.short { width: 50%; }
+  @media (prefers-reduced-motion: no-preference) { .skel .thumb, .skel .bar { animation: pulse 1.4s ease-in-out infinite; } }
+  @keyframes pulse { 50% { opacity: .55; } }
+  .t-peach { background: var(--peach); } .t-lilac { background: var(--lilac); } .t-sky { background: var(--sky); }
+  .t-mint { background: var(--mint); } .t-lemon { background: var(--lemon); } .t-rose { background: var(--rose); }
+  .metrics { display: flex; flex-wrap: wrap; gap: 10px; }
+  .metric { display: inline-flex; flex-wrap: wrap; max-width: 100%; overflow-wrap: anywhere; align-items: center; gap: 10px; background: var(--solid); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+  .metric .sw { width: 10px; height: 10px; border-radius: 3px; } .metric strong { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; } .metric span { color: var(--muted); font-size: 12.5px; }
+  footer { color: var(--muted); font-size: 12px; text-align: center; padding-top: 12px; border-top: 1px solid var(--line); }
+  .fab { position: fixed; right: calc(16px + env(safe-area-inset-right)); bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 5; display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 20px; border: 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 16px; cursor: pointer; box-shadow: var(--shadow-deep); }
+  .fab:hover { background: var(--accent-hover); } .fab, .blank, .card, .wopen { -webkit-tap-highlight-color: transparent; } .fab svg { width: 22px; height: 22px; }
+
+  /* ── Row menu (⋯) & New sheet / dialog ────────────────────────────────────── */
+  .menu { margin: 0; padding: 6px; min-width: 220px; border: 1px solid var(--line-hover); border-radius: 14px; background: var(--solid); color: var(--text); box-shadow: var(--shadow-deep); }
+  .menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; text-align: left; cursor: pointer; }
+  .menu button:hover { background: var(--panel); } .menu button.danger { color: var(--status-error, #dc2626); } .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+  dialog.sheet { padding: 0; border: 1px solid var(--line-hover); border-radius: 20px; background: var(--solid); color: var(--text); width: min(760px, calc(100vw - 48px)); max-width: none; max-height: min(88vh, 920px); box-shadow: var(--shadow-deep); overflow: hidden; }
+  dialog.sheet[open] { display: flex; flex-direction: column; } dialog.sheet::backdrop { background: var(--scrim); }
+  .sheet .handle { display: none; width: 36px; height: 5px; border-radius: 3px; background: var(--disabled); margin: 8px auto 0; }
+  .sheet-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 56px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--line); }
+  .sheet-head h2 { font-size: 18px; } .tertiary { border: 0; background: none; color: var(--accent); font-weight: 700; min-height: 44px; padding: 0 12px; border-radius: 10px; cursor: pointer; }
+  .sheet-body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px 28px; }
+  .sheet-body h3 { margin: 0 0 10px; font-size: 15px; font-weight: 750; } .sheet-body section { margin-bottom: 22px; }
+  @media (max-width: 600px) {
+    dialog.sheet { width: 100vw; max-width: 100vw; height: calc(100dvh - 8px); max-height: none; margin: auto 0 0; border-radius: 20px 20px 0 0; border-bottom: 0; }
+    .sheet .handle { display: block; } .sheet-body { padding: 14px 16px 28px; }
+  }
+  .blankrow { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 8px; scroll-snap-type: x proximity; }
+  .blank { flex: 0 0 96px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none; cursor: pointer; text-align: center; scroll-snap-align: start; color: var(--text); }
+  .blank .bthumb { position: relative; display: grid; place-items: center; width: 96px; height: 72px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
+  .blank:hover:not(.locked) .bthumb { border-color: var(--accent); }
+  .blank .bthumb > svg { width: 64px; height: 48px; filter: drop-shadow(0 6px 10px rgba(23,18,54,.14)); } .blank[data-blank="custom"] .bthumb > svg { width: 26px; height: 26px; filter: none; }
+  .blank b { font-size: 12.5px; font-weight: 700; line-height: 1.25; } .blank span.hint { font-size: 11px; color: var(--muted); line-height: 1.2; }
+  .blank.locked { cursor: not-allowed; } .blank.locked .bthumb { filter: saturate(.35); }
+  .lockdot { position: absolute; left: 4px; bottom: 4px; font-size: 10px; font-weight: 800; color: var(--on-accent); background: rgba(23,18,54,.72); border-radius: 999px; padding: 1px 6px; }
+  .import { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin-top: 8px; padding: 0 12px; border: 1px dashed var(--line-hover); border-radius: 12px; background: var(--solid); text-align: left; cursor: pointer; font-weight: 600; }
+  .import:hover { border-color: var(--accent); background: var(--panel); } .import svg { width: 20px; height: 20px; flex: 0 0 auto; } .import small { margin-left: auto; font-size: 12px; color: var(--muted); font-weight: 500; }
+  .csize, .impbox { margin-top: 10px; padding: 12px; border: 1px solid var(--line-hover); border-radius: 12px; background: var(--panel); }
+  .csize[hidden], .impbox[hidden], .ferr[hidden], #importFindings[hidden], #importReviewActions[hidden] { display: none; }
+  .csize-fields { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .csize-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 650; color: var(--muted); flex: 1 1 120px; }
+  .csize-fields input, .cform input { height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-hover); background: var(--solid); color: var(--text); font: inherit; width: 100%; }
+  .csize-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+  .btn-pri { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); font-weight: 700; cursor: pointer; } .btn-pri:hover { background: var(--accent-hover); }
+  .btn-del { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--status-error, #dc2626); color: #fff; font-weight: 700; cursor: pointer; }
+  .ferr { margin: 8px 0 0; font-size: 13px; color: var(--status-error, #dc2626); } .impbox p { margin: 0; font-size: 13.5px; } .impbox ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+  dialog.confirm-sheet { width: min(420px, calc(100vw - 32px)); height: auto; max-height: calc(100dvh - 32px); margin: auto; border-radius: 18px; }
+  .cform { padding: 20px; display: flex; flex-direction: column; gap: 8px; } .cform h2 { font-size: 18px; margin: 0 0 4px; } .cform p { margin: 0; color: var(--muted); font-size: 14px; } .flabel { font-size: 13px; font-weight: 650; color: var(--muted); }
+  .sheet .search { max-width: none; margin: 0 0 10px; }
+  .fchips, .chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; margin-bottom: 8px; scrollbar-width: thin; } .chips:empty { display: none; }
+  .fchips button, .chips button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-hover); border-radius: 999px; background: var(--solid); color: var(--text); font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .fchips button .c { color: var(--muted); font-size: 12px; } .fchips button[aria-pressed="true"], .chips button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .fchips button[aria-pressed="true"] .c { color: inherit; } .chips .sw { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+  .sec { margin-bottom: 20px; } .sec h4 { margin: 0 0 4px; font-size: 14px; font-weight: 750; } .sec .sub { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
+  .tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+  @media (max-width: 600px) { .tgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
+  .nomatch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 18px; border: 1px dashed var(--line-hover); border-radius: 14px; color: var(--muted); } .nomatch b { color: var(--text); }
+  .btn2 { min-height: 44px; padding: 0 16px; border: 1px solid var(--line-hover); border-radius: 12px; background: var(--solid); color: var(--text); font-weight: 600; cursor: pointer; }
+  .card { display: flex; flex-direction: column; min-width: 0; border: 0; padding: 0; background: none; text-align: left; cursor: pointer; color: var(--text); }
+  .card .pv { position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; border: 1px solid var(--line); padding: 30px 10px 0; overflow: hidden; display: flex; align-items: flex-end; justify-content: center; }
+  .card:hover .pv { border-color: var(--line-hover); box-shadow: var(--shadow); }
+  .card .pv .badge { position: absolute; left: 8px; top: 7px; font-size: 10.5px; font-weight: 800; letter-spacing: .04em; color: var(--ink-on-tint); background: var(--sheet-paper); border-radius: 999px; padding: 2px 8px; max-width: calc(100% - 44px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .pv .icon { position: absolute; right: 8px; top: 5px; font-size: 15px; }
+  .card .name { font-weight: 650; font-size: 14px; margin: 8px 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card.locked { cursor: not-allowed; } .card.locked .pv { filter: saturate(.35); }
+  .card .pv .lock { position: absolute; left: 6px; bottom: 6px; font-size: 10.5px; font-weight: 800; color: var(--on-accent); background: rgba(23,18,54,.72); border-radius: 999px; padding: 3px 8px; }
+  .card .pv .lock.unknown { background: rgba(217,119,6,.85); }
+  .card .access { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; color: var(--accent); font-weight: 700; font-size: 13px; text-decoration: none; }
+  .mock { background: var(--sheet-paper); border-radius: 6px 6px 0 0; box-shadow: 0 8px 20px rgba(23,18,54,.14); overflow: hidden; }
+  .mock.page { width: 58%; height: 100%; padding: 10px 9px; } .mock.slide { width: 92%; height: 92%; padding: 9px 10px; } .mock.sheet { width: 92%; height: 96%; padding: 0; }
+  .mock .t { height: 7px; border-radius: 3px; background: var(--accent); margin-bottom: 6px; } .mock.slide .t { width: 60%; } .mock .l { height: 3px; border-radius: 2px; background: #d9d3ee; margin-bottom: 4px; }
+  .mock .h { font-size: 7px; font-weight: 800; color: var(--ink-on-tint); margin: 4px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mock.slide .cols { display: flex; gap: 6px; } .mock.slide .col { flex: 1; min-width: 0; } .mock.slide .bar { border-radius: 2px 2px 0 0; background: var(--accent); opacity: .85; }
+  .mock.sheet .hd { display: flex; background: var(--accent); } .mock.sheet .hd span, .mock.sheet .r span { flex: 1; font-size: 6px; padding: 2px 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mock.sheet .hd span { color: var(--on-accent); font-weight: 800; } .mock.sheet .r { display: flex; border-bottom: 1px solid #ece8f5; } .mock.sheet .r span { color: #4b4670; } .mock.sheet .r.tot span { font-weight: 800; color: var(--accent); }
+  .mock.photo { width: 62%; height: 100%; display: grid; place-items: center; background: linear-gradient(180deg, var(--sheet-paper), #f3f0fb); } .mock.photo.cube { color: #225e65; } .mock.photo svg { width: 70%; height: 70%; }
+  .mock.phone { width: 36%; height: 100%; border-radius: 10px 10px 0 0; padding: 7px 6px; } .mock.phone .screen { height: 100%; border-radius: 5px; background: var(--accent); display: grid; place-items: center; }
+  .mock.phone .screen svg { width: 22px; height: 22px; } .mock.design { width: 92%; height: 92%; background: #231f42; }
+  #status { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); background: var(--text); color: var(--bg); padding: 9px 14px; border-radius: 12px; font-size: 13px; box-shadow: var(--shadow-deep); opacity: 0; pointer-events: none; transition: opacity .2s ease; z-index: 6; }
+  #status.show { opacity: 1; } @media (prefers-reduced-motion: reduce) { #status { transition: none; } }
+</style>
+</head>
+<body>
+<main id="work" data-ds-work>
+  <div class="approw" id="appRow">
+    <h1 id="recentTitle">Continue creating</h1>
+    <form class="search" id="searchForm" role="search" autocomplete="off">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+      <input id="q" type="search" placeholder="Search your work and templates" aria-label="Search your work and templates" />
+      <button type="button" class="clear" id="clearQ" aria-label="Clear search">×</button>
+    </form>
+    <button type="button" class="icon-btn" id="searchToggle" aria-label="Search" aria-expanded="false" aria-controls="searchForm"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg></button>
+  </div>
+  <p id="filterStatus" role="status" hidden></p>
+
+  <button type="button" class="brand-row" id="brandBand" hidden>
+    <span class="logo" aria-hidden="true">B</span><b id="brandTitle">Set up your brand</b>
+    <span class="why">Colors, fonts and logo every studio uses</span><span class="chev" aria-hidden="true">›</span>
+  </button>
+
+  <section id="recent" aria-labelledby="recentTitle">
+    <p class="note" id="recentNote">Checking your studios…</p>
+    <div class="grid" id="recentGrid" aria-live="polite" aria-busy="true"></div>
+  </section>
+
+  <section id="templateHits" aria-labelledby="hitsTitle" hidden>
+    <div class="sec-head"><h2 id="hitsTitle">Templates</h2><button type="button" class="link" id="hitsAll">See all in New</button></div>
+    <div class="tgrid" id="hitGrid"></div>
+  </section>
+
+  <section id="week" aria-labelledby="weekTitle">
+    <div class="sec-head"><h2 id="weekTitle">This week</h2><span class="note" id="weekNote"></span></div>
+    <div class="metrics" id="metrics"></div>
+  </section>
+
+  <footer>Create is part of oshal. Every studio here is yours — nothing is generated or sent from this page.</footer>
+</main>
+
+<button type="button" class="fab" id="newBtn" aria-haspopup="dialog" aria-controls="newSheet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New</button>
+
+<dialog class="sheet" id="newSheet" aria-labelledby="newTitle">
+  <div class="handle" id="sheetHandle" aria-hidden="true"></div>
+  <header class="sheet-head" id="sheetHead"><h2 id="newTitle">New</h2><button type="button" class="tertiary" id="newDone">Done</button></header>
+  <div class="sheet-body">
+    <section aria-labelledby="blankTitle">
+      <h3 id="blankTitle">Start blank</h3>
+      <div class="blankrow" id="blankRow" role="group" aria-labelledby="blankTitle"></div>
+      <form class="csize" id="customSizeForm" autocomplete="off" novalidate hidden>
+        <div class="csize-fields">
+          <label for="customWidth">Width (px)<input id="customWidth" type="number" min="16" max="8192" step="1" value="1080" inputmode="numeric" /></label>
+          <label for="customHeight">Height (px)<input id="customHeight" type="number" min="16" max="8192" step="1" value="1080" inputmode="numeric" /></label>
+        </div>
+        <p class="ferr" id="customSizeError" role="alert" hidden></p>
+        <div class="csize-actions"><button type="button" class="btn2" id="customSizeCancel">Cancel</button><button type="submit" class="btn-pri" id="customSizeGo">Create canvas</button></div>
+      </form>
+      <button type="button" class="import" id="importFile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Import a file<small>PDF, Office, SVG or image</small></button>
+      <input id="importInput" type="file" accept=".pdf,.pptx,.docx,.png,.jpg,.jpeg,.webp,.svg" hidden />
+      <div class="impbox" id="importBox" hidden><p id="importStatus" role="status"></p><ul id="importFindings" hidden></ul>
+        <div class="csize-actions" id="importReviewActions" hidden><button type="button" class="btn2" id="importCancel">Cancel</button><button type="button" class="btn-pri" id="importAccept">Import editable copy</button></div>
+      </div>
+    </section>
+    <section aria-labelledby="tplTitle">
+      <h3 id="tplTitle">Templates</h3>
+      <form class="search" id="tplSearchForm" role="search" autocomplete="off">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+        <input id="tq" type="search" placeholder="What would you like to create?" aria-label="Search templates" />
+        <button type="button" class="clear" id="tplClear" aria-label="Clear template search">×</button>
+      </form>
+      <div class="fchips" id="cats" role="group" aria-label="Template formats"></div>
+      <div class="chips" id="chips" role="group" aria-label="Purpose"></div>
+      <div id="sections"></div>
+    </section>
+  </div>
+</dialog>
+<dialog class="sheet confirm-sheet" id="renameDialog" aria-labelledby="renameTitle"><form class="cform" id="renameForm" autocomplete="off">
+  <h2 id="renameTitle">Rename work</h2><label class="flabel" for="renameInput">Name</label><input id="renameInput" type="text" maxlength="120" required />
+  <p class="ferr" id="renameError" role="alert" hidden></p>
+  <div class="csize-actions"><button type="button" class="btn2" id="renameCancel">Cancel</button><button type="submit" class="btn-pri" id="renameSave">Save</button></div>
+</form></dialog>
+<dialog class="sheet confirm-sheet" id="deleteDialog" aria-labelledby="deleteTitle"><div class="cform">
+  <h2 id="deleteTitle">Delete work?</h2><p id="deleteMessage"></p><p class="ferr" id="deleteError" role="alert" hidden></p>
+  <div class="csize-actions"><button type="button" class="btn2" id="deleteCancel">Cancel</button><button type="button" class="btn-del" id="deleteConfirm">Delete</button></div>
+</div></dialog>
+<div class="menu" id="cardMenu" popover role="menu" aria-label="Work actions"></div>
+<div id="status" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ── Studio catalog (`tool` = rail toolName, `app` = member package, `url` = standalone fallback) ── */
+  var STUDIOS = [
+    { tool: 'create-editor', app: 'create', name: 'Image editor', swatch: '#7c3aed', tint: 'lilac', art: 'portrait', url: '/api/create/editor', blurb: 'Layer images, text and shapes. Save, reopen and export your design.' },
+    { tool: 'create-office',   app: 'presentations',   name: 'AI Office',       swatch: '#ff8a5b', tint: 'peach', art: 'deck',      url: '/api/presentations/editor/app', blurb: 'Decks, documents and live workbooks from one outline.' },
+    { tool: 'create-portrait', app: 'portrait-studio', name: 'Portrait Studio', swatch: '#7d2ae8', tint: 'lilac', art: 'portrait',  url: '/api/portrait-studio/app',      blurb: 'Headshots, characters and group scenes from a photo.' },
+    { tool: 'create-video',    app: 'video',           name: 'Video Studio',    swatch: '#2f9bff', tint: 'sky',   art: 'video',     url: '/api/video/editor',                 blurb: 'Short-form video from a storyboard.' },
+    { tool: 'create-video-editor', app: 'video',       name: 'Video editor',    swatch: '#ff5c8a', tint: 'rose',  art: 'clip',      url: '/api/video/editor',             blurb: 'Trim, split and join your own clips, add a title and music, export an MP4.', summary: false },
+    { tool: 'create-lora',     app: 'lora',            name: 'LoRA Studio',     swatch: '#10b981', tint: 'mint',  art: 'nodes',     url: '/api/lora/ui',                  blurb: 'Train and score your own characters.' },
+    { tool: 'create-vids',     app: 'vids',            name: 'Vids Studio',     swatch: '#00b8c4', tint: 'sky',   art: 'clip',      url: '/api/vids/app',                 blurb: 'The render queue for clips and episodes.' },
+    { tool: 'create-story',    app: 'creative-studio', name: 'Stories',         swatch: '#ffb020', tint: 'lemon', art: 'film',      url: '/api/creative-studio/review',   blurb: 'Kid-safe story episodes, produced on a schedule.' },
+    { tool: 'create-scan-to-print', app: 'scan-to-print', name: '3D Scan-to-Print', swatch: '#00b8c4', tint: 'mint', art: 'cube', url: '/api/scan-to-print/app', blurb: 'Capture an object, review its 3D model and prepare a print.' },
+    { tool: 'create-brand-graphics', app: 'brand-graphics', name: 'Brand Graphics', swatch: '#1d4ed8', tint: 'sky', art: 'clip', url: '/api/brand-graphics/review', blurb: 'An on-brand oshal intro clip from a short brief, made in Google Vids.' },
+    { tool: 'create-motion-studio', app: 'motion-studio', name: 'Motion Studio', swatch: '#8b5cf6', tint: 'lilac', art: 'clip', url: '/api/motion-studio/app', blurb: 'Keyframe animations, motion graphics and visual effects on a layered timeline.' },
+    { tool: 'create-publishing-studio', app: 'publishing-studio', name: 'Publishing Studio', swatch: '#e11d48', tint: 'rose', art: 'doc', url: '/api/publishing-studio/app', blurb: 'Multi-page brochures, reports, booklets and print-ready publications.' },
+    { tool: 'create-pdf-workbench', app: 'pdf-workbench', name: 'PDF Workbench', swatch: '#dc2626', tint: 'peach', art: 'doc', url: '/api/pdf-workbench/app', blurb: 'Inspect, reorder, merge, redact, OCR and export PDF documents.' },
+    { tool: 'create-scene-studio', app: 'scene-studio', name: 'Scene Studio', swatch: '#0284c7', tint: 'sky', art: 'cube', url: '/api/scene-studio/app', blurb: '3D scenes and games in Godot and models in Blender with live previews.', summary: false },
+    { tool: 'create-cad-studio', app: 'cad-studio', name: 'CAD Studio', swatch: '#0d9488', tint: 'mint', art: 'cube', url: '/api/cad-studio/app', blurb: 'Design parametric parts with editable dimensions and feature history.' }
+  ];
+  var byTool = {}; STUDIOS.forEach(function (s) { byTool[s.tool] = s; });
+  byTool['create-brand'] = { tool: 'create-brand', name: 'Brand Kit', url: '/api/create/brand' };
+
+  /* ── New sheet, Blank row: sized blanks + Custom size (16..8192 px) + Import a file ── */
+  var BLANKS = [
+    { id: 'image-square', label: 'Image', hint: '1080 × 1080', tool: 'create-editor', query: 'size=1080x1080', tint: 'lilac', art: 'portrait' },
+    { id: 'image-wide', label: 'Image', hint: '1920 × 1080', tool: 'create-editor', query: 'size=1920x1080', tint: 'sky', art: 'portrait' },
+    { id: 'pptx', label: 'Presentation', hint: 'Blank slides', tool: 'create-office', query: 'kind=pptx', tint: 'peach', art: 'deck' },
+    { id: 'docx', label: 'Document', hint: 'Blank page', tool: 'create-office', query: 'kind=docx', tint: 'lilac', art: 'doc' },
+    { id: 'xlsx', label: 'Spreadsheet', hint: 'Blank workbook', tool: 'create-office', query: 'kind=xlsx', tint: 'mint', art: 'sheet' },
+    { id: 'video', label: 'Video', hint: 'Empty timeline', tool: 'create-video-editor', tint: 'rose', art: 'clip' },
+    { id: 'portrait', label: 'Portrait', hint: 'From one photo', tool: 'create-portrait', tint: 'sky', art: 'portrait' },
+    { id: 'story', label: 'Story', hint: 'A new brief', tool: 'create-story', tint: 'lemon', art: 'film' },
+    { id: 'scan', label: '3D scan', hint: 'Take photos', tool: 'create-scan-to-print', tint: 'mint', art: 'cube' }
+  ];
+
+  /* ── Template formats (one sideways row of chips). Office kinds carry the catalog's own groups. ── */
+  var CATEGORIES = [
+    { id: 'foryou',   name: 'All' },
+    { id: 'image',    name: 'Image designs' },
+    { id: 'pptx',     name: 'Presentations', office: true },
+    { id: 'docx',     name: 'Documents', office: true },
+    { id: 'xlsx',     name: 'Spreadsheets', office: true },
+    { id: 'portrait', name: 'Portraits' },
+    { id: 'video',    name: 'Video' },
+    { id: 'story',    name: 'Stories' },
+    { id: 'training', name: 'LoRA characters' },
+    { id: '3d',       name: '3D & print' }
+  ];
+  var TINT = { image: 'lilac', pptx: 'peach', docx: 'lilac', xlsx: 'mint', portrait: 'sky', video: 'rose', story: 'lemon', training: 'mint', '3d': 'mint' };
+  var SWATCH = { story: '#ff8a5b', explain: '#7d2ae8', meeting: '#2f9bff', sell: '#ffb020', career: '#7d2ae8', marketing: '#ff5c8a', writing: '#2f9bff', reports: '#10b981', money: '#10b981', plans: '#2f9bff', tracking: '#ffb020', sales: '#ff8a5b' };
+
+  /* ── Templates that are not Office starters: the other studios' shapes (image designs first). ── */
+  var OTHER = [
+    { id: 'image-templates', cat: 'image', group: 'designs', groupLabel: 'Editable designs', tool: 'create-editor', name: 'Image templates', desc: 'Start with an announcement, story, flyer, quote or cover. Every title, color and shape stays editable.', preview: 'design', query: 'templates=1' },
+    { id: 'publication', cat: 'docx', group: 'publishing', groupLabel: 'Publishing & PDF', tool: 'create-publishing-studio', name: 'Publication layout', desc: 'Design multi-page brochures, booklets, reports and print-ready spreads with master pages.', preview: 'design' },
+    { id: 'pdf-workbench', cat: 'docx', group: 'publishing', groupLabel: 'Publishing & PDF', tool: 'create-pdf-workbench', name: 'PDF workbench', desc: 'Inspect, reorder, merge, split, redact, OCR and export PDF documents.', preview: 'design' },
+    { id: 'headshot',  cat: 'portrait', group: 'professional', groupLabel: 'Professional', tool: 'create-portrait', name: 'Headshot',           desc: 'A studio portrait from one photo — for LinkedIn, a bio, a badge.', preview: 'photo' },
+    { id: 'character', cat: 'portrait', group: 'character',    groupLabel: 'Character',    tool: 'create-portrait', name: 'Character portrait', desc: 'Your face, or your pet’s, in a scene — superhero, astronaut, vintage tintype.', preview: 'photo' },
+    { id: 'group',     cat: 'portrait', group: 'group',        groupLabel: 'Group',        tool: 'create-portrait', name: 'Group portrait',     desc: 'Everyone from one photo, boxed and placed into a single scene together.', preview: 'photo' },
+    { id: 'short',     cat: 'video',    group: 'shortform',    groupLabel: 'Short-form',   tool: 'create-video',    name: 'Short video',        desc: 'Reels, Shorts and TikTok from a storyboard you approve before anything renders.', preview: 'phone' },
+    { id: 'clip',      cat: 'video',    group: 'render',       groupLabel: 'Render queue', tool: 'create-vids',     name: 'Video clip',         desc: 'A short clip made from a written brief and placed on a timeline.', preview: 'phone' },
+    { id: 'edit-video', cat: 'video',   group: 'editing',      groupLabel: 'Editing',      tool: 'create-video-editor', name: 'Edit video',      desc: 'Trim, split and reorder your own clips, add a title and music, then export an MP4.', preview: 'phone' },
+    { id: 'motion-composition', cat: 'video', group: 'motion', groupLabel: 'Motion graphics', tool: 'create-motion-studio', name: 'Motion composition', desc: 'Keyframe animations, motion graphics and visual effects on a multi-track timeline.', preview: 'phone' },
+    { id: 'brand-intro', cat: 'video', group: 'brand', groupLabel: 'Brand', tool: 'create-brand-graphics', name: 'Brand intro clip', desc: 'An on-brand oshal motion graphic from a short brief, made in Google Vids on your signed-in Chrome.', preview: 'phone' },
+    { id: 'episode',   cat: 'story',    group: 'episodes',     groupLabel: 'Episodes',     tool: 'create-story',    name: 'Story episode',      desc: 'A kid-safe animated episode from the rotating story library, produced on a schedule.', preview: 'phone' },
+    { id: 'scan-to-print', cat: '3d', group: 'objects', groupLabel: 'Objects', tool: 'create-scan-to-print', name: '3D scan to print', desc: 'Capture photos or upload views, review the model and prepare a 3D print.', preview: 'cube' },
+    { id: 'scene-3d',  cat: '3d',       group: 'scenes',       groupLabel: '3D scenes & models', tool: 'create-scene-studio', name: '3D scene & model', desc: 'Build 3D scenes and games in Godot or models in Blender with Cycles previews.', preview: 'cube' },
+    { id: 'cad-model', cat: '3d', group: 'cad', groupLabel: 'CAD parts', tool: 'create-cad-studio', name: 'CAD model', desc: 'Design parametric parts with editable dimensions and feature history.', preview: 'cube' },
+    { id: 'lora-character', cat: 'training', group: 'characters', groupLabel: 'Characters', tool: 'create-lora', name: 'LoRA character', desc: 'Organize training images, captions and character settings in your own workspace.', preview: 'photo' }
+  ];
+
+  /* ── Custom canvas size validation (RP-CRE-02: 16..8192 whole pixels) ── */
+  function parseCustomSize(wRaw, hRaw) {
+    var sW = String(wRaw == null ? '' : wRaw).trim(), sH = String(hRaw == null ? '' : hRaw).trim();
+    var w = /^\d+$/.test(sW) ? Number(sW) : NaN, h = /^\d+$/.test(sH) ? Number(sH) : NaN;
+    if (!Number.isInteger(w) || !Number.isInteger(h) || w < 16 || w > 8192 || h < 16 || h > 8192) {
+      return { ok: false, message: 'Enter whole-pixel width and height between 16 and 8192.' };
+    }
+    return { ok: true, width: w, height: h, query: 'size=' + w + 'x' + h };
+  }
+
+  /* ── Tiny illustrations (static markup, no user data) ────────────────────── */
+  function art(kind) {
+    var s = '<svg viewBox="0 0 88 66" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">';
+    var paper = '<rect x="10" y="6" width="68" height="54" rx="8" fill="#fff"/>';
+    switch (kind) {
+      case 'deck': return s + paper + '<rect x="18" y="14" width="34" height="6" rx="3" fill="#7d2ae8"/><rect x="18" y="26" width="52" height="4" rx="2" fill="#d9d3ee"/><rect x="18" y="34" width="44" height="4" rx="2" fill="#d9d3ee"/><rect x="18" y="44" width="16" height="10" rx="3" fill="#ff8a5b"/><rect x="38" y="42" width="16" height="12" rx="3" fill="#00c4cc"/></svg>';
+      case 'doc': return s + '<rect x="22" y="4" width="44" height="58" rx="6" fill="#fff"/><rect x="30" y="14" width="20" height="5" rx="2.5" fill="#7d2ae8"/><rect x="30" y="24" width="28" height="3" rx="1.5" fill="#d9d3ee"/><rect x="30" y="31" width="28" height="3" rx="1.5" fill="#d9d3ee"/><rect x="30" y="38" width="22" height="3" rx="1.5" fill="#d9d3ee"/><rect x="30" y="45" width="26" height="3" rx="1.5" fill="#d9d3ee"/></svg>';
+      case 'sheet': return s + paper + '<path d="M18 18h52M18 28h52M18 38h52M18 48h52M34 18v34M52 18v34" stroke="#d9d3ee" stroke-width="2"/><rect x="18" y="18" width="52" height="10" fill="#10b981" opacity=".25"/><rect x="36" y="40" width="14" height="6" rx="2" fill="#7d2ae8"/></svg>';
+      case 'portrait': return s + '<rect x="18" y="4" width="52" height="58" rx="10" fill="#fff"/><circle cx="44" cy="26" r="10" fill="#7d2ae8"/><path d="M26 56c2-12 10-16 18-16s16 4 18 16" fill="#a259ff"/></svg>';
+      case 'video': return s + '<rect x="30" y="2" width="28" height="62" rx="7" fill="#fff"/><rect x="34" y="8" width="20" height="46" rx="4" fill="#7d2ae8"/><path d="M41 24l10 7-10 7z" fill="#fff"/></svg>';
+      case 'clip': return s + paper + '<rect x="18" y="14" width="52" height="30" rx="5" fill="#2f9bff"/><path d="M40 22l12 7-12 7z" fill="#fff"/><rect x="18" y="50" width="52" height="4" rx="2" fill="#d9d3ee"/><rect x="18" y="50" width="30" height="4" rx="2" fill="#00c4cc"/></svg>';
+      case 'film': return s + '<rect x="8" y="12" width="72" height="42" rx="6" fill="#fff"/><path d="M8 20h72M8 46h72" stroke="#d9d3ee" stroke-width="2"/><rect x="16" y="24" width="24" height="18" rx="3" fill="#ff8a5b"/><rect x="46" y="24" width="26" height="18" rx="3" fill="#7d2ae8"/></svg>';
+      case 'nodes': return s + paper + '<path d="M26 44L44 20L62 44M26 44h36M44 20v24" stroke="#10b981" stroke-width="2.5"/><circle cx="26" cy="44" r="6" fill="#7d2ae8"/><circle cx="62" cy="44" r="6" fill="#00c4cc"/><circle cx="44" cy="20" r="6" fill="#ff8a5b"/><circle cx="44" cy="44" r="4" fill="#10b981"/></svg>';
+      case 'cube': return s + '<path d="M44 6 70 20v28L44 62 18 48V20z" fill="#fff"/><path d="m44 6 26 14-26 14-26-14z" fill="#b9efe2"/><path d="M44 34v28l26-14V20z" fill="#00b8c4"/><path d="M18 20 44 34 70 20M44 34v28" fill="none" stroke="#087f82" stroke-width="2"/></svg>';
+      default: return s + paper + '</svg>';
+    }
+  }
+  /* The paper a format sits on: slides 16:9, pages Letter, models square. */
+  var SHAPE = { deck: 'slide', doc: 'page', sheet: 'land', portrait: 'page', character: 'page', video: 'page', clip: 'slide', film: 'slide', nodes: 'square', cube: 'square' };
+
+  /* ── Access (ADR-149): GET /api/authorization/me?app=<name> (10 s budget across sequential studio checks) ── */
+  var ACCESS_TIMEOUT_MS = 10000;
+  function accessFor(app) {
+    return fetchJson('/api/authorization/me?app=' + encodeURIComponent(app), ACCESS_TIMEOUT_MS).then(function (a) {
+      if (!a || typeof a !== 'object') return 'unknown';
+      if (a.status === 'legacy') return 'open';
+      return (a.denied !== true && typeof a.tier === 'string' && a.tier !== 'deny') ? 'open' : 'locked';
+    }).catch(function () { return 'unknown'; });
+  }
+  function accessLink(app) {
+    var a = el('a', 'access', 'Open Access ↗'); a.href = '/access?app=' + encodeURIComponent(app); a.target = '_top'; a.rel = 'noopener';
+    a.addEventListener('click', function (e) { e.stopPropagation(); });
+    return a;
+  }
+
+  /* ── DOM helpers ──────────────────────────────────────────────────────────── */
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = String(text); return n; }
+  function svgNode(markup) { var w = document.createElement('div'); w.innerHTML = markup; return w.firstChild; }
+  var statusEl = document.getElementById('status'), statusTimer = 0;
+  function toast(msg) { statusEl.textContent = msg; statusEl.classList.add('show'); clearTimeout(statusTimer); statusTimer = setTimeout(function () { statusEl.classList.remove('show'); }, 4000); }
+  var actionsPromise = null;
+  function loadController() {
+    if (!actionsPromise) {
+      actionsPromise = import('/api/create/editor/home-actions.mjs').then(function (M) {
+        return M.createHomeController({
+          go: go, closeNew: closeNew, toast: toast, renderRecent: renderRecent, loadSummaries: loadSummaries,
+          getAccess: function () { return ACCESS; },
+          removeRecentItem: function (it) { recentCards = recentCards.filter(function (c) { return c.item !== it; }); },
+          prependRecent: function (studio, it) { recentCards.unshift({ studio: studio, item: it, t: Date.now() }); }
+        });
+      });
+    }
+    return actionsPromise;
+  }
+
+  /* ── Navigation: the ribbon's app-navigate dialect, or the studio URL standalone ── */
+  var embedded = (function () { try { return window.parent && window.parent !== window; } catch (_) { return false; } })();
+  var surfaceUrls = {};   // toolName → iframeUrl, from this app's own cockpit profile
+  var ACCESS = {};        // app → 'open' | 'locked' | 'unknown'
+  /** @returns {boolean} True when the studio opens; false when access refuses it (the toast says why). */
+  function go(tool, query) {
+    var studio = byTool[tool];
+    if (studio && studio.app === 'create' && ACCESS.create !== 'open') { toast('Image editor access could not be confirmed. Refresh this page or review Access.'); return false; }
+    if (studio && studio.app && ACCESS[studio.app] === 'locked') { toast(studio.name + ' is not assigned to you — an administrator grants it in Access.'); return false; }
+    if (embedded) {
+      var msg = { type: 'app-navigate', tool: tool };
+      if (query) msg.query = query;   // the cockpit appends it to the tile's own URL (kind / starter / theme)
+      window.parent.postMessage(msg, window.location.origin);
+      toast('Opening ' + (studio ? studio.name : tool) + '…');
+      return true;
+    }
+    var url = surfaceUrls[tool] || (studio && studio.url) || '';
+    if (url) window.location.assign(url + (query ? (url.indexOf('?') === -1 ? '?' : '&') + query : ''));
+    return Boolean(url);
+  }
+
+  /* Open-mode artifact exchange lands on Home; only its admitted editor receives the handle. */
+  function parentArtifacts() {
+    try {
+      return embedded && window.parent.location.origin === window.location.origin
+        ? new URLSearchParams(window.parent.location.search).getAll('artifact') : [];
+    } catch (_) { return []; /* A cross-origin parent contributes no readable handoff context. */ }
+  }
+  function openIncomingArtifact() {
+    var refs = new URLSearchParams(window.location.search).getAll('artifact');
+    if (!refs.length) return;
+    var ref = refs[0];
+    if (!/^art_[A-Za-z0-9_-]{8,64}$/.test(ref) || refs.concat(parentArtifacts()).some(function (value) { return value !== ref; })) {
+      toast('Choose one valid image file.'); return;
+    }
+    go('create-editor', 'artifact=' + encodeURIComponent(ref));
+  }
+
+  /* ── Studio summaries: asked here, in the viewer's own session ───────────── */
+  var PROBE_TIMEOUT_MS = 3000;
+  function fetchJson(url, ms) {
+    var ctl = new AbortController(); var t = setTimeout(function () { ctl.abort(); }, ms || PROBE_TIMEOUT_MS);
+    return fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: ctl.signal, headers: { Accept: 'application/json' } })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .finally(function () { clearTimeout(t); });
+  }
+  var ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/;
+  function whenText(detail) {
+    var m = ISO.exec(String(detail || '')); if (!m) return '';
+    var t = Date.parse(m[0]); if (!Number.isFinite(t)) return '';
+    var days = Math.floor((Date.now() - t) / 86400000);
+    if (days <= 0) return 'Today'; if (days === 1) return 'Yesterday'; if (days < 7) return days + ' days ago';
+    return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  /* ── Card meta in words: the studio's raw detail ('built / revision 1 / <date>') becomes a sentence. ── */
+  var FORMAT_WORDS = { pptx: 'PowerPoint', docx: 'Word document', xlsx: 'Excel workbook' };
+  function humanize(part, first) {
+    var s = String(part).replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+    return first && s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+  }
+  function detailParts(detail) {
+    return String(detail || '').replace(new RegExp(ISO.source, 'g'), '').replace(/date unavailable/g, '').split(/[\/·]/)
+      .map(function (p) { return p.replace(/\b(?:updated|registered)\s*$/i, '').trim(); }).filter(Boolean);
+  }
+  function stateWords(studio, detail) {
+    var parts = detailParts(detail);
+    if (!parts.length) return '';
+    if (studio.app === 'presentations') {
+      var saved = /^saved (\w+) document$/i.exec(parts[0]);
+      return saved ? 'Saved ' + (FORMAT_WORDS[saved[1].toLowerCase()] || saved[1]) : humanize(parts[0], true);
+    }
+    if (studio.app === 'scan-to-print' && parts.length >= 2) return humanize(parts[0], true) + ' from ' + humanize(parts[1]).toLowerCase();
+    return parts.map(function (p, i) { return humanize(p, i === 0); }).join(' · ');
+  }
+  function metaWords(studio, detail) { var when = whenText(detail); return studio.name + (when ? ' · ' + when : ''); }
+  function matchWords(n) { return n + (n === 1 ? ' match' : ' matches'); }
+  function officeFormat(detail) { var m = /saved (pptx|docx|xlsx) document/i.exec(String(detail || '')); return m ? m[1].toLowerCase() : ''; }
+
+  /* ── Picture cards ─────────────────────────────────────────────────────── */
+  var OFFICE_ART = { pptx: 'deck', docx: 'doc', xlsx: 'sheet' };
+  /** A studio with no picture: a format-tinted cover with the studio glyph and the title. */
+  function cover(studio, item) {
+    var fmt = studio.app === 'presentations' ? officeFormat(item.detail) : '';
+    var kind = OFFICE_ART[fmt] || studio.art, tint = fmt === 'xlsx' ? 'mint' : fmt === 'docx' ? 'lilac' : studio.tint;
+    var thumb = el('span', 'thumb t-' + tint), paper = el('span', 'sheetp');
+    paper.setAttribute('data-shape', SHAPE[kind] || 'land');
+    paper.appendChild(svgNode(art(kind))); paper.appendChild(el('span', 'ctitle', item.text));
+    thumb.appendChild(paper); return thumb;
+  }
+  var rendererModule = null;
+  function loadRenderer() { if (!rendererModule) rendererModule = import('/api/create/editor/renderer.mjs'); return rendererModule; }
+  /** A saved Create image: the editor's own renderer draws the person's own saved document, scaled down. */
+  function paintProject(thumb, id) {
+    return Promise.all([loadRenderer(), fetchJson('/api/create/projects/' + encodeURIComponent(id), 6000)]).then(function (both) {
+      var R = both[0], doc = both[1] && both[1].project && both[1].project.document;
+      if (!doc) throw new Error('The saved project has no document.');
+      return R.loadProjectImages(doc).then(function (images) {
+        var full = document.createElement('canvas'); R.renderProject(full.getContext('2d'), doc, { images: images });
+        var scale = Math.min(1, 480 / Math.max(full.width, full.height)), small = document.createElement('canvas');
+        small.width = Math.max(1, Math.round(full.width * scale)); small.height = Math.max(1, Math.round(full.height * scale));
+        small.getContext('2d').drawImage(full, 0, 0, small.width, small.height);
+        small.className = 'render'; small.setAttribute('role', 'img'); small.setAttribute('aria-label', 'Preview of ' + (both[1].project.title || 'your image'));
+        thumb.replaceChildren(small); thumb.classList.add('rendered');
+      });
+    }).catch(function (failure) { console.warn('[Create] Image preview unavailable; the cover stays.', failure && failure.message); });
+  }
+  function projectQuery(studio, item) {
+    if (studio.app !== 'create') return '';
+    var action = item.actions.find(function (a) { return a && a.tool === 'create-editor' && /^project=[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(a.query || ''); });
+    return action ? action.query : '';
+  }
+  function itemQuery(studio, item) {
+    var action = (Array.isArray(item.actions) ? item.actions : []).find(function (a) { return a && a.tool === studio.tool && typeof a.query === 'string' && a.query; });
+    return action ? action.query : projectQuery(studio, item);
+  }
+  function workCard(studio, item) {
+    var c = el('article', 'wcard'), pQuery = projectQuery(studio, item), query = itemQuery(studio, item), state = stateWords(studio, item.detail), meta = metaWords(studio, item.detail);
+    c.dataset.q = (studio.name + ' ' + item.text + ' ' + state).toLowerCase();
+    var open = el('button', 'wopen'); open.type = 'button'; open.setAttribute('aria-label', item.text + ' — ' + meta + (state ? ', ' + state : ''));
+    var thumb = cover(studio, item); open.appendChild(thumb);
+    open.appendChild(el('span', 'title', item.text)); open.appendChild(el('span', 'meta', meta));
+    if (state) open.appendChild(el('span', 'state' + (item.tone === 'warn' ? ' warn' : ''), state));
+    open.addEventListener('click', function () { go(studio.tool, query); });
+    var more = el('button', 'more', '⋯'); more.type = 'button'; more.setAttribute('aria-haspopup', 'menu'); more.setAttribute('aria-label', 'More for ' + item.text);
+    more.addEventListener('click', function (e) { e.stopPropagation(); openCardMenu(more, c, studio, item, query); });
+    c.appendChild(open); c.appendChild(more);
+    if (pQuery && ACCESS.create === 'open') void paintProject(thumb, pQuery.slice('project='.length));
+    return c;
+  }
+  var menuEl = document.getElementById('cardMenu');
+  function menuAction(label, cls, fn) {
+    var row = el('button', cls || null, label); row.type = 'button'; row.setAttribute('role', 'menuitem');
+    row.addEventListener('click', function () { hideMenu(); fn(); });
+    return row;
+  }
+  function openCardMenu(trigger, _cardEl, studio, item, query) {
+    menuEl.replaceChildren();
+    var open = menuAction('Open in ' + studio.name, null, function () { go(studio.tool, query); });
+    menuEl.appendChild(open); menuEl.appendChild(el('hr'));
+    menuEl.appendChild(menuAction('Rename', null, function () { loadController().then(function (C) { C.openRename(studio, item, query); }); }));
+    menuEl.appendChild(menuAction('Duplicate', null, function () { loadController().then(function (C) { C.duplicate(studio, item, query); }); }));
+    menuEl.appendChild(menuAction('Delete', 'danger', function () { loadController().then(function (C) { C.openDelete(studio, item, query); }); }));
+    if (typeof menuEl.showPopover !== 'function') { toast('Open the card to work on it.'); return; }
+    menuEl.showPopover();
+    var r = trigger.getBoundingClientRect(), w = menuEl.offsetWidth, h = menuEl.offsetHeight;
+    var left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)), top = r.bottom + 4;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 4);
+    menuEl.style.position = 'fixed'; menuEl.style.left = left + 'px'; menuEl.style.top = top + 'px';
+    open.focus();
+  }
+  function hideMenu() { try { menuEl.hidePopover(); } catch (_) { /* already closed */ } }
+  function skeleton() {
+    var s = el('div', 'wcard skel'); s.setAttribute('aria-hidden', 'true');
+    s.appendChild(el('span', 'thumb')); s.appendChild(el('span', 'bar')); s.appendChild(el('span', 'bar short')); return s;
+  }
+
+  /* ── Continue creating: newest first, rendered as each studio answers ─────── */
+  var recentGrid = document.getElementById('recentGrid'), recentNote = document.getElementById('recentNote');
+  var metricsEl = document.getElementById('metrics'), weekNote = document.getElementById('weekNote');
+  var recentCards = [], pills = [], cantCheck = [], pending = 0;
+  function normalizeItem(studio, it) {
+    if (!it || typeof it !== 'object') return null;
+    if (Array.isArray(it.actions) && it.actions.length) return it;
+    if (typeof it.title === 'string' && typeof it.url === 'string') {
+      return { text: it.title, detail: it.detail || '', actions: [{ tool: studio.tool, query: it.url.split('?')[1] || '' }] };
+    }
+    return null;
+  }
+  function collectSummary(studio, data) {
+    (Array.isArray(data.items) ? data.items : []).forEach(function (raw) {
+      var it = normalizeItem(studio, raw); if (!it) return;
+      recentCards.push({ studio: studio, item: it, t: (function () { var m = ISO.exec(String(it.detail || '')); return m ? Date.parse(m[0]) : 0; })() });
+    });
+    (Array.isArray(data.metrics) ? data.metrics : []).slice(0, 3).forEach(function (m) { if (m && typeof m.label === 'string' && (typeof m.value === 'string' || typeof m.value === 'number')) pills.push({ studio: studio, m: { label: m.label, value: String(m.value) } }); });
+    if (data.partial === true) cantCheck.push(studio.name);
+  }
+  function renderRecent() {
+    recentGrid.replaceChildren();
+    recentCards.sort(function (a, b) { return b.t - a.t; });
+    recentCards.slice(0, 12).forEach(function (c) { recentGrid.appendChild(workCard(c.studio, c.item)); });
+    var skeletons = pending > 0 ? Math.max(2, 4 - recentCards.length) : 0;
+    for (var i = 0; i < skeletons; i++) recentGrid.appendChild(skeleton());
+    recentGrid.setAttribute('aria-busy', pending > 0 ? 'true' : 'false');
+    if (!pending && !recentCards.length) recentGrid.appendChild(el('div', 'empty', 'No saved work to show yet. Press New to start something.'));
+    var n = Math.min(recentCards.length, 12);
+    // "Recent work" is the place the concierge names for a project it just made (personas/create-editor.yaml).
+    recentNote.textContent = pending > 0 ? 'Checking your studios…' : n ? 'Recent work, newest first · ' + n + ' piece' + (n === 1 ? '' : 's') + ' across your studios' : '';
+    applyFilters();
+  }
+  function metricPill(studio, m) {
+    var p = el('div', 'metric'); var sw = el('span', 'sw'); sw.style.background = studio.swatch; p.appendChild(sw);
+    p.appendChild(el('strong', null, m.value === 'Unavailable' ? '—' : m.value)); p.appendChild(el('span', null, m.label)); return p;
+  }
+  function finishSummaries() {
+    metricsEl.replaceChildren();
+    pills.forEach(function (p) { metricsEl.appendChild(metricPill(p.studio, p.m)); });
+    if (!pills.length) metricsEl.appendChild(el('div', 'empty', 'No counts yet.'));
+    weekNote.textContent = cantCheck.length ? "Can't check: " + cantCheck.join(', ') : 'Counts come from each studio\'s own saved records.';
+  }
+  function loadSummaries() {
+    recentCards = []; pills = []; cantCheck = [];
+    var asks = STUDIOS.filter(function (studio) {
+      if (studio.summary === false) return false;   // another catalog entry already reads this app's summary
+      if (studio.app === 'create' && ACCESS.create !== 'open') { if (ACCESS.create !== 'locked') cantCheck.push(studio.name); return false; }
+      if (ACCESS[studio.app] === 'locked') return false;   // not provisioned: nothing to ask, nothing to show
+      return true;
+    });
+    pending = asks.length; renderRecent();
+    return Promise.all(asks.map(function (studio) {
+      var extra = studio.app === 'presentations' ? fetchJson('/api/presentations/editor/documents').then(function (ed) {
+        (Array.isArray(ed && ed.documents) ? ed.documents : []).forEach(function (d) {
+          if (!d || !d.id || recentCards.some(function (c) { return c.studio.app === 'presentations' && (c.item.text === d.title || itemQuery(c.studio, c.item) === 'document=' + d.id); })) return;
+          var iso = d.updatedAt || '';
+          recentCards.push({ studio: studio, item: { text: d.title || 'Untitled', detail: 'Saved ' + (d.kind || 'docx') + ' document' + (iso ? ' · ' + iso : ''), actions: [{ tool: 'create-office', query: 'document=' + d.id }] }, t: iso ? Date.parse(iso) || 0 : 0 });
+        });
+      }).catch(function () { /* structured editor documents optional */ }) : Promise.resolve();
+      return fetchJson('/api/' + studio.app + '/home-summary').then(function (data) { collectSummary(studio, data); return extra; })
+        .catch(function () { cantCheck.push(studio.name); })
+        .finally(function () { pending -= 1; renderRecent(); });
+    })).then(finishSummaries);
+  }
+
+  /* ── Search: in the app row, over your work and the templates ─────────────── */
+  var query = '';
+  var qEl = document.getElementById('q'), form = document.getElementById('searchForm'), appRow = document.getElementById('appRow');
+  var statusLine = document.getElementById('filterStatus'), hitsEl = document.getElementById('templateHits'), hitGrid = document.getElementById('hitGrid');
+  function templateMatches(q) { return allCards().filter(function (c) { return cardText(c).indexOf(q) !== -1; }); }
+  function applyFilters() {
+    var q = query.trim().toLowerCase(), matches = 0;
+    form.classList.toggle('has-q', q.length > 0);
+    Array.prototype.forEach.call(recentGrid.children, function (c) {
+      if (!c.dataset.q) return;
+      var ok = !q || c.dataset.q.indexOf(q) !== -1; c.classList.toggle('hidden', !ok); if (ok) matches++;
+    });
+    var hits = q ? templateMatches(q) : [];
+    hitGrid.replaceChildren(); hits.slice(0, 8).forEach(function (c) { hitGrid.appendChild(cardNode(c)); });
+    hitsEl.hidden = !hits.length;
+    statusLine.hidden = !q; statusLine.replaceChildren();
+    var count = matches + hits.length;
+    statusLine.appendChild(el('span', null, count ? matchWords(count) : 'No matches.'));
+    if (q) { var clear = el('button', 'link', 'Clear'); clear.type = 'button'; clear.addEventListener('click', clearSearch); statusLine.appendChild(clear); }
+    return count;
+  }
+  function clearSearch() { qEl.value = ''; query = ''; applyFilters(); qEl.focus(); }
+  qEl.addEventListener('input', function () { query = qEl.value; applyFilters(); });
+  document.getElementById('clearQ').addEventListener('click', clearSearch);
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var first = recentGrid.querySelector('.wcard:not(.hidden) .wopen') || hitGrid.querySelector('.card');
+    if (first) first.click();
+  });
+  document.getElementById('searchToggle').addEventListener('click', function () {
+    var on = !appRow.classList.contains('searching');
+    appRow.classList.toggle('searching', on); this.setAttribute('aria-expanded', on ? 'true' : 'false');
+    this.setAttribute('aria-label', on ? 'Close search' : 'Search');
+    if (on) qEl.focus(); else { qEl.value = ''; query = ''; applyFilters(); }
+  });
+  document.getElementById('hitsAll').addEventListener('click', function () { openNew({ query: query }); });
+
+  /* ── Your brand: one row while no kit exists; read only once Create is open ── */
+  function loadBrandCard() {
+    if (ACCESS.create !== 'open') return;
+    var band = document.getElementById('brandBand');
+    fetchJson('/api/create/brand-kit', 4000).then(function (data) { band.hidden = !!(data && data.kit); })
+      .catch(function () { band.hidden = true; });
+  }
+  document.getElementById('brandBand').addEventListener('click', function () { go('create-brand'); });
+
+  /* ── This app's own cockpit profile: the tile URLs a standalone open falls back to ── */
+  function loadProfile() {
+    return fetchJson('/api/ui/profile?name=create', 4000).then(function (body) {
+      // The profile endpoint answers { profile: {...} }; older builds answered the profile bare.
+      var p = (body && body.profile && typeof body.profile === 'object') ? body.profile : body;
+      var items = (p && p.ribbon && Array.isArray(p.ribbon.items)) ? p.ribbon.items : [];
+      items.forEach(function (it) { if (it && it.toolUi && it.toolUi.iframeUrl) surfaceUrls[String(it.id || '').replace(/^tool-/, '')] = it.toolUi.iframeUrl; });
+    }).catch(function () { /* No profile (standalone open): each studio's own URL is the fallback. */ });
+  }
+
+  /* ══ The New sheet ══════════════════════════════════════════════════════ */
+  /* Previews drawn from the starter's real section titles (no template ships a rendered page). */
+  function titlesOf(outline) { return String(outline || '').split(/\n\s*\n/).map(function (b) { return (b.split('\n')[0] || '').trim(); }).filter(Boolean); }
+  function firstTable(outline) {
+    var rows = String(outline || '').split('\n').filter(function (l) { return /^\s*\|/.test(l); }).slice(0, 4);
+    return rows.map(function (r) { return r.replace(/^\s*\||\|\s*$/g, '').split('|').map(function (c) { return c.trim(); }); });
+  }
+  function firstSeries(outline) {
+    return String(outline || '').split('\n').map(function (l) { var m = /^([^:|#>]{1,24}):\s*(-?[\d.,]+[kmbt%x]?)$/i.exec(l.trim()); return m ? [m[1], m[2]] : null; }).filter(Boolean).slice(0, 3);
+  }
+  function sheetPreview(st) {
+    var sheet = el('div', 'mock sheet'), tb = firstTable(st.outline), rows = tb.length ? tb : [['Label', 'Value']].concat(firstSeries(st.outline)).concat([['Total', '=SUM']]);
+    rows.slice(0, 5).forEach(function (r, i) { var row = el('div', i ? 'r' + (i === rows.length - 1 && !tb.length ? ' tot' : '') : 'hd'); r.forEach(function (c) { row.appendChild(el('span', null, c)); }); sheet.appendChild(row); });
+    return sheet;
+  }
+  function preview(st) {
+    var t = titlesOf(st.outline);
+    if (st.kind === 'xlsx') return sheetPreview(st);
+    if (st.kind === 'docx') {
+      var page = el('div', 'mock page'); page.appendChild(el('div', 't'));
+      t.slice(0, 4).forEach(function (h) { page.appendChild(el('div', 'h', h)); page.appendChild(el('div', 'l')); });
+      return page;
+    }
+    var slide = el('div', 'mock slide'); slide.appendChild(el('div', 't'));
+    var cols = el('div', 'cols'), left = el('div', 'col'), right = el('div', 'col');
+    t.slice(0, 3).forEach(function (h) { left.appendChild(el('div', 'h', h)); left.appendChild(el('div', 'l')); });
+    right.style.display = 'flex'; right.style.alignItems = 'flex-end'; right.style.gap = '3px'; right.style.height = '34px';
+    [10, 18, 26, 22].forEach(function (hgt) { var b = el('div', 'bar'); b.style.height = hgt + 'px'; b.style.flex = '1'; right.appendChild(b); });
+    cols.appendChild(left); cols.appendChild(right); slide.appendChild(cols);
+    return slide;
+  }
+  function otherPreview(item) {
+    if (item.preview === 'design') { var design = el('div', 'mock design'); design.appendChild(svgNode('<svg viewBox="0 0 160 90" aria-hidden="true"><rect x="12" y="13" width="44" height="6" fill="#bef264"/><rect x="12" y="32" width="110" height="10" fill="#ffffff"/><rect x="12" y="49" width="86" height="10" fill="#ffffff"/><circle cx="137" cy="75" r="29" fill="#a78bfa"/></svg>')); return design; }
+    if (item.preview === 'cube') { var model = el('div', 'mock photo cube'); model.appendChild(svgNode('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>')); return model; }
+    if (item.preview === 'photo') { var p = el('div', 'mock photo'); p.appendChild(svgNode('<svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="30" r="14" fill="#7d2ae8"/><path d="M12 76c3-18 15-24 28-24s25 6 28 24" fill="#a259ff"/></svg>')); return p; }
+    var ph = el('div', 'mock phone'); var sc = el('div', 'screen'); sc.appendChild(svgNode('<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M8 6l10 6-10 6z"/></svg>')); ph.appendChild(sc); return ph;
+  }
+
+  /* ── State of the sheet ── */
+  var KINDS = [], STARTERS = [], activeCat = 'foryou', activeGroup = 'all', tquery = '';
+  function kindOf(id) { for (var i = 0; i < KINDS.length; i++) if (KINDS[i].id === id) return KINDS[i]; return null; }
+  function groupLabel(kindId, groupId) { var k = kindOf(kindId); if (!k || !Array.isArray(k.groups)) return groupId; for (var i = 0; i < k.groups.length; i++) if (k.groups[i].id === groupId) return k.groups[i].label; return groupId; }
+  function officeQuery(st) { return 'kind=' + encodeURIComponent(st.kind) + '&starter=' + encodeURIComponent(st.id) + '&theme=' + encodeURIComponent(st.theme || ''); }
+  var BADGE = { pptx: 'Slides', docx: 'Document', xlsx: 'Spreadsheet' };
+
+  /* Every template, normalised: image designs first, then the Office starters, then the other studios. */
+  function allCards() {
+    var other = OTHER.map(function (o) { var s = byTool[o.tool]; return { id: 'other-' + o.id, cat: o.cat, group: o.group, groupLabel: o.groupLabel, name: o.name, desc: o.desc, badge: s.name, tint: TINT[o.cat], tool: o.tool, app: s.app, query: o.query || '', other: o }; });
+    var office = STARTERS.map(function (st) { return { id: 'office-' + st.id, cat: st.kind, group: st.group, groupLabel: groupLabel(st.kind, st.group), name: st.name, desc: st.desc, icon: st.icon, badge: BADGE[st.kind], tint: TINT[st.kind], tool: 'create-office', app: 'presentations', query: officeQuery(st), st: st }; });
+    return other.filter(function (c) { return c.cat === 'image'; }).concat(office, other.filter(function (c) { return c.cat !== 'image'; }));
+  }
+  function cardText(c) { return (c.name + ' ' + c.desc + ' ' + c.groupLabel + ' ' + c.cat).toLowerCase(); }
+  function cardNode(c) {
+    var access = ACCESS[c.app], studio = byTool[c.tool];   // undefined until the probe answers: no badge, still opens
+    var b = el(access === 'locked' ? 'div' : 'button', 'card' + (access === 'locked' ? ' locked' : '')); b.dataset.q = cardText(c); b.title = c.desc;
+    if (access !== 'locked') b.type = 'button';
+    var pv = el('span', 'pv t-' + c.tint); pv.appendChild(el('span', 'badge', c.badge)); if (c.icon) pv.appendChild(el('span', 'icon', c.icon));
+    pv.appendChild(c.st ? preview(c.st) : otherPreview(c.other));
+    if (access === 'locked') pv.appendChild(el('span', 'lock', '🔒 Not provisioned'));
+    else if (access === 'unknown') pv.appendChild(el('span', 'lock unknown', 'Access: can’t check'));
+    b.appendChild(pv); b.appendChild(el('span', 'name', c.name));
+    if (access === 'locked') {   // a card, not a button: its Access link is the one thing to press
+      b.setAttribute('aria-label', c.name + ' — not provisioned: ' + studio.name + ' is not assigned to you');
+      b.setAttribute('aria-disabled', 'true'); b.appendChild(accessLink(c.app));
+      b.addEventListener('click', function () { toast(studio.name + ' is not assigned to you — an administrator grants it in Access.'); });
+      return b;
+    }
+    b.setAttribute('aria-label', c.name + ' — ' + c.desc);
+    b.addEventListener('click', function () { if (go(c.tool, c.query)) closeNew(true); });
+    return b;
+  }
+  function blankNode(blank) {
+    var studio = byTool[blank.tool], locked = ACCESS[studio.app] === 'locked';
+    var b = el('button', 'blank' + (locked ? ' locked' : '')); b.type = 'button'; b.dataset.blank = blank.id;
+    var thumb = el('span', 'bthumb t-' + blank.tint); thumb.appendChild(svgNode(art(blank.art)));
+    if (locked) thumb.appendChild(el('span', 'lockdot', '🔒'));
+    b.appendChild(thumb); b.appendChild(el('b', null, blank.label)); b.appendChild(el('span', 'hint', blank.hint));
+    b.setAttribute('aria-label', 'Blank ' + blank.label.toLowerCase() + ' — opens ' + studio.name + (locked ? ', not assigned to you' : ''));
+    if (locked) b.setAttribute('aria-disabled', 'true');
+    b.addEventListener('click', function () { if (go(blank.tool, blank.query || '')) closeNew(true); });
+    return b;
+  }
+  var blankRow = document.getElementById('blankRow'), customForm = document.getElementById('customSizeForm');
+  var customW = document.getElementById('customWidth'), customH = document.getElementById('customHeight'), customErr = document.getElementById('customSizeError');
+  function renderBlanks() {
+    blankRow.replaceChildren();
+    BLANKS.forEach(function (blank) { blankRow.appendChild(blankNode(blank)); });
+    var locked = ACCESS.create === 'locked';
+    var custom = el('button', 'blank' + (locked ? ' locked' : '')); custom.type = 'button'; custom.dataset.blank = 'custom';
+    var thumb = el('span', 'bthumb t-lilac'); thumb.appendChild(svgNode('<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 15v5h-5M4 4l7 7M20 20l-7-7"/></svg>'));
+    if (locked) thumb.appendChild(el('span', 'lockdot', '🔒'));
+    custom.appendChild(thumb); custom.appendChild(el('b', null, 'Custom size')); custom.appendChild(el('span', 'hint', '16 – 8192 px'));
+    custom.setAttribute('aria-label', 'Custom size — opens Image editor' + (locked ? ', not assigned to you' : ''));
+    custom.setAttribute('aria-expanded', customForm.hidden ? 'false' : 'true');
+    if (locked) custom.setAttribute('aria-disabled', 'true');
+    custom.addEventListener('click', function () {
+      if (locked) { toast('Image editor is not assigned to you — an administrator grants it in Access.'); return; }
+      customForm.hidden = !customForm.hidden; customErr.hidden = true;
+      custom.setAttribute('aria-expanded', customForm.hidden ? 'false' : 'true');
+      if (!customForm.hidden) { customW.focus(); customW.select(); }
+    });
+    blankRow.appendChild(custom);
+  }
+  document.getElementById('customSizeCancel').addEventListener('click', function () { customForm.hidden = true; customErr.hidden = true; renderBlanks(); });
+  customForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var parsed = parseCustomSize(customW.value, customH.value);
+    if (!parsed.ok) { customErr.textContent = parsed.message; customErr.hidden = false; return; }
+    customErr.hidden = true;
+    if (go('create-editor', parsed.query)) closeNew(true);
+  });
+
+  var importIn = document.getElementById('importInput'), importBox = document.getElementById('importBox');
+  function resetImportUi() { importBox.hidden = true; importIn.value = ''; if (actionsPromise) void actionsPromise.then(function (C) { C.resetImport(); }); }
+  document.getElementById('importFile').addEventListener('click', function () { void loadController(); importIn.click(); });
+  importIn.addEventListener('change', function () {
+    var f = this.files && this.files[0]; if (!f) return;
+    loadController().then(function (C) { C.runImport(f, {}); });
+  });
+
+  /* ── Render the template half ── */
+  var catsEl = document.getElementById('cats'), chipsEl = document.getElementById('chips'), secEl = document.getElementById('sections');
+  function renderCats() {
+    catsEl.replaceChildren();
+    var cards = allCards();
+    CATEGORIES.forEach(function (c) {
+      var b = el('button', 'cat'); b.type = 'button'; b.dataset.cat = c.id; b.setAttribute('aria-pressed', c.id === activeCat ? 'true' : 'false');
+      var n = c.id === 'foryou' ? cards.length : cards.filter(function (x) { return x.cat === c.id; }).length;
+      b.appendChild(el('span', 'n', c.name)); b.appendChild(el('span', 'c', n));
+      b.addEventListener('click', function () { activeCat = c.id; activeGroup = 'all'; renderTemplates(); catsEl.querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); });
+      catsEl.appendChild(b);
+    });
+  }
+  function groupsFor(cat) {
+    if (cat === 'foryou') return [];
+    var seen = {}, out = [];
+    allCards().filter(function (c) { return c.cat === cat; }).forEach(function (c) { if (!seen[c.group]) { seen[c.group] = true; out.push({ id: c.group, label: c.groupLabel }); } });
+    return out;
+  }
+  function renderChips() {
+    chipsEl.replaceChildren();
+    var groups = groupsFor(activeCat); if (groups.length < 2) return;
+    [{ id: 'all', label: 'Everything' }].concat(groups).forEach(function (g) {
+      var b = el('button'); b.type = 'button'; b.setAttribute('aria-pressed', g.id === activeGroup ? 'true' : 'false');
+      var sw = el('span', 'sw'); sw.style.background = g.id === 'all' ? 'var(--gradient)' : (SWATCH[g.id] || 'var(--accent)'); b.appendChild(sw); b.appendChild(el('span', null, g.label));
+      b.addEventListener('click', function () { activeGroup = g.id; renderTemplates(); chipsEl.querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); });
+      chipsEl.appendChild(b);
+    });
+  }
+  function section(title, sub, cards) {
+    var s = el('section', 'sec'); if (title) s.appendChild(el('h4', null, title)); if (sub) s.appendChild(el('p', 'sub', sub));
+    var g = el('div', 'tgrid'); cards.forEach(function (c) { g.appendChild(cardNode(c)); }); s.appendChild(g); return s;
+  }
+  function noMatch() {
+    var box = el('div', 'nomatch'); box.appendChild(el('b', null, 'No templates match'));
+    box.appendChild(el('span', null, 'Try another word, or clear the search and the format.'));
+    var clear = el('button', 'btn2', 'Clear'); clear.type = 'button'; clear.id = 'tplReset';
+    clear.addEventListener('click', function () { tquery = ''; tqEl.value = ''; activeCat = 'foryou'; activeGroup = 'all'; renderTemplates(); tqEl.focus(); });
+    box.appendChild(clear); return box;
+  }
+  function renderSections() {
+    secEl.replaceChildren();
+    var q = tquery.trim().toLowerCase(), k = kindOf(activeCat);
+    var mine = allCards().filter(function (c) {
+      return (activeCat === 'foryou' || c.cat === activeCat) && (activeGroup === 'all' || c.group === activeGroup) && (!q || cardText(c).indexOf(q) !== -1);
+    });
+    document.getElementById('tplSearchForm').classList.toggle('has-q', q.length > 0);
+    if (!mine.length) { secEl.appendChild(noMatch()); return; }
+    if (q || activeCat === 'foryou' || activeGroup !== 'all') {
+      secEl.appendChild(section(q ? matchWords(mine.length) : '', activeGroup !== 'all' && k ? 'Opens in ' + k.opens + '.' : '', mine)); return;
+    }
+    groupsFor(activeCat).forEach(function (g) {
+      var own = mine.filter(function (c) { return c.group === g.id; });
+      if (own.length) secEl.appendChild(section(g.label, k ? 'Opens in ' + k.opens + '.' : '', own));
+    });
+  }
+  function renderTemplates() { renderCats(); renderChips(); renderSections(); }
+  function renderSheet() { renderBlanks(); renderTemplates(); }
+
+  var tqEl = document.getElementById('tq');
+  tqEl.addEventListener('input', function () { tquery = tqEl.value; renderSections(); });
+  document.getElementById('tplClear').addEventListener('click', function () { tquery = ''; tqEl.value = ''; renderSections(); tqEl.focus(); });
+  document.getElementById('tplSearchForm').addEventListener('submit', function (e) { e.preventDefault(); var first = secEl.querySelector('.card'); if (first) first.click(); });
+
+  /* ── Open and close: a sheet on a phone, a dialog on desktop; Back, Escape, the scrim and Done close it ── */
+  var sheet = document.getElementById('newSheet'), sheetPushed = false;
+  function openNew(opts) {
+    opts = opts || {};
+    customForm.hidden = true; customErr.hidden = true; resetImportUi();
+    if (opts.cat && CATEGORIES.some(function (c) { return c.id === opts.cat; })) { activeCat = opts.cat; activeGroup = 'all'; }
+    if (typeof opts.query === 'string') { tquery = opts.query; tqEl.value = opts.query; }
+    renderSheet();
+    if (!sheet.open) sheet.showModal();
+    if (!sheetPushed) { try { history.pushState({ createNew: true }, ''); sheetPushed = true; } catch (_) { /* no history in this frame */ } }
+    var first = blankRow.querySelector('.blank:not(.locked)'); if (first && !opts.query) first.focus({ preventScroll: true }); else tqEl.focus();
+  }
+  /** @param {boolean} leaving A studio opens next: keep the history entry, the navigation replaces it. */
+  function closeNew(leaving) {
+    if (sheet.open) sheet.close();
+    if (sheetPushed && !leaving) { sheetPushed = false; history.back(); } else sheetPushed = false;
+    document.getElementById('newBtn').focus({ preventScroll: true });
+  }
+  window.addEventListener('popstate', function () { sheetPushed = false; if (sheet.open) sheet.close(); });
+  sheet.addEventListener('cancel', function (e) { e.preventDefault(); closeNew(false); });
+  sheet.addEventListener('click', function (e) { if (e.target === sheet) closeNew(false); });
+  document.getElementById('newDone').addEventListener('click', function () { closeNew(false); });
+  document.getElementById('newBtn').addEventListener('click', function () { openNew({}); });
+
+  /* ── The shell's assistant orb rests above --oshal-app-bottom-inset on a phone (cockpit jarvis-orb.js, the same
+     contract the shared editor reports its pane bar through), so Home reports New's top edge and the orb sits above
+     New instead of on it. Removed again when Home goes away. ── */
+  function orbInset(viewHeight, frameTop, fabTop) { return Math.max(0, Math.round(viewHeight - (frameTop + fabTop) - 4)); }
+  function clearOrb() {
+    try {
+      var outer = window.parent !== window ? window.parent.document.documentElement : null, frame = window.frameElement;
+      var fab = document.getElementById('newBtn');
+      if (!outer || !frame) return;
+      var box = fab ? fab.getBoundingClientRect() : null;   // New is position:fixed, so offsetParent is always null
+      if (!box || !box.height) { outer.style.removeProperty('--oshal-app-bottom-inset'); return; }
+      var inset = orbInset(window.parent.innerHeight, frame.getBoundingClientRect().top, box.top);
+      outer.style.setProperty('--oshal-app-bottom-inset', inset + 'px');
+    } catch (_) { /* a standalone or cross-origin open has no orb to move */ }
+  }
+  clearOrb();
+  window.addEventListener('resize', clearOrb);
+  window.addEventListener('load', clearOrb);
+  window.addEventListener('pagehide', function () { try { window.parent.document.documentElement.style.removeProperty('--oshal-app-bottom-inset'); } catch (_) { /* no shell */ } });
+  (function swipeDown() {
+    var y0 = null, grip = document.getElementById('sheetHead'), handle = document.getElementById('sheetHandle');
+    [grip, handle].forEach(function (n) {
+      n.addEventListener('pointerdown', function (e) { if (e.pointerType !== 'mouse') y0 = e.clientY; });
+      n.addEventListener('pointerup', function (e) { if (y0 !== null && e.clientY - y0 > 80) closeNew(false); y0 = null; });
+    });
+  })();
+
+  /* ── The Office catalog, from the owning app ── */
+  function loadStarters() {
+    return fetchJson('/api/presentations/sections/starters', 4000).then(function (cat) {
+      KINDS = Array.isArray(cat.kinds) ? cat.kinds : [];
+      STARTERS = (Array.isArray(cat.starters) ? cat.starters : []).filter(function (s) { return s && /^[a-z0-9-]+$/.test(String(s.id)) && /^(pptx|docx|xlsx)$/.test(String(s.kind)); });
+      renderTemplates(); applyFilters();
+    }).catch(function () {
+      KINDS = []; STARTERS = [];   // the Blank row still opens every Office kind
+      if (sheet.open) toast('AI Office templates could not be loaded — Blank still opens each studio.');
+    });
+  }
+  /** Access answers re-draw what depends on them: locks on blanks and template cards. */
+  function applyAccess() { if (sheet.open) renderSheet(); else renderBlanks(); }
+
+  /* An address can open New directly: /api/create/home?new=1[&cat=docx] (the old /api/create/new forwards here). */
+  function openFromAddress() {
+    var params = new URLSearchParams(window.location.search);
+    if (params.get('new') !== '1') return;
+    var cat = params.get('cat'); params.delete('new'); params.delete('cat');
+    try { history.replaceState(history.state, '', window.location.pathname + (params.toString() ? '?' + params.toString() : '') + window.location.hash); } catch (_) { /* address stays */ }
+    openNew({ cat: cat || '' });
+  }
+
+  // Audience view (ADR-164 D6): under a view the page starts nothing; without one, or on a core without the kit, it starts as before.
+  if (!window.AppView || !AppView.active()) {
+  renderBlanks();
+  loadStarters();
+  openFromAddress();
+  Promise.all(STUDIOS.map(function (s) { return accessFor(s.app).then(function (state) { ACCESS[s.app] = state; }); })).then(function () {
+    applyAccess();
+    openIncomingArtifact();
+    loadProfile();
+    loadSummaries();
+    loadBrandCard();
+  });
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+# CAD Studio engine -- the parametric CAD kernel. CadQuery is a Python front to Open CASCADE
+# Technology (OCCT, the B-rep kernel FreeCAD uses); its wheels bundle the kernel (cadquery-ocp).
+# Exact transitive pins live in requirements-lock.txt (pip freeze of a clean build).
+# 2.8.0 is the first CadQuery whose kernel (cadquery-ocp 7.9.3.x) publishes linux/aarch64 wheels as well as
+# x86_64, so the same pins build on an arm64 box (DGX Spark). 2.5.2 needed cadquery-ocp 7.7.x: x86_64 only.
+cadquery==2.8.0

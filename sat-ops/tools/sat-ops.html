@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<!--
+  CHANGE LOG
+  1 | maintainer@emeraldcoastsystemsgroup.com | sat-ops 1.2.6 (Roger, 2026-11-16, "for the last time": every chat surface
+    is the core Jarvis chat window, with its model menu). The Sat operator section drew a chat of its own over
+    POST /api/sat/chat (a log, a message box, Ask and a Load draft button): no model menu, no conversations, no files,
+    no voice. It is now the kernel's one chat window as Sat Ops' concierge (/shared/ui/js/jarvis-chat-frame.js, the
+    bot sat-operator) in the same place, between Selected sat and Pass windows. Every turn carries what this screen
+    shows (satScreenState: the UTC clock, the fleet and catalog as listed, the conjunction screen, the selected sat and
+    its console, and the ground station and Pass windows table in the GROUND STATION / PASS WINDOWS ON SCREEN lines the
+    old request carried) as context.screen_state. A command the bot suggests is the window's approval card for
+    sat-point-command or sat-mode-command, which replaces Load draft: nothing is sent until the person presses Approve,
+    and the page reads the fleet again when the window says a Sat Ops card ran (oshal-package-tool-done). The console
+    and its own Approve dialog are unchanged; the audience views load nothing more.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sat Ops — Fleet Plane</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Business shell opens this page with ?audience=company: the simulated fleet (sim
+     nodes, recent and stale heartbeats, each node's last reported ADCS mode, pointing error and wheel momentum) and the
+     loaded orbit catalog, from the SAME GET /api/sat/fleet and GET /api/sat/catalog the full page reads on boot,
+     painted by the shared kit in the company grammar. On open it makes only those two reads, both listings of the API
+     process's in-memory registries with no side effect. It never computes a ground track, a pass window or a
+     conjunction screen, never asks the sat-operator concierge, never registers or removes a TLE, never sends a node
+     command and mounts no connected actions. Any other request runs the full Sat Ops page below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<style>
+  /* The console pins its body to one screen (a two-row grid with overflow hidden) and styles bare main and section
+     elements; under an audience view the kit's root is a plain block that grows and scrolls. */
+  html[data-audience] body { display: block; height: auto; overflow: visible; }
+  html[data-audience] main#av-root { display: block; }
+  html[data-audience] #av-root section.av-stats { padding: 0; }
+</style>
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var FULL = '/cockpit/?app=sat-ops', KICKER = 'Engineering · Sat Ops';
+  var ENGINES = { rk4: 'RK4 sim', nasa42: 'NASA 42 sim' };
+  // Both reads answer { ok, status, body }: body is null when the answer is not JSON, status 0 when nothing answered.
+  function read(path) {
+    return fetch('/api/sat' + path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j }; }, function () { return { ok: r.ok, status: r.status, body: null }; });
+    }, function () { return { ok: false, status: 0, body: null }; });
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function finite(v) { return typeof v === 'number' && isFinite(v); }
+  // A node is recent while the fleet registry still counts its heartbeat as fresh (online); otherwise it is stale.
+  function recent(f) { return f.online === true; }
+  function byRecent(a, b) { return (recent(b) - recent(a)) || ((Number(b.lastSeenMs) || 0) - (Number(a.lastSeenMs) || 0)) || String(a.satId).localeCompare(String(b.satId)); }
+  function byRegistered(a, b) { return ((Number(b.updatedUtcMs) || 0) - (Number(a.updatedUtcMs) || 0)) || String(a.satId).localeCompare(String(b.satId)); }
+  // One fleet row: the node's LAST report (a stale node keeps what it said before its heartbeats stopped).
+  function fleetRow(f) {
+    var t = f.telemetry && typeof f.telemetry === 'object' ? f.telemetry : null, adcs = t && t.adcs && typeof t.adcs === 'object' ? t.adcs : null;
+    return [String(f.satId || '—'), ENGINES[f.engine] || (f.engine ? String(f.engine) : '—'),
+      recent(f) ? { text: 'Recent', tone: 'ok' } : { text: 'Stale', tone: 'warn' },
+      t && t.mode ? String(t.mode) : 'No telemetry yet',
+      { text: t && finite(t.pointingErrorDeg) ? t.pointingErrorDeg.toFixed(2) + '°' : '—' },
+      { text: adcs && finite(adcs.momentumFrac) ? Math.round(adcs.momentumFrac * 100) + '%' : '—' },
+      finite(f.lastSeenMs) ? A.when(f.lastSeenMs) : 'never'];
+  }
+  // One catalog row, joined to its attitude node by sat id the way the full page joins the two views.
+  function orbitRow(c, rows) {
+    var node = rows.filter(function (f) { return f.satId === c.satId; })[0];
+    return [String(c.satId || '—'), c.name ? String(c.name) : '—', finite(c.satnum) ? String(c.satnum) : '—',
+      node ? (recent(node) ? { text: 'Recent heartbeat', tone: 'ok' } : { text: 'Stale heartbeat', tone: 'warn' }) : 'None',
+      finite(c.updatedUtcMs) ? A.when(c.updatedUtcMs) : '—'];
+  }
+  function stats(rows, orbits) {
+    var fresh = rows.filter(recent).length, stale = rows.length - fresh;
+    return [
+      { id: 'nodes', label: 'Sim nodes', value: rows.length },
+      { id: 'recent', label: 'Recent heartbeats', value: fresh },
+      { id: 'stale', label: 'Stale heartbeats', value: stale, tone: stale > 0 ? 'warn' : null },
+      { id: 'orbits', label: 'Orbits loaded', value: orbits ? orbits.length : '—', hint: orbits ? 'TLE records' : 'Could not check' }
+    ];
+  }
+  function headline(rows, orbits) {
+    var fresh = rows.filter(recent).length;
+    if (fresh > 0) return (fresh === rows.length ? plural(fresh, 'simulated sat', 'simulated sats') : fresh + ' of ' + rows.length + ' simulated sats') + ' heartbeating';
+    if (rows.length) return 'No recent heartbeat from ' + plural(rows.length, 'simulated sat', 'simulated sats');
+    if (orbits && orbits.length) return plural(orbits.length, 'orbit', 'orbits') + ' loaded, no sat node heartbeating';
+    return orbits ? 'No sat nodes or orbits yet' : 'No sat nodes heartbeating';
+  }
+  function lede(rows, orbits) {
+    if (rows.length || (orbits && orbits.length)) return 'Simulation only: every engine is a simulator and nothing here sends a command. The fleet and the orbit catalog are held in the API process’s memory and reset when it restarts.';
+    return 'A sat shows here once its sat node heartbeats in, and an orbit once a TLE is registered in Sat Ops. Every engine is a simulator and nothing here sends a command.';
+  }
+  function model(rows, orbits) {
+    var sats = rows.slice().sort(byRecent), loaded = orbits ? orbits.slice().sort(byRegistered) : [];
+    return { kicker: KICKER, title: headline(rows, orbits), lede: lede(rows, orbits),
+      actions: [{ label: 'Open the fleet plane', primary: true, onClick: function () { A.open(FULL); } }],
+      stats: stats(rows, orbits),
+      sections: [
+        { kind: 'table', id: 'fleet', title: 'Fleet (attitude nodes)', empty: 'No sat node has heartbeated since the API process started.',
+          note: 'Heartbeat is the fleet registry’s own reading. Mode, pointing error and wheel momentum are each node’s last report, so a stale row shows what that node reported before its heartbeats stopped. Pointing error reads — when the node reports no pointing target.',
+          columns: ['Sat', 'Engine', 'Heartbeat', 'Mode', { label: 'Pointing error', align: 'right' }, { label: 'Wheel momentum', align: 'right' }, 'Last heard'],
+          rows: sats.map(fleetRow) },
+        { kind: 'table', id: 'orbits', title: 'Orbit catalog (TLE)', empty: orbits ? 'No orbits loaded yet.' : 'The orbit catalog could not be read just now.',
+          note: 'TLE records are loaded inputs, not orbit-quality certification. Ground tracks, pass windows and conjunction screening are computed on request in Sat Ops, never from this view.',
+          columns: ['Sat', 'Name', 'NORAD no.', 'Attitude node', 'Registered'],
+          rows: loaded.map(function (c) { return orbitRow(c, rows); }) }
+      ] };
+  }
+  function refused(res) {
+    if (res.status === 401) return { kicker: KICKER, title: 'Sign in to see the sat fleet', lede: 'Sat Ops shows its simulated fleet to a signed-in operator, and this session is not signed in.' };
+    if (res.status === 403) return { kicker: KICKER, title: 'This account cannot open Sat Ops', lede: 'The Sat Ops routes refused this account (HTTP 403).' };
+    return null;
+  }
+  function company() {
+    // The catalog is the second read: when it fails, the fleet still shows and the orbit count reads Could not check.
+    return Promise.all([read('/fleet'), read('/catalog')]).then(function (r) {
+      var fleet = r[0], catalog = r[1], stop = refused(fleet) || refused(catalog);
+      if (stop) return stop;
+      if (!fleet.status) throw new Error('Sat Ops could not be reached just now.');
+      if (!fleet.ok) throw new Error('Sat Ops could not read the fleet (HTTP ' + fleet.status + ').');
+      if (!fleet.body || !Array.isArray(fleet.body.fleet)) throw new Error('Sat Ops sent an answer this view could not read.');
+      return model(fleet.body.fleet, catalog.ok && catalog.body && Array.isArray(catalog.body.catalog) ? catalog.body.catalog : null);
+    });
+  }
+  // ADR-164 D6: the other shells' audience (family) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'sat-ops', escapeLabel: 'Open Sat Ops in the cockpit', audiences: { company: company, family: company } });
+})();
+</script>
+<style>
+  /* Self-contained surface theme (embedded-surface rule: own your CSS). */
+  :root {
+    --bg: var(--bg-primary, #06080f);
+    --panel: var(--bg-card, #0c1120);
+    --panel2: var(--bg-tertiary, #101730);
+    --line: var(--border-color, #1c2745);
+    --text: var(--text-primary, #d7e0f4);
+    --dim: var(--text-secondary, #7c89a8);
+    --accent: var(--accent-primary, #5aa7ff);
+    --ok: var(--status-success, #38d39f);
+    --warn: var(--status-warning, #ffc857);
+    --bad: var(--status-error, #ff6b6b);
+    --purple: #b78aff;
+    font-size: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif;
+    display: grid; grid-template-rows: 44px 1fr; overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px; padding: 0 14px;
+    background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  header h1 { font-size: 15px; font-weight: 600; letter-spacing: 0.4px; }
+  header .sim-badge {
+    font-size: 11px; color: var(--ok); border: 1px solid var(--ok);
+    border-radius: 10px; padding: 2px 8px; opacity: 0.9;
+  }
+  header .spacer { flex: 1; }
+  header .clock { font-variant-numeric: tabular-nums; color: var(--dim); font-size: 12px; }
+  main { display: grid; grid-template-columns: 300px 1fr 330px; min-height: 0; }
+  /* ── left: fleet + catalog ── */
+  #left, #right { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; }
+  #right { border-right: none; border-left: 1px solid var(--line); }
+  section { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  section h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin-bottom: 8px; }
+  .sat-row {
+    display: flex; align-items: center; gap: 8px; padding: 6px 8px; margin: 3px 0;
+    border: 1px solid transparent; border-radius: 6px; cursor: pointer; font-size: 13px;
+  }
+  .sat-row:hover { background: var(--panel2); }
+  .sat-row.sel { border-color: var(--accent); background: var(--panel2); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .sat-row .meta { color: var(--dim); font-size: 11px; margin-left: auto; text-align: right; }
+  .mode-chip { font-size: 10px; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--line); }
+  .mode-POINT { color: var(--ok); border-color: var(--ok); }
+  .mode-SLEW { color: var(--accent); border-color: var(--accent); }
+  .mode-DETUMBLE { color: var(--warn); border-color: var(--warn); }
+  .mode-DESAT { color: var(--purple); border-color: var(--purple); }
+  .mode-SAFE { color: var(--dim); }
+  button {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  /* The navy fill is fixed, so the label colour is fixed too: a host theme's dark --text must not land on it. */
+  button.primary { background: #14335c; border-color: var(--accent); color: #eef4ff; }
+  .sat-row .remove { margin-left: 6px; font-size: 11px; padding: 2px 8px; }
+  button.danger { border-color: var(--bad); color: var(--bad); }
+  button:disabled { opacity: 0.4; cursor: default; }
+  /* UX audit 2026-11-06: the globe and catalog controls measured 20-26px; each is at least 44px tall on a touch screen
+     or a phone-width page (design standard touch targets). */
+  @media (pointer: coarse), (max-width: 760px) {
+    #btnAutoRot, #btnFrame, #catAdd, .sat-row .remove { min-height: 44px; min-width: 44px; padding: 0 14px; font-size: 13px; }
+  }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  input, select, textarea {
+    background: var(--bg); color: var(--text); border: 1px solid var(--line);
+    border-radius: 5px; padding: 5px 7px; font-size: 12px; width: 100%;
+  }
+  textarea { font-family: Consolas, monospace; font-size: 11px; resize: vertical; }
+  label { font-size: 11px; color: var(--dim); display: block; margin: 6px 0 2px; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .row > * { flex: 1; }
+  /* ── center: 3D + map ── */
+  #center { display: grid; grid-template-rows: 1fr 220px; min-width: 0; min-height: 0; }
+  #view3dWrap, #mapWrap { position: relative; min-height: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .overlay {
+    position: absolute; top: 8px; left: 10px; font-size: 11px; color: var(--dim);
+    background: rgba(6,8,15,0.55); padding: 4px 8px; border-radius: 6px; pointer-events: none;
+  }
+  #view3dCtl { position: absolute; top: 8px; right: 10px; display: flex; gap: 6px; }
+  #view3dCtl button { font-size: 11px; padding: 3px 8px; }
+  #mapWrap { border-top: 1px solid var(--line); }
+  /* ── tables ── */
+  table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  th { text-align: left; color: var(--dim); font-weight: 500; padding: 3px 6px; border-bottom: 1px solid var(--line); }
+  td { padding: 3px 6px; border-bottom: 1px solid rgba(28,39,69,0.5); font-variant-numeric: tabular-nums; }
+  .miss-bad { color: var(--bad); font-weight: 600; }
+  .miss-warn { color: var(--warn); }
+  .empty { color: var(--dim); font-size: 12px; padding: 6px; }
+  /* ── modal ── */
+  #modal {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none;
+    align-items: center; justify-content: center; z-index: 50;
+  }
+  #modal .card {
+    background: var(--panel); border: 1px solid var(--accent); border-radius: 10px;
+    padding: 18px; width: 380px; max-width: 92vw;
+  }
+  #modal h3 { font-size: 14px; margin-bottom: 8px; }
+  #modal .body { font-size: 12.5px; color: var(--dim); margin-bottom: 14px; white-space: pre-wrap; }
+  #modal .actions { display: flex; gap: 8px; justify-content: flex-end; }
+  #toast {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 14px; font-size: 12.5px; display: none; z-index: 60; max-width: 70vw;
+  }
+  .telemetry-grid { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; }
+  .telemetry-grid .k { color: var(--dim); }
+  .telemetry-grid .v { font-variant-numeric: tabular-nums; text-align: right; }
+  /* The Sat operator is the one chat window (jarvis-chat-frame.js): it fills its section of the right pane. */
+  #satOperator { padding: 0; }
+  #satOperator .jarvis-chat-frame { display: block; width: 100%; height: 460px; border: 0; }
+
+  /* Stack the desktop flight console when the surface is narrow. */
+  @media (max-width: 1080px) {
+    html, body { height: auto; min-height: 100%; }
+    body {
+      display: block;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      min-height: 44px;
+      padding: 8px 12px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    header h1 { flex: 1 1 auto; }
+    header .spacer { display: none; }
+    header .sim-badge {
+      order: 3;
+      flex: 1 0 100%;
+      border: 0;
+      padding: 0;
+    }
+    header .clock { display: none; }
+    header #btnHelp { min-height: 36px; margin-left: 0 !important; }
+    main { display: flex; flex-direction: column; width: 100%; min-width: 0; }
+    #left, #right {
+      width: 100%;
+      min-width: 0;
+      overflow: visible;
+      border-right: 0;
+      border-left: 0;
+    }
+    #center {
+      width: 100%;
+      min-height: 580px;
+      grid-template-rows: minmax(340px, 52vh) 240px;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+    section { overflow-x: auto; }
+    .row { flex-wrap: wrap; }
+    .row > * { flex: 1 1 120px; min-width: 0; }
+    button { min-height: 44px; }
+    input, select, textarea { min-height: 44px; font-size: 16px; }
+    textarea { font-size: 16px; }
+    #view3dCtl {
+      top: auto;
+      right: 8px;
+      bottom: 8px;
+      left: 8px;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+    #view3dCtl button { min-height: 36px; }
+    #satOperator .jarvis-chat-frame { height: min(560px, 75dvh); }
+    #toast { width: max-content; max-width: calc(100vw - 24px); }
+    #helpModal > div { padding: 16px !important; }
+  }
+
+  @media (max-width: 420px) {
+    section { padding: 10px; }
+    #center { grid-template-rows: 320px 220px; min-height: 540px; }
+    .overlay { right: 8px; max-width: calc(100% - 18px); }
+  }
+</style>
+<!-- Shared glass treatment (contract: tests/unit/surface-glass-assets.spec.ts); after local styles. -->
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+</head>
+<body>
+<header>
+  <h1 class="sr-only">Sat Ops</h1><!-- named once: the shell's app bar already says Sat Ops; the SIM FLEET badge stays -->
+  <span class="sim-badge">SIM FLEET — commands cannot leave simulation</span>
+  <span class="spacer"></span>
+  <span class="clock" id="clock"></span>
+  <button id="btnHelp" title="Operator guide" style="margin-left:10px">? Help</button>
+</header>
+
+<div id="helpModal" style="position:fixed; inset:0; background:rgba(0,0,0,0.65); display:none; align-items:center; justify-content:center; z-index:70">
+  <div style="background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:20px 24px; width:640px; max-width:94vw; max-height:86vh; overflow-y:auto; font-size:12.5px; line-height:1.55">
+    <div style="display:flex; align-items:center; margin-bottom:10px">
+      <h3 style="font-size:15px">Sat Ops — operator guide</h3>
+      <span style="flex:1"></span>
+      <button id="helpClose">Close</button>
+    </div>
+    <p style="color:var(--dim); margin-bottom:10px">Satellites are swarm nodes (ADR-102). Each sat runs its own ADCS — MEKF attitude estimation, a SAFE/DETUMBLE/SLEW/POINT/DESAT mode manager, magnetorquer momentum dumping — against a simulator engine (in-process RK4 or the NASA&nbsp;42 referee). <b>Every engine is a simulator; commands cannot reach hardware by construction, and every command still requires your explicit Approve.</b></p>
+    <p><b>Fleet (attitude nodes)</b> — live sats heartbeating in. Dot = online; chip = ADCS mode; number = pointing error. Click a row to select. A sat appears here when a node process is running (<code>npm run sat:node</code>) — orbit catalog entries alone don't heartbeat.</p>
+    <p><b>Orbit catalog (TLE)</b> — orbit identity, deliberately separate from attitude nodes; the two join by sat id. Paste any two/three-line element set, or <i>Seed demo fleet</i> (leader + a 5.9&nbsp;km trailing chaser + a polar bird). Registering a TLE draws its orbit in the 3D console and its ground track on the map.</p>
+    <p><b>3D console</b> — drag to orbit the camera, wheel to zoom, <i>auto-rotate</i> toggles the idle spin. <i>frame: inertial</i> shows ECI (TEME) with the Earth graticule rotating at GMST; <i>frame: earth</i> holds the globe still. The selected sat shows its body-axis triad (red/green/blue = x/y/z from the node's quaternion). Rings with km labels are conjunction events at their time of closest approach.</p>
+    <p><b>Conjunction screening</b> — pairwise SGP4 close-approach search over the catalog inside the horizon; events list TCA, refined miss distance, and relative speed. A screening aid for the sim fleet: point geometry only — no covariance, no collision probability.</p>
+    <p><b>Selected sat</b> — live telemetry: mode + transition reason, pointing error, wheel momentum (with <i>dumping</i> when the rods are active), body rate, MEKF health (updates/rejections/reinits, attitude σ, gyro bias estimate).</p>
+    <p><b>Command console</b> — SAFE (sticky fault floor: zero torque, never auto-exits), DETUMBLE (rate damp; auto-completes or resumes a latched target), DESAT (dump wheel momentum, then return to the latched target), POINT (slew axis + angle; the node runs SLEW→POINT with hysteresis and <i>refuses</i> while the attitude estimate is unhealthy). Every send passes an Approve dialog.</p>
+    <p><b>Sat operator</b> — the Open Swarm chat window as Sat Ops' concierge, with its model menu, conversations, files and voice. Describe intent in plain language ("point sat42-live 30° about [1, 1, 0]", "why is momentum high?", "when is the next pass?"); it reads the fleet, the catalog and what this screen shows, including the ground station and the pass table. A command it suggests comes as a card in the conversation: nothing is sent until you press <i>Approve</i> on the card.</p>
+    <p><b>Pass windows</b> — pick a catalog sat and a ground station (lat/lon/alt); predicts 24&nbsp;h of contacts (rise/set, duration, max elevation) via SGP4.</p>
+    <p style="color:var(--dim); margin-top:10px">Full docs: <code>docs/apps/sat-ops.md</code> (operator guide) · <code>docs/adr/102-sat-ops-satellites-as-swarm-nodes.md</code> (architecture) · evidence: <code>docs/evidence/sat-ops-adcs-campaign-*.md</code>.</p>
+  </div>
+</div>
+<main>
+  <div id="left">
+    <section>
+      <h2>Fleet (attitude nodes)</h2>
+      <div id="fleetList"><div class="empty">no heartbeats yet</div></div>
+    </section>
+    <section>
+      <h2>Orbit catalog (TLE)</h2>
+      <div id="catalogList"><div class="empty">catalog empty</div></div>
+      <label for="catId">New satellite id</label>
+      <input id="catId" placeholder="name a new satellite, e.g. iss">
+      <label for="catTle">two-line element set (2 or 3 lines)</label>
+      <textarea id="catTle" rows="3" placeholder="1 25544U ...&#10;2 25544 ..."></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="primary" id="catAdd">Register TLE</button>
+        <button id="catSeed">Seed demo fleet</button>
+      </div>
+    </section>
+    <section>
+      <h2>Conjunction screening</h2>
+      <div class="row">
+        <div><label>horizon (h)</label><input id="cjHours" type="number" value="24" min="1" max="72"></div>
+        <div><label>threshold (km)</label><input id="cjKm" type="number" value="25" min="1" max="1000"></div>
+      </div>
+      <button class="primary" id="cjRun" style="margin-top:8px; width:100%">Screen fleet</button>
+      <div id="cjOut" style="margin-top:8px"><div class="empty">not screened yet</div></div>
+    </section>
+  </div>
+
+  <div id="center">
+    <div id="view3dWrap">
+      <canvas id="view3d"></canvas>
+      <div class="overlay" id="ovl3d">ECI (TEME) · drag to orbit · wheel to zoom</div>
+      <div id="view3dCtl">
+        <button id="btnAutoRot">auto-rotate: on</button>
+        <button id="btnFrame">frame: inertial</button>
+      </div>
+    </div>
+    <div id="mapWrap">
+      <canvas id="map2d"></canvas>
+      <div class="overlay">ground track (subpoint) · equirectangular</div>
+    </div>
+  </div>
+
+  <div id="right">
+    <section>
+      <h2>Selected sat</h2>
+      <div id="selNone" class="empty">select a sat from the fleet or catalog</div>
+      <div id="selBox" style="display:none">
+        <div class="telemetry-grid" id="selTele"></div>
+        <h2 style="margin-top:12px">Command console</h2>
+        <div class="row" style="margin-bottom:6px">
+          <button id="cmdSafe">SAFE</button>
+          <button id="cmdDetumble">DETUMBLE</button>
+          <button id="cmdDesat">DESAT</button>
+        </div>
+        <label>point: slew axis (body) + angle</label>
+        <div class="row">
+          <input id="axX" type="number" value="1" step="0.1" title="x">
+          <input id="axY" type="number" value="1" step="0.1" title="y">
+          <input id="axZ" type="number" value="0" step="0.1" title="z">
+          <input id="angDeg" type="number" value="30" step="1" title="deg">
+        </div>
+        <button class="primary" id="cmdPoint" style="margin-top:6px; width:100%">POINT (approve required)</button>
+      </div>
+    </section>
+    <!-- The Sat operator: the one chat window as Sat Ops' concierge (mounted by the module at the end of the page). -->
+    <section id="satOperator" aria-label="Sat operator"></section>
+    <section>
+      <h2>Pass windows</h2>
+      <label>catalog sat</label>
+      <select id="passSat"></select>
+      <div class="row">
+        <div><label>lat°</label><input id="gsLat" type="number" value="30.40" step="0.01"></div>
+        <div><label>lon°</label><input id="gsLon" type="number" value="-86.86" step="0.01"></div>
+        <div><label>alt km</label><input id="gsAlt" type="number" value="0.02" step="0.01"></div>
+      </div>
+      <button class="primary" id="passRun" style="margin-top:8px; width:100%">Predict passes (24 h)</button>
+      <div id="passOut" style="margin-top:8px"><div class="empty">no prediction yet</div></div>
+    </section>
+  </div>
+</main>
+
+<div id="modal">
+  <div class="card">
+    <h3 id="mTitle"></h3>
+    <div class="body" id="mBody"></div>
+    <div class="actions">
+      <button id="mCancel">Cancel</button>
+      <button class="primary" id="mApprove">Approve &amp; send</button>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* Sat Ops fleet plane — hand-rolled 3D orbit console (no external libs; strict CSP-safe).
+ * Data: /api/sat/fleet (attitude nodes), /api/sat/catalog + /track (orbits),
+ * /conjunctions (screening), /passes (ground contacts), commands via /nodes/:id/*.
+ * Every engine is a simulator — the approve modal restates it on each command. */
+
+const $ = (id) => document.getElementById(id);
+const COLORS = ['#5aa7ff', '#38d39f', '#ffc857', '#ff6b6b', '#b78aff', '#4dd0e1', '#f48fb1', '#aed581'];
+const EARTH_KM = 6371;
+
+const state = {
+  fleet: [],            // rows from /fleet
+  catalog: [],          // rows from /catalog
+  tracks: new Map(),    // satId -> {track, fetchedMs}
+  selected: null,       // satId
+  events: [],           // conjunction events
+  cam: { yaw: 0.6, pitch: 0.35, dist: 4.2, auto: true },
+  frame: 'inertial',    // 'inertial' | 'earth'
+  drag: null,
+};
+
+async function api(path, opts) {
+  const res = await fetch('/api/sat' + path, Object.assign(
+    { headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' }, opts));
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || (res.status + ' on ' + path));
+  return body;
+}
+
+function toast(msg, bad) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.style.borderColor = bad ? 'var(--bad)' : 'var(--line)';
+  t.style.display = 'block';
+  clearTimeout(t._h);
+  t._h = setTimeout(() => { t.style.display = 'none'; }, 4200);
+}
+
+function colorOf(satId) {
+  const ids = [...new Set([...state.catalog.map(c => c.satId), ...state.fleet.map(f => f.satId)])].sort();
+  return COLORS[Math.max(0, ids.indexOf(satId)) % COLORS.length];
+}
+
+/* ── approve modal (every command passes through it) ─────────────────────── */
+function approve(title, body) {
+  return new Promise((resolve) => {
+    $('mTitle').textContent = title;
+    $('mBody').textContent = body + '\n\nSIM FLEET: every engine is a simulator — commands cannot reach real hardware by construction.';
+    $('modal').style.display = 'flex';
+    const done = (ok) => { $('modal').style.display = 'none'; $('mApprove').onclick = $('mCancel').onclick = null; resolve(ok); };
+    $('mApprove').onclick = () => done(true);
+    $('mCancel').onclick = () => done(false);
+  });
+}
+
+async function sendCommand(satId, kind, payload, describe) {
+  if (!(await approve(kind + ' → ' + satId, describe))) return;
+  try {
+    if (kind === 'POINT') await api('/nodes/' + encodeURIComponent(satId) + '/point', { method: 'POST', body: JSON.stringify(payload) });
+    else await api('/nodes/' + encodeURIComponent(satId) + '/mode', { method: 'POST', body: JSON.stringify(payload) });
+    toast(kind + ' accepted by ' + satId);
+  } catch (e) { toast(kind + ' rejected: ' + e.message, true); }
+}
+
+/* ── fleet + catalog polling ─────────────────────────────────────────────── */
+async function pollFleet() {
+  try {
+    const { fleet } = await api('/fleet');
+    state.fleet = fleet;
+    renderFleet();
+    renderSelected();
+  } catch (e) { /* transient — keep last */ }
+}
+
+async function refreshCatalog() {
+  try {
+    const { catalog } = await api('/catalog');
+    state.catalog = catalog;
+    renderCatalog();
+    renderPassSats();
+    await Promise.all(catalog.map(c => ensureTrack(c.satId)));
+  } catch (e) { toast('catalog: ' + e.message, true); }
+}
+
+async function ensureTrack(satId, force) {
+  const cur = state.tracks.get(satId);
+  if (!force && cur && Date.now() - cur.fetchedMs < 10 * 60_000) return;
+  try {
+    const track = await api('/track', { method: 'POST', body: JSON.stringify({ satId, durationMinutes: 100, stepSeconds: 30 }) });
+    state.tracks.set(satId, { track, fetchedMs: Date.now() });
+  } catch (e) { toast('track ' + satId + ': ' + e.message, true); }
+}
+
+/* ── rendering: panels ───────────────────────────────────────────────────── */
+function renderFleet() {
+  const el = $('fleetList');
+  if (!state.fleet.length) { el.innerHTML = '<div class="empty">no heartbeats yet</div>'; return; }
+  el.innerHTML = '';
+  for (const f of state.fleet) {
+    const row = document.createElement('div');
+    row.className = 'sat-row' + (state.selected === f.satId ? ' sel' : '');
+    const err = f.telemetry && f.telemetry.pointingErrorDeg;
+    row.innerHTML =
+      '<span class="dot" style="background:' + (f.online ? colorOf(f.satId) : '#444') + '"></span>' +
+      '<span>' + f.satId + '</span>' +
+      '<span class="mode-chip mode-' + (f.telemetry ? f.telemetry.mode : '?') + '">' + (f.telemetry ? f.telemetry.mode : '?') + '</span>' +
+      '<span class="meta">' + (f.online ? (err == null ? f.engine : err.toFixed(2) + '°') : 'offline') + '</span>';
+    row.onclick = () => { state.selected = f.satId; renderFleet(); renderCatalog(); renderSelected(); };
+    el.appendChild(row);
+  }
+}
+
+function renderCatalog() {
+  const el = $('catalogList');
+  if (!state.catalog.length) { el.innerHTML = '<div class="empty">catalog empty</div>'; return; }
+  el.innerHTML = '';
+  for (const c of state.catalog) {
+    const row = document.createElement('div');
+    row.className = 'sat-row' + (state.selected === c.satId ? ' sel' : '');
+    row.innerHTML =
+      '<span class="dot" style="background:' + colorOf(c.satId) + '"></span>' +
+      '<span>' + c.satId + '</span>' +
+      '<span class="meta">#' + c.satnum + (c.name ? ' · ' + c.name : '') + '</span>';
+    row.onclick = () => { state.selected = c.satId; renderFleet(); renderCatalog(); renderSelected(); };
+    row.appendChild(removeButton(c.satId));
+    el.appendChild(row);
+  }
+}
+
+/* Remove one element set from the catalog (DELETE /api/sat/catalog/:satId). The first tap arms the button and the
+   second removes, so a stray tap on a phone does not drop an orbit. */
+function removeButton(satId) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'danger remove'; b.textContent = 'Remove';
+  b.setAttribute('aria-label', 'Remove ' + satId + ' from the orbit catalog');
+  b.onclick = async (ev) => {
+    ev.stopPropagation();
+    if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Confirm remove'; return; }
+    b.disabled = true;
+    try {
+      await api('/catalog/' + encodeURIComponent(satId), { method: 'DELETE' });
+      if (state.selected === satId) state.selected = null;
+      state.tracks.delete(satId);
+      toast('removed ' + satId + ' from the catalog');
+      await refreshCatalog();
+      renderSelected();
+    } catch (e) { b.disabled = false; toast('remove ' + satId + ': ' + e.message, true); }
+  };
+  return b;
+}
+
+function fmt(v, d) { return v == null || Number.isNaN(v) ? '—' : Number(v).toFixed(d == null ? 2 : d); }
+
+function renderSelected() {
+  const satId = state.selected;
+  const f = state.fleet.find(x => x.satId === satId);
+  $('selNone').style.display = satId ? 'none' : 'block';
+  $('selBox').style.display = satId ? 'block' : 'none';
+  if (!satId) return;
+  const t = f && f.telemetry;
+  const est = t && t.estimator;
+  const adcs = t && t.adcs;
+  const rows = [
+    ['sat', satId + (f ? (f.online ? ' · online' : ' · OFFLINE') : ' · no attitude node')],
+    ['mode', t ? t.mode + (adcs ? ' (' + adcs.reason + ')' : '') : '—'],
+    ['pointing err', t && t.pointingErrorDeg != null ? fmt(t.pointingErrorDeg, 3) + '°' : '—'],
+    ['momentum', adcs ? fmt(adcs.momentumFrac * 100, 1) + '%' + (adcs.dumping ? ' · dumping' : '') : '—'],
+    ['|ω|', t ? fmt(Math.hypot(t.state.omega.x, t.state.omega.y, t.state.omega.z) * 57.2958, 3) + '°/s' : '—'],
+    ['MEKF', est ? (est.updatesApplied + ' upd · ' + est.rejected + ' rej · ' + est.reinits + ' reinit') : '—'],
+    ['σ attitude', est ? fmt(Math.hypot(est.attitudeSigmaDeg.x, est.attitudeSigmaDeg.y, est.attitudeSigmaDeg.z), 4) + '°' : '—'],
+    ['gyro bias', est ? '[' + fmt(est.biasDegHr.x, 2) + ', ' + fmt(est.biasDegHr.y, 2) + ', ' + fmt(est.biasDegHr.z, 2) + ']°/hr' : '—'],
+  ];
+  $('selTele').innerHTML = rows.map(r => '<span class="k">' + r[0] + '</span><span class="v">' + r[1] + '</span>').join('');
+  const canCmd = !!(f && f.online);
+  for (const id of ['cmdSafe', 'cmdDetumble', 'cmdDesat', 'cmdPoint']) $(id).disabled = !canCmd;
+}
+
+function renderPassSats() {
+  const sel = $('passSat');
+  const cur = sel.value;
+  sel.innerHTML = state.catalog.map(c => '<option value="' + c.satId + '">' + c.satId + ' (#' + c.satnum + ')</option>').join('');
+  if (cur && state.catalog.some(c => c.satId === cur)) sel.value = cur;
+}
+
+/* ── 3D console: hand-rolled camera + projection ─────────────────────────── */
+const V3D = $('view3d');
+const MAP = $('map2d');
+
+function fitCanvas(cv) {
+  const r = cv.parentElement.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) {
+    cv.width = Math.round(r.width * dpr);
+    cv.height = Math.round(r.height * dpr);
+  }
+  return { w: r.width, h: r.height, dpr };
+}
+
+/** GMST (radians) — IAU 1982-ish approximation, plenty for visualization. */
+function gmstRad(utcMs) {
+  const d = (utcMs / 86400000) - 10957.5 + 36525 * 0; // days since J2000.0 (2000-01-01T12Z = 10957.5 unix days)
+  const T = ((utcMs / 86400000) - 10957.5) / 36525;
+  let g = 280.46061837 + 360.98564736629 * ((utcMs / 86400000) - 10957.5) + 0.000387933 * T * T;
+  g = ((g % 360) + 360) % 360;
+  return g * Math.PI / 180 + d * 0; // keep d referenced (clarity)
+}
+
+function camBasis() {
+  const { yaw, pitch } = state.cam;
+  const cx = Math.cos(pitch) * Math.cos(yaw);
+  const cy = Math.cos(pitch) * Math.sin(yaw);
+  const cz = Math.sin(pitch);
+  const eye = { x: cx, y: cy, z: cz };            // unit, looking at origin
+  const up0 = { x: 0, y: 0, z: 1 };
+  const right = norm3(cross3(up0, eye));
+  const up = cross3(eye, right);
+  return { eye, right, up };
+}
+function cross3(a, b) { return { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }; }
+function norm3(v) { const n = Math.hypot(v.x, v.y, v.z) || 1; return { x: v.x / n, y: v.y / n, z: v.z / n }; }
+
+/** Project an ECI point (units of Earth radius) to screen; returns null when behind camera. */
+function project(p, basis, w, h) {
+  const d = state.cam.dist;
+  const eyePos = { x: basis.eye.x * d, y: basis.eye.y * d, z: basis.eye.z * d };
+  const rel = { x: p.x - eyePos.x, y: p.y - eyePos.y, z: p.z - eyePos.z };
+  const zc = -(rel.x * basis.eye.x + rel.y * basis.eye.y + rel.z * basis.eye.z); // depth toward origin
+  if (zc <= 0.05) return null;
+  const xc = rel.x * basis.right.x + rel.y * basis.right.y + rel.z * basis.right.z;
+  const yc = rel.x * basis.up.x + rel.y * basis.up.y + rel.z * basis.up.z;
+  const f = (0.9 * Math.min(w, h)) / zc;
+  return { x: w / 2 + xc * f, y: h / 2 - yc * f, z: zc };
+}
+
+/** Interpolate the current ECI position (Earth radii) from a sampled track. */
+function currentEci(track, nowMs) {
+  const pts = track.points;
+  if (nowMs <= pts[0].tUtcMs) return eciOf(pts[0]);
+  for (let i = 1; i < pts.length; i++) {
+    if (nowMs <= pts[i].tUtcMs) {
+      const a = pts[i - 1], b = pts[i];
+      const u = (nowMs - a.tUtcMs) / (b.tUtcMs - a.tUtcMs || 1);
+      return {
+        x: (a.eciKm.x + (b.eciKm.x - a.eciKm.x) * u) / EARTH_KM,
+        y: (a.eciKm.y + (b.eciKm.y - a.eciKm.y) * u) / EARTH_KM,
+        z: (a.eciKm.z + (b.eciKm.z - a.eciKm.z) * u) / EARTH_KM,
+      };
+    }
+  }
+  return null; // track expired
+}
+function eciOf(p) { return { x: p.eciKm.x / EARTH_KM, y: p.eciKm.y / EARTH_KM, z: p.eciKm.z / EARTH_KM }; }
+
+/** Rotate an ECI vector into the Earth-fixed frame (for frame: earth). */
+function maybeEarthFrame(p, theta) {
+  if (state.frame !== 'earth') return p;
+  const c = Math.cos(-theta), s = Math.sin(-theta);
+  return { x: p.x * c - p.y * s, y: p.x * s + p.y * c, z: p.z };
+}
+
+function draw3d(nowMs) {
+  const { w, h, dpr } = fitCanvas(V3D);
+  const ctx = V3D.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const basis = camBasis();
+  const theta = gmstRad(nowMs);
+  const spinFor3d = state.frame === 'earth' ? 0 : theta; // in earth frame the globe is static
+
+  // starfield (deterministic)
+  ctx.fillStyle = 'rgba(215,224,244,0.5)';
+  for (let i = 0; i < 90; i++) {
+    const sx = ((i * 733) % 997) / 997 * w;
+    const sy = ((i * 397) % 883) / 883 * h;
+    ctx.fillRect(sx, sy, i % 7 === 0 ? 1.5 : 1, i % 7 === 0 ? 1.5 : 1);
+  }
+
+  // Earth sphere: limb + graticule rotated by GMST (inertial frame) or static (earth frame)
+  const center = project({ x: 0, y: 0, z: 0 }, basis, w, h);
+  if (center) {
+    const edge = project({ x: basis.right.x, y: basis.right.y, z: basis.right.z }, basis, w, h);
+    const R = edge ? Math.hypot(edge.x - center.x, edge.y - center.y) : 100;
+    const grad = ctx.createRadialGradient(center.x - R * 0.3, center.y - R * 0.3, R * 0.1, center.x, center.y, R);
+    grad.addColorStop(0, '#1c3b6e'); grad.addColorStop(0.7, '#0e2244'); grad.addColorStop(1, '#081228');
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.arc(center.x, center.y, R, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,167,255,0.5)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(center.x, center.y, R, 0, Math.PI * 2); ctx.stroke();
+
+    // graticule: meridians every 30°, parallels at ±30/±60 + equator
+    ctx.strokeStyle = 'rgba(124,137,168,0.28)';
+    for (let m = 0; m < 12; m++) {
+      const lon0 = m * Math.PI / 6 + spinFor3d;
+      strokePath3d(ctx, basis, w, h, (k) => {
+        const lat = -Math.PI / 2 + k * Math.PI;
+        return { x: Math.cos(lat) * Math.cos(lon0), y: Math.cos(lat) * Math.sin(lon0), z: Math.sin(lat) };
+      }, 40, true);
+    }
+    for (const latDeg of [-60, -30, 0, 30, 60]) {
+      const lat = latDeg * Math.PI / 180;
+      ctx.strokeStyle = latDeg === 0 ? 'rgba(90,167,255,0.45)' : 'rgba(124,137,168,0.28)';
+      strokePath3d(ctx, basis, w, h, (k) => {
+        const lon = k * 2 * Math.PI + spinFor3d;
+        return { x: Math.cos(lat) * Math.cos(lon), y: Math.cos(lat) * Math.sin(lon), z: Math.sin(lat) };
+      }, 60, true);
+    }
+  }
+
+  // orbits + sats
+  for (const [satId, rec] of state.tracks) {
+    const col = colorOf(satId);
+    const pts = rec.track.points;
+    ctx.strokeStyle = col + 'aa';
+    ctx.lineWidth = state.selected === satId ? 2 : 1.1;
+    strokePath3d(ctx, basis, w, h, (k) => {
+      const p = pts[Math.min(pts.length - 1, Math.round(k * (pts.length - 1)))];
+      return maybeEarthFrame(eciOf(p), theta);
+    }, Math.min(160, pts.length), false);
+    const cur = currentEci(rec.track, nowMs);
+    if (cur) {
+      const pp = project(maybeEarthFrame(cur, theta), basis, w, h);
+      if (pp) {
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.arc(pp.x, pp.y, state.selected === satId ? 5 : 3.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(215,224,244,0.9)';
+        ctx.font = '11px Segoe UI';
+        // stagger labels by catalog index so co-orbital sats (km apart = same pixel) stay legible
+        const li = [...state.tracks.keys()].indexOf(satId);
+        ctx.fillText(satId, pp.x + 7, pp.y - 5 + (li % 3) * 13);
+        // attitude triad for the selected sat when its node reports a quaternion
+        const f = state.fleet.find(x => x.satId === satId);
+        if (state.selected === satId && f && f.telemetry) drawTriad(ctx, basis, w, h, maybeEarthFrame(cur, theta), f.telemetry.state.q, theta);
+      }
+    } else {
+      ensureTrack(satId, true); // track window expired — refresh
+    }
+  }
+
+  // conjunction TCA markers
+  for (const e of state.events.slice(0, 6)) {
+    const recA = state.tracks.get(e.aId);
+    if (!recA) continue;
+    const p = currentEciAt(recA.track, e.tcaUtcMs);
+    if (!p) continue;
+    const pp = project(maybeEarthFrame(p, theta), basis, w, h);
+    if (!pp) continue;
+    ctx.strokeStyle = e.missKm < 5 ? 'rgba(255,107,107,0.9)' : 'rgba(255,200,87,0.8)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(pp.x, pp.y, 9, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.font = '10px Segoe UI';
+    ctx.fillText(e.missKm.toFixed(1) + ' km', pp.x + 11, pp.y + 4);
+  }
+}
+
+function currentEciAt(track, tMs) {
+  const pts = track.points;
+  if (tMs < pts[0].tUtcMs || tMs > pts[pts.length - 1].tUtcMs) return null;
+  return currentEci(track, tMs);
+}
+
+function strokePath3d(ctx, basis, w, h, fn, n, closed) {
+  ctx.beginPath();
+  let pen = false;
+  for (let i = 0; i <= n; i++) {
+    const p = fn(closed ? (i % n) / n : i / n);
+    const pp = project(p, basis, w, h);
+    if (!pp) { pen = false; continue; }
+    // hide the far side of the globe: points whose ray passes into the sphere
+    const d = state.cam.dist;
+    const dot = (p.x * basis.eye.x + p.y * basis.eye.y + p.z * basis.eye.z);
+    const r2 = p.x * p.x + p.y * p.y + p.z * p.z;
+    const behindGlobe = r2 <= 1.001 && dot < 0;
+    if (behindGlobe) { pen = false; continue; }
+    if (!pen) { ctx.moveTo(pp.x, pp.y); pen = true; }
+    else ctx.lineTo(pp.x, pp.y);
+  }
+  ctx.stroke();
+}
+
+function drawTriad(ctx, basis, w, h, pos, q, theta) {
+  // body axes → inertial via q (scalar-first, body→inertial), drawn 0.35 R long
+  const axes = [[1, 0, 0, '#ff6b6b'], [0, 1, 0, '#38d39f'], [0, 0, 1, '#5aa7ff']];
+  const p0 = project(pos, basis, w, h);
+  if (!p0) return;
+  for (const [x, y, z, col] of axes) {
+    const r = rotQ(q, { x, y, z });
+    const tip = maybeEarthFrame({ x: pos.x + r.x * 0.35, y: pos.y + r.y * 0.35, z: pos.z + r.z * 0.35 }, 0);
+    const pt = project(tip, basis, w, h);
+    if (!pt) continue;
+    ctx.strokeStyle = col; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(pt.x, pt.y); ctx.stroke();
+  }
+}
+function rotQ(q, v) {
+  const { w, x, y, z } = q;
+  const uvx = y * v.z - z * v.y, uvy = z * v.x - x * v.z, uvz = x * v.y - y * v.x;
+  const uuvx = y * uvz - z * uvy, uuvy = z * uvx - x * uvz, uuvz = x * uvy - y * uvx;
+  return { x: v.x + 2 * (w * uvx + uuvx), y: v.y + 2 * (w * uvy + uuvy), z: v.z + 2 * (w * uvz + uuvz) };
+}
+
+/* ── 2D ground-track map ─────────────────────────────────────────────────── */
+function drawMap(nowMs) {
+  const { w, h, dpr } = fitCanvas(MAP);
+  const ctx = MAP.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const X = (lon) => (lon + 180) / 360 * w;
+  const Y = (lat) => (90 - lat) / 180 * h;
+  // graticule
+  ctx.strokeStyle = 'rgba(28,39,69,0.9)';
+  ctx.lineWidth = 1;
+  for (let lon = -150; lon <= 150; lon += 30) { ctx.beginPath(); ctx.moveTo(X(lon), 0); ctx.lineTo(X(lon), h); ctx.stroke(); }
+  for (let lat = -60; lat <= 60; lat += 30) { ctx.beginPath(); ctx.moveTo(0, Y(lat)); ctx.lineTo(w, Y(lat)); ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(90,167,255,0.35)';
+  ctx.beginPath(); ctx.moveTo(0, Y(0)); ctx.lineTo(w, Y(0)); ctx.stroke();
+  // ground station marker
+  const gs = { lat: Number($('gsLat').value), lon: Number($('gsLon').value) };
+  if (Number.isFinite(gs.lat) && Number.isFinite(gs.lon)) {
+    ctx.fillStyle = '#ffc857';
+    ctx.beginPath(); ctx.arc(X(gs.lon), Y(gs.lat), 3, 0, Math.PI * 2); ctx.fill();
+    ctx.font = '10px Segoe UI'; ctx.fillText('GS', X(gs.lon) + 5, Y(gs.lat) - 4);
+  }
+  // tracks
+  for (const [satId, rec] of state.tracks) {
+    const col = colorOf(satId);
+    ctx.strokeStyle = col + '99';
+    ctx.lineWidth = state.selected === satId ? 1.8 : 1;
+    ctx.beginPath();
+    let pen = false, prevLon = null;
+    for (const p of rec.track.points) {
+      const px = X(p.lonDeg), py = Y(p.latDeg);
+      if (pen && prevLon != null && Math.abs(p.lonDeg - prevLon) > 180) pen = false; // date-line wrap
+      if (!pen) { ctx.moveTo(px, py); pen = true; } else ctx.lineTo(px, py);
+      prevLon = p.lonDeg;
+    }
+    ctx.stroke();
+    // current subpoint
+    const pts = rec.track.points;
+    for (let i = 1; i < pts.length; i++) {
+      if (nowMs <= pts[i].tUtcMs) {
+        const a = pts[i - 1], b = pts[i];
+        const u = (nowMs - a.tUtcMs) / (b.tUtcMs - a.tUtcMs || 1);
+        let lon = a.lonDeg + (b.lonDeg - a.lonDeg) * u;
+        if (Math.abs(b.lonDeg - a.lonDeg) > 180) lon = b.lonDeg; // skip wrap interp
+        const lat = a.latDeg + (b.latDeg - a.latDeg) * u;
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.arc(X(lon), Y(lat), 3.5, 0, Math.PI * 2); ctx.fill();
+        ctx.font = '10px Segoe UI';
+        ctx.fillText(satId, X(lon) + 6, Y(lat) - 4);
+        break;
+      }
+    }
+  }
+}
+
+/* ── camera interaction ──────────────────────────────────────────────────── */
+// Every top-level start step of the full page (this camera wiring, the catalog, screening, pass, concierge, command
+// and help wiring, and the boot that reads the fleet and catalog, computes tracks and starts the fleet poll and the
+// render loop) runs only when no audience view renders: under ?audience=company the shared kit paints instead (see
+// the head script), and a core without the shared kit runs the full page.
+if (!window.AppView || !AppView.active()) V3D.addEventListener('mousedown', (e) => { state.drag = { x: e.clientX, y: e.clientY }; });
+if (!window.AppView || !AppView.active()) window.addEventListener('mousemove', (e) => {
+  if (!state.drag) return;
+  state.cam.yaw -= (e.clientX - state.drag.x) * 0.006;
+  state.cam.pitch = Math.max(-1.45, Math.min(1.45, state.cam.pitch + (e.clientY - state.drag.y) * 0.006));
+  state.drag = { x: e.clientX, y: e.clientY };
+});
+if (!window.AppView || !AppView.active()) window.addEventListener('mouseup', () => { state.drag = null; });
+if (!window.AppView || !AppView.active()) V3D.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  state.cam.dist = Math.max(1.6, Math.min(14, state.cam.dist * (e.deltaY > 0 ? 1.1 : 0.9)));
+}, { passive: false });
+if (!window.AppView || !AppView.active()) $('btnAutoRot').onclick = () => {
+  state.cam.auto = !state.cam.auto;
+  $('btnAutoRot').textContent = 'auto-rotate: ' + (state.cam.auto ? 'on' : 'off');
+};
+if (!window.AppView || !AppView.active()) $('btnFrame').onclick = () => {
+  state.frame = state.frame === 'inertial' ? 'earth' : 'inertial';
+  $('btnFrame').textContent = 'frame: ' + state.frame;
+  $('ovl3d').textContent = (state.frame === 'inertial' ? 'ECI (TEME)' : 'Earth-fixed') + ' · drag to orbit · wheel to zoom';
+};
+
+/* ── catalog + screening + passes actions ────────────────────────────────── */
+if (!window.AppView || !AppView.active()) $('catAdd').onclick = async () => {
+  const satId = $('catId').value.trim();
+  const tle = $('catTle').value.trim();
+  if (!satId || !tle) { toast('sat id and TLE are required', true); return; }
+  try {
+    await api('/catalog/' + encodeURIComponent(satId), { method: 'PUT', body: JSON.stringify({ tle }) });
+    toast('registered ' + satId);
+    await refreshCatalog();
+  } catch (e) { toast(e.message, true); }
+};
+
+/* Seed a demo trio: ISS-class leader + a 0.05° trailing chaser (conjunction demo) + a polar bird. */
+if (!window.AppView || !AppView.active()) $('catSeed').onclick = async () => {
+  const cs = (s) => s + String(s.slice(0, 68).split('').map(c => c === '-' ? 1 : /\d/.test(c) ? Number(c) : 0).reduce((a, b) => a + b, 0) % 10);
+  const epoch = (() => {
+    const now = new Date();
+    const y = String(now.getUTCFullYear() % 100).padStart(2, '0');
+    const start = Date.UTC(now.getUTCFullYear(), 0, 1);
+    const doy = (Date.now() - start) / 86400000 + 1;
+    return y + doy.toFixed(8).padStart(12, '0');
+  })();
+  const mk = (satnum, incl, raan, ma, mm) => [
+    cs('1 ' + satnum + 'U 26001A   ' + epoch + '  .00000000  00000-0  00000-0 0    1'),
+    cs('2 ' + satnum + ' ' + incl + ' ' + raan + ' 0003000 130.5360 ' + ma + ' ' + mm + '  100'),
+  ].join('\n');
+  const demo = [
+    ['sat42-live', mk('90001', ' 51.6400', '247.4627', ' 10.0000', '15.50000000')],
+    ['sat-chaser', mk('90002', ' 51.6400', '247.4627', ' 10.0500', '15.50000000')],
+    ['sat-polar',  mk('90003', ' 97.5000', '120.0000', ' 45.0000', '15.10000000')],
+  ];
+  try {
+    for (const [id, tle] of demo) await api('/catalog/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify({ tle }) });
+    toast('demo fleet seeded (leader + 5.9 km chaser + polar)');
+    await refreshCatalog();
+  } catch (e) { toast(e.message, true); }
+};
+
+if (!window.AppView || !AppView.active()) $('cjRun').onclick = async () => {
+  if (state.catalog.length < 2) { toast('need ≥2 catalog sats to screen', true); return; }
+  $('cjRun').disabled = true;
+  try {
+    const rep = await api('/conjunctions', { method: 'POST', body: JSON.stringify({
+      horizonHours: Number($('cjHours').value) || 24,
+      thresholdKm: Number($('cjKm').value) || 25,
+    }) });
+    state.events = rep.events;
+    const el = $('cjOut');
+    if (!rep.events.length) { el.innerHTML = '<div class="empty">no approaches under ' + rep.thresholdKm + ' km in ' + rep.horizonHours + ' h</div>'; }
+    else {
+      el.innerHTML = '<table><tr><th>pair</th><th>TCA</th><th>miss</th><th>rel v</th></tr>' + rep.events.map(e =>
+        '<tr><td>' + e.aId + ' ↔ ' + e.bId + '</td><td>' + new Date(e.tcaUtcMs).toISOString().slice(5, 16).replace('T', ' ') + 'Z</td>' +
+        '<td class="' + (e.missKm < 5 ? 'miss-bad' : 'miss-warn') + '">' + e.missKm.toFixed(2) + ' km</td>' +
+        '<td>' + e.relSpeedKmS.toFixed(2) + ' km/s</td></tr>').join('') + '</table>';
+    }
+  } catch (e) { toast('screening: ' + e.message, true); }
+  $('cjRun').disabled = false;
+};
+
+if (!window.AppView || !AppView.active()) $('passRun').onclick = async () => {
+  const satId = $('passSat').value;
+  const cat = state.catalog.find(c => c.satId === satId);
+  if (!cat) { toast('pick a catalog sat', true); return; }
+  $('passRun').disabled = true;
+  try {
+    const rep = await api('/passes', { method: 'POST', body: JSON.stringify({
+      tle: cat.tleRaw,
+      station: { latDeg: Number($('gsLat').value), lonDeg: Number($('gsLon').value), altKm: Number($('gsAlt').value) },
+    }) });
+    const el = $('passOut');
+    // Kept for the Sat Operator chat, so it answers from the table on screen instead of asking for coordinates.
+    state.lastPasses = { satId, passes: rep.passes.map(p => ({ riseUtcMs: p.riseUtcMs, durationS: p.durationS, maxElevationDeg: p.maxElevationDeg })) };
+    if (!rep.passes.length) el.innerHTML = '<div class="empty">no passes in 24 h above mask</div>';
+    else el.innerHTML = '<table><tr><th>rise (UTC)</th><th>dur</th><th>max el</th></tr>' + rep.passes.map(p =>
+      '<tr><td>' + new Date(p.riseUtcMs).toISOString().slice(5, 16).replace('T', ' ') + '</td>' +
+      '<td>' + Math.round(p.durationS / 60) + 'm</td>' +
+      '<td>' + p.maxElevationDeg.toFixed(0) + '°</td></tr>').join('') + '</table>';
+  } catch (e) { toast('passes: ' + e.message, true); }
+  $('passRun').disabled = false;
+};
+
+/* ── the Sat operator window's view of this screen (its turns' context.screen_state) ── */
+/** Bytes of screen text a turn carries; the kernel keeps at most 10 KiB of it. */
+const SCREEN_TEXT_BYTES = 8 * 1024;
+
+/** One pass as the Pass windows line names it: UTC "MM-DD HH:MM" with today / tomorrow / its date, length, max elevation. */
+function passWords(p, nowMs) {
+  const day = (t) => Math.floor(t / 86400000), diff = day(p.riseUtcMs) - day(nowMs);
+  const word = diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : new Date(p.riseUtcMs).toISOString().slice(0, 10);
+  return 'rise ' + new Date(p.riseUtcMs).toISOString().slice(5, 16).replace('T', ' ') + ' (' + word + '), ' +
+    Math.round(p.durationS / 60) + ' min, max el ' + p.maxElevationDeg.toFixed(0) + '°';
+}
+
+/**
+ * @description The ground station typed on screen and the Pass windows table, in the lines the old Sat operator chat
+ * request put in its prompt (GROUND STATION / PASS WINDOWS ON SCREEN), so the sat-operator answers a pass question
+ * from the table instead of asking for coordinates. A station out of range and non-finite passes are left out; at
+ * most 12 passes; the sat id keeps only safe characters.
+ * @param {number} nowMs The current time; each pass is labelled against its UTC day.
+ * @returns {string[]} Zero, one or two lines.
+ */
+function passScreenLines(nowMs) {
+  const lines = [], lat = Number($('gsLat').value), lon = Number($('gsLon').value), alt = Number($('gsAlt').value);
+  if (Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lon) && Math.abs(lon) <= 180) {
+    lines.push('GROUND STATION (on the operator\'s screen): lat ' + lat.toFixed(2) + '°, lon ' + lon.toFixed(2) + '°' + (Number.isFinite(alt) ? ', alt ' + alt.toFixed(3) + ' km' : ''));
+  }
+  const shown = state.lastPasses, satId = String((shown && shown.satId) || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 64);
+  if (shown && satId && Array.isArray(shown.passes)) {
+    const rows = shown.passes.slice(0, 12).filter((p) => Number.isFinite(p.riseUtcMs) && Number.isFinite(p.durationS) && p.durationS >= 0 && Number.isFinite(p.maxElevationDeg));
+    lines.push(rows.length
+      ? 'PASS WINDOWS ON SCREEN for ' + satId + ' from that station (next 24 h, UTC): ' + rows.map((p) => passWords(p, nowMs)).join('; ')
+      : 'PASS WINDOWS ON SCREEN for ' + satId + ' from that station: none above the mask in the next 24 h');
+  }
+  return lines;
+}
+
+/** @description A console button as the screen shows it. @param {string} id @returns {string} */
+function buttonLine(id) { return '[button] ' + $(id).textContent.trim() + ($(id).disabled ? ' (disabled)' : ''); }
+
+/**
+ * @description What this screen shows, top to bottom, for every turn of the Sat operator window: the SIM FLEET badge and
+ * the UTC clock, the fleet and the orbit catalog as listed, the conjunction screen, the selected sat's telemetry and the
+ * command console, and the ground station and Pass windows table (passScreenLines). The kernel fences it as ON SCREEN
+ * NOW; the times on this screen are UTC, so its timezone is UTC. No document is named: the conversation is the bot's own.
+ * @returns {{screen_state: {title: string, text: string, timezone: string, truncated: boolean}}}
+ */
+function satScreenState() {
+  const now = Date.now(), lines = ['SIM FLEET — commands cannot leave simulation', 'UTC clock: ' + new Date(now).toISOString().slice(0, 19).replace('T', ' ') + 'Z'];
+  lines.push('# Fleet (attitude nodes)');
+  if (!state.fleet.length) lines.push('no heartbeats yet');
+  for (const f of state.fleet.slice(0, 24)) {
+    const t = f.telemetry, err = t && t.pointingErrorDeg;
+    lines.push(f.satId + ': ' + (f.online ? 'online' : 'offline') + ', mode ' + (t ? t.mode : 'no telemetry yet') +
+      (f.online && Number.isFinite(err) ? ', pointing error ' + err.toFixed(2) + '°' : '') + ', engine ' + f.engine);
+  }
+  lines.push('# Orbit catalog (TLE)');
+  if (!state.catalog.length) lines.push('catalog empty');
+  for (const c of state.catalog.slice(0, 24)) lines.push(c.satId + ': NORAD ' + c.satnum + (c.name ? ' · ' + c.name : ''));
+  lines.push('# Conjunction screening', 'horizon ' + $('cjHours').value + ' h, threshold ' + $('cjKm').value + ' km');
+  if (!state.events.length) lines.push($('cjOut').textContent.trim() || 'not screened yet');
+  for (const e of state.events.slice(0, 12)) {
+    lines.push(e.aId + ' ↔ ' + e.bId + ': TCA ' + new Date(e.tcaUtcMs).toISOString().slice(5, 16).replace('T', ' ') + 'Z, miss ' + e.missKm.toFixed(2) + ' km, rel v ' + e.relSpeedKmS.toFixed(2) + ' km/s');
+  }
+  lines.push('# Selected sat');
+  if (!state.selected) lines.push($('selNone').textContent.trim());
+  else {
+    for (const k of $('selTele').querySelectorAll('.k')) lines.push(k.textContent + ': ' + (k.nextElementSibling ? k.nextElementSibling.textContent : ''));
+    lines.push('# Command console', buttonLine('cmdSafe'), buttonLine('cmdDetumble'), buttonLine('cmdDesat'),
+      'point: slew axis (body) x ' + $('axX').value + ', y ' + $('axY').value + ', z ' + $('axZ').value + '; angle ' + $('angDeg').value + '°', buttonLine('cmdPoint'));
+  }
+  lines.push('# Pass windows', 'catalog sat: ' + ($('passSat').value || '(none)'), ...passScreenLines(now));
+  if (!state.lastPasses) lines.push($('passOut').textContent.trim() || 'no prediction yet');
+  let text = '', truncated = false;
+  for (const line of lines) {
+    if (new TextEncoder().encode(text + line + '\n').length > SCREEN_TEXT_BYTES) { truncated = true; break; }
+    text += line + '\n';
+  }
+  return { screen_state: { title: 'Sat Ops fleet plane', text: text.trim(), timezone: 'UTC', truncated } };
+}
+
+/* ── command buttons ─────────────────────────────────────────────────────── */
+if (!window.AppView || !AppView.active()) $('cmdSafe').onclick = () => sendCommand(state.selected, 'SAFE', { mode: 'safe' }, 'Force SAFE: zero torque, sticky until a new operator command.');
+if (!window.AppView || !AppView.active()) $('cmdDetumble').onclick = () => sendCommand(state.selected, 'DETUMBLE', { mode: 'detumble' }, 'Rate-damp the body; auto-completes to SAFE (or resumes a latched target).');
+if (!window.AppView || !AppView.active()) $('cmdDesat').onclick = () => sendCommand(state.selected, 'DESAT', { mode: 'desat' }, 'Dump wheel momentum through the magnetorquers, then return to the latched target.');
+if (!window.AppView || !AppView.active()) $('cmdPoint').onclick = () => {
+  const axis = { x: Number($('axX').value), y: Number($('axY').value), z: Number($('axZ').value) };
+  const angleDeg = Number($('angDeg').value);
+  sendCommand(state.selected, 'POINT', { axis, angleDeg },
+    'Slew ' + angleDeg + '° about body [' + axis.x + ', ' + axis.y + ', ' + axis.z + '].\nMode manager runs SLEW→POINT with hysteresis; refuses if the attitude estimate is unhealthy.');
+};
+
+/* ── help modal ──────────────────────────────────────────────────────────── */
+if (!window.AppView || !AppView.active()) $('btnHelp').onclick = () => { $('helpModal').style.display = 'flex'; };
+if (!window.AppView || !AppView.active()) $('helpClose').onclick = () => { $('helpModal').style.display = 'none'; };
+if (!window.AppView || !AppView.active()) $('helpModal').addEventListener('click', (e) => { if (e.target === $('helpModal')) $('helpModal').style.display = 'none'; });
+
+/* ── main loop ───────────────────────────────────────────────────────────── */
+function frame() {
+  const now = Date.now();
+  if (state.cam.auto && !state.drag) state.cam.yaw += 0.0016;
+  draw3d(now);
+  drawMap(now);
+  $('clock').textContent = new Date(now).toISOString().slice(0, 19).replace('T', ' ') + 'Z';
+  requestAnimationFrame(frame);
+}
+
+// The full page only (see the gate note above the camera wiring): behind an audience view no fleet or catalog read,
+// no track computation, no fleet poll and no render loop starts.
+if (!window.AppView || !AppView.active()) {
+  pollFleet();
+  refreshCatalog();
+  setInterval(pollFleet, 2000);
+  requestAnimationFrame(frame);
+}
+</script>
+
+<style>/* UX audit 2026-11-06: the brief panel never floats over the map (it covered the globe as a fixed pill): the script below
+   moves it into the right pane at every width, and it takes the theme's panel and ink instead of a fixed dark fill. */
+.handoff-dock{position:static;width:auto;margin:12px;max-height:65vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:12px;box-sizing:border-box}
+.handoff-dock summary{min-height:44px;display:flex;align-items:center}</style>
+<details id="evidenceReview" class="handoff-dock">
+ <summary style="cursor:pointer;font-weight:600">Prepare a diagnostic brief</summary>
+ <p id="evidenceState" role="status">Choose recorded evidence, then review what to share.</p>
+ <label>Saved evidence<select id="evidenceChoice" style="width:100%;margin:6px 0"></select></label>
+ <label>Brief<textarea id="evidenceNotes" rows="5" style="width:100%;box-sizing:border-box;margin:6px 0"></textarea></label>
+ <div id="evidenceActions"></div>
+</details>
+<script>
+// The full page only: behind an audience view no connected-actions plan is fetched, no offer is mounted and no evidence listener is bound.
+if (!window.AppView || !AppView.active()) (async()=>{
+const {mountConnectedActions}=await import('/cockpit/js/app-workflows.js');
+const panel=document.getElementById('evidenceReview'),pick=document.getElementById('evidenceChoice'),notes=document.getElementById('evidenceNotes'),state=document.getElementById('evidenceState');let records=[],loaded=false;
+await mountConnectedActions({element:document.getElementById('evidenceActions'),app:"sat-ops",contextForOffer:()=>({title:records[pick.selectedIndex]?.text||'Diagnostic review',notes:notes.value})});
+pick.addEventListener('change',()=>{notes.value=records[pick.selectedIndex]?.actions?.find(a=>a.integration==='prepare-document')?.context?.notes||'';});
+panel.addEventListener('toggle',async()=>{if(!panel.open||loaded)return;try{const response=await fetch("/api/sat/home-summary",{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw Error();const body=await response.json();records=(body.items||[]).filter(i=>i.actions?.some(a=>a.integration==='prepare-document'));pick.replaceChildren(...records.map(i=>{const option=document.createElement('option');option.textContent=i.text;return option;}));pick.dispatchEvent(new Event('change'));state.textContent=body.partial?'Some evidence is unavailable. Review the saved details.':records.length?'Edit the brief before opening Office.':'No recorded evidence yet. You can write a review brief.';loaded=true;}catch{state.textContent='Saved evidence is unavailable. You can write a review brief.';}});
+if(panel.open)panel.dispatchEvent(new Event('toggle'));
+})().catch(()=>{document.getElementById('evidenceState').textContent='Connected actions are unavailable.';});
+</script>
+<script>
+// The brief panel lives in the right pane (UX audit 2026-11-06, R3): it never floats over the globe or the map.
+(function () { var r = document.getElementById('right'), d = document.getElementById('evidenceReview'); if (r && d) r.appendChild(d); })();
+</script>
+<script type="module">
+// The full page only: under an audience view the shared kit paints instead (see the head block) and nothing more loads.
+// The Sat operator is the one chat window as Sat Ops' concierge, its bot sat-operator: each turn carries what this
+// screen shows (satScreenState), and a command it suggests is an approval card in the window, sent only on Approve.
+const PROMPTS = ['How is the fleet doing?', 'When is the next pass?', 'Any close approaches?', 'Detumble the selected sat'];
+const HELP = 'Ask about the fleet, passes and close approaches. A command it suggests comes as a card here: nothing is sent until you press Approve. Every engine is a simulator.';
+if (!window.AppView || !window.AppView.active()) {
+  const { mountJarvisChat } = await import('/shared/ui/js/jarvis-chat-frame.js');
+  mountJarvisChat(document.getElementById('satOperator'), { app: 'sat-ops', bot: 'sat-operator', title: 'Sat operator', closable: false,
+    prompts: PROMPTS.map((prompt) => ({ label: prompt, prompt })), help: HELP, chatHost: { prepare: async () => satScreenState() } });
+  // A card the person approved in the window commanded a sat: read the fleet again now, not at the next poll.
+  window.addEventListener('oshal-package-tool-done', (event) => { if (event.detail && event.detail.app === 'sat-ops') pollFleet(); });
+}
+</script>
+
+</body>
+</html>

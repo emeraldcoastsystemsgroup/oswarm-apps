@@ -1,0 +1,154 @@
+/* CHANGE LOG
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Keep the canvas workspace consistent with live portal and optional Create palettes.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Use opaque palette surfaces for project dialogs and export menus above canvas content.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Add a responsive design catalog with actual canvas previews and the current portal palette.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Style the Your brand panel, its swatches and the gallery's Show in my brand switch.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Region tool group in the canvas toolbar, pressed state and a wrapping status line.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Change a region panel and the side-by-side compare dialog, stacking on narrow screens.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Keep reviewed PSD losses, source digests and form controls inside narrow-screen dialogs.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Adapt the existing canvas and tools to shared editor panes and narrow-screen drawers.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (create--create-editor): one app row of at most 48px (document menu, Undo, Redo, the Saved caption and one primary: Add on a phone, Export once the canvas has content on a desktop); the Insert tools as a 48px icon rail beside the Layers list on a desktop and a sheet of labelled tiles on a phone; tool options in the canvas bar; panes of 240px and 320px while the concierge is closed. Colours come from the portal's tokens.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | 1.20.3: style Flip horizontal and Flip vertical toggle buttons with 44px touch targets and active pressed state.
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | 1.20.4: style the inline canvas text editor overlay.
+ * 12 | maintainer@emeraldcoastsystemsgroup.com | 1.20.5: style Left/Center/Right text alignment buttons in Format inspector with 44px touch targets and pressed highlight.
+ */
+:root{color-scheme:light dark;--editor-paper:var(--bg-secondary);--editor-line:var(--border-color)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg-primary);color:var(--text-primary);font:14px/1.5 var(--font-family,system-ui,sans-serif)}
+button,input,select,textarea,summary{font:inherit}button,summary{cursor:pointer}button,summary,input,select,textarea{border:1px solid var(--editor-line);border-radius:8px;background:var(--bg-card,var(--bg-secondary));color:var(--text-primary)}
+button,summary{padding:8px 12px}button:hover:not(:disabled),summary:hover{background:var(--bg-hover,var(--bg-secondary))}button:disabled{opacity:.5;cursor:not-allowed}button.primary{background:var(--accent-primary);color:var(--text-on-accent,#fff);border-color:transparent;font-weight:700}
+input,select,textarea{padding:7px 9px;width:100%;min-width:0}input[type=checkbox]{width:auto}input[type=color]{height:36px;padding:3px}input[type=range]{padding:0}textarea{resize:vertical}
+:focus-visible{outline:3px solid var(--accent-primary);outline-offset:3px}[hidden]{display:none!important}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+h1,h2,p{margin:0}h1{font-size:20px;letter-spacing:-.6px}h2,legend{font-size:13px;font-weight:750}fieldset{margin:18px 0 0;padding:14px 0 0;border:0;border-top:1px solid var(--editor-line);min-width:0}legend{padding:0 6px 0 0}label{display:block;font-size:12px;color:var(--text-secondary)}label input,label select,label textarea{margin-top:4px}
+.editor-header{display:flex;align-items:center;gap:8px;min-height:48px;padding:4px 12px;border-bottom:1px solid var(--editor-line);background:var(--editor-paper)}.identity{flex-shrink:0;display:flex;align-items:baseline;gap:8px}.identity h1{font-size:15px}.eyebrow{font-size:10px;letter-spacing:1.7px;color:var(--accent-primary);font-weight:750}
+details{position:relative}summary{list-style:none}summary::after{content:' ▾'}.popover{position:absolute;right:0;top:calc(100% + 6px);min-width:190px;z-index:10;padding:6px;background:var(--bg-primary);border:1px solid var(--editor-line);border-radius:10px;box-shadow:0 12px 30px #0003}.popover button{display:block;width:100%;text-align:left;border-color:transparent}
+.notice{margin:10px 20px;padding:10px 14px;background:var(--bg-secondary);border-left:4px solid var(--accent-primary);border-radius:6px}
+.editor-workspace{display:grid;grid-template-columns:200px minmax(280px,1fr) 244px;min-height:650px;height:calc(100vh - 132px)}.tool-panel,.inspector-panel{padding:20px 16px;background:var(--editor-paper);overflow:auto;min-width:0}.tool-panel{border-right:1px solid var(--editor-line)}.inspector-panel{border-left:1px solid var(--editor-line)}.tool-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0}.tool-grid button{font-size:12px;padding:12px 4px}.tool-grid span{display:block;font-size:23px;line-height:28px}.wide{width:100%;font-size:12px}.hint{color:var(--text-secondary);font-size:12px;margin-top:12px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}fieldset label{margin-bottom:10px}.check{display:flex;align-items:center;gap:6px}.check input{margin:0}
+.canvas-panel{display:flex;flex-direction:column;min-width:0;overflow:hidden}.canvas-toolbar,.canvas-footer{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 16px}.canvas-toolbar{border-bottom:1px solid var(--editor-line)}.canvas-toolbar label{display:flex;align-items:center;gap:8px}.canvas-toolbar select{margin:0;width:90px}.canvas-toolbar button{padding:5px 10px}.canvas-viewport{position:relative;flex:1;overflow:auto;display:grid;place-items:center;padding:30px;min-height:320px}.canvas-frame{position:relative;flex-shrink:0;background-color:#fff;background-image:linear-gradient(45deg,#e5e5e5 25%,transparent 25%),linear-gradient(-45deg,#e5e5e5 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e5e5e5 75%),linear-gradient(-45deg,transparent 75%,#e5e5e5 75%);background-size:20px 20px;background-position:0 0,0 10px,10px -10px,-10px 0;box-shadow:0 7px 26px #0002}
+canvas{display:block;width:100%;height:100%}#artboard{touch-action:none}#selection{position:absolute;inset:0;pointer-events:none}.canvas-footer{border-top:1px solid var(--editor-line);color:var(--text-secondary);font-size:11px}.canvas-footer span:last-child{text-align:right}.count{font-weight:400;color:var(--text-secondary);margin-left:4px}
+.layers{margin-top:12px;max-height:240px;overflow:auto}.layer-row{display:flex;align-items:center;gap:3px;margin:4px 0;border:1px solid transparent;border-radius:8px}.layer-row.selected{border-color:var(--accent-primary);background:var(--bg-hover,var(--bg-primary))}.layer-row button{border-color:transparent;padding:6px;background:transparent;min-width:28px}.layer-row .layer-select{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:12px}.layer-actions{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}.layer-actions button{font-size:11px;padding:5px 7px}#drawMode[aria-pressed=true]{border-color:var(--accent-primary);background:var(--bg-hover,var(--bg-primary))}#propertyFields>div,#propertyFields>label{margin-top:8px}
+dialog{width:min(680px,calc(100vw - 32px));max-height:80vh;padding:24px;border:1px solid var(--editor-line);border-radius:16px;background:var(--bg-primary);color:var(--text-primary)}dialog::backdrop{background:#0007}dialog header{display:flex;justify-content:space-between;align-items:center}.project-list{margin-top:20px}.project-row{padding:14px 0;border-top:1px solid var(--editor-line)}.project-row strong{display:block;word-break:break-word}.project-row small{color:var(--text-secondary)}.project-buttons{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.revision-row{display:flex;gap:8px;align-items:center;margin-top:8px}.revision-row select{flex:1}
+@media(min-width:1500px){.editor-workspace{grid-template-columns:224px minmax(320px,1fr) 270px}}
+@media(max-width:1000px){.editor-workspace{grid-template-columns:160px minmax(260px,1fr) 210px;height:calc(100vh - 180px)}.tool-panel,.inspector-panel{padding:14px 10px}}
+@media(max-width:720px){.editor-workspace{height:auto;display:flex;flex-direction:column;min-height:0}.tool-panel{border:0;padding:12px}.tool-grid{grid-template-columns:repeat(6,1fr);gap:4px;margin:8px 0}.tool-grid button{font-size:10px;padding:6px 2px}.tool-grid span{font-size:20px}.tool-panel>.hint{display:none}.tool-panel fieldset{display:block}.tool-panel details{margin-top:10px}.tool-panel>.wide{width:auto}.canvas-panel{min-height:420px;height:55vh}.canvas-viewport{padding:18px;min-height:260px}.inspector-panel{border:0;border-top:1px solid var(--editor-line);display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:16px 12px}.inspector-panel fieldset{border:0;margin:0;padding:0}.canvas-footer{padding:8px 12px}}
+.template-launcher{margin-bottom:18px;border-color:var(--accent-primary);font-weight:700;color:var(--accent-primary)}
+#templateDialog{width:min(1040px,calc(100vw - 32px));max-height:88vh;padding:28px;overflow:auto}#templateDialog h2{font-size:26px;letter-spacing:-.7px}#templateDialog header{gap:14px}#templateDialog header button{flex-shrink:0}.template-filters{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:16px;margin-top:22px}.template-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:16px}.template-card{display:flex;flex-direction:column;align-items:stretch;text-align:left;padding:0 0 16px;overflow:hidden;background:var(--bg-primary);border-radius:12px;transition:border-color .15s,box-shadow .15s}.template-card:hover:not(:disabled){background:var(--bg-primary);border-color:var(--accent-primary);box-shadow:0 4px 16px #0002}.template-preview{height:184px;padding:14px;background:var(--bg-secondary);display:flex;align-items:center;justify-content:center}.template-preview canvas{width:100%;height:100%;object-fit:contain}.template-name{font-size:15px;margin:13px 14px 2px}.template-meta{font-size:11px;color:var(--accent-primary);margin:0 14px 7px}.template-description{font-size:12px;color:var(--text-secondary);margin:0 14px;line-height:1.5;overflow-wrap:anywhere}
+@media(max-width:720px){#templateDialog{padding:18px;max-height:90vh}#templateDialog h2{font-size:22px}.template-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.template-filters{grid-template-columns:minmax(0,1fr);gap:10px}.template-preview{height:160px;padding:10px}.template-launcher{margin-bottom:10px}}
+@media(max-width:420px){.template-grid{grid-template-columns:minmax(0,1fr)}.template-preview{height:190px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+.brand-panel{margin:6px 0 16px;padding:12px 0 0;border-top:1px solid var(--editor-line)}.brand-panel h2{display:flex;justify-content:space-between;align-items:baseline}.brand-panel h2 button{border:0;background:none;color:var(--accent-primary);font-size:12px;padding:0;font-weight:700}.brand-swatches{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}.brand-swatches button{width:28px;height:28px;padding:0;border-radius:8px;border:1px solid var(--editor-line)}.brand-swatches button:hover:not(:disabled){box-shadow:0 3px 8px #0003}.brand-panel .hint{margin-top:8px}.brand-panel .wide{margin-top:8px}
+.brand-template-toggle{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:13px;color:var(--text-primary)}.brand-template-toggle input{width:auto;margin:0}
+.region-tools{display:flex;flex-wrap:wrap;gap:4px}.region-tools button{padding:5px 10px}#regionMode[aria-pressed=true]{border-color:var(--accent-primary);background:var(--bg-hover,var(--bg-primary))}#regionStatus{flex:1;text-align:center;min-width:0;overflow-wrap:anywhere}.canvas-toolbar{flex-wrap:wrap}
+.region-edit-panel{margin:18px 0 0;padding:14px 0 0;border-top:1px solid var(--editor-line)}.region-edit-panel textarea{min-height:64px}.region-edit-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#regionCompareDialog{width:min(1040px,calc(100vw - 32px));max-height:90vh;overflow:auto}.region-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:14px}.region-compare figure{margin:0;padding:10px;background:var(--bg-secondary);border-radius:12px}.region-compare img{display:block;width:100%;height:auto;max-height:60vh;object-fit:contain}.region-compare figcaption{margin-top:6px;font-size:12px;color:var(--text-secondary);text-align:center}
+@media(max-width:720px){.region-compare{grid-template-columns:minmax(0,1fr)}}
+
+/* Reviewed PSD conversion keeps long reports and source digests inside phone dialogs. */
+#psdReview,#psdSourceDetails{overflow:auto;overflow-wrap:anywhere}#psdReview form{display:grid;gap:12px}#psdReview input,#psdReview select{width:100%;min-width:0;max-width:100%}#psdReview ul,#psdSourceDetails ul{padding-left:20px}#psdSourceDetails button{margin:6px 6px 0 0}
+
+/* The shared foundation owns pane geometry; Create keeps its canvas and domain tools. */
+.editor-workspace.ef-editor{height:100dvh;min-height:0}
+.ef-editor .tool-panel,.ef-editor .inspector-panel{border:0;padding:14px;overflow:visible;background:transparent}
+.ef-editor .create-foundation-layers{padding-bottom:18px;margin-bottom:18px;border-bottom:1px solid var(--editor-line)}
+.ef-editor .canvas-panel{height:100%;min-height:0}
+.ef-editor .canvas-viewport{min-height:160px;padding:22px}
+.ef-editor .canvas-toolbar,.ef-editor .canvas-footer{padding:8px;gap:8px;flex-wrap:wrap}
+.ef-editor .canvas-footer span{min-width:0}
+@media(max-width:720px){.ef-editor .canvas-toolbar label{font-size:12px}.ef-editor .canvas-footer #selectionHint{display:none}}
+
+/* Context actions stay compact; detailed arrangement controls open deliberately. */
+.layer-actions{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;gap:6px;align-items:start}
+.layer-actions>button,.layer-actions>details>summary{min-height:44px;display:flex;align-items:center;justify-content:center;margin:0;font-size:14px}
+.layer-actions>button{padding:8px;font-size:20px}
+.layer-arrange-menu{display:grid;gap:9px;margin-top:8px;padding:10px;background:var(--bg-primary);border:1px solid var(--editor-line);border-radius:8px}
+.layer-actions:has(details[open]){grid-template-columns:minmax(0,1fr) 44px 44px}
+.layer-actions details[open]{grid-column:1/-1;grid-row:1/3}
+.layer-actions details[open]>summary{width:calc(100% - 100px)}
+.layer-actions details[open]~button{grid-row:1;z-index:1}
+.layer-actions details[open]~#duplicateLayer{grid-column:2}.layer-actions details[open]~#deleteLayer{grid-column:3}
+.layer-arrange-menu button{width:100%;min-height:40px;font-size:12px;padding:8px;text-align:left}
+.layer-arrange-menu label{min-width:0}.layer-arrange-menu .layer-order{display:grid;gap:6px}
+
+/* The app row (UX audit 2026-11-06, design standard §3.1 and §3.3): one row, never wrapping. */
+.editor-header .document-menu{min-width:0;flex:0 1 auto}
+.document-menu>summary{display:flex;align-items:center;min-height:44px;max-width:min(260px,42vw);padding:6px 10px;border-color:transparent;background:transparent;font-weight:650}
+.document-menu>summary::after{flex:none}
+.document-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.document-menu>.popover{left:0;right:auto;min-width:260px}
+.menu-list{display:grid;gap:2px}.menu-list>button,.menu-list>details>summary,.menu-list>.check{min-height:44px;display:flex;align-items:center;width:100%;text-align:left;border-color:transparent;background:transparent;color:var(--text-primary)}
+.menu-list .project-title{padding:4px 8px 8px;font-size:12px}.menu-list .project-title input{min-height:44px;font-size:15px}
+.menu-list .menu-check{gap:8px;padding:0 12px;font-size:14px}.menu-list .menu-check input{margin:0}
+.menu-list .submenu>.menu-list{padding-left:12px}
+.menu-list .danger{color:var(--status-error,var(--text-primary))}
+.menu-list .hint{padding:0 12px 6px;margin-top:4px}
+.app-row{display:flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0;justify-content:flex-end}
+.app-row .icon-button{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border-color:transparent;background:transparent;flex:none}
+.app-row #undo{margin-right:-2px}
+.save-caption{margin-right:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--text-secondary)}
+.save-caption[data-state=unsaved]{color:var(--status-warning,var(--text-primary))}
+.app-row>button,.app-row>details>summary{min-height:44px;flex:none}
+.app-row #saveProject{padding:6px 12px}
+.export-menu>.popover{min-width:210px}
+#exportMenu.finishing>summary{background:var(--accent-primary);color:var(--text-on-accent,#fff);border-color:transparent;font-weight:700}
+#addPrimary{padding:8px 18px}
+@media(min-width:801px){#addPrimary{display:none}}
+@media(max-width:800px){
+  .ef-editor .editor-header{gap:4px;padding:2px 8px}
+  .ef-editor .app-row{gap:2px}
+  .ef-editor #exportMenu:not([open]){display:none}
+  .document-menu>summary{max-width:44vw}
+}
+/* Insert tools: a 48px icon rail beside Layers on a desktop, a sheet of labelled tiles on a phone. */
+.tool-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tool-grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:64px;padding:8px 4px;font-size:12px;line-height:1.2;text-align:center}
+.tool-grid .tool-icon{display:block;font-size:22px;line-height:24px}
+.tool-grid button[aria-pressed=true]{border-color:var(--accent-primary);background:var(--bg-hover,var(--bg-primary));color:var(--accent-primary)}
+.ef-editor .ef-sheet-content>.tool-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(min-width:801px){
+  .ef-editor .ef-navigation>aside.tool-panel{display:grid;grid-template-columns:48px minmax(0,1fr);height:100%;max-height:100%;padding:0;overflow:hidden}
+  .ef-editor .tool-panel>.create-foundation-layers{grid-column:2;grid-row:1;min-height:0;overflow:auto;margin:0;padding:12px;border:0}
+  .ef-editor .tool-panel>.create-foundation-layers .layers{max-height:none}
+  .ef-editor #insertMenu{grid-column:1;grid-row:1;min-height:0;overflow:auto;border-right:1px solid var(--editor-line);scrollbar-width:none}
+  .ef-editor #insertMenu>summary{display:none}
+  .ef-editor #insertMenu .tool-grid{display:flex;flex-direction:column;gap:2px;margin:0;padding:2px}
+  .ef-editor #insertMenu .tool-grid button{width:44px;height:44px;min-height:44px;padding:0;border-color:transparent;background:transparent}
+  .ef-editor #insertMenu .tool-grid button:hover:not(:disabled){background:var(--bg-hover,var(--bg-secondary))}
+  .ef-editor #insertMenu .tool-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  .ef-editor #insertMenu .tool-icon{font-size:20px}
+}
+@media(min-width:1101px){.ef-editor.ef-has-concierge[data-editor-concierge=closed] .ef-body{grid-template-columns:240px minmax(0,1fr) 320px}}
+@media(max-width:800px){.ef-editor #insertMenu:not([open]){display:none}}
+/* Tool options appear in the canvas bar only while their tool is on. */
+.canvas-toolbar{justify-content:flex-start}.canvas-toolbar .zoom{margin-left:auto}
+.tool-options{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
+.tool-options label{display:flex;align-items:center;gap:6px}.tool-options select{width:auto}
+#vectorBar .hint{margin:0}#vectorBar .check input{margin:0}
+#regionMode[aria-pressed=true],#vectorPen[aria-pressed=true]{border-color:var(--accent-primary);color:var(--accent-primary)}
+@media(max-width:800px){.ef-editor .canvas-toolbar button,.ef-editor .canvas-toolbar select{min-height:44px}}
+button.primary:hover:not(:disabled){background:var(--accent-primary);color:var(--text-on-accent,#fff);filter:brightness(1.06)}
+@media(max-width:800px){
+  .ef-editor .editor-header{min-height:0;padding:1px 8px 2px}
+  .ef-editor #exportMenu{display:none}
+  .ef-editor .canvas-toolbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .ef-editor .canvas-toolbar>*,.ef-editor .tool-options{flex:none;flex-wrap:nowrap}
+  .ef-editor .vector-help{display:none}
+  .ef-editor .ef-sheet-content>.tool-grid button{font-size:13px}
+}
+/* Format's More tools holds only the selected layer's advanced tools; with none it is not drawn. */
+.ef-editor .ef-more-tools:not(:has(.inspector-panel>:not([hidden]))){display:none}
+/* The canvas bar keeps one row, so the canvas never moves when a tool's options appear. */
+.ef-editor .canvas-panel .canvas-toolbar{flex-wrap:nowrap;min-width:0}
+.ef-editor .canvas-panel .canvas-toolbar>.region-tools{flex:none;flex-wrap:nowrap}
+.ef-editor #vectorBar{flex:0 1 auto;min-width:0;flex-wrap:nowrap}
+.ef-editor #vectorDraftStatus{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ef-editor .canvas-toolbar .zoom{flex:none}
+.ef-editor .canvas-panel .canvas-toolbar{box-sizing:border-box;height:52px;flex:none;align-items:center}
+.ef-editor .canvas-toolbar :is(button,select){min-height:36px;margin:0;padding-top:4px;padding-bottom:4px}
+.ef-editor .canvas-toolbar label{margin:0}.ef-editor .canvas-toolbar label input{margin-top:0}
+@media(max-width:800px){.ef-editor .canvas-panel .canvas-toolbar{height:60px}.ef-editor .canvas-toolbar :is(button,select){min-height:44px}}
+.flip-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.flip-controls button{min-height:44px;padding:8px 10px;font-size:13px;min-width:0}
+.flip-controls button[aria-pressed=true]{border-color:var(--accent-primary);background:var(--bg-hover,var(--bg-primary));color:var(--accent-primary);font-weight:650}
+.text-align-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.text-align-controls button{min-height:44px;padding:8px 6px;font-size:13px;min-width:0}
+.text-align-controls button[aria-pressed=true]{border-color:var(--accent-primary);background:var(--bg-hover,var(--bg-primary));color:var(--accent-primary);font-weight:650}
+.inline-text-editor{position:absolute;z-index:4;margin:0;padding:0;border:2px dashed var(--accent-primary);border-radius:2px;background:color-mix(in srgb,var(--bg-primary) 16%,transparent);resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:break-word;transform-origin:center center;outline:none}

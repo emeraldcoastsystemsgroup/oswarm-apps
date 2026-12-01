@@ -1,0 +1,73 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL application GROUP — Intelligent Sports (ADR-141)
+# 1.0.0 | maintainer@emeraldcoastsystemsgroup.com | Initial — the operator's Q4 decision on ADR-146 (2026-09-27): fantasy-football and sports-edge ship as two packages bundled by this group. Metadata only: every tile is borrowed from a member by app + surface name; no route, bot, tool or migration of its own.
+# 1.0.3 | maintainer@emeraldcoastsystemsgroup.com | Sports Quant Concierge (F22): bind the group concierge to fantasy-quant (the canonical concierge of default member fantasy-football) now that both members own specialist concierges instead of general-bot.
+# 1.0.4 | maintainer@emeraldcoastsystemsgroup.com | The description says what this group is and gives each act to the member that does it. It described Sports Edge's odds maker as its own ("follow a team's next game with an odds maker that is graded on closing-line value"), so asked how picks hold up against the closing line Jarvis asked "Intelligent Sports or Sports Edge?" (routing scoreboard, test installation, 2026-11-14) though a group carries no code and holds no picks. No toolbar, member or connector change.
+#
+# A group carries NO code. It binds two installed applications into one front door:
+#   fantasy-football  manage your own fantasy team: the lineup that beats this week's opponent
+#   sports-edge       the odds maker you point at one team, graded on closing-line value
+#
+# Each member keeps its own API, authority, chat and data — in particular fantasy-football's
+# per-person ownership (ADR-146 Q2) is untouched by the group: the group sees nothing either member
+# stores, and it reads no credential of its own.
+#
+# Framework: OSHAL (docs/adr/141-application-groups.md, docs/adr/146-fantasy-football-draft-platform.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: intelligent-sports
+kind: group
+suite: ai-productivity   # ADR-097: primary catalog shelf, with its fantasy-football member (operator decision Q4)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features: []   # no model in the loop (T0)
+displayName: Intelligent Sports
+description: >-
+  One front door for sport. Intelligent Sports is a group with no work of its own: one toolbar
+  that opens its two member applications' screens. Fantasy Football manages your own fantasy
+  football team, and Sports Edge follows a team's next game with an odds maker that is graded on
+  closing-line value before it may stake anything. Each does its own work and keeps its own data.
+version: 1.0.4
+status: active
+scope: public
+theme: light-blue
+# fantasy-football is the default required member, so its fantasy-quant concierge owns the group right rail.
+chatBot: fantasy-quant
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: intelligent-sports
+  ref: main
+
+# The members. Installing this group resolves both (npm-style, fail-closed); the reverse-dependency
+# guard blocks a member's uninstall while the group is active.
+dependencies:
+  required:
+    apps:
+      - fantasy-football
+      - sports-edge
+    connectors: []
+  optional:
+    apps: []
+    # The runtime connector allow-list: exactly the union of the members' own declared lists, in
+    # member order, and nothing beyond them (fantasy-football: espn-fantasy; sports-edge: none).
+    # DECLARED rather than absent, because absent means UNFILTERED in the cockpit.
+    connectors: [espn-fantasy]
+
+# ── Toolbar — borrowed by reference ──────────────────────────────────────────
+toolbar:
+  - { app: fantasy-football, surface: fantasy-football }
+  - { app: sports-edge,      surface: sports-edge-home,   group: Odds }
+  # UX audit 2026-11-06: Sports Edge Review left the menu (a dead brief form); its route stays for hand-offs.
+
+ribbon:
+  defaultView: fantasy-football
+  hideFrameworkItems:
+    - tickets
+    - calendar
+    - addressbook
+    - logs
+    - operations

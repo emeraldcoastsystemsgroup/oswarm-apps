@@ -1,0 +1,888 @@
+# CHANGE LOG
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Initial — the five fantasy cases moved from sports-edge with their suites (ADR-146 D1), renamed for this package, the two route suites also loading tests/fantasy-routes-harness.js; plus the readiness smoke, optimiser exactness against brute force, per-person ownership (migration, statements, own connection only), the served surface, and cross-user denial proved on a disposable PostgreSQL through the real routes.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 0.2.0: register the season value, waiver board, trade finder, hand-typed league parity and week-ledger suites, the three read-only PAT smokes that read the caller's own real league from the installed package, and the isolation case's hand-typed league and grading expectations on the real store.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | fantasy-transport: a schedule read that throws and a failed player-week history read each keep their lineup fallback and are logged at ERROR.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | own-lineup: the PAT smoke for the caller's own real league's weekly P(win) lineup beside the mean-maximising one (the first P0 clause's automated acceptance); fantasy-transport and fantasy-grading gain the unread-league-shape refusals and the own-lineup smoke contract.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Register fantasy-lineup-readonly: GET /lineup is a pure read (the native kernel admits a GET as a reader and refused its recording), POST /lineup/record grades and records, and an unavailable projection feed answers its reason with no lineup numbers. own-lineup's GET no longer registers the week.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Register league-form: the hand-typed league is entered in labelled fields, not one raw-JSON text box.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Register week-record-league: the record under a league lists its own weeks, and a deleted hand-typed league takes its weeks with it (sweep 8 listed other leagues' rows under a new league).
+# 8 | maintainer@emeraldcoastsystemsgroup.com | week-record-league and fantasy-isolation also expect the record and call list split by league and a deleted hand-typed league's calls gone (the isolation case on the real PostgreSQL store).
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Register fantasy-zero-scoring: a scoring table that scores nothing is refused on save and, when saved earlier, every board answers the reason with no numbers and reads no feed; manual-form expects an empty scoring template that names its need.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Register fantasy-open-slot: a lineup as set that leaves a starting slot empty names the starter that fills it, and the Start / sit card never says "already the best" beside a positive gain (sweep 13).
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Register slot-names: the Projected starters Slot column names each ESPN slot (QB, WR, FLEX), never the raw id (sweep 14).
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 0.4.0 (F22): register fantasy-quant (read-only FLEX start-sit, waivers, matchup breakdown, and confirm-gated mutations) and fantasy-quant-browser (collapsible Fantasy Quant Concierge rail across 1440x900 and 412x915).
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 0.4.1: register phone-wizard (lane mobilesweep2).
+# 14 | maintainer@emeraldcoastsystemsgroup.com | 0.4.2 (Roger, 2026-11-16: every concierge is the core Jarvis chat window): the Concierge rail is the kernel's one chat window. Register fantasy-one-chat-window (the window in the rail at 1440x900 and 412x915 touch, the model pick on the turn, the view, board, league and board words on context.screen_state, an approved lineup card reloading the board) in place of fantasy-quant-browser, whose suite is retired with the rail's own chat it tested; fantasy-quant also expects the mount.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | 0.4.3 (Backlog A2): register fantasy-playoff-sim proving deterministic remaining-schedule P(playoffs) simulation, two-games-out vs bubble variance preference on waivers and trades, graceful degradation without standings/fixtures, compiled route integration, and UI/form round-trip.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | Name Tier-B API tools fantasy_quant_waivers and fantasy_quant_matchup on their backing fantasy-quant case (AGY-24).
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify the service-authenticated metadata readiness probe without provider or user-data access.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed Fantasy Football identity satisfies its smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+  - id: own-status
+    name: Your own status on the installed package
+    purpose: >-
+      Read GET /api/fantasy-football/status on the installed package as the signed-in operator (PAT). Proves the
+      data router is mounted behind the signed-in identity and answers with the caller's own state; read-only, no
+      ESPN league read and no write.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: own-status
+    expected:
+      - The operator receives 200 with the season, whether their OWN ESPN connection is present, and only their own linked leagues.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: own-lineup
+    name: Your real league's weekly lineup, P(win) beside the mean-maximising lineup (installed)
+    purpose: >-
+      Read GET /api/fantasy-football/lineup on the installed package as the signed-in operator (PAT). Naming no
+      league means the caller's most recently linked ESPN league, read with their own connection; read-only toward
+      ESPN and writes nothing: a GET is a reader request. Recording the week's decision and start/sit calls is
+      POST /api/fantasy-football/lineup/record, which the page calls when the Lineup board is opened.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: own-lineup
+    expected:
+      - The operator receives 200 with their own league's name, the P(win) lineup, the mean-maximising lineup beside it (non-empty starters), and both win probabilities when the week has an opponent; a 400 means no league is linked yet.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: own-season-value
+    name: Your real league's rest-of-season value (installed)
+    purpose: >-
+      Read GET /api/fantasy-football/season on the installed package as the signed-in operator (PAT). Naming no
+      league means the caller's most recently linked ESPN league, read with their own connection; read-only toward ESPN.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: own-season-value
+    expected:
+      - The operator receives 200 with their own league's name and the season value of their own roster; a 400 means no league is linked yet.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: own-waiver-board
+    name: Your real league's waiver board (installed)
+    purpose: >-
+      Read GET /api/fantasy-football/waivers on the installed package as the signed-in operator (PAT), for the caller's
+      most recently linked ESPN league. Nothing is claimed; the only write is the caller's own projection cache.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: own-waiver-board
+    expected:
+      - The operator receives 200 with their own league's name, and every rest-of-season row carries a drop and, in a FAAB league, a bid.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: own-trade-finder
+    name: Your real league's two-sided trades (installed)
+    purpose: >-
+      Read GET /api/fantasy-football/trades on the installed package as the signed-in operator (PAT), for the caller's
+      most recently linked ESPN league. Nothing is sent to ESPN.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: own-trade-finder
+    expected:
+      - The operator receives 200 with their own league's name and proposals that each show both managers' gains.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: fantasy-scoring
+    name: Fantasy scoring
+    purpose: Apply synthetic league rules, roster availability and fixture-only credential transport.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-scoring.test.js
+    expected:
+      - Each league scores its own raw projection rows.
+      - Unavailable players are excluded and private cookie data stays in the transport.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fantasy-leagues-fixture.js
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-winprob
+    name: Fantasy matchup optimization
+    purpose: Optimize synthetic lineups against the actual fixture opponent.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-winprob.test.js
+    expected:
+      - Lineups maximize matchup win probability with legal positions.
+      - Opponent identity and scoring distributions remain consistent.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fantasy-leagues-fixture.js
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-transport
+    name: Fantasy read-failure reporting
+    purpose: >-
+      Drive the compiled lineup route with a synthetic transport that throws, proving an unreachable
+      ESPN is reported as a transport fault while a refusal keeps its credential message; and the
+      season-long boards with only the league-shape read failing, proving none prices on an assumed shape.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-transport.test.js
+    expected:
+      - A read that never reaches ESPN is answered as a transport fault, with or without a stored credential.
+      - A refusal still names the credential or the league.
+      - A failed schedule read and a bye render different surface copy.
+      - A schedule read that throws and a failed player-week history read keep their fallback (no opponent; projections alone) and are each logged at ERROR with the error.
+      - A FAAB league whose shape read (budget, last week, playoff start) fails every retry gets 503 naming ESPN from the waiver board, season value and trade finder, never mode rolling or a row priced on an assumed shape; a refused shape read gets 502 naming it, and the same league with its shape read bids on every row.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fantasy-leagues-fixture.js
+        - tests/fantasy-routes-harness.js
+        - tests/fantasy-manual-fixture.js
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-history
+    name: Fantasy scoring history
+    purpose: Accumulate completed weeks from the player feed and feed them to the spread model.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-history.test.js
+    expected:
+      - Completed weeks are kept per player; projections, season totals and prior seasons are not.
+      - Weekly points are computed from the league's own scoring rules.
+      - An underdog moves to the volatile player and a favourite to the steady one.
+      - Withholding the history returns the highest-projected lineup unchanged.
+      - The history read is scoped to one season, the weeks already played, and the roster.
+      - The registered GET /lineup handler itself stores the completed weeks and reads them back.
+      - That same route serves the volatile player to an underdog, and the highest-projected lineup when nothing was played.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fantasy-leagues-fixture.js
+        - tests/fantasy-routes-harness.js
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-skill
+    name: Fantasy reads go through the kernel skill
+    purpose: >-
+      Read the package's own sources, compiled routes and manifest to prove ESPN fantasy data is read
+      only through the fantasy-leagues kernel skill.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-skill.test.js
+    expected:
+      - The private ESPN fantasy client is absent, as source and as compiled route.
+      - No package module names the fantasy host, builds the cookie header or sends the feed filter.
+      - The compiled fantasy route requires @/features/fantasy-leagues for every league read.
+      - The manifest declares fantasy-leagues under uses.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-optimiser
+    name: Lineup optimiser is exact
+    purpose: >-
+      Compare the compiled weekly lineup optimiser with an exhaustive search over 3,000 seeded random
+      rosters shaped to hit dual-position players and several flexible slots.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-optimiser.test.js
+    expected:
+      - The optimiser total equals the exhaustive-search total on every one of 3,000 seeded rosters.
+      - A dual RB/WR player starts at WR when the RB slot has its own star, the case the old greedy optimiser lost 10.9 points on.
+      - An opening nobody can legally fill stays empty and nobody starts out of position.
+      - An unavailable player is never started, and every fillable opening is filled.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-ownership
+    name: Per-person ownership, static and routed
+    purpose: >-
+      Read the migrations and the store's statements and drive the compiled router with the connection
+      lookup doubled, to prove every table is walled and only the caller's own ESPN connection is spent.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-ownership.test.js
+    expected:
+      - Every table the migrations create is in OWNED_TABLES, carries user_sub and is enabled and FORCED.
+      - The owner policy is exact owner with no operator arm, in the migration and in the self-heal DDL.
+      - Every store statement names its owner as the first parameter.
+      - A caller with only a household-shared ESPN connection is not connected and the shared secret is never resolved.
+      - A caller with both is served from their own personal connection, named by id.
+      - espn_s2 is never returned, and every data route answers 401 with no caller before any data statement.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fantasy-leagues-fixture.js
+        - tests/fantasy-routes-harness.js
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-surface
+    name: Surface syntax and routes
+    purpose: Parse the packaged page and check every endpoint it calls against the compiled router, without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-surface.test.js
+    expected:
+      - The inline classic script parses and the page is LF only.
+      - Every endpoint the page calls is registered by the compiled router.
+      - The page warns that the credential is an account session cookie and that a shared connection is never used.
+      - The page never builds or posts a credential, and states that points come from the league's own rules.
+      - The page's own renderers show a bid and a drop per waiver row, both gains per trade and which weeks were priced from a rate; with no connection the page offers the hand-typed league.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fantasy-leagues-fixture.js
+        - tests/fantasy-routes-harness.js
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-season
+    name: Rest-of-season value
+    purpose: Compute SV and MV over synthetic season plans and check them against exhaustive weekly optima, with the plan's week provenance.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-season.test.js
+    expected:
+      - SV equals the weighted sum of exhaustive weekly optima on 400 seeded rosters and plans.
+      - A bye collision costs exactly the emptied week, and a third running back is worth only the weeks he would start.
+      - Two scoring rule sets give two season values; the drop candidate is the least costly player; replacement level deepens with more teams.
+      - The plan names weeks priced from their own feed and from the rate, applies the bye table, carries only lasting injuries forward, and rates a bye-week player from the nearest week read.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-waivers
+    name: Waiver board
+    purpose: Build the waiver board over a synthetic ten-team league shaped like the operator's roster, a replacement-level RB2 included.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-waivers.test.js
+    expected:
+      - Every rest-of-season row carries a whole-dollar bid and a drop, and rows are ranked by rest-of-season swap value.
+      - No bid exceeds the cap that keeps a dollar for every other remaining week.
+      - The leftover-RB claim is flagged as replacing a replacement-level starter and its bid carries the premium.
+      - The streaming lane holds defence, kicker and a superflex quarterback at a zero bid, never enters the rest-of-season lane, and moves no bid.
+      - A rolling-priority league gets rows and drops and no invented bid.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-trades
+    name: Two-sided trade finder
+    purpose: Search synthetic leagues for trades and re-derive the other manager's gain for every surfaced proposal.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-trades.test.js
+    expected:
+      - The slot-pressure trade (their surplus back for your receiver, your RB hole) surfaces with both gains shown.
+      - A trade good only for you never surfaces.
+      - Over 150 seeded leagues no surfaced proposal has the other side's gain at or below the threshold, re-derived independently, and the rosters do contain the one-sided candidates this forbids.
+      - A 2-for-1 prices the receiving side's forced drop and never cuts a player just received.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-manual
+    name: Hand-typed league parity
+    purpose: >-
+      Drive the compiled router for a caller with no ESPN connection against a league typed in by hand, with ESPN
+      answering only the two public reads.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-manual.test.js
+    expected:
+      - The lineup, season value, waiver board and trade finder all answer 200 from the hand-typed league.
+      - The connection lookup and the broker are never consulted, no ESPN league is read and no cookie is sent.
+      - Validation names every problem in a league typed in wrong.
+      - Another person can neither read, list, replace, delete nor build on the league; the owner can replace and delete it.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fantasy-leagues-fixture.js
+        - tests/fantasy-routes-harness.js
+        - tests/fantasy-manual-fixture.js
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-grading
+    name: Week ledger grading
+    purpose: Serve lineups through the compiled router, then grade the weeks from stored actuals, for a hand-typed league and an ESPN one.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-grading.test.js
+    expected:
+      - A week still in progress is not graded, and a week whose actual lines are not stored yet stays open with no call settled at zero.
+      - A completed week is graded from stored actuals, advised lineup against the lineup started, with its start/sit calls settled first.
+      - An ESPN week is graded against the lineup ESPN holds for that week, not the one recorded at lineup time.
+      - A request naming no league reads the caller's own most recently linked league, and a caller with none gets 400.
+      - The own-lineup smoke as the manifest declares it passes for a linked league (league name, P(win) lineup, mean-maximising lineup and both win probabilities) and records nothing; POST /lineup/record registers the week once however often it runs.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fantasy-leagues-fixture.js
+        - tests/fantasy-routes-harness.js
+        - tests/fantasy-manual-fixture.js
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-isolation
+    name: Cross-user denial on a real database
+    purpose: >-
+      Mount the packaged routes over loopback HTTP on the real kernel connection lookup and broker,
+      against a disposable PostgreSQL where a NOBYPASSRLS runtime role owns the forced ff_* tables.
+      ESPN is a recording fetch seam keyed by the cookie each request carries.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/isolation.core.test.js
+    expected:
+      - The runtime role owns every ff_* table, each forced with one exact-owner policy, and a forged row is refused.
+      - A second user sees none of the first user's leagues, calls, cached projections or completed weeks.
+      - A second user can neither unlink nor read the first user's league, and their reads carry only their own cookie.
+      - An operator identity sees none of the first user's rows over HTTP or SQL.
+      - A household-shared connection is refused and never sent; the owner's personal one is used although the shared row sorts first.
+      - The refresh writes 522 completed player-weeks across the 500-row insert chunk, each person their own copy.
+      - A hand-typed league serves every board on the real store with no cookie sent, and nobody else can read, list, replace, delete or build on it.
+      - A completed week is graded from its owner's stored actuals by the real grading statements; another person's grading pass grades nothing of it.
+      - GET /record with a league key returns only that league's calls and graded record, and deleting a hand-typed league removes its weeks and calls under the forced owner policy while the ESPN league's stay.
+    prerequisites:
+      - runner:vitest
+      - harness:oshal-core-root
+      - harness:core-test-fixtures
+      - engine-container:disposable-postgres
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fantasy-isolation.spec.ts
+        - tests/isolation.config.mjs
+      cleanup: The suite closes its loopback server, restores fetch and its environment, and stops its own PostgreSQL container including anonymous volumes.
+    limits:
+      timeoutMs: 300000
+      maxMemoryMb: 1024
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its company (Business shell) audience view through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: fantasy-lineup-readonly
+    name: Lineup reads on GET, records on POST, and names a missing projection feed
+    purpose: Drive the compiled lineup routes over a store that refuses writes once the league exists, as the native kernel does for a GET.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-lineup-readonly.test.js
+    expected:
+      - GET /lineup answers 200 with no write issued, nothing recorded, and the completed weeks the feed carried weighed in memory.
+      - POST /lineup/record records the week and its start/sit calls.
+      - With no projection the lineup answers projectionFeed ok false with the client's reason and no lineup numbers, and nothing is recorded.
+      - The page posts the Lineup board to /lineup/record and renders the feed failure instead of numbers.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fantasy-leagues-fixture.js
+        - tests/fantasy-routes-harness.js
+        - tests/fantasy-manual-fixture.js
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-boards-no-projection
+    name: Season, Waivers and Trades name a missing projection feed instead of zero advice
+    purpose: Drive the compiled management routes for a hand-typed league with ESPN's player feed refused and answering, and render the boards in a DOM double.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-boards-no-projection.test.js
+    expected:
+      - With the feed refused, /season, /waivers and /trades answer projectionFeed ok false with the client's reason, projectionsAvailable 0 and no value, rows, proposals or week provenance.
+      - With the feed answering, the boards price the league and carry projectionFeed ok true.
+      - The page says the ESPN projection feed is unavailable on all three boards, with the reason, and shows no 0.0, no "Nobody on the wire" and no "priced from their own weekly projection".
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fantasy-leagues-fixture.js
+        - tests/fantasy-routes-harness.js
+        - tests/fantasy-manual-fixture.js
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-zero-scoring
+    name: A league whose scoring gives every stat 0 points is refused, not advised on
+    purpose: >-
+      Sweep 9: a league saved with the form's "0 = 0" scoring projected every player 0.0 and the boards still advised.
+      Drive the compiled manual-league and board routes for a hand-typed league, and render the page's refusal card.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-zero-scoring.test.js
+    expected:
+      - POST and PUT /manual-leagues refuse a table whose every rule is worth 0 points with 400 naming the reason; one rule worth points saves.
+      - For a league saved that way earlier, GET /lineup, POST /lineup/record, /season, /waivers and /trades answer scoring ok false with the reason, projectionsAvailable 0, no lineup or value, record nothing and read no projection feed.
+      - The same league with a rule worth points still answers a priced lineup.
+      - The page's lineup and boards show "No <board> can be advised" with the reason and no numbers.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fantasy-leagues-fixture.js
+        - tests/fantasy-routes-harness.js
+        - tests/fantasy-manual-fixture.js
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-open-slot
+    name: A lineup with an empty starting slot names the starter that fills it
+    purpose: >-
+      Sweep 13: a two-of-three lineup showed +18.4 on the table while the Start / sit card said the lineup was already
+      the best legal one. Drive the compiled scoring module and lineup route for a hand-typed league, and render the page's card.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-open-slot.test.js
+    expected:
+      - openSlotStarts names the recommended starter for a slot the lineup as set leaves empty, with his projection as the gain; a full lineup has none.
+      - POST /lineup/record for a two-of-three hand-typed lineup answers openSlots naming the filling starter and records no call for it.
+      - The Start / sit card lists the filling starter beside "Empty slot", and with no call or fill beside a positive gain it says what the recommended lineup projects instead of "already the best".
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fantasy-leagues-fixture.js
+        - tests/fantasy-routes-harness.js
+        - tests/fantasy-manual-fixture.js
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: league-delete
+    name: Deleting a hand-typed league asks first and clears its board
+    purpose: >-
+      Run the page's own script in a sandbox: delete asks for confirmation and sends nothing on Cancel (it deleted on one
+      click), clears that league's board on success (the deleted league's trade board stayed up), keeps another
+      league's board, and says so when the delete is refused.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-league-delete.test.js
+    expected:
+      - Delete asks in the page (no browser dialog); Cancel sends no DELETE; Delete league sends DELETE /manual-leagues/L1 and empties the board area.
+      - A 500 reads 'could not be deleted (500). Nothing was removed.' and the board stays.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: split-views
+    name: This week is the home and League setup is its own view
+    purpose: >-
+      UX audit P0 SPLIT (2026-11-06). Run the page's own script in a sandbox: with a saved league the page opens This
+      week on that league's Lineup with setup hidden (the setup form used to push every board below y=1,280); with no
+      league it opens League setup on the walkthrough's first step; the walkthrough shows one group per step with Back
+      and Continue and keeps what was typed; roster slots read as positions and are stored as ESPN slot ids; the cookie
+      steps are withheld where they can never work; the in-page title and tagline are gone.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-split-views.test.js
+    expected:
+      - A saved league opens This week, POSTs /lineup/record for its Lineup and keeps League setup hidden.
+      - No league opens League setup at Step 1 of 5 (League); Save league appears only on the Teams step.
+      - The slots QB x 1, RB x 2, WR x 2 and FLEX x 1 read back as slot ids 0, 2, 4 and 23; an unknown position is named.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: league-form
+    name: A hand-typed league is entered in labelled fields
+    purpose: >-
+      Run the page's own script in a sandbox: every league value has its own labelled field (it was one unlabelled
+      text box of raw JSON), the template and an edited league read back as the document the route validates, a line
+      the form cannot read is named before anything is sent, and adding or removing a team keeps what was typed.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-manual-form.test.js
+    expected:
+      - Every input and text box of the form has a label naming what goes in; no raw-JSON box is left.
+      - The template and an edited league (decimal and negative points, a bye game, byes, no FAAB) round-trip exactly.
+      - A bad scoring line and a non-numeric roster id are named; nothing is sent.
+      - A new league's scoring starts empty and names that it needs the league's rules; a table of only 0-point rules is named before anything is sent.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: week-record-league
+    name: A league's week-by-week record is its own
+    purpose: Through the compiled router over the owner-keyed ledger double, read the record under one league and delete a hand-typed league (sweep 8 listed other leagues' week rows under a new league).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-week-record-league.test.js
+    expected:
+      - GET /record with leagueKey manual:<id> answers that league's one week; without a key the caller's four weeks and never another owner's.
+      - The graded record and the call list under a league count and list that league's calls only; without a key every one of the caller's.
+      - Deleting a hand-typed league deletes its own weeks and calls and leaves the ESPN league's, the other hand-typed league's and another owner's.
+      - The page asks for the record of the league on screen.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fantasy-leagues-fixture.js
+        - tests/fantasy-routes-harness.js
+        - tests/fantasy-manual-fixture.js
+      cleanup: In-memory ledger double confined to the Node process; no database, ESPN or provider.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: slot-names
+    name: The Slot column names each lineup slot
+    purpose: >-
+      Run the page's own startersCard in a sandbox over an optimiser answer: each starter's slot reads as ESPN names it
+      (sweep 14 printed the raw ids "0 Patrick Mahomes", "4 CeeDee Lamb").
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-slot-names.test.js
+    expected:
+      - Slots 0, 4, 23, 16 and 17 read QB, WR, FLEX, D/ST and K; an unknown id reads "Slot 99".
+      - Slot 7 reads OP so superflex leagues show OP instead of raw slot id 7.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: fantasy-quant
+    name: Fantasy Quant read-only FLEX/waiver/matchup endpoints and approval-gated mutations
+    purpose: >-
+      Drive compiled /quant/start-sit, fantasy_quant_waivers (/quant/waivers), fantasy_quant_matchup (/quant/matchup),
+      /quant/set-lineup, and /quant/apply-waiver over a hand-typed league with no ESPN connection, proving zero GET
+      writes and owner-isolated POST updates.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-quant.test.js
+    expected:
+      - GET /quant/start-sit, fantasy_quant_waivers (/quant/waivers), and fantasy_quant_matchup (/quant/matchup) return numeric projections, floor/ceiling, posture, and FAAB bids with zero DB writes.
+      - POST /quant/set-lineup and /quant/apply-waiver enforce ownership and update starters, roster, and FAAB only when invoked.
+      - Manifest and persona bind fantasy-quant and require approval before lineup or waiver mutations.
+      - The page keeps the Concierge rail and draws no chat of its own; concierge.js mounts the kernel's one chat window as fantasy-football's concierge for fantasy-quant with the starter prompts and the screen as screen_state, and sends no turn of its own.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fantasy-leagues-fixture.js
+        - tests/fantasy-routes-harness.js
+        - tests/fantasy-manual-fixture.js
+      cleanup: In-memory ledger double confined to the Node process; no database, ESPN or provider.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-one-chat-window
+    name: The Concierge rail is the one chat window as Fantasy Quant's concierge
+    purpose: >-
+      Drive the shipped page in headless Chromium at 1440x900 and at 412x915 on a touch screen, with the kernel's one
+      chat window served from a kernel platform export (OSHAL_KERNEL_PLATFORM; refused, never skipped, without one), a
+      scripted model and page-shaped Fantasy Football reads. Intelligent Sports opens the same page.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-one-chat-window.test.js
+    expected:
+      - The rail holds the window (concierge=fantasy-football, bot=fantasy-quant), which fills it (the right column at full height on a desktop, the whole screen on a phone) and shows its model menu, Files, Tap to talk, Keep trying and New and Recent conversations.
+      - A model picked for the request rides on the turn, which reaches fantasy-quant's door as fantasy-football with the screen on context.screen_state - the view, the board, the league on screen with its manualId or leagueId and season, the leagues in the League menu and the board's own words - and without the old rail's activeView, activeBoard and selectedLeague keys.
+      - The page draws no transcript, composer or chat request of its own, nothing scrolls sideways, no page error; the window's Close hides the rail and the Concierge button brings the same conversation back.
+      - A set_lineup card runs only after Approve, once, and the board of the hand-typed league on screen is read again.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+      - harness:kernel-platform-export
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Stop the fixture server.
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: phone-wizard
+    name: The league walkthrough keeps Continue clear of the Jarvis button on a phone
+    purpose: "Guard 0.4.1 (lane mobilesweep2): the real page in a stand-in for Today, a new person with no league (the walkthrough opens by itself), at 412x915, 390x844 and 360x780 with touch and at 1440x900. Intelligent Sports opens the same page."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-phone-wizard.test.js
+    expected:
+      - On a phone Continue is not under the floating Jarvis button on the first screen nor at the end of the page, and nothing else to tap is under it at the end.
+      - The walkthrough starts within the top 30% of the screen; nothing scrolls sideways; the desktop keeps Continue at the right end of its bar.
+      - Opening the walkthrough writes nothing and raises no page error.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: fantasy-playoff-sim
+    name: Remaining-schedule P(playoffs) simulation and variance objective
+    purpose: >-
+      Verify Backlog A2 (spec 2.2.5): deterministic remaining-schedule simulation over standings and remaining
+      regular-season fixtures reports P(playoffs) before and after waiver claims and trades, and proves a team
+      two games out prefers the higher-variance option a bubble team does not.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-playoff-sim.test.js
+    expected:
+      - Schedule simulation is deterministic, breaks record ties by pointsFor, and parses ESPN mSettings+mTeam standings.
+      - A team two games out gains more P(playoffs) from a higher-variance boom/bust waiver claim or trade (ranking it first) than from a higher-SV steady option, while a bubble team prefers the steady option.
+      - Missing standings after week 1 or missing remaining fixtures degrade cleanly with available false and an explicit reason, falling back to SV ranking.
+      - Compiled /season, /waivers, /trades, and /quant/waivers routes report P(playoffs) baseline, with-move, and delta for both hand-typed and ESPN-shaped leagues, and the surface renders them and round-trips optional standings.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never

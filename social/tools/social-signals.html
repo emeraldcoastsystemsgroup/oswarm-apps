@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<!-- CHANGE LOG
+  SEQ | AUTHOR | DESCRIPTION
+  1 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (social--social-signals, MERGE + HIDE): the Signals screen was an incomplete copy of the Workspace's Engage tab (no opt-in, a duplicate empty card, a draft box with no button). Its tile is off the menu and this address leads to its new home, Workspace · Engage, where "Organize with AI" now lives. Nothing is deleted: GET /api/social/signals and POST /api/social/signals/organize still answer. To bring the old screen back, restore this file from store commit 549cd0e9 and its ui.static entry in social/oshal-app.yaml.
+-->
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Social Signals moved to Workspace · Engage</title>
+<meta http-equiv="refresh" content="0; url=/api/social/workspace?view=engage" />
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<script>location.replace('/api/social/workspace?view=engage');</script>
+<style>body{margin:0;font-family:system-ui,sans-serif;background:var(--bg-primary);color:var(--text-primary);padding:32px 20px;text-align:center}a{color:var(--accent-primary)}</style>
+</head>
+<body>
+  <p>Signals moved to the Workspace's Engage tab. <a href="/api/social/workspace?view=engage">Open Engage</a></p>
+</body>
+</html>

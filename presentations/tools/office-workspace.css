@@ -1,0 +1,72 @@
+/* AI Office: editable artifact and its AI partner share one workspace. */
+.split {display:grid;grid-template-columns:minmax(0,1fr) 340px;overflow:auto;align-items:start}
+.pane.left {min-width:0;border-right:1px solid var(--line)}
+.pane.right {width:auto;position:sticky;top:0;max-height:calc(100vh - 90px);display:flex;flex-direction:column;min-width:0}
+#paneGuide {display:flex!important;min-height:320px;border-top:1px solid var(--line);padding-top:14px;margin-top:12px}
+#chat {min-height:100px;max-height:40vh;overflow:auto}
+#panePreview {display:none!important}
+.office-source {margin-top:14px}
+.office-source summary {cursor:pointer;color:var(--muted);padding:10px 0}
+.office-workspace {min-width:0;min-height:440px;margin:16px 0}
+.office-workspace[hidden] {display:none}
+.office-assistant-heading {font-weight:700;margin:12px 0 6px}
+#officeSelection {font-size:12px;color:var(--muted);margin-bottom:6px}
+#guideProposal {padding:12px;border:1px solid var(--accent);border-radius:10px;margin-top:10px;max-height:260px;overflow:auto}
+#guideProposal ul {padding-left:20px;white-space:pre-wrap;overflow-wrap:anywhere}
+#guideProposal button {margin:4px}
+.office-page {max-width:720px;margin:16px auto;padding:40px;background:var(--panel);border:1px solid var(--line);box-shadow:0 6px 22px #0001;min-height:600px}
+.office-page input {font-size:24px;font-weight:700;border:0;background:transparent}
+.office-page textarea {min-height:460px;border:0;resize:vertical;background:transparent;margin-top:16px;line-height:1.65;font-family:inherit}
+.office-page-note {color:var(--muted);font-size:12px;text-align:center}
+.tabs #tabPreview {display:none}
+@media(max-width:1000px){.split{grid-template-columns:minmax(0,1fr) 300px}.pane{padding:14px}}
+@media(max-width:760px){.split{display:flex;flex-direction:column;overflow:visible}.pane.left,.pane.right{width:100%;max-height:none;position:static}.pane.left{border-right:0}.office-page{padding:22px;min-height:420px}.office-page textarea{min-height:320px}#paneGuide{min-height:300px}.office-workspace{min-height:320px}}
+
+.office-top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.office-format-label{display:flex;align-items:center;gap:6px;margin:0}.office-format-label select{width:auto;padding:7px 9px}
+.office-title-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.office-slack-confirm{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:12px;cursor:pointer;white-space:nowrap}
+.office-slack-confirm input{width:auto;margin:0}
+#paneGuide{flex:none!important;min-height:0!important}
+#paneDecks{flex:none;margin-top:20px;padding-top:12px;border-top:1px solid var(--line)}
+#chatIn{min-height:64px;max-height:180px}
+
+/* Document mode: the embedded image preview under its design row. */
+.office-page .office-slide-design{margin:8px 0 0}
+.office-page .pvImg{margin:10px 0 0}
+.office-page .pvImg img{max-width:100%;max-height:240px;border-radius:8px;display:block}
+.office-page .pvImg figcaption{font-size:12px;opacity:.75;margin-top:4px}
+
+/* Authoring stays in view while the slide rail scrolls independently. A sticky bar must be
+   OPAQUE: the theme's --panel is translucent glass, so content scrolling beneath showed through
+   the bar as doubled text (Roger, 2026-11-03, on the phone demo). The gradient paints the panel
+   tint over an opaque base. */
+.office-file-actions{margin-top:0;margin-bottom:12px;position:sticky;top:0;z-index:3;padding:8px;background-color:var(--bg);background-image:linear-gradient(var(--panel),var(--panel));border:1px solid var(--line);border-radius:9px}
+#slideWorkspace{height:clamp(350px,calc(100dvh - 380px),740px);min-height:0}
+#officePartnerClose{display:none}
+/* ── Phone (Roger, 2026-11-03, on the demo): the header was a sticky translucent block taller
+   than the screen, so the page scrolled UNDER it unreadably. Word-style instead: a compact
+   title bar that scrolls away, command rows as one-line ribbons that scroll sideways, and the
+   document itself first. ── */
+@media(max-width:760px){
+  .top{position:static;display:block;background:var(--bg);padding:10px 12px 6px}
+  .top h1{font-size:17px;margin:0}
+  .top .sub{display:none}
+  .split{height:auto}
+  .office-top-actions{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;width:100%;margin-top:8px;padding-bottom:4px;gap:6px}
+  .office-top-actions .btn{flex:0 0 auto;white-space:nowrap;padding:9px 12px;font-size:13px;width:auto}
+  .office-format-label{flex:0 0 auto;white-space:nowrap;font-size:12px}
+  .office-file-actions{position:static;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;gap:6px;padding:6px}
+  .office-file-actions .btn,.office-file-actions .destchip{flex:0 0 auto;white-space:nowrap;padding:9px 11px;font-size:12.5px;width:auto}
+  .office-title-row{grid-template-columns:1fr}
+  #slackRow,#emailRow{flex-direction:column;align-items:stretch}
+  #slackRow input[type="text"],#emailRow input{min-width:0!important;width:100%}
+  /* .office-workspace raises specificity over slide-workspace.css, which loads after this file. */
+  .office-workspace .office-slide-toolbar,.office-workspace .office-slide-design{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .office-workspace .office-slide-button,.office-workspace .office-slide-design-item{flex:0 0 auto;white-space:nowrap}
+  #slideWorkspace{height:auto;min-height:320px}
+  .pane.right{display:none}
+  .office-chat-open .pane.right{display:flex;position:fixed;inset:0;z-index:20;max-height:100dvh;width:100%;padding:14px;background-color:var(--bg);background-image:linear-gradient(var(--panel),var(--panel));overflow:auto;box-sizing:border-box}
+  .office-chat-open{overflow:hidden}
+  #officePartnerClose{display:block;align-self:flex-start;margin-bottom:12px}
+  #chat{flex:1;max-height:45dvh}
+}

@@ -1,0 +1,322 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Declare the existing workflow bot and package-local reasoning persona with its dedicated-node posture.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Rides works with no Uber connector. The routes run a keyless rail (routes/rides-keyless.js) where the runtime reports Uber not connected: addresses resolve through OpenStreetMap Nominatim, declared below as this package's one outbound host, and the distance and modelled fare come from the two map pins. rides-concierge runs inline (same UUID b0090000-0000-0000-0000-000000000001): bound to enrolled node 9a367ce4 it refused every chat turn ("this request cannot run it here"), so the page and Life > Get a Ride answered "I'm having trouble reaching my assistant". Guards: tests/rides-keyless.test.js, scripts/check-store-bots.mjs (the two rides PENDING entries leave).
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Sweep 13: prepare-ride-booking's usageInstructions say a request to prepare a hand-off counts (with the places the rider named; the map button need not be on). Words only: no route, scope, schema or binding change.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.5.4: declare rides-concierge as the chatBot, so a request from Jarvis that asks to make, build, order or plan something reaches it. A workflow application with no chatBot keeps every creation request with the assistant (jarvis_creation_kept), which answered without this application's tools.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.5.5: "home to the airport" from Jarvis sent Uber a trip from a Washington street to Helsinki airport (the words were geocoded on their own). Home and work come from the rider's profile, a missing one is asked for, and a dropoff farther than a car ride is refused. Guarded by rides/tests/rides-saved-places.test.js.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.5.6 (UX audit 2026-11-06, rides-history + rides-concierge): the Trips tile's ?view=history is read: it opens Trips, one row per trip newest first (when, from → to, the estimate then) with Ride again, which fills Get a Ride and prices it. ribbon.hideAssistant: the in-page concierge is the one assistant entry. The page follows the theme it wears (the parent-token copy that froze the first theme's palette is gone). Swap prices at once; the fare basis is one line under the fares; the Search list repeats no recent trip and shows three places plus More places; on a phone the map comes first.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.5.7 (UX audit 2026-11-06, rides-concierge + rides-history): add a phone "Where to?" field directly under the map above the ride options, edit saved Home and Work places in a Settings dialog, and withhold unconfigured Home/Work presets instead of saying "Use saved home if configured".
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Release 1.5.8 (concierge audit batch 2a; Roger, 2026-11-10: "make sure it holds the existing pattern that was designated in Create"): the side-chat bot runs inline and its persona follows Create's create-editor: the plain-prose answer rule, the ```tool_call fence when the package offers route tools, and runtime harness claude-code (metadata; the kernel takes inference from the installation).
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 1.5.9 (Roger, 2026-11-16: every concierge is the core Jarvis chat window, with its model menu): Get a Ride's builder panel no longer draws a chat of its own over POST /api/rides/chat. In the same place it holds the kernel's one chat window as the Rides Concierge (rides-concierge), with its model menu, New conversation, Recent conversations, Files, Tap to talk and Keep trying; before each turn it is told the screen (context.screen_state: the pickup and destination fields, both map pins, the distance, the priced options with the selected one and the controls). The concierge prices a trip with estimate-ride and makes the Uber link with the prepare-ride-booking approval card, whose approval reloads Recent trips; its replies no longer fill the form or move the pins, which price and hand off a trip as before. ribbon.hideAssistant stays: the window is this app's one assistant entry. Routes, tools and bindings are unchanged. Needs a kernel with /shared/ui/js/jarvis-chat-frame.js (00c62f98 or later). Guard: rides/tests/rides-one-chat-window.test.js.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — rides ("Get a Ride" Uber Rides Concierge)
+# Carved out of OSHAL core 2026-07-18 (ADR-085 Wave 2 carve #3). The rides-concierge
+# REAL bot-node (rides-bot container, BOTH registry blocks, worker+foundation personas,
+# uberRidesToolKit.js, oshal-uber-rides.js CLI, migration 043 bot seed) STAYS in the
+# framework repo per ADR-093 interim — this manifest declares NO bots; workflow.workerBot
+# resolves via the static registry.
+# Framework: OSHAL (see docs/build-your-own-swarm-app.md)
+#
+# An AI transportation concierge that drives a visual surface: take a pickup +
+# destination, show ride options (UberX/Comfort/XL/Black) with estimated fares,
+# and hand off a ready Uber ride deep link.
+#
+# 1.1.0 — the map is real. The surface draws OpenStreetMap tiles under the Leaflet
+# build vendored at tools/vendor/leaflet: KEYLESS, so it works on a fresh clone with
+# no account anywhere. Setting GOOGLE_MAPS_BROWSER_KEY upgrades the same surface to
+# Google (road-routed polyline + Places autocomplete). Fares are now modelled from
+# the MEASURED distance between the two geocoded pins; an address that does not
+# resolve yields no fare rather than a fabricated one.
+#
+# Checkout truth: requesting a ride on a third party's behalf needs Uber for
+# Business; this app's personal path is a UNIVERSAL DEEP LINK the rider confirms
+# and pays in their own Uber app. No payment or rider credentials touch OSHAL.
+#
+# 2026-08-06 | maintainer@emeraldcoastsystemsgroup.com | Canonicalize the public package name as
+# "Get a Ride", matching the marketplace and generated catalog while retaining `rides` as the
+# immutable package id, route namespace, and source directory.
+#
+# 1.4.0 — the road distance is labelled for what it is. Keyless, the server measures the
+# straight line between the two geocoded pins and multiplies it by a stated detour factor;
+# the surface used to print that as "~N km by road", which reads as a driven route. It now
+# prints "road estimate (straight line × 1.3)". It also understands the server's new
+# basis:'routed' — the answer when an operator plugs a routing engine in through the optional
+# OSHAL_ROUTING_URL override — and shows that distance as routed. Before this change a routed
+# estimate fell through the surface's `basis === 'geocoded'` check and the distance row was
+# hidden outright, so the store half ships first. Guard: tests/rides-map-surface.test.js
+# ("the distance label says which measurement it is").
+#
+# 2026-09-28 | maintainer@emeraldcoastsystemsgroup.com | 1.5.1 — the family audience view for the Home
+# shell (ADR-164 D6). /api/rides/app?audience=family paints the household's planned rides through the
+# shared kit from GET /history and /home-summary only (no map, map config, address lookup, estimate,
+# concierge, Uber link or write); the map page's boot, the assistant rail and the handoff module start
+# only without a view. Guards: tests/audience-view.test.cjs, tests/audience-view.fixture.cjs.
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: rides
+suite: ai-home   # ADR-097: primary catalog shelf (tools keep their own category:)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: ride-chat
+      unit: ride planning chat turn
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: rides-ticket
+      unit: ride request ticket
+      tier: T4
+      generation: none
+      degrade: disable
+displayName: Get a Ride
+description: >-
+  AI Uber Rides concierge on a real map — set pickup and destination by pin or address, see the
+  measured distance, compare ride types with labelled fare estimates, and hand off a ready deep
+  link you confirm and pay in your own Uber app.
+version: 1.5.9
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: rides
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/rides/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# uber-rides is the one connector this app uses (optional operator config via broker).
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: [uber-rides]
+
+# Kernel skills this app declares (ADR-090 uses: contract, fail-closed at load).
+# `app-dependencies` is the compatibility floor for the tiered dependencies block above: a core
+# that predates required/optional refuses this package instead of installing it without its
+# required dependencies and without its connector allow-list.
+uses:
+  - app-dependencies
+  - test-catalog
+
+# Test Lab registration (TLAB-07): every shipped suite with its runner and fixture boundary.
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+# Guests never request rides (this app really calls Uber). Request only — grants come
+# from the operator endpoint (D4).
+guestTier: blocked
+
+tools:
+  - name: estimate-ride
+    displayName: Estimate Ride
+    type: api
+    category: transportation
+    description: Estimate ride options and fares for a pickup/dropoff pair.
+    executor: { executorType: api, apiEndpoint: "GET /api/rides/estimate?pickup={input.pickup}&dropoff={input.dropoff}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        pickup: { type: string }
+        dropoff: { type: string }
+      required: [pickup, dropoff]
+    usageInstructions: >-
+      Call with {pickup,dropoff}. Return options as estimates and ask before preparing a handoff.
+    routingTags: [rides, transportation, estimate]
+    skills: [ride-estimate, ride-options]
+    tags: [rides, route-backed]
+
+  - name: prepare-ride-booking
+    displayName: Prepare Ride Handoff
+    type: api
+    category: transportation
+    description: Build a ride deep-link handoff. The rider confirms and pays in Uber.
+    executor: { executorType: api, apiEndpoint: "POST /api/rides/request" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        pickup: { type: string }
+        dropoff: { type: string }
+        rideType: { type: string }
+      required: [pickup, dropoff]
+    usageInstructions: >-
+      Call when the rider asks to prepare a hand-off, book or request the ride, with the pickup and drop-off
+      they named (the screen's map button need not be on). It returns a handoff URL, not an in-app charge.
+    routingTags: [rides, transportation, handoff]
+    skills: [ride-handoff, trip-planning]
+    tags: [rides, route-backed, approval-required]
+
+  - name: ask-rides-concierge
+    displayName: Ask Rides Concierge
+    type: api
+    category: transportation
+    description: Let the rides concierge reason over pickup, destination, preferences, options, and handoff.
+    executor: { executorType: api, apiEndpoint: "POST /api/rides/chat" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        message: { type: string }
+        pickup: { type: string }
+        dropoff: { type: string }
+      required: [message]
+    usageInstructions: >-
+      Call with {message,pickup?,dropoff?} for conversational ride planning or clarification.
+    routingTags: [rides, transportation, concierge]
+    skills: [trip-planning, preference-learning, ride-options]
+    tags: [rides, route-backed]
+
+ui:
+  static:
+    - toolName: rides-concierge
+      label: Get a Ride
+      icon: codicon codicon-rocket
+      iframeUrl: /api/rides/app
+      section: top
+    - toolName: rides-history
+      label: Trips
+      icon: codicon codicon-history
+      iframeUrl: /api/rides/app?view=history
+      section: top
+
+# THE ASSISTANT RAIL (surface-bridge). Without this block the cockpit relay forwards NOTHING for
+# this app (fail-closed). context = the Rides surface publishes the trip, the measured distance,
+# the priced ride options and the selected ride, so the floating assistant answers about the screen
+# the rider is on; set_field = it can fill pickup or destination, and field_change = the rider's
+# own edits of those two fields travel back; custom = its `estimate`, `select_ride` and
+# `request_ride` ops run through the same functions the buttons call; propose/submit = a ride is
+# ALWAYS a confirm card and the rider's answer returns to the assistant (nothing opens until
+# Confirm); notify = it can confirm in the surface.
+surface:
+  ops: [context, set_field, field_change, custom, propose, submit, notify]
+
+# OUTBOUND HOSTS. A native package has no network of its own: the kernel's fenced egress carries the
+# keyless rail's address lookups (geocode a typed address, name a dropped pin) and refuses any host not
+# declared here. Nominatim's data is public; no credential is attached. The rail keeps to its usage
+# policy: one request a second, a real User-Agent, cached answers.
+egress:
+  - host: nominatim.openstreetmap.org
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/rides/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/rides/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/rides-routes.js
+    factory: createRidesRoutes
+    mountPath: /api/rides
+    auth: service-or-oidc   # what server.ts ACTUALLY mounts (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+# Belt-and-braces: same four tables ensureRidesSchema creates lazily (owner RLS at the
+# chokepoint). Idempotent — safe where core migration 042 already ran. 043 (bot seed)
+# stays core with the bot.
+migrations:
+  - migrations/042-rides-platform.sql
+
+# The bot a Jarvis creation request goes to (its own workflow bot).
+chatBot: rides-concierge
+
+ticketType: rides
+workflow:
+  name: Rides Concierge Pipeline
+  pipeline: rides
+  workerBot: rides-concierge
+  phases:
+    - intake     # confirm pickup + destination
+    - estimate   # show ride options + fares
+    - delivery   # hand off the Uber ride deep link
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: true
+  # One assistant entry (UX audit 2026-11-06): the in-page concierge (since 1.5.9 the kernel's one chat window); the shell's own orb stays off here.
+  hideAssistant: true
+  defaultView: rides-concierge
+
+integrations:
+  accepts:
+    - id: plan-ride
+      contextType: planning-brief
+      version: 1
+      surface: rides-concierge
+      fields:
+        - title
+        - notes
+        - sourceUrl
+  offers:
+    - id: plan-meal
+      label: Plan a meal
+      targetApp: eats
+      targetAction: plan-meal
+      contextType: planning-brief
+      version: 1
+    - id: plan-trip
+      label: Plan a trip
+      targetApp: travel
+      targetAction: plan-trip
+      contextType: planning-brief
+      version: 1
+
+summary:
+  path: /api/rides/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+# The worker keeps its UUID. It runs inline: the native kernel answers it with this package's route-backed
+# tools, and a node binding refused every chat turn here.
+bots:
+  - agentId: b0090000-0000-0000-0000-000000000001
+    name: rides-concierge
+    persona: personas/rides-concierge.yaml
+    posture: inline   # native kernel: an application bot with the route-backed tools above; no dedicated node
+    role: transportation/rides
+    capabilities: ['ride-fare-estimate', 'ride-options-comparison', 'rideshare-trip-planning', 'uber-ride-handoff', 'ride-preference-learning']

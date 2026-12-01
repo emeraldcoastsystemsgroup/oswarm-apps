@@ -1,0 +1,233 @@
+# CHANGE LOG
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register real finished-export attachment, owner publication and revocation proof with disposable PostgreSQL, filesystem and Chromium boundaries.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Register the family audience view contract (ADR-164 D6) as the audience-view case: the static kit contract, the served template, the read-only family view over a stub kit and fetch, and the gated full-page start. The manifest now declares this catalog (testing:, uses: test-catalog); before, the kernel never loaded it.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.5.3: the company audience view registered beside the family one (ADR-164 D6); the audience-view case covers both and the browser fixture expects the same card under each.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register the native export case: the export routes are reachable under the native bridge's routing contract (no parameterised use() path) and an attach in the native sandbox is refused 503 export_storage_unavailable with nothing written.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Register the public-link handoff case: a published export's token is handed to the kernel's no-login link seam (ctx.publicLinks.publish) after the row commits, a refused publish rolls the row back and answers 503 public_link_unavailable, unpublish revokes the cleared token, and with no seam (the legacy core) nothing is called. The artifact-publication case text now says the legacy core serves the published link from the row alone; natively the kernel serves it only for a handed-over token.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Register vids-api-tools: the operator's route-backed jobs, clip and brand tools.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.6.7: register phone-first-screen (lane mobilesweep2).
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.6.8: register vids-tool-parity covering orientation normalization, Brand/Story controls, export tools, and job cancel/retry.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Register vids-source-list, vids-source-contract, and vids-source-read on source-editor-authority and bounded-source-contract.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Register the saved-jobs refresh lifecycle.
+version: 1
+cases:
+  - id: package-readiness
+    name: Vids package readiness
+    purpose: Read package metadata without starting a worker or accessing user artifacts.
+    level: integration
+    runner: { kind: smoke, smoke: package-readiness }
+    expected: [The installed readiness route names the Vids package.]
+    prerequisites: []
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 10000, maxMemoryMb: 256 }
+    installation: safe-smoke
+  - id: artifact-publication
+    name: Vids finished artifact publication
+    purpose: Attach a real finished MP4 to an owner job, preview it privately, publish only after explicit digest confirmation, read it anonymously in Chromium, revoke it and remove it under forced-RLS PostgreSQL.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files: [tests/vids-publication.core.spec.mjs]
+    expected:
+      - Only the exact owner can attach, preview, publish, revoke or remove a completed artifact.
+      - Incomplete or invalid MP4 uploads are refused before an artifact row is persisted.
+      - Anonymous access reaches only the published immutable bytes and returns 404 after revocation (this legacy core serves the link from the row alone; the native kernel serves it only for a token the package handed to its link seam, proven by the public-link-handoff case).
+      - Job listings and control routes remain authenticated; no worker-local path or provider is contacted.
+    prerequisites: [runner:playwright, runner:vitest, browser:chromium, harness:oshal-core-root, harness:core-test-fixtures, engine-container:disposable-postgres]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/vids-publication.spec.ts, tests/publication.config.mjs]
+      cleanup: The suite closes Chromium and loopback HTTP, removes its temporary artifact root, and stops its own PostgreSQL container including anonymous volumes.
+    limits: { timeoutMs: 180000, maxMemoryMb: 1024 }
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its family (Home shell) and company (Business shell) audience views through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - The compiled routes/vids-routes.js serves the source SURFACE_HTML template unchanged, and the block holds no backtick, dollar-brace or backslash.
+      - On open the family view reads only GET /api/vids/jobs (the newest nine), /api/vids/home-summary and the artifact record of each finished video shown; it never dispatches a job and never attaches, publishes, revokes or removes an export.
+      - Waiting or being made (one count, since the route counts queued and running together), finished in five days, not finished and the video maker read as what they count; a queued video is never called being made, and a count that could not be checked reads as not checked.
+      - Each tile names its kind and where it stands, and only a finished video whose export is attached opens its same-origin private preview in a new tab.
+      - Signed out, refused, a failed list read, an unreachable server and an answer without a video list each read as what they are.
+      - Under the family view the page's inline start binds no control, reads nothing and does not poll, and its module script adds no handoff listener and appends no connected-actions section; the full page still runs every start step.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: native-export
+    name: Export routes reachable natively; a native attach refused honestly
+    purpose: >-
+      Load the compiled Vids router under the native bridge's routing contract (use() paths are literal prefixes) and prove the
+      export routes are reached and that, in the native sandbox, attaching an MP4 is refused with a sentence and writes nothing.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/vids-native-export.test.js
+    expected:
+      - No use() path is parameterised; attach, preview, publish, revoke and remove are method routes at /jobs/:jobId/artifact.
+      - In the native sandbox the artifact record says exports cannot be kept (attach.available false, with the reason); elsewhere it offers the attach with its byte limit.
+      - A native attach answers 503 export_storage_unavailable before any upload parser is built, and no export directory or file is written.
+      - Another owner's job is 404 job_not_found.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: public-link-handoff
+    name: A published export's token reaches the kernel's no-login link seam
+    purpose: >-
+      Load the compiled Vids router under the native bridge's routing contract with a recording SQL double and a recording
+      ctx.publicLinks seam, and prove the token handoff the native kernel needs before it serves GET /api/vids-public/:token/video.mp4
+      anonymously (oshal-kernel docs/apps/package-anonymous-routes.md). Before this, vids never published a token and every live link answered 404.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/vids-public-link.test.js
+    expected:
+      - Publish mints the row's 64-hex token, commits it, then hands exactly that token to ctx.publicLinks.publish, once; a repeat publish hands the same token over again (one link, not two) and never revokes.
+      - A refused publish (the seam rejects) answers 503 public_link_unavailable, the rollback clears only the minted token so the row is unpublished again, the refusal is logged once at error, and the owner's artifact record shows no public link.
+      - Unpublish clears the row first and then revokes the cleared token at the seam; a refused revoke is logged and the owner's revoke still answers 200 with the row cleared.
+      - With no seam (undefined, null, an empty object or a non-function publish) publish and unpublish work from the row alone and nothing is called; revoking an export that was never published tells the seam nothing.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: vids-api-tools
+    name: Route-backed Vids tools
+    purpose: vids-jobs, vids-generate-clip and vids-brand-graphic are route-backed on mounted routes, generating held for approval,
+      authorized and taught by the persona.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/vids-api-tools.test.cjs
+    expected:
+    - Every assertion passes.
+    prerequisites:
+    - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+
+  - id: workspace-foundation
+    name: Video source briefs and honest rendered-media states
+    purpose: Exercise the actual shared editor shell and package source controls in real Chromium on isolated fixtures.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/workspace-foundation.test.mjs]}
+    expected:
+      - Shared properties edit the actual source controls and preserve the native domain command path.
+      - Phone navigation and inspector remain usable without horizontal overflow or provider calls.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the exact owned browser and loopback fixture. Only synthetic data is used.
+    limits: {timeoutMs: 120000, maxMemoryMb: 1536}
+    installation: never
+
+  - id: durable-source-projects
+    name: Actual saved generation brief and assistant source
+    purpose: Drive the compiled Vids UI and typed source routes through genuine application-owned forced-RLS SQL, with no registered generation worker.
+    level: browser
+    runner: {kind: external, scope: package, files: [tests/source-projects-browser.test.mjs]}
+    expected: [Focused properties save and reopen, Assistant preparation saves the actual source revision and selection, Typed edits remain undoable and preserve concurrent drafts, Saving and editing source never dispatches generation, Foreign original identity and stale edits refuse]
+    prerequisites: [runner:node, browser:chromium, runtime:store-toolchain, source:kernel-shared-ui, runtime:docker-existing-postgres16-alpine]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close the exact browser/server and remove only the uniquely labeled PostgreSQL container and its volumes. No generation provider is connected."}
+    limits: {timeoutMs: 120000, maxMemoryMb: 1536}
+    installation: never
+
+  - id: bounded-source-contract
+    name: Bounded native source operation contract
+    purpose: Execute the actual closed operation examples and keep model-facing contract responses within an 8KiB observation budget, covering vids-source-list, vids-source-contract, and vids-source-read.
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/source-contract.test.mjs]}
+    expected:
+      - Contract and native held-tool description examples for vids-source-list, vids-source-contract, and vids-source-read execute through the actual package validator.
+      - Invented operation aliases, type discriminators and unrelated fields remain refused.
+    prerequisites: [runner:node, runtime:canonical-store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: none
+    limits: {timeoutMs: 15000, maxMemoryMb: 256}
+    installation: never
+
+  - id: source-editor-authority
+    name: Owned source editor authority
+    purpose: Exercise actual source guards and exact named route bindings for vids-source-list, vids-source-contract, and vids-source-read without generation or anonymous dispatch claims.
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/authorization-catalog.test.mjs]}
+    expected:
+      - The source editor cannot generate, publish or attach rendered media.
+      - Source reads and edits (vids-source-list, vids-source-contract, vids-source-read) retain original identity, current grants and owned resource adapters.
+      - Anonymous media declarations require the paired native catalog-read capability.
+    prerequisites: [runner:node, runtime:canonical-store-toolchain]
+    sideEffects: none
+    isolation: {mode: none}
+    limits: {timeoutMs: 15000, maxMemoryMb: 512}
+    installation: never
+
+  - id: phone-first-screen
+    name: Vids Studio shows the brief near the top on a phone
+    purpose: "Guard 1.6.7 (lane mobilesweep2): the real Studio page with the kernel's shared editor (OSHAL_KERNEL_PLATFORM) in a stand-in for Today, no worker and no jobs, at 412x915, 390x844 and 360x780 with touch and at 1440x900."
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/vids-phone-first-screen.test.cjs]}
+    expected:
+      - On a phone the brief starts within the top 30% of the screen (it was 485 px, 53%); the brief row (title, New brief, Undo, Redo) is one line and the empty preview is one line.
+      - The description under the title is not drawn at any size; the desktop brief starts where it did or higher.
+      - No sideways scroll, nothing to tap under the floating Jarvis button at the end, no write and no page error on open.
+      - MEDIA-VIDS-JOBS-REFRESH-001 waits for the pending saved-jobs read and the next successful response clears the busy notice.
+    prerequisites: [runner:node-test, runtime:canonical-store-toolchain, runtime:chromium, runtime:kernel-shared-ui]
+    sideEffects: none
+    isolation: {mode: none}
+    limits: {timeoutMs: 120000, maxMemoryMb: 1024}
+    installation: never
+  - id: vids-tool-parity
+    name: Vids Studio 1.6.8 tool parity controls and routes
+    purpose: "Prove orientation normalization (CREATE-TOOL-VIDS-03), Brand intro/Brand graphic/Story controls and schemas (CREATE-TOOL-VIDS-05), finished-export concierge tools (CREATE-TOOL-VIDS-07), and owner-scoped job cancel/retry (CREATE-TOOL-VIDS-08) across routes and Chromium."
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/vids-tool-parity.test.cjs]}
+    expected:
+      - "Lowercase portrait, landscape, and square normalize cleanly on POST /api/vids/jobs and POST /api/vids/story without 400 while invalid values return 400."
+      - "Owned queued or running jobs cancel cleanly and notify registered workers; failed or cancelled jobs retry cleanly when a worker is online and return box_required preserving the original row when offline."
+      - "Brand intro, Brand graphic, Story, Cancel, and Retry controls work in Chromium at 1440x900 and 412x915 with zero page errors and zero native dialogs."
+    prerequisites: [runner:node-test, runtime:canonical-store-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: {mode: none}
+    limits: {timeoutMs: 120000, maxMemoryMb: 1024}
+    installation: never

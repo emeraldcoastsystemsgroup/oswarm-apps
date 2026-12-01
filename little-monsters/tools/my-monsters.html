@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Monsters — My Monsters</title>
+<!--
+  CHANGE LOG
+  ---------------------------------------------------------------------------
+  SEQ | AUTHOR                                    | DESCRIPTION
+  ---------------------------------------------------------------------------
+  1   | maintainer@emeraldcoastsystemsgroup.com   | Rewards page: level and XP, the equipped monster with its accessory, mystery-box opening (pick one of three), tricks and parade animations, monster and accessory collection with equip
+  2   | maintainer@emeraldcoastsystemsgroup.com   | Little Monsters design system: shared theme bootstrap (classroom default), package stylesheet and page frame replace the per-page theme reader, glass link and literal pink/dark palette; hero with level ring and XP, feature card for boxes, tab strip and card grid for the collection, rarity as semantic pills, a retryable load-failure state, "—" until the rewards route answers, confetti and banners drawn from tokens, LM.toast for equip results
+  3   | maintainer@emeraldcoastsystemsgroup.com   | LM-FRAME (UX audit 2026-11-06): the hero keeps its mascot on a phone (.lm-hero.is-mascot); every other page shrinks it to a 32px mark.
+  4   | maintainer@emeraldcoastsystemsgroup.com   | UX audit 2026-11-06 (lm-monsters): the '45 XP' pill becomes a progress bar '45 / 100 XP · 55 to the next box'; with no box the Mystery Boxes card's one primary is 'Earn XP' (opens Games) and 'Open a box' appears only when a box waits, so no faded primary; the level-up sentence is said once (in the box card); locked slots show a neutral '?' egg instead of a greyed Pinky (there is no per-species art: every monster is the one mascot in a different colour); the XP and rarity badges use ink on a tinted surface (dark brown on olive was illegible in Ocean and Graphite); the parade stays clear of the floating assistant's corner and the phone bottom bar.
+  ---------------------------------------------------------------------------
+-->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js" data-theme-default="classroom"></script>
+<link rel="stylesheet" href="/api/education/education.css">
+<style>
+  /* Avatar stage (sits in the hero's art slot) */
+  .stage { display: flex; flex-direction: column; align-items: center; gap: 6px; justify-self: center; }
+  .avatar { position: relative; width: 200px; height: 200px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 40%, var(--lm-accent-soft), transparent 70%); }
+  .avatar img { width: 88%; height: 88%; object-fit: contain; animation: bob 3s ease-in-out infinite; }
+  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+  .acc { position: absolute; font-size: 46px; line-height: 1; pointer-events: none; filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--lm-ink) 35%, transparent)); }
+  .acc.top { top: 2px; left: 50%; transform: translateX(-50%); }
+  .acc.eyes { top: 43%; left: 50%; transform: translate(-50%, -50%); font-size: 40px; }
+  .acc.side { bottom: 14%; right: 14%; font-size: 38px; }
+  .name { font-weight: 800; font-size: 18px; }
+  @keyframes rainbow { 0% { filter: hue-rotate(0); } 100% { filter: hue-rotate(360deg); } }
+  /* Tricks (the animation hook) */
+  .avatar img.t-spin { animation: tSpin 1.1s ease; } @keyframes tSpin { to { transform: rotate(360deg); } }
+  .avatar img.t-jump { animation: tJump .7s ease 2; } @keyframes tJump { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-46px) scale(1.05); } }
+  .avatar img.t-wiggle { animation: tWig .5s ease 3; } @keyframes tWig { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
+  .avatar img.t-dance { animation: tDance .6s ease 3; } @keyframes tDance { 0%, 100% { transform: translateX(0) rotate(0); } 25% { transform: translateX(-16px) rotate(-8deg); } 75% { transform: translateX(16px) rotate(8deg); } }
+  .avatar img.t-flip { animation: tFlip 1s ease; } @keyframes tFlip { 0% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-60px) rotate(180deg); } 100% { transform: translateY(0) rotate(360deg); } }
+  /* Mystery boxes */
+  .box-line { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .box-count { font-size: 44px; font-weight: 800; letter-spacing: -1px; line-height: 1; font-variant-numeric: tabular-nums; }
+  .box-label { font-weight: 700; color: var(--lm-ink-2); }
+  .picker { display: none; justify-content: center; gap: 18px; margin-top: 14px; }
+  .picker.on { display: flex; }
+  .gift { font-size: 56px; line-height: 1; min-width: var(--lm-touch); min-height: var(--lm-touch); padding: 4px; background: none; border: 0; cursor: pointer; transition: transform .15s ease; animation: wiggle 1.2s ease-in-out infinite; }
+  .gift:hover { transform: scale(1.12) translateY(-4px); }
+  .gift.dim { opacity: .25; pointer-events: none; animation: none; }
+  .gift.win { animation: pop .5s ease; }
+  @keyframes wiggle { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+  @keyframes pop { 0% { transform: scale(.6); } 60% { transform: scale(1.3); } 100% { transform: scale(1); } }
+  .reveal { margin-top: 10px; font-size: 15px; font-weight: 700; min-height: 22px; }
+  /* Parade strip and the new-trick banner */
+  /* Clear of the floating assistant's corner (the right 64px) and above the phone bottom bar. */
+  .parade { position: fixed; left: 0; right: 64px; bottom: var(--lm-bottom-bar, 0px); height: 90px; pointer-events: none; z-index: 40; overflow: hidden; }
+  .parade .p { position: absolute; bottom: 6px; width: 62px; height: 62px; object-fit: contain; animation: march linear forwards; }
+  @keyframes march { from { left: -70px; } to { left: 105%; } }
+  .newtrick { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 60; display: none; padding: 10px 18px; border-radius: var(--lm-radius-pill);
+    background: var(--lm-accent); color: var(--lm-on-accent); font-weight: 800; box-shadow: var(--lm-shadow); max-width: min(92vw, 520px); text-align: center; }
+  .newtrick.on { display: block; animation: ntPop .4s ease; } @keyframes ntPop { from { transform: translateX(-50%) scale(.7); opacity: 0; } }
+  /* Collection tabs and tiles (tabs lifted to the 44px touch target) */
+  .lm-tabs .lm-tab { min-height: var(--lm-touch); }
+  .lm-card.it { display: grid; justify-items: center; gap: 6px; padding: 12px 8px; text-align: center; }
+  .lm-card.it:disabled { opacity: 1; cursor: default; background: var(--ds-surface-2, var(--lm-bg-2)); }
+  .lm-card.it:disabled .nm { color: var(--ds-ink-disabled, var(--lm-muted)); }
+  /* A locked slot: a neutral egg with a question mark, never another monster's picture. */
+  .egg { width: 44px; height: 56px; border-radius: 50% 50% 46% 46% / 60% 60% 40% 40%; display: grid; place-items: center; font-size: 22px; font-weight: 800;
+    background: color-mix(in srgb, var(--lm-ink) 8%, var(--lm-card)); border: 2px dashed var(--lm-line-strong); color: var(--lm-muted); }
+  /* Badges: ink on a tinted surface, legible in every theme. */
+  .rar { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--lm-radius-pill); font-size: 12px; font-weight: 700; color: var(--lm-ink);
+    background: color-mix(in srgb, var(--rar, var(--lm-muted)) 16%, var(--lm-card)); border: 1px solid color-mix(in srgb, var(--rar, var(--lm-muted)) 45%, transparent); text-transform: capitalize; }
+  .rar::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--rar, var(--lm-muted)); }
+  .rar.r-common { --rar: var(--lm-muted); } .rar.r-uncommon { --rar: var(--lm-success); } .rar.r-rare { --rar: var(--lm-info); } .rar.r-legendary { --rar: var(--lm-gold); }
+  .xp-progress { display: grid; gap: 6px; flex: 1 1 220px; min-width: 0; }
+  .xp-progress .lm-progress { width: 100%; }
+  .xp-text { font-weight: 700; font-size: 14px; color: var(--lm-ink); font-variant-numeric: tabular-nums; }
+  .lm-card.it:disabled:hover { transform: none; box-shadow: var(--lm-shadow-soft); border-color: var(--lm-line); }
+  .it .pic { width: 62px; height: 62px; display: grid; place-items: center; }
+  .it .pic img { width: 100%; height: 100%; object-fit: contain; }
+  .it .pic .em { font-size: 40px; line-height: 1; }
+  .it .nm { font-weight: 700; font-size: 12.5px; line-height: 1.2; }
+  @media (max-width: 640px) {
+    .stage { order: -1; }
+    .avatar { width: 150px; height: 150px; }
+    .acc { font-size: 36px; } .acc.eyes { font-size: 30px; } .acc.side { font-size: 28px; }
+  }
+</style>
+</head>
+<body>
+<main class="lm-page">
+  <header class="lm-hero is-mascot">
+    <div>
+      <div class="lm-eyebrow">Rewards</div>
+      <h1 class="lm-display">My Monsters</h1>
+      <p class="lm-lead">Your monster grows with you.</p>
+      <div class="lm-hero-actions">
+        <span class="lm-level" id="levelChip"><span class="lm-level-ring" id="levelRing" style="--pct:0"><span id="lvlNum">—</span></span><span id="lvl">Level —</span></span>
+        <div class="xp-progress"><div class="lm-progress" role="progressbar" aria-labelledby="xp" aria-valuemin="0" aria-valuemax="100" id="xpBar"><span id="xpFill" style="width:0%"></span></div><span class="xp-text" id="xp">— XP</span></div>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="avatar" id="avatar"><img id="avImg" src="/api/education/mascot.png" alt="Your monster"><span class="acc" id="avAcc" style="display:none"></span></div>
+      <div class="name" id="avName">—</div>
+    </div>
+  </header>
+
+  <div id="loadError" class="lm-empty hide lm-mb-lg"><div class="lm-empty-icon">☁️</div><strong>Your collection could not be loaded right now.</strong>Nothing is assumed in its place.<br><button type="button" class="lm-btn lm-btn-ghost" onclick="loadState()">Try again</button></div>
+
+  <section class="lm-section">
+    <div class="lm-grid" style="--min:300px">
+      <div class="lm-card is-feature">
+        <div class="lm-card-kicker">Mystery boxes</div>
+        <div class="box-line" id="boxMsg"><span class="box-count" id="boxCount">—</span><span class="box-label" id="boxLabel">boxes to open</span></div>
+        <p class="lm-help" id="boxHint">Play games, ace quizzes and study to level up — every level drops a box!</p>
+        <div class="lm-row is-wrap lm-mt-md"><button type="button" class="lm-btn lm-btn-primary lm-btn-lg hide" id="openBtn" onclick="startOpen()">🎁 Open a box</button><button type="button" class="lm-btn lm-btn-primary lm-btn-lg hide" id="earnBtn" onclick="window.LM.navigate('arcade')">🎮 Earn XP</button></div>
+        <div class="picker" id="picker">
+          <button type="button" class="gift" data-b="0" onclick="pick(0)" aria-label="Box one">🎁</button>
+          <button type="button" class="gift" data-b="1" onclick="pick(1)" aria-label="Box two">🎁</button>
+          <button type="button" class="gift" data-b="2" onclick="pick(2)" aria-label="Box three">🎁</button>
+        </div>
+        <div class="reveal" id="reveal" role="status" aria-live="polite"></div>
+      </div>
+      <div class="lm-card">
+        <div class="lm-card-kicker">Monster tricks</div>
+        <h3>🎬 Ready to show off</h3>
+        <p class="lm-card-meta">Your monster loves to show off — and learns a new trick every time you open a gift!</p>
+        <div class="lm-row is-wrap lm-mt-md">
+          <button type="button" class="lm-btn lm-btn-soft" onclick="playTrick()">✨ Do a trick!</button>
+          <button type="button" class="lm-btn lm-btn-soft" onclick="parade()">🥳 Parade!</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="lm-section">
+    <div class="lm-section-head"><h2>Collection</h2><span class="lm-subtle lm-small" id="collHint"></span></div>
+    <div class="lm-tabs lm-mb-md" role="tablist" aria-label="Collection">
+      <button type="button" class="lm-tab active" id="tabMon" role="tab" aria-selected="true" onclick="setTab('monster')">Monsters</button>
+      <button type="button" class="lm-tab" id="tabAcc" role="tab" aria-selected="false" onclick="setTab('accessory')">Accessories</button>
+    </div>
+    <div class="lm-grid is-tight" id="grid" style="--min:120px"></div>
+  </section>
+</main>
+
+<div class="parade" id="parade" aria-hidden="true"></div>
+<div class="newtrick" id="newtrick" role="status"></div>
+
+<script src="/api/education/mascot.js?v=4"></script>
+<script>
+var esc = window.LM.esc;
+var MASCOT = '/api/education/mascot.png';
+var RARITY = { common: 'is-neutral', uncommon: 'is-success', rare: 'is-info', legendary: 'is-gold' };
+var state = null, tab = 'monster';
+
+// ── Tricks / animation hook ──
+var TRICKS = ['t-spin', 't-jump', 't-wiggle', 't-dance', 't-flip'];
+var trickTimer = null;
+function playTrick(name) {
+  var img = document.getElementById('avImg'); if (!img) return;
+  TRICKS.forEach(function (t) { img.classList.remove(t); });
+  void img.offsetWidth; // restart animation
+  img.classList.add(name || TRICKS[Math.random() * TRICKS.length | 0]);
+}
+function skinOf(id) { var it = findItem(id); if (!it) return ''; if (it.rainbow) return 'animation:march linear forwards, rainbow 4s linear infinite;'; return 'filter:hue-rotate(' + (Number(it.hue) || 0) + 'deg)' + (it.sat ? (' saturate(' + (Number(it.sat) || 1) + ')') : '') + ';'; }
+function parade() {
+  if (!state) return;
+  var box = document.getElementById('parade'); box.innerHTML = '';
+  var owned = (state.inventory || ['mon-pink']).filter(function (id) { return findItem(id) && findItem(id).type === 'monster'; });
+  if (!owned.length) owned = ['mon-pink'];
+  owned.forEach(function (id, i) {
+    var img = document.createElement('img'); img.className = 'p'; img.src = MASCOT; img.alt = '';
+    var sk = skinOf(id); img.setAttribute('style', sk + 'animation-duration:' + (3.2 + i * 0.4) + 's;animation-delay:' + (i * 0.5) + 's;');
+    box.appendChild(img);
+    setTimeout(function () { if (img.parentNode) img.remove(); }, (3.2 + i * 0.4 + i * 0.5) * 1000 + 400);
+  });
+}
+function newTrick(name) {
+  var n = document.getElementById('newtrick'); n.textContent = '🎉 ' + (name || 'Your monster') + ' learned a new trick!';
+  n.classList.add('on'); setTimeout(function () { n.classList.remove('on'); }, 2600);
+  setTimeout(function () { playTrick('t-flip'); }, 400);
+}
+function startTrickIdle() { if (trickTimer) clearInterval(trickTimer); trickTimer = setInterval(function () { if (document.visibilityState === 'visible') playTrick(); }, 26000); }
+
+function skinStyle(item) {
+  if (!item) return '';
+  if (item.rainbow) return 'animation:bob 3s ease-in-out infinite, rainbow 6s linear infinite;';
+  // Coerce to numbers so the value can only ever be a CSS angle/factor (no style injection).
+  var s = 'filter:hue-rotate(' + (Number(item.hue) || 0) + 'deg)';
+  if (item.sat) s += ' saturate(' + (Number(item.sat) || 1) + ')';
+  return s + ';';
+}
+function findItem(id) { return state && state.catalog ? state.catalog.find(function (i) { return i.id === id; }) : null; }
+function rarityPill(r) { var k = String(r || '').toLowerCase(); return '<span class="rar ' + (RARITY[k] ? 'r-' + k : '') + '">' + esc(k || '—') + '</span>'; }
+/** Level threshold follows the package rule the frame's level chip also uses (100 × 1.5^(level−1)). */
+function levelNeeded(level) { return Math.floor(100 * Math.pow(1.5, Math.max(1, level) - 1)); }
+
+function renderLevel() {
+  var hasLevel = typeof state.level === 'number', hasXp = typeof state.xp === 'number';
+  document.getElementById('lvl').textContent = hasLevel ? 'Level ' + state.level : 'Level —';
+  document.getElementById('lvlNum').textContent = hasLevel ? state.level : '—';
+  var needed = hasLevel ? levelNeeded(state.level) : 0, inLevel = (hasXp && needed > 0) ? state.xp % needed : 0;
+  var pct = needed > 0 ? Math.min(100, Math.round((inLevel / needed) * 100)) : 0;
+  document.getElementById('xp').textContent = hasLevel && hasXp && needed > 0 ? inLevel + ' / ' + needed + ' XP · ' + (needed - inLevel) + ' to the next box' : '— XP';
+  document.getElementById('xpFill').style.width = pct + '%';
+  document.getElementById('xpBar').setAttribute('aria-valuenow', String(pct));
+  document.getElementById('levelRing').style.setProperty('--pct', pct);
+  document.getElementById('levelChip').title = (hasLevel && hasXp && needed > 0) ? inLevel + ' / ' + needed + ' XP toward level ' + (state.level + 1) : '';
+}
+function renderBoxes() {
+  var boxes = typeof state.boxes === 'number' ? state.boxes : null;
+  document.getElementById('boxCount').textContent = boxes == null ? '—' : boxes;
+  document.getElementById('boxLabel').textContent = boxes === 1 ? 'box to open' : 'boxes to open';
+  document.getElementById('openBtn').classList.toggle('hide', !(boxes > 0));
+  document.getElementById('openBtn').disabled = false;
+  document.getElementById('earnBtn').classList.toggle('hide', boxes == null || boxes > 0);
+  document.getElementById('boxHint').style.display = boxes > 0 ? 'none' : '';
+}
+
+async function loadState() {
+  var errorBox = document.getElementById('loadError');
+  try { var r = await fetch('/api/education/rewards'); state = r.ok ? await r.json() : null; } catch (e) { state = null; }
+  if (!state) { errorBox.classList.remove('hide'); document.getElementById('openBtn').classList.add('hide'); document.getElementById('earnBtn').classList.add('hide'); document.getElementById('collHint').textContent = ''; return; }
+  errorBox.classList.add('hide');
+  renderLevel(); renderBoxes(); renderAvatar(); renderGrid();
+  startTrickIdle();
+}
+
+function renderAvatar() {
+  var eq = state.equipped || {};
+  var mon = findItem(eq.monster) || findItem('mon-pink');
+  var img = document.getElementById('avImg');
+  img.src = MASCOT; img.style.cssText = skinStyle(mon);
+  document.getElementById('avName').textContent = mon ? mon.name : 'Pinky';
+  var accEl = document.getElementById('avAcc');
+  var acc = findItem(eq.accessory);
+  if (acc) { accEl.textContent = acc.emoji; accEl.className = 'acc ' + (acc.pos || 'top'); accEl.style.display = ''; }
+  else { accEl.style.display = 'none'; }
+}
+
+function renderGrid() {
+  var owned = new Set(state.inventory || ['mon-pink']);
+  var eq = state.equipped || {};
+  var items = (state.catalog || []).filter(function (i) { return i.type === tab; });
+  var grid = document.getElementById('grid'); grid.innerHTML = '';
+  items.forEach(function (it) {
+    var have = it.id === 'mon-pink' || owned.has(it.id);
+    var equipped = eq[it.type] === it.id;
+    var d = document.createElement('button'); d.type = 'button';
+    d.className = 'lm-card is-compact is-clickable it' + (have ? '' : ' locked') + (equipped ? ' is-selected eq' : '');
+    if (!have) d.disabled = true;
+    d.setAttribute('aria-pressed', equipped ? 'true' : 'false');
+    d.title = have ? (equipped ? (it.type === 'accessory' ? 'Tap to take it off' : 'Wearing now') : 'Tap to wear it') : 'Locked — open boxes to find it';
+    var pic = !have ? '<span class="egg" aria-hidden="true">?</span>'
+      : it.type === 'monster' ? '<img src="' + MASCOT + '" alt="" style="' + skinStyle(it) + '">'
+      : '<span class="em">' + esc(it.emoji) + '</span>';
+    d.innerHTML = '<div class="pic">' + pic + '</div><div class="nm">' + (have ? esc(it.name) : 'Locked') + '</div>' + rarityPill(it.rarity);
+    if (have) { d.onclick = function () { equip(it, equipped); }; }
+    grid.appendChild(d);
+  });
+  var ownedCount = (state.inventory || []).length, total = (state.catalog || []).length;
+  document.getElementById('collHint').textContent = 'Collected ' + ownedCount + ' of ' + total + '. Tap one you own to wear it.';
+}
+
+async function equip(it, alreadyEquipped) {
+  // Tapping an equipped accessory takes it off.
+  var id = (it.type === 'accessory' && alreadyEquipped) ? 'none-accessory' : it.id;
+  try {
+    var r = await fetch('/api/education/rewards/equip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ itemId: id }) });
+    if (!r.ok) window.LM.toast('That could not be changed right now.');
+    else window.LM.toast(id === 'none-accessory' ? 'Took off ' + it.name + '.' : (it.type === 'monster' ? 'Say hi to ' + it.name + '!' : 'Now wearing ' + it.name + '!'));
+  } catch (e) { window.LM.toast('That could not be changed right now.'); }
+  await loadState();
+}
+
+function setTab(t) {
+  tab = t;
+  [['tabMon', 'monster'], ['tabAcc', 'accessory']].forEach(function (p) {
+    var el = document.getElementById(p[0]), on = p[1] === t;
+    el.classList.toggle('active', on); el.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  renderGrid();
+}
+
+// ── Box opening: pick 1 of 3 ──
+var opening = false;
+function startOpen() {
+  if (opening || !state || !(state.boxes > 0)) return;
+  opening = true;
+  document.getElementById('openBtn').disabled = true;
+  document.getElementById('reveal').textContent = 'Pick a box!';
+  var p = document.getElementById('picker'); p.classList.add('on');
+  p.querySelectorAll('.gift').forEach(function (g) { g.className = 'gift'; });
+}
+async function pick(b) {
+  if (!opening) return; opening = false;
+  var gifts = document.getElementById('picker').querySelectorAll('.gift');
+  gifts.forEach(function (g, i) { if (i !== b) g.classList.add('dim'); });
+  var chosen = gifts[b]; chosen.classList.add('win');
+  var rv = document.getElementById('reveal'); rv.textContent = 'Opening…';
+  try {
+    var r = await fetch('/api/education/rewards/open', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+    var d = await r.json();
+    if (!r.ok || !d || !d.item) { rv.textContent = (d && d.error) || 'Could not open.'; resetPicker(); await loadState(); return; }
+    chosen.textContent = d.item.type === 'monster' ? '🎉' : (d.item.emoji || '🎉');
+    confetti();
+    rv.innerHTML = d.duplicate
+      ? 'Duplicate ' + esc(d.item.name) + ' — <b>+' + esc(d.bonusXp) + ' XP</b> sparkle!'
+      : 'You won <b>' + esc(d.item.name) + '</b>! ' + rarityPill(d.item.rarity);
+    if (!d.duplicate) setTimeout(function () { newTrick(d.item.name); }, 700);
+    setTimeout(function () { resetPicker(); loadState(); }, 1800);
+  } catch (e) { rv.textContent = 'Something went wrong.'; resetPicker(); }
+}
+function resetPicker() {
+  var p = document.getElementById('picker'); p.classList.remove('on');
+  p.querySelectorAll('.gift').forEach(function (g) { g.className = 'gift'; g.textContent = '🎁'; });
+}
+function confetti() {
+  var cols = ['var(--lm-accent)', 'var(--lm-info)', 'var(--lm-success)', 'var(--lm-gold)', 'var(--lm-streak)'];
+  for (var i = 0; i < 28; i++) { (function () { var p = document.createElement('div');
+    var c = cols[Math.floor(Math.random() * cols.length)], l = Math.random() * 100, sz = 6 + Math.random() * 7, du = 1.4 + Math.random() * 1.4;
+    p.style.cssText = 'position:fixed;top:-12px;left:' + l + '%;width:' + sz + 'px;height:' + sz + 'px;background:' + c + ';z-index:99;border-radius:' + (Math.random() > 0.5 ? '50%' : '2px') + ';animation:fall ' + du + 's ease-in forwards;';
+    document.body.appendChild(p); setTimeout(function () { p.remove(); }, du * 1000 + 200); })(); }
+  if (!document.getElementById('cfk')) { var s = document.createElement('style'); s.id = 'cfk'; s.textContent = '@keyframes fall{to{transform:translateY(105vh) rotate(540deg);opacity:0}}'; document.head.appendChild(s); }
+}
+loadState();
+</script>
+</body>
+</html>

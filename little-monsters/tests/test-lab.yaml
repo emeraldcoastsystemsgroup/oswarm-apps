@@ -1,0 +1,1213 @@
+# CHANGE LOG
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register all shipped suites, the new structural-role boundary and existing readiness smoke; legacy fixture gaps remain explicit.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Register tutor-shared-renderer: the Tutor proved as the app consumer of core's shared response renderer in Chromium over a loopback fixture (the framework-coupled gate discovers tests/tutor-renderer.core.spec.mjs by name). The live-port education-e2e case stays as the legacy full-stack variant.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Register lm-artifact-import-behavior: the compiled class-material receiver driven over loopback HTTP (approved/requested outcomes, share-requests listing, and write-free refusals), and name the class-material hand-off in the structural-roles expectations now that the catalog binds it.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register the enterprise-authorization pilot suites: directory-group grants and the delegated-AI execution guard (authorization-groups-delegation), record rights on a disposable PostgreSQL 16 through the compiled routes (authorization-record-rights-postgres) and the permission-aware pages in Chromium (authorization-permission-ui). All are isolated fixture evidence with installation: never; none is live acceptance.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Register native-education-schema: the compiled schema bootstrap sends no query on the native kernel pool and still validates a PostgreSQL pool.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Register native-first-visit: first-open learner provisioning through the page frame and the native-applicable migration set.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | authorization-record-rights-postgres also runs calendar-delete-postgres: the compiled calendar router behind the same guard proves DELETE /calendar/:eventId removes only the caller's own personal event.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Register lm-greeting: the home greeting ends each sentence with one mark ('Up late?' read 'Up late?.').
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Register lm-jarvis-tools: the six Jarvis tools, their tool bindings against the routes they call, approval on writes, student admission, no floating assistant and an unhidden Jarvis orb.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Register lm-myday-due: My Day's Due today / Coming up include the student's own calendar items (an action item saved through Jarvis).
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Register lm-notes-pdf: the lecture summary PDF writer produces a well-formed, paginated PDF with escaped text.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Register lm-email-storage: the Email tab (standard email viewer) and Storage tab (core file browser), and the templates that open them.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | lm-email-storage also pins that the two tabs keep the Little Monsters top bar (standard-view.html at /email and /storage, bound to app.open) and that every top tab opens a Little Monsters page.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | Register lm-phone-layout: the shipped pages at 412 and 360px in Chromium (no sideways scroll, controls on screen).
+# 15 | maintainer@emeraldcoastsystemsgroup.com | Register lm-book-chapters: the chapter finder and the book routes' read rule.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | Register lm-read-aloud: pages speak through the neural voice (lm-voice.js) with the browser voice only as fallback.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | Register lm-lesson-videos, lm-lesson-studio and lm-prep-media-route: the monster-taught lesson videos decoded, the lesson scripts on the real stage, and the streaming route with its installer.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | Register lm-ux-batch7 for My Files Saved view and Voice Settings student and teacher split.
+# 19 | maintainer@emeraldcoastsystemsgroup.com | Register lm-curriculum-videos-and-rp for the 168-topic curriculum video catalog, lasting media streaming, and RP-LM-01 through RP-LM-05 reference features.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | Register lm-index-handoff: the old /index.html address answers a hand-off page to the arcade, where it called a redirect a kernel does not relay (HTTP 500 there).
+# 21 | maintainer@emeraldcoastsystemsgroup.com | Register lm-flashcard-study-opens: Study opens the chosen set over the real compiled flashcard route while the preferences table is refused, a failed read offers Try again instead of the Pick a set loop, and the class page's Topic Study Pack refreshes its sets (1.9.3).
+# 22 | maintainer@emeraldcoastsystemsgroup.com | Register lm-shared-window-adapter: Class Tutor mounts the kernel's one chat window over the same-origin transport adapter on POST /api/education/tutor-chat with closed model choice, single-pass image/doc attachments, per-tab class/grounding isolation, UUID thread lifecycle, and write-free model/persistence failure guards (1.9.4).
+# 23 | maintainer@emeraldcoastsystemsgroup.com | Register lm-concierge-and-tutor-layout: verify Concierge panel restoration (hideChatPanel: false, host frame keeps #chatPanel/.panel-resize-handle without zen-mode, ui/little-monsters.css styles .jarvis-chat with --text-on-accent) and full-bleed desktop/mobile Tutor layout without duplicate headers or clipped outer chips (1.9.5).
+# 24 | maintainer@emeraldcoastsystemsgroup.com | Quote the case lm-concierge-and-tutor-layout purpose in single quotes. The plain value held ": " and " #" (the #chatPanel rest of the line would have been read as a comment), so the kernel's serde_yaml refused the whole catalog ("the catalog is not valid YAML") and this package's Test Lab showed no case; js-yaml and PyYAML refused it too. The text is unchanged and no case was added or removed.
+version: 1
+cases:
+  - id: lm-concierge-and-tutor-layout
+    name: Little Monsters Concierge restoration and full-bleed Class Tutor layout
+    purpose: 'Verify manifest hideChatPanel: false and inline class-tutor binding, host frame preservation of cockpit #chatPanel, Little Monsters styling on .jarvis-chat with white on-accent contrast, and full-bleed desktop (1440x900, 1280x800) and mobile (390x844) Class Tutor geometry.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-concierge-and-tutor-layout.test.cjs
+    expected:
+      - ribbon.hideChatPanel is false and chatBot class-tutor is inline and bound in authorization.yaml.
+      - Page frame preserves cockpit #chatPanel and .panel-resize-handle without adding body.zen-mode.
+      - ui/little-monsters.css defines --text-on-accent and styles .jarvis-chat so Concierge and Tutor match Little Monsters.
+      - Tutor page fills desktop width without a 980px cap or duplicate outer header/History/New chat/chip chrome and fits mobile without horizontal overflow.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: lm-shared-window-adapter
+    name: Class Tutor shared chat window transport adapter
+    purpose: Verify compiled tutor route fail-closed model/persistence guards, closed model choice, separated image/document attachments, immediate material revocation, and 412x915 touch + 1440x900 desktop shared chat window mounting.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-shared-window-adapter.test.cjs
+    expected:
+      - Model refusals, empty answers, and persistence failures write zero messages, mint no grounding receipt, and award zero XP.
+      - Optional closed choice:{provider,model} validates strictly before model execution while omitted choice preserves Automatic and 5-minute server XP dedupe.
+      - Images, text/unreadable documents, and legacy base64 PDFs stay separated without /api/vision/describe double-spend.
+      - Concurrent 412x915 touch and 1440x900 desktop tabs isolate class grounding and school-scoped UUID thread list/replay/delete while keeping non-adapter concierges intact.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: lm-curriculum-videos-and-rp
+    name: Curriculum videos and reference product features
+    purpose: Verify the 168-topic curriculum video catalog, lasting media streaming, and RP-LM-01 through RP-LM-05 owner-scoped backend and UI contracts.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-curriculum-videos-and-rp.test.cjs
+    expected:
+      - All 168 curriculum topics across 8 courses match 338 digest-verified video, poster and caption entries served through lasting storage.
+      - Guardian links, saved tutoring threads, flashcard study preferences and named timelines enforce per-learner isolation and clean native SQL.
+      - Citation lookup resolves ISBN, DOI and public HTTPS metadata over keyless server egress and rejects private network addresses.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Temporary media fixture directories are removed after the streaming assertions finish.
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: lm-ux-batch7
+    name: My Files Saved view and Voice Settings layout
+    purpose: Verify the lm-storage merge into My Files Saved and the student-safe save-on-change Voice Settings screen.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-ux-batch7.test.cjs
+    expected:
+      - The lm-storage tile leaves ui.static while /api/education/storage opens My Files on the Saved view.
+      - Students see no server voice engines or operator CLI guidance and voice preferences save on change without a Save button.
+      - Teachers see voice engine status without an empty Text-to-speech heading when no TTS provider is listed.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: lm-read-aloud
+    name: Read-aloud uses the neural voice
+    purpose: Pin that every page that speaks goes through lmSpeak (the server's neural voice) and reaches the browser voice only as its fallback.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-read-aloud.test.cjs
+    expected:
+      - Every page that calls speechSynthesis loads lm-voice.js and calls it only after window.lmSpeak.
+      - In Chromium, lmSpeak plays the server's audio without the browser voice and falls back only when the server refuses.
+      - The Voice settings preview accepts the kernel's answer, which has no success field.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: lm-test-prep-native
+    name: Study Lab through the native kernel
+    purpose: Run the shipped migrations and compiled learning routes inside the isolated native process host with real shared-school policies.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/authorization/native-prep.test.cjs
+    expected:
+      - The shared bank contains 222 questions and students cannot change it.
+      - Practice starts only on Begin and saves private graded answers and topic training.
+      - Another student cannot read the session or training and forged identity headers are ignored.
+      - The actual concierge executes all nine declared prep tools through native HTTP; only model wording is scripted.
+    prerequisites:
+      - runner:node-test
+      - engine-container:disposable-postgres
+      - checkout:native-kernel
+      - runtime:kernel-node-dependencies
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/authorization/native-prep.rs
+        - tests/authorization/native-prep.test.cjs
+      cleanup: Remove the uniquely named Rust test target and fixture directory; drop only the owned database on the explicitly supplied disposable loopback PostgreSQL.
+    limits:
+      timeoutMs: 300000
+    installation: never
+  - id: lm-test-prep-postgres-browser
+    name: Saved Study Lab on PostgreSQL and a phone
+    purpose: Prove private persistence, conflicting saves, reload, review, playable lesson media and failed-save recovery through the compiled routes.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/authorization/prep-postgres-browser.test.cjs
+    expected:
+      - Another learner or school cannot read or change a session and anonymous requests fail.
+      - Concurrent saves conflict and a completed grade is immutable.
+      - Answer ledger and session updates roll back together, and saved topic training is private and conflict-safe.
+      - A ready Jarvis session withholds questions until Begin and training completion does not inflate mastery.
+      - A phone browser reloads an answer, completes practice, saves a reflection, plays lesson media and retries a failed save.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+      - engine-container:disposable-postgres
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/authorization/prep-postgres-browser.test.cjs
+      cleanup: Drop the unique test schema, close the loopback server and Chromium; the harness owns the disposable container named by LM_PREP_TEST_DATABASE_URL.
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: lm-test-prep
+    name: SAT and ACT study loop
+    purpose: Verify original curriculum, timing, authoritative grading, fresh evidence and progress recommendations.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-test-prep.test.cjs
+    expected:
+      - Active sessions withhold keys and expired submissions cannot change saved answers.
+      - Fixed simulations use current counts and timing; SAT retains its break.
+      - Repeated question IDs do not inflate mastery and correct slow work gets pace practice.
+      - Every initial lesson has a video and captions.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: lm-lesson-videos
+    name: Monster-taught lesson videos
+    purpose: Decode every published lesson video and prove it is real moving video with a monster in it and a voice that moves like a person's, matching its script and captions.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-lesson-videos.test.cjs
+    expected:
+      - Every lesson is 1080p H.264 with its index first, at least a minute long.
+      - The picture changes across nearly every keyframe and the monster is present in it.
+      - Pitch moves at least 10 semitones (the retired flat voice moved 2.7) at one common loudness.
+      - A video that no longer matches its script, or carries a rehearsal voice, fails.
+      - Still cards, an empty room and a flat tone are caught by negative controls.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 240000
+    installation: never
+  - id: lm-lesson-studio
+    name: Lesson scripts on the real stage
+    purpose: Build every lesson script on the real stage in Chromium against its recorded timing and the catalog.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-lesson-studio.test.cjs
+    expected:
+      - Every catalog lesson has a script, taught by a monster from the app's roster.
+      - Every stated calculation evaluates to the number the lesson states.
+      - Each lesson has a moving demonstration, a highlight, a your-turn pause and the Try this skill ending.
+      - Nothing is written off the board or too small for a phone; negative controls prove both checks.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 180000
+    installation: never
+  - id: lm-flashcard-study-opens
+    name: Study opens the chosen flashcard set
+    purpose: Prove that Study on a set opens that set's cards even where the installation's relationship policy refuses the study-preferences table, that a failed read is not shown as an empty deck, and that the class page's Topic Study Pack refreshes the class's sets and opens the new set.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-flashcard-study-opens.test.cjs
+    expected:
+      - At 412x915, Study on a set in My flashcards opens the set's first card over the compiled flashcard route while every statement on lm_flashcard_study_prefs is refused with the kernel's words; the cards read answers 200 and the refusal is logged.
+      - The card flips to its back, Got it! moves to the next card face up, and ← My flashcards returns to the list.
+      - A set whose read fails says it could not be opened, keeps Back to my flashcards and offers Try again, which opens the set; it never shows No flashcards yet or Pick a set.
+      - After a Topic Study Pack is saved, the class page reports it as ready with no script error, reads the class's flashcard sets again, and its Study Flashcards link opens the set on its first card.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: lm-index-handoff
+    name: Old index address hand-off
+    purpose: Prove the old /index.html address answers a page that sends the browser to the arcade, and that the route never calls a redirect, which a kernel does not relay from a package.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-index-handoff.test.cjs
+    expected:
+      - The page carries one address on this site (/api/education/arcade), a refresh at once, a link, and no script.
+      - An address with a query or a mark is written out; an address on another site is refused.
+      - The route source and the compiled route answer the page and contain no redirect call.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: lm-prep-media-route
+    name: Lesson video streaming route
+    purpose: Prove lesson videos go out by lasting-file reference from a whole content-named copy and that only a lesson's own files are served.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-prep-media-route.test.cjs
+    expected:
+      - A video is answered by reference to a byte-identical copy; a truncated copy is replaced.
+      - Hosts with no lasting storage get real byte ranges.
+      - Traversal and other file names answer 404; a failed copy answers 503 and is logged.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: lm-book-chapters
+    name: Book chapters
+    purpose: Pin the chapter finder and the read rule of the book routes behind lm-my-books and lm-book-chapter.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-book-chapters.test.cjs
+    expected:
+      - Chapter 2 is found after a contents page, from a "Chapter 2" line with its title below, or by its numbered sections; running page headers are not chapters.
+      - A missing chapter answers not found with the chapters the book has.
+      - The uploader reads their book; anyone else only an approved share in a class they belong to; another school's book is not found.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: lm-phone-layout
+    name: Pages fit a phone
+    purpose: Pin that the Little Monsters pages fit a 412px and a 360px phone with a long student name, many tabs and long titles.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-phone-layout.test.cjs
+    expected:
+      - My Files, Tutor, Storage and the dashboard are no wider than the screen at 412 and 360px.
+      - The top bar's name, level and More stay on screen; a long name ends in an ellipsis.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: lm-email-storage
+    name: Email and Storage tabs
+    purpose: Pin the Email and Storage tabs to the standard email viewer and the core file browser, and the school templates that admit them.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-email-storage.test.cjs
+    expected:
+      - lm-email opens /api/education/email and lm-storage /api/education/storage, which show /api/email/inbox and /api/files below the Little Monsters top bar.
+      - Every top tab opens a Little Monsters page; GET/HEAD /email and /storage are served and bound to app.open.
+      - Every school template (version 2) carries email-summarizer @app-admin, and Little Monsters' own connector lists stay empty.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: lm-notes-pdf
+    name: Lecture summary PDF
+    purpose: Render lecture notes with routes/education-notes-pdf.js and check the PDF's structure and text.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-notes-pdf.test.cjs
+    expected:
+      - The PDF's cross-reference offsets point at their objects and it ends with %%EOF.
+      - Headings, bullets and numbered items keep their order; emphasis is removed, LaTeX flattened and delimiters escaped.
+      - Long notes wrap inside the margins and continue on numbered pages.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: lm-myday-due
+    name: My Day lists the student's own calendar items
+    purpose: Run My Day's loadDueItems with stubbed /assignments and /calendar answers.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-myday-due.test.cjs
+    expected:
+      - A personal calendar item from today on is listed under Due today or Coming up, sorted with the assignments.
+      - Class-wide calendar rows are not listed a second time beside their assignment, and past personal items are left out.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: lm-jarvis-tools
+    name: Jarvis inside Little Monsters
+    purpose: Pin the route-backed tools Jarvis uses to list and add classes and read and change the person's school calendar, and keep the corner button Jarvis.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-jarvis-tools.test.cjs
+    expected:
+      - Each of the six tools has one tool binding asking exactly the permissions of the route it calls, and a student holds them all.
+      - lm-add-class, lm-add-reminder and lm-remove-reminder are held for approval; the three reads resolve to read permissions only.
+      - The package declares no floating assistant and the page frame never hides the Jarvis orb.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: lm-greeting
+    name: Home greeting punctuation
+    purpose: Run the home page's own daypart, greetLine and paintHero at each hour band for a learner and a teacher.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-greeting.test.cjs
+    expected:
+      - A learner up late reads 'Up late? Little Monsters is your study companion', with no stray full stop.
+      - Every greeting and the line under it end each sentence with exactly one mark, with or without a name.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: lm-artifact-import
+    name: Little Monsters class-material artifact receiver
+    purpose: Pin the owner-bound Send to… class picker and its authenticated material-import endpoint across source and compiled package artifacts.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-artifact-import.test.cjs
+    expected:
+      - >-
+        The class-material destination remains declared for images and PDFs, redeems through the shared
+        owner-bound relay, and reuses the teacher-approved/requested lifecycle.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The guard reads package files only and creates no persistent application data.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: lm-artifact-import-behavior
+    name: Little Monsters class-material import outcomes
+    purpose: >-
+      Drive the compiled POST /import-artifact receiver over loopback HTTP and prove who may file a Send to…
+      document into which class, with which share state, and that every refusal writes nothing.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-artifact-import-behavior.test.cjs
+    expected:
+      - >-
+        A class teacher's PDF becomes an approved, stored and grounded material listed in the class's shared
+        materials; an enrolled student's image becomes a requested material listed only in the class
+        teacher's share requests.
+      - >-
+        A student outside the chosen class is refused with 403 before the handle is redeemed; foreign, expired
+        and oversize handles pass the relay's 404 or 413 through; bytes that are neither PDF nor image are
+        refused with 415 whatever type they claim; a missing subject is 401 and a malformed class id is 400.
+        None of these writes a row or a file.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Each case runs in its own directory under a temporary root the suite removes; the database, artifact
+        relay, text extraction and RAG are in-memory doubles, so no provider, live database or vector store
+        is touched.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: lm-authz
+    name: Little Monsters authz
+    purpose: Run the shipped dependency-free lm-authz suite over package sources and compiled route artifacts.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-authz.test.cjs
+    expected:
+      - >-
+        The existing package security or documentation contract passes using only synthetic records and local
+        fixtures.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Tests own only synthetic memory and temporary fixture directories; their cleanup hooks close and
+        remove those fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: lm-calendar-material-progress-security
+    name: Little Monsters calendar material progress security
+    purpose: >-
+      Run the shipped dependency-free lm-calendar-material-progress-security suite over package sources and
+      compiled route artifacts.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-calendar-material-progress-security.test.cjs
+    expected:
+      - >-
+        The existing package security or documentation contract passes using only synthetic records and local
+        fixtures.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Tests own only synthetic memory and temporary fixture directories; their cleanup hooks close and
+        remove those fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: lm-dependencies
+    name: Little Monsters dependencies
+    purpose: Run the shipped dependency-free lm-dependencies suite over package sources and compiled route artifacts.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-dependencies.test.cjs
+    expected:
+      - >-
+        The existing package security or documentation contract passes using only synthetic records and local
+        fixtures.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Tests own only synthetic memory and temporary fixture directories; their cleanup hooks close and
+        remove those fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: lm-doc-contract
+    name: Little Monsters doc contract
+    purpose: Run the shipped dependency-free lm-doc-contract suite over package sources and compiled route artifacts.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-doc-contract.test.cjs
+    expected:
+      - >-
+        The existing package security or documentation contract passes using only synthetic records and local
+        fixtures.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Tests own only synthetic memory and temporary fixture directories; their cleanup hooks close and
+        remove those fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: lm-identity-security
+    name: Little Monsters identity security
+    purpose: >-
+      Run the shipped dependency-free lm-identity-security suite over package sources and compiled route
+      artifacts.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-identity-security.test.cjs
+    expected:
+      - >-
+        The existing package security or documentation contract passes using only synthetic records and local
+        fixtures.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Tests own only synthetic memory and temporary fixture directories; their cleanup hooks close and
+        remove those fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: lm-lecture-security
+    name: Little Monsters lecture security
+    purpose: >-
+      Run the shipped dependency-free lm-lecture-security suite over package sources and compiled route
+      artifacts.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-lecture-security.test.cjs
+    expected:
+      - >-
+        The existing package security or documentation contract passes using only synthetic records and local
+        fixtures.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Tests own only synthetic memory and temporary fixture directories; their cleanup hooks close and
+        remove those fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: lm-roster-audit
+    name: Little Monsters roster audit
+    purpose: Run the shipped dependency-free lm-roster-audit suite over package sources and compiled route artifacts.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-roster-audit.test.cjs
+    expected:
+      - >-
+        The existing package security or documentation contract passes using only synthetic records and local
+        fixtures.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Tests own only synthetic memory and temporary fixture directories; their cleanup hooks close and
+        remove those fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: lm-study-authz
+    name: Little Monsters study authz
+    purpose: Run the shipped dependency-free lm-study-authz suite over package sources and compiled route artifacts.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-study-authz.test.cjs
+    expected:
+      - >-
+        The existing package security or documentation contract passes using only synthetic records and local
+        fixtures.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Tests own only synthetic memory and temporary fixture directories; their cleanup hooks close and
+        remove those fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: lm-toctou-authz
+    name: Little Monsters toctou authz
+    purpose: Run the shipped dependency-free lm-toctou-authz suite over package sources and compiled route artifacts.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-toctou-authz.test.cjs
+    expected:
+      - >-
+        The existing package security or documentation contract passes using only synthetic records and local
+        fixtures.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Tests own only synthetic memory and temporary fixture directories; their cleanup hooks close and
+        remove those fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: structural-roles
+    name: Student and teaching structural roles
+    purpose: >-
+      Exercise the real core catalog, preview/apply, resource adapters and HTTP guard with synthetic school
+      identities.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/authorization/catalog.test.cjs
+    expected:
+      - A student can study and upload without teaching, roster, moderation or platform management rights.
+      - >-
+        Teaching needs both a named structural grant and a current exact issuer/subject teacher or admin
+        roster row.
+      - >-
+        Deny, revocation, unknown routes, missing identity relationships and cross-issuer matches remain
+        refused.
+      - Every shipped HTTP route, HEAD request, game file, bot and test suite has an explicit catalog binding.
+      - >-
+        The class-material hand-off (POST /import-artifact and its artifact action) needs material create and
+        share, admits a student and a teacher, and refuses unassigned, share-denied and revoked actors.
+    prerequisites:
+      - runner:node-test
+      - core:dependencies
+      - harness:oshal-core-root
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/authorization/fixture.cjs
+        - src-routes/education-authorization.ts
+        - src-routes/education-access.ts
+        - authorization.yaml
+      cleanup: >-
+        Close the owned loopback HTTP server and discard synthetic in-memory policy and roster fixtures; no
+        provider, live database or account writes.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: authorization-groups-delegation
+    name: Directory-group grants and delegated AI through the real guards
+    purpose: >-
+      Prove group-derived and direct school roles differ through core's real policy, HTTP guard and controller execution
+      guard (BotNodeClient and the inline orchestrator) for the tutor and study bots, with explicit deny and revocation.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/authorization/group-delegation.test.cjs
+    expected:
+      - >-
+        A verified directory group mapped to the non-sensitive student role grants study and tutor functions; a direct
+        teacher grant adds teaching functions the group member does not get, over the same HTTP routes.
+      - >-
+        A group-mapped deny wins over a direct grant and follows membership; clearing it restores exactly that
+        permission; a whole-app group deny refuses everything.
+      - >-
+        Stale, overage (incomplete), foreign-tenant, future-dated and missing directory evidence refuse with
+        authorization_directory_unavailable instead of guessing; unmapping a group revokes it.
+      - Sensitive teacher and admin group mappings require an approval verifier and are refused without one.
+      - >-
+        The tutor and quiz bots are admitted for a granted learner and refused before any endpoint for an unassigned
+        actor, a mismatched subject, an explicit tutor deny, and a direct or group grant revoked between queue and
+        execution.
+    prerequisites:
+      - runner:node-test
+      - core:dependencies
+      - harness:oshal-core-root
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/authorization/fixture.cjs
+        - src-routes/education-authorization.ts
+        - authorization.yaml
+      cleanup: >-
+        Close the owned loopback HTTP server, reset core's execution-policy port and discard the in-memory policy,
+        roster and endpoint recorders; no provider, bot node, live database or account writes.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: authorization-record-rights-postgres
+    name: School record rights on disposable PostgreSQL through the compiled routes
+    purpose: >-
+      Mount the compiled manifest entrypoint behind core's real HTTP guard over a private PostgreSQL 16 with every
+      package migration applied as a NOSUPERUSER NOBYPASSRLS runtime role, and prove who reads and writes which records.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/authorization/record-rights-postgres.test.cjs
+        - tests/authorization/calendar-delete-postgres.test.cjs
+    expected:
+      - >-
+        A teacher's class list, analytics and roster contain only their own class; another teacher's class and the
+        other school answer 403; a tenant admin reads their own school only.
+      - >-
+        A learner reads only their own dashboard and enrolled classes; another learner's dashboard is a
+        non-revealing 404; a teacher sees only their class slice of a learner, and aggregates exclude other classes.
+      - Roster writes succeed only into the teacher's own class and a refused write leaves no row.
+      - Unassigned, denied and revoked actors are refused by the guard before any package handler SQL.
+      - >-
+        DELETE /calendar/:eventId removes the caller's own personal event; another learner's event, a class event and
+        any event for a teacher or admin who does not own it answer the same 404 and stay; study.delete denied is a guard refusal.
+    prerequisites:
+      - runner:node-test
+      - core:dependencies
+      - harness:oshal-core-root
+      - harness:core-test-fixtures
+      - engine-container:disposable-postgres
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/authorization/school-postgres.fixture.cjs
+        - tests/authorization/fixture.cjs
+        - routes/education-routes.js
+        - routes/education-calendar-routes.js
+        - routes/education-calendar-event-routes.js
+        - authorization.yaml
+      cleanup: >-
+        Close the loopback server and remove the uniquely named PostgreSQL container with its anonymous volumes;
+        the machine-wide fixture slot is released. No deployment database is read or written.
+    limits:
+      timeoutMs: 300000
+      maxMemoryMb: 1024
+    installation: never
+  - id: authorization-permission-ui
+    name: Permission-aware Little Monsters pages in Chromium
+    purpose: >-
+      Drive the actual dashboard, teacher and Tutor pages in disposable Chromium contexts over the two-school
+      PostgreSQL fixture and core's real guard, one synthetic person per context.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/authorization/permission-ui-browser.test.cjs
+    expected:
+      - A learner's dashboard paints only their own quiz average and enrolled classes and no teaching overview.
+      - >-
+        A learner requesting the teacher view receives a 403 with no page or roster data; an unassigned person
+        receives core's role-guidance page instead of the dashboard.
+      - The teacher view lists only the teacher's own class tile, roster and class average.
+      - An explicit tutor deny refuses the Tutor turn from the real page and the page says it could not connect.
+      - Revoking a teacher mid-session refuses the next analytics request and the next navigation.
+    prerequisites:
+      - runner:node-test
+      - core:dependencies
+      - harness:oshal-core-root
+      - harness:core-test-fixtures
+      - engine-container:disposable-postgres
+      - browser:chromium
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/authorization/school-postgres.fixture.cjs
+        - tools/student-dashboard.html
+        - tools/teacher-analytics.html
+        - tools/tutor-chat.html
+      cleanup: >-
+        Close every browser context and Chromium, the loopback server, and remove the PostgreSQL container with its
+        anonymous volumes; requests off the fixture origin are aborted.
+    limits:
+      timeoutMs: 300000
+      maxMemoryMb: 1536
+    installation: never
+  - id: legacy-unit-fixtures
+    name: Legacy education unit fixtures
+    purpose: >-
+      Inventory four pre-carve Vitest suites whose imports still need migration to package-local source
+      fixtures.
+    level: unit
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/unit/education-serve-file.spec.ts
+        - tests/unit/lm-flashcards-security.spec.ts
+        - tests/unit/lm-logic.spec.ts
+        - tests/unit/lm-rewards-routes.spec.ts
+    expected:
+      - >-
+        Reward, flashcard and response-lifecycle behavior is checked after the obsolete core-relative imports
+        are migrated.
+    prerequisites:
+      - runner:vitest
+      - fixture:legacy-education-import-migration
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Fixture migration must retain owned loopback server and temporary state cleanup before this suite
+        becomes executable.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 512
+    installation: never
+  - id: education-browser-workflows
+    name: Education browser and access workflows
+    purpose: >-
+      Inventory existing full-stack Playwright scenarios; several toggle applications or create school
+      fixtures and require an explicitly isolated stack.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/add-class-e2e.spec.ts
+        - tests/demo-mode-browser.spec.ts
+        - tests/education-access-control.spec.ts
+        - tests/education-class-bank-materials.spec.ts
+        - tests/education-e2e.spec.ts
+        - tests/education-teacher-analytics.spec.ts
+        - tests/little-monsters-e2e.spec.ts
+        - tests/little-monsters-pages-browser.spec.ts
+    expected:
+      - >-
+        Student, teacher, class bank, material and navigation workflows are exercised against an isolated
+        school stack after fixture and assertion review.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - fixture:disposable-school-stack
+      - fixture:school-role-seeds
+      - fixture:legacy-browser-review
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: >-
+        Use a dedicated disposable stack; reset its seeded database and app activation after the reviewed run.
+        Never point these legacy specs at a personal or shared deployment.
+    limits:
+      timeoutMs: 300000
+      maxMemoryMb: 1024
+    installation: never
+  - id: tutor-shared-renderer
+    name: Tutor renders core's shared untrusted reply safely in Chromium
+    purpose: >-
+      Prove the Tutor is a conforming app consumer of core's shared response renderer - the actual
+      tools/tutor-chat.html over a loopback fixture, the renderer bundled from the framework source,
+      and a scripted tutor endpoint answering with the renderer's own SHARED_UNTRUSTED_RESPONSE vector.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/tutor-renderer.core.spec.mjs
+    expected:
+      - >-
+        The reply renders to the vector's expected block sequence - the one Jarvis and the swarm-bot chat
+        bubble produce in core - with the hostile gallery and download as escaped fallbacks and no link,
+        image, form, input, script, frame or button in the rendered region.
+      - >-
+        The grounding badge and read-aloud control stay on the message, exactly one tutor turn is posted,
+        and nothing is requested off the fixture origin (never the hostile host).
+      - Without the renderer bundle the reply stays readable escaped text with nothing live.
+    prerequisites:
+      - runner:playwright
+      - harness:oshal-core-root
+      - browser:chromium
+      - core:dependencies
+      - core:shared-theme-assets
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Close the owned Chromium process and the loopback HTTP server. The tutor endpoint is scripted in
+        memory; there is no database, provider, model or external traffic.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: package-readiness
+    name: Little Monsters package readiness
+    purpose: Retain the existing metadata-only service-authenticated readiness probe.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - >-
+        The existing readiness endpoint identifies the Little Monsters package without reading learner data or
+        invoking providers.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 10000
+      maxMemoryMb: 128
+    installation: safe-smoke
+  - id: lm-frame
+    name: Little Monsters page frame
+    purpose: Hold the shared page frame to its host-aware contract so every surface navigates the same way inside the cockpit, inside the classroom experience and on its own.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-frame.test.cjs
+    expected:
+      - >-
+        Navigation entries come only from the caller's admitted ribbon profile with class tools excluded and
+        teacher-only views hidden from learners; a hosted page relays navigation to its host through the
+        cockpit's message shapes and never navigates itself; level progress follows the package XP rule.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Pure functions and a window double; no application data is read or written.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: lm-surface-conventions
+    name: Little Monsters surface presentation contract
+    purpose: Keep every surface and mini-game on the one presentation contract so the operator's chosen skin reaches each page in every host and the app keeps one look.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-surface-conventions.test.cjs
+    expected:
+      - >-
+        Every tools/**.html loads the shared theme bootstrap with the classroom skin as its standalone default,
+        the package design system and page frame, declares a phone viewport, and carries no per-page cockpit
+        theme link, parent-frame theme reader, external font host or pinned skin; the design system aliases
+        framework tokens only.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Reads package files only.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: lm-tool-keys
+    name: Little Monsters tool visibility answer
+    purpose: >-
+      Keep the per-caller tool visibility honest: static surface names come from the manifest itself, learners are
+      not offered teacher-only surfaces, and the manifest rule points at the already-bound visibility route.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-tool-keys.test.cjs
+    expected:
+      - >-
+        readStaticToolNames equals the manifest's ui.static tool names; visibleStaticToolNames drops lm-teacher and
+        lm-recorder for a student and keeps everything for a teacher or admin; the manifest rule points at
+        /api/education/class-tool-keys (bound) with pattern lm-*; the rewards migration is listed.
+    prerequisites:
+      - runner:node-test
+      - harness:oshal-core-root
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Reads package files and the compiled route module only.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+
+  - id: native-learner-reads
+    name: Native learner and reward reads
+    purpose: Verify compiled learner GET handlers preserve migrated identity and inventory without incidental writes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/native-learner-reads.test.cjs
+    expected:
+      - Verified issuer and subject select existing learners; unmapped callers are refused.
+      - Reward inventory, equipment and XP are read without INSERT or UPDATE.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: In-memory SQL boundary fixture only, with no persistent data.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+
+  - id: native-education-schema
+    name: Native education schema bootstrap
+    purpose: Verify the compiled education schema bootstrap probes no PostgreSQL catalog on the native kernel pool, which provisions declared migrations itself.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/native-education-schema.test.cjs
+    expected:
+      - A kernel-scoped-documents pool receives no query and no connection from ensureEducationSchema.
+      - A PostgreSQL pool still runs the schema readiness and catalog probes.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: In-memory pool fixtures only, with no persistent data.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+
+  - id: native-first-visit
+    name: Native first visit and native schema
+    purpose: >-
+      Verify a new person on the native kernel gets a learner record on first open (the page frame turns
+      the "complete school setup" refusal into the bound open-time write and re-reads /me) and that every
+      migration the native kernel applies avoids the forms its adapter refuses.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/native-first-visit.test.cjs
+    expected:
+      - A 403 school-setup /me answer makes exactly one POST /check-reminders and answers the re-read identity.
+      - A provisioned learner, any other refusal and a refused write make no further write.
+      - No natively applied migration carries a DO block, PL/pgSQL, DROP INDEX/TRIGGER, COMMENT ON or a platform table.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Scripted in-memory fetch and package files only, with no persistent data.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never

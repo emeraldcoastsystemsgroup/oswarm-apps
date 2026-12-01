@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Print Inbox</title>
+<!--
+  CHANGE LOG
+  ---------------------------------------------------------------------------
+  SEQ | AUTHOR                                    | DESCRIPTION
+  ---------------------------------------------------------------------------
+  1   | maintainer@emeraldcoastsystemsgroup.com   | ADR-135 P1 inbox surface. A view over the package's store (ADR-036): it renders the recommendation and posts a decision, and holds no domain logic of its own. Two things are deliberate. Every destination is shown, including the ones NOT recommended and their reason, because hiding a low-confidence option is a decision made for someone without telling them. And each destination states who can read it at the point of choice, since a bot corpus is routing, not privacy.
+  2   | maintainer@emeraldcoastsystemsgroup.com   | 0.3.2: the company audience view for the Business shells (ADR-164 D6). Studio, Orbit and Commons open this first surface with ?audience=company; the page now loads the theme bootstrap and the shared kit right after it, and the kit paints the signed-in account's own inbox from GET /documents and GET /home-summary (four stats, the newest ten documents with where each was proposed or filed, the failed or partly filed ones with their reasons, the route's notes) with every refusal and failure named. The view never approves, rejects, imports or files. The full page's start (the inbox read, the approve / reject and tab listeners) runs only when no audience view renders, and its native controls keep the browser's default colour scheme so the bootstrap leaves the full page as it was.
+  3   | maintainer@emeraldcoastsystemsgroup.com   | 0.3.9 (UX audit 2026-11-06): the selected tab is inverted ink with its count, never the accent, so Approve is the one primary; the editable Document title is the heading and the printed text a 3-line excerpt that opens on a tap; Match: medium in sentence case with a tooltip; Readable by once under a group that shares it; Approve and Reject sticky at the bottom on a phone; the in-page title is for screen readers only. Guard: tests/ux-inbox.test.cjs.
+  4   | maintainer@emeraldcoastsystemsgroup.com   | 0.4.0 (T11): opening the full inbox (and each tab) first takes the documents printed to your own computers out of the swarm (POST /printed/collect, in your own session), then lists; each arrives awaiting approval. A document that came from a printer says so: "Came from a printer", the computer it was printed to, the sending address, its pages, its size and when, all set as text. A collect that fails says the documents still wait. The company view names the computer a printed document came through and never its sending address. Guard: tests/printed-row.test.cjs.
+  5   | maintainer@emeraldcoastsystemsgroup.com   | 0.4.1 (lane mobilesweep2, the phone first-screen sweep of 2026-11-16: the list started 264 px down a 915 px phone, 29%, under two paragraphs and the tabs): on a phone the one-line explanation steps aside (the tabs say Awaiting approval) and the printed-documents note is one compact line. The desktop is unchanged. Presentation only.
+-->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Business shells (Studio, Orbit, Commons) open this page with ?audience=company:
+     the signed-in account's OWN printed documents (awaiting approval, failed or partly filed, received in 5 days, fully
+     filed; the newest ten with where each was proposed or filed; the failures with their reasons) from
+     GET /api/print-ingest/documents (the inbox read the full page makes) and GET /api/print-ingest/home-summary, both
+     owner-scoped SELECTs under the caller's session, painted by the shared kit in the company grammar. The view never
+     approves, rejects or imports a document, never files a copy and writes nothing. Any other request runs the full
+     Print Inbox below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var API = '/api/print-ingest';
+  var KICKER = 'Knowledge · Print Ingest';
+  var LEDE = 'Documents printed to the swarm for the signed-in account and where each one went. Nothing is filed until a person approves it in the Print Inbox; this view reads saved records only and never approves, rejects or files a document.';
+  var ROWS = 10;
+  // GET /documents answers the newest 200 intake rows (ORDER BY created_at DESC LIMIT 200), so a full list is not the total.
+  var CAP = 200;
+  // The three counts routes/home-summary.js answers, in its order, with its own labels for a count that is missing.
+  var COUNTS = [['intake-review', 'Awaiting filing approval'], ['intake-needs-attention', 'Failed / partial filing'], ['intake-5d', 'Received / 5 days']];
+  var STATE_TONE = { awaiting_approval: 'warn', ingested: 'ok', partially_ingested: 'warn', failed: 'bad' };
+  // Every answer is { ok, status, body }: body null when the answer is not JSON, status 0 when the server was not reached.
+  function read(path) {
+    return fetch(API + path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (j) { return { ok: r.ok, status: r.status, body: j }; });
+    }, function () { return { ok: false, status: 0, body: null }; });
+  }
+  function openFull() { window.location.assign(window.location.pathname); }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function errorOf(res) { return res.body && typeof res.body.error === 'string' ? res.body.error : ''; }
+  function metric(summary, id) {
+    var list = summary && Array.isArray(summary.metrics) ? summary.metrics : [];
+    return list.filter(function (m) { return m && m.id === id; })[0] || null;
+  }
+  // The route sends each count as digits in a string ('0', '12'), or the word 'Unavailable' when that source failed.
+  function count(summary, id) { var m = metric(summary, id); return m && typeof m.value === 'string' && /^\d+$/.test(m.value.trim()) ? Number(m.value) : null; }
+  // A document awaiting approval wants a decision; a failed or partial filing wants attention; an unread count is named.
+  function countTone(id, n) { return n === null ? 'warn' : n > 0 && id === 'intake-review' ? 'warn' : n > 0 && id === 'intake-needs-attention' ? 'bad' : null; }
+  function stats(summary, docs) {
+    var filed = docs.filter(function (d) { return d.state === 'ingested'; }).length;
+    return COUNTS.map(function (c) {
+      var n = count(summary, c[0]), m = metric(summary, c[0]);
+      return { id: c[0], label: (m && m.label) || c[1], value: n === null ? 'Unavailable' : String(n), tone: countTone(c[0], n), hint: n === null ? 'Could not be checked' : null };
+    }).concat([{ id: 'filed', label: 'Fully filed', value: String(filed), tone: filed ? 'ok' : null, hint: docs.length >= CAP ? 'Among the newest ' + CAP : null }]);
+  }
+  function title(summary, docs) {
+    var review = count(summary, 'intake-review'), failed = count(summary, 'intake-needs-attention');
+    if (review === null || failed === null) return 'Some saved counts cannot be checked';
+    if (review > 0) return plural(review, 'document', 'documents') + ' awaiting filing approval';
+    if (failed > 0) return plural(failed, 'document', 'documents') + ' failed or only partly filed';
+    return docs.length ? 'Nothing awaiting filing approval' : 'No printed documents yet';
+  }
+  function stateText(doc) { return String(doc.state || 'unknown').replace(/_/g, ' '); }
+  // Every sidecar field is what the printing machine declared (untrusted, shown as text only); a Send to import has no machine.
+  function origin(doc) {
+    var s = doc.sidecar && typeof doc.sidecar === 'object' ? doc.sidecar : {};
+    if (s.source === 'printer') return 'Printed to ' + (s.printerName || 'your computer');
+    return [s.originatingComputer || (s.source === 'send-to' ? 'Send to…' : 'unknown machine'), s.printerName].filter(Boolean).join(' · ');
+  }
+  // A pending document shows the machine's proposal, named as a proposal; a decided one shows where each copy went.
+  function destinations(doc) {
+    if (doc.state === 'awaiting_approval') {
+      var proposals = doc.recommendation && Array.isArray(doc.recommendation.proposals) ? doc.recommendation.proposals : [];
+      var picked = proposals.filter(function (p) { return p && p.recommended; }).map(function (p) { return p.label || p.id; });
+      return picked.length ? 'Proposed: ' + picked.join(', ') : 'Nothing proposed';
+    }
+    if (doc.state === 'rejected') return 'Nothing written';
+    var copies = Array.isArray(doc.fanout) ? doc.fanout : [];
+    return copies.length ? copies.map(function (c) { return (c.label || c.destinationId || 'A copy') + (c.ok ? '' : ' (failed)'); }).join(', ') : 'No copy written';
+  }
+  function docRow(doc) {
+    return [doc.title || 'Untitled document', { text: stateText(doc), tone: STATE_TONE[doc.state] || null }, origin(doc), A.num(doc.textChars), destinations(doc), A.when(doc.createdAt)];
+  }
+  function documentsSection(docs) {
+    var total = docs.length >= CAP ? 'at least ' + CAP : String(docs.length);
+    return { kind: 'table', id: 'documents', title: 'Newest printed documents', wide: true,
+      note: docs.length > ROWS ? 'The newest ' + ROWS + ' of ' + total + ' printed documents.' : null,
+      empty: 'No printed document has reached this inbox yet. Anything printed to the oshal printer arrives here unfiled, for a person to approve.',
+      columns: ['Document', 'State', 'From', { label: 'Characters', align: 'right' }, 'Proposed or filed to', 'Received'], rows: docs.slice(0, ROWS).map(docRow) };
+  }
+  // failed and partially_ingested stay distinct: no copy was written, or some copies exist and some do not.
+  function attentionItem(doc) {
+    var partial = doc.state === 'partially_ingested';
+    return { title: doc.title || 'Untitled document', text: doc.failureReason ? String(doc.failureReason) : partial ? 'Some copies were written and some were not.' : 'No copy was written.',
+      meta: A.when(doc.decidedAt || doc.createdAt), badge: stateText(doc), tone: partial ? 'warn' : 'bad' };
+  }
+  function attentionSection(docs) {
+    var bad = docs.filter(function (d) { return d.state === 'failed' || d.state === 'partially_ingested'; });
+    return { kind: 'list', id: 'attention', title: 'Failed or partly filed', items: bad.slice(0, 6).map(attentionItem),
+      empty: docs.length >= CAP ? 'None among the newest ' + CAP + ' documents.' : 'No failed or partly filed document.' };
+  }
+  function summaryUnread(res) {
+    if (!res.status) return 'The saved counts could not be reached.';
+    if (res.status === 401 || res.status === 403) return 'The saved counts were refused for this session (HTTP ' + res.status + ').';
+    return 'The saved counts cannot be checked right now (HTTP ' + res.status + ').';
+  }
+  // The route's notes carry no continuation offer; its document items (which do) are already in the table.
+  function notesSection(res) {
+    var items = res.ok && res.body && Array.isArray(res.body.items) ? res.body.items : [];
+    var notes = items.filter(function (i) { return i && i.text && !(Array.isArray(i.actions) && i.actions.length); }).map(function (i) { return { title: String(i.text), tone: i.tone === 'warn' ? 'warn' : null }; });
+    if (!res.ok) notes.unshift({ title: summaryUnread(res), tone: 'warn' });
+    return { kind: 'list', id: 'notes', title: 'What these counts mean', empty: 'The route note could not be read.', items: notes };
+  }
+  function refusal(res) {
+    if (res.status === 401) return { kicker: KICKER, title: 'Sign in to see the print inbox', lede: 'This view shows the printed documents of whoever is signed in, and this session is not signed in.' };
+    return { kicker: KICKER, title: 'This account cannot open Print Ingest', lede: errorOf(res) === 'authorization_app_admin_required'
+      ? 'Print Ingest declares no role catalog, so only its application administrators are admitted, and this account is not one (HTTP 403).'
+      : 'The Print Ingest routes refused this account (HTTP 403).' };
+  }
+  function inbox(res) {
+    if (!res.status) throw new Error('The print inbox could not be reached. Check the connection and try again.');
+    if (!res.ok) throw new Error(errorOf(res) || 'The print inbox cannot be read right now (HTTP ' + res.status + ').');
+    if (!res.body || !Array.isArray(res.body.documents)) throw new Error('The print inbox answered in a form this view cannot read.');
+    return res.body.documents.filter(function (d) { return d && typeof d === 'object'; });
+  }
+  function company() {
+    return Promise.all([read('/documents'), read('/home-summary')]).then(function (r) {
+      if (r[0].status === 401 || r[0].status === 403) return refusal(r[0]);
+      var docs = inbox(r[0]), summary = r[1].ok ? r[1].body : null;
+      return { kicker: KICKER, title: title(summary, docs), lede: LEDE, actions: [{ label: 'Open the Print Inbox', primary: true, onClick: openFull }],
+        stats: stats(summary, docs), sections: [documentsSection(docs), attentionSection(docs), notesSection(r[1])] };
+    });
+  }
+  // ADR-164 D6: the other shells' audience (family) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'print-ingest', escapeLabel: 'Open Print Ingest in the cockpit', audiences: { company: company, family: company } });
+})();
+</script>
+<style>
+  /* Every colour derives from the portal theme tokens (kernel screen standard, docs/ux/screen-standard.md §1):
+     documents painted with --bg-card are raised as glass by the portal; the fixed light/dark palette is gone. */
+  :root {
+    --bg: var(--bg-primary, #14171c); --card: var(--bg-card, #1b1f26); --ink: var(--text-primary, #e6e9ee);
+    --ink-2: var(--text-secondary, #b0b7c3); --ink-3: var(--text-muted, #838b99);
+    --rule: var(--border-color, #2c323b); --accent: var(--accent-primary, #4cb8c7);
+    --accent-wash: color-mix(in srgb, var(--accent-primary, #4cb8c7) 14%, transparent);
+    --warn: var(--status-warning, #d8ab5c); --warn-wash: color-mix(in srgb, var(--status-warning, #d8ab5c) 14%, transparent);
+    --danger: var(--status-error, #e5808e); --on-accent: var(--text-on-accent, #fff);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background-color: var(--bg); color: var(--ink);
+         font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 26px 20px 80px; }
+  h1 { font-size: 21px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--ink-3); margin: 0 0 22px; font-size: 14px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 18px; flex-wrap: wrap; }
+  .tab { border: 1px solid var(--rule); background: var(--card); color: var(--ink-2);
+         padding: 6px 13px; border-radius: 999px; cursor: pointer; font-size: 13px; }
+  /* Selected is inverted ink, never the accent fill, so Approve stays the one primary (UX audit 2026-11-06, §4.1, DS-24). */
+  .tab[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .tab { min-height: 40px; }
+  .tab .count { margin-left: 6px; font-variant-numeric: tabular-nums; opacity: .85; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .title-edit.heading { font-size: 17px; font-weight: 600; }
+  .excerpt { font-size: 14px; color: var(--ink-2); margin: 0 0 12px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+  .excerpt.full { display: block; -webkit-line-clamp: unset; }
+  .readers { color: var(--ink-3); font-size: 12px; margin: 2px 0 6px; }
+  /* 0.4.1, the phone first screen: the shell names the inbox, so on a phone the one-line explanation steps aside (the
+     tabs say Awaiting approval) and a note about printed documents is one compact line, so the list starts near the top. */
+  @media (max-width: 640px) {
+    .wrap { padding-top: 12px; padding-left: 16px; padding-right: 16px; }
+    .wrap > .sub:not(#printedNote) { display: none; }
+    #printedNote { margin: 0 0 10px; font-size: 13px; }
+    .tabs { margin-bottom: 12px; }
+  }
+  @media (max-width: 640px) {
+    .doc .actions { position: sticky; bottom: 0; background: var(--card); padding: 10px 0; margin: 14px -20px -18px; padding-left: 20px; padding-right: 20px; border-top: 1px solid var(--rule); }
+    .doc .actions button { min-height: 44px; flex: 1 1 0; }
+  }
+  .doc { background: var(--card); border: 1px solid var(--rule); border-radius: 8px;
+         padding: 18px 20px; margin-bottom: 14px; }
+  .doc h2 { font-size: 17px; margin: 0 0 6px; }
+  .meta { color: var(--ink-3); font-size: 12.5px; margin-bottom: 12px;
+          font-variant-numeric: tabular-nums; }
+  .preview { background: var(--bg); border-left: 3px solid var(--rule); padding: 9px 12px;
+             font-size: 13.5px; color: var(--ink-2); margin-bottom: 16px;
+             max-height: 92px; overflow: hidden; white-space: pre-wrap; }
+  label.dest { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start;
+               padding: 9px 11px; border: 1px solid var(--rule); border-radius: 6px;
+               margin-bottom: 7px; cursor: pointer; }
+  label.dest.rec { border-color: var(--accent); background: var(--accent-wash); }
+  .dest .name { font-weight: 600; font-size: 14.5px; }
+  .dest .why { color: var(--ink-2); font-size: 13px; }
+  .dest .who { color: var(--ink-3); font-size: 12px; margin-top: 2px; }
+  .conf { font-size: 12px; color: var(--ink-3); margin-left: 6px; }
+  .title-edit { width: 100%; padding: 7px 10px; font: inherit; margin-bottom: 14px;
+                border: 1px solid var(--rule); border-radius: 5px;
+                background: var(--bg); color: var(--ink); }
+  .actions { display: flex; gap: 9px; margin-top: 14px; flex-wrap: wrap; }
+  button { font: inherit; padding: 8px 16px; border-radius: 6px; cursor: pointer; border: 1px solid var(--rule); background: var(--bg-tertiary, var(--card)); color: var(--ink); }
+  .approve { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .reject { background: transparent; color: var(--danger); border-color: var(--rule); }
+  button[disabled] { opacity: .55; cursor: progress; }
+  .empty { color: var(--ink-3); background: var(--card); border: 1px dashed var(--rule);
+           border-radius: 8px; padding: 34px; text-align: center; }
+  .banner { padding: 10px 13px; border-radius: 6px; margin-bottom: 14px; font-size: 13.5px;
+            background: var(--warn-wash); color: var(--warn); }
+  .fanout { font-size: 13px; color: var(--ink-2); }
+  .fanout li { margin-bottom: 3px; }
+  .bad { color: var(--danger); }
+  .printed { color: var(--ink-2); font-size: 12.5px; margin: -6px 0 12px; font-variant-numeric: tabular-nums; }
+  .printed .badge { display: inline-block; border: 1px solid var(--rule); border-radius: 999px; padding: 0 8px; margin-right: 6px; color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="sr-only">Print Inbox</h1><!-- the shell names the screen once (DS-03) -->
+  <p class="sub">Documents printed to the swarm. Nothing is filed until you approve it.</p>
+  <p class="sub" id="printedNote" hidden></p>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" data-state="awaiting_approval" aria-selected="true">Awaiting approval<span class="count"></span></button>
+    <button class="tab" role="tab" data-state="" aria-selected="false">All<span class="count"></span></button>
+  </div>
+  <div id="list"></div>
+</div>
+<script>
+'use strict';
+const API = '/api/print-ingest';
+const list = document.getElementById('list');
+let state = 'awaiting_approval';
+
+/** Escape text for safe insertion — printed content is untrusted input. */
+function esc(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+
+function metaLine(doc) {
+  const s = doc.sidecar || {};
+  const from = s.source === 'printer' ? [] : [s.originatingComputer || 'unknown machine', s.printerName];
+  return [...from, doc.textChars + ' characters', doc.createdAt ? new Date(doc.createdAt).toLocaleString() : null]
+    .filter(Boolean).map(esc).join(' · ');
+}
+
+/** A size in words: KB under a megabyte, else MB with one decimal. */
+function sizeWords(bytes) {
+  return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+}
+
+/** A document that came from a printer says so (T11): the computer it was printed to, the sending address, its pages,
+ *  its size and when it was printed. Every value is what a computer on that network said, so all of it is text. */
+function printedLine(doc) {
+  const s = doc.sidecar || {};
+  if (s.source !== 'printer') return '';
+  const pages = Number(s.textPages) || 0;
+  const bytes = Number(s.bytes) || 0;
+  const parts = ['Printed to ' + (s.printerName || 'your computer') + (s.clientIp ? ' from ' + s.clientIp : ''),
+    pages ? pages + (pages === 1 ? ' page' : ' pages') : null, bytes ? sizeWords(bytes) : null,
+    s.receivedAt ? new Date(s.receivedAt).toLocaleString() : null,
+    s.truncated ? 'only its first 200,000 characters were kept' : null];
+  return '<div class="printed"><span class="badge">Came from a printer</span>'
+    + parts.filter(Boolean).map(esc).join(' · ') + '</div>';
+}
+
+/** 'MEDIUM' reads as sentence-case meta, 'Match: medium', with what it means on hover (§2.5). */
+function matchWords(c) {
+  const t = String(c || '').trim().toLowerCase();
+  return t ? 'Match: ' + t : '';
+}
+function destinationRow(p, sameReaders) {
+  return '<label class="dest' + (p.recommended ? ' rec' : '') + '">'
+    + '<input type="checkbox" value="' + esc(p.id) + '"' + (p.recommended ? ' checked' : '') + '>'
+    + '<span><span class="name">' + esc(p.label) + '</span>'
+    + '<span class="conf" title="how well the text matches this destination">' + esc(matchWords(p.confidence)) + '</span>'
+    + '<div class="why">' + esc(p.reason) + '</div>'
+    + (sameReaders ? '' : '<div class="who">Readable by ' + esc(p.readableBy) + '</div>') + '</span></label>';
+}
+/** The destinations; when every one is readable by the same readers that line is said once under the group, not per row. */
+function destinationGroup(proposals) {
+  const readers = Array.from(new Set(proposals.map((p) => p.readableBy)));
+  const same = proposals.length > 1 && readers.length === 1;
+  return proposals.map((p) => destinationRow(p, same)).join('')
+    + (same ? '<div class="readers">Readable by ' + esc(readers[0]) + '</div>' : '');
+}
+
+function decidedView(doc) {
+  const copies = Array.isArray(doc.fanout) ? doc.fanout : [];
+  if (!copies.length) return '<p class="fanout">No copies were written.</p>';
+  return '<ul class="fanout">' + copies.map((c) =>
+    '<li class="' + (c.ok ? '' : 'bad') + '">' + esc(c.label) + ' — '
+    + (c.ok ? 'filed' : 'failed: ' + esc(c.error)) + '</li>').join('') + '</ul>';
+}
+
+function render(documents) {
+  if (!documents.length) {
+    list.innerHTML = '<div class="empty">Nothing here. Print something to the swarm printer and it will appear.</div>';
+    return;
+  }
+  list.innerHTML = documents.map((doc) => {
+    const pending = doc.state === 'awaiting_approval';
+    const rec = doc.recommendation || {};
+    const proposals = Array.isArray(rec.proposals) ? rec.proposals : [];
+    const ruleNote = rec.appliedRule
+      ? '<div class="banner">Matched the rule &ldquo;' + esc(rec.appliedRule.label) + '&rdquo;, which pre-ticked destinations. It cannot approve on its own.</div>'
+      : '';
+    // The editable Document title is the heading; the printed text is a 3-line excerpt that opens in full on a tap.
+    return '<article class="doc" data-id="' + esc(doc.intakeId) + '">'
+      + (pending
+        ? '<input class="title-edit heading" value="' + esc(doc.title) + '" aria-label="Document title">'
+        : '<h2>' + esc(doc.title) + '</h2>')
+      + '<div class="meta">' + metaLine(doc) + ' · ' + esc(doc.state.replace(/_/g, ' ')) + '</div>'
+      + printedLine(doc)
+      + (pending ? '<p class="excerpt" tabindex="0" title="Show the whole text">' + esc(doc.title) + '</p>' : '')
+      + (pending ? ruleNote : '')
+      + (pending
+        ? destinationGroup(proposals)
+          + '<div class="actions"><button class="approve">Approve</button>'
+          + '<button class="reject">Reject</button></div>'
+        : decidedView(doc))
+      + '</article>';
+  }).join('');
+}
+
+async function load() {
+  const res = await fetch(API + '/documents' + (state ? '?state=' + encodeURIComponent(state) : ''));
+  if (!res.ok) { list.innerHTML = '<div class="empty">Could not load the inbox.</div>'; return; }
+  const documents = (await res.json()).documents || [];
+  showCount(state, documents.length);
+  render(documents);
+}
+
+/** Documents printed to your own computers wait in the swarm until this inbox, opened by you, takes them; each is filed
+ *  here awaiting approval (T11). Nothing is approved by taking it. A failure leaves them waiting and says so. */
+async function collectPrinted() {
+  const note = document.getElementById('printedNote');
+  const res = await fetch(API + '/printed/collect', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+  }).catch(() => null);
+  const out = res ? await res.json().catch(() => ({})) : {};
+  const words = !res || (!res.ok && res.status !== 503)
+    ? (out.detail || 'Printed documents could not be taken in right now. They wait in the swarm and are taken next time.')
+    : out.waiting ? out.waiting + ' more printed documents wait in the swarm; open the inbox again to take them.' : '';
+  note.textContent = words;
+  note.hidden = !words;
+}
+
+/** Take what was printed, then list. */
+function refresh() {
+  return collectPrinted().catch(() => {}).finally(load);
+}
+
+/** The selected tab carries its count ('Awaiting approval 1'); a tab not read yet shows none rather than a guess. */
+function showCount(forState, n) {
+  document.querySelectorAll('.tab').forEach((t) => {
+    const c = t.querySelector && t.querySelector('.count');
+    if (c && t.dataset.state === forState) c.textContent = String(n);
+  });
+}
+
+async function decide(article, action) {
+  const id = article.dataset.id;
+  const buttons = article.querySelectorAll('button');
+  buttons.forEach((b) => { b.disabled = true; });
+  const body = action === 'approve'
+    ? {
+      destinations: Array.from(article.querySelectorAll('input[type=checkbox]:checked')).map((i) => i.value),
+      title: article.querySelector('.title-edit').value,
+    }
+    : {};
+  const res = await fetch(API + '/documents/' + encodeURIComponent(id) + '/' + action, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    article.insertAdjacentHTML('beforeend',
+      '<div class="banner">' + esc(err.detail || err.error || 'That did not work.') + '</div>');
+    buttons.forEach((b) => { b.disabled = false; });
+    return;
+  }
+  load();
+}
+
+// The full page only: under an audience view the shared kit paints instead (see the head script), so the inbox is not
+// read here and no approve, reject or tab listener is bound. A core without the shared kit runs the full page too.
+if (!window.AppView || !AppView.active()) {
+  list.addEventListener('click', (event) => {
+    const article = event.target.closest('.doc');
+    if (!article) return;
+    if (event.target.classList.contains('excerpt')) event.target.classList.toggle('full');
+    if (event.target.classList.contains('approve')) decide(article, 'approve');
+    if (event.target.classList.contains('reject')) decide(article, 'reject');
+  });
+
+  document.querySelectorAll('.tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+      state = tab.dataset.state;
+      refresh();
+    });
+  });
+
+  refresh();
+}
+</script>
+</body>
+</html>

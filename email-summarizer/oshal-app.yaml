@@ -1,0 +1,535 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | 1.2.1: register every shipped test and preserve the existing readiness smoke for versioned Test Lab discovery.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.3.0: Outlook / Microsoft 365 mail leg. Inbox, message, My Day digest, bot summary, drafted reply and the confirm-gated send take ?provider=google|outlook and read only the caller's own connection; the description names both mailboxes. Registers the Outlook adapter unit case and the cross-user denial case.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0: Yahoo Mail leg through core's fixed read-only IMAP seam (AppContext imapMail; needs the matching core). List, digest and bot summary read Yahoo; message, draft and send answer 400 for Yahoo. Declares the optional yahoo connector.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.4.1: My Day provides the company audience view for the Business shell (ADR-164 D6): the member's own inbox and today from GET /digest and the saved digest from /summary/cached, painted by the shared kit; the bot summary runs only on a click. No route, schema or connector change.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Retain the communications bot as the single application-owned identity with its dedicated-node execution posture.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Declare the mail, calendar, Graph and Facebook hosts for the native kernel's egress, each with the caller's own connection (gmail, google-calendar, outlook, facebook) applied as a Bearer token by the kernel.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | communications-bot runs inline on the native kernel with route-backed reads (email-digest, email-messages, email-message) over this package's own /api/email routes. As a dedicated-node bot with no enrolled node it answered as a tool-free completion that printed `node /app/scripts/oshal-gmail.js` and fetched nothing, and every app that imports it (Switchboard compose and concierge, Social) was refused "this bot requires an enrolled node". Its persona no longer instructs the retired CLI scripts. Guarded by scripts/check-store-bots.test.mjs.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.4.4: declare communications-bot as the chatBot, so a request from Jarvis that asks to make, build, order or plan something reaches it. A workflow application with no chatBot keeps every creation request with the assistant (jarvis_creation_kept), which answered without this application's tools.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 1.4.5: email-send (POST /api/email/send, held for approval, confirm const true) so Jarvis can send an email; it answered "I cannot send emails directly". Guarded by email-summarizer/tests/email-send-tool.test.cjs.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 1.4.6: email-send takes no recipient for "email it to me" (the route sends to the person's own address) and puts an earlier step's file link in the body; asked to email a deck to the person, it asked for their address. Guarded by email-summarizer/tests/email-send-tool.test.cjs.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 1.4.7: a sent email makes this installation's own /cockpit/ and /api/ links absolute (the kernel's x-oshal-public-origin), so a deck emailed from a Jarvis chain opens from the inbox. Guarded by email-summarizer/tests/kernel-egress.test.cjs.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 1.4.8: email-messages searches (query, days, max): on Gmail the person's words over the look-back window across all mail; the bot's routing words hold the phrases that ask to look in one's own mail (Roger, 2026-10-29: an offer search went to Little Monsters and read only the 30 newest messages).
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 1.5.0: a stored copy of the person's Gmail (Roger, 2026-10-29: "we shouldn't be hitting the api for emails when we access the tool... we should be storing a local copy"). Migration 001 adds oshal_email_messages (sender, subject, preview, labels, time; no bodies) and oshal_email_sync; the mail-copy schedule (every 10 minutes, as the person) runs POST /api/email/sync, which stores new mail and then older mail back 180 days; email-messages answers from the copy while it is current (source "stored", up to 180 days) and reads Gmail live otherwise. Guarded by email-summarizer/tests/mail-store.test.cjs.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | 1.5.1: a mail-copy pass resumes where the last stopped (Roger's first live passes stored 290, then only 73 more: every pass re-read the stored week before reaching new mail, so the copy stalled). email-messages answers from the copy only over a window the copy reaches. Guarded by email-summarizer/tests/mail-store.test.cjs.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | 1.6.0: the Social desk (Roger, 2026-10-30: the Social tab was one profile card; he wants a publisher's tools a person can use to post or stream to two or three services, Slack included). routes/social-desk.js at /api/email-social: channels (X, LinkedIn, Facebook Page, Slack, Mastodon) on the person's own connections through the kernel egress, a composer that writes once and customizes per channel, Add to queue (the posting plan's next free slot) / Post now / Schedule, Drafts and Sent, Engage (Slack DMs and mentions, X mentions, reply), Go Live events whose announcements are posts, one Settings panel. Migration 002 adds the posts, settings and events tables; the social-publish schedule (every 5 minutes, as the person) sends due posts; the social-post tool lets the communications bot post for the person behind an approval. Guarded by tests/social-rules.test.cjs, social-store.test.cjs and social-desk-browser.test.cjs.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | 1.6.1: the Inbox pages (Roger, 2026-10-30: "i still only see 30 emails in my inbox"; the page asked for one page of 30 and never asked for more). GET /api/email/messages without words lists everything the person's copy holds, fifty at a time by keyset cursor (no ORDER BY or OFFSET on the native kernel), from a current copy whether or not it has finished filling, else the mailbox live page by page with the provider's own cursor; the page loads the next page as the list is scrolled to its end and says how far back it reaches. A copy whose job was paused (an authority-surface release suspends person schedules) is said so with "Turn it back on". Guarded by tests/mail-store.test.cjs, mail-store-browser.test.cjs, outlook-mailbox.test.mjs and surface-provider.test.mjs.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | 1.6.2: A demo installation's mailbox: with the EMAIL_DEMO_MAIL setting, POST /demo-mail plants sample rows in the stored copy and a person with no connection reads them through a mailbox that cannot send (Roger, 2026-10-31: visitors get mock email). Off by default; a real connection always wins.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | 1.6.3: The demo mailbox answers when My Day names Google and has today's sample events. A demo visitor saw "Summary unavailable" and an empty calendar because the second read named the provider the first one reported.
+# 19 | maintainer@emeraldcoastsystemsgroup.com | 1.6.4: The day summary is sealed by the kernel (uses: memory). The package helper needed a SESSION_SECRET the native kernel never hands a package, so the model answered and saving failed: My Day showed "Summary unavailable".
+# 20 | maintainer@emeraldcoastsystemsgroup.com | 1.6.5: The mail copy's catch-up on new mail resumes where the last pass stopped (migration 004, gap_top_at/gap_low_at). Roger's copy, four days behind after the job was stopped, re-read every message earlier passes had stored and gained 85, 65, then 13 messages a pass without closing the gap.
+# 21 | maintainer@emeraldcoastsystemsgroup.com | 1.6.6: The mail copy turns itself on (Roger, 2026-11-03: "it better be automated when someone installs the application"). Opening the Inbox with Gmail connected activates the mail-copy job and stores the first mail, and a job an update stopped restarts the same way; Keep a copy and Turn it back on are gone. A job the person paused, or a copy whose job they removed, stays off until they press Keep it up to date. Guarded by tests/mail-store-browser.test.cjs.
+# 22 | maintainer@emeraldcoastsystemsgroup.com | 1.6.7: mail-copy and social-publish declare startsItself, so a kernel that reads it starts them when a person uses the application, the mail copy once Gmail is connected. Older kernels ignore the key and the Inbox still starts the mail copy.
+# 23 | maintainer@emeraldcoastsystemsgroup.com | 1.6.8 (UX audit 2026-11-06, email-myday, email-inbox, email-golive, email-engage): My Day and the Inbox show one Connect a mailbox primary (a sheet with Google (Gmail) and Outlook / Microsoft 365) instead of two primaries, a path and a link; My Day greets by local time, hides the mailbox switch until a mailbox is connected and shows a greyed skeleton of what it holds; the Inbox is list-detail on a phone, centres its no-mailbox state, names its search's real scope and disables it with the reason where it cannot search; Engage says what it reads (Slack and X), asks to connect one instead of saying nothing is waiting, and refreshes from one button; Go Live says "Save stream" without an announce channel, tells what a save queued, names who announces each stream, and keeps Delete behind its ⋯ menu and an in-page confirm, after a greyed Edit (RP-COM-01). Primary labels use the theme's on-accent ink. Guarded by tests/surface-provider.test.mjs, mailbox-connect.test.cjs, mail-store-browser.test.cjs and social-desk-browser.test.cjs.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | 1.6.9: on Engage too, the desk's New post is drawn as a secondary button, so Connect a channel is the screen's one primary (the trial check of 1.6.8 at 1440 counted two).
+# 25 | maintainer@emeraldcoastsystemsgroup.com | 1.6.10: UX audit batch 7 (little-monsters--lm-email FIX-LAYOUT): withhold the Inbox's stored-copy caption, Any mailbox switch, Refresh button and disabled search row when no mailbox is connected, and pass ?return=/cockpit/?app=little-monsters&screen=lm-email on /connectors/<id>/authorize when framed in Little Monsters Email. Guard: tests/mail-store-browser.test.cjs, tests/mailbox-connect.test.cjs, tests/surface-provider.test.mjs.
+# 26 | maintainer@emeraldcoastsystemsgroup.com | 1.7.0: Go Live planned stream editing: add owner-scoped PUT /api/email-social/events/:id and live Edit on each stream card's menu, prefilling title, start time, watch link, destinations and announcement channels, shifting or replacing unsent announcements while preserving already-sent announcements, and refusing start-time changes once a stream has started. Guarded by tests/social-store.test.cjs, tests/social-rules.test.cjs and tests/social-desk-browser.test.cjs.
+# 27 | maintainer@emeraldcoastsystemsgroup.com | 1.8.0: deterministic Gmail mailbox watches and security alerts (including the TotalConnect preset): migration 005 adds forced-RLS oshal_email_watches and oshal_email_watch_hits; /api/email-watches manages watch rules and runs the zero-LLM POST /check pass across live Gmail and stored oshal_email_messages; the 5-minute mail-watches schedule and mailbox-watches briefing notify Jarvis only on unseen alert arrivals; email-watches, email-watch-check and email-watch-save tools plus Home summary active-watch tiles. Guarded by tests/mail-watches.test.cjs.
+# 28 | maintainer@emeraldcoastsystemsgroup.com | 1.8.1: keep GET /api/email-watches strictly read-only (SELECT only, with graceful empty fallback before migration 005 is provisioned) while EMAIL_DEFAULT_WATCHES seeds on POST /api/email-watches/check and POST /api/email/sync. Guarded by tests/mail-watches.test.cjs.
+# 29 | maintainer@emeraldcoastsystemsgroup.com | 1.8.2: extract safe http(s) HTML links and MIME attachment metadata on GET /api/email/message/:id (Gmail multipart/HTML and Outlook Graph HTML) so email-message exposes links ([{label, url}]) and attachments ([{filename, mimeType, size}]) alongside plain body. Guarded by tests/email-message-links.test.cjs.
+# 30 | maintainer@emeraldcoastsystemsgroup.com | 1.8.3: mail-copy runs at :02, :12 ... :52, not at :00, :10 ..., when mail-watches and social-publish fire too: the kernel runs one call of a package at a time, so on 2026-11-30 the two */5 jobs waited behind a 55 s copy pass and were refused at 60 s (PackageScheduleRefused). A pass reads a Gmail page's stored keys in one statement and writes its new messages together, and stops starting reads after 30 s.
+# -----------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — email-summarizer (Intelligent Communication, ADR-037)
+#
+# THE REFERENCE COMMS IMPLEMENTATION: this is the app ADR-037 describes — a
+# per-user connector (Gmail), a codex bot that runs scripts/oshal-gmail.js in
+# its own sandbox, and a cockpit surface. Originally emitted by codex-packer
+# (the kernel keeps the archived emission at ai-lab/packer-emissions/).
+#
+# Carved out of OSHAL core 2026-07-19 (ADR-085 Wave 3, "skill with a surface" —
+# ONLY the surface carves). What STAYS framework-resident per ADR-093:
+#   - the communications-bot REAL node (email-bot container + BOTH registry
+#     blocks b0…0001 + the core ai-lab/bot-personas/email-summarizer.yaml
+#     persona) — the persona here is a package COPY for the registrar;
+#   - the kernel email-send machinery at @/app/routes/email-routes: sendGmail
+#     (with the header-injection fence — every header-bound value CRLF-flattened
+#     at the ONE MIME builder) + sendOutlookMail + summarizeGmailMetadata —
+#     notify-routes, jarvis-brief-cron, and other store packages send through
+#     it, so this package IMPORTS it instead of forking the builder;
+#   - the gmail/google connector + scripts/oshal-gmail.js (the codex bot's
+#     shell-out leg), scripts/oshal-outlook.js + scripts/oshal-twilio.js (the
+#     M365 + phone/text legs, with the CLI-level no-send confirm gate);
+#   - the inbox-ingest/Signals engine (oshal_inbox_messages) — the Social app's
+#     Signals view reads it; this app's ingest never owned it.
+# This package is the app: the inbox/my-day/social surfaces + the /api/email
+# routes (read + AI summary/draft on the bot + the no-send 428-gated /send) +
+# the app's own oshal_email_digests store (owner-RLS at the lazy-DDL chokepoint).
+# Framework: OSHAL (see docs/build-your-own-swarm-app.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: email-summarizer
+suite: ai-productivity   # ADR-097: primary catalog shelf (tools keep their own category:)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: day-summary
+      unit: day summary
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: reply-draft
+      unit: reply draft
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: comms-ticket
+      unit: communications ticket
+      tier: T3
+      generation: none
+      degrade: disable
+displayName: Intelligent Communication
+description: >-
+  Your inbox, calendar, social channels and day in one surface. Reads the signed-in
+  user's own connected Gmail + Google Calendar or Outlook / Microsoft 365 mail +
+  calendar, builds a prioritized "My Day" digest, drafts replies with the
+  communications bot, and publishes to the person's own X, LinkedIn, Facebook
+  Page, Slack and Mastodon accounts from a Buffer-style desk: write once,
+  customize per channel, add to the queue, schedule or post now, answer Slack
+  and X mentions in place, and announce a live stream on every channel. Sending
+  mail is a single explicit-confirm gated action; every social publish goes out
+  on the person's own connection through the kernel. The bot does the reasoning
+  on its own harness/model with cost captured per user.
+version: 1.8.3
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+uses: [jarvis-briefings, test-catalog, app-dependencies, memory]
+briefings:
+  - id: mailbox-watches
+    title: Mailbox security & priority alerts
+    description: Watched Gmail alerts (such as TotalConnect security notifications) delivered only when a new matching email arrives.
+    sessionId: mail-watches
+    botAgentId: b0000000-0000-0000-0000-000000000001
+    defaults: { enabled: true, frequency: as-available, channel: voice }
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: email-summarizer
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/email-summarizer/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# Runtime connector allow-list — the mailbox/calendar provider, the M365 + phone
+# legs the bot's broker hands tokens for, and the Social tab's identity read.
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: [google, outlook, yahoo, twilio, facebook, meta-business, twitter, linkedin, slack, mastodon]
+
+# Outbound hosts (native kernel): the sandbox has no network and no token broker, so every mailbox,
+# calendar, send and profile request goes through the kernel's fenced egress, which applies the
+# caller's own connection for that host as the Authorization header. This package never holds a token.
+egress:
+  - host: gmail.googleapis.com
+    credential: { connector: gmail, header: authorization, prefix: "Bearer " }
+  - host: www.googleapis.com
+    credential: { connector: google-calendar, header: authorization, prefix: "Bearer " }
+  - host: graph.microsoft.com
+    credential: { connector: outlook, header: authorization, prefix: "Bearer " }
+  - host: graph.facebook.com
+    credential: { connector: facebook, header: authorization, prefix: "Bearer " }
+  # The Social desk's publish channels: each request carries the caller's own connection, applied by the kernel.
+  - host: api.twitter.com
+    credential: { connector: twitter, header: authorization, prefix: "Bearer " }
+  - host: api.linkedin.com
+    credential: { connector: linkedin, header: authorization, prefix: "Bearer " }
+  - host: slack.com
+    credential: { connector: slack, header: authorization, prefix: "Bearer " }
+  - host: mastodon.social
+    credential: { connector: mastodon, header: authorization, prefix: "Bearer " }
+
+# Per-app skin (approved palette) — gray so the comms workspace reads distinct.
+theme: gray
+
+# The bot a Jarvis creation request goes to (its own workflow bot).
+chatBot: communications-bot
+
+ticketType: email-summarizer
+
+workflow:
+  name: Email Digest Pipeline
+  # No `pipeline:` — this is not an incident. A ticketType=email-summarizer ticket
+  # (e.g. a cron-driven daily digest) routes via the generic single-bot worker
+  # dispatch (dispatchManifestWorkerTicket) straight to the email bot over the
+  # mesh — the background half of ADR-036. Interactive work uses the direct
+  # BotNodeClient path (no ticket). Same bot owns both.
+  workerBot: communications-bot
+  # One-and-done: the persona is its own quality gate (Mode A/B + preflight
+  # + side-effect rules + PII handling all baked in). No reviewer needed.
+
+# ADR-090 addendum (skill profiles): teach the generic `summarize` capability this app's
+# COMMS domain. Same mechanism little-monsters uses for class-notes — one capability, a
+# different declared pattern → domain-appropriate output. Resolved by ticketType at dispatch
+# and composed into the worker prompt; the communications-bot still does the reasoning (ADR-036).
+skillProfiles:
+  summarize:
+    pattern: email-digest
+    instructions: >-
+      Summarize the inbox/thread for a busy professional who wants to act, not read. Lead with
+      what NEEDS A REPLY and by when. Name each sender and the single decision or ask on the
+      table. Flag anything time-sensitive (deadlines, meetings, approvals). Keep it skimmable —
+      short lines, no restating full email bodies. Never invent senders, dates, or commitments
+      that are not in the source.
+    sections:
+      - needs-reply
+      - decisions-and-asks
+      - deadlines-and-meetings
+      - fyi
+    outputContract: markdown, newest/most-urgent first
+
+# The comms NODE (container + static registry blocks) is framework-resident (ADR-093);
+# the persona here is a package COPY for the registrar — the container keeps using
+# /app/ai-lab. ADR-083: this manifest and the Social package's manifest BOTH declare
+# communications-bot, and manifest bot upserts clobber base_capabilities whole-array
+# — keep this list the SAME UNION as social's or load order decides the bot's identity.
+bots:
+  - agentId: b0000000-0000-0000-0000-000000000001
+    name: communications-bot
+    posture: inline   # native kernel: an application bot with route-backed tools (tools below); no dedicated node
+    persona: personas/email-summarizer.yaml
+    role: comms/email-calendar-social
+    capabilities:
+      - email-summarization
+      - gmail-triage
+      - outlook-mail
+      - calendar-digest
+      - meeting-agenda
+      - reply-drafting
+      - inbox-triage
+      - social-signals-feed
+      - social-publishing
+      - sms-texting
+      - voice-calls
+
+# Route-backed reads for communications-bot (native kernel: executorType api, inside /api/email).
+# Each runs under the caller with the caller's own mail connection applied by the kernel's egress.
+tools:
+  - name: email-digest
+    displayName: My Day Digest
+    type: api
+    category: communication
+    description: The last day's mail and today's calendar as counts plus unread, important, starred and priority lists.
+    executor: { executorType: api, apiEndpoint: "GET /api/email/digest" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} for "my day", a summary, triage or "what did I miss". no_mail_connection means no mailbox is connected.
+    tags: [email, route-backed]
+  - name: email-messages
+    displayName: Inbox
+    type: api
+    category: communication
+    description: The person's mail (sender, subject, preview, time, unread/important/starred), or a search of it by words over a number of days, from their stored copy of Gmail when it is current.
+    executor: { executorType: api, apiEndpoint: "GET /api/email/messages?q={input.query}&days={input.days}&max={input.max}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        query: { type: string, maxLength: 300, description: "Words the wanted mail would contain (sender, subject or preview); OR between alternatives; from:, subject: and newer_than: work. Gmail only." }
+        days: { type: integer, minimum: 1, maximum: 180, description: "How many days back to look (default 7; up to 180 on the stored copy, 30 when read live)." }
+        max: { type: integer, minimum: 1, maximum: 50, description: "How many messages to list (default 25, newest first; the person's Inbox page lists everything the copy holds, fifty at a time)." }
+    usageInstructions: >-
+      Call with {} to list recent mail. To find something ("an offer for ACT prep in the last 2 days"), call with
+      {"query":"ACT prep","days":2}; try close variants of the words and a wider window before saying nothing was found,
+      and say which words and how many days you searched. The answer's source says where it came from: "stored" is the
+      person's copy of their Gmail (store.stored messages back to store.oldestAt, current to store.syncedThrough; matchedAll
+      false means no message held every word and the closest are listed), "live" is Gmail itself (at most 30 days). Use a
+      returned id with email-message to read one in full.
+    tags: [email, route-backed]
+  - name: email-message
+    displayName: Read Message
+    type: api
+    category: communication
+    description: One full message from the person's mailbox by its id, including plain-text body, safe extracted HTML links (label and url), and attachment metadata (filename, mimeType, size).
+    executor: { executorType: api, apiEndpoint: "GET /api/email/message/{input.id}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id: { type: string }
+      required: [id]
+    usageInstructions: >-
+      Call with {id} taken from email-messages or email-digest; never guess an id. The response includes body,
+      links ([{label, url}] extracted from HTML anchors such as payment, invoice, portal or action links), and
+      attachments ([{filename, mimeType, size}]). Include relevant exact links verbatim in your reply and hand-off summary.
+    tags: [email, route-backed]
+
+  - name: email-send
+    displayName: Send Email
+    cardText: Sends this email from your own mailbox.
+    type: api
+    category: communication
+    description: Send one email from the person's own connected mailbox (Gmail, Outlook or Yahoo). Held for the person's approval.
+    executor: { executorType: api, apiEndpoint: "POST /api/email/send" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        confirm: { type: boolean, const: true }
+        to: { type: string, minLength: 3, maxLength: 320, description: The recipient address as the person gave it; leave it out to send to the person themselves ("email it to me"). }
+        subject: { type: string, maxLength: 300 }
+        body: { type: string, maxLength: 20000 }
+      required: [confirm, body]
+    usageInstructions: >-
+      Call once with {"confirm":true,"to","subject","body"} when the person asks to send an email; write the subject and
+      body from what they asked. For "email it to me" leave "to" out: it goes to their own address. To send something an
+      earlier step made (a deck, a document), put its title and its link in the body. The approval card is their confirmation. Say it was sent only when the tool answers ok;
+      an insufficient_scope answer means their mailbox connection does not allow sending: say to reconnect it with send access.
+    tags: [email, route-backed, approval-required]
+
+  - name: social-post
+    displayName: Post to social channels
+    cardText: Posts this on your connected social channels.
+    type: api
+    category: communication
+    description: Publish one text on the person's own connected channels (X, LinkedIn, Facebook Page, Slack, Mastodon) now, or add it to their posting queue. Held for the person's approval.
+    executor: { executorType: api, apiEndpoint: "POST /api/email-social/posts" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        confirm: { type: boolean, const: true }
+        text: { type: string, minLength: 1, maxLength: 3000, description: The post, written for the person in their voice; X allows 280 characters. }
+        channels: { type: array, minItems: 1, maxItems: 5, items: { type: string, enum: [x, linkedin, facebook, slack, mastodon] }, description: Where to post. }
+        when: { type: string, enum: [now, queue], description: now posts immediately; queue takes the next time in the person's posting plan. }
+      required: [confirm, text, channels, when]
+    usageInstructions: >-
+      Call once with {"confirm":true,"text","channels","when"} when the person asks to post, share, tweet or announce something
+      on their social channels; write the text from what they asked and keep it inside each channel's length (X: 280). Use
+      "now" only when they say now; otherwise "queue". The approval card is their confirmation. Say it was posted only when the
+      answer's post.status is "sent"; a "partial" or "failed" status names which channel refused and why in post.outcomes; a
+      no_<channel>_connection outcome means that account is not connected yet (the Social desk's Channels view connects it).
+    tags: [social, route-backed, approval-required]
+
+  - name: email-watches
+    displayName: Mailbox Watches
+    type: api
+    category: communication
+    description: List the person's active Gmail mailbox watches (such as TotalConnect security monitoring), available presets and recent alert hits.
+    executor: { executorType: api, apiEndpoint: "GET /api/email-watches" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks what email watches or security monitors (such as TotalConnect) are configured, or to see recent watched alert hits.
+    tags: [email, watches, route-backed]
+
+  - name: email-watch-check
+    displayName: Check Mailbox Watches
+    type: api
+    category: communication
+    description: Run an immediate deterministic check of the person's enabled Gmail mailbox watches against connected Gmail and their stored mail copy.
+    executor: { executorType: api, apiEndpoint: "POST /api/email-watches/check" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        days: { type: integer, minimum: 1, maximum: 30, description: "Optional stored-copy lookback window in days (default 7)." }
+    usageInstructions: Call with {} (or {"days":7}) when the person asks to check their watched alerts or TotalConnect emails right now; report checked count, newHits and any matching hits returned.
+    tags: [email, watches, route-backed]
+
+  - name: email-watch-save
+    displayName: Save Mailbox Watch
+    type: api
+    category: communication
+    description: Create or update a deterministic Gmail mailbox watch rule (including the built-in totalconnect security monitor preset) for the signed-in person.
+    executor: { executorType: api, apiEndpoint: "POST /api/email-watches" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        preset: { type: string, enum: [totalconnect, totconnect], description: "Optional built-in preset (totalconnect or alias totconnect sets watchId, label and TotalConnect/AlarmNet/Resideo query defaults)." }
+        watchId: { type: string, maxLength: 64, description: "Slug identifier (2-64 lowercase letters, digits, hyphens or underscores); defaults to preset id when preset is supplied." }
+        label: { type: string, maxLength: 120, description: "Human-readable watch name." }
+        accountHint: { type: string, maxLength: 200, description: "Monitored Gmail address hint, e.g. the person's Gmail address." }
+        query: { type: string, maxLength: 500, description: "Gmail search expression (supports OR, from:, subject: and quoted phrases)." }
+        enabled: { type: boolean, description: "Whether periodic 5-minute monitoring is enabled (default true)." }
+    usageInstructions: >-
+      For TotalConnect security monitoring on Gmail, call with {"preset":"totalconnect","accountHint":"<their gmail address>","enabled":true}.
+      For a custom watch, supply {"watchId","label","query","accountHint","enabled":true}. Saving updates the person's own watch rule immediately.
+    tags: [email, watches, route-backed]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COCKPIT UI SURFACE — ribbon icons open the email client pages (served by the
+# packaged createEmailRoutes at /api/email/*) in the main stage. Read-only
+# Gmail + Calendar for the signed-in user's connected Google account (connect
+# once at /utilities). Replies are AI-drafted, not sent without confirmation.
+# ─────────────────────────────────────────────────────────────────────────────
+ui:
+  static:
+    # My Day is the dashboard / intro to Intelligent Communication — list it first.
+    - toolName: email-myday
+      label: My Day
+      icon: codicon codicon-calendar
+      iframeUrl: /api/email/my-day
+      section: top
+    - toolName: email-inbox
+      label: Inbox
+      icon: codicon codicon-mail
+      iframeUrl: /api/email/inbox
+      section: top
+    # The Social desk (1.6.0): queue, calendar, composer, drafts, sent, channels and settings in one surface.
+    - toolName: email-social
+      label: Social
+      icon: codicon codicon-megaphone
+      iframeUrl: /api/email-social/
+      section: top
+    - toolName: email-engage
+      label: Engage
+      icon: codicon codicon-comment-discussion
+      iframeUrl: /api/email-social/?view=engage
+      section: top
+    - toolName: email-golive
+      label: Go Live
+      icon: codicon codicon-broadcast
+      iframeUrl: /api/email-social/?view=live
+      section: top
+
+summary:
+  path: /api/email-summarizer/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/email-summarizer/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/email-summarizer/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/email-app-routes.js
+    factory: createEmailRoutes
+    mountPath: /api/email
+    auth: oidc   # what core server.ts mounted (requiresAuth — ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+  - module: routes/social-desk.js
+    factory: createSocialDeskRoutes
+    mountPath: /api/email-social
+    auth: oidc   # the desk exposes the caller's own channels, posts and mentions
+    requiresAuth: true
+    requiresContext: true
+
+  - module: routes/mail-watches.js
+    factory: createMailWatchRoutes
+    mountPath: /api/email-watches
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+# The stored mail copy and the day summary are declared: the native kernel provisions only declared tables.
+migrations:
+  - migrations/001-email-mail-store.sql
+  - migrations/002-email-social-desk.sql
+  - migrations/003-email-digests.sql
+  - migrations/004-email-sync-gap.sql
+  - migrations/005-email-watches.sql
+
+# The stored copy is kept current by the person's own job: every 10 minutes (at :02, :12 ..., off the minutes the two */5 email jobs fire), as the person who turned it on.
+schedules:
+  - id: mail-copy
+    startsItself: true
+    startsWhenConnected: google
+    cron: "2,12,22,32,42,52 * * * *"
+    runsAs: user
+    target: service-route
+    route: /api/email/sync
+    method: POST
+    body: {}
+    timeoutSeconds: 60
+    description: Keep a searchable copy of your Gmail (sender, subject, preview and time; never the full message) so Intelligent Communication searches it without asking Gmail each time.
+    offer: Keep a searchable copy of my Gmail so Intelligent Communication can search all of it.
+  - id: social-publish
+    startsItself: true
+    cron: "*/5 * * * *"
+    runsAs: user
+    target: service-route
+    route: /api/email-social/run-due
+    method: POST
+    body: {}
+    timeoutSeconds: 60
+    description: Send the social posts and stream announcements you scheduled, on your own connected accounts, within five minutes of their time.
+    offer: Send my scheduled social posts and stream announcements when their time comes.
+  - id: mail-watches
+    startsItself: true
+    startsWhenConnected: google
+    cron: "*/5 * * * *"
+    runsAs: user
+    target: service-route
+    route: /api/email-watches/check
+    method: POST
+    body: {}
+    report: true
+    timeoutSeconds: 60
+    description: Check your connected Gmail for watched security and priority alerts (such as TotalConnect) and notify Jarvis only when a new matching email arrives.
+    offer: Monitor my Gmail for watched security and priority alerts (such as TotalConnect) every 5 minutes.
+
+# When /cockpit?app=email-summarizer is requested, show this app's surfaces and
+# hide the generic framework tabs (settings stays so config is always reachable).
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  defaultView: email-myday
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: review-sales
+      label: Review with Sales
+      targetApp: intelligent-sales
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

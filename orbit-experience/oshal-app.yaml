@@ -1,0 +1,266 @@
+# 1.1.6 | maintainer@emeraldcoastsystemsgroup.com | Declare restricted source editing with paired native public-share and typed-object authorization.
+# 1.1.5 | maintainer@emeraldcoastsystemsgroup.com | Preserve existing Brand and Stories administrator members through their named source catalogs.
+# 1.1.4 | maintainer@emeraldcoastsystemsgroup.com | Preserve the installed effective Portrait and Video member roles when loading the complete editor catalogs.
+# 1.1.3 | maintainer@emeraldcoastsystemsgroup.com | Preserve reviewed Office app-admin authority through the declared admin role; all other workspace grants are unchanged.
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Own Orbit entry, display and exact reviewed roles using existing application hosting.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Release explicitly authorized installed readiness.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Include the complete shared user product bundle in one reviewed member assignment; retain each component's exact catalog roles and data boundaries.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Map Jarvis to its explicit Editor chat-user catalog role without requiring optional Print or changing the member selection; template version 4 needs normal review.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Scan to Print 0.7.0 adopts an ADR-149 catalog, so its member role is the catalog's `maker` (the whole app, as @app-admin was); template version 3 carries it, and existing version 2 assignments keep their grants until an administrator reviews and applies the upgrade.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.1.7 (concierge audit T15, the store's PENDING list): the Orbit screen's concierge is the required member jarvis's oshal-assistant (imported under dependencies.required.bots), as on the Jarvis experience since its entry 6, instead of the platform general-bot, which holds none of this experience's data. A Jarvis request that names this experience now stays with the assistant (the kernel keeps a request whose application's concierge is the assistant) instead of being handed to general-bot. No member, role or authorization change.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.1.8: requires and maps only applications the public catalog or the kernel platform ships. 1.1.7 required four applications that live only in the private store and mapped their roles in its member template, so a kernel with the required-member check (crates/packages/src/loader/local.rs check_dependencies) refused this experience on every installation without the private store (the trial, 2026-11-16). Those four roles move to the private store's own Federal experience, which an installation that carries the private store assigns separately. Template member is version 9: an assignment of version 8 grants less than was approved, so the kernel holds it for an administrator's review instead of carrying it over. Guard: scripts/app-dependency-declarations.test.mjs.
+name: orbit-experience
+displayName: Orbit
+description: Explore your admitted applications, relationships and recent work in the Orbit map.
+version: 1.1.8
+status: active
+suite: ai-productivity
+rating:
+  memoryMb: { low: 16, high: 64, basis: declared }
+  features:
+    - id: assistant-handoff
+      unit: assistant request
+      tier: T1
+      generation: none
+      degrade: disable
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: orbit-experience
+  ref: main
+uses:
+  - application-authorization
+  - experience
+  - experience-roles
+  - app-dependencies
+  - test-catalog
+# Product components are included by one role assignment; their own record, connection and
+# execution checks still apply. The set is explicit, not expanded from catalog suite metadata.
+dependencies:
+  required:
+    apps:
+      - home
+      - purchasing
+      - finance
+      - little-monsters
+      - movies
+      - spotify
+      - travel
+      - presentations
+      - calendar
+      - email-summarizer
+      - world
+      - switchboard
+      - social
+      - calling-assistant
+      - marketing-engine
+      - venture-plan
+      - payroll
+      - payments
+      - identity
+      - cad-studio
+      - circuit-lab
+      - create
+      - portrait-studio
+      - video
+      - lora
+      - vids
+      - creative-studio
+      - scan-to-print
+      - brand-graphics
+      - motion-studio
+      - publishing-studio
+      - pdf-workbench
+      - scene-studio
+      - storage
+      - career-hunter
+      - dnd
+      - game-show
+      - games
+      - jarvis
+      - workflow-studio
+    bots: [{ app: jarvis, name: oshal-assistant }]   # the screen's concierge (chatBot)
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+authorization:
+  version: 1
+  catalog: authorization.yaml
+experience:
+  version: 1
+  label: Orbit
+  entry: /api/orbit-experience/app
+  shell: page
+  skin: orbit
+  surfaces: []
+  roleTemplates:
+    - id: member
+      version: 9
+      label: Complete workspace member
+      members:
+        - app: orbit-experience
+          role: member
+        - app: home
+          role: '@app-admin'
+        - app: purchasing
+          role: '@app-admin'
+        - app: finance
+          role: '@app-admin'
+        - app: little-monsters
+          role: student
+        - app: movies
+          role: '@app-admin'
+        - app: spotify
+          role: '@app-admin'
+        - app: travel
+          role: '@app-admin'
+        - app: presentations
+          role: 'admin'
+        - app: calendar
+          role: '@app-admin'
+        - app: email-summarizer
+          role: '@app-admin'
+        - app: world
+          role: '@app-admin'
+        - app: switchboard
+          role: '@app-admin'
+        - app: social
+          role: '@app-admin'
+        - app: calling-assistant
+          role: caller
+        - app: marketing-engine
+          role: '@app-admin'
+        - app: venture-plan
+          role: member
+        - app: payroll
+          role: '@app-admin'
+        - app: payments
+          role: '@app-admin'
+        - app: identity
+          role: '@app-admin'
+        - app: cad-studio
+          role: '@app-admin'
+        - app: circuit-lab
+          role: '@app-admin'
+        - app: create
+          role: creator
+        - app: create
+          role: editor
+        - app: create
+          role: exporter
+        - app: create
+          role: generator
+        - app: portrait-studio
+          role: creator
+        - app: portrait-studio
+          role: editor
+        - app: portrait-studio
+          role: deleter
+        - app: portrait-studio
+          role: artist
+        - app: portrait-studio
+          role: mailer
+        - app: video
+          role: creator
+        - app: video
+          role: editor
+        - app: video
+          role: exporter
+        - app: video
+          role: producer
+        - app: lora
+          role: trainer
+        - app: vids
+          role: admin
+        - app: creative-studio
+          role: admin
+        - app: scan-to-print
+          role: maker
+        - app: brand-graphics
+          role: admin
+        - app: motion-studio
+          role: creator
+        - app: motion-studio
+          role: editor
+        - app: motion-studio
+          role: exporter
+        - app: publishing-studio
+          role: creator
+        - app: publishing-studio
+          role: editor
+        - app: publishing-studio
+          role: exporter
+        - app: pdf-workbench
+          role: creator
+        - app: pdf-workbench
+          role: editor
+        - app: pdf-workbench
+          role: exporter
+        - app: pdf-workbench
+          role: ocr
+        - app: scene-studio
+          role: creator
+        - app: storage
+          role: '@app-admin'
+        - app: career-hunter
+          role: member
+        - app: dnd
+          role: '@app-admin'
+        - app: game-show
+          role: '@app-admin'
+        - app: games
+          role: '@app-admin'
+        - app: jarvis
+          role: chat-user
+        - app: workflow-studio
+          role: '@app-admin'
+routes:
+  - module: routes/experience.js
+    factory: createExperienceRoutes
+    mountPath: /api/orbit-experience
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/orbit-experience/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+ui:
+  static:
+    - toolName: orbit-experience-main
+      label: Orbit
+      icon: codicon codicon-layout
+      iframeUrl: /api/orbit-experience/app
+      section: top
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/orbit-experience/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+connectors: []
+chatBot: oshal-assistant # imported from the required member jarvis (dependencies.required.bots)

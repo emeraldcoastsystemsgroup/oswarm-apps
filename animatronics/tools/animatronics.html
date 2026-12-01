@@ -1,0 +1,466 @@
+<!doctype html>
+<!--
+  Animatronics — a prop as a rig of servos with calibration and software limits, a pose library and
+  Glicksman-style scenes/scenarios, compiled by the server to a 50 Hz frame stream, rehearsed on
+  rate-limited servos with a supply budget, and streamed from this page to the motion controller
+  (ESP32 / Arduino + PCA9685) over Web Serial. A cockpit surface: its behaviour, view and link are
+  served by this package's route (/api/animatronics/assets/…); the theme is inherited from the
+  surrounding cockpit through the shared surface-theme bootstrap with local fallbacks. (.html is
+  exempt from the CHANGE LOG header.)
+  UX audit 2026-11-06 (animatronics--animatronics, SPLIT): two views. Perform (the default) holds the rig view with
+  Replay, jog, poses, scenarios, look-at, talk and one Log (rehearsal, command log, build note); on a phone the rig view
+  stays at the top and the rest are bottom-bar sheets (Jog · Poses · Scenarios · Look · More). Rig setup holds templates
+  and rigs (New rig is its one primary), calibration, the controller and the supply budget. Pose actions are 44×44 with
+  delete in a ⋯ menu; Delete rig is in the rig's ⋯ menu with an in-page confirm; Save calibration says it disarms the
+  rig. Headings lose their inline sentences (Help holds them). E-STOP stays in the header. No request changed.
+-->
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Animatronics</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Jarvis Home shell opens this page with ?audience=family: the props saved in this
+     account (each rig with its servos, poses and shows, whether it is armed, and the last rehearsal saved with it) from
+     the SAME /api/animatronics routes the full page reads, painted by the shared kit in the family grammar. On open it
+     reads only GET /api/animatronics/rigs: no rehearsal, no arm, play, look-at, jog or disarm, no Web Serial link to a
+     controller, no write. Moving a prop stays in the full page; the one action and the escape open Animatronics in the
+     cockpit. Any other request runs the full page below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<style>
+  /* This page's `main` rule (the editor column) gives a main a scroll box; the kit's root is a main, so under an audience view it flows with the page. */
+  html[data-audience] main#av-root { overflow: visible; }
+</style>
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var FULL = '/cockpit/?app=animatronics', KICKER = 'Our props', SHOWN = 12, LISTED = 30;
+  // The rig templates (routes/engine/templates.js); a rig made from numbers carries no template and gets the mask.
+  var ICONS = { 'two-axis-eyes': '👀', 'six-servo-face': '🙂', skull: '💀' };
+  function read(path) {
+    return fetch('/api/animatronics' + path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j }; }, function () { return { ok: r.ok, status: r.status, body: null }; });
+    });
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function names(o) { return o && typeof o === 'object' ? Object.keys(o) : []; }
+  function total(rigs, fn) { return rigs.reduce(function (n, r) { return n + fn(r); }, 0); }
+  function servos(r) { return r.rig && Array.isArray(r.rig.channels) ? r.rig.channels.length : 0; }
+  // A scenario id is an upper-case name (GLANCE_LEFT, IDLE_01); in plain words it reads 'Glance left', 'Idle 01'.
+  function words(id) { var s = String(id || '').toLowerCase().replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); }
+  function title(r) { return r.title || 'Untitled prop'; }
+  function tile(r) {
+    var template = r.source && r.source.kind === 'template' ? r.source.template : null;
+    return { icon: ICONS[template] || '🎭', title: title(r), text: [plural(servos(r), 'servo', 'servos'), plural(names(r.poses).length, 'pose', 'poses'), plural(names(r.scenarios).length, 'show', 'shows')].join(' · '),
+      meta: 'changed ' + A.when(r.updated_at), badge: r.armed ? 'Armed' : null, tone: r.armed ? 'warn' : null };
+  }
+  function shows(rigs) {
+    return rigs.reduce(function (out, r) {
+      return out.concat(names(r.scenarios).map(function (id) { var s = r.scenarios[id] || {}; return { icon: '🎬', title: words(id), text: s.description || 'No description yet', meta: title(r) }; }));
+    }, []);
+  }
+  // last_report is the newest rehearsal report the routes saved with the rig: a rehearsal, or the rehearsal behind a play, look-at or jog.
+  function check(r) {
+    var rep = r.last_report, v = rep && rep.verdict; if (!v) return null;
+    var secs = Number(rep.durationMs) / 1000, long = rep.durationMs !== undefined && isFinite(secs) ? ' · ' + secs.toFixed(1) + ' s' : '';
+    return v.ok ? { icon: '✅', title: title(r), text: 'Passed' + long, badge: 'Passed', tone: 'ok' }
+      : { icon: '⚠️', title: title(r), text: 'Did not pass: ' + ((v.reasons && v.reasons[0]) || 'Animatronics shows why'), badge: 'Needs a fix', tone: 'warn' };
+  }
+  function stats(rigs, armed) {
+    return [
+      { id: 'props', label: 'Props', value: rigs.length },
+      { id: 'shows', label: 'Shows', value: total(rigs, function (r) { return names(r.scenarios).length; }) },
+      { id: 'poses', label: 'Poses', value: total(rigs, function (r) { return names(r.poses).length; }) },
+      { id: 'armed', label: 'Armed', value: armed, tone: armed ? 'warn' : null, hint: armed ? 'Moves only from the full page' : 'All disarmed' }
+    ];
+  }
+  function headline(rigs, armed) {
+    if (armed) return armed === 1 ? '1 prop is armed' : armed + ' props are armed';
+    return rigs.length ? plural(rigs.length, 'prop', 'props') + ' in the workshop' : 'No props yet';
+  }
+  function lede(rigs) {
+    var first = rigs[0];
+    if (first) return 'Newest change: ' + title(first) + ', ' + A.when(first.updated_at) + '. Nothing moves from here: a person arms and plays a prop in Animatronics, with its controller connected.';
+    return 'Animatronics brings a Halloween prop to life: moving eyes, blinking lids, a turning head or a talking jaw. Props built there show up here.';
+  }
+  function model(rigs) {
+    var armed = rigs.filter(function (r) { return r.armed; }).length, all = shows(rigs), checks = rigs.map(check).filter(Boolean);
+    return { kicker: KICKER, title: headline(rigs, armed), lede: lede(rigs),
+      actions: [{ label: 'Open Animatronics', primary: true, onClick: function () { A.open(FULL); } }],
+      stats: stats(rigs, armed),
+      sections: [
+        { kind: 'tiles', id: 'props', title: 'Our props', empty: 'No props saved yet.', items: rigs.slice(0, SHOWN).map(tile),
+          note: rigs.length > SHOWN ? 'The ' + SHOWN + ' most recently changed of ' + rigs.length + ' props.' : armed ? 'Armed is the saved state: a person armed the prop in Animatronics, and it moves only when someone plays it there with the controller connected.' : null },
+        { kind: 'list', id: 'shows', title: 'Shows they know', empty: rigs.length ? 'No shows saved yet.' : 'No props yet.', items: all.slice(0, LISTED),
+          note: all.length > LISTED ? 'The first ' + LISTED + ' of ' + all.length + ' shows.' : null },
+        checks.length ? { kind: 'list', id: 'checks', title: 'Last practice run', items: checks,
+          note: 'The newest check saved with each prop: its last move worked out on the computer, servo speeds and power included. Nothing on this page moves a prop.' } : null
+      ] };
+  }
+  function family() {
+    return read('/rigs').then(function (res) {
+      if (res.status === 401 || res.status === 403) return { kicker: KICKER, title: res.status === 401 ? 'Sign in to see the props' : 'This account cannot open Animatronics',
+        lede: res.status === 401 ? 'Animatronics shows the props of whoever is signed in, and this session is not signed in.' : 'The Animatronics routes refused this account (HTTP 403).' };
+      if (!res.ok) throw new Error('Animatronics could not read the saved props (HTTP ' + res.status + ').');
+      if (!res.body || !Array.isArray(res.body.rigs)) throw new Error('Animatronics sent an answer this view could not read.');
+      return model(res.body.rigs);
+    }, function () { throw new Error('Animatronics could not be reached just now.'); });
+  }
+  // ADR-164 D6: the other shells' audience (company) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'animatronics', escapeLabel: 'Open Animatronics in the cockpit', audiences: { family: family, company: family } });
+})();
+</script>
+<style>
+  :root { --an-bg: var(--bg, var(--bg-primary, #12151c)); --an-panel: var(--panel, var(--bg-card, #1b1f29)); --an-panel2: var(--panel2, var(--bg-tertiary, #232836));
+          --an-text: var(--text, var(--text-primary, #e6e9ef)); --an-muted: var(--muted, var(--text-muted, #9aa3b2)); --an-line: var(--line, var(--border-color, #2f3646));
+          --an-accent: var(--accent, #ff8c42); --an-danger: var(--danger, #e5534b); --an-ok: var(--ok, #3fb950); --an-warn: var(--warn, #d29922); }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--an-text); background: var(--an-bg); }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--an-line); background: var(--an-panel); }
+  header h1 { font-size: 16px; margin: 0; }
+  header .spacer { flex: 1; }
+  .layout { display: grid; grid-template-columns: 220px 1fr 300px; min-height: calc(100vh - 49px); }
+  aside { border-right: 1px solid var(--an-line); padding: 12px; background: var(--an-panel); overflow: auto; }
+  aside.right { border-right: 0; border-left: 1px solid var(--an-line); }
+  main { padding: 12px 16px 40px; overflow: auto; min-width: 0; }
+  .rig-item { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; padding: 8px 10px; margin-bottom: 6px; border: 1px solid var(--an-line); border-radius: 8px; background: var(--an-panel2); color: var(--an-text); cursor: pointer; }
+  .rig-item.active { border-color: var(--an-accent); }
+  .rig-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--an-line); color: var(--an-muted); white-space: nowrap; }
+  .badge.ok { border-color: var(--an-ok); color: var(--an-ok); }
+  .badge.warn { border-color: var(--an-warn); color: var(--an-warn); }
+  .badge.danger { border-color: var(--an-danger); color: var(--an-danger); }
+  .badge.accent { border-color: var(--an-accent); color: var(--an-accent); }
+  section.step { border: 1px solid var(--an-line); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; background: var(--an-panel); }
+  section.step h2 { font-size: 14px; margin: 0 0 8px; }
+  section.step h2 small { color: var(--an-muted); font-weight: normal; margin-left: 8px; }
+  button, input, select, textarea { font: inherit; color: var(--an-text); }
+  button.primary { background: var(--an-accent); color: #111; border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; font-weight: 600; }
+  button.primary:disabled { opacity: .45; cursor: default; }
+  button.ghost { background: transparent; border: 1px solid var(--an-line); border-radius: 8px; padding: 4px 9px; cursor: pointer; }
+  button.ghost:disabled { opacity: .45; cursor: default; }
+  button.link { background: none; border: 0; color: var(--an-accent); cursor: pointer; padding: 0 4px; }
+  button.link.danger { color: var(--an-danger); }
+  button.estop { background: var(--an-danger); color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; font-weight: 700; letter-spacing: .04em; cursor: pointer; }
+  button.estop:disabled { opacity: .35; cursor: default; }
+  input[type=number], input[type=text], select, textarea { background: var(--an-panel2); border: 1px solid var(--an-line); border-radius: 6px; padding: 4px 8px; }
+  input[type=number] { width: 78px; }
+  textarea { width: 100%; min-height: 160px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+  .muted { color: var(--an-muted); }
+  .small { font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--an-line); white-space: nowrap; }
+  th { color: var(--an-muted); font-weight: 500; }
+  td input[type=number] { width: 64px; padding: 2px 4px; }
+  svg#view { width: 100%; max-width: 640px; height: auto; aspect-ratio: 4 / 3; border-radius: 8px; border: 1px solid var(--an-line); background: var(--an-panel2); display: block; }
+  svg#view .skull { fill: var(--an-panel); stroke: var(--an-text); stroke-width: 2; }
+  svg#view .eye { fill: #fff; stroke: var(--an-text); stroke-width: 1.5; }
+  svg#view .pupil { fill: #111; }
+  svg#view .lid { fill: var(--an-panel); stroke: none; }
+  svg#view .jaw { fill: none; stroke: var(--an-text); stroke-width: 2; }
+  svg#view .mouth { fill: #111; }
+  svg#view .bartrack { fill: var(--an-panel2); stroke: var(--an-line); }
+  svg#view .bar { fill: var(--an-accent); }
+  svg#view .barlabel { fill: var(--an-muted); font-size: 11px; font-family: ui-monospace, monospace; }
+  .timeline { display: flex; gap: 10px; align-items: center; margin-top: 8px; max-width: 640px; }
+  .timeline input[type=range] { flex: 1; }
+  .jog-row { display: grid; grid-template-columns: 130px 1fr 70px; gap: 8px; align-items: center; margin: 4px 0; }
+  .jog-row input[type=range] { width: 100%; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; gap: 4px; align-items: center; border: 1px solid var(--an-line); border-radius: 999px; padding: 2px 6px 2px 10px; background: var(--an-panel2); font-size: 12px; }
+  .chip button { padding: 0 4px; }
+  #lookpad { position: relative; width: 240px; height: 140px; border: 1px solid var(--an-line); border-radius: 8px; background: var(--an-panel2); cursor: crosshair; }
+  #lookpad .mark { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--an-accent); pointer-events: none; }
+  .verdict { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--an-line); margin-bottom: 8px; }
+  .verdict.ok { border-color: var(--an-ok); }
+  .verdict.bad { border-color: var(--an-danger); }
+  ul#runs { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+  ul#runs li { padding: 3px 0; border-bottom: 1px solid var(--an-line); display: flex; gap: 8px; }
+  .toast { position: fixed; right: 16px; bottom: 16px; padding: 10px 14px; border-radius: 8px; background: var(--an-panel2); border: 1px solid var(--an-line); max-width: 420px; z-index: 5; }
+  .toast.error { border-color: var(--an-danger); }
+  .toast.ok { border-color: var(--an-ok); }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; }
+  .kv b { color: var(--an-muted); font-weight: 500; }
+  /* Phone width: one column (rigs, editor, controller) and a header that stays on screen, so E-STOP is
+     always reachable; wide tables scroll inside their own box instead of widening the page. */
+  @media (max-width: 760px) {
+    header { position: sticky; top: 0; z-index: 6; flex-wrap: wrap; padding: 8px 12px; }
+    header .spacer { flex: 1 1 0; min-width: 0; }
+    .layout { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+    aside, aside.right { border: 0; border-bottom: 1px solid var(--an-line); overflow: visible; }
+    main { overflow: visible; padding: 12px 12px 32px; }
+    main table, aside table { display: block; max-width: 100%; overflow-x: auto; }
+    .jog-row { grid-template-columns: minmax(0, 1fr) 64px; }
+    .jog-row > :first-child { grid-column: 1 / -1; }
+    #lookpad { width: 100%; max-width: 320px; }
+    #rig-title { width: 100% !important; max-width: 100%; }
+    .toast { left: 12px; right: 12px; max-width: none; }
+  }
+  /* UX audit 2026-11-06: Perform and Rig setup, sheets on a phone, 44px pose actions, row menus, the in-page delete
+     confirm, Help, and the toast above the bottom bar. */
+  .view-bar { display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid var(--an-line); background: var(--an-panel); }
+  .view-tab { min-height: 44px; padding: 0 16px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--an-muted); font-weight: 600; cursor: pointer; }
+  .view-tab[aria-pressed="true"], .view-tab[aria-expanded="true"] { color: var(--an-text); border-bottom-color: var(--an-accent); }
+  .view-tab.phone, .sheet-head { display: none; }
+  body[data-view="perform"] [data-part="setup"], body[data-view="setup"] [data-part="perform"] { display: none !important; }
+  body[data-view="setup"] #more-setup, body[data-view="perform"] #more-perform { display: none; }
+  body[data-view="perform"] .layout { grid-template-columns: minmax(0, 1fr) 300px; }
+  body[data-view="setup"] .layout { grid-template-columns: 260px minmax(0, 1fr) 300px; }
+  .hint { margin: -4px 0 8px; }
+  .chip .pose-act { min-width: 44px; min-height: 44px; padding: 0 8px; border: 1px solid var(--an-line); border-radius: 8px; background: var(--an-panel); color: var(--an-text); cursor: pointer; }
+  button.row-menu { min-width: 44px; min-height: 44px; border: 1px solid var(--an-line); border-radius: 8px; background: var(--an-panel2); color: var(--an-text); cursor: pointer; }
+  .menu[popover] { margin: 0; padding: 4px; min-width: 200px; border: 1px solid var(--an-line); border-radius: 10px; background: var(--an-panel); color: var(--an-text); }
+  .menu[popover] button { display: block; width: 100%; min-height: 44px; text-align: left; padding: 0 12px; border: 0; background: none; color: var(--an-text); cursor: pointer; }
+  .menu[popover] button.danger { color: var(--an-danger); }
+  .confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; margin: 6px 0; border: 1px solid var(--an-danger); border-radius: 8px; background: var(--an-panel2); }
+  .confirm[hidden] { display: none; }
+  button.danger-solid { background: var(--an-danger); color: #fff; border: 0; border-radius: 8px; min-height: 44px; padding: 0 16px; font-weight: 700; cursor: pointer; }
+  dialog#help, dialog#name-dialog { max-width: 560px; width: calc(100% - 32px); border: 1px solid var(--an-line); border-radius: 12px; background: var(--an-panel); color: var(--an-text); padding: 0 16px 16px; }
+  dialog#help::backdrop, dialog#name-dialog::backdrop { background: rgba(0,0,0,.5); }
+  dialog#help .sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 56px; }
+  dl.help dt { font-weight: 600; margin-top: 8px; } dl.help dd { margin: 2px 0 0; color: var(--an-muted); }
+  @media (max-width: 760px) {
+    .view-tab.desk { display: none; }
+    .view-tab.phone { display: inline-flex; flex: 1; justify-content: center; align-items: center; min-height: 56px; padding: 0 2px; font-size: 12px; border-bottom: 0; border-top: 2px solid transparent; }
+    .view-tab[aria-expanded="true"] { border-top-color: var(--an-accent); }
+    .view-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; height: calc(56px + env(safe-area-inset-bottom, 0px)); padding: 0 72px env(safe-area-inset-bottom, 0px) 4px; border-top: 1px solid var(--an-line); border-bottom: 0; }
+    body[data-view] .layout { grid-template-columns: minmax(0, 1fr); padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+    .rig-view { position: sticky; top: 52px; z-index: 4; background: var(--an-panel); }
+    .sheet:not(.open) { display: none !important; }
+    .sheet.open { position: fixed; left: 0; right: 0; bottom: calc(56px + env(safe-area-inset-bottom, 0px)); z-index: 25; max-height: 48vh; overflow: auto; margin: 0; padding: 0 14px 14px;
+      border-radius: 16px 16px 0 0; border: 1px solid var(--an-line); background: var(--an-panel); box-shadow: 0 -10px 30px rgba(0,0,0,.35); }
+    .sheet.open + .sheet.open, .sheet.open ~ .sheet.open { position: static; box-shadow: none; border: 0; max-height: none; }
+    .sheet.open .sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 56px; position: sticky; top: 0; background: var(--an-panel); }
+    .sheet.open > h2 { display: none; }
+    .toast { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); right: 84px; }
+  }
+  /* UX audit 2026-11-06 follow-up: the theme's card tone is translucent (light-blue --bg-card is 62% white), so every bar,
+     sheet, menu and dialog this page added is that tone laid over the opaque page colour: nothing shows through (R3, R5). */
+  .view-bar, .menu[popover], dialog#help, dialog#name-dialog, .toast { background: linear-gradient(var(--an-panel), var(--an-panel)), var(--an-bg); }
+  @media (max-width: 760px) { .sheet.open, .sheet.open .sheet-head, .rig-view { background: linear-gradient(var(--an-panel), var(--an-panel)), var(--an-bg); } }
+</style>
+</head>
+<body data-view="perform">
+<header>
+  <h1>Animatronics</h1>
+  <span id="armed-pill" class="badge">disarmed</span>
+  <span id="link-pill" class="badge">controller: not connected</span>
+  <span class="spacer"></span>
+  <button id="release" class="ghost" title="Release the controller's e-stop latch (the rig still has to be armed again)" disabled>Release</button>
+  <button id="help-open" class="ghost" type="button" aria-haspopup="dialog">Help</button>
+  <button id="estop" class="estop" title="Outputs off on the controller, rig disarmed on the server" disabled>E-STOP</button>
+</header>
+<!-- Two views, one job each (UX audit 2026-11-06, SPLIT). Perform: the rig view with jog, poses, scenarios, look-at,
+     talk and the log; Rig setup: templates and rigs, calibration, the controller and the supply budget. Desktop: a tab
+     row. Phone: a bottom bar (Jog · Poses · Scenarios · Look · More), each a sheet over the fixed rig view. -->
+<nav class="view-bar" aria-label="Animatronics views">
+  <button type="button" class="view-tab desk" id="tab-perform" data-view="perform" aria-pressed="true">Perform</button>
+  <button type="button" class="view-tab desk" id="tab-setup" data-view="setup" aria-pressed="false">Rig setup</button>
+  <button type="button" class="view-tab phone" data-sheet="jog" aria-expanded="false">Jog</button>
+  <button type="button" class="view-tab phone" data-sheet="poses" aria-expanded="false">Poses</button>
+  <button type="button" class="view-tab phone" data-sheet="scenarios" aria-expanded="false">Scenarios</button>
+  <button type="button" class="view-tab phone" data-sheet="look" aria-expanded="false">Look</button>
+  <button type="button" class="view-tab phone" id="tab-more" aria-haspopup="menu" popovertarget="more-menu">More</button>
+</nav>
+<div id="more-menu" class="menu" popover role="menu" aria-label="More">
+  <button type="button" role="menuitem" data-sheet="talk">Talk</button>
+  <button type="button" role="menuitem" data-sheet="log">Log</button>
+  <button type="button" role="menuitem" id="more-setup" data-view="setup">Rig setup</button>
+  <button type="button" role="menuitem" id="more-perform" data-view="perform">Perform</button>
+</div>
+<div class="layout">
+  <aside data-part="setup">
+    <div class="row"><select id="template-select"></select><button id="new-rig" class="primary">New rig</button></div>
+    <div id="rigs"></div>
+    <p class="muted small">A rig is servos with calibration and software limits, grouped into mechanisms. Start from a template; change the calibration once the mechanism is on the bench.</p>
+  </aside>
+  <main>
+    <div id="empty" class="muted">Create a rig from a template, or pick one in <button type="button" class="link" data-view="setup">Rig setup</button>.</div>
+    <div id="editor" hidden>
+      <section class="step rig-view" data-part="perform">
+        <h2>Rig view</h2><p class="hint small muted" id="view-hint">the drawing follows the rehearsal — what the servos were asked to do</p>
+        <svg id="view" viewBox="0 0 480 360" role="img" aria-label="Rig view"></svg>
+        <div class="timeline"><input id="timeline" type="range" min="0" max="0" value="0" /><span id="time-label" class="small muted">—</span><button id="replay" class="ghost" disabled>Replay</button><span id="stream-state" class="badge">idle</span></div>
+      </section>
+      <section class="step" data-part="setup">
+        <h2>Rig</h2>
+        <div class="row"><input id="rig-title" type="text" style="width:260px" aria-label="Rig name" /><button id="save-title" class="ghost">Rename</button><span class="spacer"></span><button type="button" class="row-menu" id="rig-menu-open" aria-label="Rig actions" aria-haspopup="menu" popovertarget="rig-menu">⋯</button></div>
+        <div id="rig-menu" class="menu" popover role="menu" aria-label="Rig actions"><button id="delete-rig" type="button" role="menuitem" class="danger">Delete rig…</button></div>
+        <div id="delete-confirm" class="confirm" role="alertdialog" aria-labelledby="delete-confirm-text" hidden><span id="delete-confirm-text"></span><button type="button" id="delete-yes" class="danger-solid">Delete</button><button type="button" id="delete-no" class="ghost">Cancel</button></div>
+        <div class="row small">
+          <span class="muted">Supply</span><select id="supply-source"><option value="bench">bench</option><option value="wall">wall</option><option value="battery">battery</option><option value="usb">usb</option></select>
+          <input id="supply-volts" type="number" step="0.1" /> V <input id="supply-amps" type="number" step="0.1" /> A
+          <span class="muted">Controller</span><select id="controller-board"></select><select id="controller-transport"><option value="web-serial">web-serial</option><option value="wifi-tcp">wifi-tcp</option></select><input id="controller-baud" type="number" step="1" /> baud
+        </div>
+        <div style="overflow:auto"><table id="channels"><thead><tr><th>channel</th><th>out</th><th>servo</th><th>centre µs</th><th>µs/°</th><th>rev</th><th>min °</th><th>max °</th><th>neutral °</th><th>min µs</th><th>max µs</th><th>°/s</th></tr></thead><tbody></tbody></table></div>
+        <div class="row"><button id="save-rig" class="ghost">Save calibration · disarms the rig</button><span id="axes-label" class="muted small"></span></div>
+      </section>
+      <section class="step sheet" data-part="perform" data-sheet-id="jog" aria-label="Jog">
+        <div class="sheet-head"><strong>Jog</strong><button type="button" class="link" data-close-sheet>Done</button></div>
+        <h2>Jog</h2><p class="hint small muted" id="jog-hint">sliders move the drawing; arm with the controller connected to move the prop</p>
+        <div id="jog"></div>
+        <div class="row"><button id="capture-pose" class="ghost">Capture as pose…</button><button id="jog-neutral" class="ghost">Neutral</button></div>
+      </section>
+      <section class="step sheet" data-part="perform" data-sheet-id="poses" aria-label="Poses">
+        <div class="sheet-head"><strong>Poses</strong><button type="button" class="link" data-close-sheet>Done</button></div>
+        <h2>Poses</h2>
+        <div id="poses" class="chips"></div>
+      </section>
+      <section class="step sheet" data-part="perform" data-sheet-id="scenarios" aria-label="Scenarios">
+        <div class="sheet-head"><strong>Scenarios</strong><button type="button" class="link" data-close-sheet>Done</button></div>
+        <h2>Scenarios</h2>
+        <div class="row"><select id="scenario-select"></select><button id="new-scenario" class="ghost">New…</button><button id="delete-scenario" class="link danger">Delete</button><span class="spacer"></span><button id="rehearse" class="ghost">Rehearse</button><button id="play" class="primary" disabled>▶ Play</button></div>
+        <textarea id="scenario-json" spellcheck="false"></textarea>
+        <div class="row"><button id="save-scenario" class="ghost">Save scenario</button><span class="muted small">steps: move {pose | axes, ms, ease} · hold {ms} · together {steps} · run {scenario} · repeat {times, steps}</span></div>
+      </section>
+      <section class="step sheet" data-part="perform" data-sheet-id="look" aria-label="Look at">
+        <div class="sheet-head"><strong>Look at</strong><button type="button" class="link" data-close-sheet>Done</button></div>
+        <h2>Look at</h2>
+        <div class="row"><div id="lookpad"><div class="mark" style="left:50%;top:50%"></div></div><div id="look-readout" class="small muted">azimuth ±60°, elevation ±30° across the pad</div></div>
+      </section>
+      <section class="step sheet" data-part="perform" data-sheet-id="log" aria-label="Log">
+        <div class="sheet-head"><strong>Log</strong><button type="button" class="link" data-close-sheet>Done</button></div>
+        <h2>Rehearsal</h2>
+        <div id="verdict" class="verdict muted">No rehearsal yet.</div>
+        <div style="overflow:auto"><table id="report-channels"><thead><tr><th>channel</th><th>asked °/s</th><th>rated °/s</th><th>lag °</th><th>saturated frames</th><th>settled</th><th>travel °</th></tr></thead><tbody></tbody></table></div>
+        <div id="power" class="small" style="margin-top:8px"></div>
+      </section>
+      <section class="step sheet" data-part="perform" data-sheet-id="log" aria-label="Command log">
+        <h2>Command log</h2>
+        <ul id="runs"></ul>
+      </section>
+      <!-- The declared hand-off (integrations.offers prepare-document "Prepare a build note" -> AI Office prepare-brief).
+           Inside the rig editor, so it is only on screen when a rig is open; the note is the rig's name, the last
+           rehearsal verdict and the supply budget as this page shows them, labelled as a rehearsal, not a bench test. -->
+      <section class="step sheet" id="build-note" data-part="perform" data-sheet-id="log" aria-label="Build note">
+        <h2>Build note</h2>
+        <div id="buildActions" class="row"></div>
+      </section>
+    </div>
+  </main>
+  <aside class="right">
+    <section class="step" data-part="setup">
+      <h2>Controller</h2>
+      <div class="row"><button id="connect" class="ghost">Connect (Web Serial)</button><button id="disconnect" class="ghost" disabled>Disconnect</button></div>
+      <p id="serial-support" class="muted small"></p>
+      <div id="link-info" class="kv"></div>
+      <div class="row" style="margin-top:10px"><button id="arm" class="ghost" disabled>Arm rig…</button><button id="disarm" class="ghost" disabled>Disarm</button></div>
+    </section>
+    <section class="step" data-part="setup">
+      <h2>Supply budget</h2>
+      <div id="budget" class="kv muted">—</div>
+    </section>
+    <section class="step sheet" data-part="perform" data-sheet-id="talk" aria-label="Talk">
+      <div class="sheet-head"><strong>Talk</strong><button type="button" class="link" data-close-sheet>Done</button></div>
+      <h2>Talk</h2>
+      <p class="muted small">Ask the director in the assistant panel, for example "make it glance left and blink"; it edits and rehearses, and it cannot arm or play.</p>
+    </section>
+  </aside>
+</div>
+<dialog id="name-dialog" aria-labelledby="name-heading">
+  <form id="name-form">
+    <h2 id="name-heading"></h2>
+    <p class="small" id="name-hint">Start with an uppercase letter. Use only uppercase letters, digits, or underscores.</p>
+    <label for="behavior-name">Name</label>
+    <input id="behavior-name" type="text" maxlength="40" autocomplete="off" aria-describedby="name-hint name-error" autofocus />
+    <p id="name-error" class="small" role="alert"></p>
+    <div class="row"><button id="name-submit" class="primary" type="submit">Save</button><button id="name-cancel" class="ghost" type="button">Cancel</button></div>
+  </form>
+</dialog>
+<dialog id="help" aria-labelledby="help-title">
+  <div class="sheet-head"><strong id="help-title">How Animatronics works</strong><button type="button" class="link" id="help-close">Done</button></div>
+  <dl class="help">
+    <dt>Rig view</dt><dd>The drawing follows the rehearsal: what the servos were asked to do.</dd>
+    <dt>Rig</dt><dd>Calibration and limits. Saving a calibration change disarms the rig; a rename does not.</dd>
+    <dt>Jog</dt><dd>Sliders move the drawing; arm with the controller connected to move the prop.</dd>
+    <dt>Poses</dt><dd>View rehearses the move here; ▶ plays it on the prop (armed only).</dd>
+    <dt>Scenarios</dt><dd>A timed script of scenes. Steps: move {pose | axes, ms, ease} · hold {ms} · together {steps} · run {scenario} · repeat {times, steps}.</dd>
+    <dt>Look at</dt><dd>Click a bearing: the eyes lead and the neck follows; the residual is what neither can reach.</dd>
+    <dt>Rehearsal</dt><dd>Rate-limited servos and the supply budget, before any pulse.</dd>
+    <dt>Build note</dt><dd>This rig and its last rehearsal, as a brief in AI Office.</dd>
+    <dt>Controller</dt><dd>Arming sends hello, every channel's clamps and the neutral frame. Play, look-at and jog stream frames the server compiled. E-STOP turns outputs off on the controller first, then disarms on the server.</dd>
+  </dl>
+</dialog>
+<div id="toast" class="toast" hidden></div>
+<script>
+// Views and sheets (UX audit 2026-11-06). Only where things are shown changes; animatronics.js keeps every request.
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function closeSheets() {
+    document.querySelectorAll('.sheet.open').forEach(function (n) { n.classList.remove('open'); });
+    document.querySelectorAll('[data-sheet][aria-expanded]').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
+  }
+  function setView(v) {
+    var view = v === 'setup' ? 'setup' : 'perform';
+    document.body.setAttribute('data-view', view); closeSheets();
+    ['perform', 'setup'].forEach(function (id) { $('tab-' + id).setAttribute('aria-pressed', String(id === view)); });
+    history.replaceState(null, '', location.pathname + location.search + (view === 'setup' ? '#view=setup' : ''));
+  }
+  /** Open one sheet group (the Log sheet is the rehearsal, the command log and the build note together). */
+  function openSheet(id) {
+    var wasOpen = document.querySelector('[data-sheet-id="' + id + '"].open');
+    setView('perform');
+    if (wasOpen) return;
+    document.querySelectorAll('[data-sheet-id="' + id + '"]').forEach(function (n) { n.classList.add('open'); });
+    document.querySelectorAll('.view-bar [data-sheet="' + id + '"]').forEach(function (b) { b.setAttribute('aria-expanded', 'true'); });
+  }
+  document.querySelectorAll('[data-view]').forEach(function (b) { if (b !== document.body) b.addEventListener('click', function () { var m = $('more-menu'); if (m.hidePopover) try { m.hidePopover(); } catch (_) {} setView(b.getAttribute('data-view')); }); });
+  document.querySelectorAll('[data-sheet]').forEach(function (b) { b.addEventListener('click', function () { var m = $('more-menu'); if (m.hidePopover) try { m.hidePopover(); } catch (_) {} openSheet(b.getAttribute('data-sheet')); }); });
+  document.querySelectorAll('[data-close-sheet]').forEach(function (b) { b.addEventListener('click', closeSheets); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSheets(); });
+  $('help-open').addEventListener('click', function () { var d = $('help'); if (d.showModal) d.showModal(); else d.setAttribute('open', ''); });
+  $('help-close').addEventListener('click', function () { $('help').close(); });
+  setView(/(^|[#&])view=setup\b/.test(location.hash) ? 'setup' : 'perform');
+})();
+</script>
+<script src="/api/animatronics/assets/protocol.js"></script>
+<script src="/api/animatronics/assets/animatronics-serial.js"></script>
+<script src="/api/animatronics/assets/animatronics-view.js"></script>
+<script src="/api/animatronics/assets/animatronics.js"></script>
+<script>
+(function () {
+  if (window.AppView && AppView.active && AppView.active()) return;
+  var el = document.getElementById('buildActions');
+  /* build-note-text:start */
+  /** One entry per line the reader sees: each block child, and a <b>label</b><span>value</span> grid as "label: value".
+      textContent alone ran the power panel's two lines together ("... headroom 89 % — okall servos stalled ..."). */
+  function lines(n) {
+    var kids = Array.prototype.slice.call(n.children || []);
+    if (!kids.length) return [n.textContent];
+    if (kids.every(function (k) { return k.tagName === 'B' || k.tagName === 'SPAN'; })) {
+      var out = [];
+      for (var i = 0; i < kids.length; i += 1) {
+        if (kids[i].tagName === 'B' && kids[i + 1] && kids[i + 1].tagName === 'SPAN') {
+          var label = kids[i].textContent.trim(); var value = kids[i + 1].textContent;
+          out.push(label ? label + ': ' + value : value); i += 1;
+        } else out.push(kids[i].textContent);
+      }
+      return out;
+    }
+    return kids.map(function (k) { return k.textContent; });
+  }
+  function txt(id) {
+    var n = document.getElementById(id);
+    if (!n) return '';
+    if (n.value !== undefined && n.tagName === 'INPUT') return n.value.replace(/\s+/g, ' ').trim();
+    return lines(n).map(function (l) { return String(l).replace(/\s+/g, ' ').trim(); }).filter(Boolean).join('; ');
+  }
+  /* build-note-text:end */
+  /** The open rig as a research-brief context, or null when no rig is open (the shell then says so). */
+  function buildNote() {
+    if (document.getElementById('editor').hidden || !txt('rig-title')) return null;
+    var lines = ['REHEARSAL in Animatronics (server-side servo model), not a bench test of the prop.', 'Rig: ' + txt('rig-title'),
+      'Rehearsal: ' + (txt('verdict') || 'none yet'), 'Power: ' + (txt('power') || 'not rehearsed'), 'Supply budget: ' + (txt('budget') || 'unknown')];
+    return { title: 'Build note: ' + txt('rig-title'), notes: lines.join('\n').slice(0, 2000) };
+  }
+  import('/cockpit/js/app-workflows.js')
+    .then(function (m) { return m.mountConnectedActions({ app: 'animatronics', element: el, contextForOffer: buildNote }); })
+    .catch(function () { el.textContent = 'Connected actions are unavailable on this screen.'; });
+})();
+</script>
+</body>
+</html>

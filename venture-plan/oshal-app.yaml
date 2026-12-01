@@ -1,0 +1,483 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register every shipped test suite with explicit sealed-runner prerequisites; preserve readiness smoke (1.4.1).
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.4.2, ADR-157 S3: classify the hourly rebaseline tick as a system service. runDueRebaselineTick calls listEnabledRebaselinePoliciesSystem inside runWithSystemIdentity — every owner's enabled policy, not the caller's — and dispatches each under the ownerSub the policy row carries, so the run is application-wide and a per-person activation would repeat the whole sweep once per activating person. No `requires:` is declared: this package imports no ADR-149 authorization catalog, and the loader refuses a `requires` naming a permission no catalog defines.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.4.3, ADR-164 D6: tools/venture.html provides the company audience view the Business shell requests with ?audience=company — the caller's own saved ventures as a portfolio (at most eight headers joined), what needs attention, recent analyst runs and the evidence mix, over the existing GET routes, read-only; the console's start and both module scripts run only without a view. No route, schema or permission change. Guarded by tests/audience-view.test.cjs (test-lab.yaml).
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.5.0, ADR-149/ADR-157: import an authorization catalog (authorization.yaml) and declare `requires: [venture.rebaseline]` on the rebaseline tick. A system activation of a protected package with no catalog is refused 409 authorization_service_catalog_required, so the tick could never be turned on. The catalog binds every mounted route once, the four bots, and the tick as a `jobs` operation; venture.rebaseline is granted by no role, only to the application's service principal by a swarm administrator's system activation. Installing this version on a box where 1.4.x is installed is a catalog ADOPTION: the kernel refuses the load and records a breaking AUTH-07 review, so the package is not mounted until that review is approved and the package is loaded again; the old @app-admin assignment is not carried, so people are granted the `member` role afterwards. Guarded by tests/venture-catalog-bindings.test.js and tests/venture-catalog-kernel.core.spec.mjs.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.5.1: the schema bootstrap runs under a package-owned advisory lock (VENTURE_SCHEMA_LOCK_KEY in src-routes/venture-schema.ts). Every api boot builds the console and rebaseline-tick routers in one synchronous loop and each starts the whole bootstrap; unserialised, the pair deadlocked in PostgreSQL (40P01 on a pg_proc row, "venture rebaseline schema bootstrap failed" at boot) and raced CREATE TABLE IF NOT EXISTS on a first install. No route, migration, persona or authorization catalog change.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Native provisioning: declare migrations/native/001-venture-plan.sql (every table and index of 001-005 in final shape, with 004's quote FX columns and checks and 005's run schedule/cost columns and checks folded in) and skip 001-005 natively, whose RLS DO blocks, pg_constraint-guarded ALTERs and PL/pgSQL triggers the native kernel refuses; the declared migrations stayed pending for every person. PostgreSQL still applies 001-005 and the native file is a no-op there.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.5.2, UX audit 2026-11-06 (jarvis--jarvis-home): "In one short sentence, what workspace tools can you coordinate here?" asked on the Jarvis page was handed to the Venture BOM Analyst (production: jarvis_handoff_owner app=venture-plan score=4, jarvis_handoff_implied). The kernel scored the word "one" of the BOM phrase "cost to make one" and read "tools" as the operations keyword "tooling"; together a strong claim. The BOM phrase is now "unit cost" and the operations keyword "mold tooling" (manifest and persona files alike), so a question about the assistant's own tools claims no Venture Plan bot while tooling, unit-cost, BOM and landed-cost questions still do. Guarded by tests/venture-routing-words.test.js.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.5.3, UX audit 2026-11-06 (venture-plan--venture-home, grade C): the console's first screen. The venture name is a menu (switch, New venture, Rename through the existing PATCH /ventures/:id, Delete with an in-page confirm); the ventures rail is gone and Delete left the top bar, so Run the analysts is the one primary beside Recompute. The run outcome, posture tiles and "Planning instrument, not a quote" collapse into one status line whose info button opens them (a run that left something undone opens them itself); the five step boxes are one line beside the tabs, which start at 118 px on a 1440x900 desktop and are the bottom bar on a phone. Cards say their formula in words or nothing (no buyerTotalMicros or max(0, -trough)); Break-even says the run the engine searched ("Not within 5,000 units") instead of "not computed"; menus, the bottom bar and the toast are opaque. No route, schema, persona or authorization change. Guarded by tests/venture-home-ui.test.js and the updated run, numbers and verdicts UI suites.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 1.5.4: scope the BOM, market, and operations analyst personas' raw-JSON output contract strictly to run prompts carrying "Schema:" so conversational Jarvis hand-offs answer in plain sentences instead of raw JSON. Guarded by tests/venture-routing-words.test.js.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 1.5.5: add pure side-by-side scenario compare engine (src-routes/venture-compare.ts + routes/venture-compare.js), owner-scoped LLM-free GET /ventures/:id/scenarios/compare bound in authorization.yaml to existing [app.open, venture.read], and XSS-safe Compare tab in tools/venture.html. Guarded by tests/venture-compare.test.js and tests/venture-compare-browser.test.mjs.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 1.5.6: add FX Evidence Console and foreign-currency supplier quote binding in tools/venture.html backed by pure decimal-to-nano helper tools/venture-fx-console.js over the existing bound FX and quote routes (zero authorization.yaml or schema changes). Guarded by tests/venture-fx-console.test.js and tests/venture-fx-console-browser.test.mjs.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 1.5.7: add Saved-quote inbox — pure deterministic parser (src-routes/venture-quote-parser.ts), owner-scoped venture_quote_inbox migration (006 + native 002) with forced RLS, store/routes bound to existing [venture.read]/[venture.change] permissions, and review/promote/dismiss UI in tools/venture.html. Guarded by tests/venture-quote-inbox.test.js and tests/venture-quote-inbox-browser.test.mjs.
+# -----------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — venture-plan ("Venture Plan")
+#
+# Takes an idea in plain language and produces the document set somebody would
+# actually need to decide whether to build it and sell it: concept, market and
+# channel, bill of materials, manufacturing, suppliers, landed cost, compliance,
+# unit economics, profit statement, cash and working capital, sensitivity, org,
+# schedule, go-to-market, funding ask — and the assumption register that makes
+# the other sixteen honest.
+#
+# THE ARCHITECTURE IS A SPLIT, AND THE SPLIT IS THE PRODUCT. A business plan
+# whose numbers a language model narrated is worse than no plan: it reads as
+# researched, so a person commits tooling money against it. So:
+#
+#   - The four bots below supply ASSUMPTIONS ONLY — a value, a unit, a band, a
+#     source and a confidence. They are instructed to do no arithmetic, and the
+#     engine hard-caps a model-authored record at `estimated` confidence on the
+#     way in, so a model cannot certify its own guess as a quote.
+#   - EVERY calculation happens in `routes/venture-*.js` — sixteen pure modules
+#     with no clock, no randomness and no network, covered by hand-derived tests
+#     (the golden values are written out in comments and the code was made to
+#     match them, not the reverse).
+#   - Every printed figure carries the assumptions it rests on and the WEAKEST
+#     confidence anywhere in its chain. A figure resting on an unregistered input
+#     turns `canPublish` false — the document is refused, not footnoted.
+#
+# DEFAULT-DENY AUTOMATION BOUNDARY:
+#
+#   - The hourly manifest job is a first-class deterministic service-route target,
+#     never a bot prompt. Its exact execute=true body authorizes the package worker
+#     to evaluate policy; it does NOT override an owner's enabled=false, dryRun=true,
+#     UTC slot idempotency, or positive integer micro-USD cap. Those gates remain the
+#     spending authority, and every new policy defaults disabled+dry-run.
+#   - Nothing runs by declaration (ADR-157): the tick skips until a swarm
+#     administrator activates it as a system service, which grants the application's
+#     service principal exactly venture.rebaseline from authorization.yaml.
+#
+# WHAT THIS PACKAGE DELIBERATELY DOES NOT DECLARE:
+#
+#   - No `connectors:`. Nothing here talks to a third party on the user's behalf.
+#     Every input is either typed by the operator or authored by a bot and
+#     labelled as such.
+#   - No containers on any bot. All four are concierge nodes resolved inline on
+#     the api (docs/building-a-bot.md Form B) — reason-only brains with no
+#     shell-out and no store of their own. Four containers would add four
+#     heartbeating processes for zero capability.
+#   - No `reviewerBot`. "Which assumption most changes the answer" is a tornado
+#     chart, which is arithmetic; a critic bot would opine where the engine can
+#     measure.
+#   - No `guestTier`. Every surface exposes the caller's own venture and spends
+#     their money.
+#
+# Framework: OSHAL (see docs/adr/085-remote-app-packages-and-registries.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: venture-plan
+suite: ai-finance   # ADR-097: one primary shelf, chosen by WHO IT SERVES — the owner-operator
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: venture-scoping
+      unit: venture scope
+      tier: T2
+      generation: none
+      degrade: template
+    - id: assumption-authoring
+      unit: assumption run
+      tier: T2
+      generation: none
+      degrade: template
+    - id: document-narration
+      unit: plan document
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: scheduled-rebaseline
+      unit: scheduled rebaseline run
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: venture-chat
+      unit: strategist chat turn
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: venture-plan-ticket
+      unit: venture plan ticket
+      tier: T3
+      generation: none
+      degrade: disable
+                    # deciding whether to commit capital and place a manufacturing order. It emits
+                    # documents, but the shelf is never derived from the artifact.
+displayName: Venture Plan
+description: >-
+  Turn an idea into the venture document set a real decision needs — bill of materials,
+  landed cost, channel margin, profit, cash and working capital, schedule, org, funding ask.
+  Bots supply assumptions with a source, a band and a confidence; a deterministic engine does
+  every calculation. Every number is either computed and traceable, or visibly a labelled guess
+  you should go replace with a quote.
+version: 1.5.7
+status: active
+scope: person
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: venture-plan
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/venture-plan/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# ─────────────────────────────────────────────────────────────────────────────
+# KERNEL SKILLS this package IMPORTS (ADR-085 §2 / ADR-090 D8). Declared because
+# an undeclared import is invisible to the prune guard: the first carve that
+# dropped the skill would break this app at MOUNT time, not at compile time.
+#
+# `deck-generation` — the export layer renders the plan as .docx, the financial
+#   model as .xlsx and the decision deck as .pptx through
+#   @/features/presentation-generation (renderDocx / renderXlsx / renderPptx).
+#   There is no PDF renderer in either repo, so PDF is browser print, and the
+#   README says so rather than implying an export that does not exist.
+# `notifications` — a full run is four model calls across four bots and takes
+#   minutes, so it runs out-of-band and the owner is told when it lands, through
+#   the kernel notification router and their own preference-center routing.
+# `application-authorization` — the ADR-149 catalog below. Declared so a core that
+#   predates catalogs refuses to activate the package instead of ignoring it.
+# ─────────────────────────────────────────────────────────────────────────────
+uses:
+  - test-catalog
+  - deck-generation
+  - notifications
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - application-authorization
+
+# ADR-149 permission catalog: every route, bot and the scheduled tick is bound to a named
+# permission there. One `member` role carries the app; venture.rebaseline belongs to no role.
+# Block form on purpose: scripts/check-service-activations.mjs reads the catalog a schedule's
+# `requires` is judged against from this block form only.
+authorization:
+  version: 1
+  catalog: authorization.yaml
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+theme: graphite
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BOTS — four, and the reason is pipeline shape rather than taxonomy. The real
+# dependency graph has a CODE phase in the middle of it:
+#
+#   strategist (scope) → bom-analyst → (market-analyst ∥ ops-analyst)
+#                      → [ the deterministic engine ] → strategist (narrate)
+#
+# One bot cannot express that: two of the four run in parallel, one runs strictly
+# AFTER the arithmetic on inputs the others never see, and the operator's core
+# workflow is a per-domain re-run ("a quote came back — redo only the BOM"),
+# which a monolithic call cannot do without paying for all four.
+#
+# They also carry four DIFFERENT strict output contracts. Folding them into one
+# persona bleeds the schemas into each other, and a component cost arriving as a
+# market assumption silently corrupts the roll-up.
+#
+# NONE of them computes anything. Each persona says so explicitly, and the engine
+# enforces it structurally: a bot-authored record is capped at `estimated`
+# confidence, and the narrator writes figures as {{fig:…}} tokens that THROW at
+# render time when they name a figure the engine did not compute.
+# ─────────────────────────────────────────────────────────────────────────────
+bots:
+  # The conversational face and the ticket worker. Two modes, one rule: language
+  # over structure, never a number of its own.
+  - agentId: b7000000-0000-0000-0000-000000000001
+    name: venture-strategist
+    persona: personas/venture-strategist.yaml
+    role: finance/venture-strategist
+    jarvisMode: delegate
+    capabilities:
+      - venture-scoping
+      - business-plan-narration
+      - decision-memo-writing
+      - evidence-sequencing
+    routingKeywords:
+      - business plan
+      - what would it cost to make
+      - turn my idea into a plan
+      - can i sell this in a store
+      - unit economics
+      - break even
+      - is this worth building
+      - venture plan
+
+  # The highest-consequence surface in the package — the one bot that names
+  # physical parts and price levels. Tightest contract, and it never sees the
+  # financial model.
+  - agentId: b7000000-0000-0000-0000-000000000002
+    name: venture-bom-analyst
+    persona: personas/venture-bom-analyst.yaml
+    role: finance/venture-bom-analyst
+    capabilities:
+      - bill-of-materials-drafting
+      - component-cost-banding
+      - supplier-category-identification
+    routingKeywords:
+      - bill of materials
+      - bom
+      - what parts
+      - component cost
+      - what is it made of
+      - unit cost
+      - tooling cost
+      - moq
+
+  # A different evidence base entirely — observed shelf prices, channel rate
+  # cards, seasonality, returns. Emits no part and no component cost.
+  - agentId: b7000000-0000-0000-0000-000000000003
+    name: venture-market-analyst
+    persona: personas/venture-market-analyst.yaml
+    role: finance/venture-market-analyst
+    capabilities:
+      - demand-scenario-drafting
+      - competitive-price-observation
+      - channel-terms-research
+      - seasonality-modelling
+    routingKeywords:
+      - who would buy this
+      - what should i price it at
+      - retail margin
+      - amazon fees
+      - competitors
+      - market size
+      - seasonality
+      - return rate
+
+  # Runs AFTER the BOM is frozen and is handed the roll-up — a dependency one bot
+  # could not express. Owns the two guesses that do real damage if stated
+  # confidently: customs classification and certification scope.
+  - agentId: b7000000-0000-0000-0000-000000000004
+    name: venture-ops-analyst
+    persona: personas/venture-ops-analyst.yaml
+    role: finance/venture-operations-analyst
+    capabilities:
+      - manufacturing-planning
+      - logistics-and-duty-assumptions
+      - certification-path-identification
+      - backward-schedule-drafting
+      - headcount-planning
+    routingKeywords:
+      - how do i manufacture this
+      - lead time
+      - mold tooling
+      - freight
+      - landed cost
+      - import duty
+      - hts code
+      - certification
+      - ul listing
+      - production schedule
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ROUTES — the packaged router, mounted /api/venture on activation.
+#
+# requiresAuth: true is load-bearing. Every endpoint either exposes the caller's
+# own venture — their idea, their costs, their cash position — or spends their
+# money on a model call. The handlers ALSO self-gate on callerSub before any
+# query and scope every statement to it, with owner-or-operator RLS underneath as
+# the backstop. Under the kernel's authorization gate each request also needs the
+# named permission its binding in authorization.yaml declares; an unbound path is
+# refused before package code runs.
+# ─────────────────────────────────────────────────────────────────────────────
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/venture-plan/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/venture-plan/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/venture-routes.js
+    factory: createVentureRoutes
+    mountPath: /api/venture
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+
+  - module: routes/venture-rebaseline-routes.js
+    factory: createVentureRebaselineRoutes
+    mountPath: /api/venture-rebaseline
+    auth: service
+    requiresContext: true
+    requiresAi: true
+
+# The kernel binds this named compiled export to the exact auth:service route above and freezes its
+# static body before in-process dispatch. Hourly polling avoids a fragile once-daily instant; the
+# package's UTC nightly/weekly slot owns cadence and idempotency, so repeated ticks reserve at most
+# one run per due venture/slot.
+schedules:
+  # ADR-157: a SYSTEM service. The tick evaluates EVERY owner's enabled policy under the system
+  # identity and dispatches each one against the ownerSub its own row carries; nothing in the run
+  # comes from whoever turned it on. A swarm administrator activates it once for the application.
+  # Classifying it does not widen it — the owner's enabled/dryRun/slot/cap gates are still the
+  # spending authority, and execute=true only crosses the outer tick gate.
+  # `requires` is what that activation grants the application's service principal, and nothing
+  # else: venture.rebaseline, the permission the catalog's `jobs` binding for this schedule
+  # (venture-plan-rebaseline-policy-tick) names. Current rights are rechecked on every tick.
+  - id: rebaseline-policy-tick
+    cron: "7 * * * *"
+    runsAs: system
+    requires: [venture.rebaseline]
+    target: service-route
+    route: /api/venture-rebaseline/tick
+    handler: runScheduledRebaselineTick
+    body:
+      execute: true
+    scope: framework
+    description: Evaluate due owner-scoped rebaseline policies through the deterministic package worker.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# DATABASE MIGRATIONS — owned by this package. src-routes/venture-schema.ts
+# applies the same statements at route-factory time, so the app works whether or
+# not APP_PACKAGE_MIGRATIONS is on.
+#
+# The assumption table is APPEND-ONLY on purpose. A vendor quote does not edit a
+# guess; it writes a new row and supersedes the old one. The evidence that the
+# plan once rested on an estimate is not an implementation detail — it is the
+# product.
+# ─────────────────────────────────────────────────────────────────────────────
+migrations:
+  - migrations/001-venture-core.sql
+  - migrations/002-venture-supply-chain.sql
+  - migrations/003-venture-outputs.sql
+  - migrations/004-venture-fx.sql
+  - migrations/005-venture-rebaseline.sql
+  - migrations/006-venture-quote-inbox.sql
+  - migrations/native/001-venture-plan.sql
+  - migrations/native/002-venture-quote-inbox.sql
+# The native kernel applies the native files above in place of 001-006, whose DO blocks and PL/pgSQL triggers are PostgreSQL-only.
+nativeMigrations:
+  - id: migrations/001-venture-core.sql
+    native: skip
+    reason: "Its tables and indexes are in migrations/native/001-venture-plan.sql; its owner-or-operator RLS DO blocks are PostgreSQL-only, and the native per-person scope and its owner-field check keep each person's ventures their own."
+  - id: migrations/002-venture-supply-chain.sql
+    native: skip
+    reason: "Its tables and indexes are in migrations/native/001-venture-plan.sql; its owner-or-operator RLS DO blocks are PostgreSQL-only, and the native per-person scope and its owner-field check keep each person's ventures their own."
+  - id: migrations/003-venture-outputs.sql
+    native: skip
+    reason: "Its tables and indexes are in migrations/native/001-venture-plan.sql; its owner-or-operator RLS DO blocks are PostgreSQL-only, and the native per-person scope and its owner-field check keep each person's ventures their own."
+  - id: migrations/004-venture-fx.sql
+    native: skip
+    reason: "Its FX table, quote FX columns, FX foreign key and FX binding check are in migrations/native/001-venture-plan.sql; its PL/pgSQL FX owner/currency, quote FX binding and FX append-only triggers and its RLS DO blocks are PostgreSQL-only."
+  - id: migrations/005-venture-rebaseline.sql
+    native: skip
+    reason: "Its policy table, run schedule/cost columns, checks and indexes are in migrations/native/001-venture-plan.sql; its PL/pgSQL rebaseline-owner, run-owner and cost-transition triggers and its RLS DO block are PostgreSQL-only."
+  - id: migrations/006-venture-quote-inbox.sql
+    native: skip
+    reason: "Its table, constraints and index are in migrations/native/002-venture-quote-inbox.sql; its owner-or-operator RLS DO block is PostgreSQL-only, and the native per-person scope and its owner-field check keep each person's quote inbox items their own."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COCKPIT UI SURFACE — one ribbon icon opens the venture console: the venture
+# list, the stage rail, the assumption register with its source chips and inline
+# operator override (the "replace this guess with a real quote" action), the
+# numbers pane where every figure opens its own derivation, and the document set.
+# ─────────────────────────────────────────────────────────────────────────────
+integrations:
+  accepts:
+    - id: research-idea
+      contextType: research-brief
+      version: 1
+      surface: venture-home
+      fields:
+        - title
+        - notes
+        - sourceUrl
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-campaign
+      label: Prepare a campaign
+      targetApp: marketing-engine
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+
+ui:
+  static:
+    - toolName: venture-home
+      label: Venture Plan
+      icon: codicon codicon-graph-line
+      iframeUrl: /api/venture/
+      section: top
+
+# ─────────────────────────────────────────────────────────────────────────────
+# WORKFLOW — tickets of type 'venture-plan' route to the strategist, so a
+# swarm-initiated re-baseline ("the injection-mould quote came back at $14.20 —
+# redo the plan") files a real ticket on the kernel queue instead of borrowing
+# another app's ticket type.
+#
+# The phases are the MECHANICAL pipeline. The spend discipline layered on top of
+# it — stages 0-4 and gates G0-G4, where each stage may buy only the evidence the
+# NEXT gate needs and G1 kills on the OPTIMISTIC end of every band — lives in the
+# personas and in METHOD terms in the README. The `compute` phase is the reason
+# this cannot be expressed as a `staged:` workflow: the staged executor has no way
+# to run a deterministic engine between two model calls, so the package's own
+# out-of-band orchestrator owns the graph and this workflow is the swarm-facing
+# door. Do not later "simplify" it into stages; that would drop the arithmetic.
+# ─────────────────────────────────────────────────────────────────────────────
+ticketType: venture-plan
+workflow:
+  name: Venture Plan Pipeline
+  pipeline: venture-plan
+  workerBot: venture-strategist
+  phases:
+    - scope     # the idea becomes a scoped venture; no number the operator did not say
+    - assume    # the three analysts author assumptions — value, unit, band, source, confidence
+    - compute   # the deterministic engine; NO model call happens in this phase
+    - narrate   # prose over a frozen model, written as figure tokens rather than numerals
+    - deliver   # the document set, its posture, and the one number worth buying next
+
+chatBot: venture-strategist
+
+ribbon:
+  hideFrameworkItems:
+    - addressbook
+    - calendar
+  defaultView: venture-home
+
+summary:
+  path: /api/venture-plan/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml

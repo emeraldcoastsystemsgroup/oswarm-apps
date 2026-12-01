@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<!--
+  Trading surface — signal-justified stock trading (ADR-052) across N accounts (ADR-134), with the
+  information architecture of ADR-136: land on ALL accounts as tiles, click into ONE account for its
+  detail (KPIs, Buy a stock, positions, chart + signal model + order ticket, journal, performance),
+  and keep platform-level work — per-account strategy configuration, the Strategy Lab/Studio/Tuning,
+  market research, cross-account reports — in the top-level navigation where it is never buried.
+
+  This file is the SHELL: theme, styles, header, hosts. The runtime is ui/app.js (state, api(), the
+  router) plus one module per view under ui/. Served by createTradingRoutes at /api/trading/ with
+  the modules at /api/trading/ui/*. Data comes from /api/trading/*; historical research and paper accounts are explicitly simulated.
+  Paper is one account like any other; live orders are gated server-side and need an explicit confirm.
+
+  CHANGE LOG
+  9 | maintainer@emeraldcoastsystemsgroup.com | The design standard (UX audit decision intelligent-trades--intelligent-trades-home), UI only: the page declares its contract (a dashboard), sizes and radii on the standard's scales, no wash behind the page, panels without a shadow, 44px controls with crisp edges, no hover lift, the selected section inverted, the sections as one bottom bar on a phone, and no repeated name under the Today bar.
+  8 | maintainer@emeraldcoastsystemsgroup.com | Load the Quant desk view.
+  7 | maintainer@emeraldcoastsystemsgroup.com | Make failed account-review checks prominent beside their controls.
+  6 | maintainer@emeraldcoastsystemsgroup.com | Strong control boundaries, readable theme fallbacks and compact account summary, schedule and approval cards.
+  5 | maintainer@emeraldcoastsystemsgroup.com | Persistent Strategies section navigation and account switcher, with the Accounts dashboard retained.
+  4 | maintainer@emeraldcoastsystemsgroup.com | Theme-aware native account KPIs, saved reviews and visible execution controls on desktop and phone.
+  1 | maintainer@emeraldcoastsystemsgroup.com | The Settings button showed a bare letter 'C'; it shows a gear glyph (text presentation, hidden from
+    assistive technology) and keeps its 'Settings' label. Guard: tests/research-handoff-summary.test.js.
+  2 | maintainer@emeraldcoastsystemsgroup.com | Load native portfolio research before the Strategies dispatcher.
+  3 | maintainer@emeraldcoastsystemsgroup.com | Load the non-executing rebalance planning component with portfolio review.
+  10 | maintainer@emeraldcoastsystemsgroup.com | The page title is the application's display name, Intelligent Trades (it read "Trading", which the assistant repeated as the screen's name). Guard: tests/native-page-title.test.js.
+  11 | maintainer@emeraldcoastsystemsgroup.com | Load the pure dated account-status reader before account renderers; approved settings and running schedules are separate from execution evidence.
+  12 | maintainer@emeraldcoastsystemsgroup.com | Give retained activity one local next step, direct Deactivate and accessible evidence/settings disclosures on phone and desktop.
+  13 | maintainer@emeraldcoastsystemsgroup.com | Keep retained-count and evidence-summary text on the existing fourteen-pixel type scale.
+  14 | maintainer@emeraldcoastsystemsgroup.com | 1.57.0: load the first screen (account-story.js for its words, view-home.js for the screen) and style its cards: one card per account that says whether it is running or parked, what it did today and why its value moved, each with its source and time. Sizes and radii stay on the standard's scales; the card's one button and one link are 44px targets.
+  15 | maintainer@emeraldcoastsystemsgroup.com | 1.58.0: load the portfolio overview, the new first screen (portfolio-series.js for its arithmetic, portfolio-charts.js for its charts, view-overview.js for the screen, portfolio-overview.css for its styles). The 1.57.0 cards stay whole on the Trading status tab.
+-->
+<html lang="en" data-theme="midnight" data-ds-category="dashboard" data-ds-first-action="none">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Intelligent Trades</title>
+<!-- Framework theme tokens + the bootstrap that picks the operator's theme (and follows it live).
+     Theme files scope to [data-theme="…"] with NO :root fallback, so the default on <html> above
+     matters — without it the surface would have no colors at all. -->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<style>
+  /* This surface keeps its own short alias names, but DERIVES them from the framework theme rather
+     than hardcoding hex — so all eleven themes work, not just midnight. Semantic status colors come
+     from the theme too, with the old hex as a fallback so the surface stays legible if a theme omits
+     one. Buy/sell BUTTONS (--buy2) keep a constant brand green by design. */
+  :root {
+    --bg:var(--bg-primary, #111827); --panel:var(--bg-secondary, #1f2937); --panel2:var(--bg-tertiary, #283548); --line:var(--border-color, #536174);
+    --text:var(--text-primary, #f3f4f6); --muted:var(--text-secondary, #b9c3d2); --accent:var(--accent-primary, #7c6cff); --accent2:var(--status-success, #00d3a7);
+    --scrollbar-thumb:rgba(255,255,255,.14);
+    --buy:var(--status-success, #2fbf8f); --buy2:#1ba883; --sell:var(--status-error, #ec7672); --warn:var(--status-warning, #e3bd6a); --danger:var(--status-error, #f0908c);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,sans-serif;
+    background:var(--bg); color:var(--text); }
+  .page { max-width:1480px; margin:0 auto; padding:18px 18px 70px; }
+  .head { display:flex; align-items:center; gap:12px; margin-bottom:14px; flex-wrap:wrap;
+    background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:9px 14px; }
+  ::-webkit-scrollbar{width:10px;height:10px} ::-webkit-scrollbar-thumb{background:var(--scrollbar-thumb);border-radius:6px}
+  h1 { font-size:18px; margin:0; letter-spacing:.2px; }
+  .badge { font-size:18px; }
+  .sub { color:var(--muted); font-size:14px; line-height:1.5; }
+  .actions { margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .chip { display:flex; align-items:center; gap:7px; font-size:12px; font-weight:700; color:var(--text-primary, #dce8e5); }
+  .chip i { width:8px; height:8px; border-radius:50%; background:var(--buy); }
+  .btn { border:1px solid var(--line); background:var(--panel2); border-radius:10px; padding:9px 14px; cursor:pointer; font-size:14px; font-weight:700; color:var(--text); }
+  .btn.primary { background:var(--buy2); color:#05130e; border-color:var(--buy2); }
+  .btn.buy { background:var(--buy2); color:#05130e; border-color:var(--buy2); }
+  .btn.ghost { background:var(--panel2); border:1px solid var(--line); color:var(--text); }
+  .btn.sm { padding:5px 10px; font-size:12px; }
+  .btn:hover { border-color:var(--accent); }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .icon-btn { width:38px; min-height:36px; border:1px solid var(--line); background:var(--panel2); color:var(--text); border-radius:10px; cursor:pointer; font-weight:800; font-size:15px; }
+  .icon-btn:hover { border-color:var(--accent); background:var(--panel2); }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:16px; box-shadow:0 22px 50px -34px #000; }
+  .panel h2 { font-size:14px; margin:0 0 12px; }
+  .panel.head2 { display:flex; align-items:center; gap:10px; }
+
+  /* top-level navigation (ADR-136) */
+  .nav { display:inline-flex; gap:2px; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--panel2); }
+  .nav button { background:transparent; color:var(--muted); border:none; padding:8px 16px; cursor:pointer; font-size:14px; font-weight:700; }
+  .nav button.on { background:var(--buy2); color:#05130e; }
+  .nav button:hover:not(.on) { color:var(--text); }
+  .acctctx { display:flex; gap:8px; align-items:center; }
+  .acctctx select { width:auto; min-width:180px; padding:7px 9px; }
+  .acctctx[hidden] { display:none; }
+
+  /* account tiles — the landing page */
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:12px; margin-bottom:16px; }
+  .tile { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px; cursor:pointer; transition:.14s; display:flex; flex-direction:column; gap:6px; text-align:left; color:inherit; }
+  .tile:hover { border-color:var(--accent); transform:translateY(-1px); }
+  .tile.view-only { opacity:.92; }
+  .tile .t-name { font-weight:800; font-size:14px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .tile .t-eq { font-size:24px; font-weight:800; letter-spacing:-.4px; font-variant-numeric:tabular-nums; }
+  .tile .t-row { display:flex; justify-content:space-between; gap:8px; font-size:12px; color:var(--muted); }
+  .tile .t-row b { color:var(--text); font-weight:700; }
+  .tile .t-actions { display:flex; gap:6px; margin-top:6px; flex-wrap:wrap; }
+  .tile .t-strat { font-size:12px; color:var(--muted); }
+  .tile .t-strat .ok { font-weight:700; }
+  .hero-total { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; }
+  .hero-total .n { font-size:32px; font-weight:800; letter-spacing:-.5px; font-variant-numeric:tabular-nums; }
+  .acct-head { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+  .acct-head h2 { margin:0; font-size:18px; }
+  .acct-head .spacer { margin-left:auto; }
+
+  /* KPI strip */
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(124px,1fr)); gap:10px; margin-bottom:16px; }
+  .kpi { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 14px; }
+  .kpi .n { font-size:18px; font-weight:800; color:var(--text); letter-spacing:-.3px; font-variant-numeric:tabular-nums; }
+  .kpi .n.pos { color:var(--buy); } .kpi .n.neg { color:var(--sell); }
+  .kpi .l { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; margin-top:3px; }
+  .kpi .s { font-size:12px; color:var(--muted); margin-top:2px; }
+  .kpi .v { font-size:18px; font-weight:800; font-variant-numeric:tabular-nums; }
+
+  /* master-detail */
+  .dash { display:grid; grid-template-columns:330px minmax(0,1fr); gap:16px; align-items:start; }
+  @media (max-width:1000px){ .dash { grid-template-columns:1fr; } }
+
+  /* universe list (LEFT) */
+  .uni-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  .uni-head h2 { font-size:14px; margin:0; }
+  .uni-head span { font-size:12px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:var(--muted); }
+  .uni-list { display:grid; gap:7px; max-height:660px; overflow:auto; padding-right:4px; }
+  .uni-row { display:grid; grid-template-columns:1fr auto; gap:3px 10px; align-items:center; width:100%; text-align:left;
+    padding:9px 11px; border:1px solid var(--line); border-radius:10px; background:var(--bg-tertiary, #16202b); cursor:pointer; color:inherit; transition:.14s; }
+  .uni-row:hover { border-color:var(--border-color-hover, #3a4b58); background:var(--bg-card-hover, #1a2531); }
+  .uni-row.active { border-color:var(--buy2); background:rgba(27,168,131,.10); box-shadow:inset 3px 0 0 var(--buy2); }
+  .uni-row .s { font-weight:800; font-size:14px; }
+  .uni-row .p { font-variant-numeric:tabular-nums; font-weight:800; font-size:14px; text-align:right; }
+  .uni-row .a { font-size:12px; font-weight:700; color:var(--muted); display:flex; align-items:center; gap:6px; }
+  .uni-row .c { font-size:12px; font-weight:800; text-align:right; font-variant-numeric:tabular-nums; }
+  .uni-row .gbar { grid-column:1 / -1; height:4px; border-radius:6px; background:var(--bg-tertiary, #233039); overflow:hidden; margin-top:5px; }
+  .uni-row .gbar i { display:block; height:100%; border-radius:6px; }
+
+  /* detail (RIGHT) */
+  .det-head { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-bottom:12px; }
+  .det-id h2 { font-size:15px; margin:0; display:flex; align-items:center; gap:9px; }
+  .det-price { font-size:24px; font-weight:800; font-variant-numeric:tabular-nums; margin-top:4px; }
+  .det-meta { display:flex; gap:10px; align-items:center; flex-wrap:wrap; color:var(--muted); font-size:12px; font-weight:700; margin-top:2px; }
+  .tf-switch { display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .tf-switch button { background:var(--panel2); color:var(--muted); border:none; padding:6px 11px; cursor:pointer; font-size:12px; font-weight:700; }
+  .tf-switch button.on { background:var(--buy2); color:#05130e; }
+  .det-chart { height:330px; width:100%; border:1px solid var(--line); border-radius:10px; background:var(--bg-tertiary, #0e1620); overflow:hidden; }
+  /* signal model bars */
+  .sigmodel { display:grid; gap:9px; }
+  .sm-row { display:grid; grid-template-columns:84px 1fr 56px; gap:10px; align-items:center; }
+  .sm-row .k { font-size:12px; font-weight:800; color:var(--muted); text-transform:capitalize; }
+  .sm-bar { position:relative; height:11px; border-radius:6px; background:var(--bg-tertiary, #1c2731); overflow:hidden; }
+  .sm-bar .mid { position:absolute; left:50%; top:0; bottom:0; width:1px; background:var(--border-color, #34424f); z-index:1; }
+  .sm-bar i { position:absolute; top:0; bottom:0; border-radius:6px; }
+  .sm-bar i.pos { left:50%; background:linear-gradient(90deg,#34c79a,#1ba883); }
+  .sm-bar i.neg { right:50%; background:linear-gradient(90deg,#ec7672,#c54747); }
+  .sm-row .v { font-size:12px; font-weight:800; text-align:right; font-variant-numeric:tabular-nums; }
+  .sm-why { margin:11px 0 0; font-size:14px; color:var(--muted); font-weight:600; line-height:1.5; }
+  /* detail stat grid — the "what I own / made" numbers, always shown even when the chart can't load */
+  .det-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(96px,1fr)); gap:8px; margin:12px 0 14px; }
+  .det-stats .st { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+  .det-stats .st .l { font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); }
+  .det-stats .st .v { font-size:14px; font-weight:800; font-variant-numeric:tabular-nums; margin-top:3px; }
+
+  /* the direct-trade ticket (ADR-136 D3) */
+  .ticket { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(300px,.8fr); gap:16px; align-items:start; }
+  @media (max-width:1000px){ .ticket { grid-template-columns:1fr; } }
+  .steps { display:flex; gap:6px; margin-bottom:12px; }
+  .steps span { font-size:12px; font-weight:800; letter-spacing:.5px; text-transform:uppercase; color:var(--muted); padding:5px 10px; border:1px solid var(--line); border-radius:20px; }
+  .steps span.on { color:#05130e; background:var(--buy2); border-color:var(--buy2); }
+  .steps span.done { color:var(--buy); border-color:var(--buy); }
+  .summary-box { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:12px 14px; font-size:14px; line-height:1.6; }
+  .summary-box b { font-size:15px; }
+
+  /* single-stock research, watchlist and protected lots (ADR-138) */
+  .research-grid { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(300px,.9fr); gap:16px; }
+  @media (max-width:1000px){ .research-grid { grid-template-columns:1fr; } }
+  .news-item { padding:8px 0; border-bottom:1px solid var(--line); }
+  .filing-row { display:flex; gap:8px; font-size:12px; padding:4px 0; }
+  .news-item a, .filing-row a { color:var(--accent2); }
+  .pill.pinned { color:var(--accent2); border-color:var(--accent); }
+
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { text-align:left; color:var(--muted); font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.4px; padding:7px 8px; border-bottom:1px solid var(--line); cursor:pointer; user-select:none; }
+  th.num, td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  td { padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr:hover td { background:color-mix(in srgb, var(--accent) 6%, transparent); }
+  .pos-row.active td { background:color-mix(in srgb, var(--accent) 16%, transparent); }
+  .pos-row.active td:first-child { box-shadow:inset 3px 0 0 var(--accent); }
+  input, select, textarea { width:100%; padding:8px; background:var(--panel2); border:1px solid var(--line); border-radius:10px; color:var(--text); font-family:inherit; font-size:14px; }
+  textarea { resize:vertical; min-height:54px; }
+  label.f { display:block; font-size:12px; color:var(--muted); margin-bottom:10px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .switch { display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .switch button { background:var(--panel2); color:var(--muted); border:none; padding:7px 14px; cursor:pointer; font-size:12px; font-weight:700; }
+  .switch button.on { background:var(--buy2); color:#05130e; }
+  .switch button.on.live { background:var(--warn); color:#2b1d00; }
+  .switch button:disabled { opacity:.4; cursor:not-allowed; }
+  .pill { display:inline-block; font-size:12px; padding:2px 7px; border-radius:20px; border:1px solid var(--line); color:var(--muted); text-transform:uppercase; letter-spacing:.4px; font-weight:700; }
+  .pill.buy { color:var(--buy); border-color:var(--buy); } .pill.sell { color:var(--sell); border-color:var(--sell); } .pill.hold { color:var(--muted); }
+  .pill.own { color:var(--accent2); border-color:var(--accent); }
+  /* ADR-159 - what the engine will NOT trade. `unmanaged` is amber, not red: it is a deliberate
+     withholding, not a fault. `fenced` matches the pinned pill because both are the operator's
+     own ring-fence. `unknown` is grey and quiet - it is an absence of knowledge, not a warning. */
+  .pill.unmanaged { color:var(--warn); border-color:var(--warn); }
+  .pill.fenced { color:var(--accent2); border-color:var(--accent); }
+  .pill.unknown { color:var(--muted); border-color:var(--muted); }
+  .pill.filled { color:var(--buy); border-color:var(--buy); } .pill.rejected { color:var(--danger); border-color:var(--danger); } .pill.pending,.pill.accepted{ color:var(--warn); border-color:var(--warn); }
+  .livebanner { background:#3a2a08; border:1px solid #6b4a18; color:var(--warn); border-radius:10px; padding:10px 14px; font-size:14px; margin-bottom:14px; }
+  .livebanner.viewonly { background:#2b2b2b; border-color:#555; color:var(--muted); }
+  .err { color:var(--danger); } .ok { color:var(--buy); } .warn { color:var(--warn); }
+  .spin { color:var(--muted); font-size:14px; padding:22px 0; text-align:center; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--buy); animation:p 1s infinite; }
+  @keyframes p { 0%,100%{opacity:.3} 50%{opacity:1} }
+  .foot { color:var(--muted); font-size:12px; margin-top:8px; }
+  .why { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-top:8px; font-size:14px; }
+  .why .rat { white-space:pre-wrap; line-height:1.55; color:var(--text-primary, #dbe6fb); }
+  .sig { border-left:3px solid var(--buy2); padding:6px 10px; margin:8px 0; background:var(--bg-tertiary, #16202b); border-radius:0 10px 10px 0; }
+  .sig a { color:var(--accent2); }
+
+  /* sub-tabs inside a view */
+  .tabbar { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 14px; border-bottom:1px solid var(--line); }
+  .tabbar button { background:transparent; border:none; border-bottom:2px solid transparent; color:var(--muted); padding:10px 14px; cursor:pointer; font-size:14px; font-weight:700; }
+  .tabbar button.on { color:var(--text); border-bottom-color:var(--buy2); }
+
+  /* symbol-search autocomplete (ui/symbol-search.js) */
+  .ss-wrap{position:relative}
+  .ss-drop{position:absolute;z-index:70;left:0;right:0;top:100%;max-height:300px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 18px 40px -20px #000;margin-top:2px}
+  .ss-item{display:flex;gap:8px;align-items:baseline;padding:7px 10px;cursor:pointer;font-size:14px}
+  .ss-item:hover,.ss-item.on{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+  .ss-item b{min-width:56px}
+  .ss-item .nm{color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ss-item .ex{font-size:12px;color:var(--muted)}
+  .ss-etf{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 6px;color:var(--muted)}
+
+  /* market-movers report tabs (view-research.js) */
+  .mv-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  .mv-tabs button{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:6px 12px;cursor:pointer;font-size:14px;font-weight:700;color:var(--muted)}
+  .mv-tabs button.on{background:var(--buy2);color:#05130e;border-color:var(--buy2)}
+
+  /* settings modal */
+  .modal-overlay { position:fixed; inset:0; background:rgba(6,10,14,.62); -webkit-backdrop-filter:blur(2px); backdrop-filter:blur(2px); display:grid; place-items:start center; padding-top:84px; z-index:60; }
+  .modal-overlay[hidden] { display:none; }
+  .modal { width:min(440px,92vw); }
+  .modal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+  .modal-head h2 { margin:0; font-size:16px; }
+
+  @media (max-width:640px) {
+    .page { padding:12px 10px 60px; }
+    .grid2 { grid-template-columns:1fr; }
+    input, select, textarea { font-size:16px; }
+    .panel table { display:block; overflow-x:auto; white-space:nowrap; }
+    .uni-list { max-height:300px; }
+    .nav button { padding:8px 10px; font-size:12px; }
+  }
+
+  /* Account controls retain clear boundaries even when shared theme assets are unavailable. */
+  :root{--native-border:color-mix(in srgb,var(--text) 26%,var(--bg));--native-control-border:color-mix(in srgb,var(--text) 48%,var(--bg));--native-soft:color-mix(in srgb,var(--panel2) 86%,var(--bg));--native-action:#5143b7;--native-confirm:#087660}
+  #nativeAccountManagement{display:grid;gap:18px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+  #nativeAccountManagement>.panel{margin:0;min-width:0}
+  #nativeAccountManagement>.native-secondary,#nativeAccountManagement>.native-account-summary,#nativeAccountManagement>.native-schedule-bar{grid-column:1/-1}
+  .native-management-panel,.native-control-roster,.native-secondary,.native-account-summary,.native-account-breadcrumb{border:1px solid var(--native-border);box-shadow:0 3px 12px #00000008}
+  .native-management-panel{padding:24px;min-width:0;border-radius:14px}
+  .native-management-panel h2{font-size:24px;margin:0;letter-spacing:-.35px}
+  .native-management-panel h3{font-size:15px;margin:0 0 10px}
+  .native-management-panel p{line-height:1.55}
+  .native-section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .native-section-head h3{margin:0}
+  .native-eyebrow{margin:0 0 6px;color:var(--muted);font-size:12px;font-weight:750;letter-spacing:.06em;text-transform:uppercase}
+  .native-state{display:inline-flex;align-items:center;padding:6px 10px;border:1px solid var(--native-border);border-radius:6px;background:var(--native-soft);font-size:12px;font-weight:700;line-height:1.4}
+  .native-state.is-active{color:var(--buy);border-color:var(--buy);background:color-mix(in srgb,var(--buy) 10%,var(--panel))}
+  .native-assigned-name{font-size:16px;font-weight:650;margin:16px 0}
+  .native-execution-story{min-width:0;overflow-wrap:anywhere}
+  .native-execution-story>p:first-child{font-size:16px;margin:12px 0}
+  .native-execution-story>p:first-child strong{display:block;font-size:24px;line-height:1.25;margin-bottom:6px}
+  .native-recorded-count{font-size:14px;color:var(--muted)}
+  .native-status-actions{display:flex;align-items:start;gap:10px;flex-wrap:wrap;margin:18px 0}
+  .native-management-panel .native-status-actions .btn{min-height:44px;max-width:100%;white-space:normal}
+  .native-status-actions [role=status]{flex-basis:100%;margin:0}
+  .native-status-evidence,.native-strategy-settings{min-width:0;overflow-wrap:anywhere;border-top:1px solid var(--native-border);margin-top:18px}
+  .native-status-evidence>summary,.native-strategy-settings>summary{min-height:44px;box-sizing:border-box;padding:13px 0;cursor:pointer;font-size:14px;font-weight:700;line-height:1.5}
+  .native-status-evidence>summary:focus-visible,.native-strategy-settings>summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .native-account-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:20px 24px}
+  .native-account-summary .kpi{border:0;border-radius:0;box-shadow:none;background:none;padding:0 20px;min-width:0}
+  .native-account-summary .kpi:first-child{padding-left:0}
+  .native-account-summary .kpi+.kpi{border-left:1px solid var(--native-border)}
+  .native-account-summary .l{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:6px}
+  .native-account-summary .n{font-size:24px;font-weight:750;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .native-account-summary .kpi:last-child .n{font-size:18px;text-transform:capitalize}
+  .native-form-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(150px,1fr);gap:14px;margin:16px 0}
+  .native-form-grid label{display:flex;flex-direction:column;gap:8px;font-size:12px;font-weight:700;min-width:0}
+  .native-management-panel input,.native-management-panel select,.native-account-breadcrumb select{width:100%;min-width:0;min-height:44px;border:1px solid var(--native-control-border);border-radius:10px;background:var(--native-soft);color:var(--text);padding:11px 12px;font:500 13px/1.4 system-ui,sans-serif}
+  .native-management-panel select:disabled{opacity:1;color:var(--text)}
+  .native-management-panel .btn,.native-schedule-bar .btn,.native-account-breadcrumb .btn,.native-strategy-navigation .btn{font-family:inherit;min-height:42px;line-height:1.35;border:1px solid var(--native-control-border);border-radius:10px;padding:10px 15px;box-shadow:0 1px 2px #0000000d;background:var(--native-soft);color:var(--text)}
+  .native-management-panel .btn.primary,.native-schedule-bar .btn.primary,.native-strategy-navigation .btn.primary{background:var(--native-action);border-color:var(--native-action);color:#fff}
+  .native-management-panel .btn.native-activate{background:var(--native-confirm);border-color:var(--native-confirm);color:#fff;width:100%;min-height:46px;font-size:14px}
+  .native-management-panel .btn.danger{color:var(--sell);border-color:var(--sell);background:color-mix(in srgb,var(--sell) 7%,var(--panel))}
+  .native-management-panel .btn:disabled,.native-schedule-bar .btn:disabled{opacity:1;cursor:not-allowed;background:var(--native-soft);color:var(--muted);border-color:var(--native-border);box-shadow:none}
+  .native-management-panel .btn:not(:disabled):hover,.native-schedule-bar .btn:not(:disabled):hover{filter:brightness(.94)}
+  .native-management-panel :is(button,input,select):focus-visible,.native-account-breadcrumb :is(button,select):focus-visible,.native-strategy-navigation button:focus-visible,.native-schedule-bar button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+  .native-form-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .native-strategy-picker{padding:4px 0}
+  .native-strategy-picker .native-form-grid{grid-template-columns:minmax(0,1fr) auto;align-items:end}
+  .native-control-actions{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 10px}
+  .native-execution-controls{border-top:1px solid var(--native-border);padding-top:18px;margin-top:18px}
+  .native-execution-controls>h3{font-size:15px}
+  .native-review-action{width:100%;min-height:44px}
+  .native-management-panel [role=status]{font-size:12px;color:var(--muted);line-height:1.5;margin:10px 0}
+  .native-management-panel [role=status]:empty{display:none}
+  .native-management-panel [role=status].is-error{padding:12px;border-left:3px solid var(--sell);background:color-mix(in srgb,var(--sell) 7%,var(--panel));color:var(--text);font-size:14px;font-weight:600}
+  .native-review-card{border:1px solid var(--accent);border-radius:10px;padding:18px;margin:18px 0 0;background:var(--panel2)}
+  .native-review-card .native-section-head{align-items:start}
+  .native-review-card h3{font-size:14px;line-height:1.4}
+  .native-review-card .native-state{font-size:12px;padding:4px 7px}
+  .native-confirm-identity{display:flex;flex-direction:column;gap:5px;margin:14px 0;font-size:14px}
+  .native-confirm-identity strong{font-size:14px}
+  .native-confirm-identity span{color:var(--muted);line-height:1.5}
+  .native-approval-terms{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:12px;padding:14px 0;border-block:1px solid var(--native-border)}
+  .native-approval-terms span{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+  .native-approval-terms strong{font-size:16px;font-variant-numeric:tabular-nums}
+  .native-review-expiry{font-size:12px;color:var(--muted);margin:9px 0 0}
+  .native-evidence{margin-top:16px;border-top:1px solid var(--native-border);padding-top:12px}
+  .native-evidence summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--accent);padding:5px 0;line-height:1.5}
+  .native-order-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+  .native-order-preview>div,.native-order-preview>a{border:1px solid var(--native-border);background:var(--panel);padding:10px;border-radius:6px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;font-size:12px}
+  .native-protection-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:20px 0 14px}
+  .native-protection-summary>div{padding:12px;border:1px solid var(--native-border);border-radius:10px;background:var(--native-soft)}
+  .native-protection-summary strong{display:block;font-size:15px;margin-top:6px;line-height:1.4}.native-protection-summary span{color:var(--muted);font-size:12px}
+  .native-schedule-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--native-border);border-left:4px solid var(--warn);border-radius:10px;padding:15px 20px;margin:0;font-size:14px}
+  .native-schedule-bar.is-active{border-left-color:var(--buy)}
+  .native-schedule-bar>div{flex:1;min-width:240px}.native-schedule-bar p:empty{display:none}
+  .native-last-check{color:var(--muted);font-size:12px;margin:14px 0}
+  .native-account-breadcrumb{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:4px 0 16px;padding:16px 20px}
+  .native-account-breadcrumb label{display:grid;gap:6px;font-size:12px;font-weight:650;flex:1;min-width:220px;max-width:440px}
+  .native-strategy-navigation{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+  .native-control-roster{padding:24px}.native-control-roster h2{font-size:24px;margin:0}
+  .native-roster-scroll,.native-table-scroll{overflow-x:auto}.native-roster-scroll{margin-top:20px}
+  .native-control-roster td{padding:20px 12px;vertical-align:middle}.native-control-roster th{padding:10px 12px}
+  .native-account-link{font-weight:750;font-size:15px;text-decoration:none;color:var(--text)}
+  .native-cell-note{display:block;color:var(--muted);font-size:12px;margin-top:5px;line-height:1.5}
+  .native-research-account{text-decoration:none;color:var(--text);line-height:1.5}
+  .native-value{font-size:18px;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}.native-roster-strategy{max-width:300px;line-height:1.5}
+  .native-control-roster .native-state{display:inline-block;white-space:nowrap}.native-control-roster .btn{white-space:nowrap;text-decoration:none}
+  .native-secondary{padding:16px 22px}.native-secondary>summary{font-weight:700;font-size:14px;cursor:pointer;padding:5px 0}
+  .native-secondary>.panel{box-shadow:none;border:0;padding:12px 0;margin:0}.native-secondary p{font-size:14px;line-height:1.6}
+  .native-attention{border-left:3px solid var(--warn);padding:12px;background:var(--native-soft);font-size:14px;line-height:1.5}
+  .native-research-page{display:grid;gap:14px;min-width:0}.native-research-page .panel{min-width:0;overflow-wrap:anywhere}.native-research-page form>*{max-width:100%}.native-research-page input,.native-research-page select{max-width:100%}.native-research-page>.panel{margin:0}.native-research-page form{display:flex;align-items:end;gap:14px;flex-wrap:wrap}
+  .native-research-page form label{display:flex;flex-direction:column;gap:6px;font-size:12px;min-width:160px}.native-research-page input,.native-research-page select{min-height:40px}
+  @media(max-width:1000px){#nativeAccountManagement{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:640px){.native-management-panel{padding:18px}.native-account-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;padding:18px}.native-account-summary .kpi{padding:0}.native-account-summary .kpi+.kpi{border:0}.native-account-summary .n{font-size:24px}.native-form-grid,.native-strategy-picker .native-form-grid{grid-template-columns:1fr}.native-picker-action .btn{width:100%}.native-review-card{padding:12px}.native-protection-summary{grid-template-columns:1fr}.native-protection-summary>div{display:flex;align-items:center;justify-content:space-between;gap:12px}.native-protection-summary strong{margin:0}.native-secondary{padding:14px}.native-control-roster{padding:16px}.native-account-breadcrumb{gap:10px;padding:14px}.native-account-breadcrumb label{min-width:0;flex-basis:100%}.native-schedule-bar{padding:14px}.native-schedule-bar>div{min-width:0;flex-basis:100%}}
+
+
+  /* The design standard (docs/ux/design-standard.md; UX audit decision intelligent-trades--intelligent-trades-home), UI only:
+     sizes on the type scale and radii on the radius scale (above), no wash behind the page, opaque panels with no shadow,
+     solid controls of at least 44px with a crisp edge, no hover lift, the selected section inverted, and on a phone the
+     four sections as one bottom bar. Framed in Today, the bar above already names the application. */
+  html,body { overscroll-behavior:contain; }
+  body { background:var(--ds-page, var(--bg)); }
+  html[data-framed] .head > .badge, html[data-framed] .head > h1 { display:none; }
+  .page { padding-top:8px; }
+  .head { background:var(--ds-page, var(--bg)); border:0; border-bottom:1px solid var(--ds-hairline, var(--line)); border-radius:0; padding:2px 0; margin-bottom:8px; min-height:48px; }
+  .panel, .kpi { box-shadow:none; }
+  .btn, .btn.ghost, .icon-btn, .nav { border-color:var(--ds-line-control, var(--line)); }
+  .btn, .btn.ghost, .icon-btn, .icon-btn:hover { background:var(--ds-surface-2, var(--panel2)); }
+  input, select, textarea { background:var(--ds-surface, var(--panel2)); border-color:var(--ds-line-control, var(--line)); }
+  @media (pointer:coarse) { input, select { min-height:44px; } }
+  .btn, .icon-btn { min-height:44px; }
+  .btn.sm { min-height:44px; padding:0 12px; font-size:14px; }
+  .icon-btn { min-width:44px; }
+  .btn:not(.primary):not(.buy):hover, .icon-btn:hover { border-color:var(--ds-line-control, var(--line)); background:var(--ds-surface-3, var(--panel2)); }
+  .btn.primary:hover, .btn.buy:hover { box-shadow:inset 0 0 0 1px currentColor; }
+  .btn:disabled { opacity:1; color:var(--ds-ink-disabled, var(--muted)); }
+  .nav button { min-height:42px; }
+  .nav button.on { background:var(--ds-ink, var(--text)); color:var(--ds-page, var(--bg)); }
+  .tile { transition:background-color 120ms; }
+  .tile:hover { transform:none; border-color:var(--ds-line-control, var(--line)); background:var(--ds-surface-3, var(--panel)); }
+  .tile.view-only { opacity:1; }
+  .tiles[data-ds-work] { margin-top:0; }
+  :is(button, a, input, select, textarea, summary):focus-visible { outline:2px solid var(--ds-focus, var(--accent)); outline-offset:2px; }
+  /* The first screen (view-home.js draws it, account-story.js words it): a headline, then one card per account. Each card is
+     a chip, plain sentences, three dated parts (the plan, today, value), one button and at most one link. */
+  #homeCards { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap:16px; align-items:start; margin-bottom:16px; }
+  .story { margin:0; min-width:0; overflow-wrap:anywhere; }
+  .story-top p { margin:0 0 6px; font-size:15px; line-height:1.5; }
+  .story-top p:last-child { margin:0; }
+  .story-top span { color:var(--muted); }
+  .story-answer strong { font-size:18px; }
+  .story-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
+  .story-head h2 { font-size:18px; margin:0; }
+  .story-tag { margin:2px 0 0; font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
+  .story-chips { display:flex; gap:6px; flex-wrap:wrap; margin:0; }
+  .story-chip { border:1px solid var(--ds-line-control, var(--line)); border-radius:6px; padding:3px 8px; font-size:12px; font-weight:800; letter-spacing:.5px; white-space:nowrap; }
+  .story-chip.is-running { border-color:var(--buy); color:var(--buy); }
+  .story-chip.is-blocked { border-color:var(--warn); color:var(--warn); }
+  .story-intro { margin:10px 0 0; font-size:15px; line-height:1.5; }
+  .story-part { border-top:1px solid var(--ds-hairline, var(--line)); margin-top:14px; padding-top:12px; }
+  .story-part h3 { margin:0 0 6px; font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); }
+  .story-part p { margin:0 0 6px; font-size:14px; line-height:1.5; }
+  .story-part p.story-note, .story-part p.story-src { font-size:12px; color:var(--muted); }
+  .story-src time.warn { color:var(--warn); font-weight:700; }
+  .story-sum { display:grid; gap:4px; margin:8px 0; }
+  .story-sum div { display:flex; justify-content:space-between; gap:12px; font-size:14px; }
+  .story-sum dt { color:var(--muted); }
+  .story-sum dd { margin:0; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .story-actions { display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-top:14px; }
+  .story-link { display:inline-flex; align-items:center; min-height:44px; color:var(--text); font-size:14px; font-weight:700; }
+  .story-broker > summary { min-height:44px; box-sizing:border-box; padding:11px 0; cursor:pointer; font-size:14px; font-weight:700; line-height:1.5; }
+  .story-broker[open] > summary { margin-bottom:12px; }
+  #homeFoot:empty, #homeTop:empty { display:none; }
+  /* A desktop landing with one or two account tiles puts the watchlist beside them, so no empty band runs beside the
+     paper card (UX audit decision intelligent-trades--intelligent-trades-home); three or more tiles keep the full width. */
+  @media (min-width:1040px) {
+    html[data-trading-view="accounts"] #main { display:flex; flex-wrap:wrap; align-items:flex-start; column-gap:16px; }
+    html[data-trading-view="accounts"] #main > * { flex:1 1 100%; min-width:0; }
+    html[data-trading-view="accounts"] #main > .tiles:has(> .tile:only-child) { flex:0 0 340px; grid-template-columns:1fr; }
+    html[data-trading-view="accounts"] #main > .tiles:has(> .tile:nth-child(2):last-child) { flex:0 0 696px; grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    html[data-trading-view="accounts"] #main > .tiles:is(:has(> .tile:only-child), :has(> .tile:nth-child(2):last-child)) + #wlHost { flex:1 1 400px; }
+  }
+  @media (max-width:720px) {
+    .nav { position:fixed; left:0; right:0; bottom:0; z-index:40; display:flex; gap:4px; border:0; border-top:1px solid var(--ds-hairline, var(--line)); border-radius:0; overflow:visible;
+      background:var(--ds-page, var(--bg)); padding:4px 8px calc(4px + env(safe-area-inset-bottom, 0px)); }
+    .nav button { flex:1; min-width:0; min-height:48px; padding:0 4px; border-radius:10px; font-size:12px; font-weight:600; }
+    .page { padding-top:4px; padding-bottom:calc(128px + env(safe-area-inset-bottom, 0px)); }
+    /* Watchlist rows on a phone: symbol (opens Research), last, today and Remove. */
+    .wl-table .wl-wide, .wl-table .wl-research { display:none; }
+    #wlHost .panel table, #wlHost table.wl-table { display:table; white-space:normal; }
+  }
+</style>
+  <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+  <link rel="stylesheet" href="/api/trading/ui/native-account-details.css" />
+  <link rel="stylesheet" href="/api/trading/ui/portfolio-overview.css" />
+  <script src="/api/trading-charts/vendor/lightweight-charts.js?v=4.2.0"></script>
+</head>
+<body>
+<div class="page">
+  <div class="head">
+    <span class="badge">📈</span>
+    <h1>Trading</h1>
+    <nav class="nav" id="nav" aria-label="Trading sections">
+      <button data-view="accounts" class="on">Accounts</button>
+      <button data-view="strategies">Strategies</button>
+      <button data-view="research">Research</button>
+      <button data-view="reports">Reports</button>
+    </nav>
+    <div class="actions">
+      <div class="acctctx" id="acctCtx" hidden>
+        <button class="btn ghost sm" id="backBtn" title="Back to all accounts">← All accounts</button>
+        <span class="chip"><i id="engineDot"></i><span id="engineState"></span></span>
+        <select id="bookSel" title="Switch account"></select>
+      </div>
+      <button class="icon-btn" id="settingsBtn" title="Settings" aria-label="Settings"><span aria-hidden="true">&#9881;&#xFE0E;</span></button>
+      <button class="btn ghost sm" id="refreshBtn">Refresh</button>
+    </div>
+  </div>
+  <section class="panel" id="researchDraftPanel" hidden aria-label="Research draft">
+    <h2>Continue your research</h2><p class="sub">Review the source context and choose a stock to investigate.</p>
+    <label for="researchDraft">Evidence and questions</label><textarea id="researchDraft" rows="4" maxlength="6000" style="width:100%;display:block;margin:10px 0;font:inherit"></textarea>
+    <label for="researchTicker">Stock ticker</label><input id="researchTicker" maxlength="10" placeholder="Enter a stock ticker">
+    <button class="btn" id="researchDraftGo">Research this stock</button><p class="sub" id="researchDraftStatus" role="status"></p>
+  </section>
+  <div id="main"><div class="spin"><span class="dot"></span> Loading…</div></div>
+  <section class="panel connected-app-actions" aria-label="Connected application actions" style="display:flex;gap:12px;flex-wrap:wrap"></section>
+
+</div>
+
+<div class="modal-overlay" id="settings" hidden>
+  <div class="modal panel" role="dialog" aria-modal="true" aria-label="Settings">
+    <div class="modal-head"><h2>Settings</h2><button class="icon-btn" id="settingsClose" aria-label="Close">&times;</button></div>
+    <div id="settingsBody" class="sub">Loading…</div>
+  </div>
+</div>
+
+<!-- Runtime + one module per view (ADR-136 D2). Classic scripts, global functions — the moved
+     code is byte-compatible with the pre-split page. app.js MUST load first. -->
+<script src="/api/trading/ui/app.js"></script>
+<script src="/api/trading/ui/quote-stream.js"></script>
+<script src="/api/trading/ui/symbol-search.js"></script>
+<script src="/api/trading/ui/shared-positions.js"></script>
+<script src="/api/trading/ui/ticket.js"></script>
+<script src="/api/trading/ui/view-accounts.js"></script>
+<script src="/api/trading/ui/view-account.js"></script>
+<script src="/api/trading/ui/native-paper.js"></script>
+<script src="/api/trading/ui/native-rebalance.js"></script>
+<script src="/api/trading/ui/native-management.js"></script>
+<script src="/api/trading/ui/native-portfolio.js"></script>
+<script src="/api/trading/ui/native-protection-controls.js"></script>
+<script src="/api/trading/ui/native-account-status.js"></script>
+<script src="/api/trading/ui/account-story.js"></script>
+<script src="/api/trading/ui/view-home.js"></script>
+<script src="/api/trading/ui/portfolio-series.js"></script>
+<script src="/api/trading/ui/portfolio-charts.js"></script>
+<script src="/api/trading/ui/view-overview.js"></script>
+<script src="/api/trading/ui/native-account-controls.js"></script>
+<script src="/api/trading/ui/native-account-management.js"></script>
+<script src="/api/trading/ui/native-account-details.js"></script>
+<script src="/api/trading/ui/view-strategies.js"></script>
+<script src="/api/trading/ui/view-events.js"></script>
+<script src="/api/trading/ui/view-futures-review.js"></script>
+<script src="/api/trading/ui/view-futures-loop.js"></script>
+<script src="/api/trading/ui/view-futures-predictions.js"></script>
+<script src="/api/trading/ui/view-futures-archive.js"></script>
+<script src="/api/trading/ui/view-earnings-rules.js"></script>
+<script src="/api/trading/ui/view-research.js"></script>
+<script src="/api/trading/ui/view-quant.js"></script>
+<script src="/api/trading/ui/view-reports.js"></script>
+<script src="/api/trading/ui/native-paper-books.js"></script>
+<script type="module" src="/api/trading/ui/connected-actions.js"></script>
+<!-- boot() runs on DOMContentLoaded from app.js — no inline script (CSP). -->
+</body>
+</html>

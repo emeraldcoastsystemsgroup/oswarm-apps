@@ -1,0 +1,32 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR                                   | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1   | maintainer@emeraldcoastsystemsgroup.com  | Register the existing package-contract suite and declared package-readiness smoke in Test Lab.
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify the declared metadata-only readiness smoke without user data or provider calls.
+    level: integration
+    runner: { kind: smoke, smoke: package-readiness }
+    expected:
+      - The installed capability-ideation readiness marker satisfies its manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: safe-smoke
+  - id: package-contract
+    name: Native Capability Ideation manifest and bot contract
+    purpose: Verify that Capability Ideation declares a runnable workflow and concierge bound to its required capability-ideator bot, exposes only the canonical readiness route, and references no platform-only routes.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/package-contract.test.cjs] }
+    expected:
+      - Workflow phases and chatBot resolve to declared or imported required bots without undeclared CLI tools.
+      - Routes declare only the canonical byte-identical package-smoke readiness route and screens reference no platform-only routes.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never

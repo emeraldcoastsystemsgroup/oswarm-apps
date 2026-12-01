@@ -1,0 +1,1995 @@
+<!DOCTYPE html>
+<!--
+  CHANGE LOG
+  -----------------------------------------------------------------------------
+  SEQ | AUTHOR                                  | DESCRIPTION
+  -----------------------------------------------------------------------------
+  1   | maintainer@emeraldcoastsystemsgroup.com | UX audit batch 7 (payroll--payroll-home): semantic role="tab" module buttons with arrow-key navigation, phone (<600px) 4+More bottom bar and sheet, 4-step Add employee dialog/sheet with blur validation and supported-state select, 44px W-4 switch rows, and single-sentence scope lede.
+  2   | maintainer@emeraldcoastsystemsgroup.com | 2.3.8: surface lede, notices, pay stub footer and confirmation prompts name the product Open Swarm.
+  3   | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 14): the Banking calendar panel states which years each calendar holds and where each list came from, shows a refusal in words for a year a calendar does not hold, and marks the 2027 IRS list as a draft; creating a run says why a pay date moved off a Federal Reserve holiday; the Settings switch names holidays as well as weekends.
+  4   | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 8): Pay & file gains a Federal tax deposits panel (each deposit period's amount and due date with the rule, holiday allowance, draft-calendar warning or refusal, any forced switch to semiweekly, and the $2,500 pay-with-return line per quarter); Settings gains a lookback helper that works out monthly or semiweekly from the four Form 941 line 12 amounts and fills Depositor status for the person to save.
+  5   | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 7): Employees gains a Garnishment orders panel per employee (the orders link on the roster): each order with what it is, its amount or percentage, the date served and its place in priority, and a form that asks for exactly the facts its limit and priority depend on (support percentage and entry date, a levy's Statement of Exemptions and Filing Status, the order of priority between non-support orders); the single Garnishment field is labelled as replaced once orders are on file.
+  6   | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 3): the register's Hours by day editor records an hourly employee's hours on each workday of the period (overtime is then worked out per workweek, counting an earlier check's share of a split workweek); Reports gains the FLSA payroll record (29 CFR 516.2) per employee and date range, naming any item not on file; the employee form asks for title, occupation and home address; Settings asks the day and time the workweek begins.
+  -----------------------------------------------------------------------------
+  Payroll surface — run an ADP-style payroll over your own roster. Self-contained
+  iframe page served by createPayrollRoutes at /api/payroll/. All work is
+  auth-gated server-side; every dollar is computed by the deterministic engine
+  (no LLM). Approving a run requires the explicit confirm — the server returns
+  428 without it. oshal records payroll; it does not move funds.
+-->
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Payroll</title>
+<script>
+  (() => {
+    const supported = ['midnight','daylight','ocean','sakura','forest','gray','black','light-blue','aurora','graphite','amber'];
+    try {
+      const saved = localStorage.getItem('cockpit-theme');
+      if (saved && supported.includes(saved)) {
+        document.documentElement.setAttribute('data-theme', saved);
+      }
+    } catch (_) {}
+  })();
+</script>
+<link rel="stylesheet" href="/fonts/codicon.css" />
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Business shell opens this page with ?audience=company: the pay picture (open
+     runs, last net, roster, payments pending) from the same routes as the full page, painted by the shared kit.
+     Any other request runs the full Payroll page below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  function call(path, body) {
+    var opt = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' } : { credentials: 'same-origin', headers: { Accept: 'application/json' } };
+    return fetch('/api/payroll' + path, opt).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.message || j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; } return j; }); });
+  }
+  function openFull(query) { window.location.assign(window.location.pathname + (query || '')); }
+  function cents(v) { return (Number(v) || 0) / 100; }
+  function name(e) { return e.name || [e.first_name, e.last_name].filter(Boolean).join(' ') || e.employee_id || 'Employee'; }
+  function company(ctx) {
+    return Promise.all([call('/company').catch(function () { return {}; }), call('/employees').catch(function () { return { employees: [] }; }), call('/runs'), call('/home-summary').catch(function () { return null; })]).then(function (r) {
+      var co = (r[0] && r[0].company) || {}, taxYear = r[0] && r[0].taxYear, employees = r[1].employees || [], runs = r[2].runs || [], summary = r[3];
+      var drafts = runs.filter(function (x) { return x.status === 'draft'; }), settled = runs.filter(function (x) { return x.status !== 'draft' && x.status !== 'void'; });
+      var active = employees.filter(function (e) { return !e.status || e.status === 'active'; });
+      var metric = function (id) { return (summary && summary.metrics || []).filter(function (m) { return m.id === id; })[0]; };
+      var stats = [
+        { id: 'employees', label: 'Employees', value: active.length, hint: employees.length !== active.length ? employees.length + ' on file' : null },
+        { id: 'drafts', label: 'Runs to review', value: drafts.length, tone: drafts.length ? 'warn' : null },
+        { id: 'lastNet', label: settled[0] ? 'Net paid ' + A.date(settled[0].pay_date) : 'Net paid', value: settled[0] ? A.money(cents(settled[0].total_net_cents)) : '\u2014' }
+      ];
+      var pending = metric('pending-payments'); if (pending) stats.push({ id: 'pending', label: pending.label, value: pending.value, tone: /^[1-9]/.test(String(pending.value)) ? 'warn' : null });
+      var returned = metric('returned-payments'); if (returned && /^[1-9]/.test(String(returned.value))) stats.push({ id: 'returned', label: returned.label, value: returned.value, tone: 'bad' });
+      return {
+        kicker: 'Payroll', title: co.company_name || 'Payroll',
+        lede: employees.length + ' employees' + (co.pay_frequency ? ' \u00b7 paid ' + co.pay_frequency : '') + (co.state_code ? ' \u00b7 ' + co.state_code : '') + (taxYear ? ' \u00b7 tax year ' + taxYear : ''),
+        actions: [{ label: drafts.length ? 'Review the open run' : 'Run payroll', primary: true, onClick: function () { openFull(); } }],
+        stats: stats,
+        sections: [
+          { kind: 'table', id: 'runs', title: 'Pay runs', empty: 'No pay runs yet.', columns: ['Period', 'Pay date', 'Status', { label: 'Gross', align: 'right' }, { label: 'Net', align: 'right' }],
+            rows: runs.slice(0, 8).map(function (x) { return [A.date(x.period_start) + ' \u2013 ' + A.date(x.period_end), A.date(x.pay_date), { text: x.status || '', tone: x.status === 'draft' ? 'warn' : x.status === 'void' ? 'bad' : 'ok' }, { text: A.money(cents(x.total_gross_cents)) }, { text: A.money(cents(x.total_net_cents)) }]; }) },
+          { kind: 'list', id: 'roster', title: 'Roster', empty: 'No employees yet.', items: employees.slice(0, 12).map(function (e) { return { title: name(e), text: [e.state_code, e.hourly_rate_cents ? A.money(cents(e.hourly_rate_cents)) + '/h' : ''].filter(Boolean).join(' \u00b7 '), badge: e.status || 'active', tone: e.status && e.status !== 'active' ? 'warn' : null }; }) }
+        ]
+      };
+    });
+  }
+  // ADR-164 D6: the other shells' audience (family) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'payroll', escapeLabel: 'Open Payroll in the cockpit', audiences: { company: company, family: company } });
+})();
+</script>
+<style>
+  :root {
+    color-scheme: light dark;
+    --pr-bg: var(--bg-primary, #0f1417);
+    --pr-panel: var(--bg-card, #151b20);
+    --pr-panel-2: var(--bg-secondary, #1c252b);
+    --pr-control: color-mix(in srgb, var(--pr-panel-2) 76%, var(--pr-bg));
+    --pr-line: var(--border-color, #28333a);
+    --pr-text: var(--text-primary, #e9f0f4);
+    --pr-muted: var(--text-secondary, #90a4b0);
+    --pr-accent: var(--accent-primary, #3aa0ff);
+    --pr-accent-2: var(--accent-primary-hover, #9ed0ff);
+    --pr-danger: #ff8b8b;
+    --pr-ok: #37d27f;
+    --pr-shadow: 0 18px 48px rgba(15, 23, 42, .12);
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; font-family:var(--ds-font, system-ui, sans-serif); color:var(--pr-text);
+    background:var(--pr-bg);
+  }
+  .page { width:min(1080px, calc(100% - 36px)); margin:0 auto; padding:26px 0 84px; }
+  .head { display:flex; align-items:center; gap:14px; padding:16px 20px; border:1px solid var(--pr-line); border-radius:14px;
+          background:var(--ds-surface, var(--pr-panel)); margin-bottom:6px; }
+  .head .ico { display:grid; place-items:center; width:44px; height:44px; border-radius:12px;
+               background:color-mix(in srgb, var(--pr-accent) 18%, var(--pr-panel-2)); color:var(--pr-accent); font-size:22px; }
+  h1 { font-size:22px; margin:0; }
+  .sub { color:var(--pr-muted); font-size:13px; margin:10px 2px 16px; line-height:1.5; }
+  .tabs { display:flex; gap:8px; margin-bottom:16px; flex-wrap:nowrap; overflow-x:auto; }
+  .tab { appearance:none; font-family:inherit; background:var(--pr-panel-2); border:1px solid var(--pr-line); border-radius:10px;
+         min-height:44px; padding:10px 16px; cursor:pointer; font-size:14px; font-weight:600; color:var(--pr-text);
+         display:inline-flex; gap:8px; align-items:center; white-space:nowrap; flex-shrink:0; }
+  .tab[aria-selected="true"], .tab.active { background:var(--ds-accent, var(--pr-accent)); border-color:transparent; color:var(--ds-on-accent, var(--text-on-accent, #03121f)); }
+  .tab:focus-visible { outline:2px solid var(--pr-accent); outline-offset:2px; }
+  .panel { background:var(--ds-surface, var(--pr-panel)); border:1px solid var(--pr-line); border-radius:14px;
+           padding:22px; margin-bottom:16px; }
+  .panel h2 { font-size:16px; margin:0 0 12px; }
+  .btn { font-family:inherit; border:none; border-radius:8px; min-height:44px; padding:9px 15px; cursor:pointer; font-size:13px; font-weight:600; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+  .btn[hidden] { display:none; }
+  .btn.primary { background:var(--ds-accent, var(--pr-accent)); color:var(--ds-on-accent, var(--text-on-accent, #03121f)); }
+  .btn.ghost { background:var(--pr-control); border:1px solid var(--pr-line); color:var(--pr-text); }
+  .btn.tertiary { background:transparent; border:1px solid transparent; color:var(--pr-muted); }
+  .btn.tertiary:hover { color:var(--pr-text); }
+  .btn.danger { background:transparent; border:1px solid var(--pr-danger); color:var(--pr-danger); }
+  .btn:disabled { opacity:1; background:var(--ds-surface-2, var(--pr-panel-2)); color:var(--ds-ink-disabled, var(--pr-muted)); cursor:not-allowed; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:end; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:12px; }
+  .field { display:block; }
+  .field[hidden] { display:none; }
+  .field span { display:block; font-size:12px; color:var(--pr-muted); margin-bottom:5px; }
+  .field .req { color:var(--ds-bad, var(--pr-danger)); text-decoration:none; margin-left:3px; font-weight:700; }
+  .field input, .field select { width:100%; min-height:44px; padding:9px 10px; background:var(--pr-control); border:1px solid var(--pr-line);
+    border-radius:8px; color:var(--pr-text); font-size:14px; font-family:inherit; }
+  .field input.invalid, .field select.invalid, .field input[aria-invalid="true"], .field select[aria-invalid="true"] {
+    border-color:var(--ds-bad, var(--pr-danger));
+  }
+  .field .field-err { display:block; min-height:0; margin:4px 0 0; font-size:12px; color:var(--ds-bad, var(--pr-danger)); }
+  .field .field-err:empty { display:none; }
+  .field.chk { display:flex; align-items:center; gap:8px; min-height:44px; }
+  .field.chk input { width:auto; min-height:auto; }
+  .switch-row {
+    display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:44px;
+    padding:8px 12px; border:1px solid var(--pr-line); border-radius:8px; background:var(--pr-control);
+    cursor:pointer; position:relative; user-select:none;
+  }
+  .switch-row .switch-label { font-size:13px; color:var(--pr-text); margin:0; }
+  .switch-row .switch-input { position:absolute; opacity:0; width:1px; height:1px; pointer-events:none; }
+  .switch-row .switch-track {
+    width:38px; height:22px; border-radius:999px; background:var(--pr-line); position:relative; flex-shrink:0;
+    transition:background .15s ease;
+  }
+  .switch-row .switch-thumb {
+    width:18px; height:18px; border-radius:50%; background:var(--pr-text); position:absolute; top:2px; left:2px;
+    transition:transform .15s ease;
+  }
+  .switch-row .switch-input:checked + .switch-track { background:var(--ds-accent, var(--pr-accent)); }
+  .switch-row .switch-input:checked + .switch-track .switch-thumb { background:var(--ds-on-accent, #03121f); transform:translateX(16px); }
+  .switch-row:focus-within { outline:2px solid var(--pr-accent); outline-offset:2px; }
+
+  /* 4-step Add employee dialog on desktop / bottom sheet on phone */
+  dialog.emp-dialog {
+    background:var(--ds-surface-raised, var(--pr-panel)); color:var(--pr-text); border:1px solid var(--pr-line);
+    border-radius:14px; padding:22px; width:min(720px, calc(100% - 32px)); max-height:88dvh; overflow-y:auto;
+    margin:auto;
+  }
+  dialog.emp-dialog::backdrop { background:rgba(0,0,0,.55); }
+  dialog.emp-dialog:not([open]) { display:none; }
+  .sheet-handle { display:none; width:36px; height:4px; border-radius:999px; background:var(--pr-line); margin:0 auto 12px; }
+  .emp-dialog-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+  .emp-dialog-head h2 { margin:0; font-size:18px; }
+  .emp-stepper {
+    list-style:none; padding:0; margin:0 0 16px; display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px;
+  }
+  .emp-step-btn {
+    width:100%; min-height:44px; padding:6px 8px; border-radius:8px; border:1px solid var(--pr-line);
+    background:var(--pr-panel-2); color:var(--pr-muted); font:inherit; font-size:12px; font-weight:600;
+    cursor:pointer; text-align:left; display:flex; align-items:center; gap:6px;
+  }
+  .emp-step-btn .step-num {
+    width:20px; height:20px; border-radius:50%; display:inline-grid; place-items:center; font-size:11px;
+    background:var(--pr-control); color:var(--pr-text); flex-shrink:0;
+  }
+  .emp-step-btn[aria-current="step"] {
+    border-color:var(--ds-accent, var(--pr-accent)); color:var(--pr-text); background:var(--pr-control);
+  }
+  .emp-step-btn[aria-current="step"] .step-num {
+    background:var(--ds-accent, var(--pr-accent)); color:var(--ds-on-accent, #03121f);
+  }
+  .emp-step-pane[hidden] { display:none; }
+  .emp-dialog-foot { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:18px; padding-top:12px; border-top:1px solid var(--pr-line); }
+  .emp-dialog-foot .step-actions { display:flex; gap:10px; align-items:center; margin-left:auto; }
+
+  /* Phone (<600px) 4 + More bottom bar and opaque More sheet */
+  .phone-nav { display:none; }
+  .sheet-backdrop { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:40; }
+  .sheet-backdrop[hidden] { display:none; }
+  .bottom-sheet {
+    position:fixed; left:0; right:0; bottom:0; z-index:41; background:var(--ds-surface-raised, var(--pr-panel));
+    border-top:1px solid var(--pr-line); border-radius:16px 16px 0 0; padding:12px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+  .bottom-sheet[hidden] { display:none; }
+  .bottom-sheet .sheet-handle { display:block; }
+  .more-sheet-list { display:flex; flex-direction:column; gap:6px; }
+  .more-sheet-item {
+    appearance:none; width:100%; min-height:48px; padding:10px 14px; border-radius:10px; border:1px solid var(--pr-line);
+    background:var(--pr-panel-2); color:var(--pr-text); font:inherit; font-size:14px; font-weight:600;
+    display:flex; align-items:center; gap:10px; cursor:pointer; text-align:left;
+  }
+  .more-sheet-item.active { background:var(--ds-accent, var(--pr-accent)); border-color:transparent; color:var(--ds-on-accent, #03121f); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; color:var(--pr-muted); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.4px;
+       padding:6px 8px; border-bottom:1px solid var(--pr-line); }
+  td { padding:7px 8px; border-bottom:1px solid var(--pr-line); }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  td input.cell { width:76px; padding:5px 6px; background:var(--pr-control); border:1px solid var(--pr-line); border-radius:6px;
+    color:var(--pr-text); font-size:13px; text-align:right; }
+  tfoot td { font-weight:700; border-top:2px solid var(--pr-line); }
+  .chip { display:inline-block; border-radius:20px; padding:3px 10px; font-size:11px; font-weight:600; }
+  .chip.draft { background:color-mix(in srgb, var(--pr-accent) 18%, transparent); color:var(--pr-accent-2); }
+  .chip.paid { background:color-mix(in srgb, var(--pr-ok) 18%, transparent); color:var(--pr-ok); }
+  .err { color:var(--pr-danger); font-size:13px; }
+  .ok { color:var(--pr-ok); font-size:13px; }
+  .muted { color:var(--pr-muted); }
+  .spin { color:var(--pr-muted); font-size:14px; padding:28px 0; text-align:center; }
+  a.link { color:var(--pr-accent-2); cursor:pointer; text-decoration:underline; }
+  .stub { background:#fff; color:#111; border-radius:10px; padding:26px; max-width:720px; }
+  .stub h3 { margin:0; font-size:18px; }
+  .stub .small { font-size:11px; color:#555; }
+  .stub table { font-size:12px; }
+  .stub th { color:#555; border-color:#ddd; }
+  .stub td { border-color:#eee; }
+  .stub .net { font-size:20px; font-weight:800; margin-top:12px; }
+  .notice { font-size:12px; color:var(--pr-muted); border:1px dashed var(--pr-line); border-radius:10px; padding:10px 12px; margin-top:10px; }
+  @media print {
+    body * { visibility:hidden; }
+    #stubPrint, #stubPrint * { visibility:visible; }
+    #stubPrint { position:absolute; inset:0; }
+  }
+  @media (max-width:640px) {
+    .page { width:calc(100% - 20px); }
+    .panel { padding:14px 12px; }
+    .field input, .field select { font-size:16px; }
+    table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }
+  @media (max-width:599px) {
+    .page { padding-bottom:104px; }
+    .tabs { display:none; }
+    .phone-nav {
+      display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); position:fixed; left:0; right:0; bottom:0; z-index:30;
+      background:var(--ds-surface, var(--pr-panel)); border-top:1px solid var(--pr-line);
+      padding:4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+    }
+    .phone-nav-btn {
+      appearance:none; border:0; background:transparent; color:var(--pr-muted); font:inherit; font-size:11px; font-weight:600;
+      min-height:48px; padding:4px 2px; border-radius:8px; display:flex; flex-direction:column; align-items:center;
+      justify-content:center; gap:3px; cursor:pointer;
+    }
+    .phone-nav-btn .codicon { font-size:16px; }
+    .phone-nav-btn.active { color:var(--ds-accent, var(--pr-accent)); background:var(--pr-panel-2); }
+    dialog.emp-dialog {
+      width:100%; max-width:100%; margin:auto 0 0 0; border-radius:16px 16px 0 0;
+      padding:14px 16px calc(20px + env(safe-area-inset-bottom, 0px)); max-height:90dvh;
+    }
+    dialog.emp-dialog .sheet-handle { display:block; }
+    .emp-stepper { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="head">
+    <span class="ico"><i class="codicon codicon-organization"></i></span>
+    <div>
+      <h1>Payroll</h1>
+      <div class="muted" style="font-size:12px" id="hdrCompany">&nbsp;</div>
+    </div>
+  </div>
+  <p class="sub" id="payrollLede">Open Swarm records payroll from the <span id="taxYear">2026</span> tax engine; it never moves money or files returns.</p>
+
+  <div class="tabs" id="moduleTabs" role="tablist" aria-label="Payroll modules">
+    <button type="button" class="tab active" role="tab" id="tab-employees" aria-selected="true" aria-controls="view-employees" tabindex="0" data-tab="employees"><i class="codicon codicon-account" aria-hidden="true"></i> Employees</button>
+    <button type="button" class="tab" role="tab" id="tab-runs" aria-selected="false" aria-controls="view-runs" tabindex="-1" data-tab="runs"><i class="codicon codicon-play-circle" aria-hidden="true"></i> Run payroll</button>
+    <button type="button" class="tab" role="tab" id="tab-stubs" aria-selected="false" aria-controls="view-stubs" tabindex="-1" data-tab="stubs"><i class="codicon codicon-file" aria-hidden="true"></i> Pay stubs</button>
+    <button type="button" class="tab" role="tab" id="tab-reports" aria-selected="false" aria-controls="view-reports" tabindex="-1" data-tab="reports"><i class="codicon codicon-graph" aria-hidden="true"></i> Reports</button>
+    <button type="button" class="tab" role="tab" id="tab-filing" aria-selected="false" aria-controls="view-filing" tabindex="-1" data-tab="filing"><i class="codicon codicon-law" aria-hidden="true"></i> Pay &amp; file</button>
+    <button type="button" class="tab" role="tab" id="tab-settle" aria-selected="false" aria-controls="view-settle" tabindex="-1" data-tab="settle"><i class="codicon codicon-inbox" aria-hidden="true"></i> Settlement</button>
+    <button type="button" class="tab" role="tab" id="tab-settings" aria-selected="false" aria-controls="view-settings" tabindex="-1" data-tab="settings"><i class="codicon codicon-gear" aria-hidden="true"></i> Settings</button>
+  </div>
+
+  <div id="msg"></div>
+
+  <!-- ── Employees ─────────────────────────────────────────────────────── -->
+  <div class="view" id="view-employees" role="tabpanel" aria-labelledby="tab-employees">
+    <div class="panel">
+      <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:10px">
+        <h2 style="margin:0">Roster</h2>
+        <button type="button" class="btn primary" id="addEmpBtn" onclick="openEmpForm()">Add employee</button>
+      </div>
+      <div id="empList" class="spin">Loading…</div>
+    </div>
+
+    <div class="panel" id="ordersPanel" hidden>
+      <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:6px">
+        <h2 style="margin:0" id="ordersTitle">Garnishment orders</h2>
+        <button type="button" class="btn ghost" onclick="closeOrders()">Close</button>
+      </div>
+      <div class="notice" style="margin-top:0">Each order is withheld within the federal limits: support up to its own
+        percentage, a creditor writ up to 25% of disposable earnings, a federal agency order up to 15% of disposable pay,
+        and a federal tax levy above the amount IRS Publication 1494 exempts. Where the order of priority is set by your
+        state's law, you set it here and the check says so. Where an order or your state sets a lower amount, enter that.</div>
+      <div id="ordersList" style="margin-top:10px"></div>
+      <h3 style="font-size:14px;margin:16px 0 8px" id="orderFormTitle">Add an order</h3>
+      <div class="grid">
+        <label class="field"><span>Type of order</span>
+          <select id="o_code" onchange="orderTypeSwap()">
+            <option value="GARN_SUPPORT">Child or spousal support</option>
+            <option value="GARN_LEVY">Federal tax levy (IRS Form 668-W)</option>
+            <option value="GARN_STUDENT">Federal agency wage garnishment (includes student loans)</option>
+            <option value="GARN_CREDITOR">Creditor garnishment (court writ)</option>
+          </select></label>
+        <label class="field"><span>Date served on you</span><input id="o_served" type="date" /></label>
+        <label class="field" data-o="amount"><span id="o_amountLabel">Amount per pay ($)</span><input id="o_amount" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+        <label class="field" data-o="pct"><span id="o_pctLabel">Or a percentage the order directs (%)</span><input id="o_pct" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+        <label class="field" data-o="support"><span>Most this support order may take</span>
+          <select id="o_supportPct">
+            <option value="">Choose…</option>
+            <option value="50">50%: supports another spouse or child, nothing over 12 weeks late</option>
+            <option value="55">55%: supports another spouse or child, some over 12 weeks late</option>
+            <option value="60">60%: no other spouse or child, nothing over 12 weeks late</option>
+            <option value="65">65%: no other spouse or child, some over 12 weeks late</option>
+          </select></label>
+        <label class="field" data-o="support"><span>Or a lower maximum the order or your state sets (%)</span><input id="o_supportLower" type="number" min="0" max="65" step="0.01" inputmode="decimal" /></label>
+        <label class="field" data-o="support"><span>Date the support order was entered</span><input id="o_entered" type="date" /></label>
+        <label class="field" data-o="levy"><span>Filing status on the employee's statement</span>
+          <select id="o_levyStatus">
+            <option value="">Statement not returned (counted as married filing separately, no dependents)</option>
+            <option value="single">Single</option><option value="mfj">Married filing jointly</option>
+            <option value="hoh">Head of household</option><option value="mfs">Married filing separately</option>
+          </select></label>
+        <label class="field" data-o="levy"><span>Dependents on the statement</span><input id="o_levyDeps" type="number" min="0" step="1" value="0" /></label>
+        <label class="field" data-o="levy"><span>Additional standard deductions (65 or older, blind)</span><input id="o_levyStd" type="number" min="0" max="4" step="1" value="0" /></label>
+        <label class="field" data-o="levy"><span>Date of the latest statement (if newer than the levy)</span><input id="o_levyStmt" type="date" /></label>
+        <label class="field" data-o="rank"><span>Order of priority among non-support orders (1 first)</span><input id="o_rank" type="number" min="1" max="99" step="1" /></label>
+        <label class="field"><span>Pay to</span><input id="o_payee" maxlength="120" /></label>
+        <label class="field"><span>Case number</span><input id="o_case" maxlength="60" /></label>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button type="button" class="btn primary" onclick="saveOrder(this)" id="o_save">Save order</button>
+        <button type="button" class="btn tertiary" onclick="resetOrderForm()">Clear</button>
+      </div>
+    </div>
+
+    <dialog class="emp-dialog" id="empForm" data-ds-sheet aria-labelledby="empFormTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="emp-dialog-head">
+        <h2 id="empFormTitle">Add employee</h2>
+      </div>
+      <ol class="emp-stepper" id="empStepper" aria-label="Employee onboarding steps">
+        <li><button type="button" class="emp-step-btn" data-step="1" aria-current="step"><span class="step-num">1</span><span>Person &amp; pay</span></button></li>
+        <li><button type="button" class="emp-step-btn" data-step="2"><span class="step-num">2</span><span>Federal W-4</span></button></li>
+        <li><button type="button" class="emp-step-btn" data-step="3"><span class="step-num">3</span><span>Benefits &amp; deductions</span></button></li>
+        <li><button type="button" class="emp-step-btn" data-step="4"><span class="step-num">4</span><span>State</span></button></li>
+      </ol>
+
+      <div class="emp-step-pane" id="empStep1" data-step-pane="1">
+        <div class="grid">
+          <label class="field" for="e_first"><span>First name<abbr class="req" title="Required" aria-hidden="true">*</abbr></span><input id="e_first" required aria-required="true" /><span class="field-err" id="err_first" role="alert"></span></label>
+          <label class="field" for="e_last"><span>Last name<abbr class="req" title="Required" aria-hidden="true">*</abbr></span><input id="e_last" required aria-required="true" /><span class="field-err" id="err_last" role="alert"></span></label>
+          <label class="field" for="e_email"><span>Email</span><input id="e_email" type="email" /></label>
+          <label class="field" for="e_type"><span>Pay type</span>
+            <select id="e_type" onchange="empTypeSwap()"><option value="hourly">Hourly</option><option value="salary">Salary</option></select></label>
+          <label class="field" id="f_salary" for="e_salary" style="display:none"><span>Annual salary ($)<abbr class="req" title="Required" aria-hidden="true">*</abbr></span><input id="e_salary" type="number" min="0" step="0.01" aria-required="true" /><span class="field-err" id="err_salary" role="alert"></span></label>
+          <label class="field" id="f_rate" for="e_rate"><span>Hourly rate ($)<abbr class="req" title="Required" aria-hidden="true">*</abbr></span><input id="e_rate" type="number" min="0" step="0.01" aria-required="true" /><span class="field-err" id="err_rate" role="alert"></span></label>
+          <label class="field" id="f_hours" for="e_hours"><span>Default hours / period</span><input id="e_hours" type="number" min="0" step="0.01" value="80" /></label>
+          <label class="field" for="e_birth"><span>Birth date (401k catch-up tier)</span><input id="e_birth" type="date" /></label>
+          <label class="field" for="e_hire"><span>Hire date</span><input id="e_hire" type="date" /></label>
+          <label class="field" for="e_prefix"><span>Title on payroll records</span>
+            <select id="e_prefix"><option value="">Not given</option><option>Mr.</option><option>Mrs.</option><option>Miss</option><option>Ms.</option></select></label>
+          <label class="field" for="e_occupation"><span>Occupation</span><input id="e_occupation" maxlength="80" /></label>
+          <label class="field" for="e_addr1"><span>Home address</span><input id="e_addr1" maxlength="200" autocomplete="off" /></label>
+          <label class="field" for="e_city"><span>City</span><input id="e_city" maxlength="100" /></label>
+          <label class="field" for="e_zip"><span>ZIP</span><input id="e_zip" maxlength="20" inputmode="numeric" /></label>
+          <label class="field" id="f_term" for="e_term" hidden style="display:none"><span>Termination date</span><input id="e_term" type="date" /></label>
+        </div>
+      </div>
+
+      <div class="emp-step-pane" id="empStep2" data-step-pane="2" hidden>
+        <div class="grid">
+          <label class="field" for="e_filing"><span>W-4 filing status</span>
+            <select id="e_filing"><option value="single">Single / MFS</option><option value="married">Married filing jointly</option><option value="hoh">Head of household</option></select></label>
+          <label class="field" for="e_dep"><span>W-4 Step 3 credits ($/yr)</span><input id="e_dep" type="number" min="0" step="0.01" value="0" /></label>
+          <label class="field" for="e_other"><span>W-4 4a other income ($/yr)</span><input id="e_other" type="number" min="0" step="0.01" value="0" /></label>
+          <label class="field" for="e_ded"><span>W-4 4b deductions ($/yr)</span><input id="e_ded" type="number" min="0" step="0.01" value="0" /></label>
+          <label class="field" for="e_extra"><span>W-4 4c extra withholding ($/period)</span><input id="e_extra" type="number" min="0" step="0.01" value="0" /></label>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:12px">
+          <label class="switch-row" for="e_step2">
+            <span class="switch-label">W-4 Step 2 (two jobs)</span>
+            <input id="e_step2" type="checkbox" role="switch" class="switch-input" aria-checked="false" />
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          </label>
+          <label class="switch-row" for="e_exempt">
+            <span class="switch-label">W-4 exempt from federal withholding</span>
+            <input id="e_exempt" type="checkbox" role="switch" class="switch-input" aria-checked="false" />
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="emp-step-pane" id="empStep3" data-step-pane="3" hidden>
+        <div class="grid">
+          <label class="field" for="e_k401"><span>401(k) pre-tax (%)</span><input id="e_k401" type="number" min="0" max="100" step="0.1" value="0" /></label>
+          <label class="field" for="e_roth"><span>Roth (%)</span><input id="e_roth" type="number" min="0" max="100" step="0.1" value="0" /></label>
+          <label class="field" for="e_health"><span>Health premium ($/period)</span><input id="e_health" type="number" min="0" step="0.01" value="0" /></label>
+          <label class="field" for="e_post"><span>Other post-tax ($/period)</span><input id="e_post" type="number" min="0" step="0.01" value="0" /></label>
+          <label class="field" for="e_garn"><span>Garnishment ($/period), creditor limit; not used once orders are on file</span><input id="e_garn" type="number" min="0" step="0.01" value="0" /></label>
+          <label class="field" for="e_occ"><span>Tipped occupation code (W-2 14b)</span><input id="e_occ" maxlength="8" /></label>
+        </div>
+        <details style="margin-top:12px">
+          <summary class="muted" style="cursor:pointer;font-size:13px">Prior year-to-date (only if you switched payroll systems mid-year)</summary>
+          <div class="notice">These feed the wage-base caps so Social Security, FUTA and the 401(k) limit stay correct for the rest of the year.
+            They are deliberately <b>excluded</b> from the W-2 preview — your previous provider issues its own W-2.</div>
+          <div class="grid" style="margin-top:10px">
+            <label class="field" for="p_year"><span>Prior YTD tax year</span><input id="p_year" type="number" min="2000" step="1" /></label>
+            <label class="field" for="p_wages"><span>Prior YTD taxable wages ($)</span><input id="p_wages" type="number" min="0" step="0.01" value="0" /></label>
+            <label class="field" for="p_sstax"><span>Prior YTD SS-taxable ($)</span><input id="p_sstax" type="number" min="0" step="0.01" value="0" /></label>
+            <label class="field" for="p_def"><span>Prior YTD 401(k) deferrals ($)</span><input id="p_def" type="number" min="0" step="0.01" value="0" /></label>
+            <label class="field" for="p_supp"><span>Prior YTD supplemental ($)</span><input id="p_supp" type="number" min="0" step="0.01" value="0" /></label>
+          </div>
+        </details>
+      </div>
+
+      <div class="emp-step-pane" id="empStep4" data-step-pane="4" hidden>
+        <div class="grid">
+          <label class="field" for="e_statecode">
+            <span>Work state<abbr class="req" title="Required" aria-hidden="true">*</abbr></span>
+            <select id="e_statecode" required aria-required="true" onchange="stateHint()">
+              <option value="">Select work state</option>
+              <option value="AK">AK — Alaska</option>
+              <option value="FL">FL — Florida</option>
+              <option value="IL">IL — Illinois</option>
+              <option value="KY">KY — Kentucky</option>
+              <option value="MO">MO — Missouri</option>
+              <option value="NH">NH — New Hampshire</option>
+              <option value="NV">NV — Nevada</option>
+              <option value="PA">PA — Pennsylvania</option>
+              <option value="SD">SD — South Dakota</option>
+              <option value="TN">TN — Tennessee</option>
+              <option value="TX">TX — Texas</option>
+              <option value="WA">WA — Washington</option>
+              <option value="WY">WY — Wyoming</option>
+            </select>
+            <span class="field-err" id="err_statecode" role="alert"></span>
+          </label>
+          <label class="field" for="e_allow"><span>State allowances (e.g. IL-W-4)</span><input id="e_allow" type="number" min="0" step="1" value="0" /></label>
+          <label class="field" id="f_state_manual" for="e_state" hidden style="display:none"><span>State tax rate (%) — used only if unsupported</span><input id="e_state" type="number" min="0" max="100" step="0.01" value="0" /></label>
+        </div>
+        <div class="notice" id="stateHint">Select a work state to view its verified 2026 withholding rule.</div>
+      </div>
+
+      <div class="emp-dialog-foot">
+        <button type="button" class="btn tertiary" id="empCancelBtn" onclick="closeEmpForm()">Cancel</button>
+        <div class="step-actions">
+          <button type="button" class="btn ghost" id="empBackBtn" onclick="prevEmpStep()" hidden>Back</button>
+          <button type="button" class="btn primary" id="empNextBtn" onclick="nextEmpStep()">Next</button>
+          <button type="button" class="btn primary" id="empSaveBtn" onclick="saveEmployee(this)" hidden>Save</button>
+        </div>
+      </div>
+    </dialog>
+  </div>
+
+  <!-- ── Runs ──────────────────────────────────────────────────────────── -->
+  <div class="view" id="view-runs" role="tabpanel" aria-labelledby="tab-runs" style="display:none">
+    <div class="panel">
+      <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:10px">
+        <h2 style="margin:0">Pay runs</h2>
+        <div class="row">
+          <label class="field"><span>Period start</span><input id="r_start" type="date" /></label>
+          <label class="field"><span>Period end</span><input id="r_end" type="date" /></label>
+          <label class="field"><span>Pay date</span><input id="r_pay" type="date" /></label>
+          <button class="btn primary" onclick="createRun(this)">New pay run</button>
+        </div>
+      </div>
+      <div id="runList" class="spin">Loading…</div>
+    </div>
+    <section class="panel" id="payrollReview" hidden><h2>Continue this pay run</h2><p class="muted">Review the selected run with Finance or prepare a document. Run approval and payment settlement remain separate.</p><div class="connected-app-actions" aria-label="Connected application actions" style="display:flex;gap:12px;flex-wrap:wrap"></div></section>
+    <div class="panel" id="runDetail" style="display:none"></div>
+    <div class="panel" id="dayHours" hidden>
+      <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:6px">
+        <h2 style="margin:0" id="dayHoursTitle">Hours by day</h2>
+        <button type="button" class="btn ghost" onclick="$('dayHours').hidden = true">Close</button>
+      </div>
+      <div class="notice" style="margin-top:0">Enter the hours worked on each workday. Overtime is worked out per
+        workweek from them (29 CFR 778.104), counting hours an earlier check paid in a workweek this period splits,
+        and the days are kept as the daily record the FLSA asks for (29 CFR 516.2(a)(7)).</div>
+      <div class="grid" id="dayHoursGrid" style="margin-top:10px;grid-template-columns:repeat(auto-fill, minmax(140px, 1fr))"></div>
+      <div class="muted" id="dayHoursKeep" style="font-size:12px;margin-top:8px"></div>
+      <div class="row" style="margin-top:12px"><button type="button" class="btn primary" onclick="saveDayHours(this)">Save hours</button></div>
+    </div>
+  </div>
+
+  <!-- ── Stubs ─────────────────────────────────────────────────────────── -->
+  <div class="view" id="view-stubs" role="tabpanel" aria-labelledby="tab-stubs" style="display:none">
+    <div class="panel">
+      <h2>Pay stub</h2>
+      <div class="row">
+        <label class="field" style="min-width:260px"><span>Pay run</span><select id="stubRun"></select></label>
+        <label class="field" style="min-width:220px"><span>Employee</span><select id="stubEmp"></select></label>
+        <button class="btn primary" onclick="loadStub()">View stub</button>
+        <button class="btn ghost" onclick="window.print()">Print</button>
+      </div>
+      <div id="stubPrint" style="margin-top:16px"></div>
+    </div>
+  </div>
+
+  <!-- ── Reports ───────────────────────────────────────────────────────── -->
+  <div class="view" id="view-reports" role="tabpanel" aria-labelledby="tab-reports" style="display:none">
+    <div class="panel">
+      <h2>Tax liability by quarter</h2>
+      <div class="row">
+        <label class="field" style="width:120px"><span>Year</span><input id="repYear" type="number" /></label>
+        <button class="btn primary" onclick="loadLiability()">Load</button>
+      </div>
+      <div id="liabilityOut" style="margin-top:12px"></div>
+    </div>
+    <div class="panel">
+      <h2>W-2 preview <span class="chip draft">preview — not a filing</span></h2>
+      <div class="row">
+        <label class="field" style="min-width:220px"><span>Employee</span><select id="w2Emp"></select></label>
+        <button class="btn primary" onclick="loadW2()">Load</button>
+      </div>
+      <div id="w2Out" style="margin-top:12px"></div>
+    </div>
+    <div class="panel">
+      <h2>FLSA payroll record</h2>
+      <div class="notice">What the Fair Labor Standards Act asks you to keep for each employee (29 CFR 516.2), read
+        from the pay runs you approved: hours each workday and each workweek, the regular rate in a week with
+        overtime, straight-time pay, overtime premium, every addition and deduction, and wages paid. Keep payroll
+        records at least 3 years and time cards at least 2 (29 CFR 516.5, 516.6). Anything not on file is named.</div>
+      <div class="row" style="margin-top:10px">
+        <label class="field" style="min-width:220px"><span>Employee</span><select id="flsaEmp"></select></label>
+        <label class="field"><span>From pay date</span><input id="flsaFrom" type="date" /></label>
+        <label class="field"><span>To pay date</span><input id="flsaTo" type="date" /></label>
+        <button class="btn primary" onclick="loadFlsa(this)">Show record</button>
+        <button class="btn ghost" onclick="window.print()">Print</button>
+      </div>
+      <div id="flsaOut" style="margin-top:12px"></div>
+    </div>
+  </div>
+
+  <!-- ── Pay & file ────────────────────────────────────────────────────── -->
+  <div class="view" id="view-filing" role="tabpanel" aria-labelledby="tab-filing" style="display:none">
+    <div class="panel">
+      <h2>Direct deposit (ACH)</h2>
+      <div class="notice">Open Swarm generates the NACHA file; <b>your own bank executes it</b>. No money moves
+        through Open Swarm and no third party is involved. Send a zero-dollar <b>prenote</b> first if your bank
+        wants accounts validated before a live run.</div>
+      <div class="row" style="margin-top:10px">
+        <label class="field" style="min-width:280px"><span>Paid run</span><select id="achRun"></select></label>
+        <button class="btn primary" onclick="buildAch(false, this)">Download .ach file</button>
+        <button class="btn ghost" onclick="buildAch(true, this)">Prenote (zero dollar)</button>
+      </div>
+      <div id="achOut"></div>
+    </div>
+    <div class="panel">
+      <h2>Tax forms</h2>
+      <div class="notice">Worksheets carrying the exact numbered line values. Open Swarm does <b>not</b> transmit
+        to the IRS or SSA — you or your filing service transcribe these onto the return.</div>
+      <div class="row" style="margin-top:10px">
+        <label class="field" style="width:110px"><span>Year</span><input id="fYear" type="number" /></label>
+        <label class="field" style="width:110px"><span>Quarter</span>
+          <select id="fQtr"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+        <button class="btn primary" onclick="loadForm941()">Form 941</button>
+        <button class="btn primary" onclick="loadForm940()">Form 940</button>
+        <button class="btn primary" onclick="loadFormRt6()">FL RT-6</button>
+      </div>
+      <div id="formOut" style="margin-top:12px"></div>
+    </div>
+    <div class="panel">
+      <h2>Federal tax deposits</h2>
+      <div class="notice">What each deposit period owes and the day it is due, from your paid runs and the
+        <b>Depositor status</b> in Settings. Due dates follow the IRS legal-holiday calendar. You make each deposit
+        through EFTPS or your bank; Open Swarm does not send it.</div>
+      <div class="row" style="margin-top:10px">
+        <label class="field" style="width:110px"><span>Year</span><input id="depYear" type="number" /></label>
+        <button class="btn primary" onclick="loadDeposits(this)">Show deposits</button>
+      </div>
+      <div id="depOut" style="margin-top:12px"></div>
+    </div>
+    <div class="panel">
+      <h2>Electronic W-2 filing (SSA EFW2)</h2>
+      <div class="notice">Builds the machine-readable file you upload to SSA <b>Business Services
+        Online</b>. Run it through <b>AccuWage Online</b> first — AccuWage checks the format, not
+        whether names and Social Security numbers match SSA records. Producing the file decrypts every
+        SSN, so it asks you to confirm.
+        <b>The layout is verified per tax year and an unverified year is refused</b> rather than
+        guessed: tax year 2026 adds Box 12 codes TT and TP, which have no field in the 2025 layout.</div>
+      <div class="row" style="margin-top:10px">
+        <label class="field" style="width:110px"><span>Tax year</span><input id="efwYear" type="number" value="2025" /></label>
+        <button class="btn primary" onclick="buildEfw2(this)">Download W2REPORT</button>
+      </div>
+      <div id="efwOut" style="margin-top:12px"></div>
+    </div>
+    <div class="panel">
+      <h2>W-2</h2>
+      <div class="row">
+        <label class="field" style="min-width:220px"><span>Employee</span><select id="w2DocEmp"></select></label>
+        <button class="btn primary" onclick="buildW2(this)">Produce W-2</button>
+        <button class="btn ghost" onclick="window.print()">Print</button>
+      </div>
+      <div id="w2DocOut" style="margin-top:12px"></div>
+    </div>
+  </div>
+
+  <!-- ── Settlement ────────────────────────────────────────────────────── -->
+  <div class="view" id="view-settle" role="tabpanel" aria-labelledby="tab-settle" style="display:none">
+    <div class="panel">
+      <h2>Did everyone actually get paid?</h2>
+      <div class="notice">Approving a run says who <i>should</i> be paid. A deposit can still come back
+        days later — <b>R02 account closed</b>, <b>R03 no account</b> — and until that return is imported
+        a failed deposit looks exactly like a successful one.</div>
+      <div class="row" style="margin-top:10px">
+        <label class="field" style="min-width:280px"><span>Paid run</span><select id="setRun"></select></label>
+        <button class="btn primary" onclick="loadSettlement(this)">Show settlement</button>
+      </div>
+      <div id="setOut" style="margin-top:12px"></div>
+    </div>
+    <div class="panel">
+      <h2>Import returns and notifications of change</h2>
+      <div class="notice">Paste the return file your bank sends back. A <b>return</b> means the money came
+        back and that person is unpaid. A <b>notification of change</b> means the opposite — the payment
+        succeeded and the bank is correcting the details for next time.</div>
+      <textarea id="retFile" rows="6" placeholder="Paste the .ach return file here"
+        style="width:100%;margin-top:10px;font-family:var(--vscode-editor-font-family,monospace);font-size:12px"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="btn primary" onclick="importReturns(this)">Import</button>
+      </div>
+      <div id="retOut" style="margin-top:12px"></div>
+    </div>
+    <div class="panel">
+      <h2>Print checks</h2>
+      <div class="notice">Allocates check numbers from your sequence — a number, once issued, is never
+        reused. <b>No MICR line is generated.</b> Print onto your bank's pre-encoded check stock: the
+        standard that governs the MICR band is not public, the available vendor documentation
+        contradicts itself on field positions, and a line one position out is rejected by the bank's
+        reader or posted to the wrong account.</div>
+      <div class="row" style="margin-top:10px">
+        <label class="field" style="min-width:280px"><span>Paid run</span><select id="chkRun"></select></label>
+        <button class="btn primary" onclick="issueChecks(this)">Allocate &amp; print</button>
+      </div>
+      <div id="chkOut" style="margin-top:12px"></div>
+    </div>
+    <div class="panel">
+      <h2>Banking calendar</h2>
+      <div class="notice">Two calendars, because they disagree. The <b>Federal Reserve</b> decides whether
+        payroll funds; the <b>IRS</b> decides when a deposit is due. A holiday on a Saturday costs the Fed
+        nothing but still moves the IRS deadline, and DC Emancipation Day moves the deadline while the
+        banks stay open.</div>
+      <div class="row" style="margin-top:10px">
+        <label class="field" style="width:150px"><span>Pay date</span><input id="calDate" type="date" /></label>
+        <button class="btn primary" onclick="checkPayDate(this)">Will it fund?</button>
+        <label class="field" style="width:110px"><span>Year</span><input id="calYear" type="number" /></label>
+        <button class="btn ghost" onclick="loadHolidays(this)">Show holidays</button>
+      </div>
+      <div id="calOut" style="margin-top:12px"></div>
+    </div>
+  </div>
+
+  <!-- ── Settings ──────────────────────────────────────────────────────── -->
+  <div class="view" id="view-settings" role="tabpanel" aria-labelledby="tab-settings" style="display:none">
+    <div class="panel">
+      <h2>Company settings</h2>
+      <div class="grid">
+        <label class="field"><span>Company name</span><input id="c_name" /></label>
+        <label class="field"><span>Pay frequency</span>
+          <select id="c_freq"><option value="weekly">Weekly</option><option value="biweekly">Biweekly</option>
+            <option value="semimonthly">Semimonthly</option><option value="monthly">Monthly</option></select></label>
+        <label class="field"><span>State</span><input id="c_state" maxlength="2" /></label>
+        <label class="field"><span>SUTA rate (%)</span><input id="c_suta" type="number" min="0" max="100" step="0.01" /></label>
+        <label class="field"><span>SUTA wage base ($)</span><input id="c_sutabase" type="number" min="0" step="0.01" /></label>
+        <label class="field"><span>FUTA credit reduction (%)</span><input id="c_futacr" type="number" min="0" max="100" step="0.1" /></label>
+        <label class="field chk"><input id="c_shift" type="checkbox" /><span style="margin:0">Move a pay date off a weekend or Federal Reserve holiday to the banking day before</span></label>
+        <label class="field"><span>Legal name (for W-2 / 941)</span><input id="c_legal" /></label>
+        <label class="field"><span>EIN</span><input id="c_ein" placeholder="12-3456789" /></label>
+        <label class="field"><span>Address</span><input id="c_addr" /></label>
+        <label class="field"><span>City</span><input id="c_city" /></label>
+        <label class="field"><span>ZIP</span><input id="c_zip" /></label>
+        <label class="field"><span>Workweek begins on</span>
+          <select id="c_wkday"><option value="0">Sunday</option><option value="1">Monday</option><option value="2">Tuesday</option>
+            <option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option></select></label>
+        <label class="field"><span>Workweek begins at (time of day)</span><input id="c_wktime" type="time" value="00:00" /></label>
+        <label class="field"><span>Depositor status</span>
+          <select id="c_dep"><option value="monthly">Monthly</option><option value="semiweekly">Semiweekly</option></select></label>
+        <label class="field"><span>Your bank's routing number (ACH)</span><input id="c_odfi" /></label>
+        <label class="field"><span>Your bank's name</span><input id="c_odfiname" /></label>
+        <label class="field"><span>ACH company ID (usually 1 + EIN)</span><input id="c_achid" /></label>
+        <label class="field"><span>Bank name (printed on checks)</span><input id="c_bank" /></label>
+        <label class="field"><span>SSA BSO User ID (8 characters)</span><input id="c_bso" maxlength="8" placeholder="for EFW2 filing" /></label>
+        <label class="field"><span>Contact name</span><input id="c_contact" /></label>
+        <label class="field"><span>Contact phone</span><input id="c_phone" /></label>
+        <label class="field"><span>Contact e-mail</span><input id="c_email" type="email" placeholder="SSA rejects a file without one" /></label>
+        <label class="field"><span>Kind of employer</span>
+          <select id="c_kind"><option value="N">None apply</option><option value="F">Federal government</option>
+            <option value="S">State/local non-501c</option><option value="T">501c non-government</option>
+            <option value="Y">State/local 501c</option></select></label>
+        <label class="field"><span>Employment code</span>
+          <select id="c_emp"><option value="R">Regular (941)</option><option value="A">Agriculture (943)</option>
+            <option value="H">Household (Sch H)</option><option value="F">Regular (944)</option>
+            <option value="M">Military</option><option value="Q">Medicare-qualified government</option>
+            <option value="X">Railroad (CT-1)</option></select></label>
+      </div>
+      <details class="notice" id="lookbackBox">
+        <summary><b>Monthly or semiweekly? Work it out from your lookback period</b></summary>
+        <div style="margin:8px 0">Enter the tax you reported on Form 941, line 12 for each quarter below, as first
+          filed: a later correction on Form 941-X does not count. Enter 0 for a quarter before your business started.</div>
+        <div class="row">
+          <label class="field" style="width:110px"><span>For year</span><input id="lbYear" type="number" /></label>
+          <label class="field chk"><input id="lb944" type="checkbox" /><span style="margin:0">I filed Form 944 for either of the two years before</span></label>
+          <button class="btn ghost" onclick="lookbackQuarters(this)">Show the quarters</button>
+        </div>
+        <div class="grid" id="lbFields" style="margin-top:8px"></div>
+        <div id="lbOut" style="margin-top:8px"></div>
+      </details>
+      <div class="notice">The 0.6% FUTA rate assumes the full 5.4% state credit. Employers in a credit-reduction state
+        (California and the U.S. Virgin Islands most recently) owe more — enter the extra percentage here.</div>
+      <div class="row" style="margin-top:14px"><button class="btn primary" onclick="saveCompany()">Save settings</button></div>
+      <div class="notice">Tax tables carry the <b><span id="taxYear2">—</span></b> federal figures (Pub 15-T percentage method,
+        SSA wage base, FUTA). They are versioned data — verify against the current IRS/SSA release before a live payroll.
+        Frequency changes apply to newly created runs.</div>
+    </div>
+  </div>
+</div>
+
+<!-- Phone (<600px) bottom module bar: 4 primary modules + More sheet -->
+<nav class="phone-nav" id="phoneNavBar" aria-label="Payroll modules">
+  <button type="button" class="phone-nav-btn active" data-phone-tab="employees"><i class="codicon codicon-account" aria-hidden="true"></i><span>Employees</span></button>
+  <button type="button" class="phone-nav-btn" data-phone-tab="runs"><i class="codicon codicon-play-circle" aria-hidden="true"></i><span>Run payroll</span></button>
+  <button type="button" class="phone-nav-btn" data-phone-tab="stubs"><i class="codicon codicon-file" aria-hidden="true"></i><span>Pay stubs</span></button>
+  <button type="button" class="phone-nav-btn" data-phone-tab="reports"><i class="codicon codicon-graph" aria-hidden="true"></i><span>Reports</span></button>
+  <button type="button" class="phone-nav-btn" id="phoneMoreBtn" aria-expanded="false" aria-controls="moreModulesSheet"><i class="codicon codicon-ellipsis" aria-hidden="true"></i><span>More</span></button>
+</nav>
+<div class="sheet-backdrop" id="moreSheetBackdrop" hidden></div>
+<section class="bottom-sheet" id="moreModulesSheet" data-ds-sheet aria-label="More payroll modules" hidden>
+  <div class="sheet-handle" aria-hidden="true"></div>
+  <div class="more-sheet-list">
+    <button type="button" class="more-sheet-item" data-more-tab="filing"><i class="codicon codicon-law" aria-hidden="true"></i> Pay &amp; file</button>
+    <button type="button" class="more-sheet-item" data-more-tab="settle"><i class="codicon codicon-inbox" aria-hidden="true"></i> Settlement</button>
+    <button type="button" class="more-sheet-item" data-more-tab="settings"><i class="codicon codicon-gear" aria-hidden="true"></i> Settings</button>
+    <button type="button" class="btn tertiary" id="closeMoreSheetBtn">Close</button>
+  </div>
+</section>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const state = { company: null, employees: [], runs: [], editingEmp: null, currentRun: null, empStep: 1, supportedStates: ['AK','FL','IL','KY','MO','NH','NV','PA','SD','TN','TX','WA','WY'] };
+
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const fmt$ = (c) => (Number(c || 0) / 100).toLocaleString('en-US', { style:'currency', currency:'USD' });
+/** A saved instant in the viewer's own time zone ("Oct 13, 2026, 7:25 AM CDT"), never a raw UTC ISO string;
+ *  an unreadable value is shown as it came. */
+const fmtStamp = (iso) => { const t = new Date(iso); return Number.isNaN(t.getTime()) ? String(iso || '') : t.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }); };
+/* Reject garbage rather than coercing it. `Number('8O')` is NaN, JSON.stringify
+   turns NaN into null, and the server reads null as 0 — which silently zeroes a
+   paycheck. A typo must stop the save, not quietly pay nothing. */
+const toC = (v) => {
+  const s = String(v ?? '').trim();
+  if (s === '') return 0;
+  const n = Number(s);
+  if (!Number.isFinite(n) || n < 0) throw new RangeError(`"${v}" is not a valid amount.`);
+  return Math.round(n * 100);
+};
+const toNum = (v) => {
+  const s = String(v ?? '').trim();
+  if (s === '') return 0;
+  const n = Number(s);
+  if (!Number.isFinite(n) || n < 0) throw new RangeError(`"${v}" is not a valid number.`);
+  return n;
+};
+/* Every mutating action runs through here: the button disables for the duration,
+   so a double-click cannot create two runs or approve twice. */
+const inFlight = new Set();
+async function once(key, btn, fn) {
+  if (inFlight.has(key)) return;
+  inFlight.add(key);
+  if (btn) btn.disabled = true;
+  try { await fn(); }
+  finally { inFlight.delete(key); if (btn) btn.disabled = false; }
+}
+const fromC = (c) => (Number(c || 0) / 100).toFixed(2);
+const fmtD = (d) => String(d || '').slice(0, 10);
+
+function msg(text, isErr) {
+  $('msg').innerHTML = text ? `<div class="panel ${isErr ? 'err' : 'ok'}" style="padding:10px 16px">${esc(text)}</div>` : '';
+  if (text) setTimeout(() => { if ($('msg').textContent.trim() === text) $('msg').innerHTML = ''; }, 6000);
+}
+
+async function api(path, opts) {
+  const r = await fetch('/api/payroll' + path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts));
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(body.message || body.error || ('HTTP ' + r.status)), { status: r.status, body });
+  return body;
+}
+
+/* ── tabs + phone bottom bar + More sheet ─────────────────────────────── */
+const MORE_TABS = new Set(['filing', 'settle', 'settings']);
+function toggleMoreSheet(open) {
+  const sheet = $('moreModulesSheet'), back = $('moreSheetBackdrop'), btn = $('phoneMoreBtn');
+  if (sheet) sheet.hidden = !open;
+  if (back) back.hidden = !open;
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+function selectModule(tabId, focusTab) {
+  const tabs = Array.from(document.querySelectorAll('.tab[role="tab"]'));
+  tabs.forEach((x) => {
+    const active = x.dataset.tab === tabId;
+    x.classList.toggle('active', active);
+    x.setAttribute('aria-selected', active ? 'true' : 'false');
+    x.tabIndex = active ? 0 : -1;
+    if (active && focusTab && typeof x.focus === 'function') x.focus();
+  });
+  document.querySelectorAll('.phone-nav-btn[data-phone-tab]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.phoneTab === tabId);
+  });
+  const moreBtn = $('phoneMoreBtn');
+  if (moreBtn) moreBtn.classList.toggle('active', MORE_TABS.has(tabId));
+  document.querySelectorAll('.more-sheet-item[data-more-tab]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.moreTab === tabId);
+  });
+  toggleMoreSheet(false);
+  document.querySelectorAll('.view').forEach((v) => { v.style.display = 'none'; });
+  const target = $('view-' + tabId);
+  if (target) target.style.display = '';
+  if (tabId === 'stubs') fillStubSelectors();
+  if (tabId === 'reports') fillReportSelectors();
+  if (tabId === 'filing') fillFilingSelectors();
+  if (tabId === 'settle') fillSettleSelectors();
+}
+document.querySelectorAll('.tab[role="tab"]').forEach((t) => {
+  t.addEventListener('click', () => selectModule(t.dataset.tab, false));
+  t.addEventListener('keydown', (ev) => {
+    const tabs = Array.from(document.querySelectorAll('.tab[role="tab"]'));
+    const idx = tabs.indexOf(t);
+    if (idx < 0) return;
+    let next = -1;
+    if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') next = (idx + 1) % tabs.length;
+    else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') next = (idx - 1 + tabs.length) % tabs.length;
+    else if (ev.key === 'Home') next = 0;
+    else if (ev.key === 'End') next = tabs.length - 1;
+    if (next >= 0) {
+      ev.preventDefault();
+      selectModule(tabs[next].dataset.tab, true);
+    }
+  });
+});
+document.querySelectorAll('.phone-nav-btn[data-phone-tab]').forEach((b) => {
+  b.addEventListener('click', () => selectModule(b.dataset.phoneTab, false));
+});
+document.querySelectorAll('.more-sheet-item[data-more-tab]').forEach((b) => {
+  b.addEventListener('click', () => selectModule(b.dataset.moreTab, false));
+});
+if ($('phoneMoreBtn')) $('phoneMoreBtn').addEventListener('click', () => toggleMoreSheet($('moreModulesSheet').hidden));
+if ($('closeMoreSheetBtn')) $('closeMoreSheetBtn').addEventListener('click', () => toggleMoreSheet(false));
+if ($('moreSheetBackdrop')) $('moreSheetBackdrop').addEventListener('click', () => toggleMoreSheet(false));
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && $('moreModulesSheet') && !$('moreModulesSheet').hidden) toggleMoreSheet(false);
+});
+
+/* ── company ──────────────────────────────────────────────────────────── */
+async function loadCompany() {
+  const r = await api('/company');
+  state.company = r.company;
+  $('taxYear').textContent = r.taxYear; $('taxYear2').textContent = r.taxYear;
+  $('hdrCompany').textContent = `${r.company.company_name} — ${r.company.pay_frequency}, ${r.company.state_code}`;
+  $('c_name').value = r.company.company_name; $('c_freq').value = r.company.pay_frequency;
+  $('c_state').value = r.company.state_code; $('c_suta').value = Number(r.company.suta_rate_pct);
+  $('c_sutabase').value = fromC(r.company.suta_wage_base_cents);
+  $('c_futacr').value = Number(r.company.futa_credit_reduction_pct || 0);
+  $('c_shift').checked = r.company.shift_pay_date !== false;
+  $('c_legal').value = r.company.legal_name || '';
+  $('c_ein').value = r.company.ein_masked || '';
+  $('c_addr').value = r.company.address_line1 || '';
+  $('c_city').value = r.company.city || '';
+  $('c_zip').value = r.company.postal_code || '';
+  $('c_dep').value = r.company.depositor_status || 'monthly';
+  $('c_wkday').value = String(r.company.workweek_start_day || 0); $('c_wktime').value = r.company.workweek_start_time || '00:00';
+  $('c_odfi').value = r.company.ach_odfi_routing || '';
+  $('c_odfiname').value = r.company.ach_odfi_name || '';
+  $('c_achid').value = r.company.ach_company_id || '';
+  $('c_bank').value = r.company.bank_name || '';
+  $('c_bso').value = r.company.bso_user_id || '';
+  $('c_contact').value = r.company.contact_name || '';
+  $('c_phone').value = r.company.contact_phone || '';
+  $('c_email').value = r.company.contact_email || '';
+  $('c_kind').value = r.company.kind_of_employer || 'N';
+  $('c_emp').value = r.company.employment_code || 'R';
+  $('repYear').value = r.taxYear;
+  if (!$('lbYear').value) $('lbYear').value = r.taxYear;
+}
+async function saveCompany() {
+  try {
+    await api('/company', { method:'PUT', body: JSON.stringify({
+      companyName: $('c_name').value, payFrequency: $('c_freq').value, stateCode: $('c_state').value,
+      sutaRatePct: Number($('c_suta').value), sutaWageBaseCents: toC($('c_sutabase').value),
+      futaCreditReductionPct: Number($('c_futacr').value), shiftPayDate: $('c_shift').checked,
+      achOdfiRouting: $('c_odfi').value, achOdfiName: $('c_odfiname').value,
+      achCompanyId: $('c_achid').value, bankName: $('c_bank').value,
+      bsoUserId: $('c_bso').value, contactName: $('c_contact').value,
+      contactPhone: $('c_phone').value, contactEmail: $('c_email').value,
+      kindOfEmployer: $('c_kind').value, employmentCode: $('c_emp').value }) });
+    // Identity lives on its own audited route. A masked EIN means "unchanged" —
+    // sending the mask back would overwrite the real value with bullets.
+    const ein = $('c_ein').value.trim();
+    await api('/company/identity', { method:'PUT', body: JSON.stringify({
+      legalName: $('c_legal').value, addressLine1: $('c_addr').value, city: $('c_city').value,
+      postalCode: $('c_zip').value, depositorStatus: $('c_dep').value,
+      workweekStartDay: Number($('c_wkday').value), workweekStartTime: $('c_wktime').value || '00:00',
+      ...(ein && !ein.includes('•') ? { ein } : {}) }) });
+    await loadCompany(); msg('Settings saved.');
+  } catch (e) { msg(e.message, true); }
+}
+
+/* ── employees ────────────────────────────────────────────────────────── */
+async function loadEmployees() {
+  const r = await api('/employees');
+  state.employees = r.employees;
+  const active = r.employees.filter((e) => e.status === 'active');
+  $('empList').innerHTML = !r.employees.length
+    ? '<div class="muted">No employees yet — add your first.</div>'
+    : `<table><thead><tr><th>Name</th><th>Type</th><th class="num">Rate</th><th>W-4</th><th>Status</th><th></th></tr></thead><tbody>` +
+      r.employees.map((e) => `<tr>
+        <td>${esc(e.first_name)} ${esc(e.last_name)}<div class="muted" style="font-size:11px">${esc(e.email || '')}</div></td>
+        <td>${e.comp_type}</td>
+        <td class="num">${e.comp_type === 'salary' ? fmt$(e.annual_salary_cents) + '/yr' : fmt$(e.hourly_rate_cents) + '/hr'}</td>
+        <td>${esc(e.filing_status)}${e.w4_step2 ? ' +step2' : ''}</td>
+        <td><span class="chip ${e.status === 'active' ? 'paid' : 'draft'}">${esc(e.status)}</span></td>
+        <td class="num"><a class="link" onclick="openEmpForm('${e.employee_id}')">edit</a> ·
+            <a class="link" onclick="openOrders('${e.employee_id}')">orders</a> ·
+            <a class="link" onclick="removeEmployee('${e.employee_id}')">remove</a></td></tr>`).join('') +
+      `</tbody></table><div class="muted" style="font-size:12px;margin-top:8px">${active.length} active</div>`;
+}
+const STATE_LABELS = {
+  AK: 'AK — Alaska', FL: 'FL — Florida', IL: 'IL — Illinois', KY: 'KY — Kentucky',
+  MO: 'MO — Missouri', NH: 'NH — New Hampshire', NV: 'NV — Nevada', PA: 'PA — Pennsylvania',
+  SD: 'SD — South Dakota', TN: 'TN — Tennessee', TX: 'TX — Texas', WA: 'WA — Washington', WY: 'WY — Wyoming',
+};
+function renderStateOptions(extraCode) {
+  const sel = $('e_statecode');
+  if (!sel) return;
+  const codes = [...new Set(state.supportedStates.map((c) => String(c).toUpperCase()))].sort();
+  let html = '<option value="">Select work state</option>' +
+    codes.map((c) => `<option value="${esc(c)}">${esc(STATE_LABELS[c] || c)}</option>`).join('');
+  const extra = String(extraCode || '').trim().toUpperCase();
+  if (extra && !codes.includes(extra)) {
+    html += `<option value="${esc(extra)}">${esc(extra)} (unsupported — manual rate)</option>`;
+  }
+  sel.innerHTML = html;
+}
+async function syncSupportedStates() {
+  try {
+    const r = await api('/states');
+    if (Array.isArray(r.supported) && r.supported.length) {
+      state.supportedStates = r.supported;
+      const cur = $('e_statecode') ? $('e_statecode').value : '';
+      renderStateOptions(cur);
+      if (cur && $('e_statecode')) $('e_statecode').value = cur;
+    }
+  } catch (_) { /* retain verified default list */ }
+}
+function setFieldValidity(inputId, errId, errMsg) {
+  const inp = $(inputId), err = $(errId);
+  if (inp) {
+    inp.classList.toggle('invalid', !!errMsg);
+    if (errMsg) inp.setAttribute('aria-invalid', 'true');
+    else inp.removeAttribute('aria-invalid');
+  }
+  if (err) err.textContent = errMsg || '';
+  return !errMsg;
+}
+function validateEmpField(kind) {
+  if (kind === 'first') return setFieldValidity('e_first', 'err_first', $('e_first').value.trim() ? '' : 'Enter a first name.');
+  if (kind === 'last') return setFieldValidity('e_last', 'err_last', $('e_last').value.trim() ? '' : 'Enter a last name.');
+  if (kind === 'pay') {
+    const salary = $('e_type').value === 'salary';
+    setFieldValidity(salary ? 'e_rate' : 'e_salary', salary ? 'err_rate' : 'err_salary', '');
+    const id = salary ? 'e_salary' : 'e_rate';
+    const errId = salary ? 'err_salary' : 'err_rate';
+    const raw = $(id).value.trim();
+    const ok = raw !== '' && Number.isFinite(Number(raw)) && Number(raw) > 0;
+    return setFieldValidity(id, errId, ok ? '' : (salary ? 'Enter an annual salary greater than 0.' : 'Enter an hourly rate greater than 0.'));
+  }
+  if (kind === 'statecode') {
+    return setFieldValidity('e_statecode', 'err_statecode', $('e_statecode').value.trim() ? '' : 'Select a work state.');
+  }
+  return true;
+}
+function clearEmpErrors() {
+  ['first', 'last', 'pay', 'statecode'].forEach((k) => {
+    const map = { first: ['e_first', 'err_first'], last: ['e_last', 'err_last'], pay: ['e_rate', 'err_rate'], statecode: ['e_statecode', 'err_statecode'] }[k];
+    setFieldValidity(map[0], map[1], '');
+  });
+  setFieldValidity('e_salary', 'err_salary', '');
+}
+function setEmpStep(step) {
+  const n = Math.max(1, Math.min(4, Number(step) || 1));
+  state.empStep = n;
+  for (let i = 1; i <= 4; i++) {
+    const pane = $('empStep' + i);
+    if (pane) pane.hidden = i !== n;
+  }
+  document.querySelectorAll('.emp-step-btn[data-step]').forEach((b) => {
+    if (Number(b.dataset.step) === n) b.setAttribute('aria-current', 'step');
+    else b.removeAttribute('aria-current');
+  });
+  if ($('empBackBtn')) $('empBackBtn').hidden = n === 1;
+  if ($('empNextBtn')) $('empNextBtn').hidden = n === 4;
+  if ($('empSaveBtn')) $('empSaveBtn').hidden = n !== 4;
+}
+function validateStep1() {
+  const okFirst = validateEmpField('first');
+  const okLast = validateEmpField('last');
+  const okPay = validateEmpField('pay');
+  if (!okFirst) { $('e_first').focus(); return false; }
+  if (!okLast) { $('e_last').focus(); return false; }
+  if (!okPay) { ($('e_type').value === 'salary' ? $('e_salary') : $('e_rate')).focus(); return false; }
+  return true;
+}
+function nextEmpStep() {
+  if (state.empStep === 1 && !validateStep1()) return;
+  setEmpStep(state.empStep + 1);
+}
+function prevEmpStep() { setEmpStep(state.empStep - 1); }
+document.querySelectorAll('.emp-step-btn[data-step]').forEach((b) => {
+  b.addEventListener('click', () => {
+    const target = Number(b.dataset.step);
+    if (target > 1 && state.empStep === 1 && !validateStep1()) return;
+    setEmpStep(target);
+  });
+});
+[['e_first', 'first'], ['e_last', 'last'], ['e_rate', 'pay'], ['e_salary', 'pay'], ['e_statecode', 'statecode']].forEach(([id, kind]) => {
+  const el = $(id);
+  if (!el) return;
+  el.addEventListener('blur', () => validateEmpField(kind));
+  el.addEventListener(id === 'e_statecode' ? 'change' : 'input', () => { if (el.classList.contains('invalid')) validateEmpField(kind); });
+});
+['e_step2', 'e_exempt'].forEach((id) => {
+  const el = $(id);
+  if (el) el.addEventListener('change', () => el.setAttribute('aria-checked', el.checked ? 'true' : 'false'));
+});
+
+function empTypeSwap() {
+  const salary = $('e_type').value === 'salary';
+  $('f_salary').style.display = salary ? '' : 'none';
+  $('f_rate').style.display = salary ? 'none' : '';
+  $('f_hours').style.display = salary ? 'none' : '';
+}
+async function stateHint() {
+  const code = ($('e_statecode').value || '').toUpperCase();
+  const manualField = $('f_state_manual');
+  if (manualField) {
+    const unsupported = !!code && !state.supportedStates.includes(code);
+    manualField.hidden = !unsupported;
+    manualField.style.display = unsupported ? '' : 'none';
+  }
+  if (!code || code.length < 2) { $('stateHint').textContent = 'Select a work state to view its verified 2026 withholding rule.'; return; }
+  try {
+    const r = await api('/states?code=' + encodeURIComponent(code));
+    const d = r.detail || {};
+    $('stateHint').innerHTML = d.supported
+      ? `<b class="ok">${esc(code)} is supported</b> (${esc(d.kind)}) — ${esc(d.note)}`
+      : `<b class="err">${esc(code)} has no verified table.</b> ${esc(d.note)}`;
+  } catch (_) { /* hint only */ }
+}
+
+function openEmpForm(id) {
+  const e = id ? state.employees.find((x) => x.employee_id === id) : null;
+  state.editingEmp = id || null;
+  $('empFormTitle').textContent = e ? `Edit ${e.first_name} ${e.last_name}` : 'Add employee';
+  $('e_first').value = e ? e.first_name : ''; $('e_last').value = e ? e.last_name : ''; $('e_email').value = e ? (e.email || '') : '';
+  $('e_type').value = e ? e.comp_type : 'hourly'; $('e_salary').value = e ? fromC(e.annual_salary_cents) : '';
+  $('e_rate').value = e ? fromC(e.hourly_rate_cents) : ''; $('e_hours').value = e ? Number(e.default_hours) : 80;
+  $('e_filing').value = e ? e.filing_status : 'single';
+  $('e_step2').checked = !!(e && e.w4_step2); $('e_step2').setAttribute('aria-checked', $('e_step2').checked ? 'true' : 'false');
+  $('e_dep').value = e ? fromC(e.w4_dependents_credit_cents) : 0; $('e_other').value = e ? fromC(e.w4_other_income_cents) : 0;
+  $('e_ded').value = e ? fromC(e.w4_deductions_cents) : 0; $('e_extra').value = e ? fromC(e.w4_extra_withholding_cents) : 0;
+  $('e_k401').value = e ? Number(e.k401_pct) : 0; $('e_roth').value = e ? Number(e.roth_pct) : 0;
+  $('e_health').value = e ? fromC(e.health_per_period_cents) : 0; $('e_post').value = e ? fromC(e.other_posttax_cents) : 0;
+  $('e_garn').value = e ? fromC(e.garnishment_cents) : 0;
+  $('e_state').value = e ? Number(e.state_rate_pct) : 0;
+  const savedState = e ? String(e.state_code || '').toUpperCase() : '';
+  renderStateOptions(savedState);
+  $('e_statecode').value = savedState;
+  $('e_allow').value = e ? Number(e.state_allowances || 0) : 0;
+  $('e_exempt').checked = !!(e && e.w4_exempt); $('e_exempt').setAttribute('aria-checked', $('e_exempt').checked ? 'true' : 'false');
+  $('e_occ').value = e ? (e.tipped_occupation_code || '') : '';
+  $('e_birth').value = e ? fmtD(e.birth_date) : '';
+  $('e_prefix').value = e ? (e.name_prefix || '') : ''; $('e_occupation').value = e ? (e.occupation || '') : '';
+  $('e_addr1').value = e ? (e.address_line1 || '') : ''; $('e_city').value = e ? (e.city || '') : ''; $('e_zip').value = e ? (e.postal_code || '') : '';
+  $('e_hire').value = e ? fmtD(e.hire_date) : '';
+  $('e_term').value = e ? fmtD(e.termination_date) : '';
+  if ($('f_term')) { $('f_term').hidden = !e; $('f_term').style.display = e ? '' : 'none'; }
+  $('p_year').value = e && e.prior_ytd_year ? e.prior_ytd_year : '';
+  $('p_wages').value = e ? fromC(e.prior_ytd_taxable_wages_cents) : 0;
+  $('p_sstax').value = e ? fromC(e.prior_ytd_ss_taxable_cents) : 0;
+  $('p_def').value = e ? fromC(e.prior_ytd_deferral_cents) : 0;
+  $('p_supp').value = e ? fromC(e.prior_ytd_supplemental_cents) : 0;
+  clearEmpErrors();
+  setEmpStep(1);
+  stateHint();
+  empTypeSwap();
+  const dlg = $('empForm');
+  dlg.style.display = '';
+  if (typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
+  else dlg.setAttribute('open', '');
+}
+function closeEmpForm() {
+  const dlg = $('empForm');
+  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
+  dlg.removeAttribute('open');
+  dlg.style.display = 'none';
+  state.editingEmp = null;
+}
+async function saveEmployee(btn) {
+  return once('saveEmp', btn, () => saveEmployeeInner());
+}
+async function saveEmployeeInner() {
+  if (!validateStep1()) { setEmpStep(1); return; }
+  if (!validateEmpField('statecode')) { setEmpStep(4); $('e_statecode').focus(); return; }
+  let body;
+  try {
+  body = {
+    firstName: $('e_first').value.trim(), lastName: $('e_last').value.trim(), email: $('e_email').value,
+    compType: $('e_type').value, annualSalaryCents: toC($('e_salary').value), hourlyRateCents: toC($('e_rate').value),
+    defaultHours: Number($('e_hours').value), filingStatus: $('e_filing').value, w4Step2: $('e_step2').checked,
+    w4DependentsCreditCents: toC($('e_dep').value), w4OtherIncomeCents: toC($('e_other').value),
+    w4DeductionsCents: toC($('e_ded').value), w4ExtraWithholdingCents: toC($('e_extra').value),
+    k401Pct: Number($('e_k401').value), rothPct: Number($('e_roth').value),
+    healthPerPeriodCents: toC($('e_health').value), otherPostTaxCents: toC($('e_post').value), garnishmentCents: toC($('e_garn').value),
+    stateRatePct: Number($('e_state').value), stateCode: $('e_statecode').value,
+    stateAllowances: Number($('e_allow').value), w4Exempt: $('e_exempt').checked,
+    tippedOccupationCode: $('e_occ').value,
+    namePrefix: $('e_prefix').value, occupation: $('e_occupation').value.trim(),
+    addressLine1: $('e_addr1').value.trim(), city: $('e_city').value.trim(), postalCode: $('e_zip').value.trim(),
+    birthDate: $('e_birth').value || null, hireDate: $('e_hire').value || null,
+    terminationDate: state.editingEmp ? ($('e_term').value || null) : null,
+    priorYtdYear: $('p_year').value || null,
+    priorYtdTaxableWagesCents: toC($('p_wages').value), priorYtdSsTaxableCents: toC($('p_sstax').value),
+    priorYtdDeferralCents: toC($('p_def').value), priorYtdSupplementalCents: toC($('p_supp').value),
+  };
+  } catch (e) { msg(e.message, true); return; }
+  try {
+    if (state.editingEmp) await api('/employees/' + state.editingEmp, { method:'PUT', body: JSON.stringify(body) });
+    else await api('/employees', { method:'POST', body: JSON.stringify(body) });
+    closeEmpForm(); await loadEmployees(); msg('Employee saved.');
+  } catch (e) { msg(e.message, true); }
+}
+async function removeEmployee(id) {
+  if (!window.confirm('Remove this employee? (Terminates if they have pay history.)')) return;
+  try { const r = await api('/employees/' + id, { method:'DELETE' }); await loadEmployees(); msg(r.terminated ? 'Employee terminated (has pay history).' : 'Employee deleted.'); }
+  catch (e) { msg(e.message, true); }
+}
+
+/* ── hours by day ─────────────────────────────────────────────────────── */
+/** Total hours across a line's workweeks (stored as JSON). */
+function weekHoursTotal(v) {
+  let o = v;
+  try { if (typeof v === 'string') o = JSON.parse(v); } catch (e) { o = {}; }
+  return Object.values(o || {}).reduce((a, h) => a + Number(h || 0), 0);
+}
+state.dayHoursFor = null; state.dayHoursKeep = [];
+/** The days of a period, YYYY-MM-DD. */
+function periodDays(start, end) {
+  const out = [];
+  for (let d = new Date(start + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= end && out.length < 62; d.setUTCDate(d.getUTCDate() + 1)) out.push(d.toISOString().slice(0, 10));
+  return out;
+}
+/** The amounts on an hours-and-rate line, as earning rows, so moving to daily hours keeps them. */
+function linePayRows(l) {
+  const rows = [];
+  if (Number(l.bonus_cents)) rows.push({ code: l.bonus_is_discretionary ? 'BONUS_D' : 'BONUS_ND', amountCents: Number(l.bonus_cents), workweek: 1 });
+  if (Number(l.tips_cents)) rows.push({ code: 'TIPS_CASH', amountCents: Number(l.tips_cents), workweek: 1 });
+  if (Number(l.reimbursement_cents)) rows.push({ code: 'REIMB', amountCents: Number(l.reimbursement_cents), workweek: 1 });
+  return rows;
+}
+async function openDayHours(empId) {
+  const r = state.currentRun; const l = r.lines.find((x) => x.employee_id === empId);
+  state.dayHoursFor = empId;
+  const stored = (await api(`/runs/${r.run.run_id}/lines/${empId}/earnings`)).earnings;
+  const hours = {};
+  for (const e of stored) if (e.code === 'REG' && e.workDate) hours[e.workDate] = (hours[e.workDate] || 0) + Number(e.hours);
+  state.dayHoursKeep = stored.length ? stored.filter((e) => !(e.code === 'REG' && e.workDate) && e.code !== 'OT') : linePayRows(l);
+  $('dayHoursTitle').textContent = `Hours by day — ${l.first_name} ${l.last_name}`;
+  $('dayHoursGrid').innerHTML = periodDays(fmtD(r.run.period_start), fmtD(r.run.period_end)).map((d) => {
+    const label = new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+    return `<label class="field"><span>${esc(label)}</span><input type="number" min="0" max="24" step="0.25" inputmode="decimal" data-day="${d}" value="${hours[d] || ''}" /></label>`;
+  }).join('');
+  const PAY_WORDS = { BONUS_ND: 'Bonus', BONUS_D: 'Discretionary bonus', TIPS_CASH: 'Cash tips', REIMB: 'Reimbursement' };
+  $('dayHoursKeep').textContent = state.dayHoursKeep.length ? `Kept on this check as well: ${state.dayHoursKeep.map((e) => (PAY_WORDS[e.code] || e.code) + ' ' + fmt$(e.amountCents)).join(', ')}.` : '';
+  $('dayHours').hidden = false;
+  $('dayHours').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function saveDayHours(btn) {
+  await once('dayhours', btn, async () => {
+    const r = state.currentRun; const l = r.lines.find((x) => x.employee_id === state.dayHoursFor);
+    try {
+      const days = [...document.querySelectorAll('#dayHoursGrid input[data-day]')].map((el) => ({ day: el.dataset.day, hours: toNum(el.value) })).filter((d) => d.hours > 0);
+      if (days.some((d) => d.hours > 24)) throw new RangeError('A workday has 24 hours at most.');
+      const rows = days.map((d) => ({ code: 'REG', hours: d.hours, rateCents: Number(l.hourly_rate_cents || 0), workDate: d.day, workweek: 1 }));
+      const out = await api(`/runs/${r.run.run_id}/lines/${state.dayHoursFor}/earnings`, { method: 'PUT', body: JSON.stringify({ earnings: [...rows, ...state.dayHoursKeep] }) });
+      $('dayHours').hidden = true;
+      await openRun(r.run.run_id);
+      msg(out.warnings && out.warnings.length ? 'Hours saved. ' + out.warnings[0] : 'Hours saved.');
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+/* ── garnishment orders ───────────────────────────────────────────────── */
+const ORDER_NAMES = { GARN_SUPPORT: 'Child or spousal support', GARN_LEVY: 'Federal tax levy', GARN_STUDENT: 'Federal agency wage garnishment', GARN_CREDITOR: 'Creditor garnishment' };
+state.ordersFor = null; state.editingOrder = null; state.orders = [];
+async function openOrders(empId) {
+  const e = state.employees.find((x) => x.employee_id === empId);
+  state.ordersFor = empId;
+  $('ordersTitle').textContent = 'Garnishment orders' + (e ? ' — ' + e.first_name + ' ' + e.last_name : '');
+  $('ordersPanel').hidden = false;
+  resetOrderForm();
+  await loadOrders();
+  $('ordersPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function closeOrders() { $('ordersPanel').hidden = true; state.ordersFor = null; }
+async function loadOrders() {
+  try {
+    const r = await api('/employees/' + state.ordersFor + '/deductions');
+    state.orders = r.elections.filter((x) => ORDER_NAMES[x.code] && x.active !== false);
+    $('ordersList').innerHTML = !state.orders.length ? '<div class="muted">No orders on file for this employee.</div>'
+      : `<table><thead><tr><th>Order</th><th class="num">Asks</th><th>Served</th><th>Priority</th></tr></thead><tbody>${state.orders.map(orderRow).join('')}</tbody></table>`;
+  } catch (e) { msg(e.message, true); }
+}
+function orderRow(o) {
+  const asks = o.code === 'GARN_LEVY' ? fmt$(o.amount_cents) + ' owed'
+    : (Number(o.order_pct) > 0 ? Number(o.order_pct) + '%' : fmt$(o.amount_cents) + '/pay');
+  const rank = o.code === 'GARN_SUPPORT' ? 'Support first' + (o.entered_on ? ' (entered ' + esc(fmtD(o.entered_on)) + ')' : '') : (o.priority_rank ? '#' + esc(o.priority_rank) : '—');
+  // The actions sit under the order's name, so the table needs no fifth column on a phone.
+  return `<tr><td>${esc(ORDER_NAMES[o.code])}<div class="muted" style="font-size:11px">${esc(o.payee || '')} ${esc(o.case_number || '')}</div>
+      <div style="margin-top:4px"><a class="link" onclick="editOrder('${o.election_id}')">edit</a> · <a class="link" onclick="removeOrder('${o.election_id}')">remove</a></div></td>
+    <td class="num">${asks}</td><td>${esc(fmtD(o.served_on) || '—')}</td><td>${rank}</td></tr>`;
+}
+function orderTypeSwap() {
+  const code = $('o_code').value;
+  const show = { amount: true, pct: code === 'GARN_STUDENT' || code === 'GARN_CREDITOR', support: code === 'GARN_SUPPORT', levy: code === 'GARN_LEVY', rank: code !== 'GARN_SUPPORT' };
+  document.querySelectorAll('#ordersPanel [data-o]').forEach((el) => { el.hidden = !show[el.dataset.o]; });
+  $('o_amountLabel').textContent = code === 'GARN_LEVY' ? 'Amount the levy says is owed ($)' : 'Amount per pay ($)';
+  $('o_pctLabel').textContent = code === 'GARN_STUDENT' ? 'Or the percentage of disposable pay it directs (at most 15%)' : 'Or the percentage of disposable earnings it directs (at most 25%)';
+}
+function resetOrderForm() {
+  state.editingOrder = null;
+  ['o_served', 'o_amount', 'o_pct', 'o_supportLower', 'o_entered', 'o_levyStmt', 'o_rank', 'o_payee', 'o_case'].forEach((id) => { $(id).value = ''; });
+  $('o_supportPct').value = ''; $('o_levyStatus').value = ''; $('o_levyDeps').value = 0; $('o_levyStd').value = 0;
+  $('o_code').disabled = false; $('orderFormTitle').textContent = 'Add an order';
+  orderTypeSwap();
+}
+function editOrder(id) {
+  const o = state.orders.find((x) => x.election_id === id);
+  if (!o) return;
+  resetOrderForm();
+  state.editingOrder = id;
+  $('o_code').value = o.code; $('o_code').disabled = true; $('orderFormTitle').textContent = 'Correct this order';
+  $('o_served').value = fmtD(o.served_on); $('o_amount').value = Number(o.amount_cents) ? fromC(o.amount_cents) : '';
+  $('o_pct').value = o.order_pct || ''; $('o_entered').value = fmtD(o.entered_on); $('o_rank').value = o.priority_rank || '';
+  const pct = String(Number(o.support_ccpa_pct || 0));
+  if (['50', '55', '60', '65'].includes(pct)) $('o_supportPct').value = pct; else if (Number(pct) > 0) $('o_supportLower').value = pct;
+  $('o_levyStatus').value = o.levy_filing_status || ''; $('o_levyDeps').value = o.levy_dependents || 0;
+  $('o_levyStd').value = o.levy_additional_std || 0; $('o_levyStmt').value = fmtD(o.levy_statement_on);
+  $('o_payee').value = o.payee || ''; $('o_case').value = o.case_number || '';
+  orderTypeSwap();
+}
+function orderBody() {
+  const lower = String($('o_supportLower').value).trim();
+  return {
+    code: $('o_code').value, servedOn: $('o_served').value, amountCents: toC($('o_amount').value),
+    orderPct: $('o_pct').value, supportCcpaPct: lower !== '' ? lower : $('o_supportPct').value,
+    enteredOn: $('o_entered').value, priorityRank: $('o_rank').value,
+    levyFilingStatus: $('o_levyStatus').value, levyDependents: $('o_levyDeps').value,
+    levyAdditionalStd: $('o_levyStd').value, levyStatementOn: $('o_levyStmt').value,
+    payee: $('o_payee').value, caseNumber: $('o_case').value,
+  };
+}
+async function saveOrder(btn) {
+  await once('order', btn, async () => {
+    try {
+      const body = orderBody();
+      if (state.editingOrder) {
+        await api(`/employees/${state.ordersFor}/deductions/${state.editingOrder}/order`, { method: 'PUT', body: JSON.stringify(body) });
+      } else {
+        await api(`/employees/${state.ordersFor}/deductions`, { method: 'POST', body: JSON.stringify(body) });
+      }
+      msg(state.editingOrder ? 'Order corrected. The next pay run uses it.' : 'Order saved. The next pay run withholds it.');
+      resetOrderForm(); await loadOrders();
+    } catch (e) { msg(e.message, true); }
+  });
+}
+async function removeOrder(id) {
+  if (!window.confirm('Stop withholding this order? Its history is kept.')) return;
+  try { await api(`/employees/${state.ordersFor}/deductions/${id}`, { method: 'DELETE' }); await loadOrders(); msg('Order stopped. Its history is kept.'); }
+  catch (e) { msg(e.message, true); }
+}
+
+/* ── runs ─────────────────────────────────────────────────────────────── */
+async function loadRuns() {
+  const r = await api('/runs');
+  state.runs = r.runs;
+  $('runList').innerHTML = !r.runs.length
+    ? '<div class="muted">No pay runs yet.</div>'
+    : `<table><thead><tr><th>Period</th><th>Pay date</th><th>Status</th><th class="num">Employees</th><th class="num">Gross</th><th class="num">Net</th><th></th></tr></thead><tbody>` +
+      r.runs.map((x) => `<tr>
+        <td>${fmtD(x.period_start)} → ${fmtD(x.period_end)}</td><td>${fmtD(x.pay_date)}</td>
+        <td><span class="chip ${x.status === 'paid' ? 'paid' : 'draft'}">${esc(x.status)}</span></td>
+        <td class="num">${x.line_count}</td><td class="num">${fmt$(x.total_gross_cents)}</td><td class="num">${fmt$(x.total_net_cents)}</td>
+        <td class="num"><a class="link" onclick="openRun('${x.run_id}')">open</a></td></tr>`).join('') + '</tbody></table>';
+}
+async function createRun(btn) {
+  await once('createRun', btn, async () => {
+    const body = {};
+    const ps = $('r_start').value, pe = $('r_end').value, pd = $('r_pay').value;
+    if (ps) body.periodStart = ps;
+    if (pe) body.periodEnd = pe;
+    if (pd) body.payDate = pd;
+    try {
+      const r = await api('/runs', { method:'POST', body: JSON.stringify(body) }); await loadRuns(); await openRun(r.run.run_id);
+      // Say why the pay date moved (or why it will not fund when moving is off) instead of changing it silently.
+      const why = r.payDate && r.payDate.reason;
+      msg(why ? 'Draft run created. ' + why : 'Draft run created.', !!(why && !r.payDate.shifted));
+    }
+    catch (e) { msg(e.message, true); }
+  });
+}
+async function openRun(id) {
+  const r = await api('/runs/' + id);
+  state.currentRun = r;
+  $('payrollReview').hidden=false;
+  window.payrollReviewContext={title:'Review a payroll run',notes:[
+    'Pay run '+r.run.run_id,'Period: '+fmtD(r.run.period_start)+' to '+fmtD(r.run.period_end),
+    'Pay date: '+fmtD(r.run.pay_date),'Recorded run status: '+r.run.status,
+    'Last updated: '+fmtStamp(r.run.updated_at),'Run approval does not prove bank settlement. Review payment-level evidence.'
+  ].join('\n').slice(0,2000)};
+  const draft = r.run.status === 'draft';
+  const tot = (k) => r.lines.reduce((a, l) => a + Number(l[k] || 0), 0);
+  $('runDetail').style.display = '';
+  $('runDetail').innerHTML = `
+    <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:10px">
+      <h2 style="margin:0">Register — ${fmtD(r.run.period_start)} → ${fmtD(r.run.period_end)}
+        <span class="chip ${draft ? 'draft' : 'paid'}">${esc(r.run.status)}</span></h2>
+      <div class="row">
+        ${draft ? `<button class="btn primary" onclick="approveRun('${r.run.run_id}', this)">Approve &amp; record</button>
+                   <button class="btn danger" onclick="discardRun('${r.run.run_id}')">Discard draft</button>` : ''}
+        ${!draft && r.run.kind !== 'void' && !r.voidedBy
+          ? `<button class="btn danger" onclick="voidRun('${r.run.run_id}', this)">Void this run</button>` : ''}
+      </div>
+    </div>
+    <div class="muted" style="font-size:12px;margin-bottom:10px">Pay date ${fmtD(r.run.pay_date)} — ${draft
+      ? 'edit hours / OT / bonus / tips / reimbursement; every change recomputes with YTD awareness.'
+      : 'paid runs are immutable history.'}${r.run.approved_by
+        ? ` Approved by <code>${esc(String(r.run.approved_by).slice(0, 12))}…</code> on ${fmtD(r.run.approved_at)}.` : ''}</div>
+    ${r.run.kind === 'void' ? '<div class="notice"><b>This is a void run</b> — the exact negation of the run it corrects. Its amounts are negative on purpose so year-to-date totals, the liability report and the W-2 preview all self-correct.</div>' : ''}
+    ${r.voidedBy ? `<div class="notice"><b>This run has been voided.</b> <a class="link" onclick="openRun('${r.voidedBy}')">Open the void</a> — the original is kept unchanged as history.</div>` : ''}
+    ${(() => {
+      const warns = r.lines.flatMap((l) => {
+        const w = Array.isArray(l.warnings) ? l.warnings : [];
+        return w.map((m) => `${l.first_name} ${l.last_name}: ${m}`);
+      });
+      return warns.length
+        ? `<div class="panel" style="border-color:var(--pr-danger);padding:12px 16px"><b class="err">Check these before approving</b><ul style="margin:8px 0 0;padding-left:18px">${
+            warns.map((w) => `<li class="err" style="font-size:12px">${esc(w)}</li>`).join('')}</ul></div>`
+        : '';
+    })()}
+    <table><thead><tr><th>Employee</th><th class="num">Hours</th><th class="num">OT</th><th class="num">Bonus $</th>
+      <th class="num">Tips $</th><th class="num">Reimb $</th><th class="num">Gross</th><th class="num">FIT</th><th class="num">SS</th>
+      <th class="num">Medicare</th><th class="num">State</th><th class="num">Net</th></tr></thead><tbody>` +
+    r.lines.map((l) => {
+      const inp = (f, v, dis) => draft && !dis
+        ? `<input class="cell" data-emp="${l.employee_id}" data-f="${f}" value="${v}" onchange="lineChanged(this)">` : esc(v);
+      const hourly = l.comp_type === 'hourly';
+      const byDay = l.uses_earning_rows === true;
+      return `<tr>
+        <td>${esc(l.first_name)} ${esc(l.last_name)}<div class="muted" style="font-size:11px">${l.comp_type}${
+          draft && hourly ? ` · <a class="link" onclick="openDayHours('${l.employee_id}')">Hours by day</a>` : ''}</div></td>
+        <td class="num">${byDay ? esc(weekHoursTotal(l.workweek_hours)) + ' <span class="small">by day</span>' : inp('hours', Number(l.hours), !hourly)}</td>
+        <td class="num">${byDay ? 'per week' : inp('otHours', Number(l.ot_hours), !hourly)}</td>
+        <td class="num">${inp('bonus', fromC(l.bonus_cents))}</td>
+        <td class="num">${inp('tips', fromC(l.tips_cents))}</td>
+        <td class="num">${inp('reimb', fromC(l.reimbursement_cents))}</td>
+        <td class="num">${fmt$(l.gross_cents)}</td><td class="num">${fmt$(l.fit_cents)}</td><td class="num">${fmt$(l.ss_cents)}</td>
+        <td class="num">${fmt$(Number(l.medicare_cents) + Number(l.addl_medicare_cents))}</td>
+        <td class="num">${fmt$(l.state_cents)}</td><td class="num"><b>${fmt$(l.net_cents)}</b></td></tr>`;
+    }).join('') +
+    `</tbody><tfoot><tr><td>Totals</td><td></td><td></td><td></td><td></td><td></td>
+      <td class="num">${fmt$(tot('gross_cents'))}</td><td class="num">${fmt$(tot('fit_cents'))}</td>
+      <td class="num">${fmt$(tot('ss_cents'))}</td>
+      <td class="num">${fmt$(tot('medicare_cents') + tot('addl_medicare_cents'))}</td>
+      <td class="num">${fmt$(tot('state_cents'))}</td><td class="num">${fmt$(tot('net_cents'))}</td></tr></tfoot></table>
+    ${(() => {
+      const net = tot('net_cents');
+      const employer = tot('er_ss_cents') + tot('er_medicare_cents') + tot('futa_cents') + tot('suta_cents');
+      const employeeTax = tot('fit_cents') + tot('ss_cents') + tot('medicare_cents') + tot('addl_medicare_cents') + tot('state_cents');
+      return `<div class="panel" style="margin-top:14px">
+        <h2>${draft ? 'Before you approve' : 'Run summary'}</h2>
+        <table><tbody>
+          <tr><td>Employees paid</td><td class="num">${r.lines.length}</td></tr>
+          <tr><td>Total gross</td><td class="num">${fmt$(tot('gross_cents'))}</td></tr>
+          <tr><td>Employee taxes withheld</td><td class="num">${fmt$(employeeTax)}</td></tr>
+          <tr><td>Total net pay (to employees)</td><td class="num">${fmt$(net)}</td></tr>
+          <tr><td>Employer taxes (FICA match, FUTA, SUTA)</td><td class="num">${fmt$(employer)}</td></tr>
+          <tr><td><b>Total cash required on payday</b></td><td class="num"><b>${fmt$(net + employeeTax + employer)}</b></td></tr>
+        </tbody></table>
+        <div class="notice">Cash required = net pay to employees + the taxes you must remit. Open Swarm does not move
+          any of it — this is the figure to have in the account and to deposit on the schedule your depositor
+          status requires.</div>
+      </div>`;
+    })()}`;
+  $('runDetail').scrollIntoView({ behavior:'smooth' });
+}
+async function lineChanged(el) {
+  const runId = state.currentRun.run.run_id;
+  const empId = el.dataset.emp;
+  const row = {}; document.querySelectorAll(`input.cell[data-emp="${empId}"]`).forEach((i) => { row[i.dataset.f] = i.value; });
+  try {
+    await api(`/runs/${runId}/lines/${empId}`, { method:'PUT', body: JSON.stringify({
+      hours: toNum(row.hours), otHours: toNum(row.otHours),
+      bonusCents: toC(row.bonus), tipsCents: toC(row.tips), reimbursementCents: toC(row.reimb),
+      proratePct: row.prorate === undefined ? 100 : toNum(row.prorate) }) });
+    await openRun(runId);
+  } catch (e) { msg(e.message, true); }
+}
+async function approveRun(id, btn) {
+  return once('approve:' + id, btn, () => approveRunInner(id));
+}
+async function approveRunInner(id) {
+  const r = state.currentRun;
+  const tot = (k) => (r && r.lines ? r.lines : []).reduce((a, l) => a + Number(l[k] || 0), 0);
+  const net = tot('net_cents');
+  const tax = tot('fit_cents') + tot('ss_cents') + tot('medicare_cents') + tot('addl_medicare_cents') + tot('state_cents');
+  const er = tot('er_ss_cents') + tot('er_medicare_cents') + tot('futa_cents') + tot('suta_cents');
+  const summary = `Approve this payroll run and record it as PAID?\n\n`
+    + `Employees: ${(r && r.lines ? r.lines.length : 0)}\n`
+    + `Total gross: ${fmt$(tot('gross_cents'))}\n`
+    + `Net to employees: ${fmt$(net)}\n`
+    + `Taxes to remit: ${fmt$(tax + er)}\n`
+    + `TOTAL CASH REQUIRED: ${fmt$(net + tax + er)}\n\n`
+    + `The run becomes immutable — a mistake is corrected by voiding it. Open Swarm does not move funds.`;
+  if (!window.confirm(summary)) return;
+  try {
+    await api(`/runs/${id}/approve`, { method:'POST', body: JSON.stringify({ confirm: true }) });
+    await loadRuns(); await openRun(id); msg('Run approved and recorded as paid.');
+  } catch (e) {
+    // The server refuses a run containing a check that cannot be paid. Name the
+    // people rather than showing a bare error, then let the operator decide.
+    if (e.body && e.body.error === 'negative_net_pay') {
+      const who = (e.body.employees || []).map((x) => `${x.first_name} ${x.last_name} (${fmt$(x.net_cents)})`).join(', ');
+      if (!window.confirm(`These employees have a NEGATIVE net on this run:\n\n${who}\n\nThat usually means withholding could not be collected from the cash portion of the check. Record it anyway?`)) return;
+      try {
+        await api(`/runs/${id}/approve`, { method:'POST', body: JSON.stringify({ confirm: true, acceptNegativeNet: true }) });
+        await loadRuns(); await openRun(id); msg('Run approved with a negative-net override.');
+      } catch (e2) { msg(e2.message, true); }
+      return;
+    }
+    msg(e.message, true);
+  }
+}
+async function voidRun(id, btn) {
+  return once('void:' + id, btn, () => voidRunInner(id));
+}
+async function voidRunInner(id) {
+  const note = window.prompt('Why is this run being voided? (recorded on the audit trail)');
+  if (note === null) return;
+  if (!window.confirm('Void this PAID run? A linked, negated reversal is recorded — the original stays as history and every year-to-date total self-corrects. This cannot be undone.')) return;
+  try {
+    const r = await api(`/runs/${id}/void`, { method:'POST', body: JSON.stringify({ confirm: true, note }) });
+    await loadRuns(); await openRun(r.run.run_id);
+    msg('Run voided — the reversal is recorded.');
+  } catch (e) { msg(e.message, true); }
+}
+async function discardRun(id) {
+  if (!window.confirm('Discard this draft run?')) return;
+  try { await api('/runs/' + id, { method:'DELETE' }); $('runDetail').style.display = 'none'; await loadRuns(); msg('Draft discarded.'); }
+  catch (e) { msg(e.message, true); }
+}
+
+/* ── stubs ────────────────────────────────────────────────────────────── */
+function fillStubSelectors() {
+  $('stubRun').innerHTML = state.runs.map((r) => `<option value="${r.run_id}">${fmtD(r.period_start)} → ${fmtD(r.period_end)} (${esc(r.status)})</option>`).join('');
+  $('stubEmp').innerHTML = state.employees.map((e) => `<option value="${e.employee_id}">${esc(e.first_name)} ${esc(e.last_name)}</option>`).join('');
+}
+async function loadStub() {
+  $('stubPrint').innerHTML = '';
+  try {
+    const s = await api(`/stub/${$('stubRun').value}/${$('stubEmp').value}`);
+    const l = s.line;
+    const dedRow = (label, cur) => Number(cur) ? `<tr><td>${label}</td><td class="num">${fmt$(cur)}</td></tr>` : '';
+    $('stubPrint').innerHTML = `<div class="stub">
+      <div style="display:flex;justify-content:space-between;align-items:start">
+        <div><h3>${esc(s.company.company_name)}</h3><div class="small">Pay stub — ${esc(s.run.status)}</div></div>
+        <div class="small" style="text-align:right">Period ${fmtD(s.run.period_start)} – ${fmtD(s.run.period_end)}<br/>Pay date ${fmtD(s.run.pay_date)}</div>
+      </div>
+      <div style="margin:10px 0"><b>${esc(s.employee.first_name)} ${esc(s.employee.last_name)}</b>
+        <span class="small">— ${esc(s.employee.comp_type)}, W-4 ${esc(s.employee.filing_status)}</span></div>
+      <table><thead><tr><th>Earnings</th><th class="num">Current</th></tr></thead><tbody>
+        <tr><td>Regular</td><td class="num">${fmt$(l.computed ? l.computed.regularCents : l.gross_cents)}</td></tr>
+        ${Number(l.computed && l.computed.overtimeCents) ? `<tr><td>Overtime</td><td class="num">${fmt$(l.computed.overtimeCents)}</td></tr>` : ''}
+        ${Number(l.bonus_cents) ? `<tr><td>Bonus</td><td class="num">${fmt$(l.bonus_cents)}</td></tr>` : ''}
+        <tr><td><b>Gross</b></td><td class="num"><b>${fmt$(l.gross_cents)}</b></td></tr></tbody></table>
+      <table style="margin-top:10px"><thead><tr><th>Deductions &amp; taxes</th><th class="num">Current</th></tr></thead><tbody>
+        ${dedRow('401(k) pre-tax', l.computed ? l.computed.k401Cents : 0)}
+        ${dedRow('Health (Sec. 125)', l.computed ? l.computed.healthCents : 0)}
+        ${dedRow('Federal income tax', l.fit_cents)}
+        ${dedRow('Social Security', l.ss_cents)}
+        ${dedRow('Medicare', Number(l.medicare_cents) + Number(l.addl_medicare_cents))}
+        ${dedRow('State income tax', l.state_cents)}
+        ${dedRow('Roth', l.computed ? l.computed.rothCents : 0)}
+        ${dedRow('Other post-tax', l.computed ? l.computed.otherPostTaxCents : 0)}
+      </tbody></table>
+      ${Number(l.reimbursement_cents) ? `<div class="small" style="margin-top:6px">+ Non-taxable reimbursement ${fmt$(l.reimbursement_cents)} (included in net)</div>` : ''}
+      <div class="net">Net pay: ${fmt$(l.net_cents)}</div>
+      <table style="margin-top:14px"><thead><tr><th>Year to date</th><th class="num">Gross</th><th class="num">Taxes</th>
+        <th class="num">Pre-tax</th><th class="num">Post-tax</th><th class="num">Net</th></tr></thead><tbody>
+        <tr><td>YTD (incl. this check)</td><td class="num">${fmt$(s.ytd.gross)}</td>
+          <td class="num">${fmt$(Number(s.ytd.fit) + Number(s.ytd.ss) + Number(s.ytd.medicare) + Number(s.ytd.state))}</td>
+          <td class="num">${fmt$(s.ytd.pretax)}</td><td class="num">${fmt$(s.ytd.posttax)}</td><td class="num">${fmt$(s.ytd.net)}</td></tr>
+      </tbody></table>
+      <div class="small" style="margin-top:12px">Computed by the Open Swarm payroll engine (deterministic, tax year ${esc(String($('taxYear').textContent))}).
+        This document records payroll; it is not proof of funds movement.</div>
+    </div>`;
+  } catch (e) { msg(e.message, true); }
+}
+
+/* ── reports ──────────────────────────────────────────────────────────── */
+function fillReportSelectors() {
+  $('w2Emp').innerHTML = state.employees.map((e) => `<option value="${e.employee_id}">${esc(e.first_name)} ${esc(e.last_name)}</option>`).join('');
+  $('flsaEmp').innerHTML = $('w2Emp').innerHTML;
+  const y = $('repYear').value || $('taxYear').textContent;
+  if (!$('flsaFrom').value) $('flsaFrom').value = `${y}-01-01`;
+  if (!$('flsaTo').value) $('flsaTo').value = `${y}-12-31`;
+}
+async function loadFlsa(btn) {
+  await once('flsa', btn, async () => {
+    $('flsaOut').innerHTML = '';
+    try {
+      const r = await api(`/reports/flsa-records/${$('flsaEmp').value}?from=${encodeURIComponent($('flsaFrom').value)}&to=${encodeURIComponent($('flsaTo').value)}`);
+      $('flsaOut').innerHTML = renderFlsa(r);
+    } catch (e) { msg(e.message, true); }
+  });
+}
+function renderFlsa(r) {
+  const e = r.employee;
+  const gaps = e.gaps.length ? `<div class="notice"><b class="err">Not on file:</b> ${e.gaps.map(esc).join('; ')}</div>` : '';
+  const head = `<table><tbody><tr><td>Name</td><td>${esc(e.name)}</td></tr><tr><td>Employee number</td><td><code>${esc(e.employeeNumber.slice(0, 8))}</code></td></tr>
+    <tr><td>Home address</td><td>${esc(e.homeAddress || '—')}</td></tr><tr><td>Date of birth (under 19 only)</td><td>${esc(e.dateOfBirthIfUnder19 || '—')}</td></tr>
+    <tr><td>Occupation</td><td>${esc(e.occupation || '—')}</td></tr><tr><td>Workweek begins</td><td>${esc(e.workweekBegins)}</td></tr>
+    <tr><td>Basis of pay</td><td>${esc(e.basisOfPay)}</td></tr></tbody></table>${gaps}`;
+  if (!r.periods.length) return head + '<div class="muted" style="margin-top:8px">No approved pay runs for this employee in those dates.</div>';
+  return head + r.periods.map(flsaPeriod).join('');
+}
+function flsaPeriod(p) {
+  const daily = p.daily ? `<div style="font-size:12px;margin:6px 0">${p.daily.map((d) => `${esc(d.date)}: <b>${esc(d.hours)}</b> h`).join(' · ')}</div>` : '';
+  const weeks = p.workweeks.map((w) => `<tr><td>${esc(w.start)}</td><td class="num">${esc(w.hours)}</td><td class="num">${fmt$(w.straightTimeCents)}</td>
+    <td class="num">${fmt$(w.premiumCents)}</td><td class="num">${w.regularRateCents === null ? '—' : fmt$(w.regularRateCents)}</td></tr>`).join('');
+  const adds = p.additionsAndDeductions.map((a) => `${esc(a.nature)} ${fmt$(a.amountCents)}`).join(' · ');
+  return `<div class="panel" style="margin-top:12px"><h2 style="font-size:14px">Paid ${esc(p.payDate)} for ${esc(p.periodStart)} to ${esc(p.periodEnd)}${p.kind === 'void' ? ' (void)' : ''}</h2>
+    ${daily}<table><thead><tr><th>Week of</th><th class="num">Hours</th><th class="num">Straight</th><th class="num">Premium</th><th class="num" title="Regular rate in a week with overtime">Rate</th></tr></thead><tbody>${weeks}</tbody></table>
+    <div style="font-size:12px;margin-top:6px">Wages ${fmt$(p.totalWagesCents)} · paid ${fmt$(p.netPaidCents)}${adds ? ' · ' + adds : ''}</div>
+    ${p.excludedPayments.length ? `<div class="muted" style="font-size:12px">Left out of the regular rate: ${p.excludedPayments.map((x) => esc(x.nature) + ' ' + fmt$(x.amountCents)).join(' · ')}</div>` : ''}
+    ${p.gaps.map((g) => `<div class="err" style="font-size:12px">${esc(g)}</div>`).join('')}
+    <div class="muted" style="font-size:11px">Keep until at least ${esc(p.keepUntil)}.</div></div>`;
+}
+async function loadLiability() {
+  $('liabilityOut').innerHTML = '';
+  try {
+    const r = await api('/reports/liability?year=' + encodeURIComponent($('repYear').value));
+    $('liabilityOut').innerHTML = !r.quarters.length
+      ? '<div class="muted">No paid runs in that year.</div>'
+      : `<table><thead><tr><th>Quarter</th><th class="num">Gross</th><th class="num">FIT</th><th class="num">FICA (both halves)</th>
+          <th class="num">State</th><th class="num">FUTA</th><th class="num">SUTA</th></tr></thead><tbody>` +
+        r.quarters.map((q) => `<tr><td>Q${q.quarter} ${r.year}</td><td class="num">${fmt$(q.gross)}</td>
+          <td class="num">${fmt$(q.fit)}</td><td class="num">${fmt$(Number(q.ss) + Number(q.medicare))}</td>
+          <td class="num">${fmt$(q.state)}</td><td class="num">${fmt$(q.futa)}</td><td class="num">${fmt$(q.suta)}</td></tr>`).join('') +
+        '</tbody></table>';
+  } catch (e) { msg(e.message, true); }
+}
+async function loadW2() {
+  $('w2Out').innerHTML = '';
+  try {
+    const r = await api(`/reports/w2/${$('w2Emp').value}?year=` + encodeURIComponent($('repYear').value));
+    const b = r.boxes;
+    $('w2Out').innerHTML = `<table><tbody>
+      <tr><td>Box 1 — Wages, tips, other comp</td><td class="num">${fmt$(b.box1)}</td></tr>
+      <tr><td>Box 2 — Federal income tax withheld</td><td class="num">${fmt$(b.box2)}</td></tr>
+      <tr><td>Box 3 — Social Security wages</td><td class="num">${fmt$(b.box3)}</td></tr>
+      <tr><td>Box 4 — Social Security tax withheld</td><td class="num">${fmt$(b.box4)}</td></tr>
+      <tr><td>Box 5 — Medicare wages</td><td class="num">${fmt$(b.box5)}</td></tr>
+      <tr><td>Box 6 — Medicare tax withheld</td><td class="num">${fmt$(b.box6)}</td></tr>
+      <tr><td>Box 7 — Social Security tips</td><td class="num">${fmt$(b.box7)}</td></tr>
+      <tr><td>Box 17 — State income tax</td><td class="num">${fmt$(b.box17)}</td></tr>
+      <tr><td><b>Box 12 code D</b> — elective deferrals</td><td class="num">${fmt$(r.box12.D)}</td></tr>
+      <tr><td><b>Box 12 code TT</b> — qualified overtime (FLSA premium only)</td><td class="num">${fmt$(r.box12.TT)}</td></tr>
+      <tr><td><b>Box 12 code TP</b> — cash tips</td><td class="num">${fmt$(r.box12.TP)}</td></tr>
+      <tr><td>Box 14b — Treasury tipped occupation code</td><td class="num">${esc(r.box14b || '—')}</td></tr>
+    </tbody></table><div class="notice">${esc(r.caveat)}</div>`;
+  } catch (e) { msg(e.message, true); }
+}
+
+/* ── pay & file ───────────────────────────────────────────────────────── */
+function fillFilingSelectors() {
+  const paid = state.runs.filter((r) => r.status === 'paid' && r.kind !== 'void');
+  $('achRun').innerHTML = paid.length
+    ? paid.map((r) => `<option value="${r.run_id}">${fmtD(r.pay_date)} — ${fmt$(r.total_net_cents)}</option>`).join('')
+    : '<option value="">(no paid runs yet)</option>';
+  $('w2DocEmp').innerHTML = state.employees.map((e) => `<option value="${e.employee_id}">${esc(e.first_name)} ${esc(e.last_name)}</option>`).join('');
+  if (!$('fYear').value) $('fYear').value = $('taxYear').textContent;
+  if (!$('depYear').value) $('depYear').value = $('taxYear').textContent;
+}
+
+/* ── federal tax deposits ─────────────────────────────────────────────── */
+async function loadDeposits(btn) {
+  await once('deposits', btn, async () => {
+    $('depOut').innerHTML = '';
+    try { $('depOut').innerHTML = renderDeposits(await api('/reports/deposits?year=' + encodeURIComponent($('depYear').value))); }
+    catch (e) { msg(e.message, true); }
+  });
+}
+function depositRow(o) {
+  const small = (t, cls) => (t ? `<div class="${cls || 'muted'}" style="font-size:11px">${esc(t)}</div>` : '');
+  const extra = o.extraDaysForHolidays ? ` One extra day for ${o.extraDaysForHolidays === 1 ? 'a legal holiday' : o.extraDaysForHolidays + ' legal holidays'} after the period.` : '';
+  return `<tr><td>${esc(o.period)}${small('Paydays ' + o.paydays.join(', '))}</td>
+    <td class="num">${fmt$(o.amountDueCents)}</td>
+    <td>${o.dueDate ? `<b>${esc(o.dueDate)}</b>${small(o.rule + extra)}` : `<span class="err">No due date</span>${small(o.refusal, 'err')}`}
+      ${small(o.calendarNote, 'err')}${small(o.note)}</td></tr>`;
+}
+function renderDeposits(r) {
+  const head = `<div class="muted" style="font-size:12px">Depositor status in Settings: <b>${esc(r.depositorStatus)}</b>.</div>`;
+  if (!r.obligations.length) return head + '<div class="muted" style="margin-top:6px">No paid runs in that year, so no deposit is owed yet.</div>';
+  const change = r.statusChange ? `<div class="notice"><b class="err">${esc(r.statusChange.reason)}</b></div>` : '';
+  const quarters = r.quarters.map((q) => `<li>Q${q.quarter}: ${fmt$(q.totalCents)}. ${esc(q.note)}</li>`).join('');
+  return `${head}${change}<table style="margin-top:8px"><thead><tr><th>Deposit period</th><th class="num">Deposit</th><th>Due</th></tr></thead>
+    <tbody>${r.obligations.map(depositRow).join('')}</tbody></table>
+    <div class="notice"><b>Paying with Form 941 instead of depositing (the $2,500 rule)</b>
+      <ul style="margin:6px 0 0 18px;padding:0">${quarters}</ul></div>`;
+}
+
+/* ── depositor status from the lookback period ────────────────────────── */
+function lookbackQuery() {
+  return `?year=${encodeURIComponent($('lbYear').value)}&filed944=${$('lb944').checked ? 'true' : 'false'}`;
+}
+async function lookbackQuarters(btn) {
+  await once('lookbackq', btn, async () => {
+    $('lbOut').innerHTML = '';
+    try {
+      const r = await api('/deposits/lookback' + lookbackQuery());
+      $('lbFields').innerHTML = r.period.map((q, i) => `<label class="field"><span>${esc(q.label)} ($)</span>
+        <input id="lbQ${i + 1}" type="number" min="0" step="0.01" inputmode="decimal" /></label>`).join('')
+        + '<div class="row"><button class="btn primary" onclick="lookbackStatus(this)">Work it out</button></div>';
+    } catch (e) { $('lbFields').innerHTML = ''; $('lbOut').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  });
+}
+async function lookbackStatus(btn) {
+  await once('lookbacks', btn, async () => {
+    $('lbOut').innerHTML = '';
+    try {
+      const cents = [1, 2, 3, 4].map((i) => {
+        if (String($('lbQ' + i).value).trim() === '') throw new RangeError('Enter an amount for every quarter; enter 0 for a quarter before your business started.');
+        return toC($('lbQ' + i).value);
+      });
+      const r = await api('/deposits/lookback' + lookbackQuery() + cents.map((c, i) => `&q${i + 1}=${c}`).join(''));
+      $('lbOut').innerHTML = `<div><b class="ok">${esc(r.reason)}</b></div>
+        <div class="row" style="margin-top:6px"><button class="btn ghost" onclick="useLookbackStatus('${r.status}')">Use ${r.status === 'monthly' ? 'Monthly' : 'Semiweekly'}</button></div>`;
+    } catch (e) { $('lbOut').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  });
+}
+function useLookbackStatus(status) {
+  $('c_dep').value = status === 'semiweekly' ? 'semiweekly' : 'monthly';
+  msg('Depositor status set to ' + (status === 'semiweekly' ? 'Semiweekly' : 'Monthly') + '. Press Save settings to keep it.');
+}
+
+async function buildAch(prenote, btn) {
+  const runId = $('achRun').value;
+  if (!runId) { msg('No paid run selected.', true); return; }
+  await once('ach:' + runId, btn, async () => {
+    $('achOut').innerHTML = '';
+    const label = prenote
+      ? 'Send a zero-dollar PRENOTE file to your bank to validate accounts?'
+      : 'Generate the ACH file for this run?\n\nThis file instructs YOUR BANK to move money. Open Swarm does not send it — you upload it.';
+    if (!window.confirm(label)) return;
+    try {
+      const r = await fetch(`/api/payroll/runs/${runId}/ach`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: true, prenote }),
+      });
+      if (!r.ok) {
+        const e = await r.json().catch(() => ({}));
+        $('achOut').innerHTML = `<div class="notice"><b class="err">${esc(e.error || 'failed')}</b><ul>${
+          (e.problems || [e.message || '']).map((p) => `<li class="err">${esc(p)}</li>`).join('')}</ul></div>`;
+        return;
+      }
+      const text = await r.text();
+      const blob = new Blob([text], { type: 'text/plain' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `payroll-${runId.slice(0, 8)}${prenote ? '-prenote' : ''}.ach`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      const lines = text.split('\n').filter(Boolean);
+      $('achOut').innerHTML = `<div class="notice"><b class="ok">File generated</b> — ${lines.length} records,
+        every one 94 characters, blocked to a multiple of 10. Upload it to your bank's ACH portal.
+        ${prenote ? 'This is a PRENOTE: zero dollars, accounts only.' : ''}</div>`;
+      msg('ACH file downloaded.');
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+function renderForm(w) {
+  $('formOut').innerHTML = `<h2 style="font-size:15px;margin:0 0 6px">Form ${esc(w.form)} — ${esc(w.period)}</h2>
+    <table><thead><tr><th style="width:60px">Line</th><th>Description</th><th class="num">Amount</th></tr></thead><tbody>${
+      w.lines.map((l) => `<tr><td><b>${esc(l.line)}</b></td><td>${esc(l.label)}${
+        l.note ? `<div class="muted" style="font-size:11px">${esc(l.note)}</div>` : ''}</td>
+        <td class="num">${l.line === '1' ? esc(l.valueCents) : fmt$(l.valueCents)}</td></tr>`).join('')}
+    </tbody></table>
+    <div class="notice"><b class="${w.reconciles ? 'ok' : 'err'}">${w.reconciles ? 'Reconciles' : 'DOES NOT RECONCILE'}</b>
+      — ${esc(w.reconciliation)}</div>
+    <div class="notice">${esc(w.caveat)}</div>`;
+}
+
+async function loadForm941() {
+  $('formOut').innerHTML = '';
+  try { renderForm(await api(`/forms/941?year=${encodeURIComponent($('fYear').value)}&quarter=${$('fQtr').value}`)); }
+  catch (e) { msg(e.message, true); }
+}
+async function loadForm940() {
+  $('formOut').innerHTML = '';
+  try { renderForm(await api(`/forms/940?year=${encodeURIComponent($('fYear').value)}`)); }
+  catch (e) { msg(e.message, true); }
+}
+
+async function buildW2(btn) {
+  const id = $('w2DocEmp').value;
+  if (!id) return;
+  await once('w2:' + id, btn, async () => {
+    $('w2DocOut').innerHTML = '';
+    if (!window.confirm('Produce this W-2? It decrypts the SSN and EIN, and the read is recorded on the audit trail.')) return;
+    try {
+      const d = await api(`/forms/w2/${id}`, { method:'POST', body: JSON.stringify({ confirm: true, year: Number($('fYear').value) }) });
+      if (!d.issuable) {
+        $('w2DocOut').innerHTML = `<div class="notice"><b class="err">Not issuable yet.</b> Still missing:
+          ${d.missing.map((m) => esc(m)).join(', ')}. Fill these in under Settings and on the employee's profile.</div>`;
+        return;
+      }
+      const b = d.boxes;
+      $('w2DocOut').innerHTML = `<div class="stub">
+        <div style="display:flex;justify-content:space-between"><div><h3>Form W-2 — ${esc(d.year)}</h3>
+          <div class="small">${esc(d.employer.name)} · EIN ${esc(d.employer.ein)}<br/>${esc(d.employer.address)}</div></div>
+          <div class="small" style="text-align:right">${esc(d.employee.name)}<br/>SSN ${esc(d.employee.ssn)}<br/>${esc(d.employee.address)}</div></div>
+        <table style="margin-top:12px"><tbody>
+          <tr><td>1 Wages, tips, other compensation</td><td class="num">${fmt$(b[1])}</td></tr>
+          <tr><td>2 Federal income tax withheld</td><td class="num">${fmt$(b[2])}</td></tr>
+          <tr><td>3 Social Security wages</td><td class="num">${fmt$(b[3])}</td></tr>
+          <tr><td>4 Social Security tax withheld</td><td class="num">${fmt$(b[4])}</td></tr>
+          <tr><td>5 Medicare wages and tips</td><td class="num">${fmt$(b[5])}</td></tr>
+          <tr><td>6 Medicare tax withheld</td><td class="num">${fmt$(b[6])}</td></tr>
+          <tr><td>7 Social Security tips</td><td class="num">${fmt$(b[7])}</td></tr>
+          <tr><td>17 State income tax</td><td class="num">${fmt$(b[17])}</td></tr>
+          ${d.box12.map((c) => `<tr><td>12 ${esc(c.code)} — ${esc(c.label)}</td><td class="num">${fmt$(c.amountCents)}</td></tr>`).join('')}
+          ${d.box14b ? `<tr><td>14b Tipped occupation code</td><td class="num">${esc(d.box14b)}</td></tr>` : ''}
+        </tbody></table>
+        <div class="small" style="margin-top:10px">${esc(d.caveat)}</div></div>`;
+      msg('W-2 produced — this read is on the audit trail.');
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+async function loadFormRt6() {
+  $('formOut').innerHTML = '';
+  try {
+    const w = await api(`/forms/rt6?year=${encodeURIComponent($('fYear').value)}&quarter=${$('fQtr').value}`);
+    renderForm(w);
+    const extra = [];
+    if (w.warnings && w.warnings.length) {
+      extra.push(`<div class="notice"><b class="err">Check before filing</b><ul style="margin:6px 0 0;padding-left:18px">${
+        w.warnings.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`);
+    }
+    if (w.employees && w.employees.length) {
+      extra.push(`<div class="panel" style="margin-top:12px"><h2>Employee wage detail (RT-6A)</h2>
+        <table><thead><tr><th>Employee</th><th>SSN</th><th class="num">Gross</th><th class="num">Taxable</th><th class="num">Excess</th></tr></thead>
+        <tbody>${w.employees.map((e) => `<tr><td>${esc(e.name)}</td>
+          <td>${e.ssnValid ? '***-**-' + esc(e.ssnLast4) : '<span class="err">missing</span>'}</td>
+          <td class="num">${fmt$(e.grossWagesCents)}</td><td class="num">${fmt$(e.taxableWagesCents)}</td>
+          <td class="num">${fmt$(e.excessWagesCents)}</td></tr>`).join('')}</tbody></table>
+        <div class="small" style="margin-top:8px">Due ${esc(w.dueDate)} · late after ${esc(w.penaltyAfter)}
+          · rate ${esc(String(w.ratePct))}%</div></div>`);
+    }
+    $('formOut').insertAdjacentHTML('beforeend', extra.join(''));
+  } catch (e) { msg(e.message, true); }
+}
+
+async function buildEfw2(btn) {
+  const year = Number($('efwYear').value);
+  await once('efw2:' + year, btn, async () => {
+    $('efwOut').innerHTML = '';
+    if (!window.confirm(`Produce the EFW2 submission for ${year}?\n\nThis decrypts every employee's Social Security number. The read is recorded on the audit trail.`)) return;
+    try {
+      const r = await fetch('/api/payroll/forms/efw2', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: true, year }),
+      });
+      if (!r.ok) {
+        const e = await r.json().catch(() => ({}));
+        $('efwOut').innerHTML = `<div class="notice"><b class="err">Not generated</b><ul style="margin:6px 0 0;padding-left:18px">${
+          (e.problems || [e.message || 'failed']).map((p) => `<li class="err">${esc(p)}</li>`).join('')}</ul></div>`;
+        return;
+      }
+      const text = await r.text();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+      a.download = `W2REPORT-${year}.txt`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      $('efwOut').innerHTML = `<div class="notice"><b class="ok">File generated</b> —
+        ${text.split(/\r\n/).filter(Boolean).length} records of 512 characters. Validate it with
+        AccuWage Online, then upload to SSA Business Services Online. Nothing has been submitted.</div>`;
+      msg('EFW2 file downloaded — this read is on the audit trail.');
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+/* ── settlement ───────────────────────────────────────────────────────── */
+function fillSettleSelectors() {
+  const paid = state.runs.filter((r) => r.status === 'paid' && r.kind !== 'void');
+  const opts = paid.length
+    ? paid.map((r) => `<option value="${r.run_id}">${fmtD(r.pay_date)} — ${fmt$(r.total_net_cents)}</option>`).join('')
+    : '<option value="">(no paid runs yet)</option>';
+  $('setRun').innerHTML = opts;
+  $('chkRun').innerHTML = opts;
+  if (!$('calYear').value) $('calYear').value = $('taxYear').textContent;
+}
+
+const SETTLE_BADGE = { paid: 'ok', corrected: 'ok', pending: 'draft', returned: 'err' };
+
+async function loadSettlement(btn) {
+  const runId = $('setRun').value;
+  if (!runId) { msg('No paid run selected.', true); return; }
+  await once('settle:' + runId, btn, async () => {
+    try {
+      const s = await api(`/runs/${runId}/settlement`);
+      const head = s.notPaid.length
+        ? `<div class="notice" style="border-color:var(--pr-danger)"><b class="err">${s.notPaid.length} person(s) were NOT paid</b>
+             — ${fmt$(s.notPaidCents)} came back.</div>`
+        : `<div class="notice"><b class="ok">Nothing has come back.</b> ${s.paidCount} settled,
+             ${s.pendingCount} still pending.</div>`;
+      const untraceable = s.untraceable
+        ? `<div class="notice"><b class="err">${s.untraceable} direct deposit(s) have no ACH trace recorded.</b>
+             A return for those cannot be matched automatically — regenerate the ACH file to record traces.</div>`
+        : '';
+      $('setOut').innerHTML = head + untraceable + `<table style="margin-top:10px">
+        <thead><tr><th>Employee</th><th>Method</th><th class="num">Amount</th><th>Status</th><th>Why</th></tr></thead>
+        <tbody>${s.payments.map((p) => `<tr>
+          <td>${esc(p.first_name)} ${esc(p.last_name)}</td>
+          <td>${esc(p.method)}${p.check_number ? ' #' + esc(p.check_number) : ''}</td>
+          <td class="num">${fmt$(p.amount_cents)}</td>
+          <td><span class="chip ${SETTLE_BADGE[p.status] || 'draft'}">${esc(p.status)}</span></td>
+          <td class="small">${esc(p.return_reason || '')}</td></tr>`).join('')}</tbody></table>`;
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+async function importReturns(btn) {
+  const content = $('retFile').value;
+  if (!content.trim()) { msg('Paste the return file first.', true); return; }
+  await once('import:returns', btn, async () => {
+    try {
+      const r = await api('/returns/import', { method: 'POST', body: JSON.stringify({ content }) });
+      const rows = r.events.map((e) => `<tr>
+        <td>${esc(e.code)}</td><td>${esc(e.name)}</td><td class="num">${fmt$(e.amountCents)}</td>
+        <td><span class="chip ${e.unpaid ? 'err' : 'ok'}">${e.unpaid ? 'NOT PAID' : 'paid'}</span></td>
+        <td class="small">${esc(e.summary)}${e.matched ? '' : ' <b class="err">(no matching payment)</b>'}
+          ${e.correction && e.correction.autoApplicable
+            ? `<button class="btn ghost" style="margin-left:6px" onclick="applyNoc('${e.eventId}', this)">Apply</button>` : ''}</td></tr>`).join('');
+      $('retOut').innerHTML = `<div class="notice"><b>${r.returnCount}</b> return(s) totalling
+        <b>${fmt$(r.totalReturnedCents)}</b> and <b>${r.nocCount}</b> notification(s) of change.
+        ${r.note ? '<br/><span class="err">' + esc(r.note) + '</span>' : ''}</div>
+        <table style="margin-top:10px"><thead><tr><th>Code</th><th>Name</th><th class="num">Amount</th>
+          <th>Outcome</th><th>What to do</th></tr></thead><tbody>${rows}</tbody></table>`;
+      msg('Return file imported.');
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+async function applyNoc(eventId, btn) {
+  await once('noc:' + eventId, btn, async () => {
+    if (!window.confirm("Apply this correction to the employee's bank account?\n\nThe next payroll will go to the corrected account.")) return;
+    try {
+      const r = await api(`/returns/${eventId}/apply`, { method: 'POST', body: JSON.stringify({ confirm: true }) });
+      msg(`Applied ${r.changeCode} — banking details updated.`);
+      if (btn) { btn.disabled = true; btn.textContent = 'Applied'; }
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+async function issueChecks(btn) {
+  const runId = $('chkRun').value;
+  if (!runId) { msg('No paid run selected.', true); return; }
+  await once('checks:' + runId, btn, async () => {
+    $('chkOut').innerHTML = '';
+    if (!window.confirm('Allocate check numbers for this run?\n\nA check number, once issued, can never be reused.')) return;
+    try {
+      const r = await api(`/runs/${runId}/checks`, { method: 'POST', body: JSON.stringify({ confirm: true }) });
+      $('chkOut').innerHTML = `<div class="notice"><b class="ok">${r.checks.length} check(s)</b> —
+        numbers ${r.allocated[0]} to ${r.allocated[r.allocated.length - 1]}.</div>`
+        + r.checks.map((c) => `<div class="stub" style="margin-top:12px">
+            <div style="display:flex;justify-content:space-between">
+              <div><b>${esc(c.employer.name)}</b><div class="small">${c.employer.address.map(esc).join('<br/>')}</div></div>
+              <div style="text-align:right"><b>No. ${esc(c.checkNumber)}</b><div class="small">${esc(c.date)}</div></div></div>
+            <div style="margin-top:14px">PAY TO THE ORDER OF <b>${esc(c.payeeName)}</b>
+              <span style="float:right"><b>${esc(c.amountFigures)}</b></span></div>
+            <div style="margin-top:6px;border-bottom:1px solid var(--pr-line);padding-bottom:4px">${esc(c.amountWords)}</div>
+            <div class="small" style="margin-top:8px">${esc(c.memo)} · ${esc(c.staleLegend)}
+              ${c.bankName ? '· ' + esc(c.bankName) : ''}</div>
+            <div class="small" style="margin-top:8px;opacity:.75">${esc(c.micrNote)}</div>
+            ${c.warnings.length ? `<div class="small err" style="margin-top:6px">${c.warnings.map(esc).join('<br/>')}</div>` : ''}
+          </div>`).join('');
+      msg('Check numbers allocated.');
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+async function checkPayDate(btn) {
+  const date = $('calDate').value;
+  if (!date) { msg('Pick a date.', true); return; }
+  await once('cal:' + date, btn, async () => {
+    try {
+      const r = await api(`/calendar/pay-date?date=${encodeURIComponent(date)}`);
+      const dep = r.deposit;
+      $('calOut').innerHTML = `<div class="notice">${r.shifted
+        ? `<b class="err">${esc(r.reason)}</b>`
+        : `<b class="ok">${esc(r.payDate)} is a Federal Reserve banking day — payroll will fund.</b>`}
+        ${dep ? `<br/>Federal deposit for this payday is due <b>${esc(dep.dueDate)}</b> — ${esc(dep.rule)}
+          ${dep.extraDaysForHolidays ? ` (+${dep.extraDaysForHolidays} day for a legal holiday in the window)` : ''}
+          ${dep.verified ? '' : '<br/><span class="err">' + esc(dep.calendarNote || 'That year\'s IRS holiday list has not been verified.') + '</span>'}`
+          : `<br/><span class="err">No deposit due date: ${esc(r.depositRefusal || '')}</span>`}</div>`;
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+async function loadHolidays(btn) {
+  const year = Number($('calYear').value) || new Date().getFullYear();
+  await once('hol:' + year, btn, async () => {
+    try {
+      const r = await api(`/calendar/holidays?year=${year}`);
+      const irsOnly = r.irs.filter((h) => !r.federalReserve.some((f) => f.date === h.date));
+      const cov = r.coverage || { federalReserve: { years: [], source: '' }, irs: [] };
+      const held = `<div class="muted" style="margin-top:8px;font-size:12px">Held here: Federal Reserve ${esc(cov.federalReserve.years.join(', '))}
+        (${esc(cov.federalReserve.source)}); IRS ${cov.irs.map((y) => esc(y.year) + (y.verified ? '' : ' (draft, not yet the final publication)')).join(', ')}.
+        A year a calendar does not hold is refused, never guessed.</div>`;
+      const list = (rows, refusal, observed) => refusal
+        ? `<div class="err">${esc(refusal)}</div>`
+        : `<table><tbody>${rows.map((h) => `<tr><td>${esc(h.date)}</td><td>${esc(h.name)}${
+            observed && h.date !== h.statutoryDate ? ' <span class="small">(observed)</span>' : ''}</td></tr>`).join('')}</tbody></table>`;
+      $('calOut').innerHTML = `<div class="notice">${esc(r.note)}
+        ${r.irsRefusal || r.irsVerified ? '' : '<br/><span class="err">' + esc(r.irsNote) + '</span>'}${held}</div>
+        <div class="row" style="margin-top:10px;align-items:flex-start">
+          <div class="panel" style="flex:1;min-width:240px"><h2>Federal Reserve closed (${r.federalReserve.length})</h2>
+            ${list(r.federalReserve, r.federalReserveRefusal, false)}</div>
+          <div class="panel" style="flex:1;min-width:240px"><h2>IRS legal holidays (${r.irs.length})</h2>
+            ${list(r.irs, r.irsRefusal, true)}
+            ${r.irsSource ? `<div class="muted" style="margin-top:6px;font-size:12px">Source: ${esc(r.irsSource)}</div>` : ''}</div>
+        </div>
+        ${irsOnly.length ? `<div class="notice" style="margin-top:10px"><b>Banks open, deposit deadline still moves:</b>
+          ${irsOnly.map((h) => esc(h.date) + ' ' + esc(h.name)).join(' · ')}</div>` : ''}`;
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+/* ── boot ─────────────────────────────────────────────────────────────── */
+// The full page only: under an audience view the shared kit paints instead (see the head script).
+if (!window.AppView || !AppView.active()) (async () => {
+  try { await syncSupportedStates(); await loadCompany(); await loadEmployees(); await loadRuns(); }
+  catch (e) { msg(e.status === 401 ? 'Sign in to use Payroll.' : e.message, true); }
+})();
+</script>
+<script>
+(async()=>{
+const {mountConnectedActions}=await import('/cockpit/js/app-workflows.js');
+const element=document.querySelector('.connected-app-actions');
+void mountConnectedActions({app:'payroll',element,contextForOffer:()=>document.getElementById('runDetail').style.display==='none'?null:window.payrollReviewContext||null}).then(()=>element.querySelectorAll('button').forEach(b=>b.classList.add('btn','ghost')));
+})();
+</script>
+</body>
+</html>

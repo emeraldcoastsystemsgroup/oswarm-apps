@@ -1,0 +1,468 @@
+# CHANGE LOG
+# 2026-11-05 | maintainer@emeraldcoastsystemsgroup.com | Run native first-use/readiness/owner-preserving UI regression beside the transport contract.
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register every shipped package test with explicit runner and fixture boundaries; retain the readiness smoke identity. The framework-coupled route suite is registered with its real prerequisite (a framework checkout), and the real-solver Python suite with its (the engine image) — neither is hidden.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Register the actual-page editing suite (palette drag-and-drop, pin wiring, delete, inspector) with its isolated browser prerequisite.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Register the gear-to-CAD-Studio suite (cross-package, read-only); the contract case now covers twenty-four part types and the text property; the solver suite 26 cases; the browser suite adds undo / redo, values on the canvas and restore.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register the shaft-driver catalog suite (every row validates against the contract; embodied's motors agree, read-only); the contract case covers twenty-seven types and a wire's route; the solver suite 32 cases (servo, stepper, a lifted weight); the browser suite adds the marquee, wire re-routing and click-a-wire-to-plot (8 cases).
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Register the breadboard model suite (board and schematic imply the same nets on every example, both ways); the route suite gains the board routes (10 cases); the browser suite gains the Breadboard view (9 cases).
+# 6 | maintainer@emeraldcoastsystemsgroup.com | The contract case covers thirty types and the belt pin kind; the solver suite 36 cases (a spring and a load ringing at sqrt(k/J)/2pi, a belt at the radius ratio then slipping at its grip, a crank-slider on the exact kinematics, the refused shapes).
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 0.5.1: every expected line at most 500 characters — the framework's loader refused the whole 0.5.0 manifest (engine-solver expected[0] was 568); the route suite now loads this catalog through that loader.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Thirty-one types (the Arduino Uno) and the firmware runner files in the build hash; the solver suite 39 cases (a blink sketch's LED at the sketch period, analogWrite's RC average, Serial captured, a sketch that does not compile refused naming it).
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Register the assistant-rail suite: the manifest's surface.ops and jarvisMode, the page's context op and circuit_action vocabulary under the contract's caps, the digest cap on a 200-part circuit; the browser suite drives the rail through the real core client (11 cases).
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 0.8.0 (BACKLOG B2, B7, B9): register the canvas-geometry suite (bends, group turns); the contract case covers a wire's bend points and the solver knobs; the board model covers turned footprints, shorts and jumper lengths; the solver suite 52 cases (the knobs written into the deck, a hard-switched inductor refused at the defaults and solved with gear); the browser suite 15 cases.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Rename the drifted framework-checkout prerequisites to the Test Lab's own vocabulary so these cases can run: node-test cases declare fixture:core-checkout (the sealed Node profile runs on the oshal image, where /app is the checkout); browser cases declare harness:oshal-core-root and core:dependencies, as create does. A case that imports core's tests/fixtures, which the image does not ship, also declares harness:core-test-fixtures and stays pending with that exact reason instead of an unknown name.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | A shared row's owner is not always installed, and these cases now say so. The driver-catalog and routes-http cases described a fixed five rows, which is the environment this repository happens to have; the Lab runs a package case against a snapshot of ONE package directory, where the SG90's owner is absent and four rows is the correct answer. The shared-parts case gains the guard for that environment - the package copied alone into an empty directory and its own catalog suite run there - and declares the temporary tree it writes.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 0.8.4: the two brushless motors READ embodied's owned rows. driver-catalog asserts a read-through equality with embodied's own compiled parts model instead of a name match; shared-parts gains the motor cases (a fixture embodied moves the answer, embodied absent or unable to answer withholds the row, restating name, mass, price, source, KV or noLoadRpm is refused); installed alone the package withholds three rows.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | 0.8.5: register the audience-view case (ADR-164 D6): the classroom view's static contract, its model and starter tap as behaviour, and the full lab's start paths off under a view.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | 0.8.6: the audience-view case covers the company view for the Business shells beside the classroom one: its two reads and no write, the ledger, stats and failed-run list as behaviour, failure reasons named by code with only the solver refusal quoted, the named states, and the lab's start paths off under the company view too.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | 0.8.7: the family audience view registered beside the company one (ADR-164 D6); the audience-view case covers both and the browser fixture expects the same card under each.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | Register example-names: the examples dropdown has a visible Examples label and circuit-create-design pairs each example id with its on-screen title (sweep 13).
+# 18 | maintainer@emeraldcoastsystemsgroup.com | Register engine-down-words: with no engine the page says once, in words, that the circuit engine is not answering on this installation, never the host's install command (demo sweep 1).
+# 19 | maintainer@emeraldcoastsystemsgroup.com | Register document-handoff: the open circuit is saved through the lab's own routes before Jarvis or the concierge reads it, a concierge edit made through the part route is drawn on refresh, and an inspector field still being edited survives the refresh and the poll. The surface-editing fixture now serves the real shared document-handoff module, so that case also needs the kernel platform.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | 0.9.0 (ADR-202): the hexapod-power case - the spider-18 power example validates, the STS3215 shared row resolves, and the real engine solves the stance, the stall and the 5 V rail; driver-catalog and board-model texts name the new row and example.
+# 21 | maintainer@emeraldcoastsystemsgroup.com | 0.9.6 (BACKLOG B4): update driver-catalog and shared-parts descriptions for all five animatronics servo rows (SG90, MG90S, MG996R, DS3218, STS3215 7.4 V) and the stepper sharedPart reader.
+# 22 | maintainer@emeraldcoastsystemsgroup.com | Quote the case circuit-bot-tools-contract purpose in single quotes. The plain value held ": ", so the kernel's serde_yaml refused the whole catalog ("the catalog is not valid YAML") and this package's Test Lab showed no case; js-yaml and PyYAML refused it too. The text is unchanged and no case was added or removed.
+# -----------------------------------------------------------------------------
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify the existing metadata-only readiness probe without provider or user-data access.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed circuit-lab package identity satisfies its manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+  - id: contract-parts
+    name: Part contract, wiring rules and engine build hash
+    purpose: Prove the circuit contract the routes, tools and engine share — every part type normalises with defaults, ranges and enum values are enforced with the field named, unknown properties are refused, wires must join pins of one kind, duplicates and the caps are refused, the transient settings are bounded — that the Node library equals the Python library the worker prints, and that the Node and Python engine build hashes agree.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/contract-parts.test.js
+    expected:
+      - Thirty-one part types validate; a typo'd property is refused naming the field; a sequenced pin's pattern is bounded by the shared regex; a wire from an electrical pin to a shaft pin is refused.
+      - A wire route of 1 to 16 bend points is kept and a malformed one is refused naming wire.route.points[i]; sim.reltol, sim.gmin and sim.method are kept when set, absent when null and refused out of range naming the field.
+      - circuit-contract.js and circuit_worker.py --contract publish the same library; engine-build-hash.js and circuit_engine_bridge.py --build-hash produce the same digest.
+    prerequisites:
+      - runner:node-test
+      - python3
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-client
+    name: Engine transport against a fake bridge
+    purpose: Prove the api's engine client over the real wire protocol on loopback — hello verification (protocol, build hash, busy), serialised requests answered by id, typed refusals, timeout kills and reconnects, a dropped bridge fails the queue, the bounded queue and the address parser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-client.test.js
+        - tests/native-readiness.test.js
+    expected:
+      - A stale build hash is capability_unavailable naming the install command; a timeout is engine_timeout and the next request reconnects.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: routes-http
+    name: Packaged routes over loopback HTTP
+    purpose: Drive the compiled routes with express from a framework checkout and the real engine client against a fake bridge — caller gate, create from an example and solve, part / wire edits as runs, refusals with the field, the breadboard routes (laid out, edited with fewer jumpers, an overlap refused, kept in step by a schematic wire, dropped), owner scoping, artifacts by run, Home summary, deletion, and the 503 with the install command when the bridge is gone.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/routes.core.test.js
+    expected:
+      - 401 without a caller, 404 across owners, 400 with the field for bad input, 422 for a refused circuit, 503 naming install-engine.sh when the bridge is gone.
+      - /capabilities and /catalog/drivers serve the rows the environment implies and name every row an absent owner withheld in an unresolved block, so a dropped part row is never silent.
+      - A board laid out for the switched-LED example places its five electrical parts with five jumpers and implies the schematic's nets; PUT with one jumper fewer derives four wires and still agrees; a wire added on the schematic regenerates five jumpers over the kept placements.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the loopback HTTP server and fake engine bridge and remove the temporary run directory; module hooks remain confined to the disposable Node process, with no real database or solver.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: engine-solver
+    name: Real-solver worker suite (engine image)
+    purpose: Prove the worker on the real ngspice — the contract refuses bad input naming the field, nets resolve with an honest auto-ground, the mechanism solver reflects gear trains and refuses the shapes it cannot model, and an LED circuit, an RC charge, a switch that closes mid-run, a geared motor, a stalled motor and a PWM-driven motor solve to textbook numbers, and a sketch reads the circuit back through the libngspice co-simulation. Runs inside the engine container, not under node.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - engine/tests/test_circuit_worker.py
+    expected:
+      - 52 unittest cases pass under `python -m unittest discover -s tests` in oshal-circuit-lab-engine.
+      - A deck without solver knobs keeps the default option line exactly; chosen reltol, gmin and method are written into it and a refusal under them is not retried over; an inductor whose switch opens with no flyback path is refused at the default tolerances and solves with method gear, reltol 0.01 and gmin 1e-9.
+      - The eight 0.2.0 parts solve to textbook numbers; a 555 astable runs at the formula frequency; the relaxed retry is taken once and reported.
+      - A servo reaches the angle its pulse names at its rated speed; a stepper turns one step per pulse, holds a weight at the textbook load angle and slips above pull-out; a motor lifts a weight.
+      - A spring and a load ring at sqrt(k/J)/2pi; a belt turns the second pulley at the radius ratio then slips at its grip; a crank-slider follows the exact kinematics with a stroke of 2r.
+      - A blink sketch's LED toggles at the sketch's period with its serial text captured; analogWrite averages to its duty through an RC; a sketch that does not compile is refused naming parts[i].props.sketch.
+      - The closed loop — a button the sketch polls and a potentiometer it reads change what it drives, through a libngspice co-simulation; a pin nothing drives stays open-loop, a sync step out of bounds and a second board are refused naming the field, and a loop the step itself drives is named as cosim_chatter.
+    prerequisites:
+      - engine-container:oshal-circuit-lab-engine
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 300000
+      maxMemoryMb: 1024
+    installation: never
+  - id: surface-editing
+    name: Editing on the actual page
+    purpose: Drive the actual packaged page and its editor in Chromium over the compiled routes on loopback with a fake engine bridge — an example opens with parts, wires and readings; a part dragged from the palette lands where it is dropped, snapped to the grid, and the design is saved and solved; clicking one pin then another wires them; Delete removes the selected wire; Ctrl+Z / Ctrl+Y walk the edits; values on the canvas follow the run; restore puts an earlier run back; the inspector edits a property and the run count advances; a marquee on empty canvas selects the parts inside and they move together; a wire re-routes by dragging its middle segment and the route is saved; the Breadboard view lays the circuit out, a dragged part keeps the nets and a jumper clicked between two holes adds a schematic wire with board and schematic implying the same nets; clicking a wire plots its net; the page raises no errors.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/surface-editing.core.spec.mjs
+    expected:
+      - Through the real core bridge client the page publishes the open design as a context envelope on the bridge channel (surface schematic, its record id, a digest naming the parts with a sketch as its line count, the circuit_action op) and a circuit_action delivered as the client's DOM event edits a part through the routes, solves once and toasts.
+      - A resistor dropped at 75 % across and 80 % down the canvas is saved at (720, 380) with the contract's defaults and solved as run 2.
+      - Pin-to-pin wiring, wire deletion, undo, redo, restore, a property edit, a group move and a wire re-route each produce a new run; a net voltage is written on a wire when values are on; a clicked wire's net joins the plots; no page errors.
+      - A double-click puts a bend on a wire without moving it, a bend drags on the grid and a double-click removes it (saved as route.points); R turns a marquee selection about its centre, four turns are the identity, and a turn off the canvas is refused with nothing moved.
+      - On the breadboard R stands a clicked part upright (rot 90) and the board names the short it makes; the hidden schematic ignores the key; a jumper is one straight line at its span and reads it in mm. The solver knobs are saved and sent with the run; an out-of-range gmin is refused naming sim.gmin.
+    prerequisites:
+      - runner:playwright
+      - harness:oshal-core-root
+      - harness:oshal-platform-root
+      - browser:chromium
+      - core:dependencies
+      - core:surface-bridge
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/surface-editing.core.fixture.mjs
+      cleanup: Close the owned Chromium process, the loopback HTTP server and the fake engine bridge and remove the temporary run directory; synthetic designs stay in the disposable in-memory pool, with no live database or solver.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: gear-profile
+    name: Gear to CAD Studio
+    purpose: Prove the involute outline (one tip arc per tooth, every point between the root and tip radii, the pitch-circle tooth thickness within a few percent of half the circular pitch, at most 2000 points) and that the body handed to CAD Studio validates against CAD Studio's own feature contract (read-only cross-package import); too many teeth, a bore into the rim and a non-gear are refused with the reason.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/gear-profile.test.js
+    expected:
+      - A 30-tooth module-1.5 gear becomes a sketch base of 45 mm pitch diameter extruded 10 mm with a 5 mm bore hole that CAD Studio's validateBase and validateFeatureList accept.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: board-model
+    name: Breadboard model
+    purpose: Prove the breadboard model shared by the browser and the routes (tools/circuit-lab-board-model.js) — every electrical pin lands in a real hole (a DIP-8 across the gap on its pinout), a board is refused for an unknown part, two legs in one hole, a bad hole or a self-jumper, the automatic layout of every starter example implies exactly the schematic's net partition and the wires rebuilt from that board imply it again (the same deck both ways), a moved part keeps the nets, a removed jumper splits one and an added jumper joins two, reconciliation drops a gone part, places a new one and regenerates the jumpers, and a board that cannot fit says so.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/board-model.test.js
+    expected:
+      - For led-switch, rc-charge, motor-gearbox, pwm-motor and hexapod-power the board nets equal the wire nets and the rebuilt wires keep their ids; 40 resistors do not fit and are reported.
+      - An upright resistor from row c lands in c and f; a DIP or a 45-degree turn is refused naming .rot; two legs on one strip are named as shorted; e10 to f10 is 7.62 mm and T-1 to a1 5.08 mm; a turned LED keeps board and schematic nets equal both ways.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: driver-catalog
+    name: Shaft-driver catalog
+    purpose: Prove the catalog of motors, servos and steppers (catalog/drivers.json) — every row's nameplate validates against the part contract with the field named when it drifts, rows filter by type, every row says where its numbers came from, and the motors embodied's fits fly are READ from embodied's own rows — the resolved row, embodied's row reader (routes/engine/design/parts-catalog.js) and the fit its parts model builds (parts-model.js) agree on name, mass, price and KV, read-only. The row count asserted is the one the environment implies — a shared row whose owner is not installed is withheld on purpose, so the case reads which owners are there rather than pinning five.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/driver-catalog.test.js
+    expected:
+      - Every declared row loads except those whose owner package is not installed beside this one, each withheld with a reason naming the owner and nothing put in its place; with Animatronics and Embodied present that is all ten rows (all five animatronics servos, embodied's two motors and 12 V STS3215 bus servo, plus the two owned rows), and installed alone it is the two this package owns outright.
+      - A stall current of 0 or an unknown nameplate key fails the load naming drivers[i].props.<key>; each embodied fit's motor row and all five animatronics servo rows resolve to their owner's numbers and validate against the part contract.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: shared-parts
+    name: A part another package owns is READ, not restated
+    purpose: Prove the shared-part row (catalog/drivers.json sharedPart) against real package trees on disk. The SG90 is animatronics' row - identity, mass, price, source and the pulse, travel, speed, torque and current block - and this lab declares only the operating point it solves at and the reflected rotor inertia. The two brushless motors are embodied's rows - identity, mass, price, source and the propulsion block's KV - and this lab declares only its electrical block and operating point; noLoadRpm is derived as KV x that voltage. Against the real tree the SG90 equals animatronics' own row read through animatronics' own loader; against a fixture packages root whose owners declare different numbers the answer moves, which a frozen copy could not do. An absent or unanswerable owner withholds its rows naming the owner while every row this package owns outright still loads, and restating an owned field or leaving the owner's voltage window is refused with the field named.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shared-parts.test.js
+    expected:
+      - All five animatronics servo rows (SG90, MG90S, MG996R, DS3218, STS3215 7.4 V) carry the owner's identity and derived nameplate fields; a fixture owner moves the resolved row and an absent owner withholds all five naming animatronics.
+      - A fixture embodied with different numbers moves each motor's name, mass, price, source, KV and noLoadRpm while this lab's electrical block stays its own; embodied absent withholds its three rows naming embodied.
+      - A shared stepper row reads identity and core datasheet specs (stepsPerRev, phaseOhms, phaseMh, ratedAmps, holdingTorqueMnm) from flat fields or a stepper block, withholds fail-closed on absent or malformed owners, refuses restated owned fields, and unknown types stay refused at load.
+      - Restating name, massG, approxUsd, source or an owned nameplate field is refused naming drivers[0].<field>, and a nominalVolts outside the owner's window is refused naming drivers[0].nameplate.nominalVolts.
+      - This package copied ALONE into an empty directory, with no sibling packages (eight shared rows withheld), still passes its own tests/driver-catalog.test.js in a child process; putting back the assumption that the owner is always installed makes that isolated run fail.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Every fixture packages root and every single-package copy is a fresh mkdtemp directory removed after the run; the child node --test process runs inside that copy with no network and no database, and the repository tree is only read.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: assistant-rail
+    name: The assistant rail (surface-bridge)
+    purpose: Prove the page is wired to Jarvis the way the framework's surface-bridge expects — the manifest declares surface.ops [context, custom, notify] (the cockpit relay is fail-closed without them) and jarvisMode delegate on the concierge; the page loads the shared bridge client, publishes a context op named schematic or breadboard carrying the circuit_action vocabulary within the 600-character customOps cap, handles request_context and every action it advertises; and the digest builder stays under the 4000-character cap on a 200-part circuit (over it the whole context op is dropped).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/surface-bridge.test.js
+    expected:
+      - surface.ops is exactly a subset of the framework's op names and includes context, custom and notify; circuit-lab-engineer carries jarvisMode delegate.
+      - The page imports /shared/ui/js/surface-bridge-client.js and binds app circuit-lab; the script publishes can [custom, notify] and one customOp named circuit_action whose description is at most 600 characters and names all ten actions the handler applies.
+      - A 200-part, 199-wire solved circuit digests to at most 4000 characters ending in a truncation mark; a two-part draft digests its parts and wires and no readings.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: canvas-geometry
+    name: Wire bends and group turns (canvas geometry)
+    purpose: Prove the schematic geometry the canvas shares with node (tools/circuit-lab-geometry.js) — a wire's corners for an automatic, middle-segment and bend-point route; a double-click puts a bend on the nearest segment without moving the wire and is ignored off it or on a pin; the seventeenth bend is refused; a bend is found and removed, the last one leaving no route; a group turns a quarter clockwise about its snapped centre with every pin turning rigidly, four turns are the identity, routed wires inside the group keep their shape, and a turn off the canvas is refused naming the part.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/canvas-geometry.test.js
+    expected:
+      - A click at (131, 172) on the Switched LED's first wire becomes the bend (140, 170) with the drawn path unchanged; S1 and R1 turned about (340, 100) land at (340, 20) and (340, 180) rotated 90; turning B1 with R1 is refused as moving B1 off the canvas; every route produced validates against the contract.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its classroom (Classroom shell) and company (Business shells) audience views through
+      the shared kit: kit loaded after the theme bootstrap, boot with this application's own name and exactly its
+      audiences, full-page start gated on the kit's decision, head block parses and reads only this package's own
+      routes; the classroom model and its starter tap and the company ledger run against a stub kit, and the lab's
+      main script against DOM stubs.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - The classroom view reads only /designs, /examples and /capabilities, offers four starters in order, badges each circuit by its last run, shows the simulator note without the install command or raw error, and names the empty, no-examples and unreadable states.
+      - A starter tap posts one copy with run:false and opens it in the full lab; a second tap while pending is ignored; a failed tap is named, never navigates and can be tried again.
+      - The company view reads only /designs and /capabilities and writes nothing; its four stats, ledger rows (last run, runs kept, parts and wires, warnings of the last solve only) and failed-run list match the saved circuits, and a row opens that circuit in the full lab.
+      - The company view names a failed run by its code, quotes only the solver's refusal and never the engine address or install command, and names the none-saved, signed-out, refused, unreadable, malformed and unreachable states, the simulator note and the row cap.
+      - Under an audience view the lab's main script reads nothing and binds no assistant-rail listener, and the page attaches the rail only for the full lab.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: example-names
+    name: "Starter examples are named by the title on screen"
+    purpose: "Read the compiled examples module with the shipped page, manifest and persona - no browser, network or engine."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/example-names.test.js
+    expected:
+      - "The page has a label for the examples dropdown reading Examples."
+      - "circuit-create-design pairs every example id the routes serve with its title and says to name an example by its title; the persona says the same."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-down-words
+    name: "An engine that is not answering is told in words, not an install command"
+    purpose: "Run the shipped page's renderEngine and buildWords in a VM over the routes' no-engine answers - no browser, network or engine."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-down-words.test.js
+    expected:
+      - "The banner says once that the circuit engine is not answering on this installation, with no address, setting or install command."
+      - "A failed build toast names the engine in a short sentence; an engine's own refusal sentence is still shown."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: document-handoff
+    name: Manual and concierge circuit handoff
+    purpose: Drive the actual packaged page in Chromium over the compiled routes on loopback with the REAL shared /shared/ui/js/document-handoff.js module - pending edits are saved through the lab's own routes before the assistant reads, the same design is re-read and drawn after a concierge edit, and a field the person is still editing is kept.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/document-handoff.core.spec.mjs
+    expected:
+      - A part added on the canvas (autosave not yet sent), an inspector value never applied and a run setting still in its field are each saved before beginDocumentHandoff() returns; the context carries the design id as recordId and its updated_at as fields.revision.
+      - A part edit made through PATCH /designs/:id/parts/R1 (standing in for the concierge) is drawn in the open inspector and on the canvas after refresh(); the next manual edit is saved and carried by the next handoff with a newer revision.
+      - An inspector field typed after a handoff survives a refresh that finds a newer concierge save (the refresh is refused with "Your edit is still here" in the toast) and the five-second poll; nothing is saved behind the person, and the kept value reaches the next handoff. No page errors.
+    prerequisites:
+      - runner:playwright
+      - harness:oshal-core-root
+      - harness:oshal-platform-root
+      - browser:chromium
+      - core:dependencies
+      - core:surface-bridge
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/surface-editing.core.fixture.mjs
+      cleanup: Close the owned Chromium process, the loopback HTTP server and the fake engine bridge and remove the temporary run directory; synthetic designs stay in the disposable in-memory pool, with no live database or solver.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+
+  - id: hexapod-power
+    name: The spider-18 power example and the STS3215 shared row
+    purpose: The hexapod-power example (18 bus servos in embodied's actuator order, a tripod stance under load, one stalled servo, the 3S pack, the 5 V buck feeding the Pi and the LiDAR) validates and lays out; the STS3215 row reads embodied's jointDrive block and is withheld by name without the owner; with the engine container present the example SOLVES on ngspice at 11.1, 12.6 and 9.9 V and the solved numbers sit inside stated bounds (ADR-202).
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/hexapod-power.test.js
+    expected:
+      - The example validates through validateCircuit with 38 parts and 79 wires and its restated STS3215 nameplate equals the resolved catalog row.
+      - The servo-bus-sts3215-12v row resolves against embodied's servos row (2942 mN*m stall, 270 deg/s) and is withheld naming embodied when the owner is absent.
+      - With oshal-circuit-lab-engine reachable the real solve reports a stance bus current near 5.6 A, a stall peak under 2.7 A per servo and a 5 V rail that holds; without it that one case skips naming the install command.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: ux-run-primary
+    name: Run is the one primary at the right of the app row; the gesture text is Help
+    purpose: >-
+      UX audit 2026-11-06: the page carries one Run, as the primary, at the right of the design app row with auto-run beside it, and the mouse, touch and keys text sits behind a Help disclosure.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/ux-run-primary.test.js
+    expected:
+      - The design app row ends with auto-run and the Run primary.
+      - The canvas and board hints sit inside the canvas-help disclosure.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: circuit-bot-tools-contract
+    name: Inline concierge posture, tool schemas, tool_call fence, and route principal execution
+    purpose: 'Verify circuit-lab-engineer declares explicit inline posture, chatBot binding, object inputSchemas on all thirteen tools, plain-prose + ```tool_call {"tool": ...} syntax, and route execution under caller principal.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/bot-tools-contract.test.js
+    expected:
+      - circuit-lab-engineer declares posture inline and chatBot circuit-lab-engineer with object inputSchemas on all thirteen tools.
+      - personas/circuit-lab-engineer.yaml teaches plain prose and ```tool_call with "tool" naming all thirteen tools.
+      - GET /capabilities and GET /designs execute cleanly under caller principal.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never

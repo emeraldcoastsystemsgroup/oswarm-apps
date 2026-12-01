@@ -1,0 +1,326 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register every shipped package test with explicit runner and fixture boundaries; retain the readiness smoke identity. The framework-coupled route suite is registered with its real prerequisite (a framework checkout); the actual page runs in headless Chromium against a fake Web Serial port; the seam suite reads embodied's compiled manifest module read-only; the firmware sketch has NO registered case because nothing here compiles or runs it (BACKLOG B2).
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Rename the drifted framework-checkout prerequisites to the Test Lab's own vocabulary so these cases can run: node-test cases declare fixture:core-checkout (the sealed Node profile runs on the oshal image, where /app is the checkout); browser cases declare harness:oshal-core-root and core:dependencies, as create does. A case that imports core's tests/fixtures, which the image does not ship, also declares harness:core-test-fixtures and stays pending with that exact reason instead of an unknown name.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | The prop-kind case also covers the DECLARATION behind the read: the manifest offers embodied under dependencies.optional.apps, the store's own dependency reader sees the same offer, and the generated marketplace.json block mirrors it. A run-time edge that only the code knows about is one an installer cannot offer.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register the audience-view case: the page's family view for the Jarvis Home shell (ADR-164 D6), its static kit contract and its behaviour over the package's real rig route and real rehearsal reports, plus the gate that keeps the full page's start from running under the view. Dependency-free node:test, no browser, no network, no framework checkout.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 0.2.3: the company audience view registered beside the family one (ADR-164 D6); the audience-view case covers both and the browser fixture expects the same card under each.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 split: register surface-views (Perform and Rig setup, phone sheets, one primary per view, 44px pose actions, in-page Delete rig confirm).
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Quote the case animatronics-bot-tools-contract purpose in single quotes. The plain value held ": ", so the kernel's serde_yaml refused the whole catalog ("the catalog is not valid YAML") and this package's Test Lab showed no case; js-yaml and PyYAML refused it too. The text is unchanged and no case was added or removed.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 0.2.8: release the already-quoted Test Lab catalog so installed cases are visible in production.
+# -----------------------------------------------------------------------------
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify the existing metadata-only readiness probe without provider or user-data access.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed animatronics package identity satisfies its manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+  - id: engine-contract
+    name: Rig, pose and scenario contract
+    purpose: Prove the rig contract the routes, tools and surface enforce — channel defaults and the pulse maths (centre, microseconds per degree, reversal), every refusal naming its field (duplicate ids and outputs, an output beyond the board, a software limit whose pulse leaves the hard clamps, a neutral outside the limits, unknown properties, unknown or unbound mechanism roles, a channel bound twice), and the pose and scenario contracts (unknown axes, out-of-limit angles, bad ids, unknown poses, cycles, the depth, repeat and duration caps).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-contract.test.js
+    expected:
+      - A channel with minDeg −120 on a 500–2400 µs servo is refused naming rig.channels[0].minDeg with the pulse it would need; a scenario that runs itself is refused naming the chain.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-compile
+    name: Compiler, templates and the servo rehearsal
+    purpose: Prove the motion compiler and the rate-limited servo rehearsal — every template builds from the catalog and every template scenario rehearses ok on its own servos; frames are deterministic and 50 Hz with every pulse inside its clamps; together, run, repeat, hold and a zero-ms snap expand as written and one axis in two concurrent children is refused; the start pose is honoured; the sim reports lag, saturation, settling and travel.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-compile.test.js
+    expected:
+      - A 30° step commanded in one 20 ms frame lags an SG90 (500°/s covers 10° per frame), saturates and fails `followed`; the same move over 400 ms rehearses ok.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-power
+    name: Supply budget and servo catalog
+    purpose: Prove the supply budget and the catalog — every row validates with a source line and derives calibration; idle is the sum and the peak counts only the servos moving in that frame; a USB port with more than one servo, a servo outside its voltage range, an unknown model and a too-small supply refuse; over 80 % warns; the all-stalled worst case is a note; a malformed catalog row fails the load naming the field.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-power.test.js
+    expected:
+      - One MG996R moving on the seven-servo skull draws 0.56 A (500 mA moving plus six times 10 mA idle); the skull on USB is refused with the separate-rails message.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-lookat
+    name: Look-at split
+    purpose: Prove LOOK_AT — a bearing splits between eyes and neck by the eye share, saturated eyes hand the rest to the neck, an eyes-only rig takes what it can, the residual is reported and never clamped away, the steps are a together with the eyes faster than the neck, and bad bearings or a rig with nothing to look with are refused.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-lookat.test.js
+    expected:
+      - Azimuth 60°, elevation −20° on the six-servo face becomes eyes.pan 30, eyes.tilt −12, neck.yaw 30, neck.pitch −8 with zero residual; azimuth 100° leaves a 25° residual and is reported unreachable.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-protocol
+    name: Controller line protocol
+    purpose: Prove the controller protocol the page streams and the firmware parses — the checksum vectors, every message round-tripping through the one parser, malformed lines as `invalid` with the reason, delta-encoded frame lines with keyframes and heartbeats that fit 115 200 baud, and the line splitter.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-protocol.test.js
+    expected:
+      - The checksum vectors are `H*48`, `E*45` and `F 7 0=1500,1=1720*5C`; frame 0 carries every output, frame 1 only the changed one, frame 25 is a keyframe, a still frame is an empty heartbeat.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-kind
+    name: The prop kind seam with embodied
+    purpose: Prove the `prop` kind is READ from embodied's compiled capability manifest rather than copied — the package holds no row of its own, a fixture packages root whose embodied declares a different row changes both the vocabulary and a real rig's manifest, every unhappy shape refuses instead of inventing a row, a real rig built from the servo catalog is ACCEPTED by embodied's own validateManifest, and a prop is still refused as a heartbeating node on the rail — and that the run-time edge is DECLARED, so an installer offering this package also offers the one it degrades without.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-kind.test.js
+    expected:
+      - The row comes from embodied's own module, matches the drone row's shape, and the package exports no vocabulary row and no confirm-exempt set of its own.
+      - The manifest names embodied under dependencies.optional.apps and nothing under required; the store's own dependency reader reads the same offer, keeps the flat compatibility key empty, and the generated marketplace.json block mirrors it.
+      - A fixture embodied declaring senses [channel-state] and acts [pose, wave, e-stop] at class 2 changes both the binding and a real rig's manifest, and the real sibling is unaffected.
+      - No embodied, no prop row, no CONFIRM_EXEMPT_ACTS and a module that throws each refuse with a reason naming embodied and a null capability manifest.
+      - embodied's validateManifest accepts the skull rig manifest unchanged; the skull is safety class 2 (an 11 kg·cm servo), the two-axis eyes class 1.
+      - The confirm-exempt acts are e-stop and disarm, embodied exempts both, and pose still requires a confirm on a kinetic rig.
+      - A prop heartbeat is refused by embodied's node fleet, so the kind is vocabulary only.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Each fixture packages root is a fresh mkdtemp directory holding one stand-in embodied module and is removed after the run; nothing outside the temporary directories is written and the real sibling package is only read.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: surface-serial
+    name: Controller link and view under node
+    purpose: Prove the browser-side pieces under plain node — the controller link over a fake Web Serial port (open at the baud, lines written exactly, a paced stream with progress, E-STOP aborting a stream and going out, replies parsed and counted through the shared protocol, hello remembered, disconnect closing the port, a browser without Web Serial refused plainly) and the view's pure layout (pupils, lids, head, jaw, bars follow the angles).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/surface-serial.test.js
+    expected:
+      - Four frames at 20 ms wait 20 ms each; an E-STOP during a 50-frame stream stops it within a few frames and `E*45` is the last byte sequence written.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: surface-adopt
+    name: Rename reaches the rig list; the build note keeps panel lines apart
+    purpose: >-
+      Run the shipped adopt() and the build note's text reader under plain node. Adopting a renamed rig updates its rig
+      list entry (the list kept the old title until reload), and the build note reads the power panel one line per block
+      and the supply budget grid as label and value (two power lines ran together).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/surface-adopt.test.js
+    expected:
+      - After adopt of a PATCHed rig titled sweep6-skull, state.rigs holds sweep6-skull for that rig and the other rig is unchanged.
+      - >-
+        The power text reads '... headroom 89 % — ok; all servos stalled would draw 10.4 A' and the budget
+        'supply: 5 V / 3 A bench; verdict: ok; a note'.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: routes-http
+    name: Packaged routes over loopback HTTP
+    purpose: Drive the compiled routes with express from a framework checkout — the manifest and this catalog load through the framework's own loaders (the limits the box enforces on install); the surface, assets and the browser protocol module serve; caller gate; a rig from a template with its manifest, axes and idle budget; poses and scenarios one per call with refusals and in-use 409s; rehearse answers report, frames and protocol lines; play, look-at and jog 409 until armed while look-at rehearses without arming; arm 428 without confirm, 422 on a refused supply, bring-up lines on success; play advances the believed pose; a rig change disarms; disarm answers the e-stop line; owner scoping; the command log; the Home summary; deletion.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/routes.core.test.js
+    expected:
+      - 401 without a caller, 404 across owners, 400 with the field for bad input, 409 rig_not_armed before arming, 428 on arm without confirm, 422 supply_refused on a USB rig, 200 with hello + seven clamp lines + the neutral frame on arm.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/core.fixture.js
+      cleanup: Close the loopback HTTP server; the database is an in-memory double confined to the disposable Node process.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: surface-page
+    name: The actual page in a browser
+    purpose: Drive the actual packaged page in headless Chromium over the compiled routes on loopback with a fake Web Serial port injected as navigator.serial that answers the way the reference firmware does — a rig from the skull template shows its seven channels, poses and scenarios; a rename shows in the rig list at once; a jog slider moves the pupil in the drawing and the angles capture as a pose; BLINK rehearses to an ok verdict with the report filled and the run logged; the controller connects at 115200 baud; Arm (confirmed) writes hello, seven clamp lines and the neutral frame and the hello reply names the board; TALK plays and all 66 frame lines reach the port; E-STOP writes E*45 last and the rig is disarmed on the server; the page raises no errors.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/surface.core.spec.mjs
+    expected:
+      - Pose and scenario naming are in-page forms. Invalid names retain the field and send nothing; valid names save and select the new scenario.
+      - Arm writes `H*48`, seven `L` lines and `F 0 0=1450,1=1450,2=1450,3=1450,4=1500,5=1500,6=1500`; TALK streams 66 frames; the last line written after E-STOP is `E*45`; zero page errors.
+    prerequisites:
+      - runner:playwright
+      - harness:oshal-core-root
+      - browser:chromium
+      - core:dependencies
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/core.fixture.js
+      cleanup: Close the owned Chromium process and the loopback HTTP server; the rigs live in the disposable in-memory pool and the serial port is a page-local double, with no live database or device.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its family (Home shell) and company (Business shell) audience views through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - On open the family view makes exactly one read, GET /api/animatronics/rigs, answered by the rig router the package really composes, and that route only SELECTs the caller's rigs; never the capabilities, the catalog, a rig's detail, runs or manifest, the home summary, a rehearsal, arm, play, look-at, jog, disarm or any write.
+      - Real template rigs paint as props, shows, poses and armed counts, a title led by an armed prop, tiles that open nothing, the shows in plain words, and the last practice run from the real saved rehearsal (passed with its length, or not passed with its first reason).
+      - More than twelve props, more than thirty shows, no props, signed out (the router's own 401, no query), refused, the route's own 500, an unreadable answer and an unreachable server each read as what they are.
+      - Under the view the full page's main script makes no read, binds no listener and starts no poll; without the view or without the kit it starts as before, and the helper scripts only define their globals.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: surface-views
+    name: Animatronics is Perform and Rig setup with E-STOP always in the header
+    purpose: tests/surface-views.test.js reads the shipped tools/animatronics.html and animatronics.js - no browser, server or controller.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/surface-views.test.js
+    expected:
+      - Perform is the default view; templates, rigs, calibration, the controller and the supply budget live in Rig setup.
+      - On a phone the rig view stays and jog, poses, scenarios, look-at, talk and one Log open as bottom-bar sheets; the toast sits above the bar.
+      - New rig and Play are the only primaries; E-STOP is in the header.
+      - Pose actions are 44px with delete in a row menu; Delete rig confirms in the page; Save calibration says it disarms the rig; headings carry no inline sentences.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: animatronics-bot-tools-contract
+    name: Inline concierge posture, tool schemas, tool_call fence, and route principal execution
+    purpose: 'Verify animatronics-director declares explicit inline posture, chatBot binding, object inputSchemas on all twelve tools, plain-prose + ```tool_call {"tool": ...} syntax, and route execution under caller principal.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/bot-tools-contract.test.js
+    expected:
+      - animatronics-director declares posture inline and chatBot animatronics-director with object inputSchemas on all twelve tools.
+      - personas/animatronics-director.yaml teaches plain prose and ```tool_call with "tool" naming all twelve tools.
+      - GET /capabilities and GET /rigs execute cleanly under caller principal.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never

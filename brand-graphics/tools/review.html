@@ -1,0 +1,424 @@
+<!doctype html><html lang="en" data-theme="light-blue" data-ds-category="editor" data-ds-first-action="type"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Brand Graphics</title><link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<link rel="stylesheet" href="/shared/ui/css/editor-foundation.css">
+<!-- Audience view (ADR-164 D6). The Home shell (Jarvis) opens this page with ?audience=family: the signed-in account's
+     OWN brand builds (jobs in progress, failed, done in five days, and the newest three with their state and when they
+     were updated) from GET /api/brand-graphics/home-summary (the read the full page makes: owner-scoped, bounded,
+     side-effect free), painted by the shared kit in the family grammar. The view never starts a render (a brand build
+     runs through the Vids worker and may consume provider credits), mounts no connected actions, binds no handoff
+     listener and writes nothing. Any other request runs the full Brand Graphics page below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var KICKER = 'Creative · Brand Graphics';
+  var LEDE = 'Your brand builds: the intros and bumpers you asked the Vids worker to render, with what is in progress, what finished in the last five days and what failed. Looking here starts nothing and spends nothing.';
+  var REFUSALS = { 401: 'Sign in to see your brand builds.', 403: 'Brand Graphics is not available to this account.' };
+  function read() {
+    return fetch('/api/brand-graphics/home-summary', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, body: j && typeof j === 'object' ? j : {} }; });
+    }, function () { return { ok: false, status: 0, body: {} }; });
+  }
+  function openFull() { window.location.assign(window.location.pathname); }
+  // The route sends metrics and tiles as one list; a value is digits in a string, or 'Unavailable' when its source failed.
+  function metrics(body) { return Array.isArray(body.metrics) ? body.metrics : Array.isArray(body.tiles) ? body.tiles : []; }
+  function count(v) { return typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v) : null; }
+  function value(body, id) { var m = metrics(body).filter(function (x) { return x && x.id === id; })[0]; return m ? count(m.value) : null; }
+  function stat(m) {
+    var n = count(m.value), known = m.value !== 'Unavailable';
+    return { id: m.id, label: m.label, value: m.value, tone: !known ? 'warn' : n === null || n === 0 ? null : m.id === 'brand-failed' ? 'bad' : 'ok', hint: known ? null : 'Could not be checked' };
+  }
+  // A recorded build carries the route's two continuation offers; the closing notes carry none.
+  function isBuild(item) { return !!item && Array.isArray(item.actions) && item.actions.length > 0; }
+  // A build's detail is '<status> · updated <ISO instant, or "date unavailable">'.
+  function build(item) {
+    var d = String(item.detail || ''), at = d.indexOf(' · updated '), status = at < 0 ? d : d.slice(0, at), when = at < 0 ? '' : d.slice(at + 11);
+    return { title: String(item.text || 'Brand build'), text: status ? 'State: ' + status : '', meta: /^\d{4}-\d{2}-\d{2}T/.test(when) ? 'Updated ' + A.when(when) : (when || ''), badge: status || null, tone: status === 'failed' ? 'bad' : status === 'done' ? 'ok' : null };
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function title(body, builds) {
+    var active = value(body, 'brand-active'), failed = value(body, 'brand-failed'), five = value(body, 'brand-done-5d');
+    if (body.partial === true) return 'Some saved sources cannot be checked';
+    if (active > 0) return plural(active, 'brand build', 'brand builds') + ' in progress';
+    if (failed > 0) return plural(failed, 'brand build', 'brand builds') + ' failed';
+    if (five > 0) return plural(five, 'brand build', 'brand builds') + ' finished in 5 days';
+    return builds.length ? 'No brand build finished in 5 days' : 'No brand builds yet';
+  }
+  function refusal(res) {
+    var why = REFUSALS[res.status] || (typeof res.body.error === 'string' && res.body.error) || (res.status ? 'Saved evidence cannot be checked right now (HTTP ' + res.status + ').' : 'Brand Graphics could not be reached.');
+    return { kicker: KICKER, title: 'Your brand builds are not available right now', lede: why + ' No figure is shown in its place.', actions: [{ label: 'Open Brand Graphics', primary: true, onClick: openFull }] };
+  }
+  function family() {
+    return read().then(function (res) {
+      if (!res.ok) return refusal(res);
+      var body = res.body, items = Array.isArray(body.items) ? body.items : [];
+      var builds = items.filter(isBuild), notes = items.filter(function (i) { return i && !isBuild(i); });
+      var sections = [{ kind: 'list', id: 'builds', title: 'Newest brand builds', wide: true,
+        note: builds.length ? 'The three most recent, newest first. A state is the worker\'s saved result, not a publication.' : 'Nothing recorded yet. Open Brand Graphics to write the first brief.', items: builds.map(build) }];
+      if (notes.length) sections.push({ kind: 'list', id: 'notes', title: 'Good to know', wide: true, items: notes.map(function (i) { return { title: String(i.text || ''), tone: i.tone === 'warn' ? 'warn' : null }; }) });
+      return { kicker: KICKER, title: title(body, builds), lede: LEDE + (body.asOf ? ' Read ' + A.when(body.asOf) + '.' : ''),
+        actions: [{ label: 'Open Brand Graphics', primary: true, onClick: openFull }], stats: metrics(body).map(stat), sections: sections };
+    });
+  }
+  A.boot({ app: 'brand-graphics', escapeLabel: 'Open Brand Graphics in the cockpit', audiences: { family: family } });
+})();
+</script>
+<!-- The design standard (docs/ux/design-standard.md; UX audit decision brand-graphics--brand-graphics; REFP CONVENTIONS §5.6): the brief is
+     the work and starts right under the one app row (Undo, Redo, Comment, Save source, the one primary, ⋯ More); the name is
+     not repeated under the Today bar; one copy of each field (Title and Brief in the brief, Source link in Properties); the
+     scenes are list rows with a ⋯ row menu; the counters are one line.
+     1.4.0 (audit 2026-11-10, RP-BRG-01..07): the seven reference functions that were greyed "Not available yet" work.
+     Templates opens a gallery of prefilled briefs and storyboards as a new editable brief. Brand kit writes the person's
+     Create brand kit (colors, fonts, logo, voice) into the brief the render reads; without Create it is not shown, without
+     a saved kit it opens Create's Brand Kit. Comment holds threads with replies and Resolve, saved with the source.
+     Download is a link to a finished build's file, shown only while Vids holds one. Resize keeps 16:9 here (the brand
+     render is Google Vids' 16:9 canvas) and hands 9:16 or 1:1 to Video Studio, which renders those. Schedule or post
+     hands the brief to Switchboard Compose, which posts now or on its calendar after an explicit confirmation. A scene's
+     Edit on canvas opens that scene on AI Office's canvas. -->
+<style>
+:root{--accent:var(--ds-accent-ink,var(--accent-primary));--ink:var(--ds-ink,var(--text-primary));--muted:var(--ds-ink-2,var(--text-muted));--border:var(--ds-edge,var(--border-color));--line:var(--ds-line-control,var(--border-color))}
+*{box-sizing:border-box}html,body{overscroll-behavior:contain}body{margin:0;background:var(--ds-page,var(--bg-primary));color:var(--ink);font:400 16px/24px system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:24px 16px}h1{font:700 18px/24px system-ui,sans-serif;margin:0}h2{font:600 18px/24px system-ui,sans-serif;margin:0 0 8px}
+.hint{color:var(--muted);font-size:14px;line-height:20px;margin:8px 0}.layout{display:grid;grid-template-columns:1fr 1fr;gap:24px}.panel{min-width:0}
+label{display:block;color:var(--ink);font:600 14px/20px system-ui,sans-serif;margin:16px 0 4px}
+input,textarea,select{font:400 16px/24px system-ui,sans-serif;color:var(--ink);background:var(--ds-surface,var(--bg-secondary));border:1px solid var(--line);border-radius:var(--ds-radius-m,10px);width:100%;padding:10px 12px;display:block;margin-top:4px}
+textarea{min-height:240px;resize:vertical}
+button{font:var(--ds-text-body,400 16px/24px system-ui,sans-serif);font-weight:600;min-height:44px;padding:0 16px;margin:0;border-radius:var(--ds-radius-m,10px);border:1px solid var(--line);background:var(--ds-surface-2,var(--bg-tertiary));color:var(--ink);cursor:pointer;transition:background-color 120ms}button:where(:not(.av-btn)){white-space:nowrap}
+button:hover{background:var(--ds-surface-3,var(--bg-card-hover))}button:disabled{opacity:1;color:var(--ds-ink-disabled,var(--text-muted));cursor:default}
+.primary{background:var(--ds-accent,var(--accent-primary));border-color:var(--ds-accent,var(--accent-primary));color:var(--ds-on-accent,var(--text-on-accent,#fff))}.primary:hover{background:var(--ds-accent,var(--accent-primary));box-shadow:inset 0 0 0 1px var(--ds-on-accent,#fff)}
+a{color:var(--accent);text-decoration:underline}#status{min-height:0;margin:8px 0 0;color:var(--muted);font-size:14px;line-height:20px;overflow-wrap:anywhere}#status:empty{display:none}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--ds-focus,var(--accent-primary));outline-offset:2px}
+.brief-metrics{margin:0 0 12px;font-size:14px;line-height:20px;color:var(--muted)}.brief-metrics:empty{display:none}
+.table-scroll{overflow:auto}.records{width:100%;border-collapse:collapse;font-size:14px;line-height:20px}.records th{text-align:left;font-size:12px;line-height:16px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:8px;border-bottom:1px solid var(--border);white-space:nowrap}.records td{padding:8px;border-bottom:1px solid var(--border);vertical-align:top}.records strong.item{display:inline;font-size:inherit;font-weight:600}.records td:last-child{white-space:nowrap}#records>p.hint{margin:8px 0 0}
+.records th .ks-sort{all:unset;display:inline-flex;align-items:center;gap:4px;cursor:pointer;font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit}.records th .ks-sort::after{content:'';border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:5px solid currentColor;opacity:.28}.records th[aria-sort] .ks-sort::after{opacity:1}.records th[aria-sort=descending] .ks-sort::after{transform:rotate(180deg)}
+.own-tab-all{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+.library-links{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:12px}.library-links a{display:inline-flex;align-items:center;min-height:44px}
+/* The brief: the work. The choice row above it, then Title, Brief and Brand kit. */
+.brief-doc{display:grid;gap:4px;align-content:start}.brief-doc label{margin-top:8px}.brief-choices{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.brief-kinds{display:flex;gap:8px}.brief-kinds [aria-checked=true]{background:var(--ink);border-color:var(--ink);color:var(--ds-page,var(--bg-primary))}
+.brief-kit{margin-top:8px}
+.brief-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 12px;margin-top:8px}.brief-settings label{margin:0} #durationError:not(:empty){display:block;color:var(--ds-bad,#b3261e);margin-top:4px}
+.brand-preview-list{display:grid;gap:12px;margin-bottom:12px}
+.brand-preview-card{padding:12px;border:1px solid var(--border);border-radius:var(--ds-radius-m,10px);background:var(--ds-surface,var(--bg-secondary));display:grid;gap:8px}
+.brand-preview-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 12px}
+.brand-preview-meta{margin:0;font-size:12px;line-height:18px;color:var(--muted);overflow-wrap:anywhere}
+.brand-preview-video{width:100%;max-height:240px;border-radius:var(--ds-radius-m,10px);background:var(--ds-surface-2,var(--bg-tertiary))}
+.brand-preview-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.brand-preview-actions .brand-download{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+.brief-state{margin:4px 0 0;font-size:12px;line-height:16px;color:var(--muted)}
+/* The app row: icons, Comment, Save source, the primary and ⋯ More in one row; Save source and Comment move into More on a phone. */
+.source-project-actions{display:flex;align-items:center;gap:8px;min-width:0}.source-spacer{flex:1}
+.source-icon{min-width:44px;padding:0;font-size:18px;line-height:24px;border-color:transparent;background:transparent}.source-icon:hover:not(:disabled){background:var(--ds-surface-3,var(--bg-card-hover))}
+.source-project-actions button{min-height:var(--ds-control-h,44px);padding:0 12px}
+/* A label never wraps and never runs out of its pane: where a pane is narrower than a label (the 180px Saved pane beside an open concierge or under 1100px) it ends in an ellipsis. */
+.library-links>button,.brief-doc button,.source-story>button,.brief-primary>button{max-width:100%;overflow:hidden;text-overflow:ellipsis}.brief-primary{min-width:0;max-width:100%}.source-project-actions .source-icon{min-width:var(--ds-control-h,44px);padding:0}
+.source-phone{display:none}
+.source-story{margin-top:24px}.source-scenes{display:grid}.source-scene{display:flex;align-items:center;gap:8px;min-height:48px;border-bottom:1px solid var(--ds-hairline,var(--border))}
+.source-scene-pick{flex:1;min-width:0;justify-content:flex-start;text-align:left;border-color:transparent;background:transparent;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.source-scene-pick[aria-pressed=true]{background:var(--ds-surface-3,var(--bg-card-hover));font-weight:600}
+.source-scene-more{border-color:transparent;background:transparent}.source-story>button{margin-top:12px}.source-empty{margin:8px 0;color:var(--muted);font-size:14px;line-height:20px}
+.source-library-row{display:block;width:100%;margin:0;padding:8px 12px;text-align:left;overflow-wrap:anywhere;white-space:normal;font-weight:400;border-width:0 0 1px;border-color:var(--ds-hairline,var(--border));border-radius:0;background:transparent}
+.source-menu{position:fixed;inset:auto;margin:0;min-width:240px;padding:4px 0;border:1px solid var(--ds-hairline,var(--border-color));border-radius:var(--ds-radius-l,14px);background:var(--ds-surface,var(--bg-primary));color:var(--ink);box-shadow:0 2px 6px rgb(0 0 0 / .08),0 12px 32px rgb(0 0 0 / .16)}
+.source-menu .source-menu-item{white-space:normal;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;width:100%;min-height:44px;padding:8px 16px;border:0;border-radius:0;background:transparent;text-align:left;font-weight:400}
+.source-menu .source-menu-item:hover{background:var(--ds-surface-3,var(--bg-card-hover))}.source-menu .source-destructive{color:var(--ds-bad,var(--status-error))}
+.source-confirm{width:min(440px,calc(100% - 32px));padding:16px 24px 24px;border:1px solid var(--ds-hairline,var(--border-color));border-radius:var(--ds-radius-xl,20px);background:var(--ds-surface,var(--bg-primary));color:var(--ink);box-shadow:0 2px 6px rgb(0 0 0 / .08),0 12px 32px rgb(0 0 0 / .16)}
+.source-confirm::backdrop{background:rgb(0 0 0 / .40)}.source-confirm h2{margin:0}.source-confirm p{margin:8px 0 0}.source-confirm-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:24px}
+.source-tertiary{border-color:transparent;background:transparent;color:var(--accent);text-decoration:underline}.source-confirm-go{background:var(--ds-bad,var(--status-error));border-color:var(--ds-bad,var(--status-error));color:var(--ds-page,#fff)}
+/* The shared editor around the brief. */
+/* The shared editor's own buttons and fields on this page's scales (DS-17, DS-18): 14px words, 10px and 6px corners. */
+.ef-editor .ef-button,.ef-editor .ef-discard{font-size:14px;border-radius:10px}.ef-editor .ef-property>input,.ef-editor .ef-property>textarea,.ef-editor .ef-property>select{font-size:14px}
+.ef-editor .ef-property>input,.ef-editor .ef-property>textarea,.ef-editor .ef-property>select{border-color:var(--ds-line-control,var(--border-color))}
+.ef-editor .ef-property,.ef-editor .ef-field-status,.ef-editor .ef-empty{font-size:12px}.ef-editor .ef-more-tools>summary{font-size:14px}
+@media(max-width:800px){.ef-editor .ef-property>input,.ef-editor .ef-property>textarea,.ef-editor .ef-property>select{font-size:16px}}
+main.ef-editor{max-width:none;padding:0;margin:0}.ef-editor .layout{display:contents}
+.ef-editor .ef-navigation>.panel,.ef-editor .ef-viewport>.panel,.ef-editor .brief-inspector{padding:16px;min-width:0}
+.ef-editor .ef-viewport>.panel{overflow:auto}.ef-editor .ef-header-slot>header{display:flex;align-items:center;gap:16px;margin:0;padding:2px 16px;min-height:48px}
+.ef-editor .ef-header-slot>header>.source-project-actions{flex:1}
+.ef-editor textarea#notes{min-height:max(240px,40dvh)}.ef-editor .brief-inspector h2{font-size:16px}
+/* 1.4.0: the Download link sits in the app row as an icon; the comments and template sheets use the in-page dialog's look. */
+.source-project-actions a.source-download{display:inline-flex;align-items:center;justify-content:center;min-width:var(--ds-control-h,44px);min-height:var(--ds-control-h,44px);border-radius:var(--ds-radius-m,10px);color:var(--ink);text-decoration:none;font-size:18px;line-height:24px}
+.source-project-actions a.source-download[hidden]{display:none}.source-project-actions a.source-download:hover{background:var(--ds-surface-3,var(--bg-card-hover))}
+.source-comments,.brand-templates,.brand-resize{width:min(560px,calc(100% - 32px));max-height:min(80dvh,720px);overflow:auto}
+.source-comment-scope{color:var(--muted);font-size:14px;line-height:20px}.source-comment-list{display:grid;gap:8px;margin-top:12px}
+.source-comment{padding:12px;border:1px solid var(--ds-hairline,var(--border));border-radius:var(--ds-radius-m,10px)}.source-comment-text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.source-comment-meta{margin:4px 0 0;font-size:12px;line-height:16px;color:var(--muted)}.source-comment-replies{margin:8px 0 0 16px;display:grid;gap:8px}.source-comment-reply{border-left:2px solid var(--ds-hairline,var(--border));padding-left:8px}
+.source-comment-actions,.source-comment-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin-top:8px}.source-comment-form textarea{min-height:0;flex:1 1 240px}.source-comment-form .source-confirm-actions{width:100%;margin-top:8px}
+.source-comment-resolved{margin-top:12px}.source-comment-resolved>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}.source-comment-label{margin-top:16px}
+.brand-template-list{display:grid;gap:8px;margin-top:12px}.brand-template{display:block;width:100%;height:auto;min-height:44px;padding:12px;text-align:left;white-space:normal;font-weight:400}
+.brand-template strong{display:block;font-weight:600}.brand-template span{display:block;color:var(--muted);font-size:14px;line-height:20px}
+.brand-resize-list{display:grid;gap:8px;margin-top:12px}.brand-resize-list button{height:auto;min-height:44px;padding:8px 12px;text-align:left;white-space:normal;font-weight:400}.brand-resize-list button strong{display:block;font-weight:600}
+.records td .brand-download{display:inline-flex;align-items:center;min-height:44px;margin-left:8px;font-weight:600}
+@media(max-width:800px){.source-comments,.brand-templates,.brand-resize{width:100%;max-width:100%;margin:auto 0 0;border-radius:20px 20px 0 0}}
+@media(max-width:800px){.source-menu{left:0;right:0;bottom:0;top:auto;width:100%;min-width:0;max-height:70dvh;overflow:auto;border-radius:20px 20px 0 0;padding:8px 0 calc(8px + env(safe-area-inset-bottom,0px))}
+.ef-editor input,.ef-editor textarea,.ef-editor select{font-size:16px}.source-wide{display:none}.source-phone{display:flex}.source-project-actions{gap:4px}.ef-editor .ef-header-slot>header{padding:2px 8px}.ef-editor .ef-viewport>.panel{padding:8px 16px 16px}}
+</style><script src="/ui/kernel/table.js" defer></script></head><body><main><header><a class="own-tab-all" href="/cockpit/" target="_top" data-ef-phone="brand">All apps</a><h1 data-ef-phone="brand">Brand Graphics</h1></header><div class="layout"><section class="panel" id="libraryPanel"><p id="metrics" class="brief-metrics" aria-label="Saved work"></p><h2>Recorded work</h2><div id="records">Loading saved evidence…</div><div class="library-links"><button id="refresh" type="button">Refresh evidence</button><a href="/cockpit/?app=vids" target="_top">Open Vids Studio</a></div></section><section class="panel" id="briefPanel"><div class="brief-doc" data-ds-work><div class="brief-choices"><div class="brief-kinds" role="radiogroup" aria-label="Build"><button type="button" role="radio" aria-checked="true" data-mode="intro">Brand intro</button><button type="button" role="radio" aria-checked="false" data-mode="graphic">Graphic bumper</button></div><button type="button" id="templates">Templates</button></div><label>Title<input id="title" maxlength="120" placeholder="Name this brief"></label><label>Brief<textarea id="notes" maxlength="2000" placeholder="What should the intro say and show?"></textarea></label><label>Voiceover line<input id="voiceover" data-source-render-setting maxlength="1000" placeholder="Optional spoken line for the clip"></label><div class="brief-settings"><label>Brand look<select id="brandStyle" data-source-render-setting><option value="my-brand">My brand kit</option><option value="oshal">Open Swarm look</option></select></label><label>Music<select id="music" data-source-render-setting><option value="broadcast-sting">Broadcast sting</option><option value="clean-pulse">Clean pulse</option><option value="warm-ambient">Warm ambient</option><option value="none">No music</option></select></label><label>Length (s)<input id="durationSec" data-source-render-setting type="number" min="5" max="60" step="1" value="10" required aria-describedby="durationError"><span id="durationError" aria-live="polite"></span></label><label>Aspect<select id="aspect" data-source-render-setting><option value="16:9">16:9 wide</option><option value="9:16">9:16 vertical</option><option value="1:1">1:1 square</option></select></label><label>Format<select id="format" data-source-render-setting><option value="mp4">MP4</option></select></label></div><div class="brief-kit"><button type="button" id="brandKit" hidden>Brand kit</button></div><p id="briefState" class="brief-state"></p><input id="sourceUrl" type="url" maxlength="2000" hidden><select id="mode" hidden aria-label="Build"><option value="intro">Brand intro</option><option value="graphic">Graphic bumper</option></select><p id="status" role="status" aria-live="polite"></p><p class="hint" id="renderHint">Render uses your Vids render computer and may use provider credits.</p></div></section></div><button id="render" class="primary" type="button">Render this brand brief</button></main><script type="module">
+import {receiveHandoff} from '/cockpit/js/app-handoff.js';
+import {requestHandoff} from '/cockpit/js/app-workflows.js';
+// Audience view (ADR-164 D6): under a view this module mounts nothing, binds nothing and reads nothing; without an
+// audience, or on a core without the shared kit, the full page starts.
+if (!window.AppView || !AppView.active()) {
+const app="brand-graphics",title=document.querySelector('#title'),notes=document.querySelector('#notes'),sourceUrl=document.querySelector('#sourceUrl'),status=document.querySelector('#status');
+
+// Briefs keep their actual source controls; rendered outputs retain an explicit editor handoff.
+let briefEditor,sourceEditor,sourceAssistant;
+const briefIdentity='brief:'+crypto.randomUUID();
+// One copy of each field: Title and Brief live in the brief; Source link is edited here, in Properties (the decision's item 3).
+function briefProperties(){
+  if(sourceEditor?.properties())return sourceEditor.properties();
+  return [{key:'sourceUrl',label:'Source link',type:'text',value:sourceUrl.value,group:'Output'}];
+}
+function applyBriefProperty(key,value,expected){
+  if(sourceEditor?.properties())return sourceEditor.applyProperty(key,value,expected);
+  if(expected.documentId!==(sourceEditor?.getState().documentId??briefIdentity)||!['sourceUrl'].includes(key))throw Error('Select the current brief before editing.');
+  const field=document.getElementById(key);if(!field)throw Error('This brief property is unavailable.');
+  const previous=field.value;field.value=String(value);
+  if(!field.checkValidity()){field.value=previous;throw Error('Enter a full link, starting with https://.');}
+  field.dispatchEvent(new Event('input',{bubbles:true}));field.dispatchEvent(new Event('change',{bubbles:true}));
+}
+
+async function continueBrief(offer,button,extra={}){
+  try{
+    await briefEditor?.flushPending();
+    if(!notes.value.trim())throw Error('Write or select a brief before opening its editor.');
+    if(button)button.disabled=true;
+    const brief=sourceEditor?.handoffNotes()??notes.value.trim(),handed=extra.format?('Format: '+extra.format+'\n\n'+brief).slice(0,2000):brief;
+    await requestHandoff(app,offer,{title:title.value.trim(),notes:handed,sourceUrl:sourceUrl.value.trim()},()=>{status.textContent='Opening the receiving editor…';});
+    status.textContent=extra.after||'Brief handed to the receiving editor.';
+  }catch(error){
+    status.textContent=error.message;
+    if(error.cockpitUrl){const link=document.createElement('a');link.href=error.cockpitUrl;link.target='_top';link.textContent='Open this studio in the cockpit';status.append(' ',link);}
+  }finally{if(button)button.disabled=false;}
+}
+// Templates (RP-BRG-01): prefilled briefs and storyboards. A choice opens as a NEW unsaved source the person edits and saves;
+// nothing is rendered or spent. Spoken and on-screen words stay filter-safe (no company names), as the brand rules ask.
+const TEMPLATES=[
+ {id:'launch',name:'Product launch intro',summary:'A logo reveal, the product in one line, the date.',mode:'intro',title:'Product launch intro',notes:'A confident 10-second intro for a product launch. Open on the logo, show the product in one line, end on the launch date. Calm, premium, no hype words.',scenes:[{title:'Logo reveal',text:'The logo resolves out of light streaks on a dark field.',duration:3},{title:'The product in one line',text:'One short line that says what the product does.',duration:4},{title:'Launch date',text:'The date and where to find it, held long enough to read.',duration:3}]},
+ {id:'recap',name:'Weekly recap opener',summary:'A steady news-style open for a recurring update.',mode:'intro',title:'Weekly recap opener',notes:'An evening-news style opener for a weekly recap. Serious music bed, the week number, one headline theme. Percentages and industry names only, never company names.',scenes:[{title:'Station ident',text:'The brand mark sweeps in with a low music hit.',duration:3},{title:'This week',text:'Week number and the one theme of the week.',duration:4},{title:'Into the recap',text:'A clean wipe into the first story.',duration:2}]},
+ {id:'countdown',name:'Event countdown bumper',summary:'A short bumper that counts down to a start time.',mode:'graphic',title:'Event countdown bumper',notes:'A silent 8-second bumper counting down to an event start. Bold numerals, the event name once, the start time at the end.',scenes:[{title:'Countdown',text:'Five to one in bold numerals, one per beat.',duration:5},{title:'Starts now',text:'The event name and its start time.',duration:3}]},
+ {id:'offer',name:'Offer announcement bumper',summary:'A bright bumper for a limited-time offer.',mode:'graphic',title:'Offer announcement bumper',notes:'A bright 6-second bumper announcing a limited-time offer. The offer in five words or fewer, the end date, one call to action.',scenes:[{title:'The offer',text:'The offer in five words or fewer.',duration:3},{title:'Ends soon',text:'The end date and one call to action.',duration:3}]},
+ {id:'podcast',name:'Podcast episode intro',summary:'Show name, episode title and the host, over a music bed.',mode:'intro',title:'Podcast episode intro',notes:'A warm 12-second podcast intro. The show name, this episode\'s title and the host\'s first name, over a relaxed music bed.',scenes:[{title:'Show name',text:'The show name on the brand colors.',duration:4},{title:'This episode',text:'Episode number and title.',duration:4},{title:'Your host',text:'The host\'s first name and one line about the episode.',duration:4}]},
+ {id:'teaser',name:'Social teaser',summary:'A 6-second teaser cut for a social feed.',mode:'graphic',title:'Social teaser',notes:'A punchy 6-second teaser for a social feed. One question that makes people stop, then the brand mark. Readable with the sound off.',scenes:[{title:'The question',text:'One short question on screen, large type.',duration:4},{title:'Brand mark',text:'The logo with the handle underneath.',duration:2}]}];
+/** @description An opaque in-page sheet the browser's Back closes (same look and Back rule as the editor's asks). */
+function pageSheet(className,title,lede,build,backCloses){
+ const dialog=document.createElement('dialog'),heading=document.createElement('h2'),intro=document.createElement('p'),body=document.createElement('div'),row=document.createElement('div'),close=document.createElement('button');
+ dialog.className='source-confirm '+className;heading.id=className+'-'+crypto.randomUUID().slice(0,8);heading.textContent=title;intro.className='hint';intro.textContent=lede;dialog.setAttribute('aria-labelledby',heading.id);
+ row.className='source-confirm-actions';close.type='button';close.className='source-tertiary';close.textContent='Close';row.append(close);dialog.append(heading,intro,body,row);document.body.append(dialog);
+ const history=backCloses?backCloses({isOpen:()=>dialog.open,close:()=>finish(true)}):{opened(){},closed(){return Promise.resolve();}};
+ function finish(fromBack=false){if(!dialog.open)return;dialog.close();if(!fromBack)history.closed();dialog.remove();}
+ close.onclick=()=>finish();dialog.addEventListener('cancel',e=>{e.preventDefault();finish();});dialog.addEventListener('click',e=>{if(e.target===dialog)finish();});
+ build(body,finish);dialog.showModal();history.opened();return dialog;
+}
+let sheetBack=null;
+function openTemplates(){
+ pageSheet('brand-templates','Templates','Each opens as a new brief with its storyboard. Nothing is rendered until you press Render.',(body,finish)=>{
+  const list=document.createElement('div');list.className='brand-template-list';
+  for(const template of TEMPLATES){const b=document.createElement('button');b.type='button';b.className='brand-template';b.dataset.template=template.id;const name=document.createElement('strong'),line=document.createElement('span');name.textContent=template.name;line.textContent=template.summary+' · '+template.scenes.length+' scenes · '+(template.mode==='intro'?'Brand intro':'Graphic bumper');b.append(name,line);
+   b.onclick=async()=>{finish();try{if(sourceEditor){await sourceEditor.fromTemplate(template);durationField.value=template.scenes.reduce((n,scene)=>n+scene.duration,0);validateLength();}else{title.value=template.title;notes.value=template.notes;document.querySelector('#mode').value=template.mode;syncKinds?.();notes.dispatchEvent(new Event('input',{bubbles:true}));status.textContent='Template "'+template.name+'" is in the brief.';}}catch(error){status.textContent=error.message;}};list.append(b);}
+  body.append(list);},sheetBack);
+}
+document.querySelector('#templates').addEventListener('click',openTemplates);
+// Brand kit (RP-BRG-03): the person's own kit from Create, written into the brief the render reads. Create answers who may
+// read it; without Create the control is not shown, and without a saved kit it opens Create's Brand Kit page.
+const kitButton=document.querySelector('#brandKit');
+const voiceoverField=document.querySelector('#voiceover'),musicField=document.querySelector('#music'),brandStyleField=document.querySelector('#brandStyle'),durationField=document.querySelector('#durationSec'),aspectField=document.querySelector('#aspect'),formatField=document.querySelector('#format');
+function readRenderSettings() {
+ return {
+  voiceover:voiceoverField.value, music:musicField.value, brandStyle:brandStyleField.value,
+  durationSec:durationField.validity.valid ? durationField.valueAsNumber : null,
+  aspect:aspectField.value, format:formatField.value
+ };
+}
+function writeRenderSettings(model) {
+ const settings = model.renderSettings ?? {};
+ voiceoverField.value = settings.voiceover ?? '';
+ musicField.value = settings.music ?? 'broadcast-sting';
+ brandStyleField.value = settings.brandStyle ?? 'my-brand';
+ aspectField.value = settings.aspect ?? '16:9';
+ formatField.value = settings.format ?? 'mp4';
+ durationField.value = settings.durationSec ?? (model.scenes.length
+  ? model.scenes.reduce((seconds, scene) => seconds + scene.duration, 0) : 10);
+}
+function validateLength(scenes=sourceEditor?.renderScenes()??[]){
+ const total=scenes.reduce((seconds,scene)=>seconds+scene.duration,0);
+ const message=!durationField.validity.valid?'Enter a whole number from 5 to 60 seconds.':scenes.length&&durationField.valueAsNumber!==total?'Your scenes total '+total+' seconds. Match the clip length to that total.':'';
+ document.querySelector('#durationError').textContent=message;
+ durationField.setAttribute('aria-invalid',String(Boolean(message)));
+ return !message;
+}
+durationField.addEventListener('input',()=>validateLength());
+let loadedCreateKit=null;
+function kitLine(answer){const kit=answer.kit,parts=['Brand kit: '+(kit.name||'my brand')+'.'];if(answer.words?.phrase)parts.push('Colors: '+answer.words.phrase+' ('+['primary','secondary','accent'].map(r=>kit.colors[r]).join(', ')+').');parts.push('Headings in '+kit.fonts.heading+', body text in '+kit.fonts.body+'.');if(kit.voice)parts.push('Voice: '+kit.voice+'.');if(kit.logo)parts.push('Show the brand logo.');return parts.join(' ');}
+function applyKit(answer){
+ const line=kitLine(answer),kept=notes.value.split('\n').filter(row=>!row.startsWith('Brand kit:')).join('\n').trim(),next=(kept?kept+'\n\n':'')+line;
+ if(next.length>2000){status.textContent='The brief is too long to add the brand kit. Shorten it, then press Use my brand kit again.';return;}
+ notes.value=next;notes.dispatchEvent(new Event('input',{bubbles:true}));const named=['colors','fonts',...(answer.kit.voice?['voice']:[]),...(answer.kit.logo?['logo']:[])];status.textContent='Your brand kit\'s '+named.slice(0,-1).join(', ')+' and '+named.at(-1)+' are in the brief, which the render reads. Undo takes them out.';
+}
+async function loadKit(){
+ let response;try{response=await fetch('/api/create/brand-kit',{credentials:'same-origin',cache:'no-store'});}catch{kitButton.hidden=true;loadedCreateKit=null;return;}
+ const answer=response.ok?await response.json().catch(()=>null):null;if(!answer){kitButton.hidden=true;loadedCreateKit=null;return;}
+ kitButton.hidden=false;
+ if(answer.kit){loadedCreateKit=answer.kit;kitButton.textContent='Use my brand kit';kitButton.title='Adds your Create brand kit to the brief';kitButton.onclick=()=>applyKit(answer);}
+ else{loadedCreateKit=null;kitButton.textContent='Make a brand kit';kitButton.title='Opens Create\'s Brand Kit page';kitButton.onclick=()=>{window.top.location.href='/cockpit/?app=create&screen=create-brand';};}
+}
+// Resize (RP-BRG-02): a brand build renders on Google Vids' 16:9 canvas; Video Studio renders 9:16 and 1:1, so those go there.
+function openResize(){
+ pageSheet('brand-resize','Resize for other formats','Brand builds render 16:9 here. Video Studio renders vertical and square from the same brief.',(body,finish)=>{
+  const list=document.createElement('div');list.className='brand-resize-list';
+  const choice=(name,line,run)=>{const b=document.createElement('button');b.type='button';const n=document.createElement('strong'),l=document.createElement('span');n.textContent=name;l.textContent=line;b.append(n,l);b.onclick=()=>{finish();run();};list.append(b);};
+  choice('16:9 wide','Render it here with Render this brand brief.',()=>{status.textContent='16:9 is this page\'s format: press Render this brand brief.';document.querySelector('#render')?.focus();});
+  for(const [ratio,label,use] of [['9:16','vertical','Shorts, Reels and TikTok'],['1:1','square','feeds']])choice(ratio+' '+label,'Open in Video Studio for '+use+'.',()=>continueBrief('prepare-episode',null,{format:ratio+' '+label+' ('+use+')',after:'Video Studio has the brief. Choose '+ratio+' under Aspect there, then render.'}));
+  body.append(list);},sheetBack);
+}
+// Edit on canvas (RP-BRG-07): one scene opens on AI Office's canvas, where text, images and shapes are placed and arranged.
+async function sceneOnCanvas(scene){
+ try{await briefEditor?.flushPending();const text=[scene.text||scene.title,'Duration: '+scene.duration+' seconds.',title.value.trim()?'From the brand brief "'+title.value.trim()+'".':''].filter(Boolean).join('\n');
+  await requestHandoff(app,'prepare-document',{title:scene.title.slice(0,120),notes:text.slice(0,2000),sourceUrl:sourceUrl.value.trim()},()=>{status.textContent='Opening this scene on AI Office\'s canvas…';});status.textContent='The scene is on AI Office\'s canvas.';}
+ catch(error){status.textContent=error.message;}
+}
+// The one primary of the app row, set up by the page (see the primary script below).
+const primary=document.createElement('span');primary.className='brief-primary';
+// Download (RP-BRG-04): the app row's link to the newest finished build whose file Vids holds; shown only while one exists.
+const downloadLink=document.createElement('a');downloadLink.textContent='⤓';downloadLink.setAttribute('aria-label','Download the latest finished build');downloadLink.title='Download the latest finished build';downloadLink.download='brand-build.mp4';
+let syncKinds=null;
+const episode=document.createElement('button');episode.type='button';episode.textContent='Open episode workflow';episode.onclick=()=>continueBrief('prepare-episode',episode);
+const render=document.querySelector('#render');primary.append(render);
+const modeSelect=document.querySelector('#mode'),kinds=[...document.querySelectorAll('.brief-kinds [data-mode]')];
+syncKinds=()=>{for(const k of kinds)k.setAttribute('aria-checked',String(k.dataset.mode===modeSelect.value));};
+for(const k of kinds)k.onclick=()=>{if(modeSelect.value===k.dataset.mode)return;sourceEditor?.checkpoint();modeSelect.value=k.dataset.mode;syncKinds();modeSelect.dispatchEvent(new Event('change',{bubbles:true}));sourceEditor?.notify();};
+/** On a phone the shared editor's panes are sheets: Back closes one instead of leaving the application (DS-39). */
+function backClosesPanes(root,backCloses){
+  const layer=backCloses({isOpen:()=>Boolean(root.dataset.editorPanel),close:()=>briefEditor?.showPanel(null)});
+  new MutationObserver(()=>{if(matchMedia('(max-width:800px)').matches&&root.dataset.editorPanel)layer.opened();else if(!root.dataset.editorPanel)layer.closed();}).observe(root,{attributes:true,attributeFilter:['data-editor-panel']});
+}
+/** The brief's caption: whether it is saved, and how long it is ("Saved" caption, design standard §5.1). */
+function showBriefState(){const state=sourceEditor?.getState(),words=(notes.value.trim().match(/\S+/g)||[]).length,caption=document.querySelector('#briefState');if(caption)caption.textContent=(state?.status||'Unsaved brief')+' · '+words+(words===1?' word':' words');}
+async function mountBriefWorkspace(){
+  const {createEditorFoundation}=await import('/shared/ui/js/editor-foundation.js');
+  const {createEditorAssistant}=await import('/shared/ui/js/editor-assistant.js');
+  const root=document.querySelector('main'),panels=[...root.querySelectorAll('.layout>.panel')];
+  if(panels.length!==2)return;
+  const inspector=document.createElement('section');inspector.className='brief-inspector';
+  const heading=document.createElement('h2');heading.textContent='Output';inspector.append(heading);
+  inspector.append(document.getElementById('renderHint'));
+  root.append(inspector);
+  sourceAssistant=createEditorAssistant({app,bot:'brand-graphics',title:'Source AI partner',root,prepare:()=>sourceEditor.prepare(),refresh:context=>sourceEditor.refreshFromAssistant(context),getState:()=>sourceEditor?.getState()??{documentId:briefIdentity,revision:0,dirty:true,busy:true}});
+  briefEditor=createEditorFoundation({root,navigationLabel:'Saved',ai:sourceAssistant.element,navigation:panels[0],viewport:panels[1],inspector,header:root.querySelector('header'),
+    getState:()=>sourceEditor?.getState()??({documentId:briefIdentity,revision:0,title:title.value||'New brief',dirty:Boolean(notes.value||title.value),readOnly:false,status:'Brief draft · generation is a separate action'}),
+    getSelection:()=>sourceEditor?.getSelection()??({kind:'brief',ids:['current']}),getProperties:briefProperties,applyProperty:applyBriefProperty,actions:{save:()=>sourceEditor?.save(),undo:()=>sourceEditor?.undo(),redo:()=>sourceEditor?.redo()}});
+  const editorModule=await import('/api/brand-graphics/source-project-editor.mjs');sheetBack=editorModule.backCloses;
+  sourceEditor=editorModule.installSourceEditor({app,kind:'brand',viewport:panels[1],navigation:panels[0],header:root.querySelector('header'),foundation:()=>briefEditor,primary,
+    menu:()=>[{label:'Edit brief as document',run:()=>continueBrief('prepare-document')},{label:'Open episode workflow',run:()=>continueBrief('prepare-episode'),hidden:primary.contains(episode)},
+     {label:'Resize for other formats',run:()=>openResize()},
+     {label:'Schedule or post',run:()=>continueBrief('prepare-post',null,{after:'Switchboard Compose has the brief. Post it now or put it on the calendar there; it asks you to confirm before anything posts.'})}],
+    sceneRows:scene=>[{label:'Edit on canvas',run:()=>sceneOnCanvas(scene)}],comments:true,download:downloadLink,
+    readBrief:()=>({title:title.value,notes:notes.value,sourceUrl:sourceUrl.value,mode:document.getElementById('mode')?.value||'episode',renderSettings:readRenderSettings()}),
+    writeBrief:model=>{title.value=model.title;notes.value=model.notes;sourceUrl.value=model.sourceUrl;writeRenderSettings(model);if(document.getElementById('mode')){document.getElementById('mode').value=model.mode;syncKinds?.();}},message:text=>{status.textContent=text;},onChange:()=>{sourceAssistant?.refresh();showBriefState();validateLength();}});
+  briefEditor.refresh();sourceAssistant.refresh();validateLength();backClosesPanes(root,editorModule.backCloses);showBriefState();
+  // One assistant entry, closed until asked for: on a desktop the Concierge column opens from the Today bar's Concierge (or the
+  // editor's own Concierge button outside Today) instead of taking a fixed column beside the brief.
+  if(!matchMedia('(max-width:800px)').matches){const focused=document.activeElement;root.querySelector(':scope>[data-editor-foundation]')?.dispatchEvent(new CustomEvent('editor-concierge:hide'));if(document.activeElement!==focused)document.activeElement?.blur();}
+
+  root.addEventListener('input',()=>briefEditor.refresh());root.addEventListener('change',()=>briefEditor.refresh());
+  window.addEventListener('pagehide',event=>{if(!event.persisted){sourceAssistant?.destroy();briefEditor.destroy();}},{once:true});
+}
+
+const fill=c=>{title.value=String(c.title||'').slice(0,120);notes.value=String(c.notes||'').slice(0,2000);sourceUrl.value=c.sourceUrl||'';notes.dispatchEvent(new Event('input',{bubbles:true}));};
+receiveHandoff({app,action:'prepare-brief',version:1,contextType:'research-brief',fields:['title','notes','sourceUrl']},fill);
+// Without the shared editor the brief still works: its one primary sits under the brief instead of in the app row.
+await mountBriefWorkspace().catch(error=>{status.textContent='The shared editor could not open: '+error.message;if(!primary.isConnected)document.querySelector('#briefPanel .brief-doc').append(primary);});
+const localInstants=t=>String(t).replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})/g,m=>{const d=new Date(m);return Number.isFinite(d.getTime())?d.toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):m;});
+// The counters are one meta line, and a counter with no figure is not shown (§5.4).
+function meta(host,list){host.replaceChildren();const known=(list||[]).filter(m=>/^\d+$/.test(String(m.value).trim()));if(!known.length)return;const shown=known.every(m=>Number(m.value)===0)?['No brand builds yet.']:known.map(m=>m.value+' '+String(m.label).toLowerCase());shown.forEach((text,n)=>{if(n)host.append(' · ');const span=document.createElement('span');span.className='metric';span.textContent=text;host.append(span);});}
+/** @description The file Vids holds for one finished build, or why there is none ({file:url}|{none:detail}|null where Vids does not answer). */
+async function buildFile(jobId){try{const r=await fetch('/api/vids/jobs/'+encodeURIComponent(jobId)+'/artifact',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return null;const j=await r.json();if(j.artifact?.previewUrl)return{file:j.artifact.previewUrl};return{none:j.attach?.available===false?(j.attach.detail||'Vids keeps no file here.'):'No file has been attached to this build in Vids Studio yet.'};}catch{return null;}}
+function renderJobCard(job){
+ const card=document.createElement('article');card.className='brand-preview-card';card.dataset.renderId=job.id;
+ const head=document.createElement('div');head.className='brand-preview-head';
+ const strong=document.createElement('strong');strong.textContent=job.title||'Brand clip';
+ const badge=document.createElement('span');badge.className='brand-preview-meta';badge.textContent=[job.status,job.aspect,job.durationSec+'s',job.brandKit?.brandName||''].filter(Boolean).join(' · ');
+ head.append(strong,badge);
+ const metaLine=document.createElement('p');metaLine.className='brand-preview-meta';
+ const parts=['Music: '+(job.music||'none')];if(job.voiceover)parts.push('Voiceover: '+job.voiceover.slice(0,90));if(job.sourceLink)parts.push('Source: '+job.sourceLink);
+ metaLine.textContent=parts.join(' · ');
+ card.append(head,metaLine);
+ if(job.status==='done'&&job.previewUrl){
+  const video=document.createElement('video');video.className='brand-preview-video';video.controls=true;video.preload='metadata';video.src=job.previewUrl;video.setAttribute('aria-label','Preview '+(job.title||'brand clip'));
+  card.append(video);
+ }
+ const actions=document.createElement('div');actions.className='brand-preview-actions';
+ const useBtn=document.createElement('button');useBtn.type='button';useBtn.textContent='Use this evidence';
+ useBtn.addEventListener('click',()=>{
+  fill({title:job.title,notes:job.brief,sourceUrl:job.sourceLink||''});
+  if(voiceoverField)voiceoverField.value=job.voiceover||'';
+  if(musicField&&job.music)musicField.value=job.music;
+  if(brandStyleField&&job.brandStyle)brandStyleField.value=job.brandStyle;
+  if(job.durationSec){durationField.value=String(job.durationSec);validateLength();}
+  if(aspectField&&job.aspect)aspectField.value=job.aspect;
+  status.textContent='Render settings loaded into the brief.';
+ });
+ actions.append(useBtn);
+ if(job.status==='done'&&job.downloadUrl){
+  const a=document.createElement('a');a.className='brand-download';a.href=job.downloadUrl;a.download=job.fileName||'brand-build.mp4';a.textContent='Download MP4';a.setAttribute('aria-label','Download '+(job.title||'brand clip'));
+  actions.append(a);
+ }
+ card.append(actions);return card;
+}
+async function loadLocalRenders(){
+ try{const r=await fetch('/api/'+app+'/renders',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return null;return await r.json();}catch{return null;}
+}
+async function refresh(){const list=document.querySelector('#records'),metrics=document.querySelector('#metrics');try{const [r,localData]=await Promise.all([fetch('/api/'+app+'/home-summary',{cache:'no-store'}),loadLocalRenders()]);const data=await r.json();if(!r.ok)throw Error('Saved evidence cannot be checked right now.');list.replaceChildren();const localJobs=Array.isArray(localData?.jobs)?localData.jobs:[];const metricList=Array.isArray(data.metrics)?data.metrics:[];meta(metrics,localJobs.length&&metricList.every(m=>Number(m.value)===0)?[{id:'local-renders',label:'Rendered clips',value:String(localJobs.length)}]:metricList);const rows=[],notes=[];for(const item of data.items||[]){const context=item.actions?.[0]?.context;if(!item.detail&&!context){notes.push(item.text);continue;}rows.push({item,context});}
+ sourceEditor?.showDownload(false);downloadLink.removeAttribute('href');let newest=null,why=null;
+ if(localJobs.length){const wrap=document.createElement('div');wrap.className='brand-preview-list';for(const job of localJobs.slice(0,5)){wrap.append(renderJobCard(job));if(!newest&&job.status==='done'&&job.downloadUrl)newest=job.downloadUrl;}list.append(wrap);}
+ if(rows.length){const wrap=document.createElement('div');wrap.className='table-scroll';const table=document.createElement('table');table.className='records';table.setAttribute('data-sortable','');const hr=table.createTHead().insertRow();for(const h of ['Item','Detail','']){const th=document.createElement('th');th.textContent=h;if(!h)th.setAttribute('data-sortable','false');hr.append(th);}const tbody=table.createTBody();
+  for(const {item,context} of rows){const tr=tbody.insertRow(),c1=tr.insertCell(),detail=tr.insertCell(),c3=tr.insertCell();const name=document.createElement('strong');name.className='item';name.textContent=item.text;c1.append(name);detail.textContent=localInstants(item.detail||'');if(context){const b=document.createElement('button');b.type='button';b.textContent='Use this evidence';b.addEventListener('click',()=>{fill(context);status.textContent='Evidence loaded. Edit the brief before continuing.';});c3.append(b);}
+   if(item.status==='done'&&item.jobId){const found=await buildFile(item.jobId);if(found?.file){const a=document.createElement('a');a.className='brand-download';a.href=found.file;a.download='brand-build.mp4';a.textContent='Download';a.setAttribute('aria-label','Download '+item.text);c3.append(a);newest??=found.file;}else if(found?.none)why??=found.none;}}
+  wrap.append(table);list.append(wrap);}
+ if(newest){downloadLink.href=newest;sourceEditor?.showDownload(true);}else if(why)notes.unshift('Download: '+why);
+ for(const text of notes){const p=document.createElement('p');p.className='hint';p.textContent=text;list.append(p);}}catch(e){list.textContent=e.message;metrics.replaceChildren();}}
+// Render uses this package's own POST /api/brand-graphics/renders endpoint when available; in legacy fixtures without
+// /renders it falls back to /api/vids/jobs so existing stand-in fixtures stay consistent.
+let workerReady=null,rendersApiReady=false;
+async function checkWorker(){const hint=document.querySelector('#renderHint'),render=document.querySelector('#render');
+ const local=await loadLocalRenders();
+ if(local&&local.capabilities){rendersApiReady=true;render.hidden=false;episode.className='';episode.remove();workerReady=Boolean(local.capabilities.available);
+  if(hint)hint.textContent=workerReady?'Render builds an MP4 clip here in your chosen brand look, length, and aspect ratio.':'No render computer or local renderer is online. Your brief stays saved here.';return;}
+ rendersApiReady=false;let answer=null;try{const r=await fetch('/api/vids/jobs',{cache:'no-store'});if(r.ok)answer=await r.json();}catch(e){answer=null;}
+ if(!answer||!Array.isArray(answer.workers)){render.hidden=true;workerReady=null;if(!primary.contains(episode)){episode.className='primary';primary.append(episode);}if(hint)hint.textContent='Edit the brief and its scenes here; Open episode workflow hands them to the video editor as an editable draft.';return;}
+ render.hidden=false;episode.className='';episode.remove();workerReady=answer.workers.some(w=>w&&(w.status==='online'||w.healthy));
+ if(hint)hint.textContent=workerReady?'Render uses your Vids render computer and may use provider credits.':'Render needs a Vids render computer online. Your brief stays saved here.';}
+function renderPayload(brief,scenes){
+ const payload={brief,title:title.value.trim()||brief.slice(0,80),brandMode:document.querySelector('#mode').value,voiceover:voiceoverField?.value.trim()||'',music:musicField?.value||'broadcast-sting',brandStyle:brandStyleField?.value||'my-brand',durationSec:durationField.valueAsNumber,scenes,aspect:aspectField?.value||'16:9',format:formatField?.value||'mp4'};
+ const link=sourceUrl.value.trim();if(link)payload.sourceLink=link;
+ if(payload.brandStyle==='my-brand'&&loadedCreateKit)payload.brandKit={brandName:loadedCreateKit.name||'',colors:loadedCreateKit.colors,logo:loadedCreateKit.logo||null};
+ return payload;
+}
+async function renderBrief(){
+ if(render.disabled)return;
+ render.disabled=true;
+ try{
+  await briefEditor?.flushPending();
+  const scenes=sourceEditor?.renderScenes()??[];
+  if(rendersApiReady&&!validateLength(scenes)){durationField.focus();return;}
+  const brief=rendersApiReady
+   ? notes.value.trim()||title.value.trim()||scenes[0]?.title||''
+   : sourceEditor?.handoffNotes()??notes.value.trim();
+  if(!brief){status.textContent='Write a brief first.';return;}
+  if(workerReady===false){status.textContent='No render computer is online, so nothing was rendered. Your brief stays saved here.';return;}
+  const path=rendersApiReady?'/api/'+app+'/renders':'/api/vids/brand';
+  const payload=rendersApiReady?renderPayload(brief,scenes):{brief,brandMode:modeSelect.value,confirm:true};
+  const response=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+  const result=await response.json();
+  if(!response.ok)throw Error(result.message||result.error||'Render could not start');
+  status.textContent=rendersApiReady?'Brand clip rendered. Play or download it under Recorded work.':'Brand build queued. Its saved progress shows under Saved.';
+  await refresh();
+ }catch(error){status.textContent=error.message;}
+ finally{render.disabled=false;}
+}
+document.querySelector('#refresh').addEventListener('click',()=>{refresh();checkWorker();});
+render.addEventListener('click',renderBrief);
+await checkWorker();
+await loadKit();
+await refresh();
+}
+</script></body></html>

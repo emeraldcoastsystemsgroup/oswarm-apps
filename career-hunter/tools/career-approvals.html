@@ -1,0 +1,32 @@
+<!doctype html>
+<!--
+  CHANGE LOG
+  -----------------------------------------------------------------------------
+  SEQ                 | AUTHOR                                      | DESCRIPTION
+  -----------------------------------------------------------------------------
+  1 | maintainer@emeraldcoastsystemsgroup.com | Render truthful, redacted application provenance and keep manual or worker-reported outcomes distinct from confirmation-backed records.
+  2 | maintainer@emeraldcoastsystemsgroup.com | State that each explicit auto-apply action authorizes the connected worker to click the employer's final Submit button.
+  3 | maintainer@emeraldcoastsystemsgroup.com | Follow the shared portal palette and scoped Career branding without changing screen workflows or document paper.
+  4 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06: this is the Job Board's To approve stage now, under the same stage control (career-stages.js), and the old address keeps opening it. "Generate draft candidates" said the opposite of its own subheader and wrote no draft: it is "Add top matches" (it calls /enqueue-drafts, which pulls scored roles). When it adds nothing the page says why in place, "No scored matches yet", with one primary, Find & score jobs (the same POST /run/build the Job Board's onboarding starts). Top is a stepper bounded 1 to 50 as the route clamps it. Each queued role's Approve, Approve + OSHAL and Deny sit in its row menu, and Deny confirms in the page. The 74-word paragraph is one line plus Help. Guard: tests/career-approvals-stage.test.mjs.
+  5 | maintainer@emeraldcoastsystemsgroup.com | Career opens as its own application: load the page frame (career-frame.js and its stylesheet), which draws Career's top bar and takes the whole window when the page is the top window or the cockpit frames it.
+  6 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, change 1: a button named after the vendor's own project is gone. A role's menu has one Approve; a tick box, Include my other experience, sits on the Queue card and decides whether that Approve asks for the extra section (the request is the same two shapes as before: oshal false, or true when the box is ticked). The approve route can add only the independent work saved with the person's résumé, which Additional experience lists as its saved-portfolio entry, so the box is offered only while GET /experience-bank lists that entry unarchived, and the line under it names the entry. A role approved that way is badged With other experience. A status the person set themselves says so ("You marked this as applied yourself") instead of naming an operator. Guard: tests/career-approvals-stage.test.mjs.
+  7 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, changes 4, 12, 13 and 14: one name for each page. The two lines that name the page say Other experience (was Additional experience). Words only. Guard: tests/career-page-names.test.mjs.
+  8 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, change 6 (one route from a saved job to a sent application). To approve was a second route to the same documents: its Approve wrote a standard résumé and cover letter with no guidance and no check, beside Prepare application on a saved job. It is no longer a stage or a page of its own. The jobs Career picked lead Saved, each with the same Prepare application button (career-job-lists.js 7); applying by hand is I applied on the application page; a pick is declined with Remove. This address still answers, for bookmarks and for links in earlier replies, and takes the person to those jobs (?view=approve on the Job Board). The queue, its Add top matches button and its row menu are gone from here; the routes they called are unchanged. Guard: tests/career-approvals-stage.test.mjs.
+-->
+<html lang="en" data-theme="midnight" data-career-surface="approvals"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intelligent Career</title>
+<script>location.replace('/api/career-hunter/board-native?view=approve');</script>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js"></script>
+<link rel="stylesheet" href="/api/career-hunter/static/career-journey.css">
+<link rel="stylesheet" href="/api/career-hunter/static/career-kit.css">
+<link rel="stylesheet" href="/api/career-hunter/static/career-theme.css">
+<link rel="stylesheet" href="/api/career-hunter/static/career-frame.css"><script src="/api/career-hunter/static/career-frame.js"></script></head><body>
+<main class="wrap">
+  <div class="ck-empty">
+    <h2>Career's picks are in My jobs now</h2>
+    <p>The jobs Career picked for you lead your saved jobs, each with Prepare application.</p>
+    <a class="ck-primary" href="/api/career-hunter/board-native?view=approve">Open My jobs</a>
+  </div>
+</main>
+</body></html>

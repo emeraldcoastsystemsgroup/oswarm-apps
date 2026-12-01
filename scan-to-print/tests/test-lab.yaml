@@ -1,0 +1,1340 @@
+# CHANGE LOG
+# 38 | maintainer@emeraldcoastsystemsgroup.com | Verify first-photo upload before the object-list refresh.
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register every shipped package test with explicit runner and fixture boundaries; retain the readiness smoke identity. The framework-coupled route suite is registered with its real prerequisite (a framework checkout) rather than hidden.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Register the surface camera module suite (phone capture: view order and guidance, frame bounding, the countdown sequence on a fake clock, the stream wrapper on a fake mediaDevices).
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Activate installation registration, fingerprint shared HTTP fixtures, and declare freshness and real-browser regressions with their actual prerequisites.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register the contour-export suite (the CAD Studio bridge: outlines in world millimetres, simplification within half a voxel, the point budget) alongside output freshness and upload identity.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Register the real surface handoff closures with explicit Node VM ports and no CAD engine or browser prerequisite.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Declare the base-sealing cases (BACKLOG B7) on the lanes that own them — the engine seal with its two non-seal controls, and the route flag with its refusal — so a seal that silently stopped capping, or started capping more than the base, fails a named case rather than passing quietly.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Register the printability pre-check suite (BACKLOG B13) — thinnest wall from an exact distance transform, steepest overhang against the limit a nozzle and a layer height imply, the reading band re-asserted on voxelised ramps.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Register the symmetry-completion suite (BACKLOG B11) — a half-visible part completes to its analytic volume only when symmetry is asserted, and says the material was copied.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Register the perspective re-projection suite (BACKLOG B2) — a synthetic pinhole render of the cup, re-projected into the top view, carves within one voxel of the orthographic map.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Register the joint-registration suite (BACKLOG B10) — one least-squares fit in log space with a residual per view; consistent views register exactly as before.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Register the square-on frame suggestion suite (BACKLOG B12) — a synthetic rotating box yields its axis-aligned frames, and a view the video never shows gets no proposal.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Register the range-image upload suite (BACKLOG B1/B8) — float32 and 16-bit decoding, and the photo hull refined by a top range image recovering the cup cavity exactly.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | Register the depth-lane and frame-suggestion HTTP suites (BACKLOG B1/B8/B12) with their real prerequisite, a framework checkout, and the suggestion panel's VM suite.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | Register the orientation-cube suites (BACKLOG B9) — the deterministic face-marker detector, and photo uploads assigning their own views over HTTP.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | Rename the drifted framework-checkout prerequisites to the Test Lab's own vocabulary so these cases can run: node-test cases declare fixture:core-checkout (the sealed Node profile runs on the oshal image, where /app is the checkout); browser cases declare harness:oshal-core-root and core:dependencies, as create does. A case that imports core's tests/fixtures, which the image does not ship, also declares harness:core-test-fixtures and stays pending with that exact reason instead of an unknown name.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | Register the company audience view case (ADR-164 D6): the static kit contract of the page, and the view's behaviour over the package's real routes (three owner-scoped reads, the stats, the objects table, the attention list, the printers, every named failure) plus the gate on the surface script's one start path. Dependency-free node-test, no framework checkout.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | 0.5.3: the family audience view registered beside the company one (ADR-164 D6); the audience-view case covers both and the browser fixture expects the same card under each.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | 0.6.0: register the Bambu Lab LAN client (a fake printer on real loopback TLS, certificates minted per run with the image's openssl), the slicer engine client (the build hash cross-checked against the real bridge with the image's python3, stale/stopped/refused engines) and the print service over the real routes and the core request-identity module (fixture:core-checkout).
+# 19 | maintainer@emeraldcoastsystemsgroup.com | 0.6.1: the Bambu case also proves a printer that never answers a TLS 1.3 hello (as reported for the P2S 01.02.00.00 broker; the fake does it on every port) is identified, read, uploaded to and started; register the surface-printers case (printers listed and registered with no object open).
+# 20 | maintainer@emeraldcoastsystemsgroup.com | 0.7.0: register catalog-bindings (the ADR-149 catalog covers every route, tool, bot and the photo intake exactly), print-tools (the five package tools as the kernel runs them) and kernel-authorization (activation, the maker grant, executor runs, the HTTP guard and the reviewed catalog migration through the real core runtime).
+# 21 | maintainer@emeraldcoastsystemsgroup.com | Register the reconstruct-save-bound suite (a 96-voxel reconstruction of a round object fits one native save and each output one download; the OBJ is stored compressed and inflates exactly) and the surface-errors suite (a bare application_route_failed reads as a sentence).
+# 22 | maintainer@emeraldcoastsystemsgroup.com | Register the upload-limit suites: the compiled upload-limits module (the native kernel's 10 MiB file cap in the native sandbox, the declared ceilings elsewhere), /capabilities stating it over loopback HTTP, and the page refusing an oversized video or .ply before sending and splitting photos into requests that fit.
+# 23 | maintainer@emeraldcoastsystemsgroup.com | K4: register surface-pointcloud-refusal - a refused point-cloud import keeps its reason in the report after reloading the object, never a stuck Processing line.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | Register persona-controls: the operator names the screen's own STL link and other controls (sweep 8 answered 'look for the option').
+# 25 | maintainer@emeraldcoastsystemsgroup.com | Register cad-handoff-words: a failed Open in CAD Studio with no CAD engine says so in words, never the host's install command (demo sweep 1).
+# 26 | maintainer@emeraldcoastsystemsgroup.com | Register description-paper: the description's catalog short form says 3D printers only and that it cannot print paper documents (sweep 14 / demo sweep 2: Jarvis offered it for a home inkjet).
+# 27 | maintainer@emeraldcoastsystemsgroup.com | Register print-tools-reentry: a saved code sealed by the earlier platform answers re-enter it.
+# -----------------------------------------------------------------------------
+# 28 | maintainer@emeraldcoastsystemsgroup.com | Register genuine calibration SQL/geometry/browser proofs separately from older synthetic lifecycle fixtures.
+# 29 | maintainer@emeraldcoastsystemsgroup.com | Register the phone capture proofs: Take photos to a filled checklist in the browser, and canReconstruct over the genuine calibration fixture.
+# 30 | maintainer@emeraldcoastsystemsgroup.com | 0.8.6: register scanner-role (the trial visitor's narrow role builds the model and never controls a printer or prints).
+# 31 | maintainer@emeraldcoastsystemsgroup.com | 0.8.7: the phone capture case also proves the measure step before Make 3D model, the model to Download STL, the reload reopen, the self-closing Objects sheet and the photo-removal question.
+# 32 | maintainer@emeraldcoastsystemsgroup.com | 0.9.0: register surface-design-standard (the design standard's contract, one primary, no native dialog, the steps and capture modes, and the six planned controls RP-SCN-01 to -06 in their places); surface-printers now proves the Printers sheet; phone-capture-browser reads Take a photo and asks in the page.
+# 33 | maintainer@emeraldcoastsystemsgroup.com | 0.10.0: register rp-mesh-formats and rp-viewer-share-ar proving 3D crop, lay-flat/rotation, raycast measurement, GLB/USDZ binary round-trips, forced-RLS revocable share links, and AR QR/Quick Look/Scene Viewer handoff (RP-SCN-01..06).
+# 34 | maintainer@emeraldcoastsystemsgroup.com | 0.10.2: register quick-wins-b1-b4-b9-b11-b13 proving depth-map upload UI, artifacts.provides picker listing, printable face markers download, symmetry completion, and print-check bounds.
+# 35 | maintainer@emeraldcoastsystemsgroup.com | 0.10.3: register wave-c2-b5-b7-b12 proving live print progress read-back across OctoPrint, Moonraker, PrusaLink, and Bambu (B5), one-sided dome/jittered-rim point-cloud base sealing with arch leak control and LiDAR tab placement (B7), and rotating-box video frame suggestion routes + one-click confirmation UI (B12).
+# 36 | maintainer@emeraldcoastsystemsgroup.com | 0.10.4: register engine-fiducial proving deterministic square fiducial detection, scale-anchor registration within 1 voxel without ruler entry, `dimensionSources` reporting `fiducial`, and zero-false-positive negative controls (B3).
+# 37 | maintainer@emeraldcoastsystemsgroup.com | Register safe recovery for slow or uncertain CAD creation and bounded outline reads.
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify the existing metadata-only readiness probe without provider or user-data access.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed scan-to-print package identity satisfies its manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+  - id: engine-geometry
+    name: Geometry primitives and exporters
+    purpose: Prove the vendored mesh primitives — exact binary STL length, ASCII STL / OBJ shapes, the four-way validator — and that the compiled engine imports no framework module.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-geometry.test.js
+    expected:
+      - Binary STL is 84 + 50·n bytes and never begins with "solid"; OBJ indices are 1-based.
+      - A closed tetrahedron validates; an open or inverted one does not.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-silhouette
+    name: Deterministic silhouette extraction
+    purpose: Prove background estimation, Otsu thresholding, morphology, largest-component and hole filling on synthetic photos, and byte-identical repeatability.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-silhouette.test.js
+    expected:
+      - A disc on a tinted background is recovered to within a pixel with no warnings.
+      - Speckle is dropped, logos do not tunnel, edge-touching and uniform photos warn.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-reconstruction
+    name: Visual-hull reconstruction
+    purpose: Prove the six view frames are right-handed cameras and that silhouettes register, carve and mesh to the analytic extents and volumes, byte-identically across runs.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-reconstruction.test.js
+    expected:
+      - A three-view box registers to 60×40×30 mm exactly and meshes watertight within 1% of 72000 mm³.
+      - One view assumes and flags the unseen depth; disagreeing views warn; refusals are RangeErrors.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: engine-registration
+    name: Joint registration with per-view residuals
+    purpose: Prove the silhouettes register through one least-squares fit in log space with the known dimensions held exact, that consistent views register exactly as the greedy propagation did, and that every view reports its misfit.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-registration.test.js
+    expected:
+      - The box registers to exactly 60 x 40 x 30 mm from any single anchor with zero residual; the cylinder to 40 x 40 x 50 mm.
+      - The skewed three-view loop puts a third of its 40 percent misfit on each view; a fourth view makes the skewed one carry the largest residual, warned worst first.
+      - Three known dimensions stay exact and each view reports its misfit against them; the fit is deterministic.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-depth-lidar
+    name: Depth and point-cloud lanes (the LiDAR building block)
+    purpose: Prove a simulated range image carves a cavity the visual hull filled, no-return never carves, PLY parses in all three encodings, and a lattice box fills to its exact volume while a missing face is reported as a leak.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-depth-lidar.test.js
+    expected:
+      - Depth carving reproduces the hollow grid to the voxel.
+      - The point-cloud lane closes, fills to 72000 mm³, re-orients a Y-up export, and reports a leak.
+      - A capture with no underside seals to the bed plane and fills to 72000 mm³; a side through-hole and a missing lid still leak, and an empty grid is refused.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: engine-depth-reproject
+    name: Perspective range images into the orthographic contract
+    purpose: Prove a pinhole range image (intrinsics plus a world pose) re-projects into the nearest canonical view as a depth map the carver accepts, that it carves the cup cavity within one voxel of the orthographic map, and that every dropped sample is counted rather than hidden.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-depth-reproject.test.js
+    expected:
+      - An off-centre tilted camera above the cup re-projects into the top view and carves within one voxel of the orthographic result, for z-depth and ray-range images alike.
+      - On flat map regions the re-projected depth agrees to half a voxel, and a mislabelled depth kind fails that agreement.
+      - Samples behind the plane, off the map or leaning past the limit are dropped and counted; malformed images, poses and targets are RangeErrors.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: engine-depth-upload
+    name: Range-image upload decoding and hull plus depth
+    purpose: Prove a device range image (float32 little-endian or 16-bit samples plus its placement header) decodes into the depth map the carver reads, and that the photo hull refined by it recovers a cavity on the job's own hull grid.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-depth-upload.test.js
+    expected:
+      - A float32 image decodes bit for bit with NaN and Infinity as no return; 16-bit samples decode with 0 as no return and depthScale to millimetres.
+      - Front, right and top photos of a cylinder plus a top range image of the cup recover the cavity voxel for voxel, and the report lists the silhouette and the depth views.
+      - A sensor plane inside the part and every malformed header field are RangeErrors naming the problem.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: engine-frame-suggest
+    name: Square-on frame suggestion for the video lane
+    purpose: Prove each frame is ranked per candidate view by the skew between that view's two axis scale estimates and by whether the silhouette is at a turning point, and that only a qualifying frame is ever proposed.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-frame-suggest.test.js
+    expected:
+      - A synthetic turntable spin of a box yields its three axis-aligned frames, and a mid-turn frame with exactly the front proportions is not proposed.
+      - A sweep from the side over the front to the top yields right, front and top; a pause counts as square-on; a clip edge never does.
+      - A view the video never shows gets no proposal; one frame is never proposed twice; malformed input is a RangeError.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: engine-face-marker
+    name: Orientation-cube face markers
+    purpose: Prove a deterministic, model-free detector reads the orientation cube's face marker in a photo and names the canonical view only when exactly one known marker is visible.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-face-marker.test.js
+    expected:
+      - Each of the six markers names its view beside an object, in any quarter-turn; one wrong cell is tolerated and two are not.
+      - No marker, an unknown pattern or two markers leave the view unassigned with a reason; a solid dark square part is never a candidate.
+      - Six synthetic photos with markers reconstruct a 60 x 40 x 30 box to 72000 mm³ with no manual assignment; any two faces differ in at least 6 cells.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: engine-drawing
+    name: Engineering drawing sheet
+    purpose: Prove exact contour tracing and that the SVG sheet carries six views, three overall dimensions, the title block and the provenance notes at a standard scale.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-drawing.test.js
+    expected:
+      - A square traces to one four-point loop; a ring to two loops.
+      - The sheet lists FRONT..BOTTOM, 60.0/40.0/30.0, THIRD ANGLE, the method and extent provenance.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-print
+    name: Printer adapters and slicer command
+    purpose: Prove the OctoPrint / Moonraker / PrusaLink upload and status shapes against a fake network, URL refusals, host acceptance, and shell-free slicer argv.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-print.test.js
+    expected:
+      - The API key rides X-Api-Key and never a URL; STL is never auto-started.
+      - Loopback, credentialed, non-http and query-bearing URLs are refused.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-contours
+    name: Contour export (the CAD Studio bridge)
+    purpose: Prove the front / top / right outlines of a reconstruction come back in world millimetres in the engine's frame (footprint centred, Z from 0), that the voxel staircase is simplified within half a voxel, and that the vertex budget is honoured.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-contours.test.js
+    expected:
+      - A 60×40×30 box yields three four-point rectangles at exactly ±30 / ±20 / 0..30 mm.
+      - A ⌀40 cylinder's top outline is a circle whose area is within 3 % of π·20² with every vertex within one voxel of r = 20.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: engine-print-checks
+    name: Printability pre-check beyond topology
+    purpose: Prove the thinnest wall (twice the smallest inscribed sphere on the medial ridge of an exact distance transform) and the steepest overhang (a spherical normal average) are measured on the grid and judged against limits derived from the nozzle diameter and the layer height, both inputs.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-print-checks.test.js
+    expected:
+      - A solid cube flags nothing; a 0.6 mm wall at a 0.4 mm nozzle is flagged thin and passes at a 0.25 mm nozzle; a thin fin on a thick block is located.
+      - A flat ceiling reads 90 degrees; one 55 degree ramp passes on 0.2 mm layers and fails on 0.4 mm layers; ramps from 20 to 75 degrees read inside the published band.
+      - A failing check is written onto the drawing notes; every out-of-bound machine number is a RangeError naming it.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: engine-symmetry
+    name: Symmetry completion (opt-in, flagged)
+    purpose: Prove an asserted X or Y symmetry unions the carved solid with its mirror about the footprint centre, restoring material one view failed to show and never removing any, and that the report and drawing say it was copied.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-symmetry.test.js
+    expected:
+      - A U with half a prong hidden in the top photo measures 28000 mm³, and 36000 mm³ under X symmetry, voxel for voxel equal to the fully visible part.
+      - A C with half an arm hidden completes across Y to 28000 mm³; an already symmetric part gains nothing and says so.
+      - Any symmetry axis other than x or y is a RangeError.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: surface-cad-handoff
+    name: Current-object CAD handoff
+    purpose: Execute the packaged surface handoff and output-retirement closures in a Node VM with controlled DOM, HTTP and navigation ports; no real CAD engine, browser or data is used.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/surface-cad-handoff.test.js
+    expected:
+      - Only unchanged current contours create a CAD part with the captured source object identity.
+      - Creation offers a direct link to the returned model without programmatic top-frame navigation or a second write.
+      - Changed, deleted or retired objects never send a delayed CAD write; late responses cannot navigate away from a newer edit.
+      - Refused contour reads and unavailable or denied CAD responses never navigate or retry a write.
+      - MEDIA-SCAN-CAD-SLOW-001 preserves the original write and offers the CAD list until the exact model link arrives.
+      - MEDIA-SCAN-CAD-UNKNOWN-001 offers the CAD list after a lost save response without submitting twice.
+      - A timed-out outline read restores the create action and submits nothing.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: surface-suggest
+    name: Video view suggestions in the surface
+    purpose: Execute the packaged suggestion closures in a Node VM with controlled DOM and HTTP ports and prove the surface only proposes; a view is assigned only by the person's click.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/surface-suggest.test.js
+    expected:
+      - Asking for suggestions sends only the read and lists one proposal per view with an assign control.
+      - Views the clip never showed are named; missing proportions are said; assign-all stays hidden with nothing to assign.
+      - Assign-all writes exactly the proposed frame to the proposed view, in order, after retiring the old outputs.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: surface-printers
+    name: Printers with no object open
+    purpose: Prove the packaged page keeps the printer list, the registration form, the Bambu help, the slicer engine note and the slice settings in a Printers sheet reached from the Object menu's Printers… (never hidden) and the print step's Manage printers, outside the print step (hidden until an object is reconstructed), with the object list alone in the left pane, and that its boot, in a Node VM with controlled DOM and HTTP ports, reads and lists the printers without writing anything.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/surface-printers.test.js
+    expected:
+      - The printer list, the registration form, the Bambu help, the slicer engine note and the slice settings are in the Printers sheet, reached from a never-hidden Object menu item, not inside the print step; the left pane holds only the object list.
+      - With no object open the boot reads GET /printers, lists each printer, and sends no write.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: surface-design-standard
+    name: Scan to Print to the design standard
+    purpose: >-
+      Prove the served page against the design standard: it declares a studio whose first action adds a photo and marks
+      its work; its first screen has one primary (Take a photo; New object is an Object menu item, Reconstruct and Send are
+      secondary); it never opens a native prompt, confirm or alert (New object names the object for today, removing a
+      photo asks in an in-page sheet); an object shows 1 Capture, 2 Scale, 3 Model, 4 Print and a Photos, Video, LiDAR
+      file choice; and the six functions both reference products have (Crop, Rotate, Measure, GLB and USDZ, Share, AR)
+      are greyed planned controls in their places through the shared helper.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/surface-design-standard.test.js
+    expected:
+      - The contract is declared, the markup's primaries are only the capture row's next step and the Export sheet's Export, and the script calls no native dialog.
+      - New object posts an object named for today with no prompt; removing a photo waits for the in-page answer and removes only on Remove.
+      - RP-SCN-01 to -03 follow Export and Print in the viewer row, RP-SCN-04 are GLB and USDZ rows of the Export sheet, RP-SCN-05 is in the viewer bar and RP-SCN-06 on its right edge, none with an id or handler.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: surface-camera
+    name: Phone camera capture module
+    purpose: Prove the surface's camera module under plain node — the six-view order with front-edge guidance that matches the engine's view frames, frame bounding, upload names, the countdown capture sequence on a fake clock (tick, capture, skip, stop, a failing capture halts), and the stream wrapper on a fake mediaDevices (rear camera first, flip, stop releases tracks, bounded JPEG, no frame rejects).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/surface-camera.test.js
+    expected:
+      - The sequence is front, top, right, left, back, bottom with the first three required; each view's guidance names where the FRONT edge sits.
+      - A 4032×3024 frame bounds to 1280×960; the sequence captures each view after its countdown and reports completion in order; a rejected capture stops it.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: routes-http
+    name: Packaged routes over loopback HTTP
+    purpose: Drive the compiled routes with express, multer and sharp from a framework checkout — caller gate, owner scoping, photo→reconstruct→artifacts, confirm-gated printing, point-cloud lane, deletion.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/routes.core.test.js
+    expected:
+      - 401 without a caller, 404 across owners, 409/428 refusals, byte-identical re-runs.
+      - Printer keys are stored only as ciphertext; STL never auto-starts; G-code needs a slicer.
+      - The point-cloud lane seals the base only when asked, records the seal in the report and the response, and refuses an unreadable flag with 422.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+      cleanup: Close the loopback server, restore module hooks and remove the temporary job directory; database and printer adapters are isolated doubles.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: depth-http
+    name: Depth lane over loopback HTTP
+    purpose: Drive the compiled depth route with express, multer and sharp from a framework checkout and prove a range image refines the job's current photo hull and recovers a cavity.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/depth.core.test.js
+    expected:
+      - Three photos of a cylinder plus a top range image of a cup recover the cavity within 5 percent, as float32 and as a real 16-bit PNG carving the identical volume; the lane reads depth and lists both kinds of view.
+      - No views, no file, a missing header field, an 8-bit PNG and a sensor plane inside the part are refused with reasons; another owner gets 404.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+      cleanup: Close the loopback server, restore module hooks and remove the temporary job directory; the database is an isolated double.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: frames-http
+    name: Video frame suggestions over loopback HTTP
+    purpose: Drive the compiled video and frame-suggestion routes from a framework checkout with a fake frame extractor and prove the square-on frames of a turntable clip are proposed per unassigned view.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/frames.core.test.js
+    expected:
+      - A turntable clip of a box proposes frames 3, 9 and 15 for front, right and back, and nothing for top, left and bottom.
+      - An assigned view and its frame drop out of the proposals; a job without a video answers 409 and another owner 404.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+      cleanup: Close the loopback server, restore module hooks and remove the temporary job directory; the database and the frame extractor are isolated doubles.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: markers-http
+    name: Photo uploads that assign their own views
+    purpose: Drive the compiled photo route from a framework checkout and prove an upload assigns the view its orientation-cube marker names, and leaves every other case to the person with the reason on the row.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/markers.core.test.js
+    expected:
+      - Six photos with markers arrive assigned and reconstruct to 72000 mm³ with no PATCH.
+      - A view already held, a photo without a marker and an unknown pattern stay unassigned with their reasons; video frames are never auto-assigned.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+      cleanup: Close the loopback server, restore module hooks and remove the temporary job directory; the database and the frame extractor are isolated doubles.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: output-freshness
+    name: Current reconstruction and print boundaries
+    purpose: Prove changed inputs and failed or overlapping work cannot expose old geometry or submit stale output, using real HTTP and reconstruction with isolated printer and process doubles.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/freshness.core.test.js
+    expected:
+      - Changing width from 60 to 80 mm retires all old artifacts; the next reconstructed STL has the updated extent.
+      - Changed photos, views, settings and failed reconstruction retire old results; refused requests do not corrupt a current result.
+      - Busy jobs reject conflicting work; stale or nonprintable models make no slicer or printer calls.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+      cleanup: Close the loopback server, restore module hooks and remove each temporary job directory; no real database or device is used.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: upload-identity
+    name: Verified request identity across multipart uploads
+    purpose: Exercise real multipart parsing and the framework request identity context so an upload retains its verified owner through the fresh job lookup and subsequent queries.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/identity.core.test.js
+    expected:
+      - Photo uploads retain the exact authenticated issuer, subject and nonoperator identity after asynchronous multipart parsing.
+      - Disk upload callbacks preserve identity and cleanup; unauthenticated and foreign-owner requests remain refused.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+      cleanup: Close the loopback server, restore module hooks and remove temporary files; use isolated database and process doubles.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: surface-freshness
+    name: Changed-input feedback in the real scan page
+    purpose: Drive the actual packaged page and HTTP reconstruction in Chromium to verify old previews and export controls disappear after an input change and return only for fresh output.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/surface-freshness.core.spec.mjs
+    expected:
+      - A reconstructed object shows its current preview and downloads; changing dimensions hides old output and requests reconstruction.
+      - A successful rebuild displays the updated dimensions and restores current output controls.
+      - Real WebGL renders mesh pixels; late preview or rebuild responses cannot restore retired output or overwrite newer unsaved dimensions.
+    prerequisites:
+      - runner:playwright
+      - harness:oshal-core-root
+      - browser:chromium
+      - core:dependencies
+      - harness:core-test-fixtures
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+      cleanup: Close Chromium and the local HTTP fixture, restore module hooks and remove temporary job files.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its company (Business shell) and family (Home shell) audience views through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - On open the company view makes three reads, GET /api/scan-to-print/jobs, /printers and /home-summary, and the real routes behind them (the whole mounted router and the Home summary route) only SELECT the caller's own rows, the printers SELECT never naming the key column; it never reconstructs, slices, reads a model file, contacts a printer or creates an object.
+      - Fed by the package's real routes, the objects read as four stats (objects, printable models, failed reconstructions, sent to a printer in seven days), a title ladder, a table of the newest eight with state, source, extents and the printable verdict shown only while a reconstruction is current, a needs-attention list (failed, not printable in the validation block's terms, print-check warnings) and the printers by label and kind, never their address.
+      - A full 200-object list, odd rows, a seven-day count or printers list that could not be read, signed out, refused, the route's own failure, an unreadable answer and an unreachable server each read as what they are; the one action opens the full page in the frame and no row or item links anywhere.
+      - Under the company view the surface script binds no listener, reads nothing and takes in no ?artifact (which would create an object); the full page, and a core without the kit, still boot.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: printing-bambu
+    name: Bambu Lab printer on the home network
+    purpose: Prove the LAN client against a fake printer on real loopback TLS — identity from the certificate, status, a refused access code, a device whose certificate names another serial, FTPS upload with the session reuse the printer requires, the no-storage refusal, and every start rule (never while vendor-signed commands are required, never while busy, a refused start reported) — plus MQTT framing, state normalisation, the project_file command and host validation.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/printing-bambu.test.js
+    expected:
+      - The serial and model code come from the printer's certificate; a wrong access code and an impostor serial are refused with a reason.
+      - An upload resumes the control TLS session on the data channel and confirms the stored size; a printer without storage says so.
+      - No start command is published while the printer requires vendor-signed commands or is busy; an allowed start names the stored file and the matching AMS tray.
+      - A printer that never answers a TLS 1.3 hello (as reported for the P2S 01.02.00.00 broker; the fake does it on every port) is identified, read, uploaded to and started; no connection offers it TLS 1.3, and a positive control proves the fake ignores an uncapped hello.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/bambu-fake-printer.cjs
+      cleanup: Close the loopback TLS servers; certificates live in a temporary directory removed after minting.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-bambu-upload-python
+    name: The Bambu upload from the engine container (self-running)
+    purpose: "engine/tests/test_bambu_upload.py - a native package has no network, so the engine uploads. Over a real local implicit-FTPS server: the bytes arrive, a wrong pin is refused before the access code is sent, a wrong code and a printer without storage are refused by name, no refusal repeats the code."
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - engine/tests/test_bambu_upload.py
+    expected:
+      - "5 tests OK; needs python3 and the openssl command."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the loopback bridge.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: printing-slicer
+    name: Slicer engine client
+    purpose: Prove the package and the engine bridge hash the same engine tree the same way (the real bridge run with python3), that a container built from another tree or a stopped engine is refused with the install command before any slice is requested, that a refusal stays a refusal, and that a current engine's archive returns as bytes.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/printing-slicer.test.js
+    expected:
+      - The TypeScript and Python build hashes of engine/ are equal.
+      - A stale or stopped engine yields `unavailable` with the install-engine.sh command and receives no slice request.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the loopback bridge.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: print-service-http
+    name: Print service and Bambu Lab printers over the real routes
+    purpose: Drive the package's real routes with the core request-identity module, a fake printer on loopback TLS and a slicer bridge on the real line protocol — registration, the owner's auto-start setting, the service's authentication and identity narrowing, job and model printing, printer choice, and engine refusals.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/service.core.test.js
+    expected:
+      - A Bambu printer is registered from its address and access code; its identity is read from its certificate and the code is stored only encrypted.
+      - Auto-start needs confirmation, is off on registration, and no service caller can change it.
+      - A service call needs the service secret and a user (or a session), runs every query as that user and never as operator.
+      - A service job or posted model is sliced and uploaded, and starts only when the owner turned auto-start on and the printer allows it; otherwise the reply says why.
+      - A stale slicer engine refuses with the install command before anything reaches the printer.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+        - tests/bambu-fake-printer.cjs
+      cleanup: Close the loopback HTTP, TLS and bridge servers, restore module hooks and remove temporary files; use isolated database and process doubles.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: catalog-bindings
+    name: Authorization catalog covers the package exactly
+    purpose: Prove with the kernel's own segment rule that every literal route under every manifest mount matches exactly one http binding of the ADR-149 catalog, every binding serves a route, every tool, the operator bot and the photo intake are bound, exactly the read tools are read-only, and the maker role grants every bound permission at scope own.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/catalog-bindings.test.js
+    expected:
+      - All 36 mounted routes resolve to exactly one of the 32 http bindings, and no binding is unused.
+      - Each of the five tools has one binding; the operator bot and the photo intake have theirs; print-to-3d-printer needs print.send.
+      - The maker role grants app.open, scan.read, scan.source.change, scan.edit, printer.manage and print.send at scope own; source changes remain separate from reconstruction.
+      - The operator persona is assigned exactly the five tools (reads auto, print ask) with bash and write_file off.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/catalog.fixture.cjs
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: print-tools
+    name: Print service package tools as the kernel runs them
+    purpose: Call the five package tools the person's route factory registers the way core's package-tool registry does, inside the real core request identity, against the shared HTTP fixture's store, a fake Bambu printer on real loopback TLS and a slicer bridge on the real line protocol.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/tools.core.test.js
+    expected:
+      - The factory registers exactly the manifest's five tools and the scan resource adapter.
+      - Without an active verified actor every tool refuses before any query.
+      - Reads answer as the actor and never carry a printer secret; inputs are closed.
+      - A print with auto-start off uploads and is recorded requested_by service; with auto-start on it starts; a busy job, a stale model and an unknown printer are refused.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+        - tests/bambu-fake-printer.cjs
+        - tests/catalog.fixture.cjs
+      cleanup: Close the loopback HTTP, TLS and bridge servers, restore module hooks and remove temporary files; use isolated database and process doubles.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: kernel-authorization
+    name: Package tools and the catalog across the real core boundary
+    purpose: Activate the package from its own manifest through core's ApplicationAuthorizationRuntime, PackageToolRegistry and ManifestRouteMounterImpl, grant the maker role through the real preview and apply, run the tools through ToolExecutorService and the routes through the HTTP guard, and prove the reviewed catalog migration from the @app-admin fallback.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/kernel.core.test.js
+    expected:
+      - The framework accepts 0.7.0 and the kernel matcher agrees with the bare binding mirror for every route, tool, bot and artifact action.
+      - Activation publishes the five handlers and the scan adapter; only the four read tools are auto-proposable.
+      - A maker runs the tools as the owner; no role, a permit without print.send, an explicit deny and another maker are refused; the HTTP guard refuses no role and unbound paths.
+      - Adopting the catalog over an @app-admin grant is refused until the review is approved, and the migration removes @app-admin.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+        - tests/catalog.fixture.cjs
+      cleanup: Unmount the package, unregister its runtime, restore module hooks and remove the temporary data directory; use an in-memory policy store and database double.
+    limits:
+      timeoutMs: 300000
+      maxMemoryMb: 1024
+    installation: never
+  - id: reconstruct-save-bound
+    name: A default-resolution reconstruction fits one native save
+    purpose: >-
+      Reconstruct a round object at the default resolution (96) with the compiled engine and run the shipped artifact plan: written as
+      before the outputs encode past the kernel's 16 MiB transaction bound; through the plan they fit, the OBJ inflates to the exact
+      text, an OBJ too large for one download is left out with a warning, and an STL too large is refused with a resolution that fits.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/reconstruct-save-bound.test.js
+    expected:
+      - The fixture reproduces the overflow; through the plan the save stays under the bound with room for the SQL rows.
+      - A refusal names a resolution, and a reconstruction at that resolution is accepted.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: surface-errors
+    name: A failed request reads as a sentence
+    purpose: Run the shipped failureText from tools/scan-to-print.js; a bare kernel code such as application_route_failed is shown in words.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/surface-errors.test.js
+    expected:
+      - application_route_failed reads "The server could not finish this request, so nothing was saved" with the code in brackets.
+      - A message wins, then a detail; an unknown code is made readable and never shown bare.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: upload-limits
+    name: The upload ceilings that hold on this installation
+    purpose: Run the compiled upload-limits module; in the native sandbox every per-file ceiling is the kernel's 10 MiB file cap and one request is bounded, elsewhere the routes' declared ceilings stand.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/upload-limits.test.js
+    expected:
+      - With OSHAL_EGRESS=kernel the photo, video, .ply and depth ceilings are 10 MiB, requestBytes is 10 MiB and the declared ceilings stay under `declared`.
+      - Without it the declared 200 MiB .ply stands and requestBytes is null; a ceiling already under the cap is kept.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: upload-limits-http
+    name: /capabilities states the native upload cap
+    purpose: Drive the compiled routes over loopback HTTP and read /capabilities with and without the native sandbox marker in the routes' environment.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/limits.core.test.js
+    expected:
+      - In the native sandbox the upload section is the 10 MiB cap with a 10 MiB request bound; elsewhere the .ply ceiling is the declared 200 MiB.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+      cleanup: Close the loopback server, restore module hooks and remove the temporary job directory; the database is an isolated double.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: surface-upload-limits
+    name: The page refuses a file over the limit before sending it
+    purpose: Run the shipped upload helpers and handlers from tools/scan-to-print.js over recording doubles under the native limits.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/surface-upload-limits.test.js
+    expected:
+      - An 11 MiB .ply or a 42 MiB video is refused with its size, the 10 MiB limit and how to make it fit; nothing is sent and the outputs are not cleared.
+      - Photos go in requests of at most 10 MiB and 12 files; an oversized photo is named and not sent; the note under Capture names the cap.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: surface-pointcloud-refusal
+    name: A refused point-cloud import says why in the report
+    purpose: Run the surface's own uploadPointCloud and showImportRefusal over doubles of the page helpers with a 422 refusal and with a successful import.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/surface-pointcloud-refusal.test.js
+    expected:
+      - After a refusal the object is reloaded and the report holds one alert that starts "The point cloud was not imported:" with the server's reason; no "Processing the new point cloud" text is left; the toast carries the reason.
+      - A successful import reloads the object and toasts the outcome with no alert.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: persona-controls
+    name: The concierge names the screen's controls
+    purpose: >-
+      Read the served persona and page: the operator names the STL, OBJ, SVG, REPORT and GCODE links under 3 ·
+      Reconstruct, the 3D model viewer, Create CAD part, Open saved CAD part and Send to printer, and each is a control the page
+      renders (sweep 8: it said 'look for the option to download the STL').
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/persona-controls.test.js
+    expected:
+      - >-
+        The persona names the STL, OBJ, SVG, REPORT and GCODE links, the 3D model viewer, Create CAD part and Open saved CAD part
+        and Send to printer.
+      - >-
+        Each named control is rendered by the served tools/scan-to-print.js or tools/scan-to-print.html.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: cad-handoff-words
+    name: "A CAD Studio with no engine is told in words, not an install command"
+    purpose: "Run the page's shipped cadRefusal over CAD Studio's no-engine answer and a modelling refusal - no browser, network or engine."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/cad-handoff-words.test.js
+    expected:
+      - "A CAD Studio with no engine reads: CAD Studio's engine is not answering on this installation, with no address, setting or install command."
+      - "Any other CAD Studio refusal is shown as its own sentence."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: description-paper
+    name: "The catalog says 3D printers only, never a paper printer"
+    purpose: "Read the manifest description as the Jarvis catalog shortens it (first 80 characters) and the store catalog's copy - no browser, network or engine."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/description-paper.test.js
+    expected:
+      - "The short form reads: 3D printers only: it cannot print paper documents on inkjet or laser printers."
+      - "marketplace.json carries the same description."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: print-tools-reentry
+    name: Re-enter a code sealed by the earlier platform
+    purpose: The printer status tool answers 409 credential_reentry_required with the step to re-enter the access code, instead
+      of a refusal the kernel reports as insufficient permissions.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/print-tools-reentry.test.js
+    expected:
+    - 409 with the re-entry sentence; other failures still throw.
+    prerequisites:
+    - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+
+  - id: workspace-foundation
+    name: Typed scale edits and reconstruction freshness
+    purpose: Exercise the actual shared editor shell and package source controls in real Chromium on isolated fixtures.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/workspace-foundation.test.mjs]}
+    expected:
+      - Shared properties edit the actual source controls and preserve the native domain command path.
+      - Phone navigation and inspector remain usable without horizontal overflow or provider calls.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the exact owned browser and loopback fixture. Only synthetic data is used.
+    limits: {timeoutMs: 120000, maxMemoryMb: 1536}
+    installation: never
+  - id: calibration-source
+    name: Durable original-person calibration source
+    purpose: Prove real SQL/RLS source CAS, append-only upgrade refusal, fresh original authority, actual native geometry consumption and stale-output retirement without implicit reconstruct or print.
+    level: integration
+    runner: { kind: external, scope: package, files: [tests/calibration-source.test.mjs] }
+    expected:
+      - New jobs bind provenance transactionally; same-sub foreign issuer, principal or tenant cannot edit or claim legacy source.
+      - Actual photo ingest and bundled reconstruction consume saved measured dimensions; calibration retires real outputs without printing or reconstructing.
+      - Stale hashes, invalid drafts and withdrawn permissions leave the saved source intact.
+      - Point-cloud calibration refuses unsupported ruler/resolution edits and exposes only actual smoothing with explicit reimport.
+    prerequisites: [runner:node, fixture:postgres-35689, runtime:store-ci-toolchain, runtime:sharp-native]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, fixtures: [tests/calibration.fixture.mjs], cleanup: "Close only this fixture's loopback server, drop its unique SQL schema/non-bypass role and delete its temporary scan data." }
+    limits: { timeoutMs: 180000, maxMemoryMb: 1536 }
+    installation: never
+  - id: calibration-browser
+    name: Saved calibration AI handoff in the common editor
+    purpose: Prove actual saved calibration, focused property flush, real returned edits and concurrent/switch guards over genuine SQL/routes/geometry and kernel shared UI; provider choice is an explicit seam.
+    level: integration
+    runner: { kind: external, scope: package, files: [tests/calibration-browser.test.mjs] }
+    expected:
+      - A focused dimension saves before the actual bot request; its context identifies the saved source SHA, job and selection.
+      - Returned changes refresh the same object; invalid or concurrent fields and newly selected objects are retained.
+      - Provider503 stays visibly unavailable and keeps saved source; desktop and phone use the same native controls.
+    prerequisites: [runner:node, fixture:postgres-35689, runtime:store-ci-toolchain, runtime:sharp-native, browser:chromium, core:shared-theme-assets]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, fixtures: [tests/calibration.fixture.mjs], cleanup: "Close Chromium and only the fixture's own HTTP, SQL schema/role and temporary source files; contact no printer, slicer or provider." }
+    limits: { timeoutMs: 180000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: source-editor-authority
+    name: Owned source editor authority
+    purpose: Exercise the actual source access guard with explicit named decision seams and compare privileged operation bindings.
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/editor-role-closure.test.mjs]}
+    expected:
+      - Source edits require the original active owner and current named permissions.
+      - Provider generation, training, printer control and sending are not conferred by the source editor role.
+      - Existing privileged roles retain their reviewed operations.
+    prerequisites: [runner:node, runtime:canonical-store-toolchain]
+    sideEffects: none
+    isolation: {mode: none}
+    limits: {timeoutMs: 15000, maxMemoryMb: 512}
+    installation: never
+  - id: scanner-role
+    name: The scanner role builds the model and never prints
+    purpose: Read the shipped catalog and run the real compiled calibration guard for the narrow scanner role the trial's visitors hold.
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/scanner-role.test.mjs]}
+    expected:
+      - Photos, angles, Make 3D model, video, .ply, depth and downloads are admitted.
+      - Printer registration, change, removal and print release are refused; maker and source-editor are unchanged.
+    prerequisites: [runner:node, runtime:canonical-store-toolchain]
+    sideEffects: none
+    isolation: {mode: none}
+    limits: {timeoutMs: 15000, maxMemoryMb: 512}
+    installation: never
+  - id: phone-capture-browser
+    name: Scan to Print on a phone, Take photos to Make 3D model
+    purpose: >-
+      At 390x844 with touch, the empty state opens the photo picker directly when no live camera is available and creates the
+      object after file selection. The photos show as thumbnails, placing Front, Top and Right fills the checklist and turns
+      the primary action into Make 3D model; Advanced is closed and in the flow. Route fixture, real compiled routes.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/phone-capture-browser.test.mjs
+    expected:
+      - One primary action on the first screen; three thumbnails with naturalWidth > 0; the checklist fills; Make 3D model appears.
+      - MEDIA-SCAN-PHOTO-PICK-FIRST-001 opens Choose photos before any object write and creates exactly once after selection.
+      - MEDIA-SCAN-UPLOAD-ORDER-001 attaches the selected photo to the exact new job even while the saved-object list read is delayed.
+      - "0.8.7 and 0.9.0: a 2 · Scale width field sits above Make 3D model, which waits for it; one width builds the model to Download STL; the app bar names the object, not the app; a reload reopens the object open in the tab; choosing an object closes the Objects sheet; removing a photo asks in an in-page sheet, never a native dialog."
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only this run's unique fixture database, role, browser context and temporary paths; preserve the shared disposable PostgreSQL 35689.
+    installation: never
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+  - id: phone-capture-projection
+    name: Model building is offered only to a seat holding scan.edit
+    purpose: >-
+      Over the genuine SQL/RLS calibration fixture, the calibration projection carries canReconstruct true for the full editor and
+      false for a source editor (the trial visitor's role), which still edits the source.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/phone-capture.test.mjs
+    expected:
+      - canReconstruct follows scan.edit; canEdit follows scan.source.change.
+    prerequisites:
+      - runner:node
+      - service:postgres-disposable-35689
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only this run's unique fixture database, role, browser context and temporary paths; preserve the shared disposable PostgreSQL 35689.
+    installation: never
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+  - id: rp-mesh-formats
+    name: Reference-product 3D crop, lay-flat rotation, raycast measure, and GLB/USDZ exports
+    purpose: Prove STL parsing, 3D bounding-box triangle clipping with bed snap (RP-SCN-01), lay-flat orientation leveling to Z=0 (RP-SCN-02), surface raycast point-to-point millimetre measurement (RP-SCN-03), and binary GLB 2.0 plus 64-byte-aligned uncompressed USDZ round-trips (RP-SCN-04).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/rp-mesh-formats.test.js
+    expected:
+      - GLB starts with 0x46546C67 and round-trips vertices and triangles; USDZ uses compression method 0 with 64-byte payload alignment.
+      - Cropping clips cleanly and snaps to Z=0; lay-flat levels tilted parts onto Z=0; raycast measurement computes exact distances and deltas.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: rp-viewer-share-ar
+    name: Reference-product revocable share links, mesh undo/reset routes, and AR QR handoff
+    purpose: Prove forced-RLS share-link SQL, caller-scoped share creation/revocation (410 Gone) and read-only viewer HTML/GLB/USDZ delivery (RP-SCN-05), mesh crop/undo route persistence (RP-SCN-01/02), and ISO/IEC 18004 SVG QR encoding for AR handoff (RP-SCN-06).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/rp-viewer-share-ar.test.js
+    expected:
+      - Share links enforce forced two-arm RLS, serve read-only 3D/AR artifacts while active, refuse foreign revocation, and return 410 once revoked.
+      - Mesh crop persists updated extents and Undo restores the prior mesh; QR encoder emits valid SVG finder and data modules.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: quick-wins-b1-b4-b9-b11-b13
+    name: Depth upload UI, artifact picker source, printable face markers, symmetry, and print-check settings
+    purpose: Prove B1 depth-map upload UI controls/wiring, B4 artifacts.provides manifest + caller-scoped GET /artifacts pagination, B9 GET /markers printable 6-face SVG sheet and UI link, B11 symmetry parameter parsing/UI, and B13 nozzleMm/layerHeightMm/perimeters bounds/UI.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/quick-wins-b1-b4-b9-b11-b13.test.js
+    expected:
+      - GET /artifacts enforces caller scoping and cursor pagination; GET /markers serves a valid 6-face sheet or single face and rejects invalid views or sizes.
+      - parseSettings validates symmetry and nozzleMm/layerHeightMm/perimeters bounds; scan-to-print.html and scan-to-print-tools.js expose depth upload, markers download, symmetry, and print-check controls.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: wave-c2-b5-b7-b12
+    name: Print progress read-back (B5), one-sided LiDAR base sealing (B7), and video square-on frame suggestion (B12)
+    purpose: Prove live printer progress read-back attached to latest submissions on read and rendered as `printing 43 %` across OctoPrint, Moonraker, PrusaLink, and Bambu with bounded offline fallback, bed-contact band base sealing for one-sided dome and jittered-rim point clouds (preserving bed-touching arch leak controls), and deterministic rotating-box video frame suggestions with automatic one-click confirmation proposals.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/wave-c2-b5-b7-b12.test.js
+    expected:
+      - OctoPrint, Moonraker, PrusaLink, and Bambu status reads return rounded integer progress; GET /jobs/:id/submissions and GET /submissions attach bounded liveStatus to index 0 only; offline or hung printers degrade safely without stalling; surface renders `printing 43 %`.
+      - Open-bottom dome and 1-voxel jittered-rim scans close watertight with sealBase:true while a bed-touching arch still leaks; seal base sits directly in the LiDAR mode tab.
+      - Synthetic rotating-box video frames rank the three axis-aligned frames as top suggestions via GET /jobs/:id/frame-suggestions, and video upload surfaces proposals without auto-assigning before confirmation.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: engine-fiducial
+    name: Deterministic fiducial square detector and automatic scale anchor (B3)
+    purpose: Prove a deterministic high-contrast square fiducial detector (zero ML model) recovers pixel side length beside an object, anchors view registration scale within 1 voxel without manual ruler entry, emits `fiducial` in `dimensionSources` and drawing notes, isolates small objects via `excludeBoxes`, and produces zero false positives on plain objects or flat/clipped/ambiguous frames.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-fiducial.test.js
+    expected:
+      - Concentric fiducial square and orientation-cube markers beside a synthetic box recover 60 x 40 x 30 mm within 1 voxel with zero ruler dimensions and `dimensionSources` reporting `fiducial`.
+      - Solid dark objects, discs, flat frames, border-clipped squares, tiny markers, and dual ambiguous squares produce zero false positives and fall back cleanly to ruler scale.
+      - Printable fiducial SVG, `fiducialMm` route validation, and `#fiducial-mm` surface wiring hold.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-gcode-slicer
+    name: Generic STL-to-G-code slicing via package slicer engine (B16 Option C)
+    purpose: Prove the package slicer engine (`slice_gcode`) slices generic STL inputs to validated Marlin/Klipper G-code over `engine.exchange` and TCP, enforces bounded print settings and SHA-256 integrity, falls back cleanly behind `SCAN_TO_PRINT_SLICER_CMD`, and matches `engine/slicer_worker.py` over stdio JSON-lines.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-gcode-slicer.test.js
+    expected:
+      - resolveSlicerBackend prioritizes SCAN_TO_PRINT_SLICER_CMD, falls back to the package engine when configured, and otherwise reports none.
+      - sliceToGcode validates SHA-256 integrity, rejects tampered payloads and older engines lacking slice_gcode, and matches real slicer_worker.py hello and slice_gcode responses.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never

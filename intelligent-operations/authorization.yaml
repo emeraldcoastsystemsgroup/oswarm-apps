@@ -1,0 +1,962 @@
+# CHANGE LOG: 34 | maintainer@emeraldcoastsystemsgroup.com | 1.9.5 (Option 1 — Ticket + Per-User Workspace + Workflow): POST /specialist-analyses under records.write and GET/HEAD /specialist-analyses/:ticketId under app.open for caller-owned ops-specialist ticket analyses. No permission, role or grant changed, so every assignment grants what it granted.
+# CHANGE LOG: 33 | maintainer@emeraldcoastsystemsgroup.com | 1.9.0, concierge audit batch 2b: bind the front-desk concierge ops-concierge (the chatBot that now answers the concierge panel and Jarvis) to the existing own-scope app.open, as ops-rca-specialist and ops-incident-reviewer are bound. A turn of a bot this catalog does not bind is refused ("operation has no explicit permission binding"). No permission, role or grant changed, so every assignment grants what it granted.
+# CHANGE LOG: 32 | maintainer@emeraldcoastsystemsgroup.com | ADR-216 S2 (1.7.0): POST /ingest/otlp/:sourceId, where an enrolled OpenTelemetry Collector reports through the kernel's producer door as the token's owner, under the existing records.write grant beside the Alertmanager ingest. No permission, role or grant changed.
+# CHANGE LOG: 31 | maintainer@emeraldcoastsystemsgroup.com | ADR-216 S1 (1.6.0): POST /installations/enroll, the prepare route the kernel runs as the person approving a monitored installation's code, under the existing records.write grant beside the source save it extends; the Monitor an installation script (/assets/monitor-enroll.js, GET and HEAD) under app.open. No permission, role or grant changed.
+# CHANGE LOG: 30 | maintainer@emeraldcoastsystemsgroup.com | Remove a saved source (1.5.3, P5-55b): POST /sources/remove and the Jarvis tool ops-remove-source under the existing records.write grant, beside the source save it undoes. No permission, role or grant changed.
+# CHANGE LOG: 29 | maintainer@emeraldcoastsystemsgroup.com | The four desks (spec lanes/monitoring-four-desks-spec-2026-11-08.md): permissions desk.app, desk.security, desk.platform, desk.release (read, viewer) and desk.<x>.write (write, editor) on the same own-scoped application resource; roles ops-app, ops-security, ops-platform, ops-release, each granting app.open and its desk's two permissions, because a role that cannot open the page cannot see its desk (closure is transitive); operator keeps everything. Each desk's read route and Jarvis tool bind to its desk.<x>, its policy save to desk.<x>.write; the desk catalog and the desks.js asset carry no record and ride app.open.
+# CHANGE LOG: 28 | maintainer@emeraldcoastsystemsgroup.com | Admit the Your computers page script through existing own app.open reads for GET and HEAD.
+# CHANGE LOG: 27 | maintainer@emeraldcoastsystemsgroup.com | Cloud clusters script: GET and HEAD under app.open.
+# CHANGE LOG: 26 | maintainer@emeraldcoastsystemsgroup.com | Ops console script and glass skin stylesheet: GET and HEAD under app.open.
+# CHANGE LOG: 25 | maintainer@emeraldcoastsystemsgroup.com | Admit server-side external ticket reconciliation under the existing records.write grant; the handler performs a pinned native read and records only bounded observed state.
+# CHANGE LOG: 24 | maintainer@emeraldcoastsystemsgroup.com | Owner runbooks: list and asset under app.open; save and remove under records.write.
+# CHANGE LOG: 23 | maintainer@emeraldcoastsystemsgroup.com | Unattended producers: read a source's Alertmanager mapping under app.open; save it and admit deliveries under records.write (ADR0050).
+# CHANGE LOG: 22 | maintainer@emeraldcoastsystemsgroup.com | Jarvis tools ops-systems, ops-response-plans and ops-anomalies and their summary routes: reads under app.open.
+# CHANGE LOG: 21 | maintainer@emeraldcoastsystemsgroup.com | Scheduled live discovery: read the choice under app.open, save it under records.write; the reads use the person's own Kubernetes connection through the granted connector.read.kubernetes.
+# CHANGE LOG: 20 | maintainer@emeraldcoastsystemsgroup.com | Git explorer asset and repository links: read under app.open, link and unlink under records.write.
+# CHANGE LOG: 19 | maintainer@emeraldcoastsystemsgroup.com | Jarvis tools ops-attention, ops-handoffs and ops-investigations (reads, app.open) and the attention route.
+# CHANGE LOG: 18 | maintainer@emeraldcoastsystemsgroup.com | Provisioning: read requests and the page asset under app.open; render requests under records.write.
+# CHANGE LOG: 17 | maintainer@emeraldcoastsystemsgroup.com | Swarm hand-off: read delegations and the page asset under app.open; reserve, report and file delegations under records.write.
+# CHANGE LOG: 16 | maintainer@emeraldcoastsystemsgroup.com | Admit the live cluster panel asset under app.open; the reads themselves are the person's own confirmed connector actions.
+# CHANGE LOG: 15 | maintainer@emeraldcoastsystemsgroup.com | Admit Git promotion: asset under app.open, reservations and reports under records.write; provider writes stay on the person's own confirmed connector actions.
+# CHANGE LOG: 14 | maintainer@emeraldcoastsystemsgroup.com | Admit the command helper: asset and history under app.open, recorded runs under records.write; no execution authority is granted here.
+# CHANGE LOG: 13 | maintainer@emeraldcoastsystemsgroup.com | Admit the anomaly service: readiness reads and its assets under app.open; configuration and manual runs under records.write.
+# CHANGE LOG: 12 | maintainer@emeraldcoastsystemsgroup.com | Admit the response stage: own reads and artifact/receipt downloads under app.open; plan, approval, dispatch reservation, reports and ticket-update records under the existing records.write grant. No infrastructure authority is granted here; execution uses the person's own native Kubernetes connection, confirmed per action.
+# CHANGE LOG: 11 | maintainer@emeraldcoastsystemsgroup.com | Admit the operator workspace asset under the existing own read grant.
+# CHANGE LOG: 10 | maintainer@emeraldcoastsystemsgroup.com | Admit the pod console asset; execution still requires the native original-user connector scope.
+# CHANGE LOG: 9 | maintainer@emeraldcoastsystemsgroup.com | Admit the source-cited RCA library asset without granting report or infrastructure writes.
+# CHANGE LOG: 8 | maintainer@emeraldcoastsystemsgroup.com | Admit the resource-tree asset with the existing own-scope read grant.
+# CHANGE LOG: 7 | maintainer@emeraldcoastsystemsgroup.com | Bind both declared inline bots to the existing own-scope read grant for Jarvis handoffs.
+# CHANGE LOG: 6 | maintainer@emeraldcoastsystemsgroup.com | Admit bounded own ticket handoff reads and writes plus its authenticated UI asset.
+# CHANGE LOG: 5 | maintainer@emeraldcoastsystemsgroup.com | Bind preprocessed investigation creation and current workflow reads to existing own-scope grants.
+# CHANGE LOG: 4 | maintainer@emeraldcoastsystemsgroup.com | Admit the 3D graph module through the same current-user read permission as the experience.
+# CHANGE LOG: 3 | maintainer@emeraldcoastsystemsgroup.com | Bind candidate policy trials and editor assets to existing current-user grants.
+# CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Native own-scope experience and records permissions; a viewer cannot import data.
+# CHANGE LOG: 2 | maintainer@emeraldcoastsystemsgroup.com | Require the existing operator grant for stream configuration, intake and evidence pinning.
+version: 1
+resources:
+  application:
+    scopes:
+      - own
+permissions:
+  app.open:
+    resource: application
+    effect: read
+    minimumTier: viewer
+  records.write:
+    resource: application
+    effect: write
+    minimumTier: editor
+  desk.app:
+    resource: application
+    effect: read
+    minimumTier: viewer
+  desk.app.write:
+    resource: application
+    effect: write
+    minimumTier: editor
+  desk.security:
+    resource: application
+    effect: read
+    minimumTier: viewer
+  desk.security.write:
+    resource: application
+    effect: write
+    minimumTier: editor
+  desk.platform:
+    resource: application
+    effect: read
+    minimumTier: viewer
+  desk.platform.write:
+    resource: application
+    effect: write
+    minimumTier: editor
+  desk.release:
+    resource: application
+    effect: read
+    minimumTier: viewer
+  desk.release.write:
+    resource: application
+    effect: write
+    minimumTier: editor
+roles:
+  reader:
+    tier: viewer
+    grants:
+      - permission: app.open
+        scope: own
+  operator:
+    tier: editor
+    grants:
+      - permission: app.open
+        scope: own
+      - permission: records.write
+        scope: own
+      - permission: desk.app
+        scope: own
+      - permission: desk.app.write
+        scope: own
+      - permission: desk.security
+        scope: own
+      - permission: desk.security.write
+        scope: own
+      - permission: desk.platform
+        scope: own
+      - permission: desk.platform.write
+        scope: own
+      - permission: desk.release
+        scope: own
+      - permission: desk.release.write
+        scope: own
+  ops-app:
+    tier: editor
+    grants:
+      - permission: app.open
+        scope: own
+      - permission: desk.app
+        scope: own
+      - permission: desk.app.write
+        scope: own
+  ops-security:
+    tier: editor
+    grants:
+      - permission: app.open
+        scope: own
+      - permission: desk.security
+        scope: own
+      - permission: desk.security.write
+        scope: own
+  ops-platform:
+    tier: editor
+    grants:
+      - permission: app.open
+        scope: own
+      - permission: desk.platform
+        scope: own
+      - permission: desk.platform.write
+        scope: own
+  ops-release:
+    tier: editor
+    grants:
+      - permission: app.open
+        scope: own
+      - permission: desk.release
+        scope: own
+      - permission: desk.release.write
+        scope: own
+bindings:
+  bots:
+    - id: ops-concierge
+      allOf: [app.open]
+    - id: ops-rca-specialist
+      allOf: [app.open]
+    - id: ops-incident-reviewer
+      allOf: [app.open]
+  tools:
+    - {id: ops-attention, allOf: [app.open]}
+    - {id: ops-handoffs, allOf: [app.open]}
+    - {id: ops-investigations, allOf: [app.open]}
+    - {id: ops-systems, allOf: [app.open]}
+    - {id: ops-response-plans, allOf: [app.open]}
+    - {id: ops-anomalies, allOf: [app.open]}
+    - {id: ops-app-desk, allOf: [desk.app]}
+    - {id: ops-security-desk, allOf: [desk.security]}
+    - {id: ops-platform-desk, allOf: [desk.platform]}
+    - {id: ops-release-desk, allOf: [desk.release]}
+    - {id: ops-remove-source, allOf: [records.write]}
+  http:
+    - id: desks-asset-get
+      method: GET
+      path: /assets/desks.js
+      allOf: [app.open]
+    - id: desks-asset-head
+      method: HEAD
+      path: /assets/desks.js
+      allOf: [app.open]
+    - id: desks-catalog-get
+      method: GET
+      path: /desks
+      allOf: [app.open]
+    - id: desks-catalog-head
+      method: HEAD
+      path: /desks
+      allOf: [app.open]
+    - id: desk-app-ops-get
+      method: GET
+      path: /desks/app-ops
+      allOf: [desk.app]
+    - id: desk-app-ops-head
+      method: HEAD
+      path: /desks/app-ops
+      allOf: [desk.app]
+    - id: desk-app-ops-policy
+      method: POST
+      path: /desks/app-ops/policy
+      allOf: [desk.app.write]
+    - id: desk-sec-ops-get
+      method: GET
+      path: /desks/sec-ops
+      allOf: [desk.security]
+    - id: desk-sec-ops-head
+      method: HEAD
+      path: /desks/sec-ops
+      allOf: [desk.security]
+    - id: desk-sec-ops-policy
+      method: POST
+      path: /desks/sec-ops/policy
+      allOf: [desk.security.write]
+    - id: desk-platform-ops-get
+      method: GET
+      path: /desks/platform-ops
+      allOf: [desk.platform]
+    - id: desk-platform-ops-head
+      method: HEAD
+      path: /desks/platform-ops
+      allOf: [desk.platform]
+    - id: desk-platform-ops-policy
+      method: POST
+      path: /desks/platform-ops/policy
+      allOf: [desk.platform.write]
+    - id: desk-dev-ops-get
+      method: GET
+      path: /desks/dev-ops
+      allOf: [desk.release]
+    - id: desk-dev-ops-head
+      method: HEAD
+      path: /desks/dev-ops
+      allOf: [desk.release]
+    - id: desk-dev-ops-policy
+      method: POST
+      path: /desks/dev-ops/policy
+      allOf: [desk.release.write]
+    - id: computers-asset-get
+      method: GET
+      path: /assets/computers.js
+      allOf: [app.open]
+    - id: monitor-enroll-asset-get
+      method: GET
+      path: /assets/monitor-enroll.js
+      allOf: [app.open]
+    - id: monitor-enroll-asset-head
+      method: HEAD
+      path: /assets/monitor-enroll.js
+      allOf: [app.open]
+    - id: computers-asset-head
+      method: HEAD
+      path: /assets/computers.js
+      allOf: [app.open]
+    - id: operator-workspace-get
+      method: GET
+      path: /assets/operator-workspace.js
+      allOf: [app.open]
+    - id: operator-workspace-head
+      method: HEAD
+      path: /assets/operator-workspace.js
+      allOf: [app.open]
+    - id: incident-trace-get
+      method: GET
+      path: /assets/incident-trace.js
+      allOf: [app.open]
+    - id: incident-trace-head
+      method: HEAD
+      path: /assets/incident-trace.js
+      allOf: [app.open]
+    - id: external-evidence-asset-get
+      method: GET
+      path: /assets/external-evidence.js
+      allOf: [app.open]
+    - id: external-evidence-asset-head
+      method: HEAD
+      path: /assets/external-evidence.js
+      allOf: [app.open]
+    - id: pod-console-get
+      method: GET
+      path: /assets/pod-console.js
+      allOf: [app.open]
+    - id: pod-console-head
+      method: HEAD
+      path: /assets/pod-console.js
+      allOf: [app.open]
+    - id: rca-library-get
+      method: GET
+      path: /assets/rca-library.js
+      allOf: [app.open]
+    - id: rca-library-head
+      method: HEAD
+      path: /assets/rca-library.js
+      allOf: [app.open]
+    - id: resource-tree-get
+      method: GET
+      path: /assets/resource-tree.js
+      allOf: [app.open]
+    - id: resource-tree-head
+      method: HEAD
+      path: /assets/resource-tree.js
+      allOf: [app.open]
+    - id: ticket-sync-script-get
+      method: GET
+      path: /assets/ticket-sync.js
+      allOf: [app.open]
+    - id: ticket-sync-script-head
+      method: HEAD
+      path: /assets/ticket-sync.js
+      allOf: [app.open]
+    - id: ticket-sync-get
+      method: GET
+      path: /ticket-sync
+      allOf: [app.open]
+    - id: ticket-sync-head
+      method: HEAD
+      path: /ticket-sync
+      allOf: [app.open]
+    - id: ticket-sync-link
+      method: POST
+      path: /ticket-sync/links
+      allOf: [records.write]
+    - id: ticket-sync-reserve
+      method: POST
+      path: /ticket-sync/reserve
+      allOf: [records.write]
+    - id: ticket-sync-report
+      method: POST
+      path: /ticket-sync/report
+      allOf: [records.write]
+    - id: ticket-sync-reconcile
+      method: POST
+      path: /ticket-sync/reconcile
+      allOf: [records.write]
+    - id: lifecycle-get
+      method: GET
+      path: /assets/lifecycle.js
+      allOf: [app.open]
+    - id: lifecycle-head
+      method: HEAD
+      path: /assets/lifecycle.js
+      allOf: [app.open]
+    - id: live-cluster-get
+      method: GET
+      path: /assets/live-cluster.js
+      allOf: [app.open]
+    - id: live-cluster-head
+      method: HEAD
+      path: /assets/live-cluster.js
+      allOf: [app.open]
+    - id: swarms-get
+      method: GET
+      path: /assets/swarms.js
+      allOf: [app.open]
+    - id: swarms-head
+      method: HEAD
+      path: /assets/swarms.js
+      allOf: [app.open]
+    - id: delegations-list
+      method: GET
+      path: /delegations
+      allOf: [app.open]
+    - id: delegations-outbound
+      method: POST
+      path: /delegations/outbound
+      allOf: [records.write]
+    - id: delegations-outbound-result
+      method: POST
+      path: /delegations/outbound/result
+      allOf: [records.write]
+    - id: delegations-accept
+      method: POST
+      path: /delegations/accept
+      allOf: [records.write]
+    - id: provisioning-asset-get
+      method: GET
+      path: /assets/provisioning.js
+      allOf: [app.open]
+    - id: provisioning-asset-head
+      method: HEAD
+      path: /assets/provisioning.js
+      allOf: [app.open]
+    - id: provisioning-list
+      method: GET
+      path: /provisioning
+      allOf: [app.open]
+    - id: provisioning-render
+      method: POST
+      path: /provisioning
+      allOf: [records.write]
+    - id: attention-get
+      method: GET
+      path: /attention
+      allOf: [app.open]
+    - id: git-explorer-get
+      method: GET
+      path: /assets/git-explorer.js
+      allOf: [app.open]
+    - id: git-explorer-head
+      method: HEAD
+      path: /assets/git-explorer.js
+      allOf: [app.open]
+    - id: repo-links-list
+      method: GET
+      path: /repo-links
+      allOf: [app.open]
+    - id: repo-links-save
+      method: POST
+      path: /repo-links
+      allOf: [records.write]
+    - id: repo-links-remove
+      method: POST
+      path: /repo-links/remove
+      allOf: [records.write]
+    - id: git-promotion-get
+      method: GET
+      path: /assets/git-promotion.js
+      allOf: [app.open]
+    - id: git-promotion-head
+      method: HEAD
+      path: /assets/git-promotion.js
+      allOf: [app.open]
+    - id: promotion-reserve
+      method: POST
+      path: /executions/promotions/reserve
+      allOf: [records.write]
+    - id: promotion-report
+      method: POST
+      path: /executions/promotions/report
+      allOf: [records.write]
+    - id: cloud-inventory-get
+      method: GET
+      path: /assets/cloud-inventory.js
+      allOf: [app.open]
+    - id: cloud-inventory-head
+      method: HEAD
+      path: /assets/cloud-inventory.js
+      allOf: [app.open]
+    - id: console-get
+      method: GET
+      path: /assets/console.js
+      allOf: [app.open]
+    - id: console-head
+      method: HEAD
+      path: /assets/console.js
+      allOf: [app.open]
+    - id: skin-get
+      method: GET
+      path: /assets/skin.css
+      allOf: [app.open]
+    - id: skin-head
+      method: HEAD
+      path: /assets/skin.css
+      allOf: [app.open]
+    - id: command-helper-get
+      method: GET
+      path: /assets/command-helper.js
+      allOf: [app.open]
+    - id: command-helper-head
+      method: HEAD
+      path: /assets/command-helper.js
+      allOf: [app.open]
+    - id: commands-get
+      method: GET
+      path: /commands
+      allOf: [app.open]
+    - id: commands-head
+      method: HEAD
+      path: /commands
+      allOf: [app.open]
+    - id: commands-record
+      method: POST
+      path: /commands/runs
+      allOf: [records.write]
+    - id: anomaly-controls-get
+      method: GET
+      path: /assets/anomaly-controls.js
+      allOf: [app.open]
+    - id: anomaly-controls-head
+      method: HEAD
+      path: /assets/anomaly-controls.js
+      allOf: [app.open]
+    - id: anomaly-detector-get
+      method: GET
+      path: /assets/anomaly-detector.js
+      allOf: [app.open]
+    - id: anomaly-detector-head
+      method: HEAD
+      path: /assets/anomaly-detector.js
+      allOf: [app.open]
+    - id: anomaly-get
+      method: GET
+      path: /anomaly
+      allOf: [app.open]
+    - id: anomaly-head
+      method: HEAD
+      path: /anomaly
+      allOf: [app.open]
+    - id: anomaly-config
+      method: POST
+      path: /anomaly/config
+      allOf: [records.write]
+    - id: anomaly-run
+      method: POST
+      path: /anomaly/run
+      allOf: [records.write]
+    - id: response-script-get
+      method: GET
+      path: /assets/response.js
+      allOf: [app.open]
+    - id: response-script-head
+      method: HEAD
+      path: /assets/response.js
+      allOf: [app.open]
+    - id: response-artifacts-get
+      method: GET
+      path: /assets/response-artifacts.js
+      allOf: [app.open]
+    - id: response-artifacts-head
+      method: HEAD
+      path: /assets/response-artifacts.js
+      allOf: [app.open]
+    - id: executions-get
+      method: GET
+      path: /executions
+      allOf: [app.open]
+    - id: executions-head
+      method: HEAD
+      path: /executions
+      allOf: [app.open]
+    - id: executions-plan
+      method: POST
+      path: /executions/plans
+      allOf: [records.write]
+    - id: executions-approve
+      method: POST
+      path: /executions/approve
+      allOf: [records.write]
+    - id: executions-reserve
+      method: POST
+      path: /executions/reserve
+      allOf: [records.write]
+    - id: executions-report
+      method: POST
+      path: /executions/report
+      allOf: [records.write]
+    - id: executions-verify
+      method: POST
+      path: /executions/verify
+      allOf: [records.write]
+    - id: executions-verify-report
+      method: POST
+      path: /executions/verify/report
+      allOf: [records.write]
+    - id: executions-ticket-update
+      method: POST
+      path: /executions/ticket-update
+      allOf: [records.write]
+    - id: executions-artifact-get
+      method: GET
+      path: /executions/plans/:planId/artifacts/:name
+      allOf: [app.open]
+    - id: executions-artifact-head
+      method: HEAD
+      path: /executions/plans/:planId/artifacts/:name
+      allOf: [app.open]
+    - id: executions-receipt-get
+      method: GET
+      path: /executions/:executionId/receipt.json
+      allOf: [app.open]
+    - id: executions-receipt-head
+      method: HEAD
+      path: /executions/:executionId/receipt.json
+      allOf: [app.open]
+    - id: investigations-get
+      method: GET
+      path: /investigations
+      allOf: [app.open]
+    - id: investigations-head
+      method: HEAD
+      path: /investigations
+      allOf: [app.open]
+    - id: investigations-prepare
+      method: POST
+      path: /investigations
+      allOf: [records.write]
+    - id: incident-exact-trace-get
+      method: GET
+      path: /incidents/:ticketId/trace
+      allOf: [app.open]
+    - id: incident-exact-trace-head
+      method: HEAD
+      path: /incidents/:ticketId/trace
+      allOf: [app.open]
+    - id: graph-space-get
+      method: GET
+      path: /assets/graph-space.js
+      allOf: [app.open]
+    - id: graph-space-head
+      method: HEAD
+      path: /assets/graph-space.js
+      allOf: [app.open]
+    - id: policy-preview
+      method: POST
+      path: /pipeline/policy-preview
+      allOf:
+        - records.write
+    - id: policy-workbench-get
+      method: GET
+      path: /assets/policy-workbench.js
+      allOf:
+        - app.open
+    - id: policy-workbench-head
+      method: HEAD
+      path: /assets/policy-workbench.js
+      allOf:
+        - app.open
+    - id: read-0-get
+      method: GET
+      path: /app
+      allOf:
+        - app.open
+    - id: read-0-head
+      method: HEAD
+      path: /app
+      allOf:
+        - app.open
+    - id: read-1-get
+      method: GET
+      path: /assets/experience.js
+      allOf:
+        - app.open
+    - id: read-1-head
+      method: HEAD
+      path: /assets/experience.js
+      allOf:
+        - app.open
+    - id: read-2-get
+      method: GET
+      path: /assets/experience.css
+      allOf:
+        - app.open
+    - id: read-2-head
+      method: HEAD
+      path: /assets/experience.css
+      allOf:
+        - app.open
+    - id: read-3-get
+      method: GET
+      path: /assets/operations.css
+      allOf:
+        - app.open
+    - id: read-3-head
+      method: HEAD
+      path: /assets/operations.css
+      allOf:
+        - app.open
+    - id: read-4-get
+      method: GET
+      path: /records
+      allOf:
+        - app.open
+    - id: read-4-head
+      method: HEAD
+      path: /records
+      allOf:
+        - app.open
+    - id: read-5-get
+      method: GET
+      path: /
+      allOf:
+        - app.open
+    - id: read-5-head
+      method: HEAD
+      path: /
+      allOf:
+        - app.open
+    - id: write-0
+      method: POST
+      path: /sources
+      allOf:
+        - records.write
+    - id: sources-remove
+      method: POST
+      path: /sources/remove
+      allOf:
+        - records.write
+    - id: installations-enroll
+      method: POST
+      path: /installations/enroll
+      allOf:
+        - records.write
+    - id: write-1
+      method: POST
+      path: /events
+      allOf:
+        - records.write
+    - id: write-2
+      method: POST
+      path: /inventory
+      allOf:
+        - records.write
+    - id: topology-get
+      method: GET
+      path: /topology
+      allOf:
+        - app.open
+    - id: topology-head
+      method: HEAD
+      path: /topology
+      allOf:
+        - app.open
+    - id: topology-scan
+      method: POST
+      path: /topology/scans
+      allOf:
+        - records.write
+    - id: summary-systems
+      method: GET
+      path: /summary/systems
+      allOf: [app.open]
+    - id: summary-responses
+      method: GET
+      path: /summary/responses
+      allOf: [app.open]
+    - id: summary-anomalies
+      method: GET
+      path: /summary/anomalies
+      allOf: [app.open]
+    - id: runbooks-list
+      method: GET
+      path: /runbooks
+      allOf: [app.open]
+    - id: runbooks-save
+      method: POST
+      path: /runbooks
+      allOf: [records.write]
+    - id: runbooks-remove
+      method: POST
+      path: /runbooks/remove
+      allOf: [records.write]
+    - id: runbooks-asset-get
+      method: GET
+      path: /assets/runbooks.js
+      allOf: [app.open]
+    - id: runbooks-asset-head
+      method: HEAD
+      path: /assets/runbooks.js
+      allOf: [app.open]
+    - id: ingest-mapping-get
+      method: GET
+      path: /ingest/mapping/:sourceId
+      allOf: [app.open]
+    - id: ingest-mapping-save
+      method: POST
+      path: /ingest/mapping
+      allOf: [records.write]
+    - id: ingest-alertmanager
+      method: POST
+      path: /ingest/alertmanager/:sourceId
+      allOf: [records.write]
+    - id: ingest-otlp
+      method: POST
+      path: /ingest/otlp/:sourceId
+      allOf: [records.write]
+    - id: topology-discovery-get
+      method: GET
+      path: /topology/discovery
+      allOf: [app.open]
+    - id: topology-discovery-save
+      method: POST
+      path: /topology/discovery
+      allOf: [records.write]
+    - id: topology-correlate
+      method: POST
+      path: /topology/correlate
+      allOf:
+        - records.write
+    - id: pipeline-read
+      method: GET
+      path: /pipeline
+      allOf:
+        - app.open
+    - id: pipeline-head
+      method: HEAD
+      path: /pipeline
+      allOf:
+        - app.open
+    - id: pipeline-health
+      method: GET
+      path: /pipeline/health
+      allOf:
+        - app.open
+    - id: pipeline-health-head
+      method: HEAD
+      path: /pipeline/health
+      allOf:
+        - app.open
+    - id: pipeline-policy
+      method: POST
+      path: /pipeline/policies
+      allOf:
+        - records.write
+    - id: pipeline-evaluate
+      method: POST
+      path: /pipeline/evaluate
+      allOf:
+        - records.write
+    - id: explorer-get
+      method: GET
+      path: /assets/explorer.js
+      allOf:
+        - app.open
+    - id: explorer-head
+      method: HEAD
+      path: /assets/explorer.js
+      allOf:
+        - app.open
+    - id: processing-read
+      method: GET
+      path: /pipeline/processing
+      allOf:
+        - app.open
+    - id: processing-head
+      method: HEAD
+      path: /pipeline/processing
+      allOf:
+        - app.open
+    - id: processing-config
+      method: POST
+      path: /pipeline/processing-config
+      allOf:
+        - records.write
+    - id: processing-run
+      method: POST
+      path: /pipeline/process
+      allOf:
+        - records.write
+    - id: processing-retry
+      method: POST
+      path: /pipeline/retry
+      allOf:
+        - records.write
+    - id: processing-controls-get
+      method: GET
+      path: /assets/processing-controls.js
+      allOf:
+        - app.open
+    - id: processing-controls-head
+      method: HEAD
+      path: /assets/processing-controls.js
+      allOf:
+        - app.open
+    - id: telemetry-read
+      method: GET
+      path: /telemetry
+      allOf:
+        - app.open
+    - id: telemetry-head
+      method: HEAD
+      path: /telemetry
+      allOf:
+        - app.open
+    - id: telemetry-config
+      method: POST
+      path: /telemetry/configure
+      allOf:
+        - records.write
+    - id: telemetry-logs
+      method: POST
+      path: /streams/:sourceId/v1/logs
+      allOf:
+        - records.write
+    - id: telemetry-metrics
+      method: POST
+      path: /streams/:sourceId/v1/metrics
+      allOf:
+        - records.write
+    - id: telemetry-cloudwatch
+      method: POST
+      path: /streams/:sourceId/cloudwatch
+      allOf:
+        - records.write
+    - id: telemetry-window
+      method: POST
+      path: /telemetry/window
+      allOf:
+        - records.write
+    - id: telemetry-pin
+      method: POST
+      path: /telemetry/pin
+      allOf:
+        - records.write
+    - id: external-evidence-config-read
+      method: GET
+      path: /external-evidence/config
+      allOf: [app.open]
+    - id: external-evidence-config-save
+      method: POST
+      path: /external-evidence/config
+      allOf: [records.write]
+    - id: external-evidence-list
+      method: GET
+      path: /external-evidence
+      allOf: [app.open]
+    - id: telemetry-controls-get
+      method: GET
+      path: /assets/telemetry-controls.js
+      allOf:
+        - app.open
+    - id: telemetry-controls-head
+      method: HEAD
+      path: /assets/telemetry-controls.js
+      allOf:
+        - app.open
+    - id: replay-scenarios-get
+      method: GET
+      path: /assets/replay-scenarios.js
+      allOf:
+        - app.open
+    - id: replay-scenarios-head
+      method: HEAD
+      path: /assets/replay-scenarios.js
+      allOf:
+        - app.open
+    - id: evaluation-get
+      method: GET
+      path: /evaluation
+      allOf:
+        - app.open
+    - id: evaluation-head
+      method: HEAD
+      path: /evaluation
+      allOf:
+        - app.open
+    - id: intake-batch
+      method: POST
+      path: /events/batch
+      allOf:
+        - records.write
+    - id: saved-replay-get
+      method: GET
+      path: /replays
+      allOf:
+        - app.open
+    - id: saved-replay-head
+      method: HEAD
+      path: /replays
+      allOf:
+        - app.open
+    - id: saved-replay-post
+      method: POST
+      path: /replays
+      allOf:
+        - records.write
+    - id: specialist-analyses-post
+      method: POST
+      path: /specialist-analyses
+      allOf:
+        - records.write
+    - id: specialist-analyses-get
+      method: GET
+      path: /specialist-analyses/:ticketId
+      allOf:
+        - app.open
+    - id: specialist-analyses-head
+      method: HEAD
+      path: /specialist-analyses/:ticketId
+      allOf:
+        - app.open

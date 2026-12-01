@@ -1,0 +1,343 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Declare the existing workflow bot and package-local reasoning persona with its dedicated-node posture.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Declare the Spotify Web API host for the native kernel's egress, with the caller's spotify connection applied as a Bearer token by the kernel.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.1.6 (UX audit 2026-11-06): Connect Spotify signs in at the top level and returns to /cockpit/?app=spotify; 'Already connected? Refresh' is a real button that says Checking… and then what it found; button ink follows the theme; the inner header that repeated the shell's name is gone.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.1.7: Jarvis routing words (backlog P4-16f): spotify-concierge adds 'play' and 'jazz', the verb and a genre people say. "Play some jazz" and "Play my Discover Weekly playlist" reach Spotify; "Let's play Family Feud" stays with Game Show and "Play the next episode on the Fire TV" with Phone & Device Control. "Play some jazz and dim the lights" also needs the kernel to split at "and dim". No route, tool or permission changed.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.1.8 (concierge audit T15, the store's PENDING list): spotify-concierge runs inline under the same UUID b00a0000-0000-0000-0000-000000000001 and is the chatBot, as Create's create-editor and the eats, rides and shopping concierges are. Declared as a dedicated-node bot, the routes' chat turn (POST /api/spotify/chat) ran as a plain completion without this package's route tools, and a Jarvis request to make or build something stayed with the assistant because this workflow application named no chatBot. Its persona follows Create's pattern (plain prose, the ```tool_call fence, runtime harness claude-code) and returns the chat route's reply object when that route asks for it. No route, tool or permission changed.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.1.9 (lane CHATCORE3; Roger, 2026-11-16: every concierge is the core Jarvis chat window, with its model menu). The page's own chat box over POST /api/spotify/chat is replaced by the kernel's one chat window as the Music Concierge (spotify-concierge), told the screen before each turn (what is playing, the tracks shown with their URIs, the selection, the playlists). What the page's chat route gave the bot in its prompt (top tracks, the profile, the remembered notes) and did on its reply (saving notes, building the playlist) are now its tools over the package's own routes: three new ones, top-tracks, read-music-taste and remember-music-taste (new GET and POST /api/spotify/notes), beside music-search, now-playing, list-playlists, build-playlist (an approval card in the window) and spotify-accounts. The persona names them. Needs a kernel with /shared/ui/js/jarvis-chat-frame.js (00c62f98 or later).
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — spotify ("Spotify" Music Concierge)
+# Carved out of OSHAL core 2026-07-18 (ADR-085 Wave 2 carve #2 — first packaged
+# service-or-oidc mount). The spotify-concierge bot is declared below (bots:) and runs
+# inline on the native kernel with this package's route-backed tools (1.1.8); its
+# platform-era bot-node (spotify-bot container, registry blocks, spotifyToolKit.js,
+# oshal-spotify.js) stayed in the framework repo per ADR-093 interim.
+# Framework: OSHAL (see docs/build-your-own-swarm-app.md)
+#
+# An AI music concierge that drives a visual surface: it searches the listener's
+# Spotify, shows what's playing + their playlists, recommends tracks from their
+# taste, and BUILDS playlists on their account. Other swarm bots can ask it for music.
+#
+# Playback truth: discovery + playlist-building use the Spotify Web API with the
+# listener's own brokered token, but pressing play needs Premium + the Web Playback
+# SDK — so playback is a DEEP-LINK HANDOFF (open.spotify.com) into the listener's own
+# Spotify app. No password or payment ever touches OSHAL.
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: spotify
+suite: ai-home   # ADR-097: primary catalog shelf (tools keep their own category:)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: music-concierge-chat
+      unit: concierge chat turn
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: spotify-ticket
+      unit: music request ticket
+      tier: T4
+      generation: none
+      degrade: disable
+displayName: Spotify
+description: >-
+  AI music concierge — search your Spotify, see what's playing and your playlists, get
+  recommendations from your taste, and build playlists on your account. Playback opens in your
+  own Spotify app.
+version: 1.1.9
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: spotify
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/spotify/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# Spotify is the one connector this app uses (the listener's own brokered token).
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: [spotify]
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+# Native kernel egress (OSHAL_EGRESS=kernel): the package calls the Spotify Web API with no
+# Authorization header; the kernel applies the caller's own spotify connection.
+egress:
+  - host: api.spotify.com
+    credential: { connector: spotify, header: authorization, prefix: "Bearer " }
+
+# Kernel skills this app declares (ADR-090 uses: contract, fail-closed at load).
+# `app-dependencies` is the compatibility floor for the tiered dependencies block above: a core
+# that predates required/optional refuses this package instead of installing it without its
+# required dependencies and without its connector allow-list.
+uses:
+  - app-dependencies
+  - test-catalog
+
+# Guests never reach the concierge (was hardcoded Tier C in core; literal left with
+# this carve). Request only — grants come from the operator endpoint (D4).
+guestTier: blocked
+
+tools:
+  - name: music-search
+    displayName: Search Spotify
+    type: api
+    category: media
+    description: Search the listener's Spotify catalog for real tracks.
+    executor: { executorType: api, apiEndpoint: "GET /api/spotify/search?q={input.query}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        query: { type: string }
+      required: [query]
+    usageInstructions: >-
+      Call with {query}. Only recommend tracks returned by this tool.
+    routingTags: [music, spotify, search]
+    skills: [music-search, recommendation]
+    tags: [spotify, route-backed]
+
+  - name: now-playing
+    displayName: Now Playing
+    type: api
+    category: media
+    description: Read the listener's current Spotify playback state when available.
+    executor: { executorType: api, apiEndpoint: "GET /api/spotify/now-playing" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: >-
+      Call with {} when the user asks what is playing or wants recommendations based on the current track.
+    routingTags: [music, spotify, playback]
+    skills: [now-playing-awareness, recommendation]
+    tags: [spotify, route-backed]
+
+  - name: list-playlists
+    displayName: List Playlists
+    type: api
+    category: media
+    description: List the listener's Spotify playlists.
+    executor: { executorType: api, apiEndpoint: "GET /api/spotify/playlists" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: >-
+      Call with {} before adding context about existing playlists or avoiding duplicate mixes.
+    routingTags: [music, spotify, playlists]
+    skills: [playlist-building, music-search]
+    tags: [spotify, route-backed]
+
+  - name: build-playlist
+    displayName: Build Spotify Playlist
+    type: api
+    category: media
+    description: Create a playlist on the listener's own Spotify account from selected track URIs.
+    executor: { executorType: api, apiEndpoint: "POST /api/spotify/playlist" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        name: { type: string }
+        trackUris: { type: array, items: { type: string } }
+        description: { type: string }
+        isPublic: { type: boolean }
+      required: [name, trackUris]
+    usageInstructions: >-
+      Call only when the listener asks to make/build a playlist. Use trackUris returned by music-search or top-tracks.
+    routingTags: [music, spotify, playlist-building]
+    skills: [playlist-building]
+    tags: [spotify, route-backed, approval-required]
+
+  - name: spotify-accounts
+    displayName: Spotify Account Status
+    type: api
+    category: media
+    description: Check whether Spotify is connected and usable for this listener.
+    executor: { executorType: api, apiEndpoint: "GET /api/spotify/config" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: >-
+      Call with {} before claiming live Spotify access. If not_connected, ask the user to connect Spotify.
+    routingTags: [music, spotify, connection]
+    skills: [now-playing-awareness, playlist-building]
+    tags: [spotify, route-backed]
+  # The Music Concierge's window tools (1.1.9): what the page's chat route handed the bot in its prompt.
+  - name: top-tracks
+    displayName: Your Top Tracks
+    type: api
+    category: media
+    description: The listener's most played tracks on Spotify, each with its URI for build-playlist.
+    executor: { executorType: api, apiEndpoint: "GET /api/spotify/top-tracks" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
+    usageInstructions: >-
+      Call with {} to know the listener's taste before recommending, or when they ask for a mix of their favorites.
+    routingTags: [music, spotify, taste]
+    skills: [music-search, recommendation]
+    tags: [spotify, route-backed]
+  - name: read-music-taste
+    displayName: Read the Listener's Tastes
+    type: api
+    category: media
+    description: What the concierge keeps about this listener - remembered notes and the profile's favorite genres and artists.
+    executor: { executorType: api, apiEndpoint: "GET /api/spotify/notes" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
+    usageInstructions: Read before recommending, so picks follow what the listener has said they like.
+    routingTags: [music, spotify, preferences]
+    skills: [music-taste-learning]
+    tags: [spotify, route-backed]
+  - name: remember-music-taste
+    displayName: Remember a Taste
+    type: api
+    category: media
+    description: Keep a taste the listener states (a genre, an artist, a mood they like) for later picks.
+    executor: { executorType: api, apiEndpoint: "POST /api/spotify/notes" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        note: { type: string, description: "The short note to keep, such as \"loves 90s trip-hop\"" }
+        said: { type: string, description: "The listener's own words this turn that state it, copied exactly" }
+      required: [note, said]
+    usageInstructions: Call when the listener states a taste worth keeping, with said copied from their own words; a note their words do not state is not kept.
+    routingTags: [music, spotify, preferences]
+    skills: [music-taste-learning]
+    tags: [spotify, route-backed]
+
+# UI SURFACES — ribbon icons that open the Spotify surface.
+ui:
+  static:
+    - toolName: spotify-concierge
+      label: Music
+      icon: codicon codicon-music
+      iframeUrl: /api/spotify/app
+      section: top
+
+# ROUTES — app-owned API + surface, gated to this app's activation.
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/spotify/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/spotify/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/spotify-routes.js
+    factory: createSpotifyRoutes
+    mountPath: /api/spotify
+    auth: service-or-oidc   # what server.ts ACTUALLY mounts (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+# DATABASE MIGRATIONS — applied idempotently on first load.
+# Belt-and-braces: same four tables ensureSpotifySchema creates lazily (owner RLS at
+# the chokepoint). Idempotent — safe where core migration 046 already ran. 047 (bot
+# seed) stays core with the bot.
+migrations:
+  - migrations/046-spotify-platform.sql
+
+# The bot a Jarvis creation request goes to (its own workflow bot).
+chatBot: spotify-concierge
+
+# WORKFLOW — tickets of type 'spotify' route to the concierge.
+ticketType: spotify
+workflow:
+  name: Spotify Concierge Pipeline
+  pipeline: spotify
+  workerBot: spotify-concierge
+  phases:
+    - intake     # understand the vibe / artist / task
+    - find       # search tracks, recommend, assemble the playlist
+    - handoff    # create the playlist + hand off the open.spotify.com link
+
+# RIBBON VISIBILITY — focus mode for /cockpit?app=spotify
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: true
+  defaultView: spotify-concierge
+
+summary:
+  path: /api/spotify/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: plan-movie
+      label: Plan a movie night
+      targetApp: movies
+      targetAction: plan-movie
+      contextType: planning-brief
+      version: 1
+    - id: plan-meal
+      label: Plan a meal
+      targetApp: eats
+      targetAction: plan-meal
+      contextType: planning-brief
+      version: 1
+  accepts:
+    - id: plan-music
+      contextType: planning-brief
+      version: 1
+      surface: spotify-concierge
+      fields:
+        - title
+        - notes
+        - sourceUrl
+
+# The concierge keeps its UUID. It runs inline: the native kernel answers it with this package's
+# route-backed tools above; as a dedicated-node bot its chat turns ran without them.
+bots:
+  - agentId: b00a0000-0000-0000-0000-000000000001
+    name: spotify-concierge
+    persona: personas/spotify-concierge.yaml
+    posture: inline   # native kernel: an application bot with the route-backed tools above; no dedicated node
+    role: media/music
+    capabilities: ['spotify-music-search', 'spotify-playlist-building', 'music-recommendation', 'music-taste-learning', 'now-playing-awareness']

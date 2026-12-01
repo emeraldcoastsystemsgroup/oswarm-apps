@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Monsters — Class Tutor</title>
+<!--
+  CHANGE LOG
+  ---------------------------------------------------------------------------
+  SEQ | AUTHOR                                    | DESCRIPTION
+  ---------------------------------------------------------------------------
+  1   | maintainer@emeraldcoastsystemsgroup.com   | Initial creation — tutor chat UI
+  2   | maintainer@emeraldcoastsystemsgroup.com   | Follow parent cockpit theme via theme-sync.js so the iframe recolors when the operator cycles themes instead of being pinned to midnight
+  3   | maintainer@emeraldcoastsystemsgroup.com   | Upgrade tutor replies through the shared response renderer with a safe plain-text fallback and preserve grounding/read-aloud controls
+  4   | maintainer@emeraldcoastsystemsgroup.com   | Little Monsters design system: shared theme bootstrap (classroom default), package stylesheet and page frame replace the per-page theme reader, cockpit theme links and glass; every color is a token so the light classroom skin reads correctly; bubbles, composer, camera modal and suggestions use the system's buttons, pills, fields and modal; the header names the real class (or all classes) instead of a selector that never existed; toasts replace alerts
+  5   | maintainer@emeraldcoastsystemsgroup.com   | The tutor keeps the chosen class (selectTutorClass) for grounding
+  6   | maintainer@emeraldcoastsystemsgroup.com   | Phone width: the header wraps and the class picker shrinks; Read aloud sat 17px past a 412px screen
+  7   | maintainer@emeraldcoastsystemsgroup.com   | UX audit (lm-tutor): the page is its own assistant (body data-lm-assistant="self", so the frame hides the shell's orb that covered Send); a phone composer of one row, + (a Camera / File sheet), a 16px box, mic and Send as the one 44px primary; New chat beside the class picker (drops a reply still in flight); Read aloud moves into the header ⋯; the header says "Textbook grounded" only when the class has the caller's own or approved materials (the reply's own rule), otherwise "No class materials yet"; pipe tables in replies render as tables; the starter chips sit in one sideways row above the composer; Send's glyph wears the theme's accent ink
+  8   | maintainer@emeraldcoastsystemsgroup.com   | Add History control placeholder left of New chat for saved tutoring threads
+  9   | maintainer@emeraldcoastsystemsgroup.com   | Implement owner-scoped saved tutoring threads with a History drawer listing threads newest-first, restoring prior turns to continue a thread, and deleting saved threads (RP-LM-02)
+  10  | maintainer@emeraldcoastsystemsgroup.com   | Shared-window adapter: where the kernel offers the same-origin transport seam, the kernel one chat window mounts in #tutorChatWindow over the same POST /api/education/tutor-chat (class and generation fixed per turn, school threads list/replay/delete, Stop, model pick, pictures and documents); the textbook badge (#groundingNotice) shows only for a completed answer of the current class and generation. Header, class picker, History, New chat, Read aloud, starters and mascots are unchanged; without the seam the page own tutor runs as before.
+  11  | maintainer@emeraldcoastsystemsgroup.com   | Move page styles to shared tools/education.css (keeping this file under 1,000 lines), remove the 980px desktop box cap for a full-bleed desktop workspace, collapse duplicate outer header/History/New chat/chip chrome when body.lm-shared-window mounts, and hand starter prompts natively to mountJarvisChat.
+  ---------------------------------------------------------------------------
+-->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js" data-theme-default="classroom"></script>
+<link rel="stylesheet" href="/api/education/education.css">
+</head>
+<body class="lm-tutor-page" data-lm-assistant="self">
+
+<main class="tutor-shell" aria-label="Class tutor">
+  <header class="tutor-head">
+    <img class="tutor-avatar" src="/api/education/logo-96.png" alt="">
+    <div class="tutor-who">
+      <div class="tutor-name" id="tutorName">Class Tutor</div>
+      <div class="tutor-class" id="tutorClass">—</div>
+    </div>
+    <select id="classSelect" class="lm-input" aria-label="Select class for textbook grounding" style="width:auto;min-width:170px;max-width:250px;padding:6px 10px;font-size:13px" onchange="selectTutorClass(this.value, true)">
+      <option value="">All classes</option>
+    </select>
+    <button type="button" class="lm-btn lm-btn-ghost lm-btn-icon" id="historyBtn" aria-label="Saved tutoring history" title="Saved tutoring history">🕘</button>
+    <button type="button" class="lm-btn lm-btn-ghost" id="newChatBtn" title="Start a fresh conversation">New chat</button>
+    <details class="tutor-more" id="tutorMore">
+      <summary class="lm-btn lm-btn-quiet lm-btn-icon" aria-label="More tutor options" title="More">⋯</summary>
+      <div class="tutor-more-menu">
+        <button type="button" class="lm-btn lm-btn-quiet tts-toggle" id="ttsToggle" aria-pressed="false" title="Read every reply aloud">🔈 Read replies aloud: Off</button>
+      </div>
+    </details>
+  </header>
+  <div class="grounding-notice hide" id="groundingNotice" role="status" aria-live="polite"></div>
+
+  <div class="tutor-messages" id="messages" aria-live="polite">
+    <div class="tutor-welcome" id="welcome">
+      <img src="/api/education/logo-256.png" alt="">
+      <h2 class="lm-display">Hi! I'm your study buddy.</h2>
+      <p class="lm-lead">Ask me anything about your class — type, tap the mic to talk, or snap a photo of your work. I use your class materials to help you understand.</p>
+    </div>
+  </div>
+
+  <div class="suggestions" id="suggestions" aria-label="Ways to start" data-lm-scroll-row>
+    <button type="button" class="lm-btn lm-btn-ghost suggestion" data-say="I need help understanding what we learned today">Help with today's lesson</button>
+    <button type="button" class="lm-btn lm-btn-ghost suggestion" data-say="Can you quiz me on the last chapter?">Quiz me</button>
+    <button type="button" class="lm-btn lm-btn-ghost suggestion" data-say="I'm stuck on my homework, can you walk me through it step by step?">Homework help</button>
+    <button type="button" class="lm-btn lm-btn-ghost suggestion" data-say="Explain this to me like I'm 5">Simple explanation</button>
+    <button type="button" class="lm-btn lm-btn-soft suggestion" data-action="companion">🤝 Study with me</button>
+    <button type="button" class="lm-btn lm-btn-soft suggestion" data-say="I'm feeling frustrated and overwhelmed with this work. Can you help me calm down and break things into smaller steps?">🌤️ I'm stressed</button>
+  </div>
+
+  <div class="tutor-window" id="tutorChatWindow" aria-label="Class tutor conversation"></div>
+
+  <!-- The photo/file the student is about to send -->
+  <div class="attach-preview hide" id="attachPreview"></div>
+
+  <div class="tutor-compose">
+    <button type="button" class="lm-btn lm-btn-ghost lm-btn-icon" id="plusBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="attachSheet" title="Add a photo or file" aria-label="Add a photo or file">+</button>
+    <div class="attach-sheet" id="attachSheet" role="menu" hidden>
+      <button type="button" class="lm-btn lm-btn-quiet" role="menuitem" data-attach="camera">&#128247; Camera</button>
+      <button type="button" class="lm-btn lm-btn-quiet" role="menuitem" data-attach="file">&#128206; File</button>
+    </div>
+    <button type="button" class="lm-btn lm-btn-ghost lm-btn-icon" id="camBtn" onclick="openCamera()" title="Take a photo of your work" aria-label="Take a photo of your work">&#128247;</button>
+    <button type="button" class="lm-btn lm-btn-ghost lm-btn-icon" id="attachBtn" onclick="document.getElementById('fileInput').click()" title="Attach a picture or document" aria-label="Attach a picture or document">&#128206;</button>
+    <textarea class="lm-input" id="input" rows="1" placeholder="Ask me anything, or snap a photo of your worksheet" aria-label="Your question" onkeydown="handleKey(event)"></textarea>
+    <button type="button" class="lm-btn lm-btn-ghost lm-btn-icon mic-btn" id="micBtn" onclick="toggleVoiceInput()" title="Speak your question" aria-label="Speak your question">&#127908;</button>
+    <button type="button" class="lm-btn lm-btn-primary lm-btn-icon" id="sendBtn" onclick="sendFromInput()" title="Send" aria-label="Send">&#x27A4;</button>
+  </div>
+</main>
+
+<!-- Fallback file inputs (used only if the live camera isn't available) -->
+<input type="file" id="cameraInput" accept="image/*" capture="environment" class="hide" onchange="handleAttach(event)">
+<input type="file" id="fileInput" accept="image/*,.pdf" class="hide" onchange="handleAttach(event)">
+
+<!-- Saved tutoring threads drawer (RP-LM-02) -->
+<div class="lm-modal" id="historyDrawer" role="dialog" aria-modal="true" aria-labelledby="historyTitle">
+  <div class="lm-modal-card">
+    <div class="lm-modal-head">
+      <div>
+        <h2 id="historyTitle">Saved conversations</h2>
+        <p class="lm-subtle lm-small" id="historySub">Your past tutoring threads, newest first.</p>
+      </div>
+      <button type="button" class="lm-btn lm-btn-quiet lm-btn-icon" id="historyCloseBtn" aria-label="Close history">✕</button>
+    </div>
+    <div id="historyStatus" class="lm-status lm-mb-sm" role="status" aria-live="polite"></div>
+    <div id="historyList" class="lm-stack"></div>
+  </div>
+</div>
+
+<!-- Live camera — a real getUserMedia capture, not a file picker -->
+<div class="lm-modal" id="camModal" role="dialog" aria-modal="true" aria-label="Take a photo">
+  <div class="lm-modal-card cam-inner">
+    <video id="camVideo" autoplay playsinline muted></video>
+    <div class="cam-actions">
+      <button type="button" class="lm-btn lm-btn-ghost" onclick="closeCamera()">Cancel</button>
+      <button type="button" class="lm-btn lm-btn-primary" onclick="capturePhoto()">&#128247; Snap</button>
+    </div>
+  </div>
+</div>
+
+<script src="/api/education/lm-voice.js"></script>
+<script src="/api/education/mascot.js?v=4"></script>
+<script>
+// The renderer is an optional browser bundle. The escaped legacy renderer remains the
+// availability path when an older installed core has not published it yet.
+var tutorResponseRendererReady = import('/dist/response-renderer.js').catch(function () { return null; });
+
+/**
+ * Tutor Chat — client-side chat interface.
+ *
+ * Talks to the class-tutor bot through POST /api/education/tutor-chat (the caller's identity
+ * comes from the session; no student id is kept on this page). Read-aloud goes through the
+ * shared neural voice helper (lm-voice.js) with the browser voice as its own fallback.
+ */
+
+var params = new URLSearchParams(window.location.search);
+var activeClassId = params.get('classId') || '';
+var activeThreadId = '';
+var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+var tutorClasses = [];
+/** The composer hint: the full sentence on a wide screen, a short one where four buttons share the row with the box. */
+function composerHint() {
+  return window.matchMedia && window.matchMedia('(max-width: 640px)').matches ? 'Ask me anything…' : 'Ask me anything, or snap a photo of your worksheet';
+}
+var ttsEnabled = false;
+var isProcessing = false;
+// The photo/document the student attached but hasn't sent yet:
+// { base64, mediaType, dataUrl, name, isImage }.
+var pendingAttachment = null;
+
+/** Short, non-blocking notice (never an alert for a non-destructive message). */
+function notice(text) { if (window.LM && window.LM.toast) window.LM.toast(text); }
+
+/**
+ * @description Whether the chosen class has materials the tutor's reply can ground on. Mirrors the reply's own
+ * rule (src-routes/education-tutor-routes.ts searchAuthorizedGrounding: the caller's own uploads, or rows with
+ * share_status 'approved'), read through the two list routes the class page already uses.
+ * @param {string} classId The class to check.
+ * @returns {Promise<boolean>} True when at least one own or approved material exists; false on any refusal.
+ */
+function classHasMaterials(classId) {
+  var base = '/api/education/classes/' + encodeURIComponent(classId);
+  function count(path) {
+    return fetch(base + path).then(function (r) { return r.ok ? r.json() : { materials: [] }; })
+      .then(function (d) { return (d && Array.isArray(d.materials)) ? d.materials.length : 0; })
+      .catch(function () { return 0; });
+  }
+  return Promise.all([count('/materials'), count('/shared-materials')]).then(function (n) { return n[0] + n[1] > 0; });
+}
+
+var groundCheck = 0;
+/** @description Choose the class the tutor grounds on and say truthfully whether it has materials. @param {string} classId The class id, or '' for all classes. @returns {Promise<void>} */
+function selectTutorClass(classId, userChanged) {
+  var prev = activeClassId;
+  activeClassId = classId || '';
+  if (userChanged && prev !== activeClassId) { activeThreadId = ''; if (sharedTutor.active) tutorOpenSession(''); }
+  var el = document.getElementById('tutorClass');
+  var cls = (tutorClasses || []).find(function (c) { return c.class_id === activeClassId; });
+  if (!cls) { el.textContent = 'Any of your classes'; return Promise.resolve(); }
+  var label = cls.name + (cls.subject ? ' · ' + cls.subject : '') + ' · ';
+  el.textContent = label;
+  var mine = ++groundCheck;
+  return classHasMaterials(cls.class_id).then(function (has) {
+    if (mine !== groundCheck) return;
+    var badge = document.createElement('span');
+    badge.className = has ? 'ground-on' : 'ground-off';
+    badge.id = 'groundBadge';
+    badge.textContent = has ? 'Textbook grounded' : 'No class materials yet';
+    el.textContent = label;
+    el.appendChild(badge);
+  });
+}
+
+/** Name the class this conversation is about — the real one, or all of them when the floating tutor opens without a class. */
+async function labelClass() {
+  var el = document.getElementById('tutorClass');
+  var sel = document.getElementById('classSelect');
+  try {
+    var resp = await fetch('/api/education/classes');
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    var data = await resp.json();
+    tutorClasses = data.classes || [];
+    if (sel) {
+      sel.innerHTML = '<option value="">All classes</option>' + tutorClasses.map(function (c) {
+        return '<option value="' + escapeHtml(c.class_id) + '">' + escapeHtml(c.name) + (c.subject ? ' (' + escapeHtml(c.subject) + ')' : '') + '</option>';
+      }).join('');
+    }
+    if (!activeClassId && tutorClasses.length > 0) {
+      activeClassId = tutorClasses[0].class_id;
+    }
+    if (sel) sel.value = activeClassId;
+    selectTutorClass(activeClassId);
+  } catch (_e) {
+    el.textContent = activeClassId ? '—' : 'Any of your classes';
+  }
+}
+
+/** Read a chosen photo/document, stash it, and show a preview chip. */
+function handleAttach(event) {
+  var file = event.target.files && event.target.files[0];
+  event.target.value = ''; // allow re-selecting the same file
+  if (!file) return;
+  if (file.size > 8 * 1024 * 1024) { notice('That file is a bit big — please pick one under 8 MB.'); return; }
+  var reader = new FileReader();
+  reader.onload = function () {
+    var dataUrl = String(reader.result || '');
+    var comma = dataUrl.indexOf(',');
+    pendingAttachment = {
+      base64: comma >= 0 ? dataUrl.slice(comma + 1) : '',
+      mediaType: file.type || 'application/octet-stream',
+      dataUrl: dataUrl,
+      name: file.name || 'attachment',
+      isImage: /^image\//.test(file.type),
+    };
+    renderAttachPreview();
+  };
+  reader.onerror = function () { notice('Sorry, I could not read that file.'); };
+  reader.readAsDataURL(file);
+}
+
+/** Draw (or hide) the pending-attachment chip above the composer. */
+function renderAttachPreview() {
+  var el = document.getElementById('attachPreview');
+  if (!pendingAttachment) { el.classList.add('hide'); el.innerHTML = ''; return; }
+  var thumb = pendingAttachment.isImage
+    ? '<img src="' + pendingAttachment.dataUrl + '" alt="" />'
+    : '<span aria-hidden="true">📄</span>';
+  el.innerHTML = '<span class="attach-chip">' + thumb +
+    '<span class="attach-name">' + escapeHtml(pendingAttachment.name) + '</span>' +
+    '<button type="button" class="lm-btn lm-btn-quiet lm-btn-icon" onclick="clearAttachment()" title="Remove" aria-label="Remove attachment">&times;</button></span>';
+  el.classList.remove('hide');
+}
+
+/** Drop the pending attachment. */
+function clearAttachment() { pendingAttachment = null; renderAttachPreview(); }
+
+// ── Live camera capture (real getUserMedia, not a file picker) ──
+var camStream = null;
+async function openCamera() {
+  var modal = document.getElementById('camModal');
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no camera api');
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    document.getElementById('camVideo').srcObject = camStream;
+    modal.classList.add('is-open');
+  } catch (e) {
+    // No camera / permission denied → fall back to the OS picker (which can still open a camera on mobile).
+    document.getElementById('cameraInput').click();
+  }
+}
+function closeCamera() {
+  document.getElementById('camModal').classList.remove('is-open');
+  if (camStream) { try { camStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} camStream = null; }
+}
+function capturePhoto() {
+  var v = document.getElementById('camVideo');
+  var c = document.createElement('canvas');
+  c.width = v.videoWidth || 640; c.height = v.videoHeight || 480;
+  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  var dataUrl = c.toDataURL('image/jpeg', 0.85);
+  var comma = dataUrl.indexOf(',');
+  pendingAttachment = { base64: comma >= 0 ? dataUrl.slice(comma + 1) : '', mediaType: 'image/jpeg', dataUrl: dataUrl, name: 'photo.jpg', isImage: true };
+  renderAttachPreview();
+  closeCamera();
+}
+
+/** Toggle read-aloud for every reply. */
+function toggleTTS() {
+  ttsEnabled = !ttsEnabled;
+  var btn = document.getElementById('ttsToggle');
+  btn.textContent = ttsEnabled ? '🔊 Read replies aloud: On' : '🔈 Read replies aloud: Off';
+  btn.setAttribute('aria-pressed', ttsEnabled ? 'true' : 'false');
+  btn.classList.toggle('is-on', ttsEnabled);
+}
+
+/** Send a message from the input field. */
+function sendFromInput() {
+  var input = document.getElementById('input');
+  var text = input.value.trim();
+  // A photo on its own is a valid message ("here's my worksheet") — only block
+  // when there's neither text nor an attachment.
+  if ((!text && !pendingAttachment) || isProcessing) return;
+  input.value = '';
+  input.style.height = 'auto';
+  sendMessage(text);
+}
+
+/** Handle Enter key (Shift+Enter for newline). */
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendFromInput();
+  }
+  // Auto-resize textarea
+  setTimeout(function() {
+    e.target.style.height = 'auto';
+    e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
+  }, 0);
+}
+
+/** @description Show the student's turn (with the photo thumbnail, if any) and leave the welcome state. @param {string} text The question. @param {object|null} attachment The photo/document being sent. @returns {void} */
+function showStudentTurn(text, attachment) {
+  var welcome = document.getElementById('welcome');
+  if (welcome) welcome.classList.add('hide');
+  var chips = document.getElementById('suggestions');
+  if (chips) chips.classList.add('hide');
+  var studentId = addMessage(text || (attachment ? "Here's my work — can you help?" : ''), 'student');
+  if (attachment && attachment.isImage) {
+    var sEl = document.getElementById(studentId);
+    if (sEl) { var im = document.createElement('img'); im.className = 'msg-photo'; im.src = attachment.dataUrl; sEl.appendChild(im); }
+  }
+}
+
+/** @description POST one tutor turn. A photo/doc rides along so the tutor can read handwritten work (vision) per the guardrails. @param {string} text The question. @param {object|null} attachment The attachment. @returns {Promise<object>} The tutor's answer. */
+async function postTutorTurn(text, attachment) {
+  var payload = { message: text, classId: activeClassId || params.get('classId') || '' };
+  if (activeThreadId) payload.threadId = activeThreadId;
+  if (attachment && attachment.base64) {
+    payload.imageData = attachment.base64;
+    payload.imageMediaType = attachment.mediaType;
+  }
+  var resp = await fetch('/api/education/tutor-chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!resp.ok) throw new Error('Tutor unavailable');
+  return resp.json();
+}
+
+/** Send a message to the tutor bot. */
+async function sendMessage(text) {
+  if (sharedTutor.active) { if (text && sharedTutor.chat) sharedTutor.chat.ask(text); return; }
+  if (isProcessing) return;
+  isProcessing = true;
+  var generation = chatGeneration;
+
+  // Take ownership of any pending attachment, then clear the composer chip.
+  var attachment = pendingAttachment;
+  pendingAttachment = null;
+  renderAttachPreview();
+  showStudentTurn(text, attachment);
+
+  var typingId = addMessage('<span class="dots"><span></span><span></span><span></span></span> Thinking…', 'typing');
+  document.getElementById('sendBtn').disabled = true;
+
+  try {
+    var data = await postTutorTurn(text, attachment);
+    removeMessage(typingId);
+    // A reply to a conversation the student already cleared with New chat is dropped.
+    if (generation !== chatGeneration) return;
+    if (data.threadId) activeThreadId = String(data.threadId);
+    var reply = data.response || data.message || 'Sorry, I had trouble with that. Try again?';
+    var tutorMsgId = addMessage(reply, 'tutor');
+    if (data.grounded && Array.isArray(data.sources) && data.sources.length) {
+      appendGroundingBadge(tutorMsgId, data.sources);
+    }
+    if (ttsEnabled) speakText(reply);
+  } catch (err) {
+    removeMessage(typingId);
+    if (generation === chatGeneration) addMessage('Sorry, I couldn\'t connect. Please try again in a moment.', 'tutor');
+  } finally {
+    isProcessing = false;
+    document.getElementById('sendBtn').disabled = false;
+  }
+}
+
+var chatGeneration = 0;
+/** @description Start a fresh conversation: clear the thread, any pending photo, the companion check-ins and speech, and show the welcome and starter chips again. @returns {void} */
+function newChat() {
+  if (sharedTutor.active) tutorOpenSession('');
+  chatGeneration++;
+  activeThreadId = '';
+  document.querySelectorAll('#messages .msg').forEach(function (m) { m.remove(); });
+  var welcome = document.getElementById('welcome');
+  if (welcome) welcome.classList.remove('hide');
+  var chips = document.getElementById('suggestions');
+  if (chips) chips.classList.remove('hide');
+  clearAttachment();
+  if (companionTimer) { clearInterval(companionTimer); companionTimer = null; }
+  try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (_e) { /* no speech engine */ }
+  var input = document.getElementById('input');
+  input.value = ''; input.style.height = 'auto'; input.focus();
+}
+
+function formatHistoryDate(iso) {
+  if (!iso) return 'Saved';
+  var d = new Date(iso);
+  return isNaN(d.getTime()) ? 'Saved' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+function openHistoryDrawer() {
+  var cls = (tutorClasses || []).find(function (c) { return c.class_id === activeClassId; });
+  document.getElementById('historySub').textContent = cls
+    ? 'Saved conversations for ' + cls.name + ', newest first.'
+    : 'Your saved tutoring conversations, newest first.';
+  document.getElementById('historyStatus').textContent = '';
+  document.getElementById('historyDrawer').classList.add('is-open');
+  loadHistoryThreads();
+}
+function closeHistoryDrawer() {
+  document.getElementById('historyDrawer').classList.remove('is-open');
+}
+async function loadHistoryThreads() {
+  var list = document.getElementById('historyList');
+  list.innerHTML = '<div class="lm-loading">Loading saved conversations…</div>';
+  var payload = { action: 'list' };
+  if (activeClassId && UUID_RE.test(activeClassId)) payload.classId = activeClassId;
+  try {
+    var resp = await fetch('/api/education/tutor-chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    });
+    var data = await resp.json().catch(function () { return {}; });
+    if (!resp.ok) throw new Error(data.error || ('HTTP ' + resp.status));
+    var threads = data.threads || [];
+    if (!threads.length) {
+      list.innerHTML = '<div class="lm-empty"><strong>No saved conversations yet.</strong>Ask a question and your thread is saved automatically for you.</div>';
+      return;
+    }
+    list.innerHTML = threads.map(function (t) {
+      var q = String(t.firstQuestion || t.title || 'Homework question');
+      return '<div class="history-row" data-thread-row="' + escapeHtml(t.threadId) + '">' +
+        '<button type="button" class="history-open" data-thread-open="' + escapeHtml(t.threadId) + '">' +
+          '<strong>' + escapeHtml(q) + '</strong>' +
+          '<small>' + escapeHtml(formatHistoryDate(t.updatedAt || t.createdAt)) + '</small>' +
+        '</button>' +
+        '<button type="button" class="lm-btn lm-btn-ghost lm-btn-sm" data-thread-delete="' + escapeHtml(t.threadId) + '" aria-label="Delete conversation ' + escapeHtml(q) + '">Delete</button>' +
+      '</div>';
+    }).join('');
+  } catch (err) {
+    list.innerHTML = '<div class="lm-callout is-warning">' + escapeHtml(err.message) + '</div>';
+  }
+}
+async function restoreHistoryThread(threadId) {
+  var status = document.getElementById('historyStatus');
+  status.className = 'lm-status lm-mb-sm'; status.textContent = 'Opening conversation…';
+  try {
+    if (sharedTutor.active) { await tutorOpenThread(threadId); closeHistoryDrawer(); return; }
+    var resp = await fetch('/api/education/tutor-chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'get', threadId: threadId }),
+    });
+    var data = await resp.json().catch(function () { return {}; });
+    if (!resp.ok || !data.thread) throw new Error(data.error || 'Could not load conversation.');
+    var t = data.thread;
+    chatGeneration++;
+    activeThreadId = String(t.threadId);
+    if (t.classId && t.classId !== activeClassId) {
+      var sel = document.getElementById('classSelect');
+      if (sel) sel.value = t.classId;
+      selectTutorClass(t.classId, false);
+    }
+    document.querySelectorAll('#messages .msg').forEach(function (m) { m.remove(); });
+    var msgs = Array.isArray(t.messages) ? t.messages : [];
+    document.getElementById('welcome').classList.toggle('hide', msgs.length > 0);
+    document.getElementById('suggestions').classList.toggle('hide', msgs.length > 0);
+    msgs.forEach(function (m) {
+      var kind = m.role === 'assistant' ? 'tutor' : 'student';
+      var id = addMessage(String(m.content || ''), kind);
+      if (kind === 'tutor' && Array.isArray(m.sources) && m.sources.length) appendGroundingBadge(id, m.sources);
+    });
+    closeHistoryDrawer();
+    document.getElementById('input').focus();
+  } catch (err) {
+    status.className = 'lm-status lm-mb-sm is-error'; status.textContent = err.message;
+  }
+}
+async function deleteHistoryThread(threadId) {
+  var status = document.getElementById('historyStatus');
+  try {
+    var resp = await fetch('/api/education/tutor-chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete', threadId: threadId }),
+    });
+    var data = await resp.json().catch(function () { return {}; });
+    if (!resp.ok) throw new Error(data.error || 'Could not delete conversation.');
+    if (activeThreadId === threadId) newChat();
+    status.className = 'lm-status lm-mb-sm is-success'; status.textContent = 'Conversation deleted.';
+    await loadHistoryThreads();
+  } catch (err) {
+    status.className = 'lm-status lm-mb-sm is-error'; status.textContent = err.message;
+  }
+}
+
+/** @description Open or close the phone's + sheet (Camera, File). @param {boolean} [open] Force a state; toggles when omitted. @returns {void} */
+function toggleAttachSheet(open) {
+  var sheet = document.getElementById('attachSheet'), plus = document.getElementById('plusBtn');
+  var show = typeof open === 'boolean' ? open : sheet.hidden;
+  sheet.hidden = !show;
+  plus.setAttribute('aria-expanded', show ? 'true' : 'false');
+}
+
+/** Add a message to the chat. Returns the message element ID. */
+function addMessage(text, type) {
+  var container = document.getElementById('messages');
+  var div = document.createElement('div');
+  var id = 'msg-' + Date.now() + '-' + Math.random().toString(36).slice(2,6);
+  div.id = id;
+  div.className = 'msg ' + type;
+
+  if (type === 'tutor') {
+    // Bind the read-aloud handler in JS (closure over the real text) instead of inlining the
+    // reply into an onclick string — that avoids any attribute-injection from echoed content.
+    div.innerHTML = '<div class="tutor-content">' + mdToHtml(escapeHtml(text)) + '</div>'
+      + '<button type="button" class="lm-read-btn read-btn">🔈 Read aloud</button>';
+    var rb = div.querySelector('.read-btn'); if (rb) rb.addEventListener('click', function () { speakText(text); });
+    upgradeTutorMessage(div, text);
+  } else if (type === 'typing') {
+    // The typing indicator is trusted, hardcoded markup (the animated dots). It must
+    // render as HTML — using textContent here was the bug that printed the literal
+    // "<span class="dots">…" code instead of animating.
+    div.innerHTML = text;
+  } else {
+    div.textContent = text;
+  }
+
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+  return id;
+}
+
+/** Upgrade one tutor reply in place once the shared renderer is available.
+ *  The capability list deliberately excludes outbound/action components: this child app can
+ *  display prose, code, diagrams, tables and bounded documents, but never invent delivery UI.
+ *  The existing grounding badge is appended to the message, outside this replaceable region. */
+function upgradeTutorMessage(div, text) {
+  tutorResponseRendererReady.then(function (renderer) {
+    if (!renderer || typeof renderer.renderResponseHtml !== 'function') return;
+    return renderer.renderResponseHtml(String(text || ''), {
+      capabilities: ['markdown', 'code', 'mermaid', 'oshal:chart', 'oshal:table', 'oshal:doc'],
+    }).then(function (result) {
+      var content = div.querySelector('.tutor-content');
+      if (!content || !result || !result.html) return;
+      content.innerHTML = result.html;
+    });
+  }).catch(function () { /* the escaped tutor renderer remains visible */ });
+}
+
+/** @description Split one pipe-table row into its cells. @param {string} line An escaped row like "| a | b |". @returns {string[]} The trimmed cells. */
+function pipeCells(line) {
+  return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) { return c.trim(); });
+}
+
+/** @description True for a Markdown table's separator row ("| --- | :---: |"). @param {string} line One line. @returns {boolean} */
+function isPipeSeparator(line) {
+  return /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line || '');
+}
+
+/**
+ * @description Read a Markdown pipe table starting at lines[i] (a header row followed by a separator row).
+ * Cells are already HTML-escaped, so they are inserted as they are.
+ * @param {string[]} lines The reply's lines.
+ * @param {number} i Index of the header row.
+ * @returns {{html:string,next:number}|null} The table and the index after it, or null when no table starts here.
+ */
+function pipeTable(lines, i) {
+  if (!/^\s*\|.*\|\s*$/.test(lines[i] || '') || !isPipeSeparator(lines[i + 1])) return null;
+  var head = pipeCells(lines[i]);
+  var rows = [], j = i + 2;
+  for (; j < lines.length && /^\s*\|.*\|\s*$/.test(lines[j]); j++) rows.push(pipeCells(lines[j]));
+  var html = '<div class="msg-table"><table><thead><tr>' + head.map(function (c) { return '<th scope="col">' + c + '</th>'; }).join('') + '</tr></thead><tbody>'
+    + rows.map(function (r) { return '<tr>' + head.map(function (_h, k) { return '<td>' + (r[k] || '') + '</td>'; }).join('') + '</tr>'; }).join('')
+    + '</tbody></table></div>';
+  return { html: html, next: j };
+}
+
+/** Minimal, safe markdown -> HTML for tutor replies. Input MUST already be HTML-escaped.
+ *  Handles **bold**, `code`, bullet/numbered lists, pipe tables and line breaks (ADHD-friendly formatting). */
+function mdToHtml(s) {
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  var lines = s.split('\n'), out = [], inUl = false;
+  function closeUl() { if (inUl) { out.push('</ul>'); inUl = false; } }
+  for (var i = 0; i < lines.length; i++) {
+    var ln = lines[i];
+    var table = pipeTable(lines, i);
+    if (table) { closeUl(); out.push(table.html); i = table.next - 1; continue; }
+    var m = ln.match(/^\s*(?:[-•]|\d+\.)\s+(.*)$/);
+    if (m) {
+      if (!inUl) { out.push('<ul>'); inUl = true; }
+      out.push('<li>' + m[1] + '</li>');
+    } else if (ln.trim() === '') {
+      closeUl();
+      if (out.length && out[out.length - 1] !== '<br>') out.push('<br>');
+    } else {
+      closeUl();
+      out.push(ln + '<br>');
+    }
+  }
+  closeUl();
+  return out.join('');
+}
+
+/** Append a "grounded in your textbook" badge + collapsible source snippets under a tutor reply.
+ *  Driven by the tutor-chat API's grounded/sources fields (RAG over the class's own materials).
+ *  Plain text and a <details> only — never a link, form or input inside a reply. */
+function appendGroundingBadge(msgId, sources) {
+  var el = document.getElementById(msgId);
+  if (!el) return;
+  var items = sources.map(function (s) {
+    return '<li><span class="src-n">[' + escapeHtml(String(s.n)) + ']</span> ' + escapeHtml(String(s.text || '').slice(0, 220)) + '…</li>';
+  }).join('');
+  var wrap = document.createElement('div');
+  wrap.className = 'grounding';
+  wrap.innerHTML =
+    '<span class="lm-pill is-success">📖 Grounded in your class textbook</span>'
+    + '<details><summary>' + sources.length + ' source' + (sources.length > 1 ? 's' : '') + ' from your materials</summary>'
+    + '<ul>' + items + '</ul></details>';
+  el.appendChild(wrap);
+  var c = document.getElementById('messages');
+  if (c) c.scrollTop = c.scrollHeight;
+}
+
+/** Remove a message by ID. */
+function removeMessage(id) {
+  var el = document.getElementById(id);
+  if (el) el.remove();
+}
+
+/** Speak text with the shared neural voice; the browser voice is the fallback. */
+function speakText(text) {
+  var clean = (text || '').replace(/<[^>]*>/g, '');
+  if (window.lmSpeak) { window.lmSpeak(clean); return; } // neural voice + fallback
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+    var utterance = new SpeechSynthesisUtterance(clean);
+    utterance.rate = 0.9;
+    utterance.pitch = 1.0;
+    window.speechSynthesis.speak(utterance);
+  }
+}
+
+/** HTML escape. */
+function escapeHtml(str) {
+  var div = document.createElement('div');
+  div.textContent = str || '';
+  return div.innerHTML;
+}
+
+/** Voice input — browser speech recognition. */
+var recognition = null, isListening = false;
+function toggleVoiceInput() {
+  if (isListening) { stopListening(); return; }
+  var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) { notice('Voice input is not supported in this browser. Try Chrome or Edge.'); return; }
+  recognition = new SpeechRecognition();
+  recognition.continuous = false; recognition.interimResults = true; recognition.lang = 'en-US';
+  recognition.onstart = function () {
+    isListening = true;
+    document.getElementById('micBtn').classList.add('listening');
+    document.getElementById('input').placeholder = 'Listening…';
+  };
+  recognition.onresult = function (event) {
+    var transcript = '';
+    for (var i = 0; i < event.results.length; i++) transcript += event.results[i][0].transcript;
+    document.getElementById('input').value = transcript;
+  };
+  recognition.onend = function () {
+    stopListening();
+    if (document.getElementById('input').value.trim().length > 0) sendFromInput();
+  };
+  recognition.onerror = function (event) {
+    stopListening();
+    if (event.error !== 'no-speech') console.warn('Speech recognition error:', event.error);
+  };
+  recognition.start();
+}
+function stopListening() {
+  isListening = false;
+  document.getElementById('micBtn').classList.remove('listening');
+  document.getElementById('input').placeholder = composerHint();
+  if (recognition) { try { recognition.stop(); } catch (e) {} }
+}
+/** Study companion mode — tutor checks in every 10 minutes. */
+var companionTimer = null, companionMinutes = 0;
+function startCompanionMode() {
+  sendMessage('I am starting my homework now. Can you study with me? Check in on me every few minutes to see how I am doing.');
+  companionMinutes = 0;
+  if (companionTimer) clearInterval(companionTimer);
+  companionTimer = setInterval(function () {
+    companionMinutes += 10;
+    var checkIns = [
+      'How is it going? Need help with anything?',
+      'Still working? You are doing great! Let me know if you get stuck.',
+      'Check-in! How are you feeling about this assignment?',
+      'You have been at it for ' + companionMinutes + ' minutes. Want to take a quick stretch break?',
+      'Nice focus! Remember, I am here if you need me.',
+    ];
+    var msg = checkIns[Math.floor(Math.random() * checkIns.length)];
+    if (sharedTutor.active) notice(msg); else addMessage(msg, 'tutor');
+    if (ttsEnabled) speakText(msg);
+  }, 10 * 60 * 1000);
+}
+
+// Suggestion chips: bound here so the prompts never live inside onclick attributes.
+document.querySelectorAll('.suggestion').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    if (btn.dataset.action === 'companion') startCompanionMode();
+    else if (btn.dataset.say) sendMessage(btn.dataset.say);
+  });
+});
+document.getElementById('ttsToggle').addEventListener('click', toggleTTS);
+document.getElementById('historyBtn').addEventListener('click', openHistoryDrawer);
+document.getElementById('historyCloseBtn').addEventListener('click', closeHistoryDrawer);
+document.getElementById('historyDrawer').addEventListener('click', function (e) {
+  if (e.target.id === 'historyDrawer') { closeHistoryDrawer(); return; }
+  var openBtn = e.target.closest('[data-thread-open]');
+  if (openBtn) { restoreHistoryThread(openBtn.dataset.threadOpen); return; }
+  var delBtn = e.target.closest('[data-thread-delete]');
+  if (delBtn) deleteHistoryThread(delBtn.dataset.threadDelete);
+});
+document.getElementById('newChatBtn').addEventListener('click', newChat);
+document.getElementById('plusBtn').addEventListener('click', function (e) { e.stopPropagation(); toggleAttachSheet(); });
+document.querySelectorAll('#attachSheet [data-attach]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    toggleAttachSheet(false);
+    if (b.dataset.attach === 'camera') openCamera(); else document.getElementById('fileInput').click();
+  });
+});
+document.addEventListener('click', function (e) {
+  if (!e.target.closest('#attachSheet')) toggleAttachSheet(false);
+  var more = document.getElementById('tutorMore');
+  if (more.open && !e.target.closest('#tutorMore')) more.open = false;
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape') return;
+  toggleAttachSheet(false);
+  closeHistoryDrawer();
+  document.getElementById('tutorMore').open = false;
+});
+document.getElementById('input').placeholder = composerHint();
+labelClass();
+
+// Auto-prefill from URL param (used by "Break it down" in the class view and the formula lab).
+(function() {
+  var prefill = params.get('prefill');
+  if (prefill) {
+    setTimeout(function() { Promise.resolve(window.lmSharedTutorReady).then(function () { sendMessage(prefill); }); }, 500);
+  }
+})();
+
+// ADR-139 receive: a "Send to… → Ask the Tutor about it" dispatch lands with a one-shot
+// handle ref in our url (the dashboard forwards it here). The shared image/PDF becomes the
+// pending attachment — exactly as if the student had picked it — so the next question is
+// "here's my homework". Expired/foreign refs 404 and the chat opens normally.
+(function () {
+  var ref = params.get('artifact');
+  if (!ref || !/^art_[A-Za-z0-9_-]{8,64}$/.test(ref)) return;
+  fetch('/api/artifacts/handles/' + encodeURIComponent(ref))
+    .then(function (r) { if (!r.ok) throw new Error('expired'); return r.json(); })
+    .then(function (meta) {
+      return fetch('/api/artifacts/handles/' + encodeURIComponent(ref) + '/content')
+        .then(function (r) { if (!r.ok) throw new Error('expired'); return r.blob(); })
+        .then(function (blob) {
+          if (blob.size > 8 * 1024 * 1024) return; // the tutor's own attach ceiling
+          var reader = new FileReader();
+          reader.onload = function () {
+            var dataUrl = String(reader.result || '');
+            var comma = dataUrl.indexOf(',');
+            pendingAttachment = {
+              base64: comma >= 0 ? dataUrl.slice(comma + 1) : '',
+              mediaType: meta.type || blob.type || 'application/octet-stream',
+              dataUrl: dataUrl,
+              name: meta.name || 'shared-file',
+              isImage: /^image\//.test(meta.type || blob.type || ''),
+            };
+            renderAttachPreview();
+            forwardPendingToWindow();
+          };
+          reader.readAsDataURL(blob);
+        });
+    })
+    .catch(function () { /* expired — normal chat state */ });
+})();
+
+// ── The kernel's one chat window over this page's own school route (1.9.x adapter) ──────────────────
+// Mounted only when the kernel serving this page offers the same-origin transport seam; otherwise the
+// page's own tutor above stays exactly as it was. Turns, saved threads, grounding and XP stay on
+// POST /api/education/tutor-chat (school lm_tutor_threads and teacher visibility); the window draws the
+// conversation, the model menu, Files, Tap to talk and Stop.
+var sharedTutor = { active: false, chat: null, generation: 0, prepared: null };
+var TUTOR_ROUTE = '/api/education/tutor-chat';
+
+/** @description POST one action to the tutor route; a refusal throws its own words. @param {object} body @param {AbortSignal} [signal] @returns {Promise<object>} */
+function tutorPost(body, signal) {
+  return fetch(TUTOR_ROUTE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: signal })
+    .then(function (resp) {
+      return resp.json().catch(function () { return {}; }).then(function (data) {
+        if (!resp.ok) throw new Error(data.error || ('The tutor could not answer (HTTP ' + resp.status + ').'));
+        return data;
+      });
+    });
+}
+
+/** @description The window's attachments as the route takes them: pictures as base64, documents as text or an unreadable note. @param {Array} list @returns {{images:Array,documents:Array}} */
+function tutorAttachments(list) {
+  var images = [], documents = [];
+  (list || []).forEach(function (a) {
+    if (a && a.kind === 'image' && typeof a.dataUrl === 'string') {
+      var m = /^data:([^;,]+);base64,(.*)$/.exec(a.dataUrl);
+      if (m) images.push({ kind: m[1], base64: m[2] });
+    } else if (a && a.kind === 'doc') {
+      documents.push(a.unreadable ? { name: a.name, unreadable: true, reason: a.reason || '' } : { name: a.name, text: String(a.text || '') });
+    }
+  });
+  return { images: images, documents: documents };
+}
+
+/** @description One turn through the route, with the class and generation fixed when the turn started (tutorPrepare). @param {object} turn @returns {Promise<object>} */
+function tutorSendTurn(turn) {
+  var at = sharedTutor.prepared || { classId: activeClassId || '', generation: sharedTutor.generation };
+  var files = tutorAttachments(turn.attachments);
+  var body = { message: String(turn.message || ''), classId: at.classId || '' };
+  if (turn.threadId) body.threadId = turn.threadId;
+  if (files.images.length) body.images = files.images;
+  if (files.documents.length) body.documents = files.documents;
+  if (turn.choice) body.choice = { provider: turn.choice.provider, model: turn.choice.model };
+  return tutorPost(body, turn.signal).then(function (data) {
+    return {
+      answer: String(data.response || ''), threadId: String(data.threadId || ''),
+      meta: { classId: at.classId || '', generation: at.generation, grounded: Boolean(data.grounded), sources: Array.isArray(data.sources) ? data.sources : [] },
+    };
+  });
+}
+
+var tutorTransport = {
+  sendTurn: tutorSendTurn,
+  listThreads: function () {
+    var body = { action: 'list' };
+    if (activeClassId && UUID_RE.test(activeClassId)) body.classId = activeClassId;
+    return tutorPost(body).then(function (data) {
+      return { nextCursor: null, threads: (data.threads || []).map(function (t) {
+        return { id: String(t.threadId), title: String(t.firstQuestion || t.title || 'Homework question'), createdAt: t.createdAt, updatedAt: t.updatedAt || t.createdAt };
+      }) };
+    });
+  },
+  getThread: function (threadId) {
+    return tutorPost({ action: 'get', threadId: threadId }).then(function (data) {
+      var t = data.thread || {};
+      return { threadId: String(t.threadId || threadId), classId: t.classId || '', turns: (t.messages || []).map(function (m) {
+        return { role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '') };
+      }) };
+    });
+  },
+  deleteThread: function (threadId) { return tutorPost({ action: 'delete', threadId: threadId }); },
+};
+
+/** @description Fix the class and generation of the turn about to start, and describe the screen. @returns {Promise<object>} */
+function tutorPrepare() {
+  sharedTutor.prepared = { classId: activeClassId || '', generation: sharedTutor.generation };
+  var cls = (tutorClasses || []).find(function (c) { return c.class_id === activeClassId; });
+  return Promise.resolve({ screen: 'tutor', screen_state: { tab: 'Class Tutor', title: 'Little Monsters · Class Tutor', text: '# Class Tutor\n[class] ' + (cls ? cls.name : 'Any of your classes') } });
+}
+
+function hideGroundingNotice() {
+  var el = document.getElementById('groundingNotice');
+  if (el) { el.classList.add('hide'); el.innerHTML = ''; }
+}
+/** @description The textbook badge for the newest answer, with its source snippets as plain text. @param {Array} sources */
+function showGroundingNotice(sources) {
+  var el = document.getElementById('groundingNotice');
+  if (!el) return;
+  var items = sources.map(function (s) { return '<li><span class="src-n">[' + escapeHtml(String(s.n)) + ']</span> ' + escapeHtml(String(s.text || '').slice(0, 220)) + '…</li>'; }).join('');
+  el.innerHTML = '<span class="lm-pill is-success">📖 Grounded in your class textbook</span>'
+    + '<details><summary>' + sources.length + ' source' + (sources.length > 1 ? 's' : '') + ' from your materials</summary><ul>' + items + '</ul></details>';
+  el.classList.remove('hide');
+}
+
+/** @description A turn settled in the window: only a completed answer of this class and generation shows the badge. @param {object} _snapshot @param {object} outcome */
+function tutorTurnSettled(_snapshot, outcome) {
+  if (!outcome || outcome.status !== 'completed') { hideGroundingNotice(); return; }
+  var meta = outcome.meta || {};
+  if (outcome.threadId) activeThreadId = String(outcome.threadId);
+  var chips = document.getElementById('suggestions');
+  if (chips) chips.classList.add('hide');
+  var current = meta.generation === sharedTutor.generation && meta.classId === (activeClassId || '');
+  if (current && meta.grounded && Array.isArray(meta.sources) && meta.sources.length) showGroundingNotice(meta.sources);
+  else hideGroundingNotice();
+  if (ttsEnabled && outcome.answer) speakText(outcome.answer);
+}
+
+/** @description The window's own concierge context, or null before it has loaded. */
+function tutorWindowConcierge() {
+  try { return sharedTutor.chat.frame.contentWindow.JarvisConcierge || null; } catch (_e) { return null; }
+}
+/** @description Open a saved thread (or a new one, '') in the window; the badge belongs to the old one. @param {string} threadId */
+function tutorOpenSession(threadId) {
+  sharedTutor.generation++;
+  hideGroundingNotice();
+  activeThreadId = threadId || '';
+  var concierge = tutorWindowConcierge();
+  if (concierge && typeof concierge.openSession === 'function') concierge.openSession(threadId || '');
+}
+/** @description A saved thread opened from the History drawer, in its own class. @param {string} threadId @returns {Promise<void>} */
+function tutorOpenThread(threadId) {
+  return tutorTransport.getThread(threadId).then(function (t) {
+    if (t.classId && t.classId !== activeClassId) {
+      var sel = document.getElementById('classSelect');
+      if (sel) sel.value = t.classId;
+      selectTutorClass(t.classId, false);
+    }
+    tutorOpenSession(String(t.threadId));
+  });
+}
+
+/** @description Hand a picked or shared file to the window's attachments (it goes with the next message). */
+function forwardPendingToWindow() {
+  if (!sharedTutor.active || !pendingAttachment || !pendingAttachment.dataUrl) return;
+  var cw = null;
+  try { cw = sharedTutor.chat.frame.contentWindow; } catch (_e) { cw = null; }
+  if (!cw || !cw.document || cw.document.readyState !== 'complete') return;
+  var att = pendingAttachment, m = /^data:([^;,]+);base64,(.*)$/.exec(att.dataUrl);
+  if (!m) return;
+  var raw = atob(m[2]), bytes = new Uint8Array(raw.length);
+  for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  var file = new cw.File([bytes], att.name || 'shared-file', { type: m[1] });
+  cw.dispatchEvent(new cw.CustomEvent('oshal-attach-files', { detail: { files: [{ name: file.name, file: file }], from: 'Little Monsters' } }));
+  pendingAttachment = null;
+  renderAttachPreview();
+}
+
+/** @description Whether the kernel's window offers the transport seam (a cached read of its concierge script). @returns {Promise<boolean>} */
+function sharedWindowSupported() {
+  return fetch('/api/jarvis/assets/jarvis-concierge.js', { credentials: 'same-origin' })
+    .then(function (r) { return r.ok ? r.text() : ''; })
+    .then(function (src) { return /transport\s*:\s*hostTransport/.test(src); })
+    .catch(function () { return false; });
+}
+var TUTOR_PROMPTS = [
+  { label: "Help with today's lesson", prompt: "I need help understanding what we learned today" },
+  { label: 'Quiz me', prompt: 'Can you quiz me on the last chapter?' },
+  { label: 'Homework help', prompt: "I'm stuck on my homework, can you walk me through it step by step?" },
+  { label: 'Simple explanation', prompt: "Explain this to me like I'm 5" },
+];
+/** @description Mount the window in #tutorChatWindow when supported; the page's own tutor stays otherwise. @returns {Promise<void>} */
+function mountSharedTutor() {
+  return sharedWindowSupported().then(function (ok) {
+    if (!ok) return null;
+    return import('/shared/ui/js/jarvis-chat-frame.js').then(function (m) {
+      if (!m || typeof m.mountJarvisChat !== 'function') return;
+      sharedTutor.chat = m.mountJarvisChat(document.getElementById('tutorChatWindow'), {
+        app: 'little-monsters', bot: 'class-tutor', title: 'Class Tutor', closable: false,
+        prompts: TUTOR_PROMPTS,
+        help: "Hi! I'm your study buddy. Ask me anything about your class — type, tap the mic, or add a photo of your work.",
+        chatHost: { prepare: tutorPrepare, refresh: tutorTurnSettled, transport: tutorTransport },
+      });
+      sharedTutor.active = true;
+      document.body.classList.add('lm-shared-window');
+      sharedTutor.chat.frame.addEventListener('load', function () { setTimeout(forwardPendingToWindow, 0); });
+    });
+  }).catch(function () { /* the page's own tutor stays */ });
+}
+window.lmSharedTutorReady = mountSharedTutor();
+</script>
+</body>
+</html>

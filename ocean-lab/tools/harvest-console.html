@@ -1,0 +1,766 @@
+<!doctype html>
+<!--
+  Harvest Siting Console — the ground-thermal harvest domain beside the marine one.
+  A self-contained cockpit surface: all physics is mirrored client-side in harvest-console.js, so
+  the page is fully usable with /api/ocean-lab/harvest absent (the server is a cross-check, never a
+  dependency). Consumes the framework theme tokens READ-ONLY; every rule below either reads a
+  framework token or defines a surface-local alias. (.html is exempt from the CHANGE LOG header
+  and the file-size rules.)
+  UX audit 2026-11-06 (ocean-lab--ocean-lab-harvest-console): two views, Soil siting and Tidal reference. The parameters
+  are a 320px pane in four groups (Site; Junctions; Converter and storage; Cursor) with a number field beside each slider
+  and Reset to defaults, and on a phone a half sheet from a Parameters item in the bottom bar; the verdict and KPIs (2
+  per row on a phone) and the first chart come first. The intro and each caption are one sentence; the long captions and
+  The model moved to Help. The analysis brief is a sheet from a Brief button, painted with the theme tokens (the fixed dark
+  box is gone), Use visible results a secondary button. Every control keeps its id; the model is unchanged.
+  1.3.6 (lane mobilesweep2, the phone first-screen sweep of 2026-11-16: the verdict started 290 px down a 915 px phone,
+  32%, under the title, Brief and Help, the intro and the two badges): on a phone the title is for assistive technology
+  only (Today's bar names the console) and the intro steps aside (Help explains the model); Brief and Help keep their row
+  with the badges under it. The desktop is unchanged. Presentation only.
+-->
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Harvest Siting Console</title>
+<!-- Theme files scope to [data-theme="…"] with NO bare :root fallback, so the default stamped on
+     <html> above is what gives this surface any colour at all; surface-theme.js then follows the
+     operator's live choice (an iframe does not inherit the parent's data-theme). -->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Business shells open this page with ?audience=company: the signed-in account's saved
+     Explorer vehicles (each stage computed from its design vector on the read, never stored) and the illustrative site
+     catalogue the console sizes against, painted by the shared kit in the company grammar. On open it makes two plain
+     reads, GET /api/ocean-lab/vehicles (owner-scoped SELECTs) and GET /api/ocean-lab/harvest/sites (a fixed catalogue).
+     It runs no simulation (neither the in-browser model nor the server's), never solves, evaluates, seeds or deletes,
+     and mounts no connected actions. Any other request runs the full Harvest Siting Console below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var BASE = '/api/ocean-lab';
+  var KICKER = 'Engineering · Ocean Lab';
+  var ROWS = 8;
+  // routes/vehicle-store.js lists the owner's newest 50 vehicles and no more.
+  var LIST_CAP = 50;
+  var LEDE = 'Saved Explorer vehicles for the signed-in account. The Harvest Console and Blade Studio compute on demand and store nothing, so this view runs no simulation; every site and soil below is an illustrative parameter set, not survey data.';
+  var EMPTY_LEDE = 'The Explorer record holds no vehicle for this account yet; seed one in the full application. The Harvest Console and Blade Studio compute on demand and store nothing, so this view runs no simulation.';
+  // One plain GET under the caller's session; the answer keeps its status and whether it was JSON at all.
+  function read(path) {
+    return fetch(BASE + path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().then(function (j) { var obj = !!j && typeof j === 'object'; return { ok: r.ok, status: r.status, json: obj, body: obj ? j : {} }; },
+        function () { return { ok: r.ok, status: r.status, json: false, body: {} }; });
+    });
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function finite(v) { return typeof v === 'number' && isFinite(v); }
+  // GET /harvest/sites: marine [{ name, constituents: [{ name }], residualMs }] and ground [{ name, meanTempC, annualAmplitudeC, diurnalAmplitudeC }].
+  function named(list) { return (Array.isArray(list) ? list : []).filter(function (s) { return s && typeof s.name === 'string' && s.name; }); }
+  function marineItem(s) {
+    var names = (Array.isArray(s.constituents) ? s.constituents : []).map(function (c) { return c && c.name; }).filter(function (n) { return typeof n === 'string' && n; });
+    var residual = finite(s.residualMs) && s.residualMs ? ' · residual ' + s.residualMs + ' m/s' : '';
+    return { title: s.name, text: 'Tidal current · ' + (names.length ? names.join(' + ') : 'no constituents listed') + residual, badge: 'Illustrative' };
+  }
+  function groundItem(s) {
+    var parts = ['Soil thermal'];
+    if (finite(s.meanTempC)) parts.push('mean ' + s.meanTempC + ' °C');
+    if (finite(s.annualAmplitudeC)) parts.push('annual ±' + s.annualAmplitudeC + ' °C');
+    if (finite(s.diurnalAmplitudeC)) parts.push('diurnal ±' + s.diurnalAmplitudeC + ' °C');
+    return { title: s.name, text: parts.join(' · '), badge: 'Illustrative' };
+  }
+  function siteItems(res) {
+    if (!res || !res.ok || !res.json) return null;
+    return named(res.body.marine).map(marineItem).concat(named(res.body.ground).map(groundItem));
+  }
+  function siteStat(items) {
+    return { id: 'sites', label: 'Illustrative sites and soils', value: items ? items.length : null, tone: items ? null : 'warn', hint: items ? 'Parameter sets, not survey data' : 'Could not check' };
+  }
+  function sitesSection(items, res) {
+    var note = res && res.json && typeof res.body.note === 'string' && res.body.note ? res.body.note : 'Plausible parameter sets over real models, not survey data.';
+    return { kind: 'list', id: 'sites', title: 'Site catalogue the console sizes against', note: note, items: items || [],
+      empty: items ? 'The route publishes no site parameter set.' : 'The site catalogue could not be read right now.' };
+  }
+  // GET /vehicles: { vehicles: [{ vehicle: { name, updatedAt }, stage: { stage, sizedBy, openLimits: [{ blocking }] } }], fabricable }.
+  function stageName(v) { return v && v.stage && typeof v.stage.stage === 'string' ? v.stage.stage : ''; }
+  function limitsText(stage) {
+    var open = Array.isArray(stage.openLimits) ? stage.openLimits : null;
+    if (!open) return '—';
+    var blocking = open.filter(function (l) { return l && l.blocking === true; }).length;
+    return open.length + (blocking ? ' (' + blocking + ' blocking)' : '');
+  }
+  function row(v) {
+    var info = (v && v.vehicle) || {}, stage = (v && v.stage) || {}, name = stageName(v);
+    return [info.name || 'Unnamed vehicle', { text: name || 'unknown', tone: name === 'sized' ? 'ok' : null },
+      finite(stage.sizedBy) ? 'Run ' + stage.sizedBy : 'Not evaluated at this vector', limitsText(stage), A.when(info.updatedAt)];
+  }
+  function vehiclesSection(vehicles, fabricable) {
+    var more = vehicles.length > ROWS ? ' Showing the newest ' + ROWS + ' of ' + vehicles.length + '.' : '';
+    return { kind: 'table', id: 'vehicles', title: 'Saved vehicles', columns: ['Vehicle', 'Stage', 'Sized by', 'Open limits', 'Updated'],
+      note: 'Newest first. Each stage is computed from the design vector on this read; a changed vector drops it to concept until it is evaluated again.' + more + (fabricable ? ' ' + fabricable : ''),
+      empty: 'No saved vehicle yet. Seed the Explorer in the full application to start its record.', rows: vehicles.slice(0, ROWS).map(row) };
+  }
+  function vehicleStats(count, sized, concept, full) {
+    var among = full ? 'Among the newest ' + LIST_CAP : null;
+    return [
+      { id: 'vehicles', label: 'Saved vehicles', value: full ? LIST_CAP + '+' : count, hint: full ? 'The route lists the newest ' + LIST_CAP : null },
+      { id: 'sized', label: 'Sized at the current vector', value: sized, tone: sized ? 'ok' : null, hint: among },
+      { id: 'concept', label: 'At concept', value: concept, hint: among || (concept ? 'Not evaluated at the current vector' : null) }
+    ];
+  }
+  function title(count, sized, full) {
+    if (!count) return 'No saved vehicle yet';
+    return (full ? 'At least ' + count + ' saved vehicles' : plural(count, 'saved vehicle', 'saved vehicles')) + ' · ' + (sized ? sized + ' sized' : 'none sized yet');
+  }
+  function paint(res, siteRes) {
+    var vehicles = res.body.vehicles, sites = siteItems(siteRes), full = vehicles.length >= LIST_CAP;
+    var sized = vehicles.filter(function (v) { return stageName(v) === 'sized'; }).length;
+    var concept = vehicles.filter(function (v) { return stageName(v) === 'concept'; }).length;
+    return { kicker: KICKER, title: title(vehicles.length, sized, full), lede: vehicles.length ? LEDE : EMPTY_LEDE,
+      stats: vehicleStats(vehicles.length, sized, concept, full).concat([siteStat(sites)]),
+      sections: [vehiclesSection(vehicles, typeof res.body.fabricable === 'string' ? res.body.fabricable : ''), sitesSection(sites, siteRes)] };
+  }
+  function refusal(status) {
+    return status === 401
+      ? { kicker: KICKER, title: 'Sign in to see saved vehicles', lede: 'This view shows the saved Explorer vehicles of whoever is signed in, and this session is not signed in.' }
+      : { kicker: KICKER, title: 'This account cannot open Ocean Lab', lede: 'The Ocean Lab routes refused this account (HTTP 403).' };
+  }
+  // The route answers 503 record_store_unavailable when the package was mounted without a database pool.
+  function noStore(siteRes) {
+    var sites = siteItems(siteRes);
+    return { kicker: KICKER, title: 'Saved vehicles are not available on this deployment', stats: [siteStat(sites)], sections: [sitesSection(sites, siteRes)],
+      lede: 'Ocean Lab is mounted here without its record store, so no saved vehicle can be read. The Harvest Console and Blade Studio still compute in the full application.' };
+  }
+  function failure(res) {
+    if (!res.json) return new Error('The saved vehicles could not be read (HTTP ' + res.status + ', not a JSON answer).');
+    var b = res.body;
+    if (typeof b.message === 'string' && b.message) return new Error(b.message);
+    return new Error('The saved vehicles could not be read' + (typeof b.error === 'string' && b.error ? ': ' + b.error : '') + ' (HTTP ' + res.status + ').');
+  }
+  function company() {
+    var sites = read('/harvest/sites').catch(function () { return null; });
+    return Promise.all([read('/vehicles'), sites]).then(function (r) {
+      var res = r[0];
+      if (res.status === 401 || res.status === 403) return refusal(res.status);
+      if (res.status === 503 && res.body.error === 'record_store_unavailable') return noStore(r[1]);
+      if (!res.ok) throw failure(res);
+      if (!res.json || !Array.isArray(res.body.vehicles)) throw new Error('The saved vehicles answer could not be read.');
+      return paint(res, r[1]);
+    }, function () { throw new Error('The Ocean Lab server could not be reached.'); });
+  }
+  // ADR-164 D6: the other shells' audience (family) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'ocean-lab', escapeLabel: 'Open Ocean Lab in the cockpit', audiences: { company: company, family: company } });
+})();
+</script>
+<style>
+  :root {
+    --bg: var(--bg-primary);
+    --panel: var(--bg-card);          /* translucent by design — never used as an opaque cover */
+    --panel2: var(--bg-tertiary);
+    --solid: var(--bg-secondary);
+    --line: var(--border-color);
+    --line2: var(--border-color-hover);
+    --text: var(--text-primary);
+    --dim: var(--text-secondary);
+    --muted: var(--text-muted);
+    --accent: var(--accent-primary, #7c7cff);
+    --ok: var(--status-success, #34d399);
+    --warn: var(--status-warning, #fbbf24);
+    --danger: var(--status-error, #f87171);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text); overflow-x: hidden;
+    font: 14.5px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .page { max-width: 1400px; margin: 0 auto; padding: 22px 20px 80px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ── Header ──────────────────────────────────────────────────────────── */
+  header.hero h1 { font-size: 23px; margin: 0 0 4px; letter-spacing: .2px; }
+  header.hero p { color: var(--dim); font-size: 13.2px; margin: 0 0 6px; max-width: 900px; line-height: 1.62; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700;
+    letter-spacing: .06em; text-transform: uppercase; padding: 4px 9px; border-radius: 6px;
+    border: 1px solid var(--line); background: var(--panel2); color: var(--muted); white-space: nowrap;
+  }
+
+  /* ── The one filter band, above everything it scopes ──────────────────── */
+  .controls {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); gap: 11px 14px;
+    margin: 16px 0 18px; padding: 15px 16px;
+  }
+  .ctl { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .ctl > label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; }
+  .ctl .row { display: flex; align-items: center; gap: 8px; }
+  .ctl output { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; min-width: 62px; text-align: right; }
+  select, input[type="number"] {
+    width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px 9px; font: inherit; font-size: 12.8px; min-width: 0;
+  }
+  input[type="range"] { width: 100%; accent-color: var(--accent); min-width: 0; }
+  .btn {
+    border: 1px solid var(--line); background: var(--panel2); color: var(--text);
+    border-radius: 8px; padding: 6px 11px; font: inherit; font-size: 12px; font-weight: 600;
+    cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--accent); }
+
+  /* ── Verdict band ─────────────────────────────────────────────────────── */
+  .verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 26px; padding: 16px 18px; margin-bottom: 16px; }
+  .verdict .lead { display: flex; align-items: baseline; gap: 11px; min-width: 250px; }
+  .verdict .icon { font-size: 20px; line-height: 1; }
+  /* Hero figure: same sans as everything else, proportional figures (never tabular at this size). */
+  .verdict .word { font-size: 40px; font-weight: 600; line-height: 1.05; letter-spacing: -.6px; }
+  .verdict.is-good .icon, .verdict.is-good .word { color: var(--ok); }
+  .verdict.is-bad .icon, .verdict.is-bad .word { color: var(--danger); }
+  .verdict .note { color: var(--dim); font-size: 12.6px; flex: 1 1 280px; min-width: 240px; line-height: 1.55; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(122px, 1fr)); gap: 10px; flex: 2 1 460px; }
+  .stat-card { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+  .stat-card .v { font-size: 19px; line-height: 1.2; }
+  .stat-card .k { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-top: 3px; }
+
+  /* ── Cards ────────────────────────────────────────────────────────────── */
+  .section-card { border: 1px solid var(--line); border-radius: 14px; padding: 15px 17px 17px; margin-bottom: 16px; }
+  .section-card > h2 { font-size: 14.5px; margin: 0 0 3px; display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .section-card > .cap { color: var(--muted); font-size: 12.2px; line-height: 1.6; margin: 4px 0 11px; max-width: 1010px; }
+  .section-card > .cap b { color: var(--dim); font-weight: 600; }
+  .two-up { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 900px) { .two-up { grid-template-columns: minmax(0, 1fr); } }
+
+  /* ── Charts ───────────────────────────────────────────────────────────── */
+  /* The canvas carries its own OPAQUE plot ground (--bg-primary is the only fully opaque token).
+     Drawing on the translucent card would punch a hard rectangle through the glass, and the
+     palette was validated against this exact surface. */
+  .chart { position: relative; width: 100%; }
+  .chart canvas {
+    display: block; width: 100%; background: var(--bg-primary);
+    border: 1px solid var(--line); border-radius: 10px;
+  }
+  #cv-heatmap { height: 470px; }
+  #cv-delta { height: 410px; }
+  #cv-soc { height: 270px; }
+  #cv-cutaway { height: 392px; }
+  #cv-match { height: 250px; }
+  #cv-marine { height: 350px; }
+  @media (max-width: 700px) {
+    #cv-heatmap { height: 400px; } #cv-delta { height: 360px; } #cv-cutaway { height: 340px; }
+  }
+
+  /* Legend: always present for two or more series. The dot carries identity; the text stays ink. */
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 0; font-size: 12px; color: var(--dim); }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 11px; height: 11px; border-radius: 3px; flex: none; background: var(--muted); }
+  .legend i.line { height: 3px; width: 18px; border-radius: 2px; }
+  .legend i.wash { opacity: .34; }
+
+  /* ── Table view — the WCAG-clean twin of every chart ───────────────────── */
+  .scroller { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.8px; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tbody th { font-weight: 500; color: var(--dim); }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); }
+  tbody tr:hover { background: rgba(127, 127, 127, .07); }
+
+  .callout {
+    border: 1px solid var(--line); background: var(--panel2); color: var(--dim);
+    border-radius: 10px; padding: 10px 12px; font-size: 12.4px; line-height: 1.62; margin: 11px 0 0;
+  }
+  .callout.warn { border-color: rgba(251, 191, 36, .45); }
+  #boot-error { border-color: rgba(248, 113, 113, .5); }
+
+  /* Tooltips enhance, never gate — every value is also in the table view below. */
+  #tooltip {
+    position: fixed; z-index: 40; pointer-events: none; background: var(--solid); color: var(--text);
+    border: 1px solid var(--line2); border-radius: 8px; padding: 5px 9px; font-size: 11.8px;
+    font-variant-numeric: tabular-nums; box-shadow: var(--card-shadow);
+  }
+  #tooltip[hidden] { display: none; }
+
+  /* UX audit 2026-11-06: two views; the parameters as a 320px pane (a half sheet on a phone) in four groups, a number
+     field beside each slider and Reset to defaults; one-sentence captions with the derivation in Help; the analysis
+     brief as a sheet painted with the theme; the first chart above the fold. */
+  .hero-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hero-row .spacer { flex: 1; }
+  .btn, .link { min-height: 44px; }
+  .link { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0 6px; font: inherit; }
+  .view-bar { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 0 0 14px; }
+  .view-tab { min-height: 44px; padding: 0 16px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+  .view-tab[aria-pressed="true"], .view-tab[aria-expanded="true"] { color: var(--text, inherit); border-bottom-color: var(--accent); }
+  .phone-only { display: none !important; }
+  .lab { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .lab.one { grid-template-columns: minmax(0, 1fr); }
+  .lab[hidden] { display: none; }
+  .controls.params { display: block; margin: 0; position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow: auto; padding: 12px 14px;
+    border: 1px solid var(--line); border-radius: 14px; background: var(--panel, var(--bg-card, #0c1120)); }
+  .pgroup { border: 0; border-top: 1px solid var(--line); margin: 0 0 6px; padding: 8px 0 0; display: grid; gap: 10px; }
+  .pgroup:first-of-type { border-top: 0; padding-top: 0; }
+  .pgroup legend { font-size: 12px; font-weight: 700; color: var(--dim); padding: 0; margin-bottom: 4px; }
+  .ctl .row input[type=range] { flex: 1; min-width: 0; }
+  .ctl .row input.num { width: 76px; min-height: 36px; padding: 0 6px; font: inherit; font-size: 13px; text-align: right; border: 1px solid var(--line); border-radius: 6px; background: var(--bg, transparent); color: inherit; }
+  .ctl .row .unit { font-size: 12px; color: var(--dim); min-width: 34px; }
+  .ctl .row output.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  #c-wiring { width: 100%; min-width: 0; }
+  .ctl select { min-height: 40px; width: 100%; }
+  .results { min-width: 0; }
+  .results .verdict { margin-top: 0; }
+  #cv-heatmap { height: 360px; }
+  dialog#help, dialog#brief { max-width: 760px; width: calc(100% - 32px); max-height: 85vh; overflow: auto; border: 1px solid var(--line); border-radius: 14px;
+    background: var(--panel, var(--bg-card, #0c1120)); color: var(--text, inherit); padding: 0 18px 18px; }
+  dialog#brief { max-width: 520px; }
+  dialog::backdrop { background: rgba(0,0,0,.5); }
+  dialog .sheet-head, .params .sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 56px; position: sticky; top: 0; background: inherit; }
+  dialog h3 { font-size: 14px; margin: 14px 0 4px; }
+  .brief-label { display: block; margin-top: 10px; font-size: 13px; }
+  .brief-label textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; font: inherit; background: var(--bg, transparent); color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  @media (max-width: 760px) {
+    .phone-only { display: inline-flex !important; align-items: center; justify-content: center; }
+    .params .sheet-head.phone-only { display: flex !important; }
+    .lab { grid-template-columns: minmax(0, 1fr); }
+    .controls.params { display: none; }
+    body.params-open .controls.params { display: block; position: fixed; left: 0; right: 0; top: auto; bottom: calc(56px + env(safe-area-inset-bottom, 0px)); max-height: 50vh; z-index: 30;
+      border-radius: 16px 16px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,.35); }
+    .view-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; margin: 0; height: calc(56px + env(safe-area-inset-bottom, 0px)); padding: 0 72px env(safe-area-inset-bottom, 0px) 4px;
+      background: var(--panel, var(--bg-card, #0c1120)); border-top: 1px solid var(--line); border-bottom: 0; }
+    .view-tab { flex: 1; padding: 0 2px; font-size: 12px; border-bottom: 0; border-top: 2px solid transparent; }
+    .view-tab[aria-pressed="true"], .view-tab[aria-expanded="true"] { border-top-color: var(--accent); }
+    body.params-open .view-tab[aria-pressed="true"] { border-top-color: transparent; }
+    .page { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); flex-basis: 100%; }
+    .verdict .word { font-size: 30px; }
+  }
+  /* 1.3.6, the phone first screen: Today's bar names the console, so on a phone its title is for assistive technology
+     only and the one-sentence intro steps aside (Help explains the model); Brief and Help keep their row with the two
+     badges under it, so the verdict starts near the top instead of 290 px down. */
+  @media (max-width: 760px) {
+    .page { padding-top: 12px; }
+    header.hero h1 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    header.hero > p:not(:last-child) { display: none; }
+    header.hero > p:last-child { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0; }
+    header.hero .badge { white-space: normal; }
+  }
+  /* UX audit 2026-11-06 follow-up: the theme's card tone is translucent (light-blue --bg-card is 62% white), so every bar,
+     sheet, menu and dialog this page added is that tone laid over the opaque page colour: nothing shows through (R3, R5). */
+  .controls.params, dialog#help, dialog#brief, dialog#export, .gl-wrap .fit { background: linear-gradient(var(--panel), var(--panel)), var(--bg); }
+  dialog .sheet-head, .params .sheet-head { background: linear-gradient(var(--panel), var(--panel)), var(--bg); }
+  @media (max-width: 760px) { .view-bar { background: linear-gradient(var(--panel), var(--panel)), var(--bg) !important; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="hero">
+    <div class="hero-row">
+      <h1>Harvest Siting Console</h1>
+      <span class="spacer"></span>
+      <button type="button" class="btn" id="brief-open" aria-haspopup="dialog">Brief</button>
+      <button type="button" class="btn" id="help-open" aria-haspopup="dialog">Help</button>
+    </div>
+    <p>Size a buried thermoelectric node, or a moored tidal one, by the longest stretch its environment gives it nothing.</p>
+    <p>
+      <span class="badge">illustrative parameters — not survey data</span>
+      <span class="badge" id="provenance">local model</span>
+    </p>
+  </header>
+
+  <div class="callout" id="boot-error" hidden>
+    The console engine (<code>harvest-console.js</code>) could not be loaded from any known path, so
+    nothing below will render. It must be served next to this page, or at
+    <code>/api/ocean-lab/harvest/assets/harvest-console.js</code>.
+  </div>
+
+  <!-- Two views, one job each (UX audit 2026-11-06, SPLIT): the buried soil node, and the tidal reference. -->
+  <nav class="view-bar" aria-label="Harvest console views">
+    <button type="button" class="view-tab" id="tab-soil" data-view="soil" aria-pressed="true">Soil siting</button>
+    <button type="button" class="view-tab" id="tab-tidal" data-view="tidal" aria-pressed="false">Tidal reference</button>
+    <button type="button" class="view-tab phone-only" id="tab-params" aria-expanded="false" aria-controls="params">Parameters</button>
+  </nav>
+
+  <div class="lab" id="view-soil">
+    <!-- Parameters: a 320px pane on desktop, a half sheet from the bottom bar on a phone. -->
+    <aside class="controls params" id="params" aria-label="Design controls">
+      <div class="sheet-head phone-only"><strong>Parameters</strong><button type="button" class="link" id="params-done">Done</button></div>
+      <fieldset class="pgroup"><legend>Site</legend>
+        <div class="ctl">
+      <label for="c-site">Site climate</label>
+      <select id="c-site"></select>
+    </div>
+        <div class="ctl">
+      <label for="c-soil">Soil type</label>
+      <select id="c-soil"></select>
+    </div>
+      </fieldset>
+      <fieldset class="pgroup"><legend>Junctions</legend>
+        <div class="ctl">
+      <label for="c-a-hot">Pair A hot junction</label>
+      <div class="row"><input type="range" id="c-a-hot" min="0.02" max="1" step="0.01" value="0.05" /><output id="c-a-hot-out">0.05 m</output></div>
+    </div>
+        <div class="ctl">
+      <label for="c-a-cold">Pair A cold junction</label>
+      <div class="row"><input type="range" id="c-a-cold" min="0.1" max="1.5" step="0.01" value="0.35" /><output id="c-a-cold-out">0.35 m</output></div>
+    </div>
+        <div class="ctl">
+      <label for="c-b-hot">Pair B hot junction</label>
+      <div class="row"><input type="range" id="c-b-hot" min="0.1" max="3" step="0.05" value="0.6" /><output id="c-b-hot-out">0.60 m</output></div>
+    </div>
+        <div class="ctl">
+      <label for="c-b-cold">Pair B cold junction</label>
+      <div class="row"><input type="range" id="c-b-cold" min="0.5" max="6" step="0.05" value="3" /><output id="c-b-cold-out">3.00 m</output></div>
+    </div>
+      </fieldset>
+      <fieldset class="pgroup"><legend>Converter and storage</legend>
+        <div class="ctl">
+      <label for="c-wiring">Wiring</label>
+      <select id="c-wiring"></select>
+    </div>
+        <div class="ctl">
+      <label for="c-area">Collector area</label>
+      <div class="row"><input type="range" id="c-area" min="0.02" max="2" step="0.01" value="0.25" /><output id="c-area-out">0.25 m²</output></div>
+    </div>
+        <div class="ctl">
+      <label for="c-rteg">Module resistance</label>
+      <div class="row">
+        <input type="range" id="c-rteg" min="0.2" max="40" step="0.1" value="9.6" /><output id="c-rteg-out">9.6 K/W</output>
+      </div>
+      <button class="btn" id="c-match" type="button">Match to pair B soil path</button>
+    </div>
+        <div class="ctl">
+      <label for="c-cutin">Converter cut-in</label>
+      <div class="row"><input type="range" id="c-cutin" min="0" max="0.5" step="0.005" value="0.02" /><output id="c-cutin-out">0.020 mW</output></div>
+    </div>
+        <div class="ctl">
+      <label for="c-load">Load</label>
+      <div class="row"><input type="range" id="c-load" min="0.005" max="3" step="0.005" value="0.25" /><output id="c-load-out">0.250 mW</output></div>
+    </div>
+        <div class="ctl">
+      <label for="c-cap">Store capacity</label>
+      <div class="row"><input type="range" id="c-cap" min="0.01" max="2" step="0.01" value="0.1" /><output id="c-cap-out">0.10 Wh</output></div>
+    </div>
+      </fieldset>
+      <fieldset class="pgroup"><legend>Cursor</legend>
+        <div class="ctl">
+      <label for="c-day">Cursor — day of run</label>
+      <div class="row"><input type="range" id="c-day" min="0" max="730" step="1" value="104" /><output id="c-day-out">104</output></div>
+    </div>
+        <div class="ctl">
+      <label for="c-hour">Cursor — hour</label>
+      <div class="row"><input type="range" id="c-hour" min="0" max="23" step="1" value="6" /><output id="c-hour-out">6:00</output></div>
+    </div>
+      </fieldset>
+      <button type="button" class="link" id="reset-defaults">Reset to defaults</button>
+    </aside>
+
+    <div class="results">
+<section class="verdict summary-card" id="verdict" aria-live="polite">
+    <div class="lead">
+      <span class="icon" id="verdict-icon">●</span>
+      <span class="word" id="verdict-word">—</span>
+    </div>
+    <p class="note" id="verdict-note">Computing…</p>
+    <div class="kpis">
+      <div class="stat-card"><div class="v" id="kpi-margin">—</div><div class="k">Harvest margin</div></div>
+      <div class="stat-card"><div class="v" id="kpi-minstore">—</div><div class="k">Min store</div></div>
+      <div class="stat-card"><div class="v" id="kpi-minsoc">—</div><div class="k">Deepest charge</div></div>
+      <div class="stat-card"><div class="v" id="kpi-harvest">—</div><div class="k">Mean harvest</div></div>
+      <div class="stat-card"><div class="v" id="kpi-gap">—</div><div class="k">Worst gap</div></div>
+    </div>
+  </section>
+
+  <section class="section-card">
+    <h2>Soil temperature field — two years by depth</h2>
+    <p class="cap">Colour is temperature about the soil mean; the pale contour tilting with depth is the phase lag that gives a buried pair its dT.</p>
+
+    <div class="chart"><canvas id="cv-heatmap" role="img"
+      aria-label="Soil temperature as a function of depth and time over two years, with the diurnal detail below"></canvas></div>
+    <div class="legend">
+      <span><i class="line" data-series="0"></i> Pair A junction depths</span>
+      <span><i class="line" data-series="1"></i> Pair B junction depths</span>
+      <span><i class="line" style="background: currentColor; opacity: .55;"></i> soil-mean isotherm (the phase lag)</span>
+    </div>
+  </section>
+
+  <section class="section-card">
+    <h2>dT across each junction pair — and the windows where it yields nothing</h2>
+    <p class="cap">Pair B nulls for weeks near each equinox and pair A for about an hour twice a day; they never null together.</p>
+
+    <div class="chart"><canvas id="cv-delta" role="img"
+      aria-label="Temperature difference across each junction pair over two years, with sub-cut-in windows shaded, and a fourteen-day zoom"></canvas></div>
+    <div class="legend">
+      <span><i class="line" data-series="0"></i> Pair A — shallow, diurnal (daily envelope)</span>
+      <span><i class="line" data-series="1"></i> Pair B — deep, annual</span>
+      <span><i class="wash" data-status="warning"></i> ◆ pair B below cut-in</span>
+    </div>
+  </section>
+
+  <section class="section-card">
+    <h2>State of charge</h2>
+    <p class="cap">The store as wired against the annual pair alone, on the same two years; the alone case browns out through every equinox null.</p>
+
+    <div class="chart"><canvas id="cv-soc" role="img"
+      aria-label="State of charge over two years for the design as wired and for the annual pair alone, with brownout regions marked"></canvas></div>
+    <div class="legend">
+      <span><i class="line" data-series="0"></i> As wired</span>
+      <span><i class="line" data-series="1"></i> Annual pair alone (counterfactual)</span>
+      <span><i class="wash" data-status="warning"></i> pair B below cut-in</span>
+      <span><i class="wash" data-status="critical"></i> ▲ brownout</span>
+    </div>
+  </section>
+
+  <div class="two-up">
+    <section class="section-card">
+      <h2>Buried node, in section</h2>
+      <p class="cap">The soil column is painted from the same field at the cursor's day and hour; scrub the hour to watch the top centimetres swing.</p>
+
+      <div class="chart"><canvas id="cv-cutaway" role="img"
+        aria-label="Cross-section of the buried node showing the surface plate, both junction pairs, the store, and the live soil temperature gradient"></canvas></div>
+    </section>
+
+    <section class="section-card">
+      <h2>Thermal impedance match</h2>
+      <p class="cap">Power at pair B's peak dT against the module's thermal resistance peaks where the module matches the soil path.</p>
+
+      <div class="chart"><canvas id="cv-match" role="img"
+        aria-label="Electrical power against module thermal resistance, peaking where module resistance equals the soil path resistance"></canvas></div>
+      <div class="legend">
+        <span><i class="line" data-series="1"></i> Power at peak dT</span>
+        <span><i data-series="2"></i> Matched R_teg = R_soil</span>
+        <span><i data-series="0"></i> Your current setting</span>
+      </div>
+    </section>
+  </div>
+
+<section class="section-card">
+    <h2>Table view</h2>
+    <p class="cap">Every value the charts encode in colour or position, as text.</p>
+    <div class="scroller">
+      <table>
+        <caption class="cap" style="text-align: left; caption-side: bottom; padding-top: 8px;">
+          Computed live from the current controls.
+        </caption>
+        <thead>
+          <tr><th scope="col">Quantity</th><th scope="col" style="text-align: right;">Value</th></tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+  </section>
+    </div>
+  </div>
+
+  <div class="lab one" id="view-tidal" hidden>
+    <div class="results">
+  <section class="section-card">
+    <h2>Marine reference domain — a tidal node over one spring/neap beat</h2>
+    <p class="cap">The flow envelope is the spring/neap beat; the neap minimum, not the thirty-day mean, sets the store (its own fixed load and store).</p>
+
+    <div class="chart"><canvas id="cv-marine" role="img"
+      aria-label="Tidal flow speed envelope over thirty days with the node's state of charge below"></canvas></div>
+    <div class="legend">
+      <span><i class="line" data-series="2"></i> Flow speed (daily envelope)</span>
+      <span><i class="line" data-series="0"></i> Store</span>
+      <span><i class="wash" data-status="critical"></i> brownout</span>
+    </div>
+  </section>
+    </div>
+  </div>
+
+  <dialog id="help" aria-labelledby="help-title">
+    <div class="sheet-head"><strong id="help-title">How the console works</strong><button type="button" class="link" id="help-close">Done</button></div>
+    <h3>The two domains</h3>
+    <p class="cap">
+      A buried thermoelectric node lives off the phase lag between two depths in soil; a moored node lives off a tidal
+      current. Both are sized the same way — by simulating the longest stretch the environment gives them nothing, never
+      by an average. Every number is computed in your browser from the model below.
+    </p>
+    <h3>Soil temperature field — two years by depth</h3>
+    <p class="cap">Colour is temperature, diverging about the soil mean, so the neutral midpoint reads as "nothing
+      to harvest here". Two things are visible in one frame. <b>Damping:</b> the annual wave fades
+      toward the midpoint with depth — at the default soil its damping depth is 2.24 m, so 4 m down
+      it retains under a fifth of the surface swing. <b>Phase lag:</b> the pale contour is the
+      soil-mean isotherm, and it tilts steadily right with depth because deeper soil crosses its own
+      mean later — roughly a season behind by 3 m. That lag, not the geothermal gradient, is what
+      gives a buried pair any dT at all. The lower strip re-zooms to 14 days and 0.6 m, where the
+      24-hour wave is resolvable and dies out by about half a metre.</p>
+    <h3>dT across each junction pair — and the windows where it yields nothing</h3>
+    <p class="cap">The design story. Pair B is driven by the annual wave alone: its dT sweeps through zero twice a
+      year, and because harvested power goes as dT squared, it sits below the converter's cut-in for
+      <b>weeks</b> each time — the shaded windows. (They fall near the equinoxes, offset by the
+      depth-dependent phase lag rather than landing exactly on them.) Pair A is driven by the diurnal
+      wave, drawn as a min/max envelope because its daily swing is far faster than one pixel column
+      here; it nulls twice a <b>day</b>, for about an hour. The two never null together, which is why
+      wiring both into one converter collapses the worst-case gap from weeks to hours.</p>
+    <h3>State of charge</h3>
+    <p class="cap">The same two years and the same x axis, so the store's decline lines up with the shaded null it
+      is riding through. Two series: the design <b>as wired</b>, and the counterfactual of the annual
+      pair working <b>alone</b>. At the default store the counterfactual flatlines on its
+      depth-of-discharge floor through every equinox null — that region is the brownout the shallow
+      pair exists to prevent. Change <em>Wiring</em> to "deep annual pair only" to make it the live
+      design and watch the verdict flip.</p>
+    <h3>Buried node, in section</h3>
+    <p class="cap">Nothing here is decorative: the soil column is painted from the same temperature field as the
+        heatmap, evaluated at the instant the two cursor sliders point to, and the plate's width is
+        the square root of the collector area against the slab's own metre scale. Scrub the hour
+        slider to watch the top few centimetres swing while everything below half a metre stays put.</p>
+    <h3>Thermal impedance match</h3>
+    <p class="cap">Heat has to <b>flow</b> to be converted, and only the fraction of dT that falls across the
+        module does any work. Sweeping the module's thermal resistance against power at pair B's peak
+        dT gives a curve that peaks exactly where the module matches the soil path. Raw dT is the
+        environment's to give; the match is yours to choose.</p>
+    <h3>Marine reference domain — a tidal node over one spring/neap beat</h3>
+    <p class="cap">The same grammar on the other environment, so the comparison is between the domains rather than
+      between two chart styles. Flow speed is drawn as a min/max envelope because the 12.42-hour
+      carrier is far faster than a pixel column — and that envelope <em>is</em> the spring/neap beat,
+      which nobody sets: it emerges from the lunar and solar semidiurnal constituents drifting in and
+      out of phase every 14.77 days. Note the contrast worth taking away: this node harvests watts
+      where the buried one harvests microwatts, but it is bound by exactly the same rule — the neap
+      minimum sets the store, not the thirty-day mean. This panel has its own fixed illustrative load
+      and store; it does not move with the controls above.</p>
+
+    <h3>Table view</h3>
+    <p class="cap">The three gap figures are the finding: annual-only in weeks, diurnal-only in hours, and both pairs together no worse than the shorter of the two.</p>
+<h3>The model</h3>
+    <p class="cap">
+      <b>Soil.</b> The harmonic solution to the one-dimensional heat equation in a semi-infinite
+      solid: T(z,t) = T_mean + A·exp(−z/d)·cos(ωt − z/d), with damping depth d = √(2α/ω). The annual
+      and diurnal waves superpose, each with its own surface amplitude and its own damping depth
+      (2.24 m and 0.117 m at α = 0.5×10⁻⁶ m²/s). The geothermal gradient is included as a linear
+      term at 0.025 K/m and is kept in the table precisely to show how small it is: a three-metre
+      probe sees 0.075 K, against an annual swing of several kelvin. It is a documented finding, not
+      an omission.
+    </p>
+    <p class="cap">
+      <b>Harvester.</b> A thermal resistance network first — R_soil = L/(k·A), Q = |dT|/(R_soil +
+      R_teg), and only dT_module = Q·R_teg falls across the module — then the standard
+      figure-of-merit efficiency at ZT̄ = 0.9 with temperatures in kelvin. Sign-agnostic, because the
+      junction polarity reverses every half-cycle and the converter bridges it.
+      <b>Budget.</b> A closed-loop integration: "perpetual" requires both that the pack never browned
+      out and that the run ended no worse charged than it started, so a design that merely drains
+      slowly is correctly rejected.
+    </p>
+    <p class="cap">
+      <b>Provenance.</b> Site climates, soils and the marine site are plausible illustrative
+      parameters over a real model — not a survey, not harmonic constants for any station. Replace
+      them with measured values before siting anything. When <code>/api/ocean-lab/harvest</code> is reachable
+      its sites are merged into the picker and its verdict appears as a cross-check row in the table;
+      the headline verdict is always the one computed here, so the page cannot contradict itself.
+    </p>
+  
+  </dialog>
+
+  <dialog id="brief" class="brief-sheet" aria-labelledby="brief-title">
+    <div class="sheet-head"><strong id="brief-title">Prepare an analysis document</strong><button type="button" class="link" id="brief-close">Done</button></div>
+    <p class="cap">Capture the visible simulation verdict, then edit the brief. These are modeled results, not measured performance.</p>
+    <button type="button" class="btn" id="captureLabEvidence">Use visible results</button>
+    <label class="brief-label">Analysis brief<textarea id="labNotes" rows="6"></textarea></label>
+    <div id="labActions"></div><p id="labReviewState" role="status"></p>
+  </dialog>
+
+  <div id="tooltip" role="status" hidden></div>
+</div>
+
+<script>
+// Views, the parameters pane or sheet, number fields beside the sliders, Reset to defaults, Help and Brief
+// (UX audit 2026-11-06). harvest-console.js still owns every control's value and the model.
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function setView(v) {
+    var view = v === 'tidal' ? 'tidal' : 'soil';
+    $('view-soil').hidden = view !== 'soil'; $('view-tidal').hidden = view !== 'tidal';
+    $('tab-soil').setAttribute('aria-pressed', String(view === 'soil')); $('tab-tidal').setAttribute('aria-pressed', String(view === 'tidal'));
+    closeParams();
+    try { history.replaceState(null, '', location.pathname + location.search + (view === 'tidal' ? '#view=tidal' : '')); } catch (_) {}
+    window.dispatchEvent(new Event('resize'));
+  }
+  function closeParams() { document.body.classList.remove('params-open'); $('tab-params').setAttribute('aria-expanded', 'false'); }
+  $('tab-soil').addEventListener('click', function () { setView('soil'); });
+  $('tab-tidal').addEventListener('click', function () { setView('tidal'); });
+  $('tab-params').addEventListener('click', function () {
+    if (document.body.classList.contains('params-open')) return closeParams();
+    setView('soil'); document.body.classList.add('params-open'); $('tab-params').setAttribute('aria-expanded', 'true');
+  });
+  $('params-done').addEventListener('click', closeParams);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeParams(); });
+  // A number field beside each slider: it shows the slider's value and drives it (input/change, as the slider does).
+  var defaults = {};
+  document.querySelectorAll('#params input[type=range]').forEach(function (range) {
+    defaults[range.id] = range.value;
+    var out = $(range.id + '-out'), unit = document.createElement('span'), num = document.createElement('input');
+    num.type = 'number'; num.className = 'num'; num.min = range.min; num.max = range.max; num.step = range.step; num.value = range.value;
+    num.setAttribute('aria-label', (document.querySelector('label[for="' + range.id + '"]') || {}).textContent || range.id);
+    unit.className = 'unit'; unit.textContent = out ? out.textContent.replace(/^[-\d.,:]+\s*/, '') : '';
+    if (range.id === 'c-hour') unit.textContent = 'h'; if (range.id === 'c-day') unit.textContent = 'day';
+    if (out) out.classList.add('sr');
+    range.insertAdjacentElement('afterend', num); num.insertAdjacentElement('afterend', unit);
+    range.addEventListener('input', function () { num.value = range.value; });
+    num.addEventListener('change', function () {
+      var v = Math.min(Number(range.max), Math.max(Number(range.min), Number(num.value)));
+      if (!Number.isFinite(v)) { num.value = range.value; return; }
+      range.value = String(v); num.value = range.value;
+      range.dispatchEvent(new Event('input', { bubbles: true })); range.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  });
+  // A picker's default is its value before the person first touches it (the engine fills the pickers after load).
+  var firstSelect = {};
+  document.querySelectorAll('#params select').forEach(function (sel) {
+    var keep = function () { if (!(sel.id in firstSelect)) firstSelect[sel.id] = sel.value; };
+    sel.addEventListener('focus', keep); sel.addEventListener('pointerdown', keep); sel.addEventListener('keydown', keep);
+  });
+  $('reset-defaults').addEventListener('click', function () {
+    document.querySelectorAll('#params select').forEach(function (sel) {
+      if (firstSelect[sel.id] !== undefined && sel.value !== firstSelect[sel.id]) { sel.value = firstSelect[sel.id]; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+    });
+    document.querySelectorAll('#params input[type=range]').forEach(function (range) {
+      range.value = defaults[range.id]; range.dispatchEvent(new Event('input', { bubbles: true })); range.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  });
+  function dlg(open, close, id) { $(open).addEventListener('click', function () { var d = $(id); closeParams(); if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }); $(close).addEventListener('click', function () { $(id).close(); }); }
+  dlg('help-open', 'help-close', 'help'); dlg('brief-open', 'brief-close', 'brief');
+  setView(/(^|[#&])view=tidal\b/.test(location.hash) ? 'tidal' : 'soil');
+})();
+</script>
+<script>
+  /*
+   * Engine loader. This page may be served from a router-owned path, a static mount, or straight out
+   * of src/api, and it does not own its own route — so it tries the known shapes in order rather
+   * than hard-coding one. A 200 that returns HTML (an auth redirect, say) fails to define the global
+   * instead of firing onerror, which is why the onload branch re-checks before giving up.
+   * The full page only: under an audience view (ADR-164 D6) the shared kit paints instead (see the head block), so the
+   * engine script is never loaded, no model runs and neither the site catalogue nor the server cross-check is read by it.
+   */
+  if (!window.AppView || !AppView.active()) (function () {
+    var candidates = [
+      'harvest-console.js',
+      'assets/harvest-console.js',
+      '/api/ocean-lab/harvest/assets/harvest-console.js',
+      '/api/ocean-lab/assets/harvest-console.js',
+      '/harvest-console.js'
+    ];
+    var i = 0;
+    function attempt() {
+      if (i >= candidates.length) {
+        var box = document.getElementById('boot-error');
+        if (box) box.hidden = false;
+        console.error({ module: 'api:harvest-console', msg: 'engine script not reachable', ctx: { tried: candidates } });
+        return;
+      }
+      var s = document.createElement('script');
+      s.src = candidates[i];
+      i += 1;
+      s.onerror = attempt;
+      s.onload = function () { if (!window.HarvestConsole) attempt(); };
+      document.head.appendChild(s);
+    }
+    attempt();
+  }());
+</script>
+
+<script>
+// The full page only: under an audience view no connected-actions plan is fetched and no capture handler is bound.
+if (!window.AppView || !AppView.active()) (async()=>{const {mountConnectedActions}=await import('/cockpit/js/app-workflows.js');const notes=document.getElementById('labNotes');
+document.getElementById('captureLabEvidence').addEventListener('click',()=>{notes.value=('SIMULATION REVIEW. Illustrative inputs; no field measurements or hardware validation. Snapshot '+new Date().toISOString()+'\n'+[["verdict-word","Verdict"],["verdict-note","Verdict note"],["kpi-margin","Harvest margin"],["kpi-minstore","Min store"],["kpi-minsoc","Deepest charge"],["kpi-harvest","Mean harvest"],["kpi-gap","Worst gap"],["provenance","Model source"]].map(([id,label])=>label+': '+(document.getElementById(id)?.textContent.trim().replace(/\s+/g,' ')||'Not available')).join('\n')+'\nReview assumptions, source revision and convergence before drawing conclusions. Visible results can belong to a previous input configuration; check the run status.').slice(0,2000);});
+await mountConnectedActions({element:document.getElementById('labActions'),app:"ocean-lab",contextForOffer:()=>({title:"ocean-lab simulation review",notes:notes.value})});
+})().catch(()=>{document.getElementById('labReviewState').textContent='Connected actions are unavailable.';});
+</script>
+
+</body>
+</html>

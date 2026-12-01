@@ -1,0 +1,210 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | 1.1.1: register every shipped test and preserve the existing readiness smoke for versioned Test Lab discovery.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.2.0: the hub asks whether each provider still HONORS its stored grant, so a revoked login reaches Need attention instead of sitting green forever.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Register unrenewable expiring connection briefing source in Jarvis briefing settings.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.2.5: declare identity-advisor as the chatBot, so a request from Jarvis that asks to make, build, order or plan something reaches it. A workflow application with no chatBot keeps every creation request with the assistant (jarvis_creation_kept), which answered without this application's tools.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.2.6: UX audit split (identity--identity-home): Your accounts by default (granted and needs-attention accounts, the attention item first, one primary Add a connection) and a Connector catalog view (search, category filter, Show unavailable, 48 per page, Other last); one meta line replaces the hero and four tiles; one label set. No request or consent flow changed.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Release 1.2.7 (concierge audit batch 2a; Roger, 2026-11-10: "make sure it holds the existing pattern that was designated in Create"): the side-chat bot runs inline and its persona follows Create's create-editor: the plain-prose answer rule, the ```tool_call fence when the package offers route tools, and runtime harness claude-code (metadata; the kernel takes inference from the installation).
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.2.8 (Roger, 2026-11-15, Android phone, SmartThings card, Reconnect: "Could not start the connection: Failed to set the 'href' property on 'Location': The current window does not have permission to navigate the target frame to 'https://oshal.agenticfederal.us/api/connect/smar…"; "I had a similar issue yesterday on the desktop app"): Connect and Reconnect opened an empty window and pointed it at the sign-in after two requests. The shell's sandbox lets a package page steer another window only while the click's activation lasts, opening a window spends it, and the Android app's web view has no second windows, so window.open handed back the top window and the late navigation was refused. The click now opens the kernel's /api/connect/{id}/start directly with nothing awaited first and returns to the kernel's connect window (/utilities?connected={id}&window=connect), which says how it went on the oshal-connections channel and closes; the hub reads the list again then, and when it is shown again. With no second window the whole window goes to the sign-in inside the click and comes back to Identity Hub. The JSON /connectors/{id}/authorize fallback is removed: every kernel since 2026-10-10 serves the start route. Guard: tests/connect-from-frame.browser.cjs (Chromium, 412x915 and 1280x900, framed with the shell's sandbox and on its own).
+# -----------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — identity ("Identity Hub")
+# Carved out of OSHAL core 2026-07-19 (ADR-085 Wave 3, "skill with a surface" —
+# ADR-093). This package is the app: the /api/identity routes + the hub surface +
+# the manifest (ticketType `identity-review` + the access-review workflow) + a
+# package COPY of the identity-advisor persona for the registrar.
+#
+# A click-to-access launcher over the accounts the user has ALREADY authorized on
+# the Connections page (/utilities). It is a VIEW: one grid of every connected
+# account, grouped by purpose, with three actions per account —
+#   • Open    — deep-link straight into that provider (Gmail, LinkedIn, the
+#               SmartThings app, …) so the hub is a one-click launcher.
+#   • Reconnect — re-run the existing consent flow when a login's stored
+#               authorization has expired (reuses /api/connect/:provider/start).
+#   • Connect — start the consent flow for a provider not yet connected.
+#
+# It does NOT change the security posture: it never shows, copies, or hands back a
+# secret. OSHAL stores OAuth tokens / API PATs so BOTS can act for the user; this
+# surface only deep-links into already-authorized accounts and re-runs consent.
+# (A plaintext "password wallet" is a SEPARATE, explicitly-approved future step.)
+#
+# What STAYS framework-resident per ADR-093 (this package ships none of it):
+#   - the identity-advisor INLINE node (container: identity-bot per the local
+#     registry / inline claude-code per the echo registry — registered in BOTH
+#     swarm-bot-registry blocks) — the app's reasoning owner; the persona here is
+#     a package COPY for the registrar;
+#   - the connector hub itself: /api/connect/list (the catalog + connection-state
+#     single source of truth this surface reads) + /api/connect/:provider/start
+#     (the consent flow it re-runs) + the /utilities Connections page;
+#   - connector-tenancy (accessibleConnections) + inline-bot-execution
+#     (executeBotOrInline), imported via @/ aliases.
+# Framework: OSHAL (see docs/adr/085-remote-app-packages-and-registries.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: identity
+suite: ai-productivity   # ADR-097: primary catalog shelf (tools keep their own category:)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: access-review
+      unit: access review
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: identity-review-ticket
+      unit: identity review ticket
+      tier: T2
+      generation: none
+      degrade: disable
+displayName: Identity Hub
+description: >-
+  Every account you've connected, in one place — click to jump straight into Gmail,
+  LinkedIn, your smart-home app, and more, reconnect a login that's expired, or connect
+  a new one. Plus an optional access review that flags what needs attention. OSHAL never
+  shows or hands back a password — this launches accounts you've already authorized.
+version: 1.2.8
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+uses: [test-catalog, app-dependencies, jarvis-briefings]
+status: active
+
+briefings:
+  - id: expiring-connections
+    title: Expiring connection alerts
+    description: Warns before an unrenewable connection authorization lapses so you can reconnect before it breaks.
+    sessionId: identity-expiring-connections
+    defaults: { enabled: true, frequency: as-available, channel: voice }
+
+# Trustworthy blue skin for the keys/identity surface.
+theme: ocean
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: identity
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/identity/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# No connector allow-list of its own: the hub is a launcher over EVERY provider the
+# user has connected at /utilities — the catalog comes from /api/connect/list at
+# request time, never from a static list here.
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+# The bot a Jarvis creation request goes to (its own workflow bot).
+chatBot: identity-advisor
+
+ticketType: identity-review
+
+workflow:
+  name: Identity Access Review
+  # No `pipeline:` — single-bot worker dispatch. The interactive access review uses the
+  # direct BotNodeClient path in identity-routes; a ticketType=identity-review ticket
+  # (e.g. a future scheduled "what needs reconnecting" check) routes to the same bot.
+  workerBot: identity-advisor
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BOTS — the identity-advisor (reason-only; runs inline on the api container,
+# registered in BOTH swarm-bot-registry blocks — framework-resident). The persona
+# here is a package COPY for the registrar; the node keeps using /app/ai-lab (core).
+# ─────────────────────────────────────────────────────────────────────────────
+bots:
+  - agentId: a0000000-0000-0000-0000-000000000045
+    name: identity-advisor
+    posture: inline
+    persona: personas/identity-advisor.yaml
+    role: identity/access-advisor
+    capabilities:
+      - connection-inventory-review
+      - access-health-review
+      - expired-login-detection
+      - duplicate-account-detection
+      - stale-connection-detection
+      - missing-connector-suggestion
+      - default-account-check
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COCKPIT UI SURFACE — one ribbon icon opens the Identity Hub (served by this
+# package's routes at /api/identity/). The page lists the signed-in user's
+# connected accounts and handles open / reconnect / connect + the access review.
+# ─────────────────────────────────────────────────────────────────────────────
+ui:
+  static:
+    - toolName: identity-home
+      label: Identity Hub
+      icon: codicon codicon-key
+      iframeUrl: /api/identity/
+      section: top
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ROUTES — the packaged surface router, mounted /api/identity on activation. (In
+# core server.ts this was createIdentityRoutes behind requiresAuth; it now mounts
+# from this package.)
+# ─────────────────────────────────────────────────────────────────────────────
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/identity/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/expiring-connection-briefings.js
+    factory: createExpiringConnectionBriefingRoutes
+    mountPath: /api/identity/briefings
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/identity-routes.js
+    factory: createIdentityRoutes
+    mountPath: /api/identity
+    auth: oidc   # what core server.ts mounted (requiresAuth — ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+# No migrations: the hub reads the existing connector store via /api/connect/list +
+# connector-tenancy — no tables of its own.
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  defaultView: identity-home
+
+# Configurable Home data, with legacy tiles for older cores.
+summary:
+  path: /api/identity/summary
+  tilesPointer: /tiles
+  itemsPointer: /items
+  metricsPointer: /metrics

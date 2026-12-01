@@ -1,0 +1,202 @@
+/* ═══ Little Monsters — the package skin the cockpit wears while this app is focused ═══
+ *
+ * One Little Monsters look everywhere: this skin is the same playful classroom palette the
+ * package pages and the classroom experience use (cream paper, soft lavender surfaces, a warm
+ * violet accent, sunny gold), so a learner sees the same app whether it is opened from the
+ * cockpit ribbon, from the classroom experience or on its own. Everything here is scoped to
+ * [data-theme="little-monsters"]; the cockpit applies it transiently for `theme: little-monsters`
+ * and the shared surface-theme bootstrap copies it into the app's own pages.
+ *
+ * CHANGE LOG
+ * ---------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * ---------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Initial LM education theme (purple)
+ * 2   | maintainer@emeraldcoastsystemsgroup.com   | Teal/orange/cream mascot palette, header mascot badge, bubbly ribbon
+ * 3   | maintainer@emeraldcoastsystemsgroup.com   | Wider docked rail (64px) so the active pill and scrollbar fit
+ * 4   | maintainer@emeraldcoastsystemsgroup.com   | Aligned with the classroom skin (light, violet) so the package, the cockpit and the classroom experience share one Little Monsters look; kept the mascot wordmark, bubbly ribbon and rail width
+ * 5   | maintainer@emeraldcoastsystemsgroup.com   | Define --text-on-accent and --ds-font tokens and style .jarvis-chat surfaces under [data-theme="little-monsters"] so both the cockpit Concierge rail and the Class Tutor window match Little Monsters' warm cream, lavender, and violet palette with crisp white Send button contrast
+ * ---------------------------------------------------------------------------
+ */
+
+[data-theme="little-monsters"] {
+  color-scheme: light;
+  --text-on-accent: #ffffff;
+  --ds-font: "Segoe UI", Inter, system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  /* ── Background: warm paper with a lavender second surface ── */
+  --bg-primary: #fbf8f5;
+  --bg-secondary: #f4eef9;
+  --bg-tertiary: #efe6f6;
+  --bg-card: #ffffff;
+  --bg-card-hover: #fdfbff;
+
+  /* ── Borders ── */
+  --border-color: #ebdff5;
+  --border-color-hover: #d8c3e8;
+
+  /* ── Text ── */
+  --text-primary: #342845;
+  --text-secondary: #584670;
+  --text-muted: #796694;
+
+  /* ── Accent: playful violet, the monster's horn-blue as the active tone ── */
+  --accent-primary: #6c4f97;
+  --accent-primary-hover: #8664b8;
+  --accent-gradient: linear-gradient(135deg, #6c4f97 0%, #a47ec9 100%);
+  --accent-glow: rgba(108, 79, 151, 0.22);
+
+  /* ── Status ── */
+  --status-success: #15803d;
+  --status-active: #2563eb;
+  --status-warning: #b45309;
+  --status-error: #b91c1c;
+
+  /* ── Glass ── */
+  --glass-bg: rgba(108, 79, 151, 0.05);
+  --glass-bg-heavy: rgba(108, 79, 151, 0.10);
+  --glass-border: rgba(108, 79, 151, 0.14);
+  --glass-highlight: linear-gradient(135deg, rgba(108, 79, 151, 0.12) 0%, rgba(242, 201, 76, 0.10) 55%, rgba(108, 79, 151, 0) 100%);
+  --glass-blur: 16px;
+  --glass-blur-light: 10px;
+
+  /* ── Inputs, scrollbar, shadows ── */
+  --input-bg: #ffffff;
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: rgba(108, 79, 151, 0.25);
+  --panel-shadow: 0 10px 30px rgba(52, 40, 69, 0.10);
+  --card-shadow: 0 4px 14px rgba(52, 40, 69, 0.06);
+  --depth-shadow: 0 20px 50px rgba(52, 40, 69, 0.16);
+
+  /* ── Little Monsters custom tokens (used by the education pages) ── */
+  --lm-xp-bar: linear-gradient(90deg, #6c4f97 0%, #c9a55a 100%);
+  --lm-streak-fire: #f97316;
+  --lm-sunburst: #f2c94c;
+  --lm-mascot-bg: rgba(108, 79, 151, 0.12);
+  --lm-flashcard-front: #ffffff;
+  --lm-flashcard-back: #f4eef9;
+  --lm-quiz-correct: #15803d;
+  --lm-quiz-incorrect: #b91c1c;
+  --lm-quiz-pending: rgba(108, 79, 151, 0.28);
+}
+
+/* ═════ Playful flourishes, scoped to the LM theme so nothing else is touched. ═════ */
+
+/* A soft sunburst behind the cockpit, echoing the logo's halo. */
+[data-theme="little-monsters"] body,
+[data-theme="little-monsters"] .cockpit-body {
+  background-image:
+    radial-gradient(900px 520px at 14% -12%, rgba(242, 201, 76, 0.16), transparent 60%),
+    radial-gradient(760px 520px at 102% -4%, rgba(108, 79, 151, 0.10), transparent 55%);
+  background-attachment: fixed;
+}
+
+/* Header: the mascot replaces the generic glyph; the wordmark takes the accent gradient. */
+[data-theme="little-monsters"] .logo > svg { display: none; }
+[data-theme="little-monsters"] .logo::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  margin-right: 4px;
+  border-radius: 9px;
+  background: url("/api/education/mascot.png") center / contain no-repeat;
+  filter: drop-shadow(0 2px 4px rgba(52, 40, 69, 0.25));
+}
+[data-theme="little-monsters"] .logo-text {
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  background: var(--accent-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Bubbly ribbon: rounder buttons, a gentle lift on hover, a glowing active pill. */
+[data-theme="little-monsters"] .ribbon-btn {
+  border-radius: 14px;
+  transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+[data-theme="little-monsters"] .ribbon-btn:hover {
+  transform: translateY(-2px) scale(1.04);
+  background: var(--lm-mascot-bg);
+}
+[data-theme="little-monsters"] .ribbon-btn.active {
+  box-shadow: inset 0 0 0 2px var(--accent-primary), 0 4px 14px -6px var(--accent-glow);
+}
+[data-theme="little-monsters"] .ribbon-group-label {
+  color: var(--accent-primary);
+  font-weight: 700;
+}
+
+/* Friendlier corners on the big surfaces. */
+[data-theme="little-monsters"] .glass-card,
+[data-theme="little-monsters"] .panel,
+[data-theme="little-monsters"] .card {
+  border-radius: 16px;
+}
+
+/* ── Docked rail width ──
+   The bubbly active pill (inset ring + hover scale) plus the tray's thin scrollbar (this app
+   ships 13+ icons — it always overflows) don't fit the framework's 48px collapsed rail.
+   Desktop-only: the ≤640px drawer keeps the framework's 240px mobile width. */
+@media (min-width: 641px) {
+  [data-theme="little-monsters"] .ribbon-nav { width: 64px; min-width: 64px; }
+  [data-theme="little-monsters"] .ribbon-nav:hover { width: 176px; }
+}
+
+/* ── Shared Jarvis chat window (Concierge rail & Class Tutor) ──
+   Keep all core Jarvis chat controls consistent while adopting Little Monsters' warm paper canvas,
+   soft lavender surfaces, rounded corners, and violet accent with crisp white on-accent ink. */
+[data-theme="little-monsters"] body.jarvis-chat {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--ds-font);
+}
+[data-theme="little-monsters"] .jarvis-chat .jc-header {
+  background: var(--bg-card);
+  border-bottom-color: var(--border-color);
+}
+[data-theme="little-monsters"] .jarvis-chat .jc-name {
+  color: var(--text-primary);
+  font-weight: 800;
+  letter-spacing: -0.2px;
+}
+[data-theme="little-monsters"] .jarvis-chat .jc-composer {
+  background: var(--bg-card);
+  border-color: var(--border-color-hover);
+  border-radius: 20px;
+  box-shadow: var(--card-shadow);
+}
+[data-theme="little-monsters"] .jarvis-chat .typer button {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--text-on-accent);
+  border-radius: 12px;
+}
+[data-theme="little-monsters"] .jarvis-chat .typer button:hover {
+  background: var(--accent-primary-hover);
+  border-color: var(--accent-primary-hover);
+}
+[data-theme="little-monsters"] .jarvis-chat .jc-welcome .chip {
+  background: var(--bg-card);
+  border-color: var(--border-color-hover);
+  color: var(--text-primary);
+  border-radius: 999px;
+  font-weight: 600;
+}
+[data-theme="little-monsters"] .jarvis-chat .jc-welcome .chip:hover {
+  border-color: var(--accent-primary);
+  background: var(--bg-secondary);
+}
+[data-theme="little-monsters"] .jarvis-chat #convo .msg.user {
+  background: var(--bg-secondary);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+[data-theme="little-monsters"] .jarvis-chat .jc-history,
+[data-theme="little-monsters"] .jarvis-chat .jc-tools {
+  background: var(--bg-secondary);
+  border-color: var(--border-color);
+}

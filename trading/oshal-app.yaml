@@ -1,0 +1,1447 @@
+# CHANGE LOG: 68 | maintainer@emeraldcoastsystemsgroup.com | 1.62.3: declare read-only `approvals:` (`/api/trading/approvals-queue`, `/approvals`) for `/cockpit/?screen=approvals` (`Open in Intelligent Trades` only; zero inline approve/decline actions and zero `orderAuthority` closure changes).
+# CHANGE LOG: 67 | maintainer@emeraldcoastsystemsgroup.com | 1.62.2 (lane QUANTLIB1): the blue proof of 1.62.0 showed bot-fast recall three library passages on every library question and name its source on 3 of 8. The concierge persona now ends a library answer with one source line per passage it used, copied from the passage's own QUANT LIBRARY line (title, authors, year, SUMMARY or FULL TEXT, link), says a summary is a summary, and writes a source line only for what this turn recalled. The kernel reads one persona text for every model, so the wording is the one bot-fast follows, measured by replaying a concierge library turn to it (tests/live/quant-library-botfast-replay.mjs, 8 questions x 5: 1.62.1's text 24/40, this text 38/40 and 39/40). The live proof and the replay share one citation grade (title and author, a summary said as one). Persona and tests only: no route, tool, schedule, migration, grant, egress or orderAuthority change.
+# CHANGE LOG: 66 | maintainer@emeraldcoastsystemsgroup.com | 1.62.1 (1.61.4 renumbered after 1.62.0): the process copy of archived day prices is removed (on blue, 1.61.3's 25 stock answers made 37 World archive reads: a caller who can write gets a fresh process for every non-GET call, so nothing kept in memory reaches the next call), and the 1.61.3 notes now say what happened. trading_quant_options is always called for an options question, even when no Schwab login seems connected (bot-fast answered one with no tool on blue). The live proof gives the first price-reading answer 2.5 s for the World archive's accepted cold read. No route, schedule, migration, grant, egress or orderAuthority change.
+# CHANGE LOG: 65 | maintainer@emeraldcoastsystemsgroup.com | 1.62.0 (lane QUANTLIB1; Roger 2026-11-17: "does the quant have finance books and finance research papers loaded in its rag"): the trading concierge reads the quant library through the engine's knowledge rail. `uses: rag`, Print Inbox as an optional dependency, and two read-only imports for trading-concierge: Print's tenant shelf `quant-library` (curated finance texts and summaries, every licence recorded) and the person's own `my-knowledge` (books they file "Private to me"). Recall injects up to three cited passages per import into the concierge's turns; the persona cites them and says when a passage is a summary. Needs kernel K1 (db68776d): on an older kernel a catalog-free manifest with ragBindings does not load. No route, tool, schedule, migration, grant or orderAuthority change (closure unchanged).
+# CHANGE LOG: 64 | maintainer@emeraldcoastsystemsgroup.com | 1.61.3, from the 1.61.2 blue proof: bot-fast called trading_quant_run for two stock questions and stopped at trading_quant_explain for a calculation. trading_quant_run is described as the desk's own pass in Trading's single process that answers no question; explain says it computes nothing and that the tool it names follows; stock and calculate say when they apply, with or without Schwab; the persona drops the 1.61.x rule that sent the concierge to the desk for an unavailable rate; and no lab answer names trading_quant_run. The first stock answer took 2.2 s: the kernel's World archive read was 1,966 ms of it. A process copy of archived day prices was added for that, but it never hit: the kernel runs every non-GET call from a caller who can write in a fresh process (removed in 1.62.1). No route, schedule, migration, grant, egress or orderAuthority change.
+# CHANGE LOG: 63 | maintainer@emeraldcoastsystemsgroup.com | 1.61.2: a desk run on blue took 22.8 s although the reference read stopped waiting at 1.5 s: the kernel serves a package's outside read before it reads the package's answer and held it to its own 20-second egress timeout. Every reference read now asks the kernel to end it within the pass's budget (timeoutMs, kernel dev/native-parity), the desk reads a source only where the read can be ended in time (on an older kernel nothing is read and every answer says why), and the pass's 12-second budget now includes its refresh. The Treasury's server never answered the old User-Agent (an address in parentheses); the plain agent answers in half a second. No route, schedule, migration, grant, egress or orderAuthority change.
+# CHANGE LOG: 62 | maintainer@emeraldcoastsystemsgroup.com | 1.61.1: the blue proof's risk and factors answers took 20 seconds (FRED never answered this host) and Trading serves one call at a time, so the wait held up the stop watcher. Interactive quant tools now read only cached reference data and answer at once ("unavailable right now" with the reason); the Quant desk's own passes refresh one due source each inside 1.5 seconds. The bill rate comes from the U.S. Treasury (egress home.treasury.gov replaces fred.stlouisfed.org); the French library is asked without the Accept header it refused. trading_quant_explain leads a "what is" question so the local model calls it.
+# CHANGE LOG: 61 | maintainer@emeraldcoastsystemsgroup.com | 1.61.0: the quant's real reference data and option chains: the official daily Fama-French three factors (Kenneth R. French Data Library) in the factors view, the 3-month Treasury bill rate (DTB3 via FRED) as the default risk-free rate, both cached per person and attributed, through two new egress hosts (mba.tuck.dartmouth.edu, fred.stlouisfed.org); and trading_quant_options over the caller's real Schwab option chain (the kernel's trading.chains, kernel 21e634f8), which says plainly when there is none. Still no manifest route, schedule, migration, grant or orderAuthority change.
+# CHANGE LOG: 60 | maintainer@emeraldcoastsystemsgroup.com | 1.60.0: the quant's toolkit: seven research-only tools over the math core (trading_quant_explain, calculate, stock, portfolio, pair, simulate, overfitting) on routes the Quant router serves under /api/trading/quant/lab, the trading concierge's read-in of the fifty ideas with its honesty rules, and the history test keeping each signal's monthly results for the overfitting check (engine 7). Prices are the caller's own Schwab candles or, with no Schwab login, the World archive's recorded day prices, always labelled. No manifest route, schedule, migration, grant or orderAuthority change (closure unchanged).
+# CHANGE LOG: 59 | maintainer@emeraldcoastsystemsgroup.com | 1.59.0: the quant's deterministic math core under routes/quant/math (statistics, returns and money arithmetic, regressions and tests, options and the Greeks, GARCH and GJR-GARCH, portfolios, risk, unit-root and cointegration tests, the Kalman filter, Monte Carlo and the bootstrap, backtest-overfitting statistics, market microstructure, factor models), each guarded on textbook and reference values. Research arithmetic only: no route, tool, schedule, migration, grant or orderAuthority change, and no math module joins the closure (29 files, unchanged).
+# CHANGE LOG: 58 | maintainer@emeraldcoastsystemsgroup.com | 1.58.1: account details draws a holding's price against the comparison symbol again. Its daily prices are read from GET /api/trading-charts/bars, where the charts route serves them; 1.58.0 read GET /api/trading/bars, which no route serves, so production showed "Price comparison unavailable". tools/ui/native-account-details.js only, plus its test host and browser guard. Version only here: no route declaration, tool, schedule, migration, grant or orderAuthority change.
+# CHANGE LOG: 57 | maintainer@emeraldcoastsystemsgroup.com | 1.58.0: Intelligent Trades opens on a portfolio overview (the total with today's change, value over time with range buttons and daily bars, one card per account, a comparison with SPY and BIL, one holdings table, each approval's end date with a plain warning when it ends within 14 days or before the next trade); the 1.57.0 cards move to a Trading status tab; account details reads its value history from GET /paper/values instead of a read that saves first, which the native kernel refuses. GET /paper/values inside the existing paper routes. Version only here: no route declaration, tool, schedule, migration, grant or orderAuthority change.
+# CHANGE LOG: 56 | maintainer@emeraldcoastsystemsgroup.com | 1.57.1: Review blockers goes visibly to what holds the allocation up. On the account page the evidence section now leads with exactly the holdings the watcher's record names, each with its reason in plain words and what the person can do; their rows are marked in the targets table; every next step scrolls to its own content and focuses it, open or closed. Version only here: presentation only, no route declaration, tool, schedule, migration, grant or orderAuthority change.
+# CHANGE LOG: 55 | maintainer@emeraldcoastsystemsgroup.com | 1.57.0: the Accounts screen answers from saved records whether each account is running or parked and in what, what it did today and why its value moved, with a source and a time on each part (GET /paper/today inside the existing paper routes). Version only here: no route declaration, tool, schedule, migration, grant or orderAuthority change.
+# CHANGE LOG: 54 | maintainer@emeraldcoastsystemsgroup.com | 1.56.0: lead account management with a dated outcome, one local review step and directly available Deactivate while preserving all execution authority and controls.
+# 44 | maintainer@emeraldcoastsystemsgroup.com | 1.55.0: Dated execution evidence and target versus holding comparison, distinct live approval/schedule controls and truthful paper status. No order or performance calculation change.
+# CHANGE LOG: 53 | maintainer@emeraldcoastsystemsgroup.com | 1.54.1: the Trades page's start-up runs to the end again, and the page is titled Intelligent Trades. 1.54.0 registered its document session without naming the application; the kernel helper refuses that, and because the call came first, the research hand-off was never received, Go under "Continue your research" did nothing and the connected actions were never mounted (a page error on every open). tools/ui/connected-actions.js now names the application; tests/native-handoff-registration.test.js runs the page's script against the kernel's own helper when a kernel checkout is named and against its exact refusal otherwise. tools/trading.html's title read "Trading"; it is the display name (tests/native-page-title.test.js).
+# CHANGE LOG: 52 | maintainer@emeraldcoastsystemsgroup.com | 1.54.0: conform Intelligent Trades to the Create concierge pattern (create/oshal-app.yaml, video/oshal-app.yaml): add dedicated front-desk inline chatBot trading-concierge (personas/trading-concierge.yaml, claude-code, plain prose, ```tool_call fence, tool-first Schwab and watchlist checks, back-office hand-off to trading-analyst), add screen-mirroring watchlist tools (trading_watchlist, trading_watchlist_add, trading_watchlist_remove), and mount registerDocumentSession in tools/ui/connected-actions.js. orderAuthority untouched.
+# CHANGE LOG: 51 | maintainer@emeraldcoastsystemsgroup.com | 1.53.9: a saved-record read that meets another writer's commit mid-scan is read again (twice at most). Production 2026-11-09 15:20Z and 17:20Z: the paper autopilot's strategy lookup failed with "conflict: scoped collection revision changed" while the person's portfolio watcher saved its watch record in the same minute. Reads only; no order path, route, tool or authorization changes.
+# CHANGE LOG: 50 | maintainer@emeraldcoastsystemsgroup.com | 1.53.8: the description says what Jarvis hands this application for the person's portfolio: the connected Schwab account's positions, day change and its performance over a week, a month or a year against the S&P 500 (the Trading Performance tool). Jarvis names an application from its description (kernel ADR-212); "How did my stocks do last week?" went to Finance, whose description also claimed the person's brokerages and holdings, in kernel scoreboard round 3 (adr212-40c4ddd8) and on production, while only this application reports a period's performance. Description and version only; no route, tool or authority changes.
+# CHANGE LOG: 49 | maintainer@emeraldcoastsystemsgroup.com | 1.53.7: compare bound timestamptz parameters in the five-minute account observation upsert predicate so native package SQL never evaluates EXCLUDED outside DO UPDATE SET; orderAuthority and broker execution gates stay untouched.
+# CHANGE LOG: 48 | maintainer@emeraldcoastsystemsgroup.com | 1.53.6: the design standard on the Accounts landing (UX audit decision intelligent-trades--intelligent-trades-home), UI files only and nothing in the orderAuthority closure: the page declares its dashboard contract; the real-capital hero is drawn only once a real account is connected; an account tile is a card, not a button around its buttons; the connected-login roster and Discover accounts open from Settings; sizes and radii on the standard's scales, no wash, no hover lift, 44px controls; on a phone the four sections are one bottom bar.
+# CHANGE LOG: 47 | maintainer@emeraldcoastsystemsgroup.com | 1.53.5: admit validated daily strategies on connected account pages, guarantee a 252-session research window default without changing orderAuthority, default monthly presets to whole shares, and add saved-strategy assignment controls on local paper accounts.
+# CHANGE LOG: 46 | maintainer@emeraldcoastsystemsgroup.com | 1.53.4: refuse delayed Quant paints and further manual passes after navigation; retain account detail render, request and selected-holding guards.
+# CHANGE LOG: 45 | maintainer@emeraldcoastsystemsgroup.com | Teach strategy tools the actual daily presets, separate account classes and passing-validation requirement; allow the bounded historical read to finish.
+# CHANGE LOG: 44 | maintainer@emeraldcoastsystemsgroup.com | 1.53.0: saved selected-stock daily Quant model, shared price factors for replay and runtime, bounded extended history, desktop/phone persistence; matching native daily mandate release required.
+# CHANGE LOG
+# 42 | maintainer@emeraldcoastsystemsgroup.com | 1.52.0: database-persisted daily ETF models separate taxable margin from cash retirement accounts. Share completed-session signals across replay and execution, require exact-capital full/held-out/stressed validation, reject monthly authority and retain fractional remnants. Failed validation remains blocked; account metadata retains saved assignments and cannot replace an active strategy. No automatic account assignment or activation.
+# 43 | maintainer@emeraldcoastsystemsgroup.com | 1.52.1: bind the stock Quant proposal to the explicitly published signal and matching evidence instead of the failed composite fallback. Refuse failed rankings, hide older target lists, and show each exact account's saved execution cadence without claiming daily stock execution.
+# 41 | maintainer@emeraldcoastsystemsgroup.com | 1.51.6: an unarmed daily Quant strategy review with exact-account comparisons, dated evidence and explicit validation gaps. Show actual account execution and fills. Reconciled protective sales no longer freeze every remaining allocation; stopped-symbol purchases remain deferred. Kernel 54f836e4 keeps activated database settings across releases.
+# 40 | maintainer@emeraldcoastsystemsgroup.com | 1.51.3: from the demo line, for every installation: with no brokerage connected the Strategies landing lists the person's paper accounts (what each runs, armed state, last pass) with paths to Reports and Strategy research, instead of the dead-end "No connected trading accounts" panel, and the landing's live-account line reads as state, not an instruction. UI only; no route, schedule or authorization change.
+# 38 | maintainer@emeraldcoastsystemsgroup.com | 1.51.1: pressing Film in a real browser showed nothing: the panel redrew after every pass and replaced its status line. The line now survives, counts the accounts down and says why nothing was filmed. A press after the session rolls at 11 pm Central films the newest saved report, and a report with no connected accounts says so.
+# 39 | maintainer@emeraldcoastsystemsgroup.com | 1.51.2: the daily report, Quant desk and Futures study declare startsItself: none places an order or spends money, and each answers 200 for a person who has set nothing up. The watcher (real orders), paper autopilot (409 until armed) and report film stay a person's decision. Guarded by tests/native-jobs-start-themselves.test.js.
+# 37 | maintainer@emeraldcoastsystemsgroup.com | 1.51.0: Roger: an installable application must not need command-line host steps. The report films now render inside Trading itself: slides drawn by the installation's ffmpeg with the image's DejaVu fonts, narration from the kernel's voice.speak (the installation's own voice settings), files in the package's lasting storage (lastingStorage: true). One account per call, so the report-video schedule fires every five minutes from 5:20 to 5:55 pm Central and the page repeats the call. The report studio engine container, its install script and the engine.exchange use are removed: no container, link unit or OSHAL_PACKAGE_ENGINES entry.
+# 36 | maintainer@emeraldcoastsystemsgroup.com | 1.50.1: report films: a long value such as the assigned research strategy name printed over its label on the account slide of the first real film; it now drops to its own row, smaller, cut with an ellipsis if it still does not fit (guarded by the layout test with real Pillow text boxes).
+# 35 | maintainer@emeraldcoastsystemsgroup.com | 1.50.0: the OSHAL report is a film again, the platform way. The report-video schedule (weekdays after the daily report saves) feeds the saved report to the package's report studio engine (trading/engine, the circuit-lab shape: Pillow slides, Kokoro am_michael narration, the owner's silent presenter clip, ffmpeg) over the kernel's engine.exchange relay; the engine renders ONE VIDEO PER CONNECTED ACCOUNT into the lasting directory, migration 014 keeps the owner-scoped index, and the Reports page lists and plays them with byte ranges (the little-monsters prep-media shape). Replaces the Docker-era Daily Trade Recap render rail; no broker call, no external upload, no model spend.
+# 34 | maintainer@emeraldcoastsystemsgroup.com | 1.49.0: Roger: the desk found no buys among legitimate companies that just took a 25% hit. The deep-dip price signal ranks the furthest falls from the 52-week high and is graded by the history test; the quality-dip ranking (25%+ below the high, profitable, growing revenue in the latest annual filing, deepest first) joins the forward-judged signals, the Rank by choices and the concierge brief. Research only, as before.
+# 33 | maintainer@emeraldcoastsystemsgroup.com | 1.48.3: Quant desk industry names that fit what they hold, such as Builders & contractors and Oil majors & refining, and JPMorgan keeps its industry although its SEC record is too large to read.
+# 32 | maintainer@emeraldcoastsystemsgroup.com | 1.48.2: the history test's first limit no longer treats a gap above SPY as the warning sign. On the wider pool the list trails SPY, and the missing failed companies still flatter every signal.
+# 31 | maintainer@emeraldcoastsystemsgroup.com | 1.48.1: a Quant desk read that fails gets a second try once the sweep ends. ADP, CME, ENB and LH were marked as having no data on the first full read and read fine a minute later.
+# 30 | maintainer@emeraldcoastsystemsgroup.com | 1.48.0: Roger asked to widen what the Quant desk assesses. It now reads about 3,400 names: the largest listed companies, every name members of Congress have disclosed trading, and themes such as mining, metals, uranium and crypto. Own storage, because the old write read the whole table each time; passes of 12 seconds once a minute, because Trading serves one call at a time and a long pass would hold up the stop watcher.
+# 29 | maintainer@emeraldcoastsystemsgroup.com | 1.47.5: the Quant desk's buttons say what they did. Both worked for Roger, but the repaint wiped the message and all he saw was a flicker.
+# 28 | maintainer@emeraldcoastsystemsgroup.com | 1.47.4: the watcher starts when anything is activated. Activating live trading or watcher exits starts the job that acts on them, and opening the page restarts one the kernel suspended while an approval is active. A job the person deactivated on purpose stays off.
+# 27 | maintainer@emeraldcoastsystemsgroup.com | 1.47.3: the Quant desk paces its price reads to 75 a minute, so it cannot crowd out the watcher on Schwab's shared request limit.
+# 26 | maintainer@emeraldcoastsystemsgroup.com | 1.47.2: the market condition measures the average stock and the momentum leaders, because SPY read 3% off its high while the leaders were 40-50% off theirs; a strong rank far below its high carries a caution; the chart shows the leading signal with and without the biggest winners.
+# 25 | maintainer@emeraldcoastsystemsgroup.com | 1.47.1: from the first run on real prices. A signal resting on a list's eventual winners reads Promising, not Holds up: 12-month momentum fell from 63% to 23% a year without the biggest winners. The list is led by the signal with the best evidence, not the composite, which failed its own test. The 2022 row is the months actually held in 2022, and a bad old candle retries a shorter window.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | 1.47.0: the research-only Quant desk. A person schedule scores a broad list after each close from ten years of Schwab daily prices, publishes a ranked list with reasons, a history test of each fixed signal and a forward scoreboard against SPY. New tools read it, turn it on and run a pass. Mounted inside /api/trading, so no route or other schedule-authority field changes, and nothing in the orderAuthority closure changes.
+# 23 | maintainer@emeraldcoastsystemsgroup.com | 1.46.1: putting a strategy on a paper account computes its current targets first and refuses with the reason when a year of daily prices cannot be read (the archive serves 365 days, short of the monthly warmup; Schwab read-only history is what backtests use), and the reply shows the targets it will hold.
+# 22 | maintainer@emeraldcoastsystemsgroup.com | 1.46.0: a saved strategy runs on a paper account. trading_paper_strategy (POST /api/trading/paper/books/{ref}/strategy) assigns it and starts the account; each scheduled pass of a regular session rebalances the simulated book in whole shares to the strategy's current targets once per decision. The concierge designs, saves and runs a strategy on paper in one conversation; real accounts stay the owner's own steps.
+# 21 | maintainer@emeraldcoastsystemsgroup.com | 1.45.1: the Trading page switches the person's paper schedule on whenever they have an armed paper account (in their own session, as Start does), so a paper account the concierge creates in chat trades without a separate button. The analyst says so.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | 1.45.0: the concierge sets up paper trading. Route tools over the local paper account routes list, create (armed), start and stop simulated accounts; the accounts read adds the reference book, each account's last tick and when the person's paper schedule last ran. Switching that schedule on stays the person's own consent on Reports → Local paper accounts. No broker path and no order code changed.
+# 19 | maintainer@emeraldcoastsystemsgroup.com | Owner approvals bind to the declared order code (orderAuthority) instead of the whole package, so page, chart and concierge releases keep them; the concierge can save research strategies, backtest them on an account against SPY and compare them with the strategy the account runs.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | Account details page per connected account: holdings, recorded account value, value change vs a benchmark, gain/loss bars per holding and any holding's daily price vs a comparison symbol; separate Manage strategy and Account details dashboard links; clearer capital-cap refusal.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | Clear account totals, visible form controls and compact strategy and watcher activation reviews in light and dark themes.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | Restore the Accounts dashboard and make strategy assignment and watcher controls directly reachable from Strategies.
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR                                    | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 15 | maintainer@emeraldcoastsystemsgroup.com | Explicit historical research ends and native-bound extended history; monthly signals use their actual completed-month cutoff while current broker checks stay fresh.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | Combined next-open strategy and moving-stop studies with chronological selection, continuous later evaluation, allocation-only/SPY/DIA/cash comparisons and no new financial authority.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | Exact account-page whole-account review, debt-aware sizing, later-study disclosure and fill-reconciled bounded allocation chunks.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Fresh native strategy authority, per-invocation submission receipts and exact protective-study evidence on account pages.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Account management pages, ratcheting position-backstop research and original-owner expected funding, with separate model and broker protection states.
+# 1 | maintainer@emeraldcoastsystemsgroup.com | TRADE-01 native paper autopilot: migrations/002-native-paper.sql, the /api/trading/paper mount (routes/trading-paper-routes.js) and the person-activated paper-autopilot schedule. Version unchanged.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Declare www.sec.gov and data.sec.gov as outbound hosts: Research's SEC filings section was refused by the kernel egress ("www.sec.gov is not a declared outbound host") and showed unavailable. Version unchanged.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Declare chatBot: trading-analyst. The Intelligent Trades concierge opened on futures-research-analyst (the first declared bot), which answers a conversation with a json futures study; the analyst answers in prose. Version unchanged.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | trading_accounts reads GET /api/trading/accounts (every connected Schwab account with balances and holdings): asked to pull up the owner's Schwab accounts, Jarvis answered there were none, because its account and positions tools read only the paper book.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | migrations/006-native-futures-predictions.sql: forward research calls of the native Futures study (FUT-01 slice 4).
+# 8 | maintainer@emeraldcoastsystemsgroup.com | migrations/005-native-futures-reviews.sql: research reviews of native Futures runs (FUT-01 slice 3).
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Declare the futures-research schedule (02:15 New York, Tuesday-Saturday, runsAs user): it runs the person's saved native Futures study once a night through POST /api/trading/autopilot/futures/tick.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | migrations/004-native-futures-research.sql: the native Futures study's saved settings and run ledger (FUT-01).
+# 5 | maintainer@emeraldcoastsystemsgroup.com | trading_status and trading_positions read their routes (GET /api/trading/status, /positions) instead of a cli script the native kernel never runs, and trading_account reads GET /api/trading/account for cash and buying power: asked what the paper book holds and its cash, the concierge answered with equity only and never named the holding or the cash.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | migrations/003-native-predictions.sql: the Algorithms scan recorded into oshal_trading_predictions, which the native kernel never provisioned, so every scanned symbol failed and the scan showed an empty table.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Roger, 2026-11-04: the default look is now Light Blue, "the white background blue highlights"; this package declared midnight, so it now declares light-blue. A person's saved theme still wins.
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — trading ("Intelligent Trades", ADR-052)
+#
+# Signal-justified stock trading. The app captures market signals into immutable
+# snapshots, the trading-analyst bot reasons over them into a decision tree, and
+# the controller executes the decision via the provider-agnostic BrokerAdapter
+# (Alpaca paper / Schwab live). Every order is FK-bound to its decision, which
+# references the signal(s) that triggered it — a trade with no justification is
+# unrepresentable (ADR-052).
+#
+# Carved out of OSHAL core 2026-07-20 (ADR-085 Wave 3, "skill with a surface" —
+# ADR-093: ONLY the surface carves). NOTE: the package DIR is `trading` (install
+# with `oshal-app install trading`) but the app NAME stays `intelligent-trades` —
+# the exact identity the kernel manifest (swarm-apps/trading.yaml) registered, so
+# ?app=intelligent-trades URLs, the tool-intelligent-trades-home default tile,
+# guest-tier records, and the 'intelligent-trades' queue id all survive the carve
+# unchanged. What STAYS framework-resident (ADR-093):
+#   - the ENGINE: src/features/trading (BrokerAdapter/reader, market data,
+#     algorithms, ensemble, sizing/portfolio, risk policies) and EVERY
+#     src/app/trading-*.ts module — trading-engine.ts (placeDecisionOrder with
+#     the env-level live_blocked gate: TRADING_LIVE_ENABLED + explicit confirm;
+#     analyzeAndRecordDecision; recordOrder/rebindOrder;
+#     resolveMaturedPredictions), trading-schema.ts, the 8 dispatch/reconcile
+#     loops (swing/schedule/review/research/optimize/assess, reconcile,
+#     reconcile-ledger — the AUTOPILOT itself), the strategy-lab sim/ops/store,
+#     config-overrides, strategy-params, daily-equity/rotation/peaks/gate-block
+#     stores. The kernel's risky-write-guards.spec.ts keeps the live_blocked +
+#     confirm-string source guard at the engine; THIS package's
+#     tests/trading-surface-live-gate.spec.ts pins the surface gates.
+#   - src/app/routes/trading-routes-helpers.ts (callerSub/resolveMode/servePage/
+#     guardrails — global-search + the engine import it) — the packaged routes
+#     import it back via @/app/routes/trading-routes-helpers;
+#   - the trading-analyst / trading-research-analyst / weather-analyst registry
+#     entries + ai-lab personas (the personas/ here are package COPIES for the
+#     registrar), the trading-bot + weather-bot compose containers;
+#   - scripts/oshal-trade-ops.js (the trading_* CLI the tools below invoke — it
+#     speaks HTTP to the same /api/trading* paths this package mounts), the
+#     watchdog/recap/regression CLIs, migrations 034/035/072 (the routes also
+#     lazily self-heal the schema via the kernel ensureTradingSchema);
+#   - ALL TRADING_* compose env, the schedule pins, strategy-log.md, and the
+#     tool-intelligent-trades-home default tile in
+#     config-seed/profiles/oshal-framework.json (carved apps keep their tiles).
+# This package is the app: the four route surfaces (/api/trading,
+# /api/trading/autopilot, /api/trading/lab, /api/trading-charts), trading.html +
+# the vendored chart lib, the manifest (bots, tools, workflow, surface), and the
+# surface guards that carved with their subjects.
+# Framework: OSHAL (see docs/adr/085-remote-app-packages-and-registries.md)
+# ─────────────────────────────────────────────────────────────────────────────
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.51.5: Trading's Turn on buttons name no spending figure. A job's cap is what is saved on its row on the Jobs screen (Roger, 2026-11-04).
+
+# CHANGE LOG: 69 | maintainer@emeraldcoastsystemsgroup.com | 1.62.4: declare separate version-two continuity execution authority, retain the exact approved version-one closure, and leave candidate execution refused without explicit native admission. No existing account adoption or schedule change.
+# CHANGE LOG: 70 | maintainer@emeraldcoastsystemsgroup.com | 1.62.5: retire dead legacy CLI tools trading_autopilot, trading_scan, and trading_trade (pointed at nonexistent /app/scripts/oshal-trade-ops.js; the native kernel offers only executorType api tools). No route, schedule, migration, grant, or orderAuthority change.
+name: intelligent-trades
+suite: ai-finance   # ADR-097: primary catalog shelf (tools keep their own category:)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: trade-decision
+      unit: trade decision
+      tier: T2
+      generation: none
+      degrade: template
+    - id: strategy-draft
+      unit: strategy draft
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: strategy-studio
+      unit: strategy studio turn
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: futures-study-review
+      unit: futures study review
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: earnings-release-read
+      unit: earnings release
+      tier: T1
+      generation: none
+      degrade: disable
+    - id: trading-decision-ticket
+      unit: trading decision ticket
+      tier: T4
+      generation: none
+      degrade: disable
+displayName: Intelligent Trades
+description: >-
+  Your stock portfolio and trading desk. Connect your brokerage account (Charles Schwab)
+  to see its positions, day change and how it performed over a week, a month or a year
+  against the S&P 500; research stocks; and test strategies in a separate paper book,
+  with a decision trail from signals to orders. Trading actions follow the connected
+  account's supported controls. Cash equities. No crypto.
+version: 1.62.5
+lastingStorage: true
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: trading
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/intelligent-trades/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# ── Cross-package prerequisites: what this package actually reaches ─────────
+# OPTIONAL, NOT REQUIRED: oshal-app.yaml:376 frames /api/world/app in the World tab. Signals,
+# decisions, orders and the broker adapters never read it, so an absent World leaves one empty
+# tab and changes nothing else.
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    # optional World surface, opt-in scheduled Futures reviewer, and Print Inbox, the owner of the quant library
+    # shelf the trading concierge reads (ragBindings below); absent Print, the concierge answers without it.
+    apps: [world, futures-research, print-ingest]
+    tools: []
+    connectors: [finnhub]   # Optional company news; the kernel retains the caller's key.
+
+# Kernel skills this app declares (ADR-090 uses: contract, fail-closed at load).
+# `app-dependencies` is the compatibility floor for the tiered dependencies block above: a core
+# that predates required/optional refuses this package instead of installing it without its
+# required dependencies and without its connector allow-list.
+uses:
+  - app-dependencies
+  - bound-workflow-results
+  - futures-forward-receipts
+  - futures-archive-import
+  # The research route reads the shared world index even when the World surface is absent.
+  - world-data
+  # The engine's knowledge rail: recall of the quant library into trading-concierge's turns (ragBindings below).
+  - rag
+  # ADR-090: the specialist-context channel. A protected bot-node run is TOOL-LESS, so the
+  # controller-side fact append registered by createTradingRoutes is the accountable trading
+  # bot's ONLY data channel. Declared here so a kernel that predates the channel REFUSES this
+  # package instead of installing it with the bot silently blind.
+  - specialist-context
+  # The package's tests are registered with the AI Test Lab (tests/test-lab.yaml). Declared so a
+  # kernel that predates package catalogs refuses the package instead of silently ignoring them.
+  - test-catalog
+
+# The quant library, read only (kernel K1: a catalog-free application may import an owner's collection into its own
+# bot, never own, write or search it). The engine recalls up to three passages per import into each trading-concierge
+# turn under the person's own key: Print's tenant shelf needs a Print role that reads it (reader or above), and
+# my-knowledge is the person's own "Private to me" filings (their books). Each library passage starts with its citation.
+ragBindings:
+  - alias: quant-library
+    owner: print-ingest
+    collection: quant-library
+    scope: tenant
+    resource: rag.bot
+    bot: {app: intelligent-trades, name: trading-concierge}
+  - alias: my-knowledge
+    owner: print-ingest
+    collection: my-knowledge
+    scope: own
+    resource: rag.private
+    bot: {app: intelligent-trades, name: trading-concierge}
+
+# The code that decides real-money orders. An owner's strategy and watcher-exit approvals bind to these
+# modules and every package file they load (the kernel follows their literal requires), not to the whole
+# package: a page, chart, research or concierge release keeps them, and a change to any followed file
+# cancels them. Every Schwab order intent is made from routes/live/; keep it that way, and keep its loads
+# literal relative requires (a computed require makes approvals bind to the whole package again).
+orderAuthority:
+  versions:
+    "1":
+      sources:
+        - routes/trading-native-management.js
+        - routes/live/management.js
+    "2":
+      sources:
+        - routes/trading-native-management.js
+        - routes/live/management.js
+        - routes/live/continuity/monitor.js
+        - routes/live/continuity/execution.js
+
+# AI Test Lab catalog: the readiness smoke and the ADR-052 addendum parity suites (T1 in BACKLOG.md
+# tracks registering the rest).
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+# OUTBOUND HOSTS. A native package has no network of its own: the kernel's fenced egress carries
+# Research's SEC filings and annual financial statements (the ticker table, submissions and concepts; public, keyless, sent with
+# the SEC's required contact User-Agent) and refuses any host not declared here.
+egress:
+  - host: www.sec.gov
+  - host: data.sec.gov
+  - host: finnhub.io
+    credential: { connector: finnhub, header: x-finnhub-token }
+  # The quant's reference data: the official Fama-French factors (Kenneth R. French Data Library at Dartmouth) and the
+  # 3-month Treasury bill rate (the U.S. Treasury's daily bill rates, public domain). Public and keyless, read only by
+  # the Quant desk's own passes (at most weekly and daily, 1.5 seconds per read), cached per person, and attributed in
+  # every answer that uses them; interactive tools read the cache only.
+  - host: mba.tuck.dartmouth.edu
+  - host: home.treasury.gov
+
+# Dark, focused trading skin.
+theme: light-blue
+
+ticketType: trading-decision
+
+workflow:
+  name: Trading Decision
+  # Custom single-bot pipeline (any value != 'incident-rca'/'swarm' + a workerBot routes via
+  # chooseDispatchPath -> manifest-worker). A ticketType=trading-decision ticket (created by
+  # POST /api/trading/trigger from a captured signal, or kernel-side by the schedule/dispatch
+  # loops) is dispatched to the trading-analyst bot, which runs its tool-factory-loaded tools
+  # and decides. The interactive capture → decide → execute path in trading-routes still works
+  # direct. The kernel queue-classification keeps its 'trading-decision' → 'intelligent-trades'
+  # row (the kernel loops create those tickets whether or not this app is installed).
+  pipeline: trading
+  workerBot: trading-analyst
+
+# The front-desk inline concierge when this app is open (Create concierge pattern: create-editor,
+# video-editor). Signal-decision tickets stay on workflow.workerBot: trading-analyst in the back office.
+chatBot: trading-concierge
+
+bots:
+  - agentId: 4f8a1e72-3c59-4b8d-9e41-7206c8a31f4e
+    name: trading-concierge
+    persona: personas/trading-concierge.yaml
+    posture: inline
+    role: trading/concierge
+    capabilities:
+      - portfolio-audit
+      - trading-watchlist-inspection
+      - paper-book-management
+      - strategy-research
+      - quant-desk-briefing
+    selectorDescriptor: >-
+      Select for the person's Intelligent Trades portfolio and trading desk: connected Charles Schwab
+      accounts, holdings, day change, period performance against the S&P 500, watchlist symbols,
+      local paper accounts, saved research strategies and the nightly Quant desk. Hands signal-decision
+      and back-office specialist work to trading-analyst, trading-research-analyst,
+      futures-research-analyst and weather-analyst.
+    routingKeywords:
+      - trading
+      - trade
+      - stock
+      - equities
+      - ticker
+      - portfolio
+      - position
+      - watchlist
+      - watch list
+      - my watchlist
+      - schwab
+      - schwab account
+      - schwab accounts
+      - trading desk
+      - intelligent trades
+      - my stocks
+      - our stocks
+      - my portfolio
+      - our portfolio
+      - my trades
+      - our trades
+      - stock performance
+      - paper book
+      - backtest
+      - quant desk
+  # Interactive research-only concierge; omit container to use the kernel's inline default.
+  - agentId: 90a8023d-7f86-485a-b215-f427d92ce032
+    name: futures-research-analyst
+    persona: personas/futures-research-analyst.yaml
+    role: trading/futures-research
+    accessRoles: [operator, swarm]
+    capabilities: [futures-study-review]
+  - agentId: a0000000-0000-0000-0000-000000000046
+    name: trading-analyst
+    persona: personas/trading-analyst.yaml
+    role: trading/decision-specialist
+    capabilities:
+      - market-signal-analysis
+      - trade-decision
+      - decision-tree-justification
+      - portfolio-audit
+      - autopilot-pnl
+      - order-forensics
+      - risk-gate-forensics
+  # Feed bots — find + classify the gravity masses (ADR-054) the decision reasons over.
+  - agentId: a0000000-0000-0000-0000-000000000049
+    name: trading-research-analyst
+    persona: personas/trading-research-analyst.yaml
+    role: trading/research-mass-finder
+    capabilities:
+      - event-classification
+      - influencer-gravity
+      - coupling-estimation
+  - agentId: a0000000-0000-0000-0000-00000000004a
+    name: weather-analyst
+    persona: personas/weather-analyst.yaml
+    role: trading/weather-mass-finder
+    capabilities:
+      - weather-impact
+      - disaster-demand
+      - coupling-estimation
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TOOLS — the trading_* OPERATOR capability set. Each is a thin cli over the local
+# /api/trading* control surface (scripts/oshal-trade-ops.js <verb> {input} — kernel-resident),
+# authenticated as an internal service call on behalf of the acting user. This is what lets the
+# trading-analyst bot + Jarvis TURN THE KNOBS (not just reason): start/stop the autopilot,
+# scan the deterministic engine, read positions, and place PAPER trades. Live execution stays
+# behind the cockpit's manual confirm — no tool here places a live order. Mirrors world.
+# ─────────────────────────────────────────────────────────────────────────────
+tools:
+  - name: trading_status
+    displayName: Trading Status
+    type: api
+    category: trading
+    description: >-
+      The whole trading book at a glance: paper/live broker config + the autopilot legs
+      (technical/research/fast/assess/review) — enabled?, cron, next/last run. Read-only. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/status" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call with {} to report whether the autopilot is running and how the book is configured.
+    routingTags: [trading, status, autopilot]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_positions
+    displayName: Trading Positions
+    type: api
+    category: trading
+    description: >-
+      The selected book's open positions: symbol, quantity, average cost, last price, market value
+      and unrealized P&L. Read-only and owner-scoped. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/positions" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    routingTags: [trading, positions, ledger]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_account
+    displayName: Trading Account
+    type: api
+    category: trading
+    description: >-
+      The selected book's cash, buying power, equity and portfolio value. Read-only and
+      owner-scoped. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/account" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call with {} for how much cash the book has and its buying power.
+    routingTags: [trading, account, cash]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_accounts
+    displayName: Trading Accounts (Schwab)
+    type: api
+    category: trading
+    description: >-
+      Every connected brokerage account (Schwab) with its masked number, type, equity, cash, buying power,
+      day change and current holdings (symbol, quantity, market value). Read-only, owner-scoped and view-only:
+      it never places an order. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/accounts" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call with {} for the person's Schwab accounts and what they hold; trading_account and trading_positions read only the selected (paper) book.
+    routingTags: [trading, accounts, schwab, holdings]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  # The named read the ADR-090 specialist-context facts run under. It is a real read-only surface
+  # (GET /api/trading/summary) as a tool, and it is the name the kernel resolves this package's
+  # ownership of when createTradingRoutes registers the reader: SpecialistContextRegistry refuses
+  # a registration whose bot AND tool this manifest does not both declare. When this app gains an
+  # authorization catalog, this is the binding that carries the read permission.
+  - name: trading_book_facts
+    displayName: Trading Book Facts
+    type: api
+    category: trading
+    description: >-
+      Today's numbers for ONE book per key, never summed across books and never across live and
+      paper: recorded equity, the day change against that book's prior session close, and
+      engine-priced realized P&L. Read-only, owner-scoped, and it never calls the venue - a book
+      with no recorded snapshot today reads "unknown", never a stale figure and never 0.
+      Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/summary" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call with {} to read each book's own equity, day change and realized P&L.
+    routingTags: [trading, performance, summary]
+    skills: [trading]
+    tags: [intelligent-trades]
+  # Named read-only module tools for Jarvis and the Trading concierge. The API adapter
+  # preserves the original caller and percent-encodes symbol/query placeholders.
+  - name: trading_stock_info
+    displayName: Stock quote and research
+    type: api
+    category: trading
+    description: >-
+      Read a stock ticker's current quote and company research from the Trading module.
+      Includes source, timestamp, delay status, SEC filings and an explicit availability
+      reason for each missing section. Never invent company financials or news when a
+      section is unavailable. Read-only. Input: {"symbol":"NVDA"}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/research/{input.symbol}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbol]
+      properties:
+        symbol: { type: string, description: "Stock ticker, such as NVDA, ANET or BRK.B" }
+    usageInstructions: Use for stock prices and company research; retain the source, as-of timestamp and availability reasons in your answer.
+    routingTags: [trading, stock, stocks, quote, price, ticker, company, research]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_stock_chart
+    displayName: Stock price history
+    type: api
+    category: trading
+    description: >-
+      Read actual OHLCV candle bars for a stock ticker through the Trading module and
+      the caller's connected market-data source. Read-only. Input: {"symbol":"NVDA",
+      "timeframe":"1Day"}. Reports missing data as unavailable; never places orders.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading-charts/bars?symbol={input.symbol}&timeframe={input.timeframe}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbol]
+      properties:
+        symbol: { type: string, description: "Stock ticker" }
+        timeframe: { type: string, enum: [5Min, 15Min, 1Hour, 1Day, 1Week] }
+    usageInstructions: Use actual returned bars for price-history questions; disclose missing or delayed data.
+    routingTags: [trading, stock, stocks, chart, candles, price, history]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_company_search
+    displayName: Find companies by name
+    type: api
+    category: trading
+    description: >-
+      Find company names and tickers in the public SEC company directory, up to 25
+      matches. Includes source and cache fetch time; this directory does not prove
+      broker tradability, current prices or financial fundamentals. Read-only.
+      Input: {"q":"NVIDIA"}. Ask which company when several matches are plausible.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/companies/search?q={input.q}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [q]
+      properties:
+        q: { type: string, description: "Company name or ticker, 1–80 characters" }
+    usageInstructions: Resolve a company name before stock research. Use returned tickers without inventing a match; disclose unavailable directory reads and ambiguous companies.
+    routingTags: [trading, stock, stocks, company, name, ticker, search]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_symbol_search
+    displayName: Find stock tickers
+    type: api
+    category: trading
+    description: >-
+      Search stock ticker prefixes through the Trading module using the caller's
+      connected source. This native search matches symbols, not company names.
+      Read-only. Input: {"q":"NVD"}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/symbols/search?q={input.q}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [q]
+      properties:
+        q: { type: string, description: "Ticker prefix, such as NVD" }
+    usageInstructions: Look up a ticker prefix, then call trading_stock_info with a returned ticker. For company names use trading_company_search first.
+    routingTags: [trading, stock, stocks, symbol, ticker, company, search]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  # How the selected book did over a period, against SPY: the same response the Performance tile reads.
+  - name: trading_performance
+    displayName: Trading Performance
+    type: api
+    category: trading
+    description: >-
+      How the caller's selected book did over a period: start and end equity, total return and the
+      S&P 500 (SPY) return over the same days, from the book's recorded daily equity or the broker's
+      equity curve. Read-only and owner-scoped. Input: {"period": "1W" | "1M" | "3M" | "1Y"}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/performance?period={input.period}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [period]
+      properties:
+        period: { type: string, enum: ["1W", "1M", "3M", "1Y"], description: "1W for last week, 1M, 3M or 1Y" }
+    usageInstructions: Call with {"period":"1W"} for "how did we do last week", 1M for the month.
+    routingTags: [trading, performance, return]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  # Strategy research for the concierge (the same routes as Strategies → Change strategy). Saving and
+  # backtesting are research only: no tool here assigns a strategy to an account, activates live trading
+  # or places an order. Those stay the owner's own confirmed actions on the Strategies screen.
+  - name: trading_strategies
+    displayName: Saved Strategies and Backtests
+    type: api
+    category: trading
+    description: >-
+      The caller's saved portfolio strategies (id, name, model and assets), their completed account
+      backtests (total return, max drawdown, the SPY return over the same days and the excess return),
+      the versioned strategyPresets for saving a new model, and each account's assigned strategy
+      (accountId, connectionKey, label, strategyId). Read-only and
+      owner-scoped. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/portfolio/research" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call first to see what exists and which strategy each account runs before proposing or comparing one.
+    routingTags: [trading, strategy, backtest, research]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_strategy_save
+    displayName: Save a Strategy
+    type: api
+    category: trading
+    description: >-
+      Save a new research strategy for the caller. Saving never assigns it to an account or trades.
+      First read trading_strategies and copy the exact config from its strategyPresets. Daily models use
+      modelVersion 3: quant-stock-daily for confirmed taxable margin accounts, with 1-20 explicitly
+      selected equity symbols and rankBy momentum; retirement-defensive-daily is the separate cash-funded
+      retirement model. Preserve each preset's fixed fields and accountClass. A stock universe is saved
+      in config.assets as [{symbol, weightPct}]; weights are normalized and the daily model determines sizing.
+      Older modelVersion 2 monthly-trend and quarterly-rotation strategies remain supported. The reply
+      carries the saved id; invalid settings return the reason. New daily live execution requires the
+      matching native service and passing exact-account, exact-capital historical validation.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/portfolio/strategies" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [name, config]
+      properties:
+        name: { type: string, description: "a short name the owner will recognise, 1-120 characters" }
+        config:
+          type: object
+          description: "modelVersion, kind, assets [{symbol, weightPct}], lookbackSessions, rebalanceSessions, topN, grossExposurePct, transactionCostBps, marginAprPct, maintenancePct, fractionalShares"
+        parentId: { type: string, description: "optional id of the saved strategy this one revises" }
+    usageInstructions: Save only after the owner agrees to the assets and weights you describe. Then backtest it on the account they name.
+    routingTags: [trading, strategy, create]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_strategy_backtest
+    displayName: Backtest a Strategy on an Account
+    type: api
+    category: trading
+    description: >-
+      Run a saved strategy over verified daily prices on one of the caller's accounts (its measured equity
+      is the starting capital) for a window of at most one year that ends no later than the last completed
+      session. Returns the run with total return, max drawdown, the SPY return over the same days and the
+      excess return, or a failed run with the reason. Research only; no order and no assignment. A completed
+      run is not proof of passing daily validation. For daily models, inspect result.validation.passed
+      and its reasons; never describe a failed or missing validation as eligible for live execution.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/portfolio/backtest" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    timeoutMs: 120000
+    inputSchema:
+      type: object
+      required: [strategyId, accountId, connectionKey, startDate, endDate]
+      properties:
+        strategyId: { type: string, description: "a saved strategy id from trading_strategies or trading_strategy_save" }
+        accountId: { type: string, description: "the account's accountId from trading_strategies or trading_accounts" }
+        connectionKey: { type: string, description: "the same account's connectionKey" }
+        startDate: { type: string, description: "YYYY-MM-DD, at most one year before endDate" }
+        endDate: { type: string, description: "YYYY-MM-DD, the last completed session or earlier" }
+    usageInstructions: Backtest the new strategy and, for a comparison, the account's assigned strategy over the same window.
+    routingTags: [trading, strategy, backtest]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  # Local paper accounts for the concierge (the same routes as Local paper accounts). Simulated cash and
+  # fills in the caller's own ledger; nothing here can reach a broker. Each armed account trades only on
+  # the person's paper-autopilot schedule, which the person activates on the page (a kernel consent the
+  # concierge cannot give).
+  - name: trading_paper_accounts
+    displayName: Paper Accounts
+    type: api
+    category: trading
+    description: >-
+      The caller's local paper accounts: each one's book_ref, label, archived flag, cash, equity, starting
+      cash, configuration (armed, posture, universe, maxShares, maxNotional, maxOrdersPerTick) and last tick
+      (time, trigger, outcome, orders); the reference paper book; and paperSchedule.lastScheduledTickAt, the
+      last time the person's paper schedule ran a tick. Simulated, read-only and owner-scoped. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/paper/books" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call first for any paper question, and again after creating or starting an account to report what is armed and whether the schedule is running.
+    routingTags: [trading, paper, accounts]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_paper_create
+    displayName: Create a Paper Account
+    type: api
+    category: trading
+    description: >-
+      Open a new local paper account with simulated cash and arm it with its strategy: posture (the risk
+      policy of the multi-timeframe engine: conservative, balanced, active or aggressive), the symbols it
+      may trade, and per-order guardrails. It is armed on creation. Simulated only; it never places a
+      broker order. The reply carries the account's book_ref.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/paper/books" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [label, startingCash, posture]
+      properties:
+        label: { type: string, description: "the account's name, 1-100 characters" }
+        startingCash: { type: number, description: "simulated starting cash in dollars, 1,000 to 10,000,000" }
+        posture: { type: string, enum: [conservative, balanced, active, aggressive], description: "risk posture" }
+        universe: { type: array, items: { type: string }, description: "tickers it may trade (at most 200); omit for the engine's default universe" }
+        maxShares: { type: number, description: "most shares in one simulated order, 1-100,000 (default 100)" }
+        maxNotional: { type: number, description: "largest simulated order in dollars, 100-10,000,000 (default 5,000)" }
+        maxOrdersPerTick: { type: number, description: "most simulated orders per five-minute pass, 1-20 (default 8)" }
+    usageInstructions: Create only after the person agrees to the name, cash, posture and symbols you describe. Then read trading_paper_accounts.
+    routingTags: [trading, paper, create]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_paper_start
+    displayName: Start a Paper Account
+    type: api
+    category: trading
+    description: >-
+      Arm (start) one of the caller's paper accounts, optionally changing its posture, symbols or
+      guardrails. Its cash and positions are kept; starting cash cannot change. Simulated only.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/paper/books/{input.ref}/arm" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [ref]
+      properties:
+        ref: { type: string, description: "the account's book_ref from trading_paper_accounts" }
+        posture: { type: string, enum: [conservative, balanced, active, aggressive], description: "new risk posture" }
+        universe: { type: array, items: { type: string }, description: "new symbol list" }
+        maxShares: { type: number, description: "most shares in one simulated order" }
+        maxNotional: { type: number, description: "largest simulated order in dollars" }
+        maxOrdersPerTick: { type: number, description: "most simulated orders per pass" }
+    usageInstructions: Start or re-configure a paper account the person names.
+    routingTags: [trading, paper, start]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_paper_strategy
+    displayName: Run a Strategy on a Paper Account
+    type: api
+    category: trading
+    description: >-
+      Put a saved strategy into use on one of the caller's paper accounts and start the account. From the next
+      scheduled pass of a regular US session, the account is rebalanced in whole shares to the strategy's current
+      targets from the saved model. Daily models reassess each completed session using saved stops, costed
+      turnover and retirement settlement; older models keep their monthly decisions. Send no strategyId to stop running a strategy (the account returns to its posture engine).
+      Simulated only; never a broker order.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/paper/books/{input.ref}/strategy" }
+    timeoutMs: 120000
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [ref]
+      properties:
+        ref: { type: string, description: "the paper account's book_ref from trading_paper_accounts or trading_paper_create" }
+        strategyId: { type: string, description: "a saved strategy id from trading_strategies or trading_strategy_save; omit to clear" }
+    usageInstructions: After saving the strategy the person agreed to, create a paper account for it if needed, then call this with its book_ref and the strategy id.
+    routingTags: [trading, paper, strategy, activate]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  # The Quant desk (Research, Quant desk): research only. No tool here reaches an account, a strategy assignment or an order.
+  - name: trading_quant_today
+    displayName: Quant Desk List
+    type: api
+    category: trading
+    description: >-
+      Tonight's ranked stock list across the whole pool: how the market looks, what the pool holds, the top 20 and
+      weakest 5 with their score, reasons and cautions, where each of the caller's holdings ranks, the verdict on the
+      ranking itself, tonight's quality-dip candidates (at least 25% below the 52-week high yet profitable with growing
+      revenue, deepest first), and the industries and themes it can be narrowed to. A ranking is research, not
+      a buy or sell instruction. Read-only and owner-scoped. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/quant/today?view=brief" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call for which stocks look strong or weak, where the person's holdings rank, or how the market looks. If ready is false, call trading_quant_run.
+    routingTags: [trading, quant, ranking, stocks]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_group
+    displayName: Quant Desk Group
+    type: api
+    category: trading
+    description: >-
+      The same ranked list narrowed to one industry or theme: its top 20 and weakest 5 with their rank among the whole
+      pool, score, reasons and cautions. Group names come from trading_quant_today, for example Gold & silver, Uranium &
+      nuclear, Crypto stocks, Crypto funds, Traded by Congress or Banks. Read-only and owner-scoped. Input: {group}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/quant/today?view=brief&group={input.group}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [group]
+      properties:
+        group: { type: string, description: "an industry or theme name exactly as trading_quant_today lists it" }
+    usageInstructions: Call when the person asks about an industry, a niche or a theme, or what Congress has been trading.
+    routingTags: [trading, quant, ranking, industry, theme]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_symbol
+    displayName: Quant Desk Stock
+    type: api
+    category: trading
+    description: >-
+      One stock's rank on tonight's list with every factor behind it, its reasons and its cautions. Read-only and
+      owner-scoped. Input: {symbol}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/quant/symbol/{input.symbol}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbol]
+      properties:
+        symbol: { type: string, description: "ticker" }
+    usageInstructions: Call when the person asks how one stock scores.
+    routingTags: [trading, quant, stock]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_scoreboard
+    displayName: Quant Desk Scoreboard
+    type: api
+    category: trading
+    description: >-
+      Whether the signals work. The history test: each fixed signal's top names every month over up to ten years,
+      after costs, against SPY and the same list's average, with its verdict, its result in 2022 and when the market
+      fell. The forward scoreboard: every pick recorded before its outcome and graded against SPY. Read-only and
+      owner-scoped. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/quant/scoreboard?view=brief" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call whenever you describe a signal, a rank or a pick, so you can say what the evidence shows.
+    routingTags: [trading, quant, scoreboard, backtest]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_settings
+    displayName: Turn the Quant Desk On or Off
+    type: api
+    category: trading
+    description: >-
+      Turn the nightly scoring on or off for the caller. On, the Intelligent Trades page switches the person's nightly
+      job on in their own session. It only reads prices and writes research records. Input: {enabled}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/quant/settings" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean, description: "true to score every evening, false to stop" }
+    usageInstructions: Use when the person asks to start or stop the nightly scoring.
+    routingTags: [trading, quant, schedule]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_run
+    displayName: Run the Quant Desk Now
+    type: api
+    category: trading
+    description: >-
+      Starts the Quant desk's own scoring pass over its nightly stock list, inside Trading's single process: up to about
+      a minute, it needs a connected Schwab login, and the rest of Trading waits while it runs. It answers no question:
+      a question about a stock, a portfolio, a pair, an option or an idea is answered at once by trading_quant_stock,
+      trading_quant_portfolio, trading_quant_pair, trading_quant_options, trading_quant_calculate or
+      trading_quant_explain, with or without Schwab. The reply gives the phase and how many stocks have been read; call
+      it again until the status is done. Research only. Input: {}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/quant/run" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    timeoutMs: 60000
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Only when the person asks to run or refresh the Quant desk's list, or trading_quant_today says there is no list yet. Never to answer a question about a stock, a portfolio or an idea, and never to load prices or rates for an answer.
+    routingTags: [trading, quant, run]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  # The quant lab (Research): the math core on real daily prices or on numbers the person supplies. Research only: no tool
+  # here reaches an account, a strategy assignment or an order. Prices are the caller's own Schwab candles, or, with no
+  # Schwab login, the World archive's recorded day prices, and every answer names which.
+  - name: trading_quant_explain
+    displayName: Explain a Quant Idea
+    type: api
+    category: trading
+    description: >-
+      Call this first for every "what is" or "explain" question about an investing, trading or quant idea. It returns
+      the idea in plain words: what it is, when it helps, which tool applies it and its pitfalls. It computes nothing:
+      when the question also names a stock, a portfolio or numbers, call the tool it names next.
+      Covers expected value, random walk, the square-root-of-time rule, the bell curve, returns and compounding, present
+      value, volatility, the Sharpe ratio, volatility drag, correlation, diversification, the efficient frontier, beta,
+      the CAPM, the Kelly criterion, Monte Carlo, fat tails, value at risk, backtesting, regression, hypothesis tests, mean
+      reversion, momentum, the value and size factors, Fama-French, the low-volatility anomaly, factor models,
+      Black-Scholes, implied volatility, put-call parity, delta hedging, the Greeks, the bid-ask spread, binomial pricing,
+      the volatility smile, GARCH, GJR-GARCH, volatility targeting, risk parity, Black-Litterman, arbitrage pricing theory,
+      statistical arbitrage, backtest overfitting, market makers and their inventory risk, informed traders, how spreads
+      are set, market impact and the Kalman filter. Input: {concept}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/quant/lab/explain/{input.concept}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [concept]
+      properties:
+        concept: { type: string, description: "the idea's name, for example sharpe ratio, kelly criterion, garch or volatility smile" }
+    usageInstructions: Always call it before explaining any quant or trading idea, even one you think you know. Then, when the question names a stock, a portfolio or numbers, call the tool it names (trading_quant_stock, trading_quant_calculate and the others) before answering, and say it all in plain words.
+    routingTags: [trading, quant, explain, learn]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_calculate
+    displayName: Quant Calculator
+    type: api
+    category: trading
+    description: >-
+      The quant's math on numbers the person gives, with no price read. kind is one of expected-value, present-value, npv,
+      annuity, returns, sqrt-time, volatility-drag, normal, kelly, capm, var, black-scholes (with the Greeks), binomial,
+      implied-volatility, put-call-parity, delta-hedge, smile, market-maker, glosten-milgrom, kyle, impact, almgren-chriss,
+      deflated-sharpe, min-backtest-length, monte-carlo, t-test or correlation; inputs holds that kind's numbers (rates and
+      volatility as decimals, 0.05 for 5%, or "5%"). The answer carries the formula. Input: {kind, inputs}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/quant/lab/calculate" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [expected-value, present-value, npv, annuity, returns, sqrt-time, volatility-drag, normal, kelly, capm, var, black-scholes, binomial, implied-volatility, put-call-parity, delta-hedge, smile, market-maker, glosten-milgrom, kyle, impact, almgren-chriss, deflated-sharpe, min-backtest-length, monte-carlo, t-test, correlation] }
+        inputs: { type: object, description: "the kind's numbers, for example black-scholes {S, K, T, r, sigma, type}, kelly {p, b} or {mu, sigma}, var {sd, confidence, horizon, skew, excessKurtosis}, expected-value {outcomes:[{probability, value}]}" }
+    usageInstructions: Use whenever the person gives numbers for a formula (an option price, a Kelly bet, the spread a market maker sets against informed traders, market impact); never work those numbers out yourself. For a real stock use trading_quant_stock.
+    routingTags: [trading, quant, calculate, options]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_stock
+    displayName: Quant Analysis of a Stock
+    type: api
+    category: trading
+    description: >-
+      One real stock's daily prices through one lens. view risk: returns (simple, log, compound), volatility and the
+      square-root-of-time rule, Sharpe ratio, volatility drag, drawdown, value at risk four ways and fat tails. behavior:
+      random-walk, mean-reversion (Dickey-Fuller, half-life, Hurst) and momentum. volatility: EWMA, high-low estimators,
+      GARCH and GJR-GARCH with a forecast and volatility targeting. liquidity: the bid-ask spread, Roll and Corwin-Schultz
+      spreads, Amihud and the square-root impact of an order of `shares`. factors: beta, the CAPM, the official daily
+      Fama-French three factors (Kenneth R. French Data Library) and a three-factor regression on ETF proxies, and APT
+      on chosen ETFs. Input: {symbol, view, days?, confidence?, horizonDays?, riskFree?,
+      targetVolatility?, shares?, apt?}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/quant/lab/stock" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbol, view]
+      properties:
+        symbol: { type: string, description: "ticker" }
+        view: { type: string, enum: [risk, behavior, volatility, liquidity, factors] }
+        days: { type: number, description: "trading days of history, 20 to 2520 (defaults: risk 504, behavior 756, volatility 1260, liquidity 63, factors 504)" }
+        confidence: { type: number, description: "VaR confidence, for example 0.95 or 0.99" }
+        horizonDays: { type: number, description: "VaR horizon (risk) or forecast horizon (volatility), in trading days" }
+        riskFree: { type: number, description: "annual risk-free rate as a decimal; the latest 3-month Treasury bill rate unless the person gives one" }
+        targetVolatility: { type: number, description: "annual volatility to target, for example 0.15" }
+        shares: { type: number, description: "order size to cost (liquidity view)" }
+        apt: { type: array, items: { type: string }, description: "up to three ETF tickers as extra factors (factors view)" }
+    usageInstructions: Call for any question about one stock's risk, Sharpe ratio, value at risk, behavior (random walk, mean reversion, trend), volatility, trading cost or factor exposure, with or without Schwab (without it the answer uses the World archive's recorded day prices); quote the answer's source and say which figures were unavailable and why.
+    routingTags: [trading, quant, stock, risk, volatility]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_portfolio
+    displayName: Quant Portfolio Builder
+    type: api
+    category: trading
+    description: >-
+      Two to six real stocks together: correlations and method diversification (portfolio volatility, each holding's share
+      of risk), frontier (minimum variance, tangency, long-only, the efficient frontier), risk-parity, black-litterman
+      (views as [{symbol, expectedReturn}]), kelly or vol-target. Weights from past returns are fragile; the answer says so.
+      Input: {symbols, method, days?, riskFree?, weights?, views?, targetVolatility?}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/quant/lab/portfolio" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbols, method]
+      properties:
+        symbols: { type: array, items: { type: string }, description: "two to six tickers" }
+        method: { type: string, enum: [diversification, frontier, risk-parity, black-litterman, kelly, vol-target] }
+        days: { type: number, description: "trading days of history, 20 to 2520 (504)" }
+        riskFree: { type: number, description: "annual risk-free rate as a decimal" }
+        weights: { type: array, items: { type: number }, description: "weights in the symbols' order, for diversification, black-litterman and vol-target" }
+        views: { type: array, items: { type: object }, description: "black-litterman views, for example [{symbol: XOM, expectedReturn: 0.12}]" }
+        targetVolatility: { type: number, description: "annual volatility to target (vol-target)" }
+    usageInstructions: Use for how stocks combine, how to weight them by risk, and what Kelly or a volatility target would hold.
+    routingTags: [trading, quant, portfolio, diversification]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_pair
+    displayName: Quant Pair Check
+    type: api
+    category: trading
+    description: >-
+      Two real stocks as a statistical-arbitrage pair: return correlation, Engle-Granger cointegration, the spread's
+      half-life and z-score, and a Kalman filter's drifting hedge ratio. Input: {a, b, days?}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/quant/lab/pair" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [a, b]
+      properties:
+        a: { type: string, description: "first ticker" }
+        b: { type: string, description: "second ticker" }
+        days: { type: number, description: "trading days of history, 20 to 2520 (504)" }
+    usageInstructions: Use for pairs trading, cointegration, mean reversion between two names, or a hedge ratio.
+    routingTags: [trading, quant, pair, arbitrage]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_simulate
+    displayName: Quant Monte Carlo
+    type: api
+    category: trading
+    description: >-
+      Monte Carlo of where one real stock could be after horizonDays: method gbm (geometric Brownian motion with its own
+      historical drift and volatility) or bootstrap (resampled blocks of its actual days, keeping fat tails). Percentile
+      bands, the chance of ending below today and the exact GBM moments. Input: {symbol, horizonDays, method?, paths?, days?}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/quant/lab/simulate" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbol, horizonDays]
+      properties:
+        symbol: { type: string, description: "ticker" }
+        horizonDays: { type: number, description: "trading days ahead, 1 to 756" }
+        method: { type: string, enum: [gbm, bootstrap] }
+        paths: { type: number, description: "simulated paths, 100 to 20000 (5000)" }
+        days: { type: number, description: "trading days of history to learn from, 20 to 2520 (756)" }
+    usageInstructions: Use for the range of outcomes, the chance of a loss over a horizon, and expected value of a holding.
+    routingTags: [trading, quant, monte carlo, simulation]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_options
+    displayName: Quant Option Chain
+    type: api
+    category: trading
+    description: >-
+      A real option chain from the caller's own Schwab connection: for each of the nearest expirations, the at-the-money
+      implied volatility and the expected move it prices, the volatility smile, put-call parity on every strike quoted both
+      ways, and the at-the-money call and put with their market Greeks; then implied against the stock's own historical
+      volatility. With no Schwab connection, or on a kernel without the chain read, it says so and shows no chain.
+      Input: {symbol, fromDate?, toDate?, strikeCount?, riskFree?}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/quant/lab/options" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbol]
+      properties:
+        symbol: { type: string, description: "ticker" }
+        fromDate: { type: string, description: "first expiration date to read, YYYY-MM-DD (default today)" }
+        toDate: { type: string, description: "last expiration date to read, YYYY-MM-DD (default 45 days on)" }
+        strikeCount: { type: number, description: "strikes around the money, 1 to 30 (10)" }
+        riskFree: { type: number, description: "annual risk-free rate as a decimal; the latest 3-month bill rate unless given" }
+    usageInstructions: Always call it for implied volatility, the volatility smile, put-call parity, market Greeks or the move the options market prices, even when you think no Schwab login is connected; its answer says so, and only then price options from numbers the person gives.
+    routingTags: [trading, quant, options, volatility]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_overfitting
+    displayName: Quant Backtest Overfitting Check
+    type: api
+    category: trading
+    description: >-
+      Backtest overfitting over the Quant desk's own history test: each signal's Sharpe ratio over the list, the chance it
+      is above zero, the deflated Sharpe ratio after counting every signal tried, and the probability of backtest
+      overfitting (PBO) by cross-validation. Reads the stored test only. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/quant/lab/overfitting" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call with trading_quant_scoreboard whenever a backtest result is discussed, so luck from many tries is counted.
+    routingTags: [trading, quant, backtest, overfitting]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_paper_stop
+    displayName: Stop a Paper Account
+    type: api
+    category: trading
+    description: >-
+      Disarm (stop) one of the caller's paper accounts. Positions and history stay; it makes no further
+      simulated trades until started again.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/paper/books/{input.ref}/disarm" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [ref]
+      properties:
+        ref: { type: string, description: "the account's book_ref from trading_paper_accounts" }
+    usageInstructions: Stop a paper account the person names.
+    routingTags: [trading, paper, stop]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_watchlist
+    displayName: Read Trading Watchlist
+    type: api
+    category: trading
+    description: >-
+      The caller's saved stock watchlist across Intelligent Trades, with each symbol's note, addedAt timestamp,
+      latest quote from the selected book's price rail (or stored archive), and recent congressional disclosure
+      activity. Read-only and owner-scoped. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/watchlist" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Always call before stating what is on the person's watchlist or whether their watchlist is empty.
+    routingTags: [trading, watchlist, stock, quote]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_watchlist_add
+    displayName: Add Symbol to Trading Watchlist
+    type: api
+    category: trading
+    description: >-
+      Add a ticker symbol (with an optional note) to the caller's Intelligent Trades watchlist. Re-adding an
+      existing symbol updates its note. Owner-scoped; never places an order. Input: {symbol, note?}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/watchlist" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbol]
+      properties:
+        symbol: { type: string, description: "ticker symbol to watch, e.g. NVDA" }
+        note: { type: string, description: "optional note for this watchlist symbol" }
+    usageInstructions: Call when the person asks to add a stock ticker to their watchlist.
+    routingTags: [trading, watchlist, add, stock]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_watchlist_remove
+    displayName: Remove Symbol from Trading Watchlist
+    type: api
+    category: trading
+    description: >-
+      Remove one ticker symbol from the caller's Intelligent Trades watchlist. Owner-scoped; never places an order.
+      Input: {symbol}.
+    executor: { executorType: api, apiEndpoint: "DELETE /api/trading/watchlist/{input.symbol}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbol]
+      properties:
+        symbol: { type: string, description: "ticker symbol to remove from the watchlist" }
+    usageInstructions: Call when the person asks to remove a stock ticker from their watchlist.
+    routingTags: [trading, watchlist, remove, stock]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ROUTES — the packaged surface routers, dynamic-mounted on activation by the
+# ManifestRouteMounter. Auth per route matches EXACTLY what core server.ts
+# mounted (ADR-085 D2):
+#   /api/trading/autopilot + /api/trading/lab + /api/trading were
+#   serviceSecretOr(requiresAuth) → auth: service-or-oidc (the trading_* operator
+#   tools / Jarvis / the regression CLI reach the book via an internal service
+#   call resolving the acting user from X-OSHAL-User-Sub; external callers hit
+#   the OIDC wall);
+#   /api/trading-charts had NO wrapper → auth: public (self-guarded: the vendored
+#   chart lib is a public MIT JS asset, and GET /bars self-gates via callerSub →
+#   401 — keeps the lib loadable in the authed iframe with no cookie/SameSite
+#   dependency).
+# The dispatcher runs most-specific mounts first, so autopilot/lab win over
+# /api/trading exactly like the original BEFORE-ordering in server.ts.
+# ─────────────────────────────────────────────────────────────────────────────
+# Declared stores (native kernel): provisioned in a person's scope before the first read.
+migrations:
+  - migrations/001-trading-watchlist.sql
+  - migrations/002-native-paper.sql
+  - migrations/003-native-predictions.sql
+  - migrations/004-native-futures-research.sql
+  - migrations/005-native-futures-reviews.sql
+  - migrations/006-native-futures-predictions.sql
+  - migrations/007-native-portfolio.sql
+  - migrations/008-local-paper-books.sql
+  - migrations/009-native-oshal-reports.sql
+  - migrations/010-report-presenter-media.sql
+  - migrations/011-native-account-values.sql
+  - migrations/012-native-quant-desk.sql
+  - migrations/013-native-quant-pool.sql
+  - migrations/014-report-videos.sql
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/trading/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/intelligent-trades/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  # TRADE-01: the native paper autopilot (arm/disarm/status, the scheduled tick, fills and decisions).
+  # Paper only: fills are simulated at the kernel's prices.latest price in the caller's own scope; nothing
+  # under routes/paper/ reaches a broker. On a host without the kernel price intents a tick answers 503.
+  - module: routes/trading-paper-routes.js
+    factory: createTradingPaperRoutes
+    mountPath: /api/trading/paper
+    auth: service-or-oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/trading-autopilot-routes.js
+    factory: createTradingAutopilotRoutes
+    mountPath: /api/trading/autopilot
+    auth: service-or-oidc   # what core server.ts ACTUALLY mounted (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true   # Futures run ledger reads the framework pool through the route context.
+  - module: routes/trading-strategy-lab-routes.js
+    factory: createTradingStrategyLabRoutes
+    mountPath: /api/trading/lab
+    auth: service-or-oidc   # what core server.ts ACTUALLY mounted (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+  - module: routes/trading-charts-routes.js
+    factory: createTradingChartsRoutes
+    mountPath: /api/trading-charts
+    auth: public   # what core server.ts ACTUALLY mounted (no wrapper; router self-guards /bars)
+    requiresAuth: false
+    requiresContext: false
+  - module: routes/trading-routes.js
+    factory: createTradingRoutes
+    mountPath: /api/trading
+    auth: service-or-oidc   # what core server.ts ACTUALLY mounted (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+# TRADE-01: the native paper autopilot. A PERSON job: each person who arms their paper book activates
+# it for themselves (the trading page makes the person's own POST /api/v1/agent/schedules/{id}/activate
+# with class person). The same watcher checks explicitly approved trailing exits every minute;
+# monthly allocation work runs every fifth minute and retains its regular-session mandate.
+# Triggered exits retain their floor and native attempt ledger. No model inference runs in the tick.
+schedules:
+  - id: oshal-daily-report
+    startsItself: true
+    cron: "5 17 * * 1-5"
+    timezone: America/Chicago
+    runsAs: user
+    target: service-route
+    route: /api/trading/paper/reports
+    method: POST
+    body: {}
+    timeoutSeconds: 120
+    description: Save your private OSHAL report from current account snapshots, local simulated results and assigned research. No publication, generation spend or broker orders.
+    offer: Prepare my private OSHAL report after the market closes.
+  - id: report-video
+    cron: "20-55/5 17 * * 1-5"
+    timezone: America/Chicago
+    runsAs: user
+    target: service-route
+    route: /api/trading/paper/reports/videos/tick
+    method: POST
+    body: {}
+    timeoutSeconds: 60
+    description: Film the saved OSHAL report inside Trading - one video per connected account, with the day's fills, positions and strategy, narrated by the installation's own voice beside your silent presenter clip; each pass films the next account. No broker call, no external upload, no model spend.
+    offer: Film my OSHAL report after each close, one video per account.
+  - id: portfolio-watcher
+    cron: "* * * * *"
+    timezone: America/New_York
+    runsAs: user
+    target: service-route
+    route: /api/trading/portfolio/watch/tick
+    method: POST
+    body: {}
+    timeoutSeconds: 120
+    description: Check approved watcher trailing exits every minute; reconcile approved daily or monthly account strategies every five minutes under their separate authorities.
+    offer: Monitor moving stops every minute, including outside regular hours; submit only orders covered by my exact activated account policies.
+  - id: paper-autopilot
+    cron: "*/5 9-15 * * 1-5"
+    timezone: America/New_York
+    runsAs: user
+    target: service-route
+    route: /api/trading/paper/tick
+    method: POST
+    body: {}
+    timeoutSeconds: 120
+    description: Paper autopilot tick - multi-timeframe decisions from kernel prices, simulated fills in your own paper book (never a broker order).
+    offer: Run my paper trading autopilot every five minutes while the US market is open.
+  - id: quant-desk
+    startsItself: true
+    cron: "* 17-23 * * 1-5"
+    timezone: America/New_York
+    runsAs: user
+    target: service-route
+    route: /api/trading/quant/tick
+    method: POST
+    body: {}
+    timeoutSeconds: 60
+    description: Quant desk - after the close, score a pool of about 3,400 stocks from your Schwab daily prices in short passes, one a minute, and grade earlier picks against SPY (research only, never an order).
+    offer: Score my stock list every evening after the market closes and keep the record of its picks.
+  - id: futures-research
+    startsItself: true
+    cron: "15 2 * * 2-6"
+    timezone: America/New_York
+    runsAs: user
+    target: service-route
+    route: /api/trading/autopilot/futures/tick
+    method: POST
+    body: {}
+    timeoutSeconds: 300
+    description: Futures study - your saved ES/CL walk-forward study over your Schwab connection, once a night after the session (research only, never an order).
+    offer: Run my saved Futures study every night after the market session.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COCKPIT UI SURFACE — one ribbon icon opens the Trading page (served by the
+# packaged createTradingRoutes at /api/trading/ from this package's
+# tools/trading.html). The page handles the PAPER/LIVE book switch, the
+# account/positions ledger, the signal feed, the decide → execute flow, and the
+# per-order "why" provenance panel for the signed-in user.
+# ─────────────────────────────────────────────────────────────────────────────
+ui:
+  static:
+    - toolName: intelligent-trades-home
+      label: Intelligent Trades
+      icon: codicon codicon-pulse
+      iframeUrl: /api/trading/
+      section: top
+    # World Intelligence tile (world/oshal-app.yaml, auth: public route) surfaced directly in
+    # the trading ribbon — signal-justified trades benefit from the same geopolitical/economic
+    # read the world app already produces. Distinct toolName from world's own 'world-dashboard'
+    # (ADR-085 D11: tool/tile names are effectively global — never reuse another app's).
+    - toolName: intelligent-trades-world
+      label: World Intelligence
+      icon: codicon codicon-globe
+      iframeUrl: /api/world/app
+      section: top
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  # Intelligent Trades is account/strategy-shaped, not ticket/queue-shaped: the cockpit's bottom
+  # bots/tickets/cost/queue status bar is swarm-operator telemetry a trader never needs (operator 2026-09-04).
+  hideStatusBar: true
+  defaultView: intelligent-trades-home
+
+summary:
+  path: /api/trading/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+approvals:
+  path: /api/trading/approvals-queue
+  itemsPointer: /approvals
+integrations:
+  offers:
+    - id: review-finance
+      label: Review with Finance
+      targetApp: finance
+      targetAction: review-context
+      contextType: financial-review
+      version: 1
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-recap
+      label: Prepare a trade recap
+      targetApp: daily-trade-recap
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+  accepts:
+    - id: review-research
+      contextType: research-brief
+      version: 1
+      surface: intelligent-trades-home
+      fields:
+        - title
+        - notes
+        - sourceUrl

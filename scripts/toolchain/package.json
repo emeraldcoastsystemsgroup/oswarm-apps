@@ -1,0 +1,23 @@
+{
+  "name": "oshal-store-ci-toolchain",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The store push gate's own pinned dev toolchain (scripts/store-ci-local.mjs). Install with: npm ci --prefix scripts/toolchain",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "better-sqlite3": "12.9.0",
+    "docx": "9.7.1",
+    "exceljs": "4.4.0",
+    "express": "5.2.1",
+    "js-yaml": "4.3.2",
+    "jszip": "3.10.1",
+    "multer": "2.4.0",
+    "pg": "8.20.0",
+    "playwright": "1.59.1",
+    "pptxgenjs": "4.0.1",
+    "sharp": "0.35.5",
+    "typescript": "5.9.3",
+    "vite": "7.3.5",
+    "vitest": "4.1.9"
+  }
+}

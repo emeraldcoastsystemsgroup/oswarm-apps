@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<!-- CHANGE LOG
+  SEQ | AUTHOR | DESCRIPTION
+  1 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06. social-signals MERGE: the Signals screen's "Organize with AI" is one action of this Engage tab, disabled with "No signals yet" when there are none; Engage leads with the "Scan my email for social updates" switch and one sentence (no ingest wording); a signal's draft opens in this composer (Save, Copy, Publish); ?view=engage opens Engage, which is where /api/social/signals/ui now leads. social-workspace FIX-LAYOUT: on a phone a bottom bar Feed · Engage · Saved · Compose, so Compose is one tap from every view and "tap to comment" opens it with the article attached; the LinkedIn / X / Facebook tabs choose the draft's format even when unlinked and only Publish waits ("Connect X to publish"); saved drafts have a ⋯ row menu (Open, Copy); touch targets are at least 44x44; the selected tab and Draft labels use the theme's on-accent ink. Guarded by tests/workspace-browser.test.cjs.
+  2 | maintainer@emeraldcoastsystemsgroup.com | UX audit batch-7 (social--social-composer MERGE): carry Composer's exact refine chip labels (Punchier, Shorter, More technical, Add CTA, End with a question) alongside Personal and the free Refine prompt; accept prepare-post handoffs on ?view=compose; replace raw '/utilities' paths in copy with 'Connect <network> to publish' links; use --ds-font and lowercase oshal.
+  3 | maintainer@emeraldcoastsystemsgroup.com | UX audit batch-7 (social--social-composer MERGE): carry the company/family audience view now that social-workspace is ui.static[0], and gate full-page boot on !AppView.active().
+  4 | maintainer@emeraldcoastsystemsgroup.com | 1.7.0: unify Compose and Workspace as one surface; prefill Compose from direct prepare-post query parameters (title, notes, sourceUrl) as well as receiveHandoff, and mount connected-application offers (prepare-post, prepare-document) inside the Compose pane.
+  5 | maintainer@emeraldcoastsystemsgroup.com | 1.7.4 (lane mobilesweep1, the phone first-screen sweep of 2026-11-16): on a phone the feed started 345 px down (38%) under the page's title, the account pills wrapping to two rows, the "Worth commenting on" row and the focus-terms row. Shaped like a social app (LinkedIn, X): Today's bar names the page, so the title steps aside; the account pills are one row that scrolls sideways; the feed's refresh joins the focus-terms row (the bottom bar already says Feed). The feed starts at about 170 px (19%). Desktop unchanged; presentation only.
+  6 | maintainer@emeraldcoastsystemsgroup.com | Page title names the product Open Swarm (CLAUDE.md Naming); identifiers unchanged.
+-->
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Social Workspace · Open Swarm</title>
+<!-- Framework theme tokens + the bootstrap that picks the operator's saved theme (and follows it
+     live). Theme files scope to [data-theme="…"] with NO :root fallback, so the default on <html>
+     above matters — without it the surface would have no colours at all. -->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  // GET /signals answers at most SIGNALS_LIMIT rows (LIMIT 100), so a full answer means "100 or more", not a total.
+  var FULL = '/cockpit/?app=social', SHOWN = 15, DAYS = 7, QUEUE_LIMIT = 50, SIGNALS_LIMIT = 100;
+  var STATES = { backlog: 'Backlog', approved: 'Queued', in_process: 'In progress', approval_required: 'Approval required', customer_action: 'Needs you', complete: 'Done', escalated: 'Escalated', paused: 'Paused', cancelled: 'Cancelled' };
+  var TONES = { approval_required: 'warn', customer_action: 'warn', escalated: 'bad', complete: 'ok' };
+  function call(path) {
+    return fetch('/api/social' + path, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, body: j || {} }; });
+    });
+  }
+  function refused(res) { return res.status === 401 || res.status === 403; }
+  function sender(from) { var m = String(from || '').match(/^"?([^"<]+)"?\s*</); return (m ? m[1] : String(from || '')).trim() || 'Unknown sender'; }
+  function group(t) { return t.stateGroup || t.status || ''; }
+  function isOpen(t) { var g = group(t); return g !== 'complete' && g !== 'cancelled'; }
+  // The home summary answers 503 with its full body when both of its reads fail, so read the metrics from the body.
+  function metricStat(sum, id, fallback) {
+    var m = ((sum.body && sum.body.metrics) || []).filter(function (x) { return x.id === id; })[0], v = m ? m.value : null, known = v !== null && v !== undefined && v !== 'Unavailable';
+    return { id: id, label: (m && m.label) || fallback, value: known ? A.num(v) : '—', hint: known ? null : refused(sum) ? 'Sign in to see it' : 'Could not be read', tone: known ? null : 'warn' };
+  }
+  function stats(ready, sum, queue) {
+    var tickets = queue.ok ? queue.body.tickets || [] : null, fb = ready.ok ? ready.body.facebook || {} : null, sig = ready.ok ? ready.body.signals || {} : null;
+    return [
+      metricStat(sum, 'notifications-24h', 'Social notices / 24h'), metricStat(sum, 'notifications-5d', 'Social notices / 5d'),
+      { id: 'captured', label: 'Captured / 30 days', value: sig ? A.num(sig.count || 0) : '—', hint: sig ? null : 'Could not be read', tone: sig ? null : 'warn' },
+      { id: 'queue', label: 'LinkedIn queue', value: tickets ? tickets.filter(isOpen).length : '—', hint: tickets ? 'open of ' + (tickets.length >= QUEUE_LIMIT ? 'the latest ' + QUEUE_LIMIT : tickets.length) : 'Could not be read', tone: tickets ? null : 'warn' },
+      { id: 'facebook', label: 'Facebook Pages', value: fb ? (fb.ready ? 'Connected' : 'Not connected') : '—', tone: fb && fb.ready ? null : 'warn' }
+    ];
+  }
+  function signalsSection(res) {
+    var rows = res.ok ? res.body.signals || [] : [];
+    return { kind: 'table', id: 'signals', title: 'Social notifications, last ' + DAYS + ' days',
+      note: 'Email notifications from LinkedIn, X and Facebook captured from your connected inbox: not unread totals or a complete feed.' + (rows.length > SHOWN ? ' The latest ' + SHOWN + ' of ' + (rows.length >= SIGNALS_LIMIT ? SIGNALS_LIMIT + ' or more' : rows.length) + '.' : ''),
+      empty: res.ok ? res.body.note || 'No social notifications in the last ' + DAYS + ' days.' : 'The notifications could not be read (HTTP ' + res.status + ').',
+      columns: ['From', 'Subject', 'Received'], rows: rows.slice(0, SHOWN).map(function (s) { return [sender(s.from), s.subject || '(no subject)', s.receivedAt ? A.when(s.receivedAt) : '—']; }) };
+  }
+  function queueSection(res) {
+    var tickets = (res.ok ? res.body.tickets || [] : []).slice().sort(function (a, b) { return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
+    return { kind: 'table', id: 'queue', title: 'LinkedIn content queue', note: 'Post requests for the social writer. The queue itself never publishes.' + (tickets.length > SHOWN ? ' The latest ' + SHOWN + ' of ' + tickets.length + '.' : ''),
+      empty: res.ok ? 'No LinkedIn post requests in the queue.' : 'The LinkedIn queue could not be read (HTTP ' + res.status + ').',
+      columns: ['Topic', 'Status', 'Requested', 'Updated'],
+      rows: tickets.slice(0, SHOWN).map(function (t) { var g = group(t), meta = t.metadata || {}; return [meta.topic || t.title || 'LinkedIn post', { text: STATES[g] || g || '—', tone: TONES[g] || null }, t.createdAt ? A.when(t.createdAt) : '—', t.updatedAt ? A.when(t.updatedAt) : '—']; }) };
+  }
+  function setupSection(res) {
+    var fb = res.ok ? res.body.facebook || {} : null, sig = res.ok ? res.body.signals || {} : null, connect = function () { A.open('/utilities'); };
+    return { kind: 'list', id: 'setup', title: 'Setup', empty: 'Setup could not be checked (HTTP ' + res.status + ').', items: res.ok ? [
+      { title: 'Facebook Pages', text: fb.detail || null, badge: fb.ready ? 'Connected' : 'Not connected', tone: fb.ready ? 'ok' : 'warn', onClick: fb.ready ? null : connect },
+      { title: 'Social notifications', text: sig.detail || null, badge: sig.ready ? 'Arriving' : 'None yet', tone: sig.ready ? 'ok' : 'warn', onClick: sig.ready ? null : connect },
+      { title: 'LinkedIn and X', text: 'Checked live in the Composer; this view does not call the networks.', onClick: function () { A.open(FULL); } }
+    ] : [] };
+  }
+  function desk(ready, sig, sum, queue) {
+    var r = ready.ok ? ready.body : null, needsSetup = !!r && (!(r.facebook || {}).ready || !(r.signals || {}).ready);
+    return { kicker: 'Social', title: 'Social desk',
+      lede: r && r.signals && r.signals.detail ? r.signals.detail : 'Your social notifications, the LinkedIn queue and what is set up.',
+      actions: [{ label: 'Open the Composer', primary: true, onClick: function () { A.open(FULL); } }].concat(needsSetup ? [{ label: 'Connect accounts', onClick: function () { A.open('/utilities'); } }] : []),
+      stats: stats(ready, sum, queue), sections: [signalsSection(sig), queueSection(queue), setupSection(ready)] };
+  }
+  function company() {
+    return Promise.all([call('/readiness'), call('/signals?days=' + DAYS), call('/home-summary'), call('/linkedin-content-queue')]).then(function (r) {
+      var ready = r[0], sig = r[1];
+      if (refused(ready) && refused(sig)) return { kicker: 'Social', title: ready.status === 401 ? 'Sign in to see your social desk' : 'This account cannot open Social',
+        lede: ready.status === 401 ? 'This view shows the social notifications and queue of whoever is signed in, and this session is not signed in.' : 'The Social routes refused this account (HTTP 403).' };
+      if (!ready.ok && !sig.ok) throw new Error('Social could not read your notifications or setup (HTTP ' + sig.status + ').');
+      return desk(ready, sig, r[2], r[3]);
+    });
+  }
+  // ADR-164 D6: the other shells' audience (family) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'social', escapeLabel: 'Open Social in the cockpit', audiences: { company: company, family: company } });
+})();
+</script>
+<style>
+  /* Short alias names are kept, but DERIVED from the framework theme rather than hardcoded hex, so
+     all eleven themes work (not just the dark ones). Brand colours (LinkedIn/X/Facebook) and the
+     semantic success accent stay fixed with the old hex as a fallback. */
+  :root {
+    --bg: var(--bg-primary);
+    --panel: var(--bg-card);
+    --panel2: var(--bg-tertiary);
+    --line: var(--border-color);
+    --text: var(--text-primary);
+    --muted: var(--text-muted);
+    --accent: var(--accent-primary, #7c6cff);
+    --accent2: var(--status-success, #00d3a7);
+    --li:#0a66c2; --x:#1d9bf0; --fb:#1877f2;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: var(--ds-font, system-ui, sans-serif); background:var(--bg); color:var(--text); }
+  .top { padding:16px 22px 12px; border-bottom:1px solid var(--line); }
+  .top h1 { font-size:19px; margin:0 0 6px; }
+  .accounts { display:flex; gap:8px; flex-wrap:wrap; font-size:12px; }
+  .acct { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:5px 10px; display:flex; gap:7px; align-items:center; }
+  .acct .dot { width:7px; height:7px; border-radius:50%; background:var(--accent2); } .acct.off .dot { background:#555; } .acct.off { opacity:.6; }
+  .acct a { color:var(--accent); text-decoration:none; }
+  .split { display:flex; gap:0; height:calc(100vh - 70px); }
+  .pane { overflow-y:auto; padding:18px 20px; }
+  .left { flex:0 0 42%; border-right:1px solid var(--line); }
+  .right { flex:1; }
+  .lbl { font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 10px; display:flex; align-items:center; gap:8px; }
+  .lbl .ref { margin-left:auto; cursor:pointer; color:var(--accent); font-size:11px; text-transform:none; letter-spacing:0; }
+  /* Left-pane tabs */
+  .tabs { display:flex; gap:6px; margin-bottom:14px; }
+  .tab { flex:1; background:var(--panel); border:1px solid var(--line); color:var(--muted); border-radius:9px; padding:8px 6px; cursor:pointer; font-size:12.5px; font-weight:600; text-align:center; }
+  .tab.sel { background:var(--accent); border-color:var(--accent); color:var(--text-on-accent, #fff); }
+  .view { display:none; } .view.sel { display:block; }
+  .focusrow { display:flex; gap:7px; margin-bottom:12px; }
+  .focusrow input { flex:1; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 10px; font-size:12px; }
+  .focusrow button { background:var(--panel2); border:1px solid var(--line); color:var(--muted); border-radius:8px; padding:7px 11px; cursor:pointer; font-size:12px; }
+  /* Feed article cards */
+  .art { position:relative; background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:12px 14px; margin-bottom:10px; cursor:pointer; transition:border-color .15s; }
+  .art:hover { border-color:var(--accent); }
+  .art .dismiss { position:absolute; top:7px; right:9px; background:transparent; border:none; color:var(--muted); font-size:14px; line-height:1; cursor:pointer; padding:3px 5px; border-radius:6px; opacity:.5; }
+  .art .dismiss:hover { opacity:1; color:#ff6b6b; background:rgba(255,107,107,.1); }
+  .art .t { font-size:14px; font-weight:600; margin:0 18px 5px 0; }
+  .art .why { color:var(--text-secondary, #c8c8da); font-size:12.5px; line-height:1.5; }
+  .art .meta { display:flex; gap:9px; align-items:center; margin-top:9px; font-size:11.5px; color:var(--muted); flex-wrap:wrap; }
+  .art .meta a { color:var(--accent); text-decoration:none; }
+  /* Engagement signals */
+  .sig { background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:12px 14px; margin-bottom:10px; }
+  .sig .act { font-weight:700; font-size:13px; } .sig .who { color:var(--accent2); }
+  .sig .sum { color:var(--muted); font-size:12.5px; line-height:1.45; margin:4px 0 9px; }
+  .sig .row { display:flex; gap:8px; align-items:center; }
+  .net { font-size:10px; text-transform:uppercase; letter-spacing:.4px; padding:2px 7px; border-radius:20px; border:1px solid var(--line); color:var(--muted); }
+  .scanbar { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:11px 13px; margin-bottom:13px; }
+  .toggle { display:flex; gap:9px; align-items:center; color:var(--text); font-size:12.5px; cursor:pointer; }
+  .toggle input { accent-color:var(--accent); width:16px; height:16px; }
+  .scanbar .hint { color:var(--muted); font-size:11.5px; margin-top:6px; }
+  /* Saved drafts */
+  .saved { background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:12px 14px; margin-bottom:10px; }
+  .saved .stop { display:flex; gap:8px; align-items:baseline; }
+  .saved .stop b { font-size:13px; } .saved .sdate { color:var(--muted); font-size:11.5px; margin-left:auto; }
+  .saved .sbody { color:var(--muted); font-size:12px; line-height:1.5; margin:6px 0 9px; white-space:pre-wrap; }
+  .saved .srow { display:flex; gap:8px; }
+  .btn { border:none; border-radius:8px; padding:8px 13px; font-size:12.5px; font-weight:600; cursor:pointer; }
+  .btn.sm { padding:6px 11px; font-size:12px; }
+  .btn.draft { background:var(--accent); color:var(--text-on-accent, #fff); } .btn.ghost { background:var(--panel2); border:1px solid var(--line); color:var(--text); }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .empty { background:var(--panel); border:1px dashed var(--line); border-radius:12px; padding:22px; text-align:center; color:var(--muted); font-size:13px; }
+  .empty a { color:var(--accent); }
+  /* Compose (right) */
+  .artctx { display:none; align-items:center; gap:8px; background:var(--panel2); border:1px solid var(--accent); border-radius:9px; padding:8px 11px; margin-bottom:11px; font-size:12.5px; }
+  .artctx.show { display:flex; } .artctx .x { margin-left:auto; cursor:pointer; color:var(--muted); border:none; background:none; font-size:14px; }
+  .artctx .who { color:var(--accent2); font-weight:600; }
+  .netsel { display:flex; gap:8px; margin-bottom:12px; }
+  .nbtn { background:var(--panel); border:1px solid var(--line); color:var(--muted); border-radius:9px; padding:8px 15px; cursor:pointer; font-size:13px; font-weight:600; }
+  .nbtn.sel.x { background:var(--x); border-color:var(--x); color:#fff; } .nbtn.sel.li { background:var(--li); border-color:var(--li); color:#fff; } .nbtn.sel.fb { background:var(--fb); border-color:var(--fb); color:#fff; }
+  .nbtn:disabled { opacity:.4; cursor:not-allowed; }
+  .row { display:flex; gap:9px; align-items:center; margin-bottom:11px; }
+  .row input { flex:1; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 11px; font-size:13.5px; }
+  textarea { width:100%; min-height:200px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:9px; padding:13px; font-family:inherit; font-size:14px; line-height:1.55; resize:vertical; }
+  .chips { display:flex; flex-wrap:wrap; gap:7px; align-items:center; margin-top:11px; }
+  .chip { background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:16px; padding:6px 11px; cursor:pointer; font-size:12px; } .chip:hover { border-color:var(--accent); } .chip:disabled { opacity:.45; }
+  .refineRow { display:flex; gap:8px; margin-top:10px; }
+  .refineRow input { flex:1; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 11px; font-size:13px; }
+  .bar { display:flex; gap:10px; align-items:center; margin-top:13px; }
+  .btn.pub { background:var(--li); color:#fff; } .btn.pub.x { background:var(--x); } .btn.pub.fb { background:var(--fb); }
+  .count { color:var(--muted); font-size:12px; margin-left:auto; } .count.over { color:#ff7a7a; font-weight:600; }
+  .note { color:var(--muted); font-size:12px; margin-top:6px; }
+  .result { margin-top:13px; padding:11px 14px; border-radius:9px; font-size:13px; }
+  .result.ok { background:rgba(0,211,167,.1); border:1px solid var(--accent2); color:var(--accent2); }
+  .result.err { background:rgba(255,90,90,.1); border:1px solid #ff5a5a; color:#ff9a9a; }
+  .result a, .result.ok a, .result.err a { color:inherit; }
+  .spin { color:var(--muted); font-size:13px; }
+  /* UX audit 2026-11-06: Organize with AI in Engage, the publish help line, the saved-draft row menu, the phone bottom bar. */
+  .orgrow { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 12px; }
+  .orgrow .why { color:var(--muted); font-size:12.5px; }
+  .organized { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:14px; white-space:pre-wrap; font-size:13.5px; line-height:1.55; }
+  .organized[hidden] { display:none; }
+  .organized h3 { margin:0 0 8px; font-size:13px; }
+  .pubhelp { color:var(--muted); font-size:12.5px; margin-top:6px; }
+  .pubhelp:empty { display:none; }
+  .saved .more { margin-left:8px; background:transparent; border:1px solid var(--line); color:var(--text); border-radius:8px; min-width:36px; min-height:32px; cursor:pointer; font-size:16px; line-height:1; }
+  .rowmenu { margin:0; inset:auto; position:fixed; min-width:200px; padding:6px 0; border:1px solid var(--line); border-radius:14px; background:var(--ds-surface, var(--bg)); color:var(--text); box-shadow:0 2px 6px rgb(0 0 0 / .08), 0 12px 32px rgb(0 0 0 / .16); }
+  .rowmenu button { display:flex; width:100%; min-height:44px; align-items:center; padding:0 16px; border:0; background:transparent; color:var(--text); font-size:14px; text-align:left; cursor:pointer; }
+  .rowmenu button:hover { background:var(--panel2); }
+  .wbar { display:none; }
+  ::-webkit-scrollbar{width:10px;height:10px} ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:var(--scrollbar-thumb,rgba(255,255,255,.14));border-radius:6px}
+  ::-webkit-scrollbar-thumb:hover{background:var(--muted,rgba(255,255,255,.28))}
+  html{scrollbar-width:thin;scrollbar-color:var(--scrollbar-thumb,rgba(255,255,255,.14)) transparent}
+  /* Touch: every target at least 44x44 (Connect, source, the feed's dismiss, a saved draft's menu). */
+  @media (pointer: coarse), (max-width: 640px) {
+    .acct a, .pubhelp a { display:inline-flex; align-items:center; min-height:44px; padding:0 8px; }
+    .art .meta a { display:inline-flex; align-items:center; min-height:44px; min-width:44px; padding:0 6px; }
+    .art .dismiss { top:2px; right:2px; width:44px; height:44px; padding:0; font-size:16px; }
+    .saved .more { min-width:44px; min-height:44px; }
+    .lbl .ref { display:inline-flex; align-items:center; min-height:44px; padding:0 6px; }
+  }
+  @media (max-width: 640px) {
+    /* Phone: one view at a time, chosen from a bottom bar: Feed · Engage · Saved · Compose. */
+    .tabs { display:none; }
+    body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+    body:not([data-wview="compose"]) .right { display:none; }
+    body[data-wview="compose"] .left { display:none; }
+    .wbar { display:flex; position:fixed; left:0; right:0; bottom:0; z-index:10; height:calc(56px + env(safe-area-inset-bottom)); padding-bottom:env(safe-area-inset-bottom); background:var(--bg); border-top:1px solid var(--line); }
+    .wbar button { flex:1; border:0; background:transparent; color:var(--muted); font:inherit; font-size:13px; font-weight:600; min-height:56px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; cursor:pointer; }
+    .wbar button .i { font-size:18px; line-height:1; }
+    .wbar button[aria-current="page"] { color:var(--text); }
+    .wbar button[aria-current="page"] .i { color:var(--accent); }
+    .split { flex-direction: column; height: auto; }
+    .left { flex: none; width: 100%; border-right: none; border-bottom: 1px solid var(--line); }
+    .right { flex: none; width: 100%; }
+    .pane { padding: 14px 12px; }
+    .top { padding: 12px 14px 10px; }
+    .row { flex-wrap: wrap; }
+    .row input { min-width: 0; font-size: 16px; }
+    .focusrow input { font-size: 16px; }
+    textarea { font-size: 16px; }
+    .refineRow input { font-size: 16px; }
+    .bar { flex-wrap: wrap; gap: 8px; }
+    .btn { padding: 10px 14px; }
+    .netsel { flex-wrap: wrap; }
+    .nbtn { flex: 1; text-align: center; padding: 9px 8px; }
+    .tabs { gap: 4px; }
+    .tab { padding: 8px 4px; font-size: 11.5px; }
+    .chips { gap: 6px; }
+    /* 1.7.4 (lane mobilesweep1): the feed right under one row of accounts and one row of focus terms. Today's bar names
+       the page, so the title steps aside; the account pills scroll sideways in one row; the feed's refresh (↻) ends the
+       focus-terms row and its label steps aside (the bottom bar says Feed). */
+    .top { padding: 8px 12px; }
+    .top h1 { display: none; }
+    .accounts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; margin: 0 -12px; padding: 0 12px; }
+    .accounts::-webkit-scrollbar { display: none; }
+    .acct { flex: none; white-space: nowrap; }
+    .left.pane { padding-top: 10px; }
+    .feedhead { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; }
+    .feedhead .focusrow { order: 1; flex: 1; min-width: 0; margin: 0; }
+    .feedhead .focusrow input { min-width: 0; }
+    .feedhead .lbl { order: 2; margin: 0; font-size: 0; gap: 0; }
+    .feedhead .lbl .ref { font-size: 0; margin: 0; min-width: 44px; justify-content: center; }
+    .feedhead .lbl .ref::before { content: "↻"; font-size: 20px; line-height: 1; }
+  }
+</style>
+  <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+</head>
+<body>
+  <div class="top">
+    <h1>✍️ Social Workspace</h1>
+    <div class="accounts" id="accounts"><span class="spin">Checking accounts…</span></div>
+  </div>
+  <div class="split">
+    <div class="pane left">
+      <div class="tabs">
+        <button class="tab sel" data-view="feed" id="tabFeed">📰 Feed</button>
+        <button class="tab" data-view="engage" id="tabEngage">👥 Engage</button>
+        <button class="tab" data-view="saved" id="tabSaved">📁 Saved</button>
+      </div>
+
+      <!-- FEED: trending articles to comment on -->
+      <div class="view sel" id="feedView">
+        <div class="feedhead">
+          <div class="lbl">📰 Worth commenting on <span class="ref" id="refreshFeed">↻ refresh</span></div>
+          <div class="focusrow">
+            <input id="focus" placeholder="Focus terms (comma-sep) — AI agents, RAG, SAP…" />
+            <button id="focusSave">Save</button>
+          </div>
+        </div>
+        <div id="feed"><span class="spin">Scanning the feeds for what's hot in your space…</span></div>
+      </div>
+
+      <!-- ENGAGE: email-mined people to engage -->
+      <div class="view" id="engageView">
+        <div class="scanbar">
+          <label class="toggle"><input type="checkbox" id="scanToggle" /> 📨 Scan my email for social updates (anniversaries, new jobs, mentions)</label>
+          <div class="hint">Finds the LinkedIn, X and Facebook notifications in your <a href="/api/email/inbox" target="_top" style="color:var(--accent)">connected inbox</a> worth answering. Off by default.</div>
+        </div>
+        <div class="orgrow"><button class="btn ghost" id="organizeBtn" type="button" disabled aria-describedby="organizeWhy">✨ Organize with AI</button><span class="why" id="organizeWhy">No signals yet</span></div>
+        <div class="organized" id="organized" role="status" hidden></div>
+        <div class="lbl">👥 Worth engaging <span class="ref" id="refreshSig">↻ refresh</span></div>
+        <div id="signals"><span class="spin">…</span></div>
+      </div>
+
+      <!-- SAVED: draft history -->
+      <div class="view" id="savedView">
+        <div class="lbl">📁 Saved drafts <span class="ref" id="refreshSaved">↻ refresh</span></div>
+        <div id="saved"><span class="spin">Loading your saved drafts…</span></div>
+      </div>
+    </div>
+
+    <div class="pane right">
+      <div class="lbl">📝 Compose</div>
+      <div class="artctx" id="artctx"></div>
+      <div class="netsel" id="netsel"></div>
+      <div class="row">
+        <input id="topic" placeholder="Topic or angle for an AI draft (or pick an article / signal on the left)" />
+        <button class="btn draft" id="draftBtn">✨ Draft</button>
+      </div>
+      <textarea id="text" placeholder="Write your post, click ✨ Draft, or pick an article on the left to comment on — then refine and publish."></textarea>
+      <div class="chips" id="chips" style="display:none"><span style="color:var(--muted);font-size:12px">Refine:</span></div>
+      <div class="refineRow" id="refineRow" style="display:none">
+        <input id="refineInput" placeholder="…or tell me exactly how to change it (e.g. 'add a stat, drop the last line')" />
+        <button class="btn ghost" id="refineBtn">Refine ↻</button>
+      </div>
+      <div class="bar">
+        <button class="btn pub" id="pubBtn">Publish</button>
+        <button class="btn ghost" id="saveBtn">💾 Save</button>
+        <button class="btn ghost" id="copyBtn" type="button">Copy</button>
+        <span class="count" id="count">0 chars</span>
+      </div>
+      <div class="pubhelp" id="pubHelp"></div>
+      <div class="note">Review every word — Publish posts a real public post on your behalf (LinkedIn, X, or your Facebook Page).</div>
+      <div id="result"></div>
+      <div id="connectedActions"></div>
+    </div>
+  </div>
+  <nav class="wbar" id="wbar" aria-label="Workspace views">
+    <button type="button" data-go="feed" aria-current="page"><span class="i" aria-hidden="true">📰</span>Feed</button>
+    <button type="button" data-go="engage"><span class="i" aria-hidden="true">👥</span>Engage</button>
+    <button type="button" data-go="saved"><span class="i" aria-hidden="true">📁</span>Saved</button>
+    <button type="button" data-go="compose"><span class="i" aria-hidden="true">📝</span>Compose</button>
+  </nav>
+  <div class="rowmenu" id="rowMenu" popover role="menu" aria-label="Draft actions"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function fmtDate(d){ const t=Date.parse(d||''); if(!t) return ''; return new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'}); }
+const LIMITS = { twitter:280, linkedin:3000, facebook:60000 }, NAMES = { twitter:'X', linkedin:'LinkedIn', facebook:'Facebook' };
+const REFINEMENTS = [['✂️ Punchier','Make it punchier and more concise — tighten every line, stronger hook.'],['📏 Shorter','Cut it down by about half while keeping the core point.'],['🔬 More technical','Make it more technical and specific for an engineering audience.'],['🙋 Personal','Make it more personal and first-person — my lived experience as a builder.'],['📣 Add CTA','Add a clear, natural call-to-action at the end.'],['❓ End with a question','End with one sharp question that invites discussion.']];
+let PROFILES = {}, NET = 'linkedin', ARTICLE = null, CHOSE = false, SIGNALS = 0;  // ARTICLE = the feed item we're commenting on (links it)
+
+// ── Left-pane tabs ───────────────────────────────────────────────────────────
+/** Show one view: Feed, Engage or Saved on the left, or Compose (on a phone its own view; on a desktop it is always beside). */
+function goView(v){
+  document.body.dataset.wview = v;
+  document.querySelectorAll('#wbar button').forEach(b=>{ if (b.dataset.go===v) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
+  if (v==='compose'){ return; }
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('sel', x.dataset.view===v));
+  document.querySelectorAll('.view').forEach(x=>x.classList.remove('sel'));
+  $(v+'View').classList.add('sel');
+  if (v==='saved') loadSaved();
+}
+/** Compose with the focus in `field`, from any view. */
+function toCompose(field){ goView('compose'); const f=$(field||'text'); if (f) { f.focus(); if (window.innerWidth < 900) f.scrollIntoView({behavior:'smooth', block:'center'}); } }
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => goView(t.dataset.view));
+document.querySelectorAll('#wbar button').forEach(b => b.onclick = () => b.dataset.go==='compose' ? toCompose('text') : goView(b.dataset.go));
+
+// ── Accounts + network selector ──────────────────────────────────────────────
+function setCount(){ const n=$('text').value.length, lim=LIMITS[NET]||3000; const c=$('count'); c.textContent=`${n} / ${lim}`; c.className='count'+(n>lim?' over':''); }
+function renderNetsel(){
+  const conn = { twitter: !!PROFILES.twitter, linkedin: !!PROFILES.linkedin, facebook: !!PROFILES.facebook };
+  if (!CHOSE && !conn[NET]){ NET = (['linkedin','twitter','facebook'].find(n=>conn[n])) || 'linkedin'; }
+  // The tabs choose the draft's format (X's 280 characters) whether or not that network is linked; only Publish waits.
+  $('netsel').innerHTML =
+    `<button class="nbtn ${NET==='linkedin'?'sel li':''}" data-net="linkedin" aria-pressed="${NET==='linkedin'}">in LinkedIn</button>`+
+    `<button class="nbtn ${NET==='twitter'?'sel x':''}" data-net="twitter" aria-pressed="${NET==='twitter'}">𝕏 X</button>`+
+    `<button class="nbtn ${NET==='facebook'?'sel fb':''}" data-net="facebook" aria-pressed="${NET==='facebook'}">f Facebook</button>`;
+  $('netsel').querySelectorAll('.nbtn').forEach(b=>b.onclick=()=>{ NET=b.dataset.net; CHOSE=true; renderNetsel(); syncPub(); setCount(); });
+}
+function syncPub(){ const ok=!!PROFILES[NET]; $('pubBtn').className='btn pub'+(NET==='twitter'?' x':NET==='facebook'?' fb':''); $('pubBtn').textContent=`Publish to ${NAMES[NET]} ▸`; $('pubBtn').disabled=!ok; $('pubHelp').innerHTML = ok ? '' : `<a href="/utilities" target="_top" style="color:var(--accent)">Connect</a> ${esc(NAMES[NET])} to publish`; }
+
+async function loadAccounts(){
+  let r; try { r = await fetch('/api/social/profiles'); } catch { $('accounts').innerHTML='<span class="spin">Error loading accounts.</span>'; return; }
+  if (!r.ok){ $('accounts').innerHTML='<span class="spin">Sign in to use the workspace.</span>'; return; }
+  PROFILES = (await r.json()).profiles || {};
+  const tw=PROFILES.twitter&&PROFILES.twitter.data, li=PROFILES.linkedin, fb=PROFILES.facebook;
+  $('accounts').innerHTML = [
+    li?`<div class="acct"><span class="dot"></span>in <b>LinkedIn</b> · ${esc(li.name||'connected')}</div>`:`<div class="acct off"><span class="dot"></span>in LinkedIn · <a href="/utilities" target="_top">Connect →</a></div>`,
+    tw?`<div class="acct"><span class="dot"></span>𝕏 @${esc(tw.username)}</div>`:`<div class="acct off"><span class="dot"></span>𝕏 X · <a href="/utilities" target="_top">Connect →</a></div>`,
+    fb?`<div class="acct"><span class="dot"></span><b>Facebook</b> · ${esc(fb.name||'connected')}</div>`:`<div class="acct off"><span class="dot"></span>Facebook · <a href="/utilities" target="_top">Connect →</a></div>`,
+  ].join('');
+  renderNetsel(); syncPub(); setCount();
+}
+
+// ── FEED: trending articles to comment on (/api/social/content/topics) ──────────────
+async function loadFocus(){ try { const j = await (await fetch('/api/social/content/focus')).json(); if (j.focus) $('focus').value = j.focus; } catch{} }
+$('focusSave').onclick = async () => {
+  try { await fetch('/api/social/content/focus', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ focus:$('focus').value.trim() }) }); } catch{}
+  loadFeed(true);
+};
+async function loadFeed(refresh){
+  $('feed').innerHTML='<span class="spin">Scanning the feeds for what\'s hot in your space…</span>';
+  let r; try { r = await fetch('/api/social/content/topics'+(refresh?'?refresh=1':'')); } catch { $('feed').innerHTML='<div class="empty">Couldn\'t scan feeds.</div>'; return; }
+  if (r.status===401){ $('feed').innerHTML='<div class="empty">Sign in to load your feed.</div>'; return; }
+  const j = await r.json().catch(()=>({}));
+  if (!r.ok){ $('feed').innerHTML='<div class="empty">'+esc(j.error||('Scan failed ('+r.status+')'))+'</div>'; return; }
+  const cards = Array.isArray(j.cards) ? j.cards : [];
+  if (!cards.length){ $('feed').innerHTML='<div class="empty">No strong topics right now — try ↻ refresh or widen your focus terms.</div>'; return; }
+  $('feed').innerHTML = cards.map((c,i)=>`
+    <div class="art" data-i="${i}">
+      <button class="dismiss" data-d="${i}" title="Dismiss — hidden from the feed but kept in your history">✕</button>
+      <div class="t">${esc(c.title||'')}</div>
+      <div class="why">${esc(c.whyItMatters||'')}</div>
+      <div class="meta">
+        ${c.source?`<span>${esc(c.source)}</span>`:''}${c.date?`<span>· ${esc(fmtDate(c.date))}</span>`:''}
+        ${c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener">source ↗</a>`:''}<span>· tap to comment</span>
+      </div>
+    </div>`).join('');
+  $('feed').querySelectorAll('.art').forEach(el=>el.onclick=(e)=>{ if(e.target.classList.contains('dismiss'))return; commentOnArticle(cards[+el.dataset.i]); });
+  $('feed').querySelectorAll('.dismiss').forEach(b=>b.onclick=async(e)=>{ e.stopPropagation(); const c=cards[+b.dataset.d]; b.closest('.art').remove(); try{ await fetch('/api/social/content/dismiss',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:c.url})});}catch{} });
+}
+
+/** Pick a feed article → set it as the compose context (the draft will LINK it) and prompt for a take. */
+function commentOnArticle(c){
+  ARTICLE = { title:c.title||'', url:c.url||'', source:c.source||'', angle:c.angle||'' };
+  $('artctx').className='artctx show';
+  $('artctx').innerHTML = `📎 Commenting on <span class="who">${esc(ARTICLE.title)}</span>${ARTICLE.url?` <a href="${esc(ARTICLE.url)}" target="_blank" rel="noopener" style="color:var(--accent)">↗</a>`:''}<button class="x" id="clearArt" title="Clear">✕</button>`;
+  $('clearArt').onclick = clearArticle;
+  $('topic').value = '';
+  $('topic').placeholder = 'Your take on this article — rough notes are fine (or leave blank for a straight share)';
+  toCompose('topic');
+}
+function clearArticle(){ ARTICLE=null; $('artctx').className='artctx'; $('artctx').innerHTML=''; $('topic').placeholder='Topic or angle for an AI draft (or pick an article / signal on the left)'; }
+
+// ── ENGAGE: email-mined people to engage (/api/social/content/signals + /settings) ──
+async function loadSettings(){
+  try { const j = await (await fetch('/api/social/content/settings')).json(); $('scanToggle').checked = !!j.emailSocialScan; if (j.emailSocialScan) loadSignals(); else signalCount(0, ''); } catch {}
+}
+$('scanToggle').onchange = async () => {
+  try { await fetch('/api/social/content/settings', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ emailSocialScan: $('scanToggle').checked }) }); } catch {}
+  if ($('scanToggle').checked) loadSignals(); else signalCount(0, '');
+};
+/** How many signals Engage holds: Organize with AI works only on some, and says why it is off. */
+function signalCount(n, emptyHtml){
+  SIGNALS = n;
+  $('organizeBtn').disabled = !n;
+  $('organizeWhy').textContent = n ? '' : 'No signals yet';
+  if (!n) { $('organized').hidden = true; $('signals').innerHTML = emptyHtml || ''; }
+}
+$('organizeBtn').onclick = async () => {
+  if (!SIGNALS) return;
+  const btn=$('organizeBtn'), o=$('organized'); btn.disabled=true; o.hidden=false; o.innerHTML='<h3>Organizing…</h3>Reading your signals…';
+  try {
+    const r = await fetch('/api/social/signals/organize', { method:'POST' });
+    const j = await r.json().catch(()=>({}));
+    if (r.ok && j.count===0) o.innerHTML='<h3>Nothing to organize</h3>No social notifications in the last 7 days.';
+    else if (r.ok && j.organized) o.innerHTML='<h3>📋 Your social briefing ('+esc(j.count||0)+' signals)</h3>'+esc(j.organized);
+    else o.innerHTML='<h3>Couldn’t organize</h3>'+esc((j&&j.error)||('HTTP '+r.status));
+  } catch(e){ o.innerHTML='<h3>Couldn’t organize</h3>'+esc(e.message); }
+  btn.disabled = !SIGNALS;
+};
+async function loadSignals(){
+  $('signals').innerHTML='<span class="spin">Scanning your inbox for social updates…</span>';
+  let r; try { r = await fetch('/api/social/content/signals'); } catch { $('signals').innerHTML='<div class="empty">Couldn\'t scan.</div>'; return; }
+  const j = await r.json().catch(()=>({}));
+  if (r.status===409){ signalCount(0, '<div class="empty">Connect Google to scan your social inbox.<br><a href="/utilities" target="_top">Open connectors →</a></div>'); return; }
+  if (!r.ok){ signalCount(0, '<div class="empty">'+esc(j.error||'Scan failed')+'</div>'); return; }
+  if (j.enabled===false){ $('scanToggle').checked=false; signalCount(0, ''); return; }
+  const sigs = j.signals || [];
+  if (!sigs.length){ signalCount(0, '<div class="empty">No social updates worth answering right now.</div>'); return; }
+  signalCount(sigs.length);
+  $('signals').innerHTML = sigs.map((s,i)=>`
+    <div class="sig">
+      <div class="act">${esc(s.action||'Engage')}${s.person?` · <span class="who">${esc(s.person)}</span>`:''}</div>
+      <div class="sum">${esc(s.summary||'')}</div>
+      <div class="row">
+        ${s.network?`<span class="net">${esc(s.network)}</span>`:''}
+        <button class="btn draft sm" data-i="${i}">✍️ Draft a note</button>
+      </div>
+    </div>`).join('');
+  $('signals').querySelectorAll('button[data-i]').forEach(b=>b.onclick=()=>draftFromSignal(sigs[+b.dataset.i], b));
+}
+async function draftFromSignal(sig, btn){
+  btn.disabled=true; const lbl=btn.textContent; btn.textContent='Drafting…';
+  try {
+    const r = await fetch('/api/social/content/note', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ subject: sig.summary||sig.action, type: sig.type, from: sig.person }) });
+    const j = await r.json();
+    if (r.ok && j.note){
+      clearArticle(); $('text').value = j.note; setCount(); showRefine();
+      if (sig.network==='twitter'||sig.network==='linkedin'){ NET=sig.network; CHOSE=true; renderNetsel(); syncPub(); }
+      toCompose('text');
+    } else res('Couldn\'t draft a note: '+esc(j.error||r.status), false);
+  } catch(e){ res('Draft error.', false); }
+  btn.disabled=false; btn.textContent=lbl;
+}
+
+// ── SAVED: draft history (/api/social/content/drafts) ───────────────────────────────
+async function loadSaved(){
+  $('saved').innerHTML='<span class="spin">Loading your saved drafts…</span>';
+  let r; try { r = await fetch('/api/social/content/drafts'); } catch { $('saved').innerHTML='<div class="empty">Couldn\'t load drafts.</div>'; return; }
+  const j = await r.json().catch(()=>({}));
+  const drafts = Array.isArray(j.drafts) ? j.drafts : [];
+  if (!drafts.length){ $('saved').innerHTML='<div class="empty">No saved drafts yet — write one and hit 💾 Save.</div>'; return; }
+  $('saved').innerHTML = drafts.map((d,i)=>`
+    <div class="saved">
+      <div class="stop"><b>${esc(d.topic||'Untitled')}</b><span class="sdate">${esc(fmtDate(d.created_at))}</span></div>
+      <div class="sbody">${esc((d.draft||'').slice(0,170))}${(d.draft||'').length>170?'…':''}</div>
+    </div>`).join('');
+  $('saved').querySelectorAll('.saved .stop').forEach((row,i)=>{ const b=document.createElement('button'); b.type='button'; b.className='more'; b.textContent='⋯'; b.setAttribute('aria-haspopup','menu'); b.setAttribute('aria-label','More for '+(drafts[i].topic||'Untitled')); b.onclick=()=>draftMenu(b, drafts[i]); row.appendChild(b); });
+}
+/** A saved draft's ⋯ menu in the top layer: Open (into Compose) and Copy. */
+function draftMenu(trigger, d){
+  const m=$('rowMenu');
+  m.innerHTML='<button type="button" role="menuitem" data-m="open">Open</button><button type="button" role="menuitem" data-m="copy">Copy</button>';
+  m.onclick=(e)=>{ const b=e.target.closest('[data-m]'); if(!b) return; if (m.hidePopover) m.hidePopover();
+    if (b.dataset.m==='open'){ clearArticle(); $('topic').value=d.topic||''; $('text').value=d.draft||''; setCount(); showRefine(); toCompose('text'); }
+    else { try { navigator.clipboard.writeText(d.draft||''); res('Copied the draft.', true); } catch { res('Could not copy.', false); } } };
+  if (m.showPopover) m.showPopover();
+  const r=trigger.getBoundingClientRect(), w=m.offsetWidth||200, h=m.offsetHeight||96;
+  m.style.left=Math.max(8, Math.min(r.right-w, innerWidth-w-8))+'px';
+  m.style.top=(r.bottom+4+h>innerHeight ? Math.max(8, r.top-h-4) : r.bottom+4)+'px';
+}
+
+// ── COMPOSE: draft / refine / save / publish ─────────────────────────────────
+$('draftBtn').onclick = async ()=>{
+  const topic=$('topic').value.trim();
+  // With an article selected, draft a SHARE that links it (the take is optional). Otherwise need a topic.
+  if (!ARTICLE && !topic){ $('topic').focus(); return; }
+  $('draftBtn').disabled=true; $('draftBtn').textContent='Drafting…';
+  try {
+    let r;
+    if (ARTICLE){
+      r = await fetch('/api/social/content/draft', { method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({ topic: ARTICLE.title, take: topic, angle: ARTICLE.angle, url: ARTICLE.url, source: ARTICLE.source }) });
+    } else {
+      r = await fetch('/api/social/draft', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ topic, target: NET }) });
+    }
+    const j = await r.json();
+    if (r.ok && j.draft){ $('text').value=j.draft; setCount(); showRefine(); if (j.tooLong) res('This draft is '+esc(j.tooLong.length)+' characters; X allows '+esc(j.tooLong.max)+'. Shorten it before publishing.', false); } else res('Draft failed: '+esc(j.error||r.status), false);
+  } catch(e){ res('Draft error.', false); }
+  $('draftBtn').disabled=false; $('draftBtn').textContent='✨ Draft';
+};
+
+function showRefine(){
+  const chips=$('chips');
+  if (chips.querySelectorAll('.chip').length===0) REFINEMENTS.forEach(p=>{ const b=document.createElement('button'); b.className='chip'; b.textContent=p[0]; b.onclick=()=>refine(p[1]); chips.appendChild(b); });
+  chips.style.display='flex'; $('refineRow').style.display='flex';
+}
+async function refine(instruction){
+  const inst=(instruction||'').trim(); const cur=$('text').value.trim(); if(!inst||!cur) return;
+  const ctrls=document.querySelectorAll('.chip, #refineBtn'); ctrls.forEach(b=>b.disabled=true);
+  try {
+    const r = await fetch('/api/social/content/refine', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ draft:cur, instruction:inst, topic: ARTICLE?ARTICLE.title:$('topic').value.trim() }) });
+    const j = await r.json();
+    if (r.ok && j.draft){ $('text').value=j.draft; setCount(); if($('refineInput')) $('refineInput').value=''; } else res('Refine failed: '+esc(j.error||r.status), false);
+  } catch(e){ res('Refine error.', false); }
+  ctrls.forEach(b=>b.disabled=false);
+}
+$('refineBtn').onclick = () => refine($('refineInput').value);
+$('refineInput').addEventListener('keydown', e=>{ if(e.key==='Enter') refine($('refineInput').value); });
+
+$('saveBtn').onclick = async ()=>{
+  const draft=$('text').value.trim(); if(!draft){ $('text').focus(); return; }
+  $('saveBtn').disabled=true; const lbl=$('saveBtn').textContent; $('saveBtn').textContent='Saving…';
+  try {
+    const r = await fetch('/api/social/content/drafts', { method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ topic: ARTICLE?ARTICLE.title:$('topic').value.trim(), take: ARTICLE?$('topic').value.trim():'', draft }) });
+    if (r.ok){ $('saveBtn').textContent='Saved ✓'; setTimeout(()=>{$('saveBtn').textContent=lbl;$('saveBtn').disabled=false;},1400); }
+    else { res('Save failed.', false); $('saveBtn').textContent=lbl; $('saveBtn').disabled=false; }
+  } catch(e){ res('Save error.', false); $('saveBtn').textContent=lbl; $('saveBtn').disabled=false; }
+};
+
+$('text').addEventListener('input', setCount);
+$('copyBtn').onclick = async ()=>{ const t=$('text').value.trim(); if(!t){ $('text').focus(); return; } try { await navigator.clipboard.writeText(t); $('copyBtn').textContent='Copied ✓'; setTimeout(()=>{$('copyBtn').textContent='Copy';},1400); } catch { res('Could not copy.', false); } };
+$('refreshFeed').onclick = () => loadFeed(true);
+$('refreshSig').onclick = loadSignals;
+$('refreshSaved').onclick = loadSaved;
+$('pubBtn').onclick = async ()=>{
+  const text=$('text').value.trim(); if(!text){ $('text').focus(); return; }
+  if (text.length > (LIMITS[NET]||3000)){ res(`${text.length} chars — over the ${NAMES[NET]} limit.`, false); return; }
+  if (!confirm(`Publish this as a public ${NAMES[NET]} post now?`)) return;
+  $('pubBtn').disabled=true; const lbl=$('pubBtn').textContent; $('pubBtn').textContent='Publishing…';
+  try {
+    const r = await fetch('/api/social/post', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ text, target: NET, confirm: true }) });
+    const j = await r.json();
+    if (r.ok && j.ok) res(`✓ Published to ${NAMES[NET]}${j.tweetId?(' · '+esc(j.tweetId)):(j.postId?(' · '+esc(j.postId)):'')}`, true);
+    else if (j.code===409||r.status===409) res('<a href="/utilities" target="_top">Connect</a> '+esc(NAMES[NET])+' to publish.', false);
+    else res('Publish failed: '+esc(j.error||('HTTP '+r.status)), false);
+  } catch(e){ res('Publish error.', false); }
+  $('pubBtn').disabled=false; $('pubBtn').textContent=lbl;
+};
+function res(msg, ok){ const r=$('result'); r.className='result '+(ok?'ok':'err'); r.innerHTML=msg; }
+
+// ?view=engage opens Engage (Signals merge) and ?view=compose opens Compose (Composer merge).
+if (!window.AppView || !AppView.active()) {
+  const startParams = new URLSearchParams(location.search);
+  const prefill = [startParams.get('title'), startParams.get('notes'), startParams.get('sourceUrl') ? 'Source: ' + startParams.get('sourceUrl') : ''].filter(Boolean).join('\n\n');
+  const startView = startParams.get('view') || (prefill ? 'compose' : '');
+  goView(['feed','engage','saved','compose'].includes(startView) ? startView : 'feed');
+  if (prefill) { clearArticle(); $('text').value = prefill; setCount(); showRefine(); }
+  loadAccounts(); loadFocus(); loadFeed(false); loadSettings();
+  if (startParams.has('handoff') || window.self !== window.top) {
+    import('/cockpit/js/app-handoff.js').then((m) => {
+      if (m && typeof m.receiveHandoff === 'function') {
+        m.receiveHandoff({ app: 'social', action: 'prepare-post', contextType: 'communication-brief', version: 1, fields: ['title', 'notes', 'sourceUrl'] }, (context) => {
+          clearArticle();
+          $('text').value = [context.title, context.notes, context.sourceUrl ? 'Source: ' + context.sourceUrl : ''].filter(Boolean).join('\n\n');
+          setCount(); showRefine(); toCompose('text');
+        });
+      }
+    }).catch(() => {});
+  }
+  if (window.self !== window.top) {
+    import('/cockpit/js/app-workflows.js').then((m) => {
+      if (m && typeof m.mountConnectedActions === 'function') {
+        const host = $('connectedActions');
+        const section = document.createElement('section');
+        section.className = 'connected-app-actions';
+        section.setAttribute('aria-label', 'Connected application actions');
+        section.style.cssText = 'margin:14px 0 0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
+        host.appendChild(section);
+        void m.mountConnectedActions({ app: 'social', element: section, contextForOffer: () => { const notes = $('text').value.trim().slice(0, 2000); return notes ? { title: 'Review my communication draft', notes } : null; } });
+      }
+    }).catch(() => {});
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,268 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# DATE/TIME           | AUTHOR                                     | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 2026-07-21 20:14:00 | roger.murphy@emeraldcoastsystemsgroup.com  | Initial Game Show app package: modular AI game-show engine (buzzer, cutaway director, interview, multi-surface), Family Feud as the reference show.
+# 2026-07-24 15:00:00 | roger.murphy@emeraldcoastsystemsgroup.com  | Backlog burn-down: four shows (Feud+Fast Money, Jeopardy+Double Jeopardy, Wheel of Fortune, Whammy), the one-window rehearsal surface, spoken answers, single-TTS-speaker election, broadcast reactions, per-room cost, manual host questions, localJudge, retention. v0.4.0.
+# 2026-07-25 02:20:00 | maintainer@emeraldcoastsystemsgroup.com    | Release v0.5.0 with theme-following responsive surfaces and reusable TV cutaways that prefer pre-rendered MP4s and fail soft to local animations.
+# 2026-07-31 23:20:00 | roger.murphy@emeraldcoastsystemsgroup.com  | v0.10.0 backlog pass: the show open auto-narrates (#4), the Whammy ring closes at 8-12 panels (#3) and its centre screen shows the current beat (#5), the set photographer stages deterministically instead of racing the NPC (#9), and the lobby grew the cross-game Hall of fame over the seat score snapshots (#11).
+# 2026-09-28 12:31:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.11.3, ADR-164 D6: the family audience view for the Home (Jarvis) shell. The shell opens the first surface, Game Show Review, with ?audience=family; the page now answers with the account's game nights in plain words, painted by the shared kit: the three hosted-room counts (waiting in the lobby, marked live, ended in the last 5 days), the three newest hosted rooms with their state and last update, and the hall of fame of best scores, from three plain GETs (/home-summary, the lobby's /leaderboard, the static /shows catalog for show names). It never reads /rooms (its listing runs the ended-room retention DELETE), a room's state, sync, cost, QR or camera stills, never opens, joins or starts a room, never calls the host bot, a voice or a model, never fetches connected-actions offers and writes nothing. The full page's start is gated on the kit's decision and runs unchanged without the parameter. Registers the audience-view Test Lab case (testing: + uses: test-catalog). No route, schema or authorization change.
+# 2026-10-11 00:00:00 | maintainer@emeraldcoastsystemsgroup.com    | Declare migrations/002-game-show-seat-key.sql (no version bump): AI and house podiums keep their identity in seat_key with a NULL user_sub, because the native kernel refuses a synthetic subject in an owner field.
+# 2026-10-11 00:00:01 | maintainer@emeraldcoastsystemsgroup.com    | Declare migrations/003-game-show-podiums.sql (no version bump): AI and house podiums move to their own table, because on the native kernel a NULL owner is filled with the caller and collides with the host's seat under uq_gameshow_seat.
+# 2026-10-30 00:30:00 | maintainer@emeraldcoastsystemsgroup.com   | 0.11.6: the review page no longer forces color-scheme: dark, so its native form controls follow the portal theme like the rest of the page.
+# 2026-10-30 22:30:00 | maintainer@emeraldcoastsystemsgroup.com   | 0.12.0: a person can now play against the computer. A show poster is one press to a running game; you play at your own seat (POST /seat role: player), which removes the two permanent freezes; the dock says what happened and what to do; the broadcast set stays dark under every theme; the game ends with the winner and Play again. No schema or authorization change.
+# 2026-10-30 23:10:00 | maintainer@emeraldcoastsystemsgroup.com   | 0.12.1-0.12.7, the live test of 0.12.0: clues, the dock and the lobby fit the screen; every Jeopardy column fits a phone; PRESS holds its place; Wheel pods show the running total; the opening titles no longer eat a person's first chance to buzz; the keyboard is in the answer box when it appears; a phone clicker waits while the host judges, so a second answer is not dropped. 0.12.8: the store gate runs the browser guards; README, description and this log follow.
+# 2026-11-06 09:45:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.13.0, UX audit 2026-11-06: the Review tile is gone (Play is first; stage.html carries the family audience view; the lobby has Recent games). Clicker: one header row with a ? (Help sheet), no New game, a 240px dome that steps aside for a full-width Answer, team and Show me as in the You sheet. Stage: no duplicate header, ? and More (New game asks first) on the marquee, 44px dock tools, the host line in the dock, both teams above the dock on a phone, Join this game for a host without a podium. Host Desk split into a live console and a Show setup sheet (own questions as answer rows), a revealing answer key and a Voice off chip. Game views keep the zoom lock (data-ds-game). Two new UI scripts (gs-sheets.js, gs-host-desk.js); no route, schema or authorization change.
+# 2026-11-06 15:45:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.13.1: the review page's buttons are on the design standard's scale (docs/ux/design-standard.md §4.1; Roger F14, 2026-11-06: "not following the general sizing of objects"): body-size labels at 600 (15px on a desktop with a fine pointer), 44px tall with 16px sides, radius m, a solid secondary fill with the control edge, and the label on one line, so a button hugs its label instead of wrapping into a two-line bubble.
+# 2026-11-07 06:52:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.13.2 (F19): team buttons across the lobby, You sheet, and Host Desk use design tokens (selected gets accent fill and on-accent text; unselected gets opaque surface and hairline border; team identity is a small colour dot), and team hues are theme-aware (>= 3:1 against background across all 20 themes, keeping studio hues on the dark broadcast set). Guard: tests/team-theme-contrast.test.js.
+# 2026-11-09 | maintainer@emeraldcoastsystemsgroup.com | 0.13.3: Jarvis routing words (backlog P4-16b): host-mc drops the ordinary phrase 'the board', which handed "Send the Q3 deck to the board" to Game Show by name; Family Feud and fast money requests still reach Game Show. No route, tool or permission changed.
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL App Package — Game Show (AI game night, live at the table or across phones)
+# Format: ADR-085 (remote app packages). Every path below is RELATIVE TO THIS
+# PACKAGE. Installing this package clones it into the swarm's deployed-apps/ and
+# hot-loads it — nothing is compiled into the core image.
+#
+# WHAT THIS IS: a real TV-style game show run by an AI host. A host opens a room,
+# everyone joins from their phone and stands at a podium (their own camera still,
+# an avatar, or nothing — their call), and the show plays out like the broadcast:
+# a generated survey, a buzzer race to answer, strikes, steals, an interview beat
+# the player actually answers, and cutaway "shots" (team huddle, audience pan,
+# celebration dance) on the big screen.
+#
+# MODULAR BY DESIGN — the engine is show-agnostic. A "show" is a plug-in module in
+# lib/shows/*.js implementing one interface; the room, seats/podiums, presence,
+# the generalized BUZZER, the cutaway DIRECTOR, the INTERVIEW beat, sync, the host
+# bot, and TTS are shared. Family Feud is the reference show; Jeopardy, Wheel of
+# Fortune, and Whammy (Press Your Luck) drop into the same suite as new modules.
+#
+# MULTIPLE SURFACES, ONE SYNCED STATE — the same room renders as different layouts
+# selected by ?view= : tv (broadcast big-screen, no controls), stage (desktop or
+# solo phone — watch + play), clicker (phone companion: buzzer + mic while you
+# watch the TV), host (the MC control desk), audience (spectate + react).
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: game-show
+suite: ai-creative   # ADR-097: primary catalog shelf (games/entertainment live under creative)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: round-generation
+      unit: round of questions
+      tier: T2
+      generation: none
+      degrade: template
+    - id: answer-judging
+      unit: judged guess
+      tier: T1
+      generation: none
+      degrade: template
+    - id: host-narration
+      unit: spoken host line
+      tier: T2
+      generation: hosted
+      degrade: disable
+    - id: contestant-interview
+      unit: interview beat
+      tier: T2
+      generation: hosted
+      degrade: disable
+displayName: Game Show
+description: >-
+  AI game night that plays like the real TV show. Press a show to play against
+  computer players right away, or host for friends: everyone joins from their phone
+  and takes a podium — shown as their own camera, an avatar, or just a name, their
+  call — and the AI host runs the whole broadcast: a survey
+  generated on the fly, a buzzer race to answer, strikes and steals, a contestant
+  interview you actually answer, and cutaway shots (team huddle, audience pan,
+  celebration) on the big screen. Watch on a TV and buzz on your phone — say your
+  answer out loud on the clicker — or play the whole studio in ONE browser window
+  with the rehearsal view. Four shows ship on the one modular engine: Family Feud
+  (with Fast Money), Jeopardy (with Double Jeopardy), Wheel of Fortune, and Whammy;
+  the host can also play their OWN questions, no AI required.
+version: 0.13.3
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+# The app TILE is public so every signed-in player sees it in the ribbon (a
+# person-scoped app auto-loaded at boot has no owner stamped, so RLS hides it from
+# every session — the little-monsters lesson). Per-PLAYER data isolation is NOT
+# this flag: it is enforced in the app's own gameshow_* tables, which carry
+# user_sub and are filtered on it in every query.
+scope: public
+
+# Where this package came from — the installer pins ref+sha at install time.
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: game-show
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/game-show/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# ── ADR-090 D8: kernel SKILLS this app calls ────────────────────────────────
+# The host bot uses shared LLM/harness access (tool-registry) to generate surveys,
+# judge answers, and interview players; the pluggable voice layer reads the show
+# aloud; media-generation backs optional cutaway art (fail-soft when unconfigured).
+uses:
+  - tool-registry
+  - voice
+  - media-generation
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - test-catalog
+
+# ── ADR-085: dependencies ───────────────────────────────────────────────────
+# Self-contained: the host invents show content live, so no external data source.
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+# ── ADR-085: app-scoped settings (typed keys the app reads) ──────────────────
+settings:
+  schema:
+    readAloud:
+      type: boolean
+      default: true
+      label: Host reads the show aloud
+    cameraByDefault:
+      type: boolean
+      default: false
+      label: Turn on my podium camera when I join
+    audienceReactions:
+      type: boolean
+      default: true
+      label: Allow audience emoji reactions
+    familyFriendly:
+      type: boolean
+      default: true
+      label: Keep content family-friendly
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BOTS — one accountable host/MC. agentId is this app's OWN (6a5e…) and must not
+# collide with another installed app (ADR-085 exclusive-ownership rule).
+# ─────────────────────────────────────────────────────────────────────────────
+bots:
+  - agentId: 6a5e0000-0000-0000-0000-000000000001
+    name: game-show-host
+    persona: personas/host-mc.yaml
+    role: games/game-show-host
+    capabilities: [hosting, survey-generation, answer-judging, contestant-interview, banter, text-to-speech]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# UI SURFACES — the show is the app. Every surface is a VIEW over the room's live
+# state (ADR-036): surfaces render state and post player actions; all reasoning
+# (survey generation, answer judging, interview, banter) runs on the host bot.
+# One document, many layouts by ?view= .
+# ─────────────────────────────────────────────────────────────────────────────
+ui:
+  static:
+    # Game Show Review's tile is gone (UX audit 2026-11-06, MERGE): Play is the first tile, its lobby shows Recent games,
+    # and stage.html carries the family view the Home shell opens with ?audience=family. routes/review.js stays mounted,
+    # so /api/game-show/review still answers. To bring the tile back, restore this entry above game-show-stage:
+    #   - { toolName: game-show-review, label: Game Show Review, icon: codicon codicon-notebook, iframeUrl: /api/game-show/review, section: top }
+    - { toolName: game-show-stage,   label: Play,        icon: codicon codicon-game,           iframeUrl: /api/game-show/stage,               section: top }
+    - { toolName: game-show-tv,      label: Big Screen,  icon: codicon codicon-device-desktop,  iframeUrl: "/api/game-show/stage?view=tv",       section: top }
+    - { toolName: game-show-clicker, label: Clicker,     icon: codicon codicon-radio-tower,     iframeUrl: "/api/game-show/stage?view=clicker",  section: top }
+    - { toolName: game-show-host,    label: Host Desk,   icon: codicon codicon-mortar-board,    iframeUrl: "/api/game-show/stage?view=host",     section: top }
+    - { toolName: game-show-help,    label: How to Play, icon: codicon codicon-book,            iframeUrl: "/api/game-show/stage?view=help",     section: bottom }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ROUTES — compiled JS bundled in this package, mounted in-process at activation
+# (ADR-085 P1, flag APP_PACKAGE_DYNAMIC_ROUTES). This module is self-contained
+# except for the framework AppContext it receives (pool, orchestrator, logger).
+# ─────────────────────────────────────────────────────────────────────────────
+routes:
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/game-show/review
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/game-show/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/game-show/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - { module: routes/game-show-routes.js, factory: createGameShowRoutes, mountPath: /api/game-show, requiresAuth: true, requiresContext: true }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# MIGRATIONS — this app's OWN schema, applied idempotently on install and scoped
+# per user (every row carries user_sub; every query filters on it).
+# ─────────────────────────────────────────────────────────────────────────────
+migrations:
+  - migrations/001-game-show.sql
+  - migrations/002-game-show-seat-key.sql
+  - migrations/003-game-show-podiums.sql
+
+# Read-the-show-aloud requires a configured natural SERVER voice; the game reports
+# the voice unavailable instead of falling back to a robotic browser voice.
+# gemini-tts authenticates by API key; google-cloud-tts needs a Google Workspace
+# OAuth profile. The route resolves the first CONFIGURED provider in that order,
+# so this declares the one that actually works on a default swarm.
+voice:
+  tts: { provider: gemini-tts }
+
+# Shared CSS loaded into the app's surfaces (each surface also styles itself).
+sharedCss: ui/game-show.css
+
+# Ribbon shape when /cockpit?app=game-show is focused — clear the office chrome,
+# this is a game.
+ribbon:
+  hideFrameworkItems: [tickets, chat, calendar, addressbook, dashboard, logs, operations]
+  hideChatPanel: true
+  hideAssistant: true
+  defaultView: game-show-stage
+
+summary:
+  path: /api/game-show/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: plan-meal
+      label: Plan a gathering meal
+      targetApp: eats
+      targetAction: plan-meal
+      contextType: planning-brief
+      version: 1
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

@@ -1,0 +1,496 @@
+# CHANGE LOG: request-key | maintainer@emeraldcoastsystemsgroup.com | 1.3.4: issue fresh contract request keys and reject edit keys outside the existing backend UUID contract.
+# 1.3.3 | maintainer@emeraldcoastsystemsgroup.com | Own the production coordinator while keeping Vids optional and source editing independent.
+# 1.3.2 | maintainer@emeraldcoastsystemsgroup.com | Admit owned story source editing through named grants; keep production and optional Vids authority separate.
+# CHANGE LOG
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Import the shared rendering worker from its single owner, vids, instead of overwriting bot ownership.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Name the screen's concierge (chatBot: vids-operator, the required vids bot this app already imports) so the shell offers a live conversation beside the Creative Studio screen; it declared no bot or chatBot, so its concierge panel was hidden.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.2.6: the review page no longer forces color-scheme: dark, so its native form controls follow the portal theme like the rest of the page.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — creative-studio ("Creative Studio")
+# Carved out of OSHAL core 2026-07-19 (ADR-085 Wave 3, "skill with a surface" —
+# ONLY the surface carves; this app never had a route of its own). This package is
+# the app: the manifest (ticketType 'creative-story' + the graph workflow), the
+# three creative_* CLI tools, the Creative Studio ribbon tile (a view over the Vids
+# job queue at /api/vids/app), and a package COPY of the vids-operator persona for
+# the registrar.
+#
+# What STAYS framework-resident per ADR-093 (this package ships none of it):
+#   - the SHARED vids-operator remote-client desktop worker
+#     (packages/oshal-vids-operator → `npx oshal-vids worker`) + its registry
+#     entries in BOTH swarm-bot-registry blocks — all four vids-family apps
+#     reference it (the social/communications-bot precedent);
+#   - scripts/oshal-vids.js (the CLI the creative_* tools shell to) — kernel-owned;
+#   - the /api/vids dispatch surface + vids_jobs ledger (migration 059) this app's
+#     tile reads — owned by the 'vids' app (declared in dependencies.apps);
+#   - the ADR-080 Extend-story content library + production engine, which lives in
+#     the desktop worker package (content.next / content.produce tools), not here.
+# Framework: OSHAL (see docs/adr/085-remote-app-packages-and-registries.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.3.0: durable original-owned editable source projects, typed operations, saved AI selection and compact shared editor.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0: the design standard (docs/ux/design-standard.md; UX audit decision creative-studio--creative-studio; REFP CONVENTIONS §5.7). The story brief is the work under one app row with Open episode workflow as its one primary; no generic subtitle; the page declares its contract and does not repeat the name under the Today bar; one copy of each field; scenes are list rows with a ⋯ row menu; the counters are one meta line; Open Vids Studio leaves the frame for the cockpit; menus are opaque popovers that Back closes; "discard unsaved changes?" asks in the page. The seven reference-product functions are greyed "Not available yet" controls in their reference places (RP-CRS-01 to -07).
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.4.1: the review page's buttons are on the design standard's scale (docs/ux/design-standard.md §4.1; Roger F14, 2026-11-06: "not following the general sizing of objects"): body-size labels at 600 (15px on a desktop with a fine pointer), 44px tall with 16px sides, radius m, a solid secondary fill with the control edge, and the label on one line, so a button hugs its label instead of wrapping into a two-line bubble. The app row is a toolbar: 36px with 12px sides on a desktop with a fine pointer and 4px gaps on a phone, so the one primary keeps its label on one line; Undo, Redo and More are icon buttons with no fill or edge; a saved source project is a list row, not a bordered button three lines tall.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.4.2: the Saved pane is 180px beside an open concierge and under 1100px, narrower than "Refresh evidence" at 15px, so a page button now ends in an ellipsis instead of running past the pane (found on the trial at 1440x900 with the concierge open: the button ran over the pane's edge). The browser case at 1080x800 guards it.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.4.3: save titled story briefs and scene edits automatically with a Saved caption in the app row instead of a Save source button (UX audit creative-studio--creative-studio).
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 1.5.0: starter story brief templates (RP-CRS-01), aspect-ratio resize across 16:9/9:16/1:1/4:5 (RP-CRS-02), brand kit styling from Create or custom colors/fonts (RP-CRS-03), package-stored H.264 storyboard MP4 builds and direct download (RP-CRS-04), approval-gated social publication schedules (RP-CRS-05), brief/scene comments with replies and resolve (RP-CRS-06), and scene trim/split with Video Studio handoff (RP-CRS-07).
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Release 1.5.1 (concierge audit batch 1, store PR of 2026-11-12): the side-chat bot runs inline and its persona follows Create's create-editor (plain-prose rule, ```tool_call fence, runtime harness claude-code). This entry was missing from that release.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 1.5.2: tool parity (CREATE-TOOL-CREATIVE-STUDIO-01..05): replace CLI story tools with real /api/creative-studio/stories/* route tools (creative_produce_next, creative_produce, creative_list, creative-studio-library), add Make the next story button, Story library browser with Made badges, Custom story title/script/sceneCount/shape form, and align all package personas to real API tools.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 1.5.3: Repair current workspace and theme fixtures against the real modules, controls, device defaults and handoff menu.
+name: creative-studio
+suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
+chatBot: story-editor # Source editing is owned here; generation still uses the declared Vids worker.
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: story-video
+      unit: story video
+      tier: T2
+      generation: hosted
+      degrade: disable
+displayName: Creative Studio
+status: active
+description: "Edit and save story briefs and selectable storyboard scenes, with revision history, an AI partner and real editing handoffs."
+scope: public
+ticketType: creative-story
+theme: amber
+version: 1.5.3
+lastingStorage: true
+authorization:
+  version: 1
+  catalog: authorization.yaml
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+uses: [test-catalog, app-dependencies, application-authorization]
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: creative-studio
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+routes:
+  - module: routes/source-projects.mjs
+    factory: createSourceProjectRoutes
+    mountPath: /api/creative-studio
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/creative-studio
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/creative-studio/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/creative-studio/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/creative-studio/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# Source editing is self-contained. Generation uses the separately authorized optional Vids integration.
+dependencies:
+  required:
+    apps: []
+    bots: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [video, portrait-studio, lora, vids, create]
+    bots:
+      - app: vids
+        name: vids-operator
+    tools: []
+    connectors: []
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Vids owns its optional remote worker. The production coordinator below belongs here.
+tools:
+  - name: creative-studio-source-list
+    displayName: Source List
+    type: api
+    category: creative
+    description: List this original owner’s saved editable source projects.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/creative-studio/source-projects
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      required: []
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, storyboard, source]
+  - name: creative-studio-source-contract
+    displayName: Source Contract
+    type: api
+    category: creative
+    description: Read the typed source edit contract before changing briefs or storyboard scenes.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/creative-studio/source-projects/contract
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      required: []
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, storyboard, source]
+  - name: creative-studio-source-read
+    displayName: Source Read
+    type: api
+    category: creative
+    description: Read the actual owned source project, stable scene IDs, current revision and immutable history.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/creative-studio/source-projects/{input.id}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {id: {type: string, minLength: 36, maxLength: 36}}
+      required: [id]
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, storyboard, source]
+  - name: creative-studio-source-edits
+    displayName: Source Edits
+    type: api
+    category: creative
+    description: >-
+      Apply bounded typed source operations to an owned project at the exact revision.
+      A scene text change uses {"op":"set-scene","id":"actual scene UUID","values":{"text":"requested text"}} in operations.
+      Use op, never type, and substitute the actual source-read ID. Never renders or changes generated evidence.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/creative-studio/source-projects/{input.id}/edits
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties: {id: {type: string, minLength: 36, maxLength: 36}, baseRevision: {type: integer, minimum: 1, maximum: 99}, requestKey: {description: "Copy requestKey unchanged from the just-read editing contract response for this new edit; never invent it. Read a fresh contract for each new intent; retry an uncertain result with the identical key and body.", type: string, format: uuid, pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$', minLength: 36, maxLength: 36}, operations: {type: array, minItems: 1, maxItems: 16, items: {type: object}}}
+      required: [id, baseRevision, requestKey, operations]
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, storyboard, source]
+  # Browse the curated kid-safe story library with owner-scoped Made status.
+  - name: creative-studio-library
+    displayName: Browse story library
+    type: api
+    category: creative
+    description: Browse the Creative Studio story library and see each story's slug, title, summary, default scene count, shape, and whether it has already been made for this account. Read-only.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/creative-studio/stories/library
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      required: []
+      additionalProperties: false
+    usageInstructions: Call with {} to list the curated story library and see which stories have already been made before picking one to produce.
+    routingTags: [creative, story, library]
+    tags: [creative-studio, route-backed]
+
+  # Produce the NEXT unmade story from the rotating library (route-backed).
+  - name: creative_produce_next
+    displayName: Make the next story
+    cardText: Starts the next unmade story from your Creative Studio library.
+    type: api
+    category: creative
+    description: >-
+      Start or queue the next unmade story from the owner's Creative Studio story
+      library. Held for the person's approval. Reports 503 worker_unavailable
+      honestly when no Vids worker is online unless recordOnly is true.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/creative-studio/stories/next
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        sceneCount:
+          type: integer
+          minimum: 1
+          maximum: 12
+          description: "Optional number of scenes (1 to 12)."
+        shape:
+          type: string
+          enum: ["16:9", "9:16", "1:1"]
+          description: "Optional video aspect shape: 16:9, 9:16, or 1:1."
+        recordOnly:
+          type: boolean
+          description: "Optional: when true, records the next story as a storyboard draft even if no Vids worker is online."
+      required: []
+      additionalProperties: false
+    usageInstructions: >-
+      Call with {} (or optional sceneCount 1..12 and shape 16:9|9:16|1:1) to propose
+      making the next unmade library story. The approval card is the person's
+      confirmation. If the route returns 503 worker_unavailable, explain plainly that
+      no Vids worker is online and never claim a video rendered.
+    routingTags: [creative, story, video]
+    tags: [creative-studio, route-backed, approval-required]
+
+  # Produce a SPECIFIC library story (by slug or title) or a custom script.
+  - name: creative_produce
+    displayName: Produce a story
+    cardText: Produces a chosen library story or your custom story script with the selected scene count and shape.
+    type: api
+    category: creative
+    description: >-
+      Produce a specific Creative Studio library story by slug or title, or a custom
+      story with your own title, script, sceneCount (1 to 12), and shape (16:9, 9:16,
+      or 1:1). Persists the story record and editable storyboard project, queuing on
+      a Vids worker when online or recording awaiting_worker honestly when none is
+      online. Held for the person's approval.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/creative-studio/stories/produce
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        story:
+          type: string
+          minLength: 1
+          maxLength: 160
+          description: "Library story slug or title (e.g. tortoise-and-hare or The Tortoise and the Hare)."
+        storyId:
+          type: string
+          minLength: 1
+          maxLength: 160
+          description: "Alias for library story slug."
+        storyName:
+          type: string
+          minLength: 1
+          maxLength: 160
+          description: "Alias for library story title."
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: "Custom story title (pair with script)."
+        script:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: "Custom story narration script (pair with title)."
+        sceneCount:
+          type: integer
+          minimum: 1
+          maximum: 12
+          description: "Number of scenes (1 to 12, default 4)."
+        shape:
+          type: string
+          enum: ["16:9", "9:16", "1:1"]
+          description: "Video aspect shape: 16:9, 9:16, or 1:1."
+      required: []
+      additionalProperties: false
+    usageInstructions: >-
+      Call creative-studio-library first when choosing from the library, then call
+      creative_produce with story (slug or title) or with custom title, script,
+      sceneCount (1..12), and shape (16:9, 9:16, or 1:1). Never claim a finished video
+      rendered when status is awaiting_worker.
+    routingTags: [creative, story, video]
+    tags: [creative-studio, route-backed, approval-required]
+
+  # List the signed-in owner's recorded story jobs newest first (route-backed).
+  - name: creative_list
+    displayName: List story jobs
+    type: api
+    category: creative
+    description: Read the signed-in owner's recorded Creative Studio story and clip jobs newest first, along with worker availability status. Read-only.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/creative-studio/stories/jobs?limit={input.limit}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: "Optional maximum entries to return (1 to 100, default 50)."
+      required: []
+      additionalProperties: false
+    usageInstructions: 'Call with {} or {"limit": 20} to inspect recorded story jobs and whether a Vids worker is online. Name only jobs this returns.'
+    routingTags: [creative, list, story]
+    tags: [creative-studio, route-backed]
+
+# Cockpit tile — reuse the Vids job-queue surface (story jobs land in vids_jobs too).
+ui:
+  static:
+    - toolName: creative-studio
+      label: Creative Studio
+      icon: codicon codicon-sparkle
+      iframeUrl: /api/creative-studio/review
+      section: top
+    # creative.oshal.ai bundle (operator decision 2026-07-31). NOTE: no separate "Vids
+    # Studio" tile here — the tile above already IS the vids job-queue surface
+    # (dependencies.apps: [vids]), so a second tile at the same iframeUrl would just
+    # duplicate it under a different label. Distinct toolNames from each sibling app's
+    # own tile (ADR-085 D11).
+    - toolName: creative-video
+      label: Video Studio
+      icon: codicon codicon-device-camera-video
+      iframeUrl: /api/video/ui
+      section: top
+    - toolName: creative-portrait
+      label: Portrait Studio
+      icon: codicon codicon-person
+      iframeUrl: /api/portrait-studio/app
+      section: top
+    - toolName: creative-lora
+      label: LoRA Studio
+      icon: codicon codicon-symbol-color
+      iframeUrl: /api/lora/ui
+      section: top
+
+# A creative-story ticket routes to this package's production coordinator, which calls
+# creative_produce_next and reports what it made. autoStart so a scheduled fire
+# runs without a human promoting the ticket.
+workflow:
+  name: Creative Studio Pipeline
+  pipeline: graph
+  workerBot: creative-producer
+  stages:
+    - bot: creative-producer
+      name: Produce the next story video
+  processDefinition:
+    name: Creative Studio
+    nodeGraph:
+      nodes:
+        - id: n-start
+          type: start
+          title: Start
+          config:
+            triggerMode: manual
+        - id: n-produce
+          type: execute-agent
+          title: Produce the next story video
+          config:
+            agentBinding: creative-producer
+            workType: authored
+        - id: n-deliver
+          type: deliver
+          title: Deliver
+          config:
+            deliveryMode: standard
+      edges:
+        - id: e-start-produce
+          source: n-start
+          target: n-produce
+        - id: e-produce-deliver
+          source: n-produce
+          target: n-deliver
+      topologicalOrder:
+        - n-start
+        - n-produce
+        - n-deliver
+  autoStart: true
+
+ribbon:
+  hideFrameworkItems:
+    - addressbook
+    - logs
+    - operations
+  defaultView: creative-studio
+
+summary:
+  path: /api/creative-studio/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-episode
+      label: Prepare a video episode
+      targetApp: video
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+  accepts:
+    - id: prepare-brief
+      contextType: research-brief
+      version: 1
+      surface: creative-studio
+      fields:
+        - title
+        - notes
+        - sourceUrl
+
+# Source projects require explicit named grants and retain the exact original owner.
+migrations:
+  - migrations/006-editor-source-projects.sql
+  - migrations/native/006-editor-source-projects.sql
+  - migrations/007-creative-studio-rp-enhancements.sql
+  - migrations/native/007-creative-studio-rp-enhancements.sql
+  - migrations/008-creative-studio-story-runs.sql
+  - migrations/native/008-creative-studio-story-runs.sql
+nativeMigrations:
+  - id: migrations/006-editor-source-projects.sql
+    native: skip
+    reason: Native final schema retains physical original-person scope; PostgreSQL additionally forces owner RLS.
+  - id: migrations/007-creative-studio-rp-enhancements.sql
+    native: skip
+    reason: Native final schema provisions comments, storyboard builds and publication schedules; PostgreSQL additionally forces owner RLS.
+  - id: migrations/008-creative-studio-story-runs.sql
+    native: skip
+    reason: Native final schema provisions owner-scoped story production jobs; PostgreSQL additionally forces owner RLS.
+
+bots:
+  - agentId: f0e5b11c-3d1a-42be-899c-90afcb22b536
+    name: story-editor
+    posture: inline
+    persona: personas/story-editor.yaml
+    role: creative/source-editing
+    capabilities: [storyboard-editing, brief-editing]
+  - agentId: 5fb9f7fe-5327-4564-9608-d177ecf60598
+    name: creative-producer
+    persona: personas/creative-producer.yaml
+    role: creative/production-coordination
+    capabilities: [story-production]

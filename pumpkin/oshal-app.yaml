@@ -1,0 +1,378 @@
+# CHANGE LOG
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.4.3: register installed native acceptance with exact fixture cleanup; no application runtime change.
+# 1 | maintainer@emeraldcoastsystemsgroup.com | 1.4.2: release the already-quoted Test Lab catalog so installed cases are visible in production.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
+# ─────────────────────────────────────────────────────────────────────────────
+# 1.3.5 | maintainer@emeraldcoastsystemsgroup.com | the review page no longer forces color-scheme: dark, so its native form controls follow the portal theme like the rest of the page.
+# 1.3.8 | maintainer@emeraldcoastsystemsgroup.com | the review page's buttons are on the design standard's scale (docs/ux/design-standard.md §4.1; Roger F14, 2026-11-06: "not following the general sizing of objects"): body-size labels at 600 (15px on a desktop with a fine pointer), 44px tall with 16px sides, radius m, a solid secondary fill with the control edge, and the label on one line, so a button hugs its label instead of wrapping into a two-line bubble.
+# 1.3.9 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (pumpkin--pumpkin-review, MERGE): fold Pumpkin Review into Pumpkin Control's Saved lines card (saved/pinned counts + explicit Play on the projector actions), remove the 67-word disclaimer from home-summary, carry the audience view on pumpkin-app.html (now ui.static[0]), and keep routes/review.js mounted. Guard: tests/pumpkin-review-merge.test.cjs.
+# 1.4.0 | maintainer@emeraldcoastsystemsgroup.com | RP-PUMP-01: live Stop control across Pumpkin Control, Phone Remote, Projector, and concierge/swarm (pumpkin-stop -> POST /api/pumpkin/stop + POST /api/pumpkin/rooms/stop) so speech halts mid-sentence, the mouth snaps shut immediately, and the next line plays without delay.
+# 1.4.1 | maintainer@emeraldcoastsystemsgroup.com | Fix pumpkin-bot ```tool_call example key ("name" -> "tool"), declare explicit posture: inline + chatBot: pumpkin-bot, and add object inputSchema to pumpkin-rooms.
+# OSHAL app package — pumpkin ("Pumpkin")
+# Carved out of OSHAL core 2026-07-19 (ADR-085 Wave 3, "skill with a surface" —
+# ADR-093). This package is the app: the /api/pumpkin routes + the control and
+# paired-remote surfaces + the manifest + a package COPY of the pumpkin-bot
+# persona for the registrar.
+#
+# A Halloween projection prop: a full-screen procedural jack-o'-lantern face you
+# project INTO an inflatable pumpkin. Bright glowing eyes + a mouth that lip-syncs
+# to speech; deep-orange / black configurable background. Two modes —
+#   MIMIC:      you feed it a line (mic → speech-to-text in the browser) and it
+#               SAYS it back in the pumpkin voice. Pure voice I/O, no LLM.
+#   AUTONOMOUS: a guest speaks and pumpkin-bot (inline, agent ...054) replies IN
+#               CHARACTER; the surface speaks + lip-syncs the reply.
+#
+# The pumpkin brain runs on the pumpkin-bot INLINE node (agent ...054), registered
+# in the core bot registry (BOTH swarm-bot-registry blocks, container oshal-api) +
+# persona ai-lab/bot-personas/pumpkin-bot.yaml. personas/pumpkin-bot.yaml here is
+# the package COPY the registrar reads.
+#
+# The `bots:` block below DELIBERATELY re-declares that already-static agent id.
+# An older revision of this header claimed doing so "would double-register agent
+# ...054 and fail the persona-identity check" — that was wrong, and camera's
+# manifest has shipped the identical shape since the Wave-3 carve. The facts:
+#   - validatePersonaIdentities() runs inside createSwarmExtensionBindings() at
+#     composition time, long BEFORE server.ts calls autoLoadAllWithRetry(), so a
+#     package bot is never in getActiveRegistry() when that duplicate check runs;
+#   - getActiveRegistry() concatenates statics FIRST, so every `.find()` consumer
+#     (endpoint, harness, dispatch) still resolves ...054 to the CORE definition —
+#     this block cannot change how the bot runs;
+#   - ADR-085 D3: isBotAccessibleTo() requires EVERY matching definition to permit
+#     the caller, so a package can only ever NARROW reach, never widen it.
+# Declaring it is what populates swarm_applications.agent_ids and seeds
+# agent_tools from the persona's `authorizations:` — without it the bot owns the
+# domain (ADR-036) but holds none of the app's tools.
+#
+# SWARM CONTROL: the projector is driven over a paired SSE room whose 18-byte
+# pairing token register() only ever hands back to the registering BROWSER, so no
+# bot could ever obtain one — nothing in the swarm could make the prop speak. The
+# `tools:` block below is the door: two manifest-declared `executorType: api`
+# tools that ToolExecutorService.handleDynamicApiExecutor calls with
+# serviceSecretHeaders() + X-OSHAL-User-Sub stamped on, which the route resolves
+# back to the owner sub the room registry already keys on. The browser
+# /rooms/{say,ask,replay,preset,mode} doors keep the pairing token, unchanged.
+#
+# NOTE the tools are only correct while ...054 stays INLINE on the api:
+# handleDynamicApiExecutor resolves a relative endpoint against
+# http://127.0.0.1:${PORT||5000} unless OSHAL_INTERNAL_API_BASE_URL is set (it is
+# set nowhere in this stack). Moving the bot to a dedicated node, or authorizing
+# these tools on a containerised bot, makes the call hit that node's own server.
+#
+# The pumpkin ENGINE is bundled with this package in src-routes/: presets, reply
+# parsing, the in-memory room registry, and PumpkinPresetService. What stays
+# framework-resident per ADR-093:
+#   - the full-screen PROJECTOR framework page at /pumpkin/ (src/pages/pumpkin
+#     via server-ui-assets — carved apps keep their framework page mounts);
+#   - scripts/migrations/084-pumpkin-platform.sql (kernel-owned history; this
+#     package ships a migrations/ COPY so fresh installs create the tables at
+#     package load);
+#   - the voice pipeline the surfaces call (/api/voice/*) and the default
+#     Pumpkin tile in config-seed/profiles/oshal-framework.json.
+# Framework: OSHAL (see docs/adr/085-remote-app-packages-and-registries.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.4.4: Collect and validate a new look name in the page.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.4.5: Read the caller’s named saved look without changing any projector settings.
+name: pumpkin
+suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: guest-reply
+      unit: in-character reply
+      tier: T2
+      generation: none
+      degrade: template
+displayName: Pumpkin
+description: >-
+  Animated talking jack-o'-lantern Halloween prop - project a glowing procedural pumpkin face
+  into an inflatable, with a lip-syncing mouth. The public browser demo has locally interactive
+  control, projector, voice, saved looks, and same-device remote tabs without server writes or
+  AI spend; signed-in mode adds owner-scoped cross-device pairing and autonomous pumpkin-bot
+  replies.
+# 1.3.6: UX audit split (pumpkin--pumpkin-control): Show (look, mode, Speak with one primary Say it, a greyed Stop planned as RP-PUMP-01, Saved responses) and Look & setup (the editor with Save as new look and Reset to preset, projector link and QR, phone remote); the live preview beside both; colour wells with opacity for the rgba colours; an SVG Launch icon.
+# 1.3.7: UX audit (the dead review brief, @ux-career's fix shape): Pumpkin Review shows Your next brief and its Use this evidence buttons only when a connected action mounts; with none the form took text and lost it.
+version: 1.4.5
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: pumpkin
+  ref: main
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+# Kernel skills this app declares (ADR-090 uses: contract, fail-closed at load).
+# `app-dependencies` is the compatibility floor for the tiered dependencies block above: a core
+# that predates required/optional refuses this package instead of installing it without its
+# required dependencies and without its connector allow-list.
+uses:
+  - app-dependencies
+  - test-catalog
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BOTS — the prop's brain and, as of 1.2.0, its stage manager. Form B inline
+# concierge on oshal-api, already in BOTH core swarm-bot-registry blocks; see the
+# header for why re-declaring the static id here is correct and what it buys.
+#
+# capabilities MUST stay the exact set the core registry declares: upsertBots
+# writes `base_capabilities = EXCLUDED.base_capabilities` (whole-array CLOBBER,
+# not a merge), and that array is half of the capability set
+# tool-capability-scope filters this bot's tool list with. Dropping one here
+# silently narrows which tools reach the prompt.
+#
+# selectorDescriptor + routingKeywords are declared EXPLICITLY and must be:
+# readBotSelectorSeed()'s persona fallback resolves bot.persona against
+# process.cwd() ONLY, so this package-relative path never resolves at runtime and
+# the seed would be empty — leaving the bot with no descriptor for Jarvis's
+# classify and no routing keywords for tool scoping.
+#
+# accessRoles is deliberately NOT declared. ADR-085 D3 is most-restrictive-wins
+# across every matching definition, so a package can only narrow — declaring
+# ['operator','swarm','jarvis'] here could not widen anything and would read as
+# working config that does nothing. The core registry entry (today
+# ['operator','swarm']) is the single authority; when an operator adds 'jarvis'
+# there, Jarvis reach turns on with NO change to this file.
+# ─────────────────────────────────────────────────────────────────────────────
+bots:
+  - agentId: a0000000-0000-0000-0000-000000000054
+    name: pumpkin-bot
+    posture: inline
+    persona: personas/pumpkin-bot.yaml
+    role: seasonal/jack-o-lantern-voice
+    capabilities:
+      - halloween-persona
+      - in-character-conversation
+      - spooky-improv
+      - prop-voice
+    # Jarvis answers in the chat instead of deep-linking to the surface: "tell the
+    # pumpkin to say happy halloween" must DRIVE the prop, not hand back a link.
+    jarvisMode: delegate
+    selectorDescriptor: >-
+      Select this bot for anything about the Halloween jack-o'-lantern projection prop.
+      It both VOICES the pumpkin (replying in character to what a guest on the porch said,
+      for the projector to speak and lip-sync) and DRIVES it on command — it can list which
+      projector screens are live and make a named screen speak a line out loud.
+    routingKeywords:
+      - pumpkin
+      - jack-o-lantern
+      - halloween
+      - spooky
+      - trick-or-treat
+      - prop
+      - projector
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TOOLS — the swarm's door to the physical prop (see the header). Both are
+# route-backed `api` tools: the framework does the HTTP and stamps the service
+# secret + the accountable owner sub, so no credential ever enters prompt space.
+#
+# The real authorization boundary is the ROUTE, not this block. Tool visibility
+# is capability-tag matching (tool-capability-scope), and it is looser than it
+# looks — manifestToolToCreateInput auto-adds a 'swarm-app-tool' tag and
+# tagsMatchCapabilities treats a hyphen prefix as a match, so any bot whose
+# capabilities start with 'swarm' can see every app tool, and a bot with no
+# resolvable capabilities gets the unfiltered set. Never treat skills:/
+# routingTags: as a privacy control.
+# ─────────────────────────────────────────────────────────────────────────────
+tools:
+  - name: pumpkin-rooms
+    displayName: Pumpkin Screens
+    type: api
+    category: pumpkin
+    description: List the caller's registered jack-o'-lantern projector screens — room slug, label, and whether the screen is currently live.
+    executor: { executorType: api, apiEndpoint: "GET /api/pumpkin/rooms" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
+    usageInstructions: >-
+      Read-only. Call it before pumpkin-speak whenever you do not already know which screen to
+      talk on, or when a speak attempt reported that no projector was listening. The returned
+      list is the ONLY source of which screens exist — never guess a room name.
+    routingTags: [pumpkin, prop, projector, status]
+    skills: [prop-voice]
+    tags: [pumpkin, route-backed]
+
+  - name: pumpkin-read-look
+    displayName: Read a Saved Pumpkin Look
+    type: api
+    category: pumpkin
+    description: Read the caller's named saved Pumpkin look to check whether it exists and report its saved appearance settings, including colours.
+    executor: { executorType: api, apiEndpoint: "GET /api/pumpkin/presets/{input.name}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[a-z0-9-]+$'
+          description: Lowercase slug shown in the saved looks picker.
+      required: [name]
+    usageInstructions: >-
+      Use this for questions about one saved look. Return only fields present in that look.
+      The live projector mode is separate. This read changes no look or screen and plays no audio.
+    routingTags: [pumpkin, look, preset, colour]
+    skills: [prop-voice]
+    tags: [pumpkin, route-backed]
+
+  - name: pumpkin-speak
+    displayName: Speak Through The Pumpkin
+    type: api
+    category: pumpkin
+    description: Make the caller's jack-o'-lantern projector actually say a line out loud, with a facial expression. mode "say" speaks the text verbatim; mode "ask" runs the text through the pumpkin persona and speaks its in-character reply.
+    executor: { executorType: api, apiEndpoint: "POST /api/pumpkin/speak" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        text:
+          type: string
+          description: What to speak (mode "say"), or what a guest said (mode "ask"). Required, non-empty.
+        mode:
+          type: string
+          enum: [say, ask]
+          description: 'say = speak the text verbatim, no LLM. ask = the pumpkin persona replies and that reply is spoken. Default: say.'
+        room:
+          type: string
+          description: Which screen — a room slug or its label. Omit when exactly one screen is live. Pass "*" to speak on every live screen at once.
+        expression:
+          type: string
+          enum: [neutral, happy, mischief, spooky, angry, laugh, surprised]
+          description: Face animation for the line. Ignored when mode is "ask" (the persona picks its own).
+        intensity:
+          type: number
+          description: How big the delivery is, 0.0 calm to 1.0 huge. Ignored when mode is "ask". Default 0.6.
+        preset:
+          type: string
+          description: Optional saved look to push to the same screen(s) immediately before the line.
+      required: [text]
+    usageInstructions: >-
+      This drives a physical device in someone's home, out loud. It FAILS LOUD rather than
+      pretending — a 409 no_live_pumpkin means no projector is registered, projector_not_listening
+      means the room exists but its projector window is closed, and ambiguous_room means two or
+      more screens are live and you must name one (or pass room:"*" to deliberately speak on all
+      of them). Never report that the pumpkin spoke unless the response was ok:true; report the
+      returned error verbatim instead. Speak only on the screen you were asked about.
+    routingTags: [pumpkin, prop, projector, speak, halloween]
+    skills: [prop-voice, halloween-persona]
+    tags: [pumpkin, route-backed]
+
+  - name: pumpkin-stop
+    displayName: Stop The Pumpkin
+    type: api
+    category: pumpkin
+    description: Silence the caller's live jack-o'-lantern projector screen(s) immediately mid-sentence, clear queued speech, and snap the mouth closed.
+    executor: { executorType: api, apiEndpoint: "POST /api/pumpkin/stop" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        room:
+          type: string
+          description: Which screen — a room slug or its label. Omit when exactly one screen is live. Pass "*" to silence every live screen at once.
+    usageInstructions: >-
+      Stops audio playback and mouth animation immediately on the named projector room (or the sole
+      live room when omitted; pass room:"*" to stop every live screen). Fails loud with 409
+      no_live_pumpkin, projector_not_listening, or ambiguous_room when no target screen is attached.
+    routingTags: [pumpkin, prop, projector, stop, silence, quiet]
+    skills: [prop-voice, halloween-persona]
+    tags: [pumpkin, route-backed]
+
+# UI SURFACES — one ribbon icon that opens the pumpkin CONTROL surface. The control
+# surface picks preset + mode, edits/saves looks, pairs a projector room, and launches
+# the full-screen projector page (/pumpkin/) on a second display.
+ui:
+  static:
+    - toolName: pumpkin-control
+      label: Pumpkin
+      icon: codicon codicon-flame
+      iframeUrl: /api/pumpkin/app
+      section: top
+
+# ROUTES — the packaged surface router, mounted /api/pumpkin on activation. (In
+# core server.ts this was createPumpkinRoutes behind serviceSecretOr(requiresAuth),
+# same as eats. Input endpoints add the optional PUMPKIN_ALLOWED_SUBS/EMAILS
+# allowlist on top; everything is owner-scoped by OIDC sub regardless.)
+routes:
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/pumpkin/review
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/pumpkin/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/pumpkin-routes.js
+    factory: createPumpkinRoutes
+    mountPath: /api/pumpkin
+    auth: service-or-oidc   # what core server.ts mounted (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+# DATABASE MIGRATIONS — applied idempotently on load (per-user saved looks +
+# settings + the saved-responses replay playlist). 084 is a package COPY of the
+# kernel's; 094 is package-owned. The engine's lazy ensureSchema also self-heals
+# local dev for both.
+migrations:
+  - migrations/084-pumpkin-platform.sql
+  - migrations/094-pumpkin-responses.sql
+  # 104 adds pumpkin_settings.room_label — what the SHORT projector URL reads back.
+  # Additive + idempotent; PumpkinPresetService.ensureSchema applies the same ALTER lazily.
+  - migrations/104-pumpkin-room-label.sql
+
+chatBot: pumpkin-bot
+
+# RIBBON VISIBILITY — focus mode for /cockpit?app=pumpkin.
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: true
+  defaultView: pumpkin-control
+
+summary:
+  path: /api/pumpkin/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-clip
+      label: Prepare a video clip
+      targetApp: vids
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

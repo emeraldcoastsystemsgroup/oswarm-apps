@@ -1,0 +1,164 @@
+<!doctype html><!--
+  CHANGE LOG
+  1 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (capability-ideation--capability-ideation-review, SPLIT):
+    two views. Brief (the default) puts the composer first with one primary, Develop this idea, which sends the brief to
+    the concierge as the person's own turn (the app-ask message the shell relays), and Save draft, which keeps it on
+    this device because no route stores a brief; Recorded work sits beside it. Capability directory lists each
+    installed application once, collapsed to its name and action count, with a search and a suite filter; its actions
+    are de-duplicated chips with their target application, and Use in a brief fills the composer and opens Brief.
+    The 6,700px table of repeated action strings and its 43 identical buttons are gone; sort headers are 44px.
+--><html lang="en" data-theme="midnight"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Capability Ideator</title><link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Business shells open this page with ?audience=company: the signed-in account's
+     OWN capability discovery runs (runs active, runs needing review, runs completed in 5 days, and the newest three runs
+     with their state, latest saved step, the start of that step's saved redacted output and when they started) from
+     GET /api/capability-ideator/home-summary (the read the full page makes: operator-gated, owner-scoped SELECTs under
+     the caller's session), painted by the shared kit in the company grammar. The view never starts a discovery run (the
+     Capability Ideation workflow runs in Workflow Studio and spends on a model), never reads the loaded-applications
+     plan, mounts no connected actions, binds no handoff listener and writes nothing. Any other request runs the full
+     Capability Ideator page below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var API = '/api/capability-ideator';
+  var KICKER = 'Engineering · Capability Ideator';
+  var LEDE = 'Capability discovery runs recorded for the signed-in account by the Capability Ideation workflow. The counts describe workflow state, not ideas built or savings achieved. This view reads saved evidence only; it never starts a discovery run or spends on a model.';
+  var RUNS_NOTE = 'The newest three runs. Each row is recorded workflow evidence, not proof that a proposed tool exists, is connected, or has been implemented. Saved output is the start of the redacted output of the latest saved step.';
+  // The offer context of a run item repeats the route's own sentence (routes/home-summary.js), clipped at 2000 characters:
+  // 'Recorded workflow state: <status>. Latest step: <node title; null when no step is saved>. Saved, redacted step output:
+  // <excerpt, or No saved output>. This is workflow evidence, ...'. It is read by those fixed words; a sentence that does
+  // not carry them leaves the step and output columns unknown.
+  var STEP = 'Latest step: ', OUTPUT = '. Saved, redacted step output: ', TAIL = '. This is workflow evidence';
+  var STATUS_TONE = { completed: 'ok', error: 'bad', suspended: 'warn', escalated: 'warn' };
+  function read(path) {
+    return fetch(API + path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, body: j || {} }; });
+    }, function () { return { ok: false, status: 0, body: {} }; });
+  }
+  function refused(res) { return res.status === 401 || res.status === 403; }
+  function openFull() { window.location.assign(window.location.pathname); }
+  function routeError(res) { return typeof res.body.error === 'string' && res.body.error ? res.body.error : ''; }
+  // A run item carries the route's two continuation offers; the closing note carries none.
+  function isRun(item) { return Array.isArray(item.actions) && item.actions.length > 0; }
+  // A run item's detail is '<status> / <ISO instant of started_at>'.
+  function parseDetail(detail) {
+    var s = String(detail || ''), at = s.indexOf(' / ');
+    return at < 0 ? { status: s, started: '' } : { status: s.slice(0, at), started: s.slice(at + 3) };
+  }
+  function sentence(item) { var ctx = item.actions[0] && item.actions[0].context; return String((ctx && ctx.notes) || ''); }
+  // A table cell holds a short phrase: longer text is cut at a fixed length and marked with an ellipsis.
+  function clip(text, max) { var s = String(text).replace(/\s+/g, ' ').trim(); return s.length > max ? s.slice(0, max).trim() + '…' : s; }
+  // A run with no saved step reads 'null' in the route's sentence; a step saved without a title reads empty.
+  function parseStep(text) {
+    var s = text.indexOf(STEP), o = s < 0 ? -1 : text.indexOf(OUTPUT, s);
+    if (o < 0) return '—';
+    var name = clip(text.slice(s + STEP.length, o), 80);
+    return name === 'null' ? 'No step saved' : name || 'Untitled step';
+  }
+  // The saved output runs to the route's closing sentence, or to the end when the 2000-character clip cut it off.
+  function parseOutput(text) {
+    var o = text.indexOf(OUTPUT); if (o < 0) return '—';
+    var rest = text.slice(o + OUTPUT.length), t = rest.lastIndexOf(TAIL);
+    return clip(t < 0 ? rest : rest.slice(0, t), 100) || '—';
+  }
+  // The route sends each count as digits in a string ('0', '12'), or the word 'Unavailable' when that source failed.
+  function count(value) { return typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : null; }
+  function metrics(body) { return Array.isArray(body.metrics) ? body.metrics : Array.isArray(body.tiles) ? body.tiles : []; }
+  function value(body, id) { var m = metrics(body).filter(function (x) { return x.id === id; })[0]; return m ? count(m.value) : null; }
+  function isPartial(body) { return body.partial === true || metrics(body).some(function (m) { return count(m.value) === null; }); }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function title(body, runs, partial) {
+    var review = value(body, 'review'), running = value(body, 'running'), five = value(body, 'completed');
+    if (partial) return 'Some discovery evidence cannot be checked';
+    if (review > 0) return plural(review, 'run needs', 'runs need') + ' review';
+    if (running > 0) return plural(running, 'discovery run', 'discovery runs') + ' active';
+    if (five > 0) return plural(five, 'discovery run', 'discovery runs') + ' completed in 5 days';
+    return runs.length ? 'No discovery run completed in 5 days' : 'No discovery runs recorded yet';
+  }
+  // A run waiting on review (suspended, escalated or error) wants attention; a completed run is the figure with a result.
+  function tone(id, n) {
+    if (n === null) return 'warn';
+    if (n === 0) return null;
+    return id === 'review' ? 'warn' : id === 'completed' ? 'ok' : null;
+  }
+  function stats(body) {
+    return metrics(body).map(function (m) { var n = count(m.value); return { id: m.id, label: m.label, value: m.value, tone: tone(m.id, n), hint: n === null ? 'Could not be checked' : null }; });
+  }
+  function started(s) { return /^\d{4}-\d{2}-\d{2}T/.test(s) ? A.when(s) : (s || '—'); }
+  function runRow(item) {
+    var d = parseDetail(item.detail), text = sentence(item);
+    return [item.text || 'Capability discovery', { text: d.status || '—', tone: STATUS_TONE[d.status] || null }, parseStep(text), parseOutput(text), started(d.started)];
+  }
+  function runsSection(runs, partial) {
+    return { kind: 'table', id: 'runs', title: 'Newest discovery runs', wide: true, note: RUNS_NOTE,
+      empty: partial ? 'Some discovery evidence cannot be checked.' : 'No discovery runs recorded yet. A run starts from the Capability Ideation workflow in Workflow Studio, never from this view.',
+      columns: ['Workflow', 'State', 'Latest step', 'Saved output', 'Started'], rows: runs.map(runRow) };
+  }
+  function notesSection(items) {
+    return { kind: 'list', id: 'notes', title: 'Notes', empty: 'The route note could not be read.',
+      items: items.filter(function (i) { return !isRun(i) && i.text; }).map(function (i) { return { title: String(i.text), tone: i.tone === 'warn' ? 'warn' : null }; }) };
+  }
+  function signedOut(res) {
+    return { kicker: KICKER, title: res.status === 401 ? 'Sign in to see discovery runs' : 'This account cannot open Capability Ideator',
+      lede: res.status === 401 ? 'This view shows the capability discovery runs of whoever is signed in, and this session is not signed in.'
+        : 'The Capability Ideator summary refused this account (HTTP 403' + (routeError(res) ? ': ' + routeError(res) : '') + ').' };
+  }
+  function company() {
+    return read('/home-summary').then(function (res) {
+      if (refused(res)) return signedOut(res);
+      if (!res.ok) throw new Error(routeError(res) || 'Saved evidence cannot be checked right now' + (res.status ? ' (HTTP ' + res.status + ').' : '.'));
+      var items = Array.isArray(res.body.items) ? res.body.items : [], runs = items.filter(isRun), partial = isPartial(res.body);
+      return { kicker: KICKER, title: title(res.body, runs, partial), lede: LEDE, actions: [{ label: 'Open Capability Ideator', primary: true, onClick: openFull }],
+        stats: stats(res.body), sections: [runsSection(runs, partial), notesSection(items)] };
+    });
+  }
+  // ADR-164 D6: the other shells' audience (family) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'capability-ideator', escapeLabel: 'Open Capability Ideator in the cockpit', audiences: { company: company, family: company } });
+})();
+</script>
+<style>
+:root{--accent:var(--accent-primary,#b0b8ff);--ink:var(--text-primary,#edf0fa);--muted:var(--text-muted,#a2adc5);--border:var(--border-color,#ffffff1c)}*{box-sizing:border-box}body{margin:0;background:var(--bg-primary,#10131e);color:var(--ink);font:15px/1.55 system-ui}main{max-width:1180px;margin:auto;padding:40px 24px}header{margin-bottom:30px}h1{font-size:clamp(28px,5vw,44px);letter-spacing:-.035em;margin:8px 0}h2{font-size:19px;margin:0 0 18px}.eyebrow{color:var(--accent);text-transform:uppercase;font-size:11px;letter-spacing:.16em}.hint{color:var(--muted);font-size:13px}#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:24px}.metric,.panel{border:1px solid var(--border);border-radius:18px;background:var(--bg-card,linear-gradient(135deg,#202638,#171b28))}.metric{padding:18px}.metric strong{display:block;font-size:27px;font-weight:650}.metric span{color:var(--muted);font-size:12px}.layout{display:grid;grid-template-columns:1.05fr 1fr;gap:22px}.panel{padding:24px;min-width:0}.record{border-bottom:1px solid var(--border);padding:16px 0;overflow-wrap:anywhere}.record:first-child{padding-top:0}.record p{color:var(--muted);margin:5px 0 12px;font-size:13px}label{display:block;color:var(--muted);font-size:12px;margin:15px 0 6px}input,textarea,select{font:inherit;color:var(--ink);background:var(--bg-secondary,#0e1320);border:1px solid var(--border-color,#ffffff26);border-radius:10px;width:100%;padding:11px;display:block;margin-top:7px}textarea{min-height:190px;resize:vertical}button,a{font:inherit}button{font:var(--ds-text-body,400 16px/24px system-ui,sans-serif);font-weight:600;color:var(--ds-ink,var(--ink));background:var(--ds-surface-2,var(--bg-tertiary,#ffffff0c));border:1px solid var(--ds-line-control,var(--border-color,#ffffff25));border-radius:var(--ds-radius-m,10px);padding:0 16px;cursor:pointer}button:where(:not(.av-btn)){min-height:44px;margin:4px 8px 4px 0;white-space:nowrap}button:hover{background:var(--ds-surface-3,var(--bg-card-hover,#ffffff1c))}button:disabled{opacity:1;color:var(--ds-ink-disabled,var(--muted));background:var(--ds-surface-2,var(--bg-tertiary,#ffffff0c));cursor:wait}.primary{background:var(--ds-accent,var(--accent-primary,#b7beff));border-color:var(--ds-accent,var(--accent-primary,#b7beff));color:var(--ds-on-accent,var(--text-on-accent,#151b34));font-weight:600}.primary:hover{background:var(--ds-accent,var(--accent-primary,#b7beff));box-shadow:inset 0 0 0 1px var(--ds-on-accent,#fff)}a{color:var(--accent)}#status{min-height:24px;color:var(--accent);overflow-wrap:anywhere}.connected-app-actions{display:flex;flex-wrap:wrap;margin-top:16px}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}@media(max-width:720px){main{padding:22px 16px}.layout{grid-template-columns:1fr}.panel{padding:18px}}
+.table-scroll{overflow:auto}.records{width:100%;border-collapse:collapse;font-size:14px}.records th{text-align:left;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}.records td{padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top}.records strong.item{display:inline;font-size:inherit;font-weight:600}.records td:last-child{white-space:nowrap}#records>p.hint{margin:10px 0 0;line-height:1.5}.records th .ks-sort{all:unset;display:inline-flex;align-items:center;gap:5px;cursor:pointer;font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit}.records th .ks-sort::after{content:'';border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:5px solid currentColor;opacity:.28}.records th[aria-sort] .ks-sort::after{opacity:1;color:var(--accent)}.records th[aria-sort=descending] .ks-sort::after{transform:rotate(180deg)}
+.view-bar{display:flex;gap:4px;border-bottom:1px solid var(--border);margin:0 0 20px}.view-tab{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:0;padding:0 16px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--muted);font-weight:650}.view-tab:hover{background:none;color:var(--ink)}.view-tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent)}.view[hidden]{display:none!important}
+.brief-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.brief-actions button{margin:0;min-height:44px;padding:0 16px}#metrics{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin-bottom:16px}.metric{padding:12px}.metric strong{font-size:22px}
+.records th .ks-sort{min-height:44px}.dir-tools{display:grid;grid-template-columns:1fr 220px;gap:10px;margin-bottom:14px}.dir-tools input,.dir-tools select{margin:0;min-height:44px}.dir-row{border-bottom:1px solid var(--border);padding:6px 0}.dir-row[hidden]{display:none}.dir-head{display:flex;align-items:center;gap:8px}.dir-toggle{flex:1;display:flex;align-items:center;gap:10px;justify-content:space-between;text-align:left;min-height:44px;margin:0;background:none;border:0;padding:6px 4px}.dir-toggle::after{content:'▸';color:var(--muted)}.dir-toggle[aria-expanded=true]::after{content:'▾'}.dir-toggle:hover{background:none}.dir-suite{color:var(--muted);font-size:12px;margin-left:auto}.dir-head>button:last-child{margin:0;min-height:44px;white-space:nowrap}.dir-chips{display:flex;flex-wrap:wrap;gap:6px;padding:4px 4px 10px}.dir-chips[hidden]{display:none}.chip{border:1px solid var(--border-color,#ffffff26);border-radius:999px;padding:4px 10px;font-size:13px;background:var(--bg-secondary,#0e1320)}
+@media(max-width:640px){main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}header h1{font-size:26px}.view-bar{position:fixed;left:0;right:0;bottom:0;z-index:20;margin:0;height:calc(56px + env(safe-area-inset-bottom,0px));padding:0 72px env(safe-area-inset-bottom,0px) 8px;border-top:1px solid var(--border);border-bottom:0;background:var(--bg-primary,#10131e)}.view-tab{flex:1;flex-direction:column;justify-content:center;gap:2px;min-height:56px;padding:0 4px;font-size:12px;border-bottom:0;border-top:2px solid transparent}.view-tab[aria-selected=true]{border-top-color:var(--accent)}.brief-actions .primary{flex:1 1 100%}.dir-tools{grid-template-columns:1fr}.dir-head{flex-wrap:wrap}.dir-head>button:last-child{flex:1 1 100%}}
+</style><script src="/ui/kernel/table.js" defer></script></head><body><main><header><div class="eyebrow">Tools for better business processes</div><h1>AI Capability Ideator</h1><p class="hint">Shape the next brief and develop it with the concierge, or find an installed application's actions in the directory.</p></header>
+<nav class="view-bar" role="tablist" aria-label="Capability Ideator views"><button type="button" class="view-tab" role="tab" id="tab-brief" data-view="brief" aria-controls="view-brief" aria-selected="true"><span aria-hidden="true">✎</span><span>Brief</span></button><button type="button" class="view-tab" role="tab" id="tab-directory" data-view="directory" aria-controls="view-directory" aria-selected="false"><span aria-hidden="true">☷</span><span>Capability directory</span></button></nav>
+<section class="view" id="view-brief" role="tabpanel" aria-labelledby="tab-brief"><div class="layout"><section class="panel" id="composer"><h2>Your next brief</h2><label>Title<input id="title" maxlength="120" placeholder="What should happen next?"></label><label>Brief<textarea id="notes" maxlength="2000" placeholder="Describe the business process: what starts it, what should come out, and what is missing."></textarea></label><label>Source link<input id="sourceUrl" type="url" maxlength="2000"></label><div class="brief-actions"><button type="button" class="primary" id="develop">Develop this idea</button><button type="button" id="saveDraft">Save draft</button></div><div class="connected-app-actions"></div><p id="status" role="status" aria-live="polite"></p><p class="hint">Develop this idea sends the brief to the concierge, which answers in its panel. Save draft keeps the brief on this device.</p></section><section class="panel"><h2>Recorded work</h2><div id="metrics" aria-label="Saved work metrics"></div><div id="records">Loading saved evidence…</div><button id="refresh">Refresh evidence</button></section></div></section>
+<section class="view" id="view-directory" role="tabpanel" aria-labelledby="tab-directory" hidden><section class="panel"><h2>Capability directory</h2><div class="dir-tools"><input id="dirSearch" type="search" placeholder="Search applications and actions" aria-label="Search the directory" autocomplete="off"><select id="dirSuite" aria-label="Suite"><option value="">All suites</option></select></div><div id="loadedApps">Checking loaded applications…</div><p class="hint"><a href="/workflow-studio/" target="_blank" rel="noopener">Open Workflow Studio</a> to run the existing Capability Ideation workflow.</p></section></section></main><script type="module">
+import {receiveHandoff} from '/cockpit/js/app-handoff.js';
+import {mountConnectedActions} from '/cockpit/js/app-workflows.js';
+// The full page only: under an audience view the shared kit paints instead (see the head script), so no connected-actions
+// offer is fetched, the loaded-applications plan is not read, no Refresh handler is bound and the summary is not read a
+// second time.
+if (!window.AppView || !AppView.active()) {
+const app="capability-ideator",title=document.querySelector('#title'),notes=document.querySelector('#notes'),sourceUrl=document.querySelector('#sourceUrl'),status=document.querySelector('#status');
+const fill=c=>{title.value=String(c.title||'').slice(0,120);notes.value=String(c.notes||'').slice(0,2000);sourceUrl.value=c.sourceUrl||'';};
+// Two views, one job each (UX audit 2026-11-06): Brief is the default; the address keeps the view for Reload.
+const setView=v=>{const view=v==='directory'?'directory':'brief';for(const id of ['brief','directory']){document.querySelector('#view-'+id).hidden=id!==view;document.querySelector('#tab-'+id).setAttribute('aria-selected',String(id===view));}history.replaceState(null,'',location.pathname+location.search+(view==='directory'?'#view=directory':''));};
+for(const id of ['brief','directory'])document.querySelector('#tab-'+id).addEventListener('click',()=>setView(id));
+setView(/(^|[#&])view=directory\b/.test(location.hash)?'directory':'brief');
+// No route stores a brief (routes/: review, home-summary, package-smoke), so Save draft keeps it on this device.
+const DRAFT='capability-ideator-brief-draft';
+const briefText=()=>['Develop this business process idea into a capability proposal: the trigger, the expected outcome, the tools or integrations it needs, the connections to review and how to measure success.','Title: '+title.value.trim(),'Brief: '+notes.value.trim(),sourceUrl.value.trim()?'Source: '+sourceUrl.value.trim():''].filter(Boolean).join('\n');
+document.querySelector('#develop').addEventListener('click',()=>{if(!notes.value.trim()){status.textContent='Write the brief first, then press Develop this idea.';notes.focus();return;}window.parent.postMessage({type:'app-ask',app,text:briefText()},window.location.origin);status.textContent='Sent to the concierge. Its answer appears in the concierge panel.';});
+document.querySelector('#saveDraft').addEventListener('click',()=>{try{localStorage.setItem(DRAFT,JSON.stringify({title:title.value,notes:notes.value,sourceUrl:sourceUrl.value}));status.textContent='Draft saved on this device.';}catch(e){status.textContent='This browser would not keep the draft: '+e.message;}});
+try{const saved=JSON.parse(localStorage.getItem(DRAFT)||'null');if(saved&&!title.value&&!notes.value)fill(saved);}catch(_){}
+await mountConnectedActions({app,element:document.querySelector('.connected-app-actions'),contextForOffer:()=>notes.value.trim()?{title:title.value.trim(),notes:notes.value.trim(),sourceUrl:sourceUrl.value.trim()}:null});
+const localInstants=t=>String(t).replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})/g,m=>{const d=new Date(m);return Number.isFinite(d.getTime())?d.toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):m;});
+async function refresh(){const list=document.querySelector('#records'),metrics=document.querySelector('#metrics');try{const r=await fetch('/api/'+app+'/home-summary',{cache:'no-store'}),data=await r.json();if(!r.ok)throw Error('Saved evidence cannot be checked right now.');list.replaceChildren();metrics.replaceChildren();for(const m of data.metrics||[]){const card=document.createElement('div');card.className='metric';const v=document.createElement('strong'),l=document.createElement('span');v.textContent=m.value;l.textContent=m.label;card.append(v,l);metrics.append(card);}const rows=[],notes=[];for(const item of data.items||[]){const context=item.actions?.[0]?.context;if(!item.detail&&!context){notes.push(item.text);continue;}rows.push({item,context});}if(rows.length){const wrap=document.createElement('div');wrap.className='table-scroll';const table=document.createElement('table');table.className='records';table.setAttribute('data-sortable','');const hr=table.createTHead().insertRow();for(const h of ['Item','Detail','']){const th=document.createElement('th');th.textContent=h;if(!h)th.setAttribute('data-sortable','false');hr.append(th);}const tbody=table.createTBody();for(const {item,context} of rows){const tr=tbody.insertRow(),c1=tr.insertCell(),detail=tr.insertCell(),c3=tr.insertCell();const name=document.createElement('strong');name.className='item';name.textContent=item.text;c1.append(name);detail.textContent=localInstants(item.detail||'');if(context){const b=document.createElement('button');b.textContent='Use this evidence';b.addEventListener('click',()=>{fill(context);status.textContent='Evidence loaded. Edit the brief before continuing.';});c3.append(b);}}wrap.append(table);list.append(wrap);}for(const text of notes){const p=document.createElement('p');p.className='hint';p.textContent=text;list.append(p);}}catch(e){list.textContent=e.message;metrics.replaceChildren();}}
+document.querySelector('#refresh').addEventListener('click',refresh);
+// The directory: each installed application once, collapsed to its name and action count; its actions are
+// de-duplicated (Intelligent Career listed "Prepare a document → presentations" four times) and shown as chips.
+const SUITES={'ai-productivity':'Productivity','ai-knowledge':'Knowledge','ai-finance':'Finance','ai-creative':'Creative','ai-home':'Home','ai-engineering':'Engineering',platform:'Platform'};
+const appName=id=>{const s=String(id||'').replace(/-/g,' ');return s.charAt(0).toUpperCase()+s.slice(1);};
+function directoryRow(entry){const row=document.createElement('div'),head=document.createElement('div'),toggle=document.createElement('button'),heading=document.createElement('strong'),use=document.createElement('button'),chips=document.createElement('div');row.className='dir-row';head.className='dir-head';toggle.type='button';toggle.className='dir-toggle';toggle.setAttribute('aria-expanded','false');heading.className='item';const offers=(entry.integrationSources||[]).flatMap(s=>s.offers||[]).filter((o,i,all)=>all.findIndex(x=>x.label===o.label&&x.targetApp===o.targetApp)===i);const available=offers.filter(o=>o.state==='available').length;heading.textContent=entry.displayName+' · '+available+' available action'+(available===1?'':'s');const suite=document.createElement('span');suite.className='dir-suite';suite.textContent=SUITES[entry.suite]||'';toggle.append(heading,suite);chips.className='dir-chips';chips.hidden=true;for(const o of offers){const chip=document.createElement('span');chip.className='chip';chip.textContent=o.label+' → '+appName(o.targetApp)+(o.state==='available'?'':' (needs setup)');chips.append(chip);}if(!offers.length){const none=document.createElement('span');none.className='hint';none.textContent='No loaded context action declared.';chips.append(none);}toggle.addEventListener('click',()=>{chips.hidden=!chips.hidden;toggle.setAttribute('aria-expanded',String(!chips.hidden));});const facts=offers.map(o=>o.label+' → '+o.targetApp+' ('+o.state+')').join('; ');use.type='button';use.textContent='Use in a brief';use.addEventListener('click',()=>{fill({title:'Business process using '+entry.displayName,notes:('Current loaded actions: '+(facts||'none')+'. Identify the process trigger, expected outcome, missing tools, required connections and success metric. Verify any new external capability against official documentation before implementation.').slice(0,2000)});setView('brief');title.focus();status.textContent='Idea loaded. Edit the brief, then press Develop this idea.';});head.append(toggle,use);row.append(head,chips);row.dataset.search=[entry.displayName,entry.description||'',...offers.map(o=>o.label+' '+o.targetApp)].join(' ').toLowerCase();row.dataset.suite=entry.suite||'';return row;}
+function filterDirectory(){const q=document.querySelector('#dirSearch').value.trim().toLowerCase(),suite=document.querySelector('#dirSuite').value;let shown=0;for(const row of document.querySelectorAll('#loadedApps .dir-row')){const ok=(!q||row.dataset.search.includes(q))&&(!suite||row.dataset.suite===suite);row.hidden=!ok;if(ok)shown++;}const empty=document.querySelector('#dirEmpty');if(empty)empty.hidden=shown>0;}
+document.querySelector('#dirSearch').addEventListener('input',filterDirectory);document.querySelector('#dirSuite').addEventListener('change',filterDirectory);
+try{const response=await fetch('/api/swarm/apps/home-plan',{cache:'no-store'});if(!response.ok)throw Error('Loaded applications unavailable');const plan=await response.json(),list=document.querySelector('#loadedApps');list.replaceChildren();const apps=(plan.apps||[]).slice().sort((a,b)=>String(a.displayName).localeCompare(String(b.displayName)));const select=document.querySelector('#dirSuite');for(const id of [...new Set(apps.map(a=>a.suite).filter(Boolean))].sort()){const o=document.createElement('option');o.value=id;o.textContent=SUITES[id]||appName(id);select.append(o);}for(const entry of apps)list.append(directoryRow(entry));const empty=document.createElement('p');empty.id='dirEmpty';empty.className='hint';empty.textContent=apps.length?'No application matches this search or suite.':'No loaded applications.';empty.hidden=apps.length>0;list.append(empty);}catch(e){document.querySelector('#loadedApps').textContent=e.message;}
+await refresh();
+}
+</script></body></html>

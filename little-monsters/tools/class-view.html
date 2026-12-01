@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Monsters — Class</title>
+<!--
+  CHANGE LOG
+  ---------------------------------------------------------------------------
+  DATE           | AUTHOR                    | DESCRIPTION
+  ---------------------------------------------------------------------------
+  2026-04-19     | roger.murphy@emeraldcoastsystemsgroup.com    | Initial creation — class-centric view
+  2026-04-22     | roger.murphy@agenticfederal.us   | Follow parent cockpit theme via theme-sync.js so the iframe recolors when the operator cycles themes instead of being pinned to midnight
+  2026-09-26     | maintainer@emeraldcoastsystemsgroup.com   | Little Monsters design system: the shared theme bootstrap (classroom default), package stylesheet and page frame replace the parent-frame theme reader, the glass sheet and the web font; hero, tabs, lists, cards, forms and callouts come from the system and every colour is a token. Role truth: the Manage tab, recording, roster and share approvals show only to an admin or the teacher who teaches the class (what the routes accept); everyone else gets a calm read-only note on the new Info tab; the stale not-yet-available sharing copy is gone because sharing, approve and deny are live. Host messages go through window.LM (openClass, classesChanged); toasts replace alerts for notices, confirms stay for deletes; tab and detail-tab selection use data attributes instead of label text.
+  2026-10-18     | maintainer@emeraldcoastsystemsgroup.com | Class page: Textbooks & materials tab with the Training Textbook Library, a Summary/PowerPoint/Flashcard topic pack, PowerPoint download for a lecture, and quick links to the flashcard builder and practice quiz.
+  2026-11-16     | maintainer@emeraldcoastsystemsgroup.com | The Topic Study Pack refreshes the class's flashcard sets with loadFlashcardSets. It called loadFlashcards, which is not defined: after a pack was saved the page reported "Could not generate Topic Study Pack: loadFlashcards is not defined" and the Flashcards tab kept its old list. Guard: tests/lm-flashcard-study-opens.test.cjs
+  ---------------------------------------------------------------------------
+-->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js" data-theme-default="classroom"></script>
+<link rel="stylesheet" href="/api/education/education.css">
+<script src="/api/artifacts/send-to.js" defer></script>
+<style>
+  .class-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+  .class-meta span:empty { display: none; }
+  .class-meta span:not(:empty) ~ span:not(:empty)::before { content: "·"; margin-right: 10px; color: var(--lm-muted); }
+  .info-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: -8px 0 18px; }
+  .info-bar .lm-pill:empty { display: none; }
+  .lm-tabs { margin-bottom: 18px; }
+  .lm-tabs .lm-tab { min-height: var(--lm-touch); }
+  .lm-tab-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 4px; border-radius: 10px; font-size: 11px; background: var(--lm-accent-soft); color: var(--lm-accent); }
+  .lm-tab.active .lm-tab-count { background: var(--lm-accent); color: var(--lm-on-accent); }
+  .lm-tab-count:empty { display: none; }
+  .tab-panel { display: none; }
+  .tab-panel.is-active { display: block; animation: lm-fade-in 0.25s ease both; }
+  .detail-content { white-space: pre-wrap; line-height: 1.7; font-size: 14.5px; max-height: 60vh; overflow: auto; }
+  .tutor-frame { width: 100%; height: calc(100vh - 140px); min-height: 480px; border: 0; border-radius: var(--lm-radius-lg); background: var(--lm-card); }
+  .mat-uploadbar { border-style: dashed; border-color: var(--lm-line-strong); }
+  .lm-item-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+  .lm-item-actions .lm-btn { padding: 8px 14px; font-size: 14px; }
+  .lm-item[role="button"]:focus-visible { border-color: var(--lm-accent); }
+  .lm-date.is-urgent { color: var(--lm-danger); }
+  .lm-date.is-soon { color: var(--lm-warning); }
+  .danger-zone { border-color: color-mix(in srgb, var(--lm-danger) 35%, var(--lm-line)); }
+  .info-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px 20px; margin-top: 16px; }
+  .info-list dt { font-size: 11.5px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: var(--lm-muted); }
+  .info-list dd { font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
+  @media (max-width: 640px) {
+    .lm-item { flex-wrap: wrap; }
+    .lm-item-actions { flex-basis: 100%; margin-left: 0; }
+    .tutor-frame { height: calc(100vh - 100px); }
+  }
+</style>
+</head>
+<body>
+<main class="lm-page is-wide">
+  <header class="lm-hero">
+    <div>
+      <div class="lm-eyebrow" id="classEyebrow">Class</div>
+      <h1 class="lm-display" id="className">Loading…</h1>
+      <p class="lm-lead class-meta"><span id="classTeacher"></span><span id="classGrade"></span><span id="classSubject"></span></p>
+      <div class="lm-hero-actions">
+        <button type="button" class="lm-btn lm-btn-primary" data-act="tab" data-tab="flashcards">★ Study</button>
+        <button type="button" class="lm-btn lm-btn-ghost" data-act="tab" data-tab="tutor">💬 Ask the tutor</button>
+        <button type="button" class="lm-btn lm-btn-soft" data-act="tab" data-tab="materials">📖 Textbooks &amp; materials</button>
+        <button type="button" class="lm-btn lm-btn-ghost" onclick="openQuiz()">🎯 Practice quiz</button>
+        <button type="button" class="lm-btn lm-btn-soft lm-hide" id="recordBtn" onclick="openRecorder()">● Record a lecture</button>
+      </div>
+    </div>
+    <img class="lm-hero-art" src="/api/education/logo-256.png" alt="" width="168" height="162">
+  </header>
+
+  <div class="info-bar" id="classInfoBar">
+    <span class="lm-pill is-neutral" id="infoSchedule"></span>
+    <span class="lm-pill is-neutral" id="infoRoom"></span>
+    <a class="lm-pill is-info lm-hide" id="infoWebsite" href="#" target="_blank" rel="noopener">Class website ↗</a>
+  </div>
+  <div id="classNotice" class="lm-callout is-warning lm-hide lm-mb-md" role="status"></div>
+  <div id="reminderBanner" class="lm-callout is-warning lm-hide lm-mb-md" role="status"></div>
+  <div id="pageState" class="lm-empty lm-hide"></div>
+
+  <div id="classBody">
+    <div class="lm-tabs" role="tablist" aria-label="Class sections" id="classTabs">
+      <button type="button" class="lm-tab active" role="tab" aria-selected="true" data-act="tab" data-tab="lectures">Lectures <span class="lm-tab-count" id="lectureCount"></span></button>
+      <button type="button" class="lm-tab" role="tab" aria-selected="false" data-act="tab" data-tab="assignments">Assignments <span class="lm-tab-count" id="assignCount"></span></button>
+      <button type="button" class="lm-tab" role="tab" aria-selected="false" data-act="tab" data-tab="flashcards">Flashcards <span class="lm-tab-count" id="fcCount"></span></button>
+      <button type="button" class="lm-tab" role="tab" aria-selected="false" data-act="tab" data-tab="calendar">Calendar <span class="lm-tab-count" id="calCount"></span></button>
+      <button type="button" class="lm-tab" role="tab" aria-selected="false" data-act="tab" data-tab="materials">Materials <span class="lm-tab-count" id="matCount"></span></button>
+      <button type="button" class="lm-tab" role="tab" aria-selected="false" data-act="tab" data-tab="tutor">Ask the tutor</button>
+      <button type="button" class="lm-tab" role="tab" aria-selected="false" data-act="tab" data-tab="info">Info</button>
+      <button type="button" class="lm-tab lm-hide" role="tab" aria-selected="false" data-act="tab" data-tab="manage" id="manageTab">⚙ Manage</button>
+    </div>
+
+    <!-- Lectures -->
+    <section class="tab-panel is-active" id="panel-lectures" role="tabpanel">
+      <div class="lm-card is-accent lm-mb-md" id="classTopicPackCard">
+        <div class="lm-card-kicker">✨ Topic Study Pack · Summary + PowerPoint (.pptx) + Flashcards</div>
+        <h3 style="margin:2px 0 6px">Make a Summary, PowerPoint &amp; Flashcard Deck on Any Topic</h3>
+        <p class="lm-subtle lm-small lm-mb-sm">Enter any topic or chapter below. Little Monsters will generate structured Study Notes (Summary), an interactive Slide Deck + downloadable PowerPoint (<code>.pptx</code>), and Flashcards grounded in this class’s textbooks.</p>
+        <div class="lm-row is-wrap" style="gap:8px">
+          <input type="text" id="clsTopicInput" class="lm-input" placeholder="e.g. Solving Linear Equations, Proportions, Photosynthesis, The Bill of Rights…" style="flex:1;min-width:240px">
+          <button type="button" class="lm-btn lm-btn-primary" id="clsTopicBtn" onclick="generateClassTopicPack()">✨ Generate Summary, PowerPoint &amp; Flashcards</button>
+        </div>
+        <div id="clsTopicStatus" class="lm-status lm-mt-sm" aria-live="polite"></div>
+        <div id="clsTopicResult" class="lm-hide lm-mt-sm"></div>
+      </div>
+      <div id="lectureList"><div class="lm-loading">Loading lectures…</div></div>
+      <div class="lm-hide" id="lectureDetail">
+        <button type="button" class="lm-btn lm-btn-quiet" onclick="closeLectureDetail()">← Back to lectures</button>
+        <div class="lm-section-head lm-mt-md">
+          <h2 class="lm-display" id="detailTitle"></h2>
+          <div class="lm-row is-wrap">
+            <div class="lm-tabs" role="tablist" aria-label="Lecture content" style="margin:0">
+              <button type="button" class="lm-tab active" role="tab" aria-selected="true" data-act="dtab" data-dtab="transcript">Transcript</button>
+              <button type="button" class="lm-tab" role="tab" aria-selected="false" data-act="dtab" data-dtab="notes">Study notes</button>
+            </div>
+            <button type="button" class="lm-btn lm-btn-soft" id="detailPptxBtn" onclick="downloadCurrentLecturePptx()">⬇ PowerPoint (.pptx)</button>
+            <button type="button" class="lm-btn lm-btn-ghost" onclick="speakDetail()">🔊 Read aloud</button>
+          </div>
+        </div>
+        <div class="lm-card detail-content" id="detailContent">Loading…</div>
+      </div>
+    </section>
+
+    <!-- Assignments -->
+    <section class="tab-panel" id="panel-assignments" role="tabpanel">
+      <div id="assignmentList"><div class="lm-loading">Loading assignments…</div></div>
+    </section>
+
+    <!-- Flashcards -->
+    <section class="tab-panel" id="panel-flashcards" role="tabpanel">
+      <div class="lm-row is-between is-wrap lm-mb-md">
+        <span class="lm-subtle lm-small">Study flashcard sets grounded in this class’s lectures and textbooks.</span>
+        <div class="lm-row is-wrap">
+          <button type="button" class="lm-btn lm-btn-soft lm-btn-sm" onclick="openFlashcardBuilder()">✨ Build / Generate flashcards</button>
+          <button type="button" class="lm-btn lm-btn-primary lm-btn-sm" onclick="openQuiz()">🎯 Take a practice quiz</button>
+        </div>
+      </div>
+      <div class="lm-grid" id="flashcardSets" style="--min:220px"><div class="lm-loading">Loading flashcard sets…</div></div>
+    </section>
+
+    <!-- Calendar -->
+    <section class="tab-panel" id="panel-calendar" role="tabpanel">
+      <div id="calendarList"><div class="lm-loading">Loading events…</div></div>
+    </section>
+
+    <!-- Materials (any enrolled member can upload; private by default) -->
+    <section class="tab-panel" id="panel-materials" role="tabpanel">
+      <div class="lm-card mat-uploadbar">
+        <div class="lm-row is-between is-wrap" style="align-items:flex-start">
+          <div style="flex:1;min-width:240px">
+            <h3>My documents &amp; textbooks <span class="lm-pill is-neutral">grounded for Tutor &amp; Quizzes</span></h3>
+            <p class="lm-card-meta">Add a textbook from the 79 Training Programs books, upload a PDF/handout, or snap a photo so the AI Tutor, Flashcards and Quizzes can use it.</p>
+            <label class="lm-check lm-mt-md"><input type="checkbox" id="matShare" checked> <span id="matShareLabel">Also share with the class (asks the teacher to approve)</span></label>
+          </div>
+          <div class="lm-row is-wrap">
+            <input id="matFile" type="file" class="lm-hide" onchange="uploadDoc(this,'document')">
+            <input id="matPhoto" type="file" accept="image/*" capture="environment" class="lm-hide" onchange="uploadDoc(this,'handout')">
+            <button type="button" class="lm-btn lm-btn-soft" onclick="toggleClassTextbookLibrary()">📖 Training Textbook Library (79)</button>
+            <button type="button" class="lm-btn lm-btn-primary" onclick="document.getElementById('matFile').click()">📎 Upload a file</button>
+            <button type="button" class="lm-btn lm-btn-ghost" onclick="document.getElementById('matPhoto').click()">📷 Take a photo</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="classTextbookPicker" class="lm-card is-accent lm-mt-md lm-hide">
+        <div class="lm-section-head">
+          <div>
+            <h3>📖 Training Programs Textbook Library <span class="lm-pill is-info" id="clsTbCount">79 books</span></h3>
+            <p class="lm-subtle lm-small">OpenStax, DK Encyclopedias, and staged math/science/history textbooks. Click <strong>Read</strong> to read inline or <strong>+ Attach to class</strong> to ground the AI Tutor.</p>
+          </div>
+          <button type="button" class="lm-btn lm-btn-quiet lm-btn-sm" onclick="toggleClassTextbookLibrary()">Hide ✕</button>
+        </div>
+        <div class="lm-row is-wrap lm-mb-md" style="gap:10px">
+          <input type="search" id="clsTbSearch" class="lm-input" placeholder="Search 79 textbooks by title, subject, author…" style="flex:1;min-width:220px" oninput="filterClassTextbooks()">
+          <select id="clsTbSubject" class="lm-input" style="width:auto;min-width:190px" onchange="filterClassTextbooks()">
+            <option value="">All subjects</option>
+            <option value="Mathematics">Mathematics</option>
+            <option value="Biology & Life Science">Biology &amp; Life Science</option>
+            <option value="Chemistry & Physics">Chemistry &amp; Physics</option>
+            <option value="History & Social Studies">History &amp; Social Studies</option>
+            <option value="English & Humanities">English &amp; Humanities</option>
+            <option value="Business & Economics">Business &amp; Economics</option>
+            <option value="Encyclopedias & Reference">Encyclopedias &amp; Reference</option>
+          </select>
+        </div>
+        <div id="clsTbList" class="lm-list" style="max-height:420px;overflow:auto"><div class="lm-loading">Loading textbooks…</div></div>
+      </div>
+
+      <div id="classTextbookReader" class="lm-card lm-mt-md lm-hide">
+        <div class="lm-section-head">
+          <div>
+            <div class="lm-eyebrow" id="clsReaderMeta">Textbook Reader</div>
+            <h3 id="clsReaderTitle">Reading…</h3>
+          </div>
+          <div class="lm-row is-wrap">
+            <button type="button" class="lm-btn lm-btn-ghost lm-btn-sm" onclick="speakClassReader()">🔊 Read aloud</button>
+            <a class="lm-btn lm-btn-soft lm-btn-sm lm-hide" id="clsReaderPdf" href="#" target="_blank" rel="noopener">📄 Open PDF ↗</a>
+            <button type="button" class="lm-btn lm-btn-quiet lm-btn-sm" onclick="closeClassReader()">Close reader ✕</button>
+          </div>
+        </div>
+        <div id="clsReaderBody" class="detail-content" style="padding-top:8px">Loading…</div>
+      </div>
+
+      <div id="matStatus" class="lm-status lm-mt-md" role="status"></div>
+      <div id="materialsList" class="lm-mt-md"><div class="lm-loading">Loading your documents…</div></div>
+
+      <div id="shareRequestsWrap" class="lm-section lm-mt-md lm-hide">
+        <div class="lm-section-head"><h2>Pending share requests</h2><span class="lm-subtle lm-small">Students asked to share these with the class. Approve to let everyone use them.</span></div>
+        <div id="shareRequestsList"></div>
+      </div>
+
+      <div class="lm-section lm-mt-md">
+        <div class="lm-section-head"><h2>Shared with the class</h2><span class="lm-subtle lm-small">Everyone in the class can open these.</span></div>
+        <div id="sharedMaterialsList"><div class="lm-loading">Loading…</div></div>
+      </div>
+    </section>
+
+    <!-- Tutor (embedded) -->
+    <section class="tab-panel" id="panel-tutor" role="tabpanel">
+      <iframe id="tutorFrame" class="tutor-frame" src="" title="Class tutor"></iframe>
+    </section>
+
+    <!-- Info -->
+    <section class="tab-panel" id="panel-info" role="tabpanel">
+      <div class="lm-stack">
+        <div class="lm-card">
+          <div class="lm-card-kicker">About this class</div>
+          <p id="classDescription" class="lm-muted">—</p>
+          <dl class="info-list">
+            <div><dt>Teacher</dt><dd id="infoTeacherName">—</dd></div>
+            <div><dt>Subject</dt><dd id="infoSubject">—</dd></div>
+            <div><dt>Grade</dt><dd id="infoGrade">—</dd></div>
+            <div><dt>Schedule</dt><dd id="infoScheduleFull">—</dd></div>
+            <div><dt>Room</dt><dd id="infoRoomFull">—</dd></div>
+            <div><dt>Website</dt><dd id="infoWebsiteFull">—</dd></div>
+            <div><dt>Class bank</dt><dd id="infoPublished">—</dd></div>
+          </dl>
+        </div>
+        <div class="lm-callout lm-hide" id="roleNote"></div>
+      </div>
+    </section>
+
+    <!-- Manage (an admin, or the teacher who teaches this class) -->
+    <section class="tab-panel" id="panel-manage" role="tabpanel">
+      <div class="lm-stack">
+        <div class="lm-card">
+          <h3>Class settings</h3>
+          <p class="lm-card-meta lm-mb-md">Edit anything here and save — changes show up for every enrolled student.</p>
+          <div class="lm-field"><label for="mName">Class name</label><input id="mName" type="text" placeholder="e.g. Algebra I"></div>
+          <div class="lm-grid" style="--min:220px">
+            <div class="lm-field"><label for="mTeacher">Teacher</label><input id="mTeacher" type="text" placeholder="e.g. Ms. Rivera"></div>
+            <div class="lm-field"><label for="mSubject">Subject</label><input id="mSubject" type="text" placeholder="e.g. Math"></div>
+            <div class="lm-field"><label for="mGrade">Grade level</label><input id="mGrade" type="text" placeholder="e.g. 9th"></div>
+            <div class="lm-field"><label for="mRoom">Room</label><input id="mRoom" type="text" placeholder="e.g. 214"></div>
+            <div class="lm-field"><label for="mSchedule">Schedule</label><input id="mSchedule" type="text" placeholder="e.g. MWF 10:00"></div>
+            <div class="lm-field"><label for="mWebsite">Class website</label><input id="mWebsite" type="url" placeholder="https://…"></div>
+          </div>
+          <div class="lm-field"><label for="mDescription">Notes / description</label><textarea id="mDescription" rows="2" placeholder="Anything students should know"></textarea></div>
+          <div class="lm-row is-wrap"><button type="button" class="lm-btn lm-btn-primary" onclick="saveSettings()">Save changes</button><span id="mSaveStatus" class="lm-status" role="status"></span></div>
+        </div>
+
+        <div class="lm-card">
+          <h3>Textbook &amp; materials</h3>
+          <p class="lm-card-meta">Upload documents on the <strong>Materials</strong> tab. Your uploads can be shared with the whole class right away; students’ share requests wait there for you to approve or deny.</p>
+        </div>
+
+        <div class="lm-card">
+          <h3>Students</h3>
+          <p class="lm-card-meta lm-mb-md">Add a student by email. They see the class as soon as they sign in.</p>
+          <div class="lm-row is-wrap">
+            <input id="mStudentEmail" class="lm-input" type="email" placeholder="student@school.org" aria-label="Student email" style="flex:1;min-width:200px">
+            <button type="button" class="lm-btn lm-btn-ghost" onclick="addStudent()">Add student</button>
+          </div>
+          <ul id="mStudentList" class="lm-list lm-mt-md"><li class="lm-loading">Loading roster…</li></ul>
+        </div>
+
+        <div class="lm-card">
+          <h3>Class bank</h3>
+          <p class="lm-card-meta lm-mb-md">Publishing puts this class in your school’s <strong>Class Bank</strong> so any student can find and join it. Unpublished classes are private to you and the people you’ve added. <span id="mPublishState"></span></p>
+          <button type="button" class="lm-btn lm-btn-ghost" id="mPublishBtn" onclick="togglePublish()">Publish to class bank</button>
+        </div>
+
+        <div class="lm-card danger-zone">
+          <h3>Hide or delete</h3>
+          <p class="lm-card-meta lm-mb-md"><strong>Archive</strong> hides the class but keeps every lecture, note and flashcard — bring it back any time. <strong>Delete</strong> removes it permanently.</p>
+          <div class="lm-row is-wrap">
+            <button type="button" class="lm-btn lm-btn-ghost" id="mArchiveBtn" onclick="toggleArchive()">Archive class</button>
+            <button type="button" class="lm-btn lm-btn-danger" onclick="deleteClass()">Delete permanently</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div id="mascot-container"></div>
+<script src="/api/education/mascot.js?v=4"></script>
+<script src="/api/education/lm-voice.js"></script>
+<script>
+/**
+ * Class View — one class: lectures, assignments, flashcards, calendar, materials, tutor, info and,
+ * for the teacher who teaches it (or an admin), the manage panel.
+ */
+var LM = window.LM;
+var esc = LM.esc;
+var classId = new URLSearchParams(window.location.search).get('classId');
+var classData = null, classInfo = null, currentLecture = null, ME = null;
+var CAN_MANAGE = false;      // an admin, or the teacher who teaches this class — what the class, roster, lecture and approval routes accept
+var IS_TEACHER_HERE = false; // the same gate, kept under the name the materials controls use
+
+/** Parse a date; a date without a clock time is a local calendar day, not a UTC instant. */
+function localDate(s) {
+  s = String(s || '');
+  var m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.000)?Z)?$/);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+  return new Date(s);
+}
+function dateChip(s, extraCls) {
+  var d = localDate(s);
+  if (isNaN(d)) return '<div class="lm-date' + (extraCls || '') + '"><b>—</b></div>';
+  return '<div class="lm-date' + (extraCls || '') + '"><b>' + d.getDate() + '</b>' + d.toLocaleDateString('en-US', { month: 'short' }) + '</div>';
+}
+function sayBtn(text) { return '<button type="button" class="lm-btn lm-btn-ghost lm-btn-icon" data-act="say" data-say="' + esc(text) + '" aria-label="Read aloud">🔊</button>'; }
+
+// One delegated handler for everything rendered from data: ids travel in attributes, never in code strings.
+document.addEventListener('click', function (e) {
+  var t = e.target.closest && e.target.closest('[data-act]');
+  if (!t) return;
+  var act = t.getAttribute('data-act'), id = t.getAttribute('data-id');
+  if (act === 'say') speak(t.getAttribute('data-say'));
+  else if (act === 'tab') showTab(t.getAttribute('data-tab'));
+  else if (act === 'dtab') showDetailTab(t.getAttribute('data-dtab'));
+  else if (act === 'lecture') openLecture(id);
+  else if (act === 'pres') openPresentation(id);
+  else if (act === 'breakdown') breakDown(t.getAttribute('data-title'));
+  else if (act === 'set') studySet(id);
+  else if (act === 'share') requestOrShare(id);
+  else if (act === 'del') deleteDoc(id);
+  else if (act === 'approve') approveShare(id);
+  else if (act === 'deny') denyShare(id);
+  else if (act === 'remove') removeStudent(id);
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  var t = e.target;
+  if (t && t.getAttribute && t.getAttribute('role') === 'button' && t.tagName !== 'BUTTON') { e.preventDefault(); t.click(); }
+});
+
+async function init() {
+  if (typeof LMMascot !== 'undefined') new LMMascot(document.getElementById('mascot-container'));
+  if (!classId) {
+    document.getElementById('className').textContent = 'No class selected';
+    document.getElementById('classBody').classList.add('lm-hide');
+    var st = document.getElementById('pageState');
+    st.classList.remove('lm-hide');
+    st.innerHTML = '<div class="lm-empty-icon">📚</div><strong>Pick a class to open it here.</strong>Your classes live on your dashboard and on My Day.<br><button type="button" class="lm-btn lm-btn-primary" onclick="LM.navigate(\'dashboard\')">Open my dashboard</button>';
+    return;
+  }
+  var results = await Promise.all([loadClass(), LM.me()]);
+  applyRole(results[1]);
+  document.getElementById('tutorFrame').src = '/api/education/tutor?classId=' + encodeURIComponent(classId);
+  await Promise.all([loadLectures(), loadAssignments(), loadFlashcardSets(), loadCalendarEvents(), loadClassInfo(), loadMaterials()]);
+  if (CAN_MANAGE) { populateManage(); loadStudents(); }
+}
+
+async function loadClass() {
+  try {
+    var resp = await fetch('/api/education/classes');
+    if (resp.ok) { var data = await resp.json(); classData = (data.classes || []).find(function (c) { return c.class_id === classId; }) || null; }
+  } catch (e) { classData = null; }
+  if (classData) { renderHeader(); return; }
+  document.getElementById('className').textContent = 'This class';
+  var notice = document.getElementById('classNotice');
+  notice.classList.remove('lm-hide');
+  notice.textContent = 'This class is not in your class list. If you were just added, sign in again or ask your teacher.';
+}
+
+function renderHeader() {
+  document.getElementById('className').textContent = classData.name || 'Class';
+  document.getElementById('classTeacher').textContent = classData.teacher_name || '';
+  document.getElementById('classGrade').textContent = classData.grade_level || '';
+  document.getElementById('classSubject').textContent = classData.subject || '';
+  document.getElementById('classEyebrow').textContent = classData.status === 'archived' ? 'Archived class' : 'Class';
+  document.title = 'Little Monsters — ' + (classData.name || 'Class');
+  renderInfoTab();
+}
+
+/** The Info tab reads from the class list row and the /info metadata; anything unknown stays "—". */
+function renderInfoTab() {
+  var c = classData || classInfo || {};
+  var meta = (classInfo && classInfo.metadata) || c.metadata || {};
+  function set(id, v) { document.getElementById(id).textContent = v ? String(v) : '—'; }
+  document.getElementById('classDescription').textContent = c.description || 'No description yet.';
+  set('infoTeacherName', c.teacher_name); set('infoSubject', c.subject); set('infoGrade', c.grade_level);
+  set('infoScheduleFull', meta.schedule); set('infoRoomFull', meta.room);
+  var web = document.getElementById('infoWebsiteFull');
+  if (meta.website) web.innerHTML = '<a href="' + esc(meta.website) + '" target="_blank" rel="noopener">' + esc(meta.website) + '</a>'; else web.textContent = '—';
+  set('infoPublished', typeof c.published === 'boolean' ? (c.published ? 'Published — students can find and join it' : 'Private to the people who were added') : null);
+}
+
+/** Role truth: management, recording and approvals belong to an admin or the teacher who teaches this class. */
+function applyRole(me) {
+  ME = me || null;
+  var staff = !!(ME && (ME.role === 'teacher' || ME.role === 'admin'));
+  CAN_MANAGE = staff && (ME.role === 'admin' || !!(classData && classData.teacher_student_id === ME.studentId));
+  IS_TEACHER_HERE = CAN_MANAGE;
+  document.getElementById('recordBtn').classList.toggle('lm-hide', !CAN_MANAGE);
+  document.getElementById('manageTab').classList.toggle('lm-hide', !CAN_MANAGE);
+  document.getElementById('matShareLabel').textContent = CAN_MANAGE ? 'Also share with the whole class' : 'Also share with the class (asks the teacher to approve)';
+  var note = document.getElementById('roleNote');
+  note.classList.toggle('lm-hide', CAN_MANAGE);
+  if (CAN_MANAGE) return;
+  var teacher = classData && classData.teacher_name ? classData.teacher_name : 'its teacher';
+  note.textContent = staff
+    ? 'This class is taught by ' + teacher + '. Its settings, roster and lectures are managed by that teacher; you can still study, use the tutor and read what is shared.'
+    : 'You are here as a student. Lectures, shared materials and flashcard sets come from your teacher; class settings, the roster and recording are managed by teachers.';
+}
+
+// ── Materials ───────────────────────────────────────────────────────────────
+async function loadMaterials() {
+  try {
+    var resp = await fetch('/api/education/classes/' + encodeURIComponent(classId) + '/materials');
+    renderMaterials(resp.ok ? ((await resp.json()).materials || []) : null);
+  } catch (e) { renderMaterials(null); }
+  loadSharedMaterials();
+  if (IS_TEACHER_HERE) loadShareRequests();
+}
+
+function matIcon(mime, kind) {
+  if (mime && mime.indexOf('image/') === 0) return '🖼️';
+  if (mime === 'application/pdf') return '📕';
+  if (kind === 'textbook' || kind === 'syllabus') return '📚';
+  return '📄';
+}
+
+// ADR-139 standard tag: a class material is a sendable artifact — the shared component
+// injects the affordance (chip + right-click) wherever the tagged Open link renders.
+function matOpen(m) {
+  var id = typeof m === 'object' ? m.material_id : m;
+  var attrs = '';
+  if (typeof m === 'object') {
+    attrs = ' data-artifact-source="/api/education/materials/' + esc(id) + '/file"' +
+      ' data-artifact-type="' + esc(m.mime_type || 'application/octet-stream') + '"' +
+      ' data-artifact-name="' + esc(m.title || m.original_name || 'material') + '"';
+  }
+  return '<a class="lm-btn lm-btn-ghost" href="/api/education/materials/' + esc(id) + '/file" target="_blank" rel="noopener"' + attrs + '>Open</a>';
+}
+
+function matRow(m, metaText, actions) {
+  return '<li class="lm-item"><span class="lm-avatar" aria-hidden="true">' + matIcon(m.mime_type, m.kind) + '</span>' +
+    '<div class="lm-item-body"><strong>' + esc(m.title || m.original_name) + '</strong><small>' + metaText + '</small></div>' +
+    '<div class="lm-item-actions">' + matOpen(m) + actions + '</div></li>';
+}
+
+function renderMaterials(materials) {
+  var badge = document.getElementById('matCount');
+  var container = document.getElementById('materialsList');
+  if (materials === null) { badge.textContent = ''; container.innerHTML = '<div class="lm-empty"><strong>Your documents could not be loaded right now.</strong>Nothing is assumed in their place; try again in a moment.</div>'; return; }
+  badge.textContent = String(materials.length);
+  if (!materials.length) {
+    container.innerHTML = '<div class="lm-empty"><div class="lm-empty-icon">📎</div><strong>No documents yet.</strong>Upload your textbook or snap a photo of today’s handout and the tutor can use it.</div>';
+    return;
+  }
+  container.innerHTML = '<ul class="lm-list">' + materials.map(function (m) {
+    var when = m.created_at ? new Date(m.created_at).toLocaleDateString() : '';
+    var kb = m.size_bytes ? Math.max(1, Math.round(Number(m.size_bytes) / 1024)) + ' KB' : '';
+    var shareCtrl;
+    if (m.share_status === 'approved') shareCtrl = '<span class="lm-pill is-success">Shared ✓</span>';
+    else if (m.share_status === 'requested') shareCtrl = '<span class="lm-pill is-warning">Pending approval</span>';
+    else shareCtrl = '<button type="button" class="lm-btn lm-btn-soft" data-act="share" data-id="' + esc(m.material_id) + '">' + (IS_TEACHER_HERE ? 'Share with class' : 'Request share') + '</button>';
+    var del = '<button type="button" class="lm-btn lm-btn-quiet lm-btn-icon" data-act="del" data-id="' + esc(m.material_id) + '" aria-label="Delete ' + esc(m.title || m.original_name) + '">×</button>';
+    return matRow(m, esc([m.kind || 'document', kb, when].filter(Boolean).join(' · ')), shareCtrl + del);
+  }).join('') + '</ul>';
+}
+
+async function loadSharedMaterials() {
+  var container = document.getElementById('sharedMaterialsList');
+  try {
+    var resp = await fetch('/api/education/classes/' + encodeURIComponent(classId) + '/shared-materials');
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    var rows = (await resp.json()).materials || [];
+    if (!rows.length) { container.innerHTML = '<div class="lm-empty is-compact"><strong>Nothing shared with the class yet.</strong>Shared documents appear here for everyone.</div>'; return; }
+    container.innerHTML = '<ul class="lm-list">' + rows.map(function (m) {
+      var when = m.created_at ? new Date(m.created_at).toLocaleDateString() : '';
+      return matRow(m, esc(['Shared' + (m.shared_by_name ? ' by ' + m.shared_by_name : ''), when].filter(Boolean).join(' · ')), '');
+    }).join('') + '</ul>';
+  } catch (e) { container.innerHTML = '<div class="lm-empty is-compact">Shared documents could not be loaded right now.</div>'; }
+}
+
+async function loadShareRequests() {
+  var wrap = document.getElementById('shareRequestsWrap');
+  var list = document.getElementById('shareRequestsList');
+  try {
+    var resp = await fetch('/api/education/classes/' + encodeURIComponent(classId) + '/share-requests');
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    var rows = (await resp.json()).requests || [];
+    if (!rows.length) { wrap.classList.add('lm-hide'); return; }
+    wrap.classList.remove('lm-hide');
+    list.innerHTML = '<ul class="lm-list">' + rows.map(function (m) {
+      return matRow(m, esc('Requested' + (m.requested_by_name ? ' by ' + m.requested_by_name : '')),
+        '<button type="button" class="lm-btn lm-btn-primary" data-act="approve" data-id="' + esc(m.material_id) + '">Approve</button>' +
+        '<button type="button" class="lm-btn lm-btn-ghost" data-act="deny" data-id="' + esc(m.material_id) + '">Deny</button>');
+    }).join('') + '</ul>';
+  } catch (e) { wrap.classList.add('lm-hide'); }
+}
+
+/** Share (the class's teacher) or request-to-share (everyone else) a private document. */
+async function requestOrShare(id) {
+  try {
+    var resp = await fetch('/api/education/materials/' + encodeURIComponent(id) + '/share-request', { method: 'POST' });
+    if (!resp.ok) throw new Error((await resp.json().catch(function () { return {}; })).error || 'HTTP ' + resp.status);
+    LM.toast(IS_TEACHER_HERE ? 'Shared with the class.' : 'Share request sent to your teacher.');
+    loadMaterials();
+  } catch (e) { LM.toast('Could not share: ' + e.message); }
+}
+
+async function deleteDoc(id) {
+  if (!confirm('Delete this document? This removes it for good.')) return;
+  try {
+    var resp = await fetch('/api/education/materials/' + encodeURIComponent(id), { method: 'DELETE' });
+    if (!resp.ok) throw new Error((await resp.json().catch(function () { return {}; })).error || 'HTTP ' + resp.status);
+    LM.toast('Document deleted.');
+    loadMaterials();
+  } catch (e) { LM.toast('Could not delete: ' + e.message); }
+}
+
+async function approveShare(id) {
+  try {
+    var resp = await fetch('/api/education/materials/' + encodeURIComponent(id) + '/approve', { method: 'POST' });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    LM.toast('Shared with the class.');
+    loadMaterials();
+  } catch (e) { LM.toast('Could not approve: ' + e.message); }
+}
+async function denyShare(id) {
+  try {
+    var resp = await fetch('/api/education/materials/' + encodeURIComponent(id) + '/deny', { method: 'POST' });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    LM.toast('Request denied; the document stays private to its owner.');
+    loadMaterials();
+  } catch (e) { LM.toast('Could not deny: ' + e.message); }
+}
+
+/** Upload a document (or phone photo) to this class, then refresh the list. */
+async function uploadDoc(input, kind) {
+  if (!input.files || !input.files[0]) return;
+  var file = input.files[0];
+  var status = document.getElementById('matStatus');
+  status.className = 'lm-status lm-mt-md';
+  status.textContent = 'Uploading ' + file.name + '…';
+  var fd = new FormData();
+  fd.append('file', file);
+  fd.append('classId', classId);
+  fd.append('kind', kind);
+  fd.append('title', file.name);
+  var share = document.getElementById('matShare');
+  if (share && share.checked) fd.append('share', 'true');
+  try {
+    var resp = await fetch('/api/education/materials', { method: 'POST', body: fd });
+    if (!resp.ok) throw new Error((await resp.json().catch(function () { return {}; })).error || 'upload failed');
+    var out = await resp.json();
+    var shareMsg = out.shareStatus === 'approved' ? ' — shared with the class.'
+      : out.shareStatus === 'requested' ? ' — share request sent to your teacher.'
+      : (out.grounded ? ' — the tutor can now use it.' : '');
+    status.classList.add('is-success');
+    status.textContent = file.name + ' added ✓' + shareMsg;
+    loadMaterials();
+  } catch (e) { status.classList.add('is-error'); status.textContent = 'Upload failed: ' + e.message; }
+  input.value = '';
+}
+
+// ── Manage ──────────────────────────────────────────────────────────────────
+/** Fill the settings form from the already-loaded classData + /info metadata. */
+function populateManage() {
+  if (!classData) return;
+  var meta = classData.metadata || {};
+  document.getElementById('mName').value = classData.name || '';
+  document.getElementById('mTeacher').value = classData.teacher_name || '';
+  document.getElementById('mSubject').value = classData.subject || '';
+  document.getElementById('mGrade').value = classData.grade_level || '';
+  document.getElementById('mRoom').value = meta.room || '';
+  document.getElementById('mSchedule').value = meta.schedule || '';
+  document.getElementById('mWebsite').value = meta.website || '';
+  document.getElementById('mDescription').value = classData.description || '';
+  document.getElementById('mArchiveBtn').textContent = classData.status === 'archived' ? 'Unarchive (show again)' : 'Archive class';
+  renderPublishState();
+}
+
+/** Reflect published state on the Class Bank control. */
+function renderPublishState() {
+  var published = classData && classData.published;
+  document.getElementById('mPublishBtn').textContent = published ? 'Remove from class bank' : 'Publish to class bank';
+  document.getElementById('mPublishState').textContent = published ? 'Currently published — students can find and join it.' : 'Currently private.';
+}
+
+/** Publish/unpublish this class to the school-wide bank (teachers and admins; the route refuses everyone else). */
+async function togglePublish() {
+  var next = !(classData && classData.published);
+  try {
+    var resp = await fetch('/api/education/classes/' + encodeURIComponent(classId), {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ published: next })
+    });
+    if (resp.status === 403) { LM.toast('Only teachers can publish a class to the school bank.'); return; }
+    if (!resp.ok) throw new Error((await resp.json().catch(function () { return {}; })).error || 'HTTP ' + resp.status);
+    classData.published = next;
+    renderPublishState(); renderInfoTab();
+    LM.toast(next ? 'Published — students can now find this class in the Class Bank.' : 'Removed from the Class Bank — this class is private again.');
+  } catch (e) { LM.toast('Could not change publish state: ' + e.message); }
+}
+
+async function saveSettings() {
+  var status = document.getElementById('mSaveStatus');
+  status.className = 'lm-status';
+  status.textContent = 'Saving…';
+  var body = {
+    name: document.getElementById('mName').value.trim(),
+    teacherName: document.getElementById('mTeacher').value.trim(),
+    subject: document.getElementById('mSubject').value.trim(),
+    gradeLevel: document.getElementById('mGrade').value.trim(),
+    room: document.getElementById('mRoom').value.trim(),
+    schedule: document.getElementById('mSchedule').value.trim(),
+    website: document.getElementById('mWebsite').value.trim(),
+    description: document.getElementById('mDescription').value.trim()
+  };
+  try {
+    var resp = await fetch('/api/education/classes/' + encodeURIComponent(classId), {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    if (!resp.ok) throw new Error((await resp.json().catch(function () { return {}; })).error || 'save failed');
+    status.classList.add('is-success');
+    status.textContent = 'Saved ✓';
+    // Reflect changes in the header and info without a full reload
+    classData.name = body.name; classData.teacher_name = body.teacherName;
+    classData.subject = body.subject; classData.grade_level = body.gradeLevel;
+    classData.description = body.description;
+    classData.metadata = Object.assign({}, classData.metadata, { room: body.room, schedule: body.schedule, website: body.website });
+    classInfo = Object.assign({}, classInfo || {}, { metadata: classData.metadata });
+    renderHeader(); renderInfoBar(classData.metadata);
+    LM.classesChanged();
+    setTimeout(function () { status.textContent = ''; }, 2500);
+  } catch (e) { status.classList.add('is-error'); status.textContent = 'Could not save: ' + e.message; }
+}
+
+async function loadStudents() {
+  var list = document.getElementById('mStudentList');
+  try {
+    var resp = await fetch('/api/education/classes/' + encodeURIComponent(classId) + '/students');
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    var rows = (await resp.json()).students || [];
+    if (!rows.length) { list.innerHTML = '<li class="lm-empty is-compact"><strong>No one enrolled yet.</strong>Add a student by email above.</li>'; return; }
+    list.innerHTML = rows.map(function (s) {
+      var label = s.name || s.email || 'Student';
+      var initials = String(label).split(/\s+/).map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase();
+      return '<li class="lm-item"><span class="lm-avatar" aria-hidden="true">' + esc(initials) + '</span>' +
+        '<div class="lm-item-body"><strong>' + esc(label) + '</strong><small>' + esc(s.email || '') + '</small></div>' +
+        '<button type="button" class="lm-btn lm-btn-quiet lm-btn-icon" data-act="remove" data-id="' + esc(s.student_id) + '" aria-label="Remove ' + esc(label) + '">×</button></li>';
+    }).join('');
+  } catch (e) { list.innerHTML = '<li class="lm-empty is-compact">The roster could not be loaded (' + esc(e.message) + ').</li>'; }
+}
+
+async function addStudent() {
+  var email = document.getElementById('mStudentEmail').value.trim();
+  if (!email) return;
+  try {
+    var resp = await fetch('/api/education/classes/' + encodeURIComponent(classId) + '/students', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email })
+    });
+    if (!resp.ok) throw new Error((await resp.json().catch(function () { return {}; })).error || 'HTTP ' + resp.status);
+    document.getElementById('mStudentEmail').value = '';
+    LM.toast(email + ' added to the class.');
+    loadStudents();
+  } catch (e) { LM.toast('Could not add student: ' + e.message); }
+}
+
+async function removeStudent(studentId) {
+  if (!confirm('Remove this student from the class? Their own notes stay private to them.')) return;
+  try {
+    var resp = await fetch('/api/education/classes/' + encodeURIComponent(classId) + '/students/' + encodeURIComponent(studentId), { method: 'DELETE' });
+    if (!resp.ok) throw new Error((await resp.json().catch(function () { return {}; })).error || 'HTTP ' + resp.status);
+    LM.toast('Student removed.');
+    loadStudents();
+  } catch (e) { LM.toast('Could not remove student: ' + e.message); }
+}
+
+async function toggleArchive() {
+  var archiving = classData.status !== 'archived';
+  var next = archiving ? 'archived' : 'active';
+  try {
+    var resp = await fetch('/api/education/classes/' + encodeURIComponent(classId), {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: next })
+    });
+    if (!resp.ok) throw new Error((await resp.json().catch(function () { return {}; })).error || 'HTTP ' + resp.status);
+    classData.status = next;
+    document.getElementById('mArchiveBtn').textContent = archiving ? 'Unarchive (show again)' : 'Archive class';
+    renderHeader();
+    LM.classesChanged();
+    LM.toast(archiving ? 'Class archived — hidden from the class list, but all history is kept.' : 'Class is active again.');
+  } catch (e) { LM.toast('Could not change visibility: ' + e.message); }
+}
+
+async function deleteClass() {
+  if (!confirm('Delete "' + (classData.name || 'this class') + '" permanently? This removes the class and its shared materials for everyone. This cannot be undone.\n\nTip: choose Archive instead if you only want to hide it.')) return;
+  try {
+    var resp = await fetch('/api/education/classes/' + encodeURIComponent(classId), { method: 'DELETE' });
+    if (!resp.ok) throw new Error((await resp.json().catch(function () { return {}; })).error || 'HTTP ' + resp.status);
+    LM.classesChanged();
+    window.location.href = '/api/education/dashboard';
+  } catch (e) { LM.toast('Could not delete class: ' + e.message); }
+}
+
+// ── Lectures ────────────────────────────────────────────────────────────────
+async function loadLectures() {
+  try {
+    var resp = await fetch('/api/education/lectures?classId=' + encodeURIComponent(classId));
+    renderLectures(resp.ok ? ((await resp.json()).lectures || []) : null);
+  } catch (e) { renderLectures(null); }
+}
+
+function renderLectures(lectures) {
+  var container = document.getElementById('lectureList');
+  var badge = document.getElementById('lectureCount');
+  if (lectures === null) { badge.textContent = ''; container.innerHTML = '<div class="lm-empty"><strong>Lectures could not be loaded right now.</strong>Nothing is assumed in their place; try again in a moment.</div>'; return; }
+  badge.textContent = String(lectures.length);
+  if (lectures.length === 0) {
+    container.innerHTML = CAN_MANAGE
+      ? '<div class="lm-empty"><div class="lm-empty-icon">🎤</div><strong>No lectures yet.</strong>Record one and a replay presentation, study notes and flashcards are made from it.<br><button type="button" class="lm-btn lm-btn-primary" onclick="openRecorder()">Record a lecture</button></div>'
+      : '<div class="lm-empty"><div class="lm-empty-icon">🎧</div><strong>No lectures yet.</strong>When your teacher records a lecture, its replay, transcript and study notes appear here.</div>';
+    return;
+  }
+  var withDeck = lectures.filter(function (l) { return l.slides_path; }).length;
+  var banner = CAN_MANAGE
+    ? '<div class="lm-callout lm-mb-md">🎤 Record a lecture and a replay <strong>presentation</strong> is generated automatically.' + (withDeck ? ' Tap <strong>▶ Presentation</strong> on a lecture to play it.' : '') + '</div>'
+    : (withDeck ? '<div class="lm-callout lm-mb-md">Tap <strong>▶ Presentation</strong> on a lecture to play its replay.</div>' : '');
+  container.innerHTML = banner + '<ul class="lm-list">' + lectures.map(function (l) {
+    var d = localDate(l.lecture_date);
+    var when = isNaN(d) ? (l.lecture_date || 'Unknown date') : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    var pill = l.status === 'complete' ? '<span class="lm-pill is-success">Ready</span>'
+      : l.status === 'processing' ? '<span class="lm-pill is-warning">Processing</span>'
+      : '<span class="lm-pill is-neutral">' + esc(l.status || 'Pending') + '</span>';
+    var pres = l.slides_path ? '<button type="button" class="lm-btn lm-btn-soft" data-act="pres" data-id="' + esc(l.lecture_id) + '">▶ Presentation</button>' : '';
+    return '<li class="lm-item is-clickable" role="button" tabindex="0" data-act="lecture" data-id="' + esc(l.lecture_id) + '">' + dateChip(l.lecture_date) +
+      '<div class="lm-item-body"><strong>Lecture — ' + esc(when) + '</strong><small>' + (l.duration_seconds ? Math.floor(l.duration_seconds / 60) + ' min' : 'Tap to read the transcript and notes') + '</small></div>' +
+      '<div class="lm-item-actions">' + pill + pres + '</div></li>';
+  }).join('') + '</ul>';
+}
+
+/** Open a lecture's generated presentation (replay deck) in a new tab. */
+function openPresentation(lectureId) {
+  window.open('/api/education/presentation?lectureId=' + encodeURIComponent(lectureId) + '&classId=' + encodeURIComponent(classId), '_blank', 'noopener');
+}
+
+async function openLecture(lectureId) {
+  document.getElementById('lectureList').classList.add('lm-hide');
+  document.getElementById('lectureDetail').classList.remove('lm-hide');
+  document.getElementById('detailContent').textContent = 'Loading…';
+  try {
+    var resp = await fetch('/api/education/lectures/' + encodeURIComponent(lectureId));
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    currentLecture = await resp.json();
+    var d = localDate(currentLecture.lecture_date);
+    document.getElementById('detailTitle').textContent = 'Lecture — ' + (isNaN(d) ? (currentLecture.lecture_date || '') : d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }));
+    showDetailTab('transcript');
+  } catch (e) {
+    document.getElementById('detailContent').textContent = 'This lecture could not be loaded (' + e.message + ').';
+  }
+}
+
+function closeLectureDetail() {
+  document.getElementById('lectureDetail').classList.add('lm-hide');
+  document.getElementById('lectureList').classList.remove('lm-hide');
+  currentLecture = null;
+}
+
+async function generateClassTopicPack() {
+  var inputEl = document.getElementById('clsTopicInput');
+  var topic = (inputEl && inputEl.value ? inputEl.value : '').trim();
+  var statusEl = document.getElementById('clsTopicStatus');
+  var resultEl = document.getElementById('clsTopicResult');
+  var btn = document.getElementById('clsTopicBtn');
+  if (topic.length < 3) {
+    statusEl.className = 'lm-status lm-mt-sm is-error';
+    statusEl.textContent = 'Please enter a topic (at least 3 characters).';
+    if (inputEl) inputEl.focus();
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = '⏳ Generating Summary, PowerPoint & Flashcards…';
+  statusEl.className = 'lm-status lm-mt-sm';
+  statusEl.textContent = 'Generating Summary Notes, PowerPoint (.pptx), and Flashcards for "' + topic + '"…';
+  try {
+    var resp = await fetch('/api/education/process-transcript', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ classId: classId, topic: topic, title: 'Topic: ' + topic })
+    });
+    var data = await resp.json().catch(function () { return {}; });
+    if (!resp.ok) throw new Error(data.error || ('HTTP ' + resp.status));
+    statusEl.className = 'lm-status lm-mt-sm is-success';
+    statusEl.textContent = '✨ Study Pack ready! Summary notes, ' + ((data.slides || []).length) + ' presentation slides (.pptx), and ' + ((data.flashcards || []).length) + ' flashcards created.';
+    var links = [];
+    if (data.pptx && data.pptx.downloadUrl) {
+      links.push('<a class="lm-btn lm-btn-primary lm-btn-sm" href="' + esc(data.pptx.downloadUrl) + '" download="' + esc(data.pptx.fileName || 'study-pack.pptx') + '">⬇ Download PowerPoint (.pptx)</a>');
+    }
+    if (data.lectureId) {
+      links.push('<button type="button" class="lm-btn lm-btn-soft lm-btn-sm" onclick="openPresentation(\'' + esc(data.lectureId) + '\')">▶ Open Slide Deck (' + ((data.slides || []).length) + ')</button>');
+      links.push('<button type="button" class="lm-btn lm-btn-soft lm-btn-sm" onclick="openLecture(\'' + esc(data.lectureId) + '\');setTimeout(function(){showDetailTab(\'notes\');},350)">📝 Read Summary Notes</button>');
+    }
+    if (data.flashcardSetId) {
+      links.push('<a class="lm-btn lm-btn-soft lm-btn-sm" href="/api/education/flashcards?setId=' + encodeURIComponent(data.flashcardSetId) + '&classId=' + encodeURIComponent(classId) + '">🃏 Study Flashcards (' + ((data.flashcards || []).length) + ')</a>');
+    }
+    resultEl.classList.remove('lm-hide');
+    resultEl.innerHTML = '<div class="lm-row is-wrap lm-mb-sm">' + links.join(' ') + '</div>' +
+      (data.notes ? '<div class="lm-card is-inset" style="white-space:pre-wrap;font-size:13.5px;max-height:240px;overflow:auto">' + esc(data.notes) + '</div>' : '');
+    loadLectures();
+    loadFlashcardSets();
+  } catch (e) {
+    statusEl.className = 'lm-status lm-mt-sm is-error';
+    statusEl.textContent = 'Could not generate Topic Study Pack: ' + e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '✨ Generate Summary, PowerPoint & Flashcards';
+  }
+}
+
+async function downloadCurrentLecturePptx() {
+  if (!currentLecture || !currentLecture.lecture_id) return;
+  var btn = document.getElementById('detailPptxBtn');
+  var orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Building .pptx…';
+  try {
+    var resp = await fetch('/api/education/lectures/' + encodeURIComponent(currentLecture.lecture_id) + '/pptx', { method: 'POST' });
+    var data = await resp.json().catch(function () { return {}; });
+    if (!resp.ok) throw new Error(data.error || ('HTTP ' + resp.status));
+    var link = data.downloadUrl || data.url;
+    if (!link) throw new Error('No download URL returned');
+    window.location.href = link;
+    btn.textContent = '✓ Downloaded';
+  } catch (e) {
+    LM.toast('Could not export PowerPoint: ' + e.message);
+    btn.textContent = orig;
+  } finally {
+    btn.disabled = false;
+    setTimeout(function () { btn.textContent = orig; }, 2500);
+  }
+}
+
+function showDetailTab(tab) {
+  document.querySelectorAll('[data-dtab]').forEach(function (t) { var on = t.getAttribute('data-dtab') === tab; t.classList.toggle('active', on); t.setAttribute('aria-selected', on ? 'true' : 'false'); });
+  var content = document.getElementById('detailContent');
+  if (!currentLecture) { content.textContent = 'Nothing to show yet.'; return; }
+  if (tab === 'notes') content.textContent = currentLecture.notes || 'Study notes are not ready yet.';
+  else content.textContent = currentLecture.transcript || 'The transcript is not ready yet. Processing may still be in progress.';
+}
+
+// ── Assignments ─────────────────────────────────────────────────────────────
+async function loadAssignments() {
+  try {
+    var resp = await fetch('/api/education/assignments?classId=' + encodeURIComponent(classId));
+    renderAssignments(resp.ok ? ((await resp.json()).assignments || []) : null);
+  } catch (e) { renderAssignments(null); }
+}
+
+function renderAssignments(assignments) {
+  var container = document.getElementById('assignmentList');
+  var badge = document.getElementById('assignCount');
+  if (assignments === null) { badge.textContent = ''; container.innerHTML = '<div class="lm-empty"><strong>Assignments could not be loaded right now.</strong>Nothing is assumed in their place; try again in a moment.</div>'; return; }
+  badge.textContent = String(assignments.length);
+  if (assignments.length === 0) {
+    container.innerHTML = '<div class="lm-empty"><div class="lm-empty-icon">🌤️</div><strong>No assignments yet.</strong>Enjoy the breathing room — anything your teacher adds shows up here.</div>';
+    return;
+  }
+  container.innerHTML = '<ul class="lm-list">' + assignments.map(function (a) {
+    var desc = a.description ? esc(a.description.substring(0, 80)) : '';
+    return '<li class="lm-item">' + (a.due_date ? dateChip(a.due_date) : '') +
+      '<div class="lm-item-body"><strong>' + esc(a.title) + '</strong><small><span class="lm-pill is-neutral">' + esc(a.assignment_type || 'homework') + '</span>' + (desc ? ' ' + desc : '') + '</small></div>' +
+      '<div class="lm-item-actions"><button type="button" class="lm-btn lm-btn-soft" data-act="breakdown" data-title="' + esc(a.title) + '">Break it down</button>' + sayBtn(a.title + '. ' + (a.description || '')) + '</div></li>';
+  }).join('') + '</ul>';
+}
+
+// ── Flashcards ──────────────────────────────────────────────────────────────
+async function loadFlashcardSets() {
+  try {
+    var resp = await fetch('/api/education/flashcards/sets?classId=' + encodeURIComponent(classId));
+    renderFcSets(resp.ok ? ((await resp.json()).sets || []) : null);
+  } catch (e) { renderFcSets(null); }
+}
+
+function renderFcSets(sets) {
+  var container = document.getElementById('flashcardSets');
+  var badge = document.getElementById('fcCount');
+  if (sets === null) { badge.textContent = ''; container.innerHTML = '<div class="lm-empty"><strong>Flashcard sets could not be loaded right now.</strong>Nothing is assumed in their place; try again in a moment.</div>'; return; }
+  badge.textContent = String(sets.length);
+  if (sets.length === 0) {
+    container.innerHTML = CAN_MANAGE
+      ? '<div class="lm-empty"><div class="lm-empty-icon">★</div><strong>No flashcard sets yet.</strong>Sets are generated from the lectures you record for this class.<br><button type="button" class="lm-btn lm-btn-primary" onclick="openRecorder()">Record a lecture</button></div>'
+      : '<div class="lm-empty"><div class="lm-empty-icon">★</div><strong>No flashcard sets yet.</strong>They appear here once your teacher’s lectures have been processed.</div>';
+    return;
+  }
+  container.innerHTML = sets.map(function (s) {
+    var meta = [typeof s.card_count === 'number' || (s.card_count && !isNaN(Number(s.card_count))) ? Number(s.card_count) + ' cards' : '', s.topic || ''].filter(Boolean).join(' · ');
+    return '<button type="button" class="lm-card is-clickable lm-card-stripe" data-act="set" data-id="' + esc(s.set_id) + '">' +
+      '<h3>' + esc(s.title) + '</h3>' + (meta ? '<div class="lm-card-meta">' + esc(meta) + '</div>' : '') + '</button>';
+  }).join('');
+}
+
+function studySet(setId) {
+  window.location.href = '/api/education/flashcards?setId=' + encodeURIComponent(setId) + '&classId=' + encodeURIComponent(classId);
+}
+
+function openRecorder() {
+  window.location.href = '/api/education/recorder?classId=' + encodeURIComponent(classId);
+}
+
+function openQuiz() {
+  window.location.href = '/api/education/quiz' + (classId ? '?classId=' + encodeURIComponent(classId) : '');
+}
+
+function openFlashcardBuilder() {
+  window.location.href = '/api/education/flashcard-builder' + (classId ? '?classId=' + encodeURIComponent(classId) : '');
+}
+
+// ── Training Programs Textbook Library (in Materials tab) ──────────────────
+var CLASS_TEXTBOOKS_CACHE = [];
+async function toggleClassTextbookLibrary() {
+  var picker = document.getElementById('classTextbookPicker');
+  if (!picker) return;
+  var opening = picker.classList.contains('lm-hide');
+  picker.classList.toggle('lm-hide', !opening);
+  if (opening) {
+    if (!CLASS_TEXTBOOKS_CACHE.length) {
+      try {
+        var resp = await fetch('/api/education/catalog');
+        if (resp.ok) {
+          var data = await resp.json();
+          CLASS_TEXTBOOKS_CACHE = data.textbooks || [];
+        }
+      } catch (e) { CLASS_TEXTBOOKS_CACHE = []; }
+    }
+    filterClassTextbooks();
+  }
+}
+
+function filterClassTextbooks() {
+  var list = document.getElementById('clsTbList');
+  if (!list) return;
+  var q = String((document.getElementById('clsTbSearch') && document.getElementById('clsTbSearch').value) || '').trim().toLowerCase();
+  var subj = String((document.getElementById('clsTbSubject') && document.getElementById('clsTbSubject').value) || '').trim();
+  var rows = (CLASS_TEXTBOOKS_CACHE || []).filter(function (tb) {
+    if (subj && tb.subject !== subj) return false;
+    if (!q) return true;
+    var hay = [tb.title, tb.author, tb.subject, tb.collection, tb.description, tb.gradeBand].filter(Boolean).join(' ').toLowerCase();
+    return hay.indexOf(q) !== -1;
+  });
+  var countEl = document.getElementById('clsTbCount');
+  if (countEl) countEl.textContent = rows.length + (rows.length === 1 ? ' book' : ' books');
+  if (!rows.length) {
+    list.innerHTML = '<div class="lm-empty is-compact"><strong>No matching textbooks.</strong>Try another search or subject filter.</div>';
+    return;
+  }
+  list.innerHTML = rows.map(function (tb) {
+    var badges = [
+      tb.subject ? '<span class="lm-pill is-neutral">' + esc(tb.subject) + '</span>' : '',
+      tb.gradeBand ? '<span class="lm-pill is-neutral">' + esc(tb.gradeBand) + '</span>' : '',
+      tb.collection ? '<span class="lm-pill is-info">' + esc(tb.collection) + '</span>' : ''
+    ].filter(Boolean).join(' ');
+    var pdfBtn = tb.hasPdf
+      ? '<a class="lm-btn lm-btn-ghost lm-btn-sm" href="/api/education/catalog?textbookId=' + encodeURIComponent(tb.id) + '&format=pdf" target="_blank" rel="noopener">📄 PDF</a>'
+      : '';
+    return '<div class="lm-item" style="align-items:flex-start">' +
+      '<span class="lm-avatar" aria-hidden="true">📖</span>' +
+      '<div class="lm-item-body">' +
+        '<strong>' + esc(tb.title) + '</strong>' +
+        '<small>' + esc(tb.author || 'OpenStax / Curriculum') + (tb.description ? ' — ' + esc(tb.description) : '') + '</small>' +
+        '<div class="lm-row is-wrap" style="gap:6px;margin-top:6px">' + badges + '</div>' +
+      '</div>' +
+      '<div class="lm-item-actions">' +
+        '<button type="button" class="lm-btn lm-btn-soft lm-btn-sm" onclick="readClassTextbook(\'' + esc(tb.id) + '\')">📖 Read</button>' +
+        pdfBtn +
+        '<button type="button" class="lm-btn lm-btn-primary lm-btn-sm" onclick="attachClassTextbook(\'' + esc(tb.id) + '\')">+ Attach to class</button>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+async function readClassTextbook(textbookId) {
+  var reader = document.getElementById('classTextbookReader');
+  if (!reader) return;
+  reader.classList.remove('lm-hide');
+  document.getElementById('clsReaderTitle').textContent = 'Loading textbook…';
+  document.getElementById('clsReaderMeta').textContent = 'Training Programs Textbook';
+  document.getElementById('clsReaderBody').textContent = 'Loading full text…';
+  document.getElementById('clsReaderPdf').classList.add('lm-hide');
+  reader.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  try {
+    var resp = await fetch('/api/education/catalog?textbookId=' + encodeURIComponent(textbookId));
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    var data = await resp.json();
+    var tb = data.textbook || {};
+    document.getElementById('clsReaderTitle').textContent = tb.title || 'Textbook';
+    document.getElementById('clsReaderMeta').textContent = [tb.subject, tb.author, tb.gradeBand, tb.collection].filter(Boolean).join(' · ') || 'Textbook';
+    document.getElementById('clsReaderBody').textContent = tb.content || tb.description || 'No text preview available.';
+    if (tb.hasPdf && tb.pdfUrl) {
+      var pdfLink = document.getElementById('clsReaderPdf');
+      pdfLink.href = tb.pdfUrl;
+      pdfLink.classList.remove('lm-hide');
+    }
+  } catch (e) {
+    document.getElementById('clsReaderTitle').textContent = 'Could not load textbook';
+    document.getElementById('clsReaderBody').textContent = 'Error: ' + e.message;
+  }
+}
+
+function closeClassReader() {
+  var reader = document.getElementById('classTextbookReader');
+  if (reader) reader.classList.add('lm-hide');
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+}
+
+function speakClassReader() {
+  var body = document.getElementById('clsReaderBody');
+  var text = (body && body.textContent) || '';
+  speak(text.substring(0, 2000));
+}
+
+async function attachClassTextbook(textbookId) {
+  var status = document.getElementById('matStatus');
+  status.className = 'lm-status lm-mt-md';
+  status.textContent = 'Attaching textbook from Training Programs library and grounding for the AI Tutor…';
+  var shareEl = document.getElementById('matShare');
+  var share = shareEl ? shareEl.checked : true;
+  try {
+    var resp = await fetch('/api/education/materials', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ classId: classId, textbookId: textbookId, share: share })
+    });
+    var out = await resp.json().catch(function () { return {}; });
+    if (!resp.ok) throw new Error(out.error || 'attach failed');
+    status.classList.add('is-success');
+    status.textContent = (out.title || textbookId) + ' added ✓' + (out.grounded ? ' — grounded for the AI Tutor, Flashcards & Quizzes!' : '');
+    LM.toast((out.title || 'Textbook') + ' added to this class.');
+    loadMaterials();
+  } catch (e) {
+    status.classList.add('is-error');
+    status.textContent = 'Could not attach textbook: ' + e.message;
+  }
+}
+
+// ── Calendar ────────────────────────────────────────────────────────────────
+async function loadCalendarEvents() {
+  var container = document.getElementById('calendarList');
+  var badge = document.getElementById('calCount');
+  try {
+    var resp = await fetch('/api/education/calendar?classId=' + encodeURIComponent(classId));
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    var events = (await resp.json()).events || [];
+    badge.textContent = String(events.length);
+    if (events.length === 0) {
+      container.innerHTML = '<div class="lm-empty"><div class="lm-empty-icon">🗓️</div><strong>No upcoming events.</strong>Due dates and class events for this class appear here.</div>';
+      return;
+    }
+    container.innerHTML = '<ul class="lm-list">' + events.map(function (e) {
+      var tone = e.urgency === 'Due Today' ? 'is-danger' : e.urgency === 'Due Tomorrow' ? 'is-warning' : 'is-info';
+      var dateCls = tone === 'is-danger' ? ' is-urgent' : tone === 'is-warning' ? ' is-soon' : '';
+      return '<li class="lm-item">' + dateChip(e.event_date, dateCls) +
+        '<div class="lm-item-body"><strong>' + esc(e.title) + '</strong><small><span class="lm-pill is-neutral">' + esc(e.event_type || 'event') + '</span></small></div>' +
+        (e.urgency ? '<span class="lm-pill ' + tone + '">' + esc(e.urgency) + '</span>' : '') + '</li>';
+    }).join('') + '</ul>';
+    var urgent = events.filter(function (e) { return e.urgency === 'Due Today' || e.urgency === 'Due Tomorrow'; });
+    if (urgent.length > 0) {
+      var banner = document.getElementById('reminderBanner');
+      banner.classList.remove('lm-hide');
+      banner.innerHTML = urgent.map(function (e) { return '<strong>' + esc(e.urgency) + ':</strong> ' + esc(e.title); }).join(' &nbsp;·&nbsp; ');
+    }
+  } catch (e) {
+    badge.textContent = '';
+    container.innerHTML = '<div class="lm-empty"><strong>Events could not be loaded right now.</strong>Nothing is assumed in their place; try again in a moment.</div>';
+  }
+}
+
+// ── Class info (schedule, room, website) ────────────────────────────────────
+async function loadClassInfo() {
+  try {
+    var resp = await fetch('/api/education/classes/' + encodeURIComponent(classId) + '/info');
+    if (!resp.ok) { renderInfoBar({}); return; }
+    classInfo = await resp.json();
+    renderInfoBar(classInfo.metadata || {});
+    renderInfoTab();
+  } catch (e) { renderInfoBar({}); }
+}
+
+function renderInfoBar(meta) {
+  document.getElementById('infoSchedule').textContent = meta.schedule ? '🕘 ' + meta.schedule : '';
+  document.getElementById('infoRoom').textContent = meta.room ? 'Room ' + meta.room : '';
+  var link = document.getElementById('infoWebsite');
+  if (meta.website) { link.href = meta.website; link.classList.remove('lm-hide'); } else link.classList.add('lm-hide');
+  document.getElementById('classInfoBar').classList.toggle('lm-hide', !meta.schedule && !meta.room && !meta.website);
+}
+
+// ── Tabs, tutor hand-off, voice ─────────────────────────────────────────────
+function showTab(tabName) {
+  document.querySelectorAll('#classTabs .lm-tab').forEach(function (t) { var on = t.getAttribute('data-tab') === tabName; t.classList.toggle('active', on); t.setAttribute('aria-selected', on ? 'true' : 'false'); });
+  document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.toggle('is-active', p.id === 'panel-' + tabName); });
+}
+
+function breakDown(assignmentTitle) {
+  // Switch to the tutor and pre-fill a "break this down" request
+  showTab('tutor');
+  var frame = document.getElementById('tutorFrame');
+  if (frame && frame.contentWindow) {
+    setTimeout(function () {
+      try {
+        var input = frame.contentDocument.getElementById('input');
+        if (input) {
+          input.value = 'I need help breaking down this assignment into smaller steps: ' + assignmentTitle;
+          var sendBtn = frame.contentDocument.getElementById('sendBtn');
+          if (sendBtn) sendBtn.click();
+        }
+      } catch (e) {
+        // Cross-origin — fall back to the URL param the tutor honours
+        frame.src = '/api/education/tutor?classId=' + encodeURIComponent(classId) + '&prefill=' + encodeURIComponent('Help me break down this assignment into smaller steps: ' + assignmentTitle);
+      }
+    }, 1000);
+  }
+}
+
+function speak(text) {
+  if (window.lmSpeak) { window.lmSpeak(text); return; } // neural voice + fallback
+  if ('speechSynthesis' in window && text) {
+    speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.9;
+    speechSynthesis.speak(u);
+  }
+}
+
+function speakDetail() {
+  var content = document.getElementById('detailContent').textContent || '';
+  speak(content.substring(0, 2000)); // TTS has limits — read the first 2000 chars
+}
+
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,1994 @@
+<!DOCTYPE html>
+<!--
+CHANGE LOG
+1 | maintainer@emeraldcoastsystemsgroup.com | Reflect server-verified operation permissions and preserve independent ownership.
+2 | maintainer@emeraldcoastsystemsgroup.com | Find faces locally in a bounded worker while preserving newer photos and manual boxes.
+3 | maintainer@emeraldcoastsystemsgroup.com | 1.15.0: a Use my brand colors button adds the Create brand kit's colors, in words, to the portrait notes.
+4 | maintainer@emeraldcoastsystemsgroup.com | 1.15.2: the family audience view (ADR-164 D6) for the Home shell. With ?audience=family the shared kit paints the signed-in account's saved portraits in plain words from GET /portraits (the gallery read) and GET /catalog (static style names): ready, waiting or being made and did-not-finish counts, the newest portraits as tiles that open the picture in a new tab, and honest signed-out, refused and failure states. Both body scripts (the brand-kit read and the studio start) are gated on the kit's decision, so the view never probes the image provider, reads permissions or the brand kit, polls, redeems an artifact handle or installs the camera and face finder.
+5 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-05 (grade D, P0): Generate sat near y=11,800 behind a duplicate settings column. The three steps now live in the work area behind a '1 Photo · 2 Style · 3 Generate' stepper, one step at a time, and the inspector holds only the face crop's properties; the 'Generation brief / Generation settings' copy is gone, so Step 3's #notes and #tune* (the set Generate reads) are the one set.
+6 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-05: the source-document wrapper leaves the first screen. Source title, New source, Save source, Save copy and Reload saved open from one document menu named by the source in the app row; Undo crop and Redo crop are icons drawn only once a photo is loaded (§5.1, DS-27).
+7 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-05: Mode is a segmented control whose selected segment is inverted ink, not the accent fill (§4.1, DS-24); the Style step is a grid of picture tiles with one-line names, 44px category chips, and the chosen profile's description shown on tap, above the grid, instead of every description inline; Back and Next stay at the bottom of the work while a long step scrolls; the engine banner becomes one meta line beside Generate, shown only while the image model is asleep (§4.8).
+8 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-05 SPLIT (N2, R2): Your portraits and the studio are two views of the page. Once portraits exist, Your portraits is the first screen (the portraits newest first as a grid, saved photo sources as a second row, one New portrait at the bottom right); with none the studio opens on Step 1. The 150px gallery strip and the embedded 'Ask about this document' Concierge column are gone; the shell's Concierge reads the same registered document session.
+9 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-05: Add a photo (This device, Use camera, Choose from OSHAL) leads the drop zone as Step 1's primary, in the top third of the work; on a phone the app row drops the repeated page heading, Step 1 its heading (the stepper names it) and the drop zone its large camera glyph, to keep it there.
+10 | maintainer@emeraldcoastsystemsgroup.com | The production check (412x915): at Step 3 the sticky step bar showed only Back while Generate sat just below the fold. Generate portrait now sits in that sticky bar beside Back, so Step 3's one primary is always on screen; the engine line sits directly under it while the model is asleep.
+11 | maintainer@emeraldcoastsystemsgroup.com | New portrait carries data-ef-floating (kernel PR #197), so on a phone the shell orb rests above it instead of on it.
+12 | maintainer@emeraldcoastsystemsgroup.com | Roger, 2026-11-06 (F15): "when you get to the last step there is no way to generate the image". Step 3 hid Generate from anyone without the create permission (every trial visitor holds source editing only), leaving Back alone. Generate is now always drawn at Step 3 under its own name, disabled with one plain line beside it that says why and what makes it work (access, no image model, no photo yet, no style, the group's face count). The stepper is numbered circles with the current step in ink, Step 1 says what the next two steps do, each step's sticky bar is marked data-ef-floating so the orb rests above Next and Generate, the asleep line also reads the native kernel's answer (which carries no ready field), and a first press that only wakes the image model waits for it and sends the same portrait again once, instead of asking the person to press twice.
+13 | maintainer@emeraldcoastsystemsgroup.com | 1.17.4: Roger, 2026-11-06: bound Step 1's cropper inside a compact centered frame (#cropStage max-width 520px, #cropCanvas width:auto capped to <=460x340px) so uploading a photo never expands across the full page, and convert Step 3 into a compact two-column stage pairing a live cropped/generated image preview (#step3Preview) with a two-column minor-adjustment grid (#tuneOpts) while keeping Generate on the first screen.
+14 | maintainer@emeraldcoastsystemsgroup.com | 1.17.8: Roger, 2026-11-17 (production): "portrait has a jarvis ball that opens create-editor not a concierge". With no concierge of its own (entry 8 left it to the shell's), Create's Portrait screen opened Create's concierge, because inside Create the shell's concierge is Create's. Every studio now carries its own concierge, the one window: the editor is built with Portrait Studio's (createRegisteredEditorAssistant, the kernel's one Jarvis chat window as portrait-artist, reading the photo source through the document session this page registers, saved before each message), so Today hides its ball and its bar's Concierge opens this pane, alone or inside Create. It starts closed at every width. Your portraits hides the studio where the pane lives, so opening the concierge there brings the studio forward with it open, a phone keeps the editor's bottom bar with Concierge alone there, and leaving the studio for Your portraits closes the concierge.
+15 | maintainer@emeraldcoastsystemsgroup.com | 1.17.10 (CREATE-TOOL-PORTRAIT-03): add Run again button on every finished and failed gallery row calling POST /portraits/:id/rerun with inline #galleryStatus feedback (no alert/confirm) and gallery refresh.
+
+  Portrait Studio — upload a photo, crop the head, generate a portrait.
+  Three modes: Professional (studio headshot), Character (the fun side:
+  the subject's face — person OR pet — on a human-type body, hands in frame,
+  in a themed scene) and Group (box every face in ONE photo; the browser tiles
+  them into a numbered reference sheet and one generation puts the whole crew
+  in a scene). Served by portrait-studio-routes at /api/portrait-studio/app.
+  Self-contained: no CDN scripts, cockpit-iframe friendly.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portrait Studio</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<link rel="stylesheet" href="/shared/ui/css/editor-foundation.css">
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Home shell opens this page with ?audience=family: the signed-in account's saved
+     portraits (ready to see, waiting or being made, did not finish), painted by the shared kit in the family grammar
+     from the SAME /api/portrait-studio routes the full page reads. On open it reads only GET /portraits (the gallery
+     list) and GET /catalog (the static style names): never /provider (it runs the image provider's live credential
+     probe), never /permissions, the brand kit or an artifact handle, no generation, rename, delete, export or email.
+     A ready portrait opens its picture in a new tab. Any other request runs the full Portrait Studio below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var API = '/api/portrait-studio', FULL = '/cockpit/?app=portrait-studio', KICKER = 'Our portraits', LIMIT = 60;
+  var MODES = { professional: ['💼', 'Headshot'], character: ['🎭', 'Character portrait'], group: ['👥', 'Group portrait'] };
+  var WORDS = { done: 'Ready', queued: 'Waiting its turn', generating: 'Being made now', failed: 'Did not finish' };
+  function own(map, key) { return typeof key === 'string' && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null; }
+  function call(path) {
+    return fetch(API + path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (j) {
+        if (!r.ok) { var e = new Error((j && j.error) || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+        if (!j) throw new Error('not JSON');
+        return j;
+      });
+    });
+  }
+  // The style names are static package data and may fail on their own: a portrait then keeps its style id.
+  function catalog() { return call('/catalog').catch(function () { return null; }); }
+  function list(value) { return Array.isArray(value) ? value : []; }
+  function preset(cat, row) {
+    var p = (cat && cat.presets) || {};
+    return list(p.professional).concat(list(p.character), list(p.group)).filter(function (s) { return s && s.id === row.style; })[0] || null;
+  }
+  function word(status) { return own(WORDS, status) || String(status || 'Saved'); }
+  function kind(row) {
+    var m = own(MODES, row.mode) || ['🖼️', 'Portrait'], n = Number(row.subjects);
+    return row.mode === 'group' && n > 0 ? [m[0], 'Group of ' + n] : m;
+  }
+  function title(row) { return typeof row.title === 'string' ? row.title.trim() : ''; }
+  function named(row, cat) { var s = preset(cat, row); return title(row) || (s && s.label) || row.style || 'Portrait'; }
+  function describe(row, cat) {
+    var s = preset(cat, row), style = (s && s.label) || row.style;
+    return kind(row)[1] + (title(row) && style ? ' · ' + style : '');
+  }
+  function icon(row, cat) { var s = preset(cat, row); return (s && s.icon) || kind(row)[0]; }
+  function started(row) { return 'started ' + A.when(row.created_at); }
+  function tile(cat) {
+    return function (row) {
+      var id = row.portrait_id ? String(row.portrait_id) : '';
+      return { icon: icon(row, cat), title: named(row, cat), text: describe(row, cat), meta: started(row),
+        href: id ? API + '/portraits/' + encodeURIComponent(id) + '/image' : null, target: id ? '_blank' : null };
+    };
+  }
+  function line(cat) {
+    return function (row) { return { icon: icon(row, cat), title: named(row, cat), text: kind(row)[1] + ' · ' + word(row.status), meta: started(row), tone: row.status === 'failed' ? 'warn' : null }; };
+  }
+  function tally(rows) {
+    var c = { done: [], waiting: [], failed: [] };
+    rows.forEach(function (r) { var k = r.status === 'done' ? 'done' : r.status === 'queued' || r.status === 'generating' ? 'waiting' : r.status === 'failed' ? 'failed' : null; if (k) c[k].push(r); });
+    return c;
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function headline(c, rows, full) {
+    if (c.waiting.length) return plural(c.waiting.length, 'portrait', 'portraits') + ' on the way';
+    if (c.done.length) return (full ? 'At least ' : '') + plural(c.done.length, 'portrait', 'portraits') + ' ready to see';
+    return rows.length ? 'No finished portraits yet' : 'No portraits yet';
+  }
+  function lede(rows, cat) {
+    var first = rows[0];
+    if (!first) return 'Open Portrait Studio, take or upload a photo and pick a style. Your portraits show up here.';
+    return 'Newest: ' + named(first, cat) + ', ' + word(first.status).toLowerCase() + ', ' + started(first) + '.';
+  }
+  function stats(rows, c, full) {
+    var hint = full ? 'Newest ' + LIMIT + ' checked' : null;
+    return [
+      { id: 'ready', label: 'Ready to see', value: c.done.length, hint: hint },
+      { id: 'waiting', label: 'Waiting or being made', value: c.waiting.length, hint: hint },
+      { id: 'failed', label: 'Did not finish', value: c.failed.length, tone: c.failed.length ? 'warn' : null, hint: hint },
+      { id: 'newest', label: 'Last started', value: rows[0] ? A.when(rows[0].created_at) : '—' }
+    ];
+  }
+  function sections(rows, c, cat) {
+    return [
+      { kind: 'tiles', id: 'ready', title: 'Ready to see', items: c.done.slice(0, 12).map(tile(cat)),
+        empty: rows.length ? 'No finished portraits yet.' : 'No portraits yet. Finished portraits show up here.',
+        note: c.done.length ? 'Tap a portrait to open the picture in a new tab.' : null },
+      c.waiting.length ? { kind: 'list', id: 'waiting', title: 'On the way', items: c.waiting.map(line(cat)) } : null,
+      c.failed.length ? { kind: 'list', id: 'failed', title: 'Did not finish', items: c.failed.slice(0, 6).map(line(cat)),
+        note: 'Open Portrait Studio to see why and to make a new one.' } : null
+    ];
+  }
+  function model(rows, cat) {
+    var c = tally(rows), full = rows.length >= LIMIT;
+    return {
+      kicker: KICKER, title: headline(c, rows, full), lede: lede(rows, cat),
+      actions: [{ label: 'Open Portrait Studio', primary: true, onClick: function () { A.open(FULL); } }],
+      stats: stats(rows, c, full), sections: sections(rows, c, cat)
+    };
+  }
+  function refusal(e) {
+    return { kicker: KICKER, title: e.status === 401 ? 'Sign in to see your portraits' : 'This account cannot see saved portraits',
+      lede: e.status === 401 ? 'Portrait Studio shows the portraits of whoever is signed in, and this session is not signed in.'
+        : 'The Portrait Studio routes refused this account (HTTP 403): seeing saved portraits needs permission to read them.' };
+  }
+  function family() {
+    return Promise.all([call('/portraits'), catalog()]).then(function (r) {
+      return model(list(r[0].portraits), r[1]);
+    }).catch(function (e) {
+      if (e && (e.status === 401 || e.status === 403)) return refusal(e);
+      throw new Error('Portrait Studio could not read your portraits' + (e && e.status ? ' (HTTP ' + e.status + ')' : '') + '.');
+    });
+  }
+  // ADR-164 D6: the other shells' audience (company) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'portrait-studio', escapeLabel: 'Open Portrait Studio in the cockpit', audiences: { family: family, company: family } });
+})();
+</script>
+<style>
+  [hidden] { display: none !important; }
+  .brand-chip { margin-top:6px; border:1px dashed var(--line); background:transparent; color:var(--text); border-radius:999px; padding:4px 11px; font:inherit; font-size:12px; cursor:pointer; }
+  .brand-chip:hover { border-color:var(--accent); }
+  :root {
+    --bg: var(--bg-primary, #101418);
+    --panel: var(--bg-card, #181f26);
+    --panel2: var(--bg-tertiary, #1f2831);
+    --line: var(--border-color, #2c3843);
+    --text: var(--text-primary, #e8eef4);
+    --dim: var(--text-secondary, #93a4b3);
+    --accent: var(--accent-primary, #4da3ff);
+    --accent2: var(--status-warning, #ffb454);
+    --ok: var(--status-success, #4ecf8a);
+    --err: var(--status-error, #ff6b6b);
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 "Segoe UI", system-ui, sans-serif; min-height: 100%; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 22px 60px; }
+
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+  header h1 { font-size: 22px; margin: 0; letter-spacing: .3px; }
+  header .sub { color: var(--dim); font-size: 13px; }
+
+  /* Mode is a segmented control: the selected segment is inverted ink, never the accent fill, so it never reads as a
+     second primary (design standard §4.1 Selected, DS-24). */
+  .mode-toggle { margin-left: auto; display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 2px; gap: 2px; }
+  .mode-toggle button { border: 0; background: transparent; color: var(--text); min-height: 40px; padding: 0 16px; border-radius: 8px; cursor: pointer; font-size: 13.5px; font-weight: 600; }
+  .mode-toggle button.active { background: var(--text-primary, var(--text)); color: var(--bg-primary, var(--bg)); }
+
+  .grid { display: grid; grid-template-columns: minmax(340px, 520px) 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  .panel h2 { margin: 0 0 10px; font-size: 15px; color: var(--text); display: flex; align-items: center; gap: 8px; }
+  .panel h2 .step { background: var(--panel2); border: 1px solid var(--line); color: var(--dim); border-radius: 999px; font-size: 11.5px; padding: 2px 9px; }
+
+  /* Upload / crop */
+  #dropzone { border: 2px dashed var(--line); border-radius: var(--radius); padding: 34px 16px; text-align: center; color: var(--dim); cursor: pointer; transition: border-color .15s, background .15s; }
+  #dropzone.drag { border-color: var(--accent); background: rgba(77,163,255,.06); }
+  #dropzone .big { font-size: 34px; }
+  .src-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+  .src-row button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 14px; font-size: 12.5px; cursor: pointer; }
+  .src-row button:hover { border-color: var(--accent); }
+  #cropStage { display: none; max-width: 520px; margin: 0 auto; }
+
+  /* Live camera */
+  #camModal { display: none; position: fixed; inset: 0; z-index: 40; background: rgba(4,8,12,.82); align-items: center; justify-content: center; padding: 18px; }
+  #camModal.open { display: flex; }
+  .cam-inner { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; width: min(560px, 100%); }
+  #camVideo { width: 100%; max-height: 62vh; border-radius: 8px; background: #000; display: block; transform: scaleX(-1); }
+  #camVideo.rear { transform: none; }
+  .cam-actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+  .cam-actions select { flex: 1; min-width: 140px; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font-size: 12.5px; }
+  .cam-actions button { border: 1px solid var(--line); background: var(--panel2); color: var(--dim); border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; }
+  .cam-actions button#camSnap { margin-left: auto; background: var(--accent); color: #06121f; border-color: transparent; font-weight: 700; padding: 8px 20px; }
+  body.mode-character .cam-actions button#camSnap { background: var(--accent2); }
+  #camStatus { color: var(--dim); font-size: 12px; margin-top: 8px; min-height: 16px; }
+  #camStatus.err { color: var(--err); }
+
+  #cropCanvasWrap { position: relative; width: 100%; max-width: 480px; margin: 0 auto; padding: 8px; display: flex; justify-content: center; align-items: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; user-select: none; touch-action: none; }
+  #cropCanvas { width: auto; max-width: 100%; height: auto; display: block; border-radius: 6px; background: var(--bg-primary, #000); }
+  .crop-tools { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  .crop-tools .aspect { display: flex; gap: 4px; }
+  .crop-tools .aspect button { background: var(--panel2); color: var(--dim); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: 12.5px; }
+  .crop-tools .aspect button.active { color: var(--text); border-color: var(--accent); }
+  .hint { color: var(--dim); font-size: 12px; margin-top: 8px; }
+
+  /* Group mode: a third accent + the face toolbar */
+  body.mode-group .card.active { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok); }
+  body.mode-group #generateBtn { background: var(--ok); }
+  body.mode-group .cam-actions button#camSnap { background: var(--ok); }
+  .face-tools { display: none; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  body.mode-group .face-tools { display: flex; }
+  .face-tools button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: 12.5px; }
+  .face-tools button:disabled { opacity: .45; cursor: not-allowed; }
+  .face-tools .count { color: var(--dim); font-size: 12px; margin-left: auto; }
+  /* Group mode photo strip — faces can come from several pictures; each thumb is one source photo. */
+  .photo-strip { display: none; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  body.mode-group .photo-strip { display: flex; }
+  /* In group mode the strip's ＋/✕ replace the single-photo swap button. */
+  body.mode-group #changePhoto { display: none; }
+  .photo-strip .thumb { position: relative; width: 56px; height: 56px; border: 2px solid var(--line); border-radius: 8px; overflow: hidden; cursor: pointer; background: var(--panel2); flex: none; }
+  .photo-strip .thumb.active { border-color: var(--ok); }
+  .photo-strip .thumb canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .photo-strip .thumb .n { position: absolute; left: 3px; bottom: 3px; background: rgba(0,0,0,.65); color: #fff; font-size: 10px; border-radius: 6px; padding: 1px 5px; pointer-events: none; }
+  .photo-strip .thumb .x { position: absolute; right: 2px; top: 2px; background: rgba(0,0,0,.65); color: #fff; border: 0; border-radius: 6px; font-size: 10px; cursor: pointer; padding: 1px 5px; }
+  .photo-strip .addp { background: var(--panel2); color: var(--text); border: 1px dashed var(--line); border-radius: 8px; width: 56px; height: 56px; cursor: pointer; font-size: 11px; flex: none; }
+  .photo-strip .addp:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* Styles / themes */
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
+  .card { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 10px; text-align: center; cursor: pointer; transition: transform .08s, border-color .12s; }
+  .card:hover { transform: translateY(-1px); }
+  .card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  body.mode-character .card.active { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent2); }
+  .card .ico { font-size: 26px; }
+  .card { font: inherit; color: var(--text); min-height: 44px; min-width: 0; }
+  .card .name { font-weight: 600; font-size: 12.5px; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .opts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+  .opt-group { flex: 1; min-width: 0; }
+  .opt-group label { display: block; color: var(--dim); font-size: 11.5px; margin-bottom: 3px; line-height: 1.25; }
+  .opt-group select, .opt-group input[type=text] { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 12.5px; }
+
+  #generateBtn { margin-top: 16px; width: 100%; padding: 13px; border: 0; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; background: var(--accent); color: #06121f; }
+  body.mode-character #generateBtn { background: var(--accent2); }
+  #generateBtn:disabled { opacity: .45; cursor: not-allowed; }
+  #genStatus, #galleryStatus { margin-top: 10px; font-size: 13px; color: var(--dim); min-height: 18px; }
+  #genStatus.err, #galleryStatus.err { color: var(--err); }
+  #galleryStatus { margin: 0 0 10px; }
+
+  /* Gallery */
+  #gallery { margin-top: 22px; }
+  #gallery h2 { font-size: 16px; margin: 0 0 12px; }
+  .g-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+  .g-item { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .g-item .imgbox { position: relative; aspect-ratio: 4/5; background: var(--panel2); display: flex; align-items: center; justify-content: center; }
+  .g-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .g-item .spin { width: 34px; height: 34px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .g-item .meta { padding: 9px 11px; display: flex; align-items: center; gap: 8px; }
+  .g-item .meta .lbl { font-size: 12.5px; font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .g-item .meta .sub2 { display: block; color: var(--dim); font-weight: 400; font-size: 11px; }
+  .g-item .meta button, .g-item .meta a { background: var(--panel2); border: 1px solid var(--line); color: var(--dim); border-radius: 7px; padding: 4px 8px; font-size: 12px; cursor: pointer; text-decoration: none; }
+  .g-item .meta a:hover, .g-item .meta button:hover { color: var(--text); }
+  .g-item .failed { color: var(--err); font-size: 12px; padding: 8px 10px; }
+  .g-item .acts { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 11px 10px; }
+  .g-item .acts a, .g-item .acts button { background: var(--panel2); border: 1px solid var(--line); color: var(--dim); border-radius: 7px; padding: 4px 8px; font-size: 11.5px; cursor: pointer; text-decoration: none; }
+  .g-item .acts a:hover, .g-item .acts button:hover { color: var(--text); }
+  .empty { color: var(--dim); font-size: 13px; padding: 18px; text-align: center; border: 1px dashed var(--line); border-radius: var(--radius); }
+
+  /* Email modal */
+  #emailModal { display: none; position: fixed; inset: 0; z-index: 40; background: rgba(4,8,12,.82); align-items: center; justify-content: center; padding: 18px; }
+  #emailModal.open { display: flex; }
+  .em-inner { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; width: min(440px, 100%); }
+  .em-inner h3 { margin: 0 0 12px; font-size: 15px; }
+  .em-inner label { display: block; color: var(--dim); font-size: 12px; margin: 10px 0 4px; }
+  .em-inner input, .em-inner select, .em-inner textarea { width: 100%; box-sizing: border-box; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 8px 10px; font-size: 13px; font-family: inherit; }
+  .em-inner textarea { resize: vertical; min-height: 54px; }
+  .em-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  .em-actions button { border: 1px solid var(--line); border-radius: 8px; padding: 7px 14px; font-size: 13px; cursor: pointer; background: var(--panel2); color: var(--dim); }
+  .em-actions #emailSend { background: var(--accent); border-color: var(--accent); color: #08131c; font-weight: 600; }
+  .em-actions button:disabled { opacity: .6; cursor: default; }
+  #emailStatus { margin-top: 10px; font-size: 12.5px; min-height: 16px; }
+
+/* A source-photo viewport, saved-image rail and real generation/crop inspector. */
+.wrap.ef-editor{max-width:none;padding:0;margin:0}.ef-editor #studioComposer{display:contents}.ef-editor .ef-header-slot>header{margin:0;padding:12px 16px;gap:10px;flex-wrap:wrap}
+.ef-editor .ef-header-slot h1{font-size:20px}.ef-editor .ef-header-slot .sub{display:none}.ef-editor .ef-viewport>.panel,.ef-editor .ef-more-tools>.panel{padding:14px;border:0;border-radius:0;overflow:auto;background:transparent}
+.ef-editor .ef-viewport>.panel{height:100%}.ef-editor #gallery{margin:0;padding:14px}.ef-editor .g-grid{grid-template-columns:minmax(0,1fr)}.ef-editor .g-item .acts{display:flex;flex-wrap:wrap;gap:5px}
+.ef-editor #styleCards{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}.ef-editor #cropCanvasWrap{max-width:480px;overflow:hidden}
+.ef-editor #cropCanvas{width:auto;max-width:100%;height:auto}.ef-editor #providerBanner{margin:0!important}.ef-editor .mode-toggle{flex-wrap:wrap}
+#stepGenerate{max-width:820px}
+.gen-stage{display:grid;grid-template-columns:216px minmax(0,1fr);gap:14px;align-items:start}
+.gen-preview{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.gen-preview-frame{width:100%;min-height:148px;max-height:228px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:6px}
+#step3PreviewCanvas,#step3PreviewImg{max-width:100%;max-height:212px;width:auto;height:auto;display:block;border-radius:6px;object-fit:contain}
+.gen-preview-empty{color:var(--dim);font-size:12px;text-align:center;padding:10px 6px}
+.gen-preview-body{min-width:0}
+.gen-preview-title{font-weight:600;font-size:13px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gen-preview-meta{color:var(--dim);font-size:11.5px;line-height:1.35;margin-top:2px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.gen-controls{min-width:0;display:flex;flex-direction:column;gap:8px}
+.ef-editor #tuneOpts,#tuneOpts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;margin:0}
+.ef-editor .opt-group{margin:0;min-width:0}.ef-editor .gen-notes{margin:0}
+@media(max-width:760px){.gen-stage{grid-template-columns:1fr;gap:10px}.gen-preview{flex-direction:row;align-items:center;padding:8px 10px;gap:10px}.gen-preview-frame{width:72px;height:84px;min-height:0;max-height:84px;flex:none;padding:4px}#step3PreviewCanvas,#step3PreviewImg{max-height:74px}.ef-editor #stepGenerate>h2{display:none}}
+@media(max-width:800px){.ef-editor button,.ef-editor input,.ef-editor select{min-height:44px}.ef-editor input,.ef-editor select{font-size:16px}.ef-editor .mode-toggle{display:flex;width:100%}.ef-editor .mode-toggle button{flex:1}}
+
+
+.ef-editor .crop-history-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.ef-editor .crop-history-actions button,.ef-editor .source-actions input{min-height:44px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-card);color:var(--text-primary);padding:8px 12px;font:inherit}
+.ef-editor .crop-history-actions button:disabled{opacity:.5}.ef-editor .source-actions label{display:flex;flex-direction:column;gap:4px;flex:1 1 240px;min-width:0}.ef-editor .source-actions input{width:100%;min-width:0}.ef-editor .source-actions button{flex:0 1 auto}
+@media(max-width:800px){.ef-editor .source-actions label{flex-basis:100%}.ef-editor .source-actions button{flex:1 1 auto;font-size:14px}}
+/* Two views: Your portraits (full width, New portrait bottom right) and the studio editor. The editor's navigation
+   column is only the way back, which the app row's "Your portraits" button already is, so it is not drawn. */
+.wrap[data-portrait-view=portraits]>.ef-shell{display:none}.wrap[data-portrait-view=studio]>#gallery{display:none}
+/* A phone's one concierge entry is the editor's bottom bar (Today's ball and bar Concierge step aside for an editor with
+   its own concierge), so Your portraits keeps that bar with Concierge alone while the studio's work stays hidden. */
+@media(max-width:800px){
+.wrap.ef-has-concierge[data-portrait-view=portraits]>.ef-shell{display:block;height:0;min-height:0;padding:0;border:0}
+.wrap.ef-has-concierge[data-portrait-view=portraits]>.ef-shell>:not(.ef-tools),.wrap.ef-has-concierge[data-portrait-view=portraits]>.ef-shell>.ef-tools>:not(.ef-panes),.wrap.ef-has-concierge[data-portrait-view=portraits] .ef-panes>:not([aria-controls$="-concierge"]){display:none!important}
+.wrap.ef-has-concierge[data-portrait-view=portraits]>#gallery{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+.wrap.ef-has-concierge[data-portrait-view=portraits] .new-portrait{bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+}
+.wrap.ef-editor>#gallery{padding:16px 16px 96px;margin:0}.wrap.ef-editor .g-item .meta{flex-wrap:wrap}.wrap.ef-editor .g-item .meta .lbl{flex-basis:100%}.wrap.ef-editor .g-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+.wrap.ef-editor .ef-navigation,.wrap.ef-editor .ef-panes>button[aria-controls$="-navigation"]{display:none!important}
+@media(min-width:801px){.wrap.ef-editor .ef-body{grid-template-columns:minmax(0,1fr) 300px}}
+/* The open concierge is a third column beside the work and Properties (the shared four columns count a navigation
+   column this page does not draw); from 801px to 1100px the shared three columns already fit. */
+@media(min-width:1101px){.wrap.ef-editor.ef-has-concierge[data-editor-concierge=open] .ef-body{grid-template-columns:minmax(0,1fr) 300px clamp(300px,25vw,380px)}}
+.source-library h3{font-size:14px;margin:22px 0 8px}.source-row{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.source-row button{flex:none;min-height:44px;border:1px solid var(--border-color,var(--line));border-radius:10px;background:var(--bg-card,var(--panel));color:var(--text-primary,var(--text));padding:0 14px;font:inherit;cursor:pointer}
+.new-portrait{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:25;min-height:48px;padding:0 20px;border:0;border-radius:12px;background:var(--accent-primary,var(--accent));color:var(--text-on-accent,#fff);font:inherit;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+.back-to-portraits{min-height:44px;border:0;background:transparent;color:var(--text-primary,var(--text));font:inherit;font-weight:600;padding:0 8px;border-radius:8px;cursor:pointer}
+/* The document menu in the app row: the source's name opens its commands. */
+.doc-menu{position:relative}.doc-menu>summary{list-style:none;min-height:44px;display:flex;align-items:center;padding:0 10px;border-radius:8px;cursor:pointer;font-weight:600;color:var(--text-primary,var(--text))}
+.doc-menu>summary::-webkit-details-marker{display:none}.doc-menu>summary:hover{background:var(--bg-card,var(--panel))}
+.doc-menu-panel{position:absolute;z-index:30;top:calc(100% + 4px);left:0;width:min(360px,90vw);display:flex;flex-wrap:wrap;gap:8px;padding:12px;background:var(--bg-card,var(--panel));border:1px solid var(--border-color,var(--line));border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.ef-editor .doc-menu-panel label{flex-basis:100%}
+.icon-button{min-width:44px;font-size:20px!important;line-height:1}
+#cropHistory{display:flex;gap:4px}#cropHistory[hidden]{display:none}
+/* Step 1's primary: Add a photo, This device filled as the one primary. */
+#dropzone .dz-title{font-size:15px;color:var(--text-primary,var(--text))}#dropzone .src-row{margin:10px 0 14px}
+#dropzone .src-row button{min-height:44px;font-size:14px}#dropzone #pickFileBtn{background:var(--accent-primary,var(--accent));color:var(--text-on-accent,#fff);border-color:transparent;font-weight:700}
+.ef-editor #dropzone{padding:18px 14px}
+@media(max-width:800px){.ef-editor #dropzone .big{display:none}.ef-editor .ef-header-slot h1,.ef-editor #stepPhoto>h2{display:none}.ef-editor .ef-header-slot>header{padding:8px 12px;gap:6px}}
+/* The stepper and its steps: only the current step's pane is drawn. */
+/* A numbered stepper, as image and portrait generators draw one: a circle per step, the current one filled with ink, a rule between. */
+.stepper{display:flex;align-items:center;gap:4px;color:var(--dim);font-size:13.5px}
+.stepper button{min-height:44px;border:0;background:transparent;color:var(--dim);font:inherit;font-weight:600;padding:0 6px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.stepper .step-num{display:inline-block;box-sizing:border-box;width:26px;height:26px;line-height:23px;text-align:center;vertical-align:middle;border-radius:50%;border:1.5px solid currentColor;font-size:13px;font-weight:700;margin:0 2px 2px 0}
+.stepper button[aria-current=step]{color:var(--text-primary,var(--text))}
+.stepper button[aria-current=step] .step-num{background:var(--text-primary,var(--text));border-color:var(--text-primary,var(--text));color:var(--bg-primary,var(--bg))}
+.stepper .step-sep{flex:1 1 12px;min-width:10px;max-width:40px;height:2px;border-radius:1px;background:var(--border-color,var(--line))}
+#dropzone .steps-lead{margin:0 0 10px;color:var(--text-secondary,var(--dim));font-size:13.5px}
+.step-nav-generate #generateWhy{margin:0;flex:1 1 100%;order:4;color:var(--text-secondary,var(--dim))}
+#providerBanner.at-generate{display:none!important}
+#portraitSteps>.step-pane{display:none}#portraitSteps[data-step="1"]>[data-step-pane="1"],#portraitSteps[data-step="2"]>[data-step-pane="2"],#portraitSteps[data-step="3"]>[data-step-pane="3"]{display:block}
+/* Back and Next stay in reach at the bottom of the work while a long step scrolls. */
+.step-nav{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;position:sticky;bottom:0;z-index:2;padding:10px 0;background:var(--bg-primary,var(--bg))}
+.step-nav button{min-height:44px;border-radius:10px;padding:0 18px;font:inherit;font-weight:600;cursor:pointer;border:1px solid var(--border-color,var(--line));background:var(--bg-card,var(--panel));color:var(--text-primary,var(--text))}
+.step-nav .step-back{margin-right:auto}
+.step-nav-generate{align-items:center;flex-wrap:wrap}.step-nav-generate #generateBtn{margin-top:0;width:auto;flex:1 1 180px;min-height:48px}.step-nav-generate #engineMeta{margin:0;flex:1 1 100%;order:3}
+@media(max-width:800px){.ef-editor .stepper{width:100%;justify-content:space-between}}
+
+</style>
+</head>
+<body class="mode-professional">
+<div class="wrap" data-portrait-view="studio">
+  <header>
+    <button type="button" class="back-to-portraits" id="toPortraits" hidden>‹ Your portraits</button>
+    <h1>🎨 Portrait Studio</h1>
+    <span class="sub">Upload a photo → crop the head (or every head) → get a portrait worth framing.</span>
+    <!-- One step at a time (docs/ux/design-standard.md §5.3): the stepper names the three steps and shows where you are. -->
+    <nav class="stepper" id="stepper" aria-label="Portrait steps">
+      <button type="button" data-step-go="1" aria-current="step"><span class="step-num">1</span> Photo</button><span class="step-sep" aria-hidden="true"></span>
+      <button type="button" data-step-go="2"><span class="step-num">2</span> Style</button><span class="step-sep" aria-hidden="true"></span>
+      <button type="button" data-step-go="3"><span class="step-num">3</span> Generate</button>
+    </nav>
+    <div class="mode-toggle" role="group" aria-label="Mode">
+      <button type="button" id="modeProfessional" class="active" aria-pressed="true">💼 Professional</button>
+      <button type="button" id="modeCharacter" aria-pressed="false">🎭 Character</button>
+      <button type="button" id="modeGroup" aria-pressed="false">👥 Group</button>
+    </div>
+  </header>
+
+  <div id="accessBanner" role="status">Checking your Portrait Studio permissions...</div>
+  <!-- Whether images can be generated here, ABOVE the composer: below the Generate button it sat ~6,600px down a
+       phone page, so a person picked a style and a photo before learning nothing could be generated. -->
+  <div id="providerBanner" role="status" style="display:none;margin:0 0 12px;padding:10px 12px;border:1px solid #6b4a1f;background:rgba(255,180,84,.08);border-radius:8px;color:#ffb454;font-size:12.5px;"></div>
+  <div class="grid" id="studioComposer" hidden>
+    <!-- The work: the three steps, one shown at a time (data-step). Generate reads Step 3's #notes and #tune* only. -->
+    <div class="panel" id="portraitSteps" data-step="1">
+    <section class="step-pane" id="stepPhoto" data-step-pane="1" aria-label="Step 1, Photo">
+      <h2><span class="step">Step 1</span> Photo</h2>
+      <!-- Add a photo is Step 1's primary, first in the drop zone so it sits in the top third of the work. -->
+      <div id="dropzone">
+        <div class="dz-title"><b>Add a photo</b></div>
+        <div class="src-row">
+          <button type="button" id="pickFileBtn">🗂️ This device</button>
+          <button type="button" id="useCameraBtn" style="display:none">📷 Use camera</button>
+          <button type="button" id="browseFilesBtn">Choose from OSHAL</button>
+        </div>
+        <!-- What happens after the photo, in one line, so the first screen names the whole flow (Roger, 2026-11-06). -->
+        <p class="steps-lead" id="stepsLead">Next you pick a style, then press Generate to make the portrait.</p>
+        <div class="hint" id="cameraHint" style="display:none"></div>
+        <div class="big">📷</div>
+        <div>or <b>drop a photo here</b></div>
+        <div class="hint">A person for a headshot, your pet for a character portrait — or a group of up to six faces. In Group mode you can add several photos and pull a face from each. JPEG/PNG/WebP, up to 20&nbsp;MB.</div>
+        <input type="file" id="fileInput" accept="image/*" hidden>
+        <input type="file" id="cameraInput" accept="image/*" capture="user" hidden>
+      </div>
+      <div id="cropStage">
+        <div id="cropCanvasWrap"><canvas id="cropCanvas"></canvas></div>
+        <div class="crop-tools">
+          <div class="aspect">
+            <button data-aspect="0.8" class="active" title="4:5 portrait">4:5</button>
+            <button data-aspect="1" title="Square">1:1</button>
+            <button data-aspect="0.75" title="3:4">3:4</button>
+          </div>
+          <button class="aspect-reset" id="resetCrop" style="background:var(--panel2);color:var(--dim);border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer;font-size:12.5px;">Reset box</button>
+          <button id="retakePhoto" style="display:none;margin-left:auto;background:var(--panel2);color:var(--dim);border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer;font-size:12.5px;">📷 Retake</button>
+          <button id="changePhoto" style="background:var(--panel2);color:var(--dim);border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer;font-size:12.5px;">Different photo</button>
+        </div>
+        <div class="face-tools" id="faceTools">
+          <button type="button" id="addFaceBtn">＋ Add face</button>
+          <button type="button" id="removeFaceBtn">✕ Remove this face</button>
+          <button type="button" id="findFacesBtn" style="display:none">✨ Find faces</button>
+          <span class="count" id="faceCount"></span>
+        </div>
+        <div class="photo-strip" id="photoStrip"></div>
+        <div class="hint" id="cropHint">Drag the box over the face/head (include a little space above the head). Drag corners to resize.</div>
+      </div>
+      <div class="step-nav" data-ef-floating><button type="button" class="step-next" data-step-go="2">Next: Style</button></div>
+    </section>
+
+    <section class="step-pane" id="stepStyle" data-step-pane="2" aria-label="Step 2, Style">
+      <h2><span class="step">Step 2</span> <span id="styleTitle">Pick a profile</span></h2>
+      <div id="groupChips" style="display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;margin-bottom:10px;padding-bottom:2px;"></div>
+      <p class="hint" id="styleDetail" role="status" hidden></p>
+      <div class="cards" id="styleCards"></div>
+      <div class="step-nav" data-ef-floating><button type="button" class="step-back" data-step-go="1">Back</button><button type="button" class="step-next" data-step-go="3">Next: Generate</button></div>
+    </section>
+
+    <section class="step-pane" id="stepGenerate" data-step-pane="3" aria-label="Step 3, Generate">
+      <h2><span class="step">Step 3</span> Preview &amp; minor adjustments</h2>
+      <div class="gen-stage" id="step3Stage">
+        <aside class="gen-preview" id="step3Preview" aria-label="Portrait preview">
+          <div class="gen-preview-frame" id="step3PreviewFrame">
+            <canvas id="step3PreviewCanvas" hidden></canvas>
+            <img id="step3PreviewImg" alt="Generated portrait preview" hidden>
+            <div class="gen-preview-empty" id="step3PreviewEmpty">Add a photo in Step 1 to preview your crop here.</div>
+          </div>
+          <div class="gen-preview-body">
+            <div class="gen-preview-title" id="step3PreviewTitle">Pick a style</div>
+            <div class="gen-preview-meta" id="step3PreviewMeta">Preset defaults are loaded — adjust only what you want to customize.</div>
+          </div>
+        </aside>
+        <div class="gen-controls">
+          <div class="opts" id="tuneOpts">
+            <div class="opt-group">
+              <label for="tuneBackground">Background</label>
+              <select id="tuneBackground" data-layer="background"></select>
+            </div>
+            <div class="opt-group">
+              <label for="tuneAttire">Clothing</label>
+              <select id="tuneAttire" data-layer="attire"></select>
+            </div>
+            <div class="opt-group">
+              <label for="tuneHeadwear">Hat</label>
+              <select id="tuneHeadwear" data-layer="headwear"></select>
+            </div>
+            <div class="opt-group">
+              <label for="tuneProp">Prop (in hand)</label>
+              <select id="tuneProp" data-layer="prop"></select>
+            </div>
+            <div class="opt-group">
+              <label for="tuneFinish">Finish</label>
+              <select id="tuneFinish" data-layer="finish"></select>
+            </div>
+            <div class="opt-group">
+              <label for="tuneFraming">Framing</label>
+              <select id="tuneFraming" data-layer="framing"></select>
+            </div>
+          </div>
+
+          <div class="opts gen-notes">
+            <div class="opt-group" style="flex-basis:100%">
+              <label for="notes">Anything else? (optional)</label>
+              <input type="text" id="notes" maxlength="300" placeholder="e.g. warm smile, glasses on, teal background…">
+              <button type="button" class="brand-chip" id="brandNotes" data-brand-target="notes" hidden>🎨 Use my brand colors</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Generate is ALWAYS drawn here under its own name; when it cannot run, #generateWhy says why and what makes it work. -->
+      <div class="step-nav step-nav-generate" data-ef-floating><button type="button" class="step-back" data-step-go="2">Back</button><p class="hint" id="engineMeta" hidden></p><button id="generateBtn" disabled>✨ Generate my headshot</button><p class="hint" id="generateWhy" role="status" hidden></p></div>
+    </section>
+    <!-- One status line under whichever step is shown: saving a source, finding faces and generating all report here. -->
+    <div id="genStatus" role="status" aria-live="polite"></div>
+    </div>
+    <!-- The inspector: the selected face crop's properties (the shared editor draws them). Generation settings live in Step 3 only. -->
+    <div class="panel" id="portraitInspector"></div>
+  </div>
+
+  <!-- Your portraits (N2): the first screen once portraits exist. Generated portraits newest first as a grid, saved
+       photo sources as a second row, one New portrait at the bottom right. With none, the studio opens on Step 1 (R2). -->
+  <div id="gallery" hidden>
+    <h2>Your portraits</h2><p class="hint">Generated portraits are rendered images. Edit or send an image to add editable text, shapes and image layers in an editor.</p>
+    <div id="galleryStatus" role="status" aria-live="polite"></div>
+    <div class="g-grid" id="galleryGrid"></div>
+    <div class="empty" id="galleryEmpty" style="display:none">Nothing here yet — your generated portraits will appear in this gallery.</div>
+    <button type="button" class="new-portrait" id="newPortraitBtn" hidden data-ef-floating>＋ New portrait</button>
+  </div>
+</div>
+
+<!-- Live camera — a real getUserMedia preview. The frame never leaves the browser until the
+     crop is confirmed and Generate is pressed, exactly like a dropped file. -->
+<div id="camModal" role="dialog" aria-modal="true" aria-label="Take a photo">
+  <div class="cam-inner">
+    <video id="camVideo" autoplay playsinline muted></video>
+    <div class="cam-actions">
+      <select id="camDevice" style="display:none" aria-label="Camera"></select>
+      <button type="button" id="camCancel">Cancel</button>
+      <button type="button" id="camSnap">📸 Take photo</button>
+    </div>
+    <div id="camStatus"></div>
+  </div>
+</div>
+
+<!-- Email-a-portrait — sends over the caller's OWN connected mailbox (Gmail or Microsoft 365);
+     the server enforces the confirm:true gate, ownership, and the closed passport-size set. -->
+<div id="emailModal" role="dialog" aria-modal="true" aria-label="Email this portrait">
+  <div class="em-inner">
+    <h3>✉️ Email this portrait</h3>
+    <label for="emailTo">To</label>
+    <input type="email" id="emailTo" placeholder="name@example.com" autocomplete="email">
+    <label for="emailSizeSel">Size</label>
+    <select id="emailSizeSel">
+      <option value="">Original</option>
+      <option value="600">Passport 600×600</option>
+      <option value="300">Passport 300×300</option>
+      <option value="portrait">Portrait 4×6 print (1200×1800)</option>
+      <option value="landscape">Landscape 6×4 print (1800×1200)</option>
+    </select>
+    <label for="emailNote">Note (optional)</label>
+    <textarea id="emailNote" maxlength="2000" placeholder="A line to go with it…"></textarea>
+    <div class="em-actions">
+      <button type="button" id="emailCancel">Cancel</button>
+      <button type="button" id="emailSend">Send</button>
+    </div>
+    <div id="emailStatus"></div>
+  </div>
+</div>
+
+<script src="/api/portrait-studio/capture-module"></script>
+<script src="/api/portrait-studio/face-module"></script>
+<script src="/api/artifacts/picker.js"></script>
+<script>
+/* Your brand: Create's brand kit, read in the viewer's own session. A "Use my brand colors" button
+   adds the brand's colors, in words, to its field (a generator reads words, not hex codes). Without
+   Create access or a saved kit every button stays hidden and nothing else changes.
+   The full page only: under an audience view (head block) the brand kit is never read. */
+if (!window.AppView || !AppView.active()) (function () {
+  'use strict';
+  var buttons = Array.prototype.slice.call(document.querySelectorAll('.brand-chip[data-brand-target]'));
+  if (!buttons.length || typeof fetch !== 'function') return;
+  fetch('/api/create/brand-kit', { credentials: 'same-origin', cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (j) {
+      if (!j || !j.kit || !j.words || typeof j.words.phrase !== 'string' || !j.words.phrase) return;
+      var phrase = 'background and accents in ' + j.words.phrase;
+      buttons.forEach(function (button) {
+        var field = document.getElementById(button.dataset.brandTarget);
+        if (!field) return;
+        button.hidden = false; button.title = 'Adds: ' + phrase;
+        button.addEventListener('click', function () {
+          if (field.value.indexOf(phrase) !== -1) { field.focus(); return; }
+          var base = field.value.trim().replace(/[\s.,;]+$/, ''), limit = field.maxLength > 0 ? field.maxLength : 300;
+          field.value = (base ? base + ', ' : '') + phrase;
+          if (field.value.length > limit) field.value = field.value.slice(0, limit);
+          field.dispatchEvent(new Event('input', { bubbles: true })); field.focus();
+        });
+      });
+    })
+    .catch(function () { /* No Create access or no kit: the buttons stay hidden. */ });
+})();
+</script>
+<script>
+/* The full studio starts only when no audience view renders. Under ?audience= the shared kit paints the saved
+   portraits (head block) and none of this runs: no permissions, catalog or provider read, no gallery or poll, no
+   camera source, face finder or crop handlers, no artifact handle redeemed, no focus listener. A core without the
+   kit runs it unchanged. */
+if (!window.AppView || !AppView.active()) (function () {
+  'use strict';
+  var API = '/api/portrait-studio';
+  var state = {
+    permissions: {},
+    unavailable: {},
+    mode: 'professional',
+    style: null,
+    presetGroup: 'All',
+    catalog: { presets: { professional: [], character: [], group: [] }, backgrounds: [], attire: [], headwear: [], props: [], finishes: [], framings: [], groupLimits: { min: 2, max: 6 } },
+    img: null,            // HTMLImageElement of the photo being edited (aliases photos[photo].img)
+    crops: [],            // [{x,y,w,h}] in image pixels — ONE box in the solo modes, one per face in group mode
+    active: 0,            // index of the box being edited
+    photos: [],           // group mode: EVERY source photo [{img, crops, active}] — faces can come from several pictures
+    photo: 0,             // index of the photo being edited (img/crops/active above are its working set)
+    aspect: 0.8,          // w/h of the crop box
+    generating: false,
+    pollTimer: null,
+    lastGeneratedUrl: '',
+    pendingPreviewId: null
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  function can(action) { return state.permissions[action] === true; }
+  function canCreateSource() { return can('create') || can('source.create'); }
+  function escapeText(value) { var node = document.createElement('span'); node.textContent = String(value || ''); return node.innerHTML; }
+  function updateAccess(data) {
+    if (faceFinder) faceFinder.cancel();
+    state.permissions = data.permissions || {};
+    state.unavailable = data.unavailable || {};
+    $('studioComposer').hidden = !canCreateSource() && !portraitSourceId;
+    if (portraitPhotoPanel) portraitPhotoPanel.hidden = !canCreateSource() && !portraitSourceId;
+    if (portraitSettingsPanel) portraitSettingsPanel.hidden = !canCreateSource() && !portraitSourceId;
+    portraitEditor?.refresh(); updateCropButtons();
+    $('gallery').hidden = !can('read');
+    document.querySelector('.mode-toggle').hidden = !canCreateSource() && !portraitSourceId; $('stepper').hidden = !canCreateSource() && !portraitSourceId;
+    // Plain words: what this person can do, what they cannot, and who can change it (no role or broker names).
+    $('accessBanner').textContent = !can('view') ? 'Portrait Studio is not open to your account. Ask an administrator for access.' :
+      !can('read') ? 'You can open the studio, but your saved portraits are not shown to your account. Ask an administrator for access to them.' :
+      !can('create') ? (can('source.create') ? 'You can edit and save photo sources and see your portraits. Creating generated portraits requires additional access.' : 'You can see your portraits. To make new ones, ask an administrator for access to create portraits.') : '';
+    if (can('email') && state.unavailable.email) $('accessBanner').textContent += ' Sending a portrait by email is not available here yet: download it and send it from your own mail app.';
+    if (!can('read')) $('galleryGrid').replaceChildren();
+    sourceNotify();
+    updateGenerateBtn();
+  }
+  async function loadAccess() {
+    try {
+      var response = await fetch(API + '/permissions', { cache: 'no-store' });
+      updateAccess(response.ok ? await response.json() : {});
+    } catch (_) { updateAccess({}); }
+    return can('view');
+  }
+  function renamePortrait(id, current) {
+    if (!can('change')) return;
+    var title = window.prompt('Portrait title (up to 120 characters)', current || '');
+    if (title === null) return;
+    fetch(API + '/portraits/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title }) })
+      .then(function (response) { if (!response.ok) throw new Error('Title change refused (' + response.status + ')'); refreshGallery(); })
+      .catch(function (error) { setStatus(error.message, true); loadAccess(); });
+  }
+  function cur() { return state.crops[state.active] || null; }
+  function isGroup() { return state.mode === 'group'; }
+  function imgW() { return state.img ? state.img.naturalWidth : 0; }
+  function imgH() { return state.img ? state.img.naturalHeight : 0; }
+  function groupMax() { return (state.catalog.groupLimits && state.catalog.groupLimits.max) || window.PortraitCapture.MAX_GROUP_SUBJECTS; }
+
+
+  var portraitEditor, portraitPhotoPanel, portraitSettingsPanel, portraitAssistant, portraitSourceSession;
+  var cropIdentities = new WeakMap(), photoIdentities = new WeakMap(), cropHistories = new WeakMap();
+  var emptyPortraitDraft = 'portrait-draft:' + crypto.randomUUID();
+  function portraitIdentity(value, map) { if (!value) return null; if (!map.has(value)) map.set(value, value._editorId || crypto.randomUUID()); if (map === cropIdentities) value._editorId = map.get(value); return map.get(value); }
+  function portraitContext() { return { documentId: portraitSourceId || emptyPortraitDraft,
+    selection: { kind: cur() ? 'face crop' : 'portrait brief', ids: cur() ? [portraitIdentity(cur(), cropIdentities)] : ['brief'] } }; }
+  function cropHistory() {
+    if (!state.img || !state.crops.length) return null;
+    state.crops.forEach(function (crop) { portraitIdentity(crop, cropIdentities); });
+    var key = state.mode + ':' + state.aspect, history = cropHistories.get(state.img);
+    if (!history || history.key !== key) { history = { key: key, past: [JSON.stringify(state.crops)], future: [] }; cropHistories.set(state.img, history); }
+    return history;
+  }
+  function rememberCrop() { var history = cropHistory(); if (!history) return; var value = JSON.stringify(state.crops);
+    if (history.past[history.past.length - 1] !== value) { history.past.push(value); if (history.past.length > 50) history.past.shift(); history.future = []; } updateCropButtons(); }
+  function updateCropButtons() {
+    var history = cropHistory();
+    if ($('cropHistory')) $('cropHistory').hidden = !state.img;
+    if ($('undoCrop')) $('undoCrop').disabled = !sourceEditable() || !history || history.past.length < 2;
+    if ($('redoCrop')) $('redoCrop').disabled = !sourceEditable() || !history || !history.future.length;
+  }
+  function moveCropHistory(forward) {
+    var history = cropHistory(); if (!history || (forward ? !history.future.length : history.past.length < 2)) return;
+    if (forward) history.past.push(history.future.pop()); else history.future.push(history.past.pop());
+    state.crops = JSON.parse(history.past[history.past.length - 1]); state.active = Math.min(state.active, state.crops.length - 1);
+    syncPhoto(); drawCrop(); updateFaceTools();
+  }
+  // The inspector holds the selected face crop only. Generation notes and settings are Step 3's #notes and #tune*
+  // (what Generate reads); a second copy of them here was the duplicate column the 2026-11-05 audit found.
+  function portraitProperties() {
+    var fields = [], box = cur();
+    if (box) ['x', 'y', 'w', 'h'].forEach(function (key) { fields.push({ key: 'crop-' + key, label: ({ x: 'X', y: 'Y', w: 'Width', h: 'Height' })[key], type: 'number', value: Math.round(box[key] * 100000) / 100000, min: key === 'x' || key === 'y' ? 0 : 1, max: key === 'x' || key === 'w' ? imgW() : imgH(), step: 'any', unit: 'source px', group: 'Face crop' }); });
+    return fields;
+  }
+  function applyPortraitProperty(key, value, expected) {
+    var current = portraitContext();
+    if (!sourceEditable() || state.generating || expected.documentId !== current.documentId || JSON.stringify(expected.selection) !== JSON.stringify(current.selection)) throw Error('The selected photo or crop changed. Select it again.');
+    if (key.indexOf('crop-') === 0) {
+      var field = key.slice(5), box = cur(), next = Object.assign({}, box); if (!box || !['x', 'y', 'w', 'h'].includes(field)) throw Error('Select a face crop first.');
+      next[field] = value; if (field === 'w') next.h = value / state.aspect; if (field === 'h') next.w = value * state.aspect;
+      if (![next.x, next.y, next.w, next.h].every(Number.isFinite) || next.x < 0 || next.y < 0 || next.w < 1 || next.h < 1 || next.x + next.w > imgW() || next.y + next.h > imgH()) throw Error('Keep the complete crop inside the source photo. Width and height retain the selected aspect ratio.');
+      Object.assign(box, next); syncPhoto(); drawCrop(); return;
+    }
+    throw Error('This portrait property is unavailable.');
+  }
+  // ── two views in one package: Your portraits, and the studio (N2, R2) ─────
+  var portraitViewChosen = false;
+  function portraitNarrow() { return window.matchMedia('(max-width:800px)').matches; }
+  /** @description Whether Portrait Studio's concierge is on screen: its column on a desktop, its sheet on a phone. @returns {boolean} */
+  function portraitConciergeShown() { var root = document.querySelector('.wrap'); return portraitNarrow() ? root.dataset.editorPanel === 'ai' : root.dataset.editorConcierge === 'open'; }
+  // A turn's hand-over saves the photo source; the window learns of a newly saved source once the turn has ended (the
+  // turn's own refresh re-reads it), never half way through a turn, which would switch the window's conversation under it.
+  var portraitHandingOver = false;
+  function refreshPortraitConcierge() { if (!portraitHandingOver) portraitAssistant?.refresh(); }
+  function closePortraitConcierge() { portraitAssistant?.element.dispatchEvent(new CustomEvent('editor-concierge:hide', { bubbles: true })); }
+  function showView(view) {
+    var portraits = view === 'portraits' && can('read');
+    // The concierge lives in the studio: leaving it for Your portraits closes it, so only a press there opens it again.
+    if (portraits && portraitConciergeShown()) closePortraitConcierge();
+    document.querySelector('.wrap').dataset.portraitView = portraits ? 'portraits' : 'studio';
+    $('toPortraits').hidden = portraits || !can('read'); $('newPortraitBtn').hidden = !portraits || !canCreateSource();
+    if (!portraits) { showStep(portraitStep); portraitEditor?.refresh(); }
+  }
+  /** @description The first screen, decided once from the first gallery read: Your portraits once any exist, else Step 1. @param {Array} rows - The gallery rows. @returns {void} */
+  function chooseFirstView(rows) {
+    if (portraitViewChosen) return; portraitViewChosen = true;
+    showView(!canCreateSource() || rows.length ? 'portraits' : 'studio');
+  }
+  $('toPortraits').onclick = function () { showView('portraits'); refreshGallery(); };
+  // New portrait starts a fresh source (newSource asks before discarding an unsaved one) and opens Step 1.
+  $('newPortraitBtn').onclick = function () { if (portraitSourceTitle) newSource(); showStep(1); showView('studio'); };
+  // ── the stepper: one step's controls at a time (§5.3) ──────────────────────
+  var portraitStep = 1;
+  function showStep(step) {
+    portraitStep = [1, 2, 3].indexOf(Number(step)) < 0 ? 1 : Number(step);
+    $('portraitSteps').dataset.step = String(portraitStep);
+    document.querySelectorAll('#stepper [data-step-go]').forEach(function (button) { if (Number(button.dataset.stepGo) === portraitStep) button.setAttribute('aria-current', 'step'); else button.removeAttribute('aria-current'); });
+    var scroller = $('portraitSteps').closest('.ef-viewport') || $('portraitSteps'); scroller.scrollTop = 0; $('portraitSteps').scrollTop = 0;
+    if (portraitStep === 1 && state.img) { sizeCanvas(); drawCrop(); }
+    if (portraitStep === 3) renderStep3Preview();
+    // Step 3 carries the engine's reason beside Generate, so the banner above the work would say it twice.
+    $('providerBanner').classList.toggle('at-generate', portraitStep === 3);
+    portraitEditor?.refresh();
+  }
+  document.addEventListener('click', function (event) { var go = event.target.closest && event.target.closest('[data-step-go]'); if (go) showStep(go.dataset.stepGo); });
+  // The original photo Blob is retained until an owned immutable source asset is acknowledged.
+  var originalPhotoFiles = new WeakMap(), photoAssets = new WeakMap(), photoAssetRequests = new WeakMap();
+  var photoLoadEpoch = 0, portraitSourceId = null, portraitSourceRevision = 0, portraitSourceBaseline = null;
+  var portraitSourceBusy = false, portraitSourcePending = null, portraitSourceTitle, portraitSourceLibrary;
+  function sourceDraft() {
+    syncPhoto();
+    return { version: 1, kind: 'portrait', title: portraitSourceTitle ? portraitSourceTitle.value : 'Portrait source', mode: state.mode, style: state.style, aspect: state.aspect, notes: $('notes').value, settings: tuneOverrides(),
+      photos: state.photos.map(function (photo) { var asset = photoAssets.get(photo.img); return { id: portraitIdentity(photo.img, photoIdentities), assetId: asset ? asset.id : null, sha256: asset ? asset.sha256 : null, width: photo.img.naturalWidth, height: photo.img.naturalHeight,
+        crops: photo.crops.map(function (crop) { return { id: portraitIdentity(crop, cropIdentities), x: crop.x, y: crop.y, w: crop.w, h: crop.h }; }) }; }) };
+  }
+  function sourceDirty() { return JSON.stringify(sourceDraft()) !== portraitSourceBaseline || Boolean(portraitEditor?.hasPending()); }
+  async function sourceRequest(path, options) { var response = await fetch(API + path, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, options)); var body = await response.json().catch(function () { return {}; }); if (!response.ok) throw Error(body.error || 'Source request refused (' + response.status + ').'); return body; }
+  function sourceEditable() { return canCreateSource() || Boolean(portraitSourceId && can('change')); }
+  function sourceNotify() { $('studioComposer').hidden = !canCreateSource() && !portraitSourceId; document.querySelector('.mode-toggle').hidden = !canCreateSource() && !portraitSourceId; $('stepper').hidden = !canCreateSource() && !portraitSourceId; if (portraitPhotoPanel) portraitPhotoPanel.hidden = !canCreateSource() && !portraitSourceId; if (portraitSettingsPanel) portraitSettingsPanel.hidden = !canCreateSource() && !portraitSourceId; $('generateBtn').hidden = false; if (portraitSourceTitle) portraitSourceTitle.disabled = !sourceEditable(); if (portraitSourceName && portraitSourceTitle) portraitSourceName.textContent = portraitSourceTitle.value.trim() || 'Portrait source'; portraitEditor?.refresh(); refreshPortraitConcierge(); if (portraitSourceSaveButton) portraitSourceSaveButton.disabled = portraitSourceBusy || !(portraitSourceId ? can('change') : canCreateSource()); }
+  async function listSources() { if (!portraitSourceLibrary) return; try { var data = await sourceRequest('/source-projects'); portraitSourceLibrary.replaceChildren(); data.projects.forEach(function (project) { var button = document.createElement('button'); button.type = 'button'; button.textContent = project.title + ' · revision ' + project.revision; button.onclick = function () { showView('studio'); openSource(project.id).catch(function (error) { setStatus(error.message, true); }); }; portraitSourceLibrary.append(button); }); if (!data.projects.length) portraitSourceLibrary.textContent = 'No saved photo sources yet.'; } catch (error) { portraitSourceLibrary.textContent = 'Saved photo sources unavailable: ' + error.message; } }
+  async function saveSource(copy) {
+    if (portraitSourceBusy || state.generating) throw Error('Wait for the current source operation.');
+    document.activeElement?.blur(); await portraitEditor?.flushPending();
+    if (!(portraitSourceId && !copy ? can('change') : canCreateSource())) throw Error('Your current access does not allow this source save.');
+    if (!copy && portraitSourceId && !sourceDirty() && !portraitSourcePending) return;
+    if (copy && portraitSourcePending) throw Error('Resolve the previous source save before saving a copy.');
+    if (!sourceDraft().title.trim()) throw Error('Give the source a title before saving.');
+    portraitSourceBusy = true; sourceNotify();
+    try {
+      if (!portraitSourcePending) {
+        var images = state.photos.map(function (photo) { return photo.img; });
+        for (var image of images) { if (photoAssets.has(image)) continue; var file = originalPhotoFiles.get(image); if (!file) throw Error('The original photo is unavailable. Upload it again before saving the source.'); if (file.size > 4194304 || image.naturalWidth * image.naturalHeight > 16777216) throw Error('Saved original photos are limited to 4 MiB and 16 megapixels each. Your current photo and crops are still here.');
+          var requestKey = photoAssetRequests.get(image); if (!requestKey) { requestKey = crypto.randomUUID(); photoAssetRequests.set(image, requestKey); }
+          var uploaded = await sourceRequest('/source-assets' + (portraitSourceId && !canCreateSource() ? '/for-edit/' + portraitSourceId : '') + '?requestKey=' + requestKey, { method: 'POST', headers: { 'Content-Type': file.type }, body: file }); photoAssets.set(image, uploaded.asset);
+        }
+        var snapshot = sourceDraft(); if (snapshot.photos.some(function (photo) { return !photo.assetId; })) throw Error('Your photo selection changed while saving. The current draft is here; save again to store the new originals.'); portraitSourcePending = { id: copy ? null : portraitSourceId, snapshot: snapshot, body: { requestKey: crypto.randomUUID() } };
+        if (portraitSourcePending.id) Object.assign(portraitSourcePending.body, { baseRevision: portraitSourceRevision, operations: [{ op: 'set-brief', values: { title: snapshot.title, mode: snapshot.mode, style: snapshot.style, aspect: snapshot.aspect, notes: snapshot.notes, settings: snapshot.settings } }, { op: 'replace-photos', photos: snapshot.photos }] });
+        else portraitSourcePending.body.model = snapshot;
+      }
+      var captured = portraitSourcePending, result = await sourceRequest('/source-projects' + (captured.id ? '/' + captured.id + '/edits' : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(captured.body) });
+      portraitSourceId = result.project.id; portraitSourceRevision = result.project.revision; portraitSourceBaseline = JSON.stringify(captured.snapshot); portraitSourcePending = null;
+      setStatus('Saved photo source revision ' + portraitSourceRevision + (sourceDirty() ? '. Newer edits are still unsaved.' : '.')); await listSources();
+    } finally { portraitSourceBusy = false; sourceNotify(); }
+  }
+  function sourceReplaceAllowed() { return !sourceDirty() || confirm('Discard unsaved photo source changes and open another project?'); }
+  async function openSource(id, assistant) {
+    if (portraitSourceBusy || state.generating) throw Error('Wait for the current source operation.');
+    if (!assistant && !sourceReplaceAllowed()) return; var before = JSON.stringify(sourceDraft()), pendingBefore = Boolean(portraitEditor?.hasPending()); portraitSourceBusy = true; sourceNotify();
+    try {
+      var data = await sourceRequest('/source-projects/' + id), project = data.project, model = project.model;
+      if (!model || model.kind !== 'portrait' || !Array.isArray(model.photos)) throw Error('The saved photo source is invalid.');
+      if (assistant && (portraitSourceId !== id || project.currentRevision <= portraitSourceRevision)) return;
+      var photos = await Promise.all(model.photos.map(function (photo) { return new Promise(function (resolve, reject) { var existing = state.photos.find(function (entry) { var cached = photoAssets.get(entry.img); return photoIdentities.get(entry.img) === photo.id && cached?.id === photo.assetId && cached.sha256 === photo.sha256; }); if (existing) { if (!assistant) cropHistories.delete(existing.img); resolve({ img: existing.img, crops: photo.crops.map(function (crop) { return { _editorId: crop.id, x: crop.x, y: crop.y, w: crop.w, h: crop.h }; }), active: 0 }); return; } var image = new Image(); image.onload = function () { if (image.naturalWidth !== photo.width || image.naturalHeight !== photo.height) { reject(Error('The original photo dimensions changed.')); return; } photoIdentities.set(image, photo.id); photoAssets.set(image, { id: photo.assetId, sha256: photo.sha256, metadata: { width: photo.width, height: photo.height } }); resolve({ img: image, crops: photo.crops.map(function (crop) { return { _editorId: crop.id, x: crop.x, y: crop.y, w: crop.w, h: crop.h }; }), active: 0 }); }; image.onerror = function () { reject(Error('The saved original photo could not open.')); }; image.src = API + '/source-assets/' + photo.assetId + '/content'; }); }));
+      if (assistant && sourceDirty()) throw Error('The assistant saved a new source revision while you were editing. Your photo draft is still here. Reopen the saved source to choose which version to keep.');
+      if (!assistant && (before !== JSON.stringify(sourceDraft()) || pendingBefore !== Boolean(portraitEditor?.hasPending())) && !sourceReplaceAllowed()) return;
+      portraitEditor?.discardPending(); ++photoLoadEpoch; faceFinder?.cancel(); closeCamera();
+      portraitSourceId = project.id; portraitSourceRevision = project.revision; portraitSourceTitle.value = model.title;
+      state.photos = []; state.img = null; state.crops = []; state.active = 0; state.photo = 0; state.mode = model.mode; state.style = model.style; state.aspect = model.aspect;
+      setMode(model.mode); state.style = model.style; renderStyles(); syncTuneToPreset(); if (model.style === null) { state.style = null; document.querySelectorAll('#styles .card').forEach(function (card) { card.classList.remove('active'); }); } Object.keys(model.settings).forEach(function (key) { var field = document.querySelector('select[data-layer="' + key + '"]'); if (field) field.value = model.settings[key]; }); $('notes').value = model.notes;
+      state.photos = photos; if (photos.length) { loadPhotoEntry(0); $('cropStage').style.display = 'block'; dz.style.display = 'none'; sizeCanvas(); drawCrop(); } else { $('cropStage').style.display = 'none'; dz.style.display = ''; }
+      document.querySelectorAll('[data-aspect]').forEach(function (button) { button.classList.toggle('active', Number(button.dataset.aspect) === model.aspect); });
+      renderPhotoStrip(); updateFaceTools(); updateGenerateBtn(); portraitSourcePending = null; portraitSourceBaseline = JSON.stringify(sourceDraft()); setStatus('Opened photo source revision ' + portraitSourceRevision + '.');
+    } finally { portraitSourceBusy = false; sourceNotify(); }
+  }
+  function newSource() { if (portraitSourceBusy || state.generating || !sourceReplaceAllowed()) return; portraitEditor?.discardPending(); ++photoLoadEpoch; faceFinder?.cancel(); closeCamera(); portraitSourceId = null; portraitSourceRevision = 0; emptyPortraitDraft = 'portrait-draft:' + crypto.randomUUID(); portraitSourcePending = null; state.photos = []; state.img = null; state.crops = []; state.active = 0; state.photo = 0; portraitSourceTitle.value = 'Portrait source'; $('notes').value = ''; $('cropStage').style.display = 'none'; dz.style.display = ''; renderPhotoStrip(); updateGenerateBtn(); portraitSourceBaseline = JSON.stringify(sourceDraft()); sourceNotify(); }
+  var portraitSourceSaveButton, portraitSourceName;
+  async function mountPortraitSource() {
+    // The source document's commands live in ONE document menu in the app row, named by the source (§5.1, DS-27),
+    // not as a title field and four buttons above the work.
+    var header = document.querySelector('.wrap header'), row = document.createElement('div'), menu = document.createElement('details'), summary = document.createElement('summary'); row.className = 'crop-history-actions source-actions doc-menu-panel';
+    menu.className = 'doc-menu'; menu.id = 'sourceMenu'; portraitSourceName = document.createElement('span'); portraitSourceName.className = 'doc-name'; portraitSourceName.textContent = 'Portrait source'; summary.append(portraitSourceName, document.createTextNode(' ▾')); menu.append(summary, row);
+    var label = document.createElement('label'); label.textContent = 'Source title'; portraitSourceTitle = document.createElement('input'); portraitSourceTitle.maxLength = 120; portraitSourceTitle.value = 'Portrait source'; portraitSourceTitle.addEventListener('input', sourceNotify); label.append(portraitSourceTitle); row.append(label);
+    [['New source', newSource], ['Save source', function () { return saveSource(false); }], ['Save copy', function () { return saveSource(true); }], ['Reload saved', function () { if (portraitSourceId) return openSource(portraitSourceId); }]].forEach(function (entry) { var button = document.createElement('button'); button.type = 'button'; button.textContent = entry[0]; if (entry[0] === 'Save source') portraitSourceSaveButton = button; button.onclick = function () { menu.open = false; Promise.resolve().then(entry[1]).catch(function (error) { setStatus(error.message, true); }); }; row.append(button); }); header.querySelector('h1').after(menu);
+    var library = document.createElement('section'), heading = document.createElement('h3'); heading.textContent = 'Saved photo sources'; portraitSourceLibrary = document.createElement('div'); library.className = 'source-library'; portraitSourceLibrary.className = 'source-row'; library.append(heading, portraitSourceLibrary); $('galleryEmpty').after(library); portraitSourceBaseline = JSON.stringify(sourceDraft()); sourceNotify(); await listSources();
+    var handoff = await import('/shared/ui/js/document-handoff.js'); portraitSourceSession = { app: 'portrait-studio', prepare: async function () { portraitHandingOver = true; try { for (var attempt = 0; attempt < 3 && (!portraitSourceId || sourceDirty()); attempt++) await saveSource(); } finally { portraitHandingOver = false; } if (sourceDirty() || !portraitSourceId) throw Error('Finish your source edit before asking the assistant.'); return { app: 'portrait-studio', selection: portraitContext().selection, screen: 'source-editor', surface: 'portrait-source', title: sourceDraft().title, recordId: portraitSourceId, digest: 'Owned original photo/crop source. Use the typed source tools and current revision. Generated portraits remain separate outputs.', can: [], customOps: [], fields: { available: true, readOnly: !can('change'), revision: portraitSourceRevision, saved: true, draft: false, cropId: cur() ? portraitIdentity(cur(), cropIdentities) : null } }; }, refresh: async function (expected) { if (expected?.recordId && expected.recordId !== portraitSourceId) return; if (portraitSourceId) await openSource(portraitSourceId, true); } }; handoff.registerDocumentSession(portraitSourceSession); refreshPortraitConcierge();
+    document.querySelector('.wrap').addEventListener('editor-foundation:draft', sourceNotify); window.addEventListener('beforeunload', function (event) { if (sourceDirty()) { event.preventDefault(); event.returnValue = ''; } });
+  }
+
+  async function mountPortraitWorkspace() {
+    var foundation = await import('/shared/ui/js/editor-foundation.js');
+    var concierge = await import('/shared/ui/js/editor-assistant.js');
+    var root = document.querySelector('.wrap'), panels = [...$('studioComposer').querySelectorAll(':scope > .panel')];
+    portraitPhotoPanel = panels[0]; portraitSettingsPanel = panels[1];
+    portraitPhotoPanel.hidden = !canCreateSource() && !portraitSourceId; portraitSettingsPanel.hidden = !canCreateSource() && !portraitSourceId;
+    var actions = document.createElement('div'); actions.className = 'crop-history-actions';
+    // Undo and redo crop are icons, drawn only once a photo is loaded (updateCropButtons).
+    actions.id = 'cropHistory'; actions.hidden = true;
+    [['undoCrop','Undo crop',false,'↶'],['redoCrop','Redo crop',true,'↷']].forEach(function (entry) { var button = document.createElement('button'); button.id = entry[0]; button.type = 'button'; button.className = 'icon-button'; button.textContent = entry[3]; button.setAttribute('aria-label', entry[1]); button.title = entry[1]; button.disabled = true; button.onclick = function () { moveCropHistory(entry[2]); }; actions.append(button); });
+    root.querySelector('header').append(actions);
+    var note = document.createElement('p'); note.className = 'hint'; note.textContent = 'A finished portrait opens as a single image layer. Original photos, crops and generation settings stay in this source project.'; portraitSettingsPanel.prepend(note);
+    // Your portraits is its own view, so the editor's navigation is only the way back.
+    var studioNav = document.createElement('nav'); studioNav.className = 'panel'; studioNav.id = 'studioNav'; studioNav.setAttribute('aria-label', 'Portrait Studio'); root.append(studioNav);
+    function portraitEditorState() { var history = cropHistory(); return { documentId: portraitContext().documentId, revision: portraitSourceRevision, title: portraitSourceTitle?.value || 'Portrait Studio', readOnly: !sourceEditable(), busy: state.generating || portraitSourceBusy, dirty: portraitSourceTitle ? sourceDirty() : Boolean(state.img || $('notes').value), canUndo: Boolean(history && history.past.length > 1), canRedo: Boolean(history && history.future.length), status: portraitSourceId ? 'Photo source revision ' + portraitSourceRevision + (sourceDirty() ? ' · unsaved changes' : ' · saved') : 'Unsaved photo source' }; }
+    // Portrait Studio carries its own concierge, as every Create studio does (Image editor, AI Office, Video editor, CAD):
+    // the kernel's one chat window as Portrait Studio's (portrait-artist). Left to "the shell's one Concierge", Create's
+    // Portrait screen opened Create's (Roger, 2026-11-17, production), because inside Create the shell's is Create's. With
+    // its own pane the shell hides its ball and its bar's Concierge opens this one. A turn hands over the photo source
+    // through the document session mountPortraitSource registers (saved first); the conversation is the saved source's
+    // own, so an unsaved draft names no document.
+    portraitAssistant = await concierge.createRegisteredEditorAssistant({ app: 'portrait-studio', bot: 'portrait-artist', title: 'Portrait Studio AI partner', root: root,
+      getState: function () { return Object.assign(portraitEditorState(), { documentId: portraitSourceId }); }, getSelection: function () { return portraitContext().selection; } });
+    var conciergeHelp = portraitAssistant.element.querySelector('.ef-assistant-help'); if (conciergeHelp) conciergeHelp.textContent = 'Ask about this photo source or request a change. Your source is saved before each message.';
+    portraitEditor = foundation.createEditorFoundation({ root: root, ai: portraitAssistant.element, navigation: studioNav, viewport: portraitPhotoPanel, inspector: portraitSettingsPanel, header: root.querySelector('header'),
+      getState: portraitEditorState,
+      getSelection: function () { return portraitContext().selection; }, getProperties: portraitProperties, applyProperty: applyPortraitProperty,
+      actions: { save: function () { return saveSource(false); }, undo: function () { moveCropHistory(false); }, redo: function () { moveCropHistory(true); } } });
+    // The concierge starts closed and opens only from its one entry (Today's bar Concierge or the tools row on a desktop,
+    // the bottom bar on a phone): the studio keeps its width, and a tablet turned past 800px on Your portraits finds it
+    // closed rather than open and pulling the studio forward.
+    closePortraitConcierge(); if (document.activeElement?.closest?.('.ef-panes')) document.activeElement.blur();
+    // Your portraits hides the studio, where the concierge pane lives: opening the concierge there (Today's bar Concierge on
+    // a desktop, the bottom bar's Concierge on a phone) brings the studio forward with the concierge open.
+    new MutationObserver(function () { if (root.dataset.portraitView === 'portraits' && portraitConciergeShown()) showView('studio'); }).observe(root, { attributes: true, attributeFilter: ['data-editor-panel', 'data-editor-concierge'] });
+    await mountPortraitSource();
+    root.addEventListener('input', function () { portraitEditor.refresh(); }); root.addEventListener('change', function () { portraitEditor.refresh(); });
+    new ResizeObserver(function () { if (state.img && portraitStep === 1) { sizeCanvas(); drawCrop(); } }).observe($('stepPhoto'));
+    window.addEventListener('pagehide', function (event) { if (!event.persisted) { portraitAssistant?.destroy(); portraitEditor.destroy(); } }, { once: true });
+  }
+
+  // ── multi-photo group sourcing ─────────────────────────────────────────────
+  // The working set (img/crops/active) is always ONE photo; photos[] holds every source
+  // photo. syncPhoto writes the working refs back before anything reads across photos, so
+  // in-place box edits and reference-replacing edits (find-faces, aspect) both stay true.
+  function syncPhoto() {
+    if (!state.img) return;
+    state.photos[state.photo] = { img: state.img, crops: state.crops, active: state.active };
+  }
+  function totalFaces() {
+    if (!state.img) return 0;
+    syncPhoto();
+    var n = 0;
+    state.photos.forEach(function (p) { n += p.crops.length; });
+    return n;
+  }
+  /** How many faces sit on photos BEFORE the one being edited — the badge number offset. */
+  function faceOffset() {
+    if (!isGroup() || state.photos.length < 2) return 0;
+    syncPhoto();
+    var n = 0;
+    for (var i = 0; i < state.photo; i++) n += state.photos[i].crops.length;
+    return n;
+  }
+  /** Every face crop across every photo, in badge-number order (photo order, then box order). */
+  function flatCropSources() {
+    syncPhoto();
+    var out = [];
+    state.photos.forEach(function (p) {
+      p.crops.forEach(function (c) { out.push({ img: p.img, crop: c }); });
+    });
+    return out;
+  }
+  function loadPhotoEntry(i) {
+    var p = state.photos[i];
+    state.photo = i;
+    state.img = p.img;
+    state.crops = p.crops;
+    state.active = Math.max(0, Math.min(p.active || 0, p.crops.length - 1));
+  }
+  function switchPhoto(i) {
+    if (i === state.photo || i < 0 || i >= state.photos.length) return;
+    syncPhoto();
+    loadPhotoEntry(i);
+    sizeCanvas(); drawCrop(); renderPhotoStrip(); updateFaceTools();
+  }
+  function removePhoto(i) {
+    syncPhoto();
+    state.photos.splice(i, 1);
+    if (!state.photos.length) {
+      state.img = null; state.crops = []; state.active = 0; state.photo = 0;
+      $('cropStage').style.display = 'none'; dz.style.display = '';
+      renderPhotoStrip(); updateGenerateBtn(); return;
+    }
+    loadPhotoEntry(i < state.photo ? state.photo - 1 : Math.min(state.photo, state.photos.length - 1));
+    sizeCanvas(); drawCrop(); renderPhotoStrip(); updateFaceTools();
+  }
+  function renderPhotoStrip() {
+    var host = $('photoStrip');
+    host.innerHTML = '';
+    if (!isGroup() || !state.photos.length) return;
+    syncPhoto();
+    state.photos.forEach(function (p, i) {
+      var t = document.createElement('div');
+      t.className = 'thumb' + (i === state.photo ? ' active' : '');
+      t.title = 'Photo ' + (i + 1) + ' — ' + p.crops.length + (p.crops.length === 1 ? ' face' : ' faces');
+      var c = document.createElement('canvas');
+      var s = Math.min(112 / p.img.naturalWidth, 112 / p.img.naturalHeight);
+      c.width = Math.max(1, Math.round(p.img.naturalWidth * s));
+      c.height = Math.max(1, Math.round(p.img.naturalHeight * s));
+      c.getContext('2d').drawImage(p.img, 0, 0, c.width, c.height);
+      t.appendChild(c);
+      var n = document.createElement('span'); n.className = 'n'; n.textContent = '👤' + p.crops.length; t.appendChild(n);
+      if (state.photos.length > 1) {
+        var x = document.createElement('button');
+        x.className = 'x'; x.type = 'button'; x.textContent = '✕'; x.title = 'Remove this photo (and its boxes)';
+        x.onclick = function (e) { e.stopPropagation(); removePhoto(i); };
+        t.appendChild(x);
+      }
+      t.onclick = function () { switchPhoto(i); };
+      host.appendChild(t);
+    });
+    var add = document.createElement('button');
+    add.className = 'addp'; add.type = 'button'; add.textContent = '＋ photo';
+    add.title = 'Add another photo — pull faces from several pictures into one scene';
+    add.disabled = totalFaces() >= groupMax();
+    add.onclick = function () { fi.click(); };
+    host.appendChild(add);
+  }
+
+  // ── catalog: grouped preset cards + fine-tune layer pickers ────────────────
+  var LAYER_LISTS = { background: 'backgrounds', attire: 'attire', headwear: 'headwear', prop: 'props', finish: 'finishes', framing: 'framings' };
+
+  function currentPresets() { return (state.catalog.presets || {})[state.mode] || []; }
+
+  function renderGroupChips() {
+    var host = $('groupChips');
+    host.innerHTML = '';
+    var groups = ['All'];
+    currentPresets().forEach(function (p) { if (groups.indexOf(p.group) < 0) groups.push(p.group); });
+    if (groups.indexOf(state.presetGroup) < 0) state.presetGroup = 'All';
+    groups.forEach(function (g) {
+      var chip = document.createElement('button');
+      var active = state.presetGroup === g;
+      chip.textContent = g;
+      chip.type = 'button'; chip.setAttribute('aria-pressed', String(active));
+      chip.style.cssText = 'flex:none;border-radius:999px;min-height:44px;padding:0 14px;font-size:13px;cursor:pointer;border:1px solid ' +
+        (active ? 'var(--accent);color:#06121f;background:var(--accent);font-weight:700' : 'var(--line);color:var(--dim);background:var(--panel2)');
+      chip.onclick = function () { state.presetGroup = g; renderGroupChips(); renderStyles(); };
+      host.appendChild(chip);
+    });
+  }
+
+  function renderStyles() {
+    var all = currentPresets();
+    var list = state.presetGroup === 'All' ? all : all.filter(function (p) { return p.group === state.presetGroup; });
+    var host = $('styleCards');
+    host.innerHTML = '';
+    // A grid of picture tiles with one-line names; only the chosen profile's description shows (on tap), not all inline.
+    list.forEach(function (s) {
+      var el = document.createElement('button');
+      el.type = 'button'; el.className = 'card' + (state.style === s.id ? ' active' : ''); el.setAttribute('aria-pressed', String(state.style === s.id)); el.title = s.label;
+      el.innerHTML = '<div class="ico">' + s.icon + '</div><div class="name">' + s.label + '</div>';
+      el.onclick = function () { state.style = s.id; renderStyles(); syncTuneToPreset(); updateGenerateBtn(); };
+      host.appendChild(el);
+    });
+    var chosen = all.find(function (s) { return s.id === state.style; });
+    $('styleDetail').hidden = !chosen; $('styleDetail').textContent = chosen ? chosen.label + ': ' + chosen.blurb : '';
+    if (!all.some(function (s) { return s.id === state.style; })) {
+      state.style = all.length ? all[0].id : null;
+      if (state.style) { renderStyles(); syncTuneToPreset(); }
+    }
+  }
+
+  function populateTunePickers() {
+    Object.keys(LAYER_LISTS).forEach(function (layerKey) {
+      var sel = document.querySelector('select[data-layer="' + layerKey + '"]');
+      if (!sel) return;
+      sel.innerHTML = '';
+      var def = document.createElement('option');
+      def.value = '';
+      def.textContent = layerKey === 'prop' ? '— preset pose —' : '— preset default —';
+      sel.appendChild(def);
+      var groups = {};
+      (state.catalog[LAYER_LISTS[layerKey]] || []).forEach(function (item) {
+        var g = item.group || 'Options';
+        if (!groups[g]) { groups[g] = document.createElement('optgroup'); groups[g].label = g; sel.appendChild(groups[g]); }
+        var o = document.createElement('option');
+        o.value = item.id;
+        o.textContent = item.icon + ' ' + item.label;
+        groups[g].appendChild(o);
+      });
+    });
+  }
+
+  // Selecting a preset resets the pickers to "preset default" and shows what that default IS.
+  function syncTuneToPreset() {
+    var preset = currentPresets().find(function (s) { return s.id === state.style; });
+    Object.keys(LAYER_LISTS).forEach(function (layerKey) {
+      var sel = document.querySelector('select[data-layer="' + layerKey + '"]');
+      if (!sel || !sel.options.length) return;
+      sel.value = '';
+      if (layerKey === 'prop') { sel.options[0].textContent = '— preset pose —'; return; }
+      if (preset) {
+        var items = state.catalog[LAYER_LISTS[layerKey]] || [];
+        var hit = items.find(function (i) { return i.id === preset[layerKey]; });
+        sel.options[0].textContent = hit ? '— preset: ' + hit.label + ' —' : '— preset default —';
+      }
+    });
+  }
+
+  function tuneOverrides() {
+    var out = {};
+    Object.keys(LAYER_LISTS).forEach(function (layerKey) {
+      var sel = document.querySelector('select[data-layer="' + layerKey + '"]');
+      if (sel && sel.value) out[layerKey] = sel.value;
+    });
+    return out;
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    document.body.className = 'mode-' + mode;
+    $('modeProfessional').classList.toggle('active', mode === 'professional');
+    $('modeCharacter').classList.toggle('active', mode === 'character');
+    $('modeGroup').classList.toggle('active', mode === 'group');
+    ['Professional', 'Character', 'Group'].forEach(function (name) { $('mode' + name).setAttribute('aria-pressed', String(mode === name.toLowerCase())); });
+    $('styleTitle').textContent = mode === 'professional' ? 'Pick a profile' : mode === 'character' ? 'Pick a character' : 'Pick a scene';
+    state.presetGroup = 'All';
+    renderGroupChips();
+    renderStyles();
+    syncCropsToMode();
+    updateGenerateBtn();
+  }
+  $('modeProfessional').onclick = function () { setMode('professional'); };
+  $('modeCharacter').onclick = function () { setMode('character'); };
+  $('modeGroup').onclick = function () { setMode('group'); };
+
+  /** Leaving group mode keeps only the photo + box being edited — the solo modes send exactly one crop. */
+  function syncCropsToMode() {
+    if (!state.img) return;
+    if (!isGroup()) {
+      if (state.photos.length > 1) { syncPhoto(); state.photos = [state.photos[state.photo]]; state.photo = 0; }
+      if (state.crops.length > 1) { state.crops = [cur() || state.crops[0]]; state.active = 0; }
+      syncPhoto();
+    }
+    renderPhotoStrip();
+    drawCrop();
+    updateFaceTools();
+  }
+
+  // ── photo sources: file, drag-drop, camera ─────────────────────────────────
+  var CAP = window.PortraitCapture;
+  var dz = $('dropzone'), fi = $('fileInput'), ci = $('cameraInput');
+  dz.onclick = function () { fi.click(); };
+  dz.ondragover = function (e) { e.preventDefault(); dz.classList.add('drag'); };
+  dz.ondragleave = function () { dz.classList.remove('drag'); };
+  dz.ondrop = function (e) {
+    e.preventDefault(); dz.classList.remove('drag');
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+  };
+  fi.onchange = function () { if (fi.files[0]) loadFile(fi.files[0]); fi.value = ''; };
+  ci.onchange = function () { if (ci.files[0]) loadFile(ci.files[0]); ci.value = ''; };
+  $('pickFileBtn').onclick = function (e) { e.stopPropagation(); fi.click(); };
+  $('changePhoto').onclick = function () { fi.click(); };
+  $('resetCrop').onclick = function () { if (state.img) { defaultCrop(); drawCrop(); } };
+
+  function loadFile(file, name) {
+    var reason = CAP.photoRejectReason(file);
+    if (reason) { setStatus(reason, true); return; }
+    var label = name || file.name || '';
+    var loadEpoch = ++photoLoadEpoch;
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    originalPhotoFiles.set(img, file);
+    img.onload = function () {
+      URL.revokeObjectURL(url);
+      if (loadEpoch !== photoLoadEpoch) return;
+      // Group mode with a photo already loaded ADDS a source photo (faces can come from
+      // several pictures); everywhere else the new photo replaces the old one.
+      var adding = isGroup() && !!state.img;
+      if (adding && totalFaces() >= groupMax()) {
+        setStatus('A group can have at most ' + groupMax() + ' faces — remove a box or a photo first.', true);
+        return;
+      }
+      // The new entry must exist (and be the active index) BEFORE defaultCrop runs —
+      // its updateFaceTools → syncPhoto would otherwise clobber the previous photo's entry.
+      if (adding) { syncPhoto(); state.photos.push({ img: img, crops: [], active: 0 }); state.photo = state.photos.length - 1; }
+      else { state.photos = [{ img: img, crops: [], active: 0 }]; state.photo = 0; }
+      state.img = img;
+      dz.style.display = 'none';
+      $('cropStage').style.display = 'block';
+      defaultCrop();
+      syncPhoto();
+      sizeCanvas();
+      drawCrop();
+      renderPhotoStrip();
+      updateGenerateBtn();
+      setStatus('');
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      // A HEIC off a phone is a real image that most desktop browsers simply cannot decode —
+      // say which format failed instead of a bare "could not read".
+      if (loadEpoch !== photoLoadEpoch) return;
+      setStatus(CAP.isRiskyImage(label)
+        ? 'This browser cannot open ' + label.split('.').pop().toUpperCase() + ' photos — export it as JPEG and try again.'
+        : 'Could not read that image.', true);
+    };
+    img.src = url;
+  }
+
+  // ── live camera ────────────────────────────────────────────────────────────
+  // The stream lifecycle lives here (it needs the DOM); every DECISION comes from
+  // PortraitCapture so the fallback branches are covered by node tests/run.js.
+  var camEnv = CAP.readEnv(window, document);
+  var camMode = CAP.chooseCaptureMode(camEnv);
+  var camStream = null;
+  var camDeviceId = '';
+
+  function setCamStatus(msg, isErr) {
+    var el = $('camStatus');
+    el.textContent = msg || '';
+    el.className = isErr ? 'err' : '';
+  }
+
+  function initCameraSource() {
+    var btn = $('useCameraBtn'), hint = $('cameraHint');
+    var reason = CAP.unavailableReason(camEnv);
+    if (camMode === 'upload-only') {
+      btn.style.display = 'none';
+      hint.textContent = reason || '';
+      hint.style.display = reason ? 'block' : 'none';
+      return;
+    }
+    btn.style.display = '';
+    hint.textContent = camMode === 'file-capture' ? (reason || '') : '';
+    hint.style.display = camMode === 'file-capture' && reason ? 'block' : 'none';
+    btn.onclick = function (e) { e.stopPropagation(); openCamera(''); };
+    // Once a photo is loaded the dropzone is gone, so the crop toolbar carries its own way back
+    // to the camera — otherwise a retake means going through the file picker for no reason.
+    var retake = $('retakePhoto');
+    retake.style.display = '';
+    retake.onclick = function () { openCamera(''); };
+  }
+
+  /** Open the OS camera app instead of an in-page preview (no getUserMedia, or it refused). */
+  function fallbackToCameraApp() {
+    if (!camEnv.captureAttr) return false;
+    ci.setAttribute('capture', CAP.facingModeFor(state.mode));
+    ci.click();
+    return true;
+  }
+
+  async function openCamera(deviceId) {
+    if (camMode !== 'live') { fallbackToCameraApp(); return; }
+    stopCamera(); // never leave a previous stream running when switching cameras
+    setCamStatus('Starting camera…');
+    $('camModal').classList.add('open');
+    try {
+      camStream = await navigator.mediaDevices.getUserMedia({
+        video: CAP.videoConstraints(state.mode, deviceId), audio: false
+      });
+    } catch (err) {
+      closeCamera();
+      var msg = CAP.permissionMessage(err);
+      setStatus(fallbackToCameraApp() ? msg + ' Opening your camera app instead.' : msg, true);
+      return;
+    }
+    camDeviceId = deviceId || '';
+    var v = $('camVideo');
+    v.srcObject = camStream;
+    v.classList.toggle('rear', CAP.facingModeFor(state.mode) === 'environment' && !deviceId);
+    setCamStatus(isGroup()
+      ? 'Get everyone in the frame, then take the photo. You will put a box on each face after.'
+      : 'Line up the head, then take the photo. You can still crop after.');
+    await refreshCameraDevices();
+  }
+
+  /** Populate the picker — labels only exist AFTER permission, so this runs post-open. */
+  async function refreshCameraDevices() {
+    var sel = $('camDevice');
+    if (!camEnv.enumerate) { sel.style.display = 'none'; return; }
+    var cams = [];
+    try { cams = CAP.describeCameras(await navigator.mediaDevices.enumerateDevices()); } catch (e) { cams = []; }
+    if (!CAP.shouldShowPicker(cams)) { sel.style.display = 'none'; return; }
+    sel.innerHTML = '';
+    cams.forEach(function (c) {
+      var o = document.createElement('option');
+      o.value = c.deviceId; o.textContent = c.label;
+      if (c.deviceId && c.deviceId === camDeviceId) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.style.display = '';
+    sel.onchange = function () { openCamera(sel.value); };
+  }
+
+  /** Stop every track. A camera light left on after the modal closes is the bug this prevents. */
+  function stopCamera() {
+    if (camStream) {
+      try { camStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* already gone */ }
+      camStream = null;
+    }
+    var v = $('camVideo');
+    if (v) v.srcObject = null;
+  }
+
+  function closeCamera() {
+    stopCamera();
+    $('camModal').classList.remove('open');
+    setCamStatus('');
+  }
+
+  function takePhoto() {
+    var v = $('camVideo');
+    if (!camStream || !v.videoWidth) { setCamStatus('The camera is not ready yet — give it a moment.', true); return; }
+    var captureEpoch = photoLoadEpoch;
+    var box = CAP.frameBox(v.videoWidth, v.videoHeight);
+    var c = document.createElement('canvas');
+    c.width = box.sw; c.height = box.sh;
+    // Drawn from the video source, so the mirrored PREVIEW never produces a mirrored photo.
+    c.getContext('2d').drawImage(v, box.sx, box.sy, box.sw, box.sh, 0, 0, box.sw, box.sh);
+    c.toBlob(function (blob) {
+      if (captureEpoch !== photoLoadEpoch) return;
+      var reason = CAP.photoRejectReason(blob);
+      if (reason) { setCamStatus(reason, true); return; }
+      closeCamera();
+      loadFile(blob);
+    }, 'image/jpeg', 0.92);
+  }
+
+  $('camSnap').onclick = takePhoto;
+  $('camCancel').onclick = closeCamera;
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && $('camModal').classList.contains('open')) closeCamera();
+  });
+  // Backstop: a hidden/unloaded page must not keep the camera open.
+  window.addEventListener('pagehide', stopCamera);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) closeCamera(); });
+  initCameraSource();
+
+  // Shared source picker: the selected owner-bound handle feeds the existing photo/crop path.
+  $('browseFilesBtn').onclick = async function (event) {
+    event.stopPropagation();
+    if (typeof window.oshalPickArtifact !== 'function') {
+      setStatus('The file picker is unavailable. Reload this page or upload a photo.', true);
+      return;
+    }
+    try {
+      var selected = await window.oshalPickArtifact({ accept: ['image/*'], maxBytes: CAP.MAX_PHOTO_BYTES, title: 'Choose a photo from OSHAL' });
+      if (!selected) return;
+      var response = await fetch('/api/artifacts/handles/' + encodeURIComponent(selected.ref) + '/content');
+      if (!response.ok) throw new Error('This photo is no longer available. Choose it again.');
+      var blob = await response.blob();
+      var typed = blob.slice(0, blob.size, selected.type);
+      var reason = CAP.photoRejectReason(typed);
+      if (reason) throw new Error(reason);
+      loadFile(typed, selected.name);
+    } catch (error) { setStatus(error.message || 'Could not open the photo.', true); }
+  };
+  function defaultCrop() {
+    var iw = imgW(), ih = imgH();
+    var h = Math.min(ih, iw / state.aspect) * 0.85;
+    var w = h * state.aspect;
+    state.crops = [{ x: (iw - w) / 2, y: (ih - h) * 0.35, w: w, h: h }];
+    state.active = 0;
+    updateFaceTools();
+  }
+
+  var canvas = $('cropCanvas'), ctx = canvas.getContext('2d');
+  var view = { scale: 1 }; // canvas px per image px
+
+  function sizeCanvas() {
+    var wrapW = Math.max(220, (canvas.parentElement.clientWidth || 480) - 16);
+    var maxW = Math.min(wrapW, 460);
+    var maxH = Math.max(200, Math.min(340, Math.round((window.innerHeight || 800) * 0.40)));
+    var iw = state.img.naturalWidth, ih = state.img.naturalHeight;
+    view.scale = Math.min(maxW / iw, maxH / ih);
+    canvas.width = Math.max(1, Math.round(iw * view.scale));
+    canvas.height = Math.max(1, Math.round(ih * view.scale));
+  }
+
+  function drawCrop() {
+    if (!state.img) return;
+    if (!drag) rememberCrop(); sourceNotify();
+    state.lastGeneratedUrl = '';
+    var s = view.scale;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(state.img, 0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = 'rgba(0,0,0,.55)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    state.crops.forEach(function (c, idx) {
+      var active = idx === state.active;
+      ctx.drawImage(state.img, c.x, c.y, c.w, c.h, c.x * s, c.y * s, c.w * s, c.h * s);
+      ctx.strokeStyle = active ? '#4da3ff' : 'rgba(255,255,255,.75)'; ctx.lineWidth = active ? 2 : 1.5;
+      ctx.strokeRect(c.x * s, c.y * s, c.w * s, c.h * s);
+      if (active) {
+        // thirds guides
+        ctx.strokeStyle = 'rgba(77,163,255,.35)'; ctx.lineWidth = 1;
+        for (var i = 1; i <= 2; i++) {
+          ctx.beginPath(); ctx.moveTo((c.x + c.w * i / 3) * s, c.y * s); ctx.lineTo((c.x + c.w * i / 3) * s, (c.y + c.h) * s); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(c.x * s, (c.y + c.h * i / 3) * s); ctx.lineTo((c.x + c.w) * s, (c.y + c.h * i / 3) * s); ctx.stroke();
+        }
+        // corner handles
+        ctx.fillStyle = '#4da3ff';
+        corners().forEach(function (pt) { ctx.fillRect(pt.x * s - 5, pt.y * s - 5, 10, 10); });
+      }
+      // Number badges match the tiles on the reference sheet, so "person 2" means the same thing
+      // here and in the prompt — numbered ACROSS photos (photo order, then box order).
+      if (isGroup() || state.crops.length > 1) drawBadge(c.x * s + 6, c.y * s + 6, idx + 1 + faceOffset(), active);
+    });
+  }
+
+  function drawBadge(x, y, n, active) {
+    ctx.beginPath(); ctx.arc(x + 11, y + 11, 11, 0, Math.PI * 2);
+    ctx.fillStyle = active ? '#4da3ff' : 'rgba(255,255,255,.92)'; ctx.fill();
+    ctx.fillStyle = '#06121f'; ctx.font = 'bold 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(n), x + 11, y + 11);
+  }
+
+  function corners() {
+    var c = cur();
+    if (!c) return [];
+    return [
+      { k: 'nw', x: c.x, y: c.y }, { k: 'ne', x: c.x + c.w, y: c.y },
+      { k: 'sw', x: c.x, y: c.y + c.h }, { k: 'se', x: c.x + c.w, y: c.y + c.h }
+    ];
+  }
+
+  // pointer interactions: drag inside = move; drag a corner = resize (aspect-locked)
+  var drag = null;
+  function evtPos(e) {
+    var r = canvas.getBoundingClientRect();
+    var cx = (e.touches ? e.touches[0].clientX : e.clientX) - r.left;
+    var cy = (e.touches ? e.touches[0].clientY : e.clientY) - r.top;
+    return { x: cx / view.scale * (canvas.width / r.width), y: cy / view.scale * (canvas.height / r.height) };
+  }
+  function onDown(e) {
+    if (!sourceEditable() || portraitSourceBusy || !state.img) return;
+    var p = evtPos(e), c = cur(), grab = 14 / view.scale;
+    drag = null;
+    // 1. a corner of the ACTIVE box → resize it
+    var corner = corners().find(function (pt) { return Math.abs(p.x - pt.x) < grab && Math.abs(p.y - pt.y) < grab; });
+    if (corner && c) { drag = { kind: corner.k, start: p, orig: { x: c.x, y: c.y, w: c.w, h: c.h } }; e.preventDefault(); return; }
+    // 2. inside any box → make it the active one and move it (topmost box wins)
+    for (var i = state.crops.length - 1; i >= 0; i--) {
+      var b = state.crops[i];
+      if (p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h) {
+        if (i !== state.active) { state.active = i; updateFaceTools(); }
+        drag = { kind: 'move', start: p, orig: { x: b.x, y: b.y, w: b.w, h: b.h } };
+        drawCrop(); e.preventDefault(); return;
+      }
+    }
+    // 3. group mode: open picture → drop the next face box right here (and let the same drag place it)
+    if (isGroup() && totalFaces() < groupMax()) {
+      var placed = CAP.boxAt(p.x, p.y, imgW(), imgH(), state.aspect);
+      state.crops.push(placed);
+      state.active = state.crops.length - 1;
+      drag = { kind: 'move', start: p, orig: { x: placed.x, y: placed.y, w: placed.w, h: placed.h } };
+      drawCrop(); updateFaceTools(); e.preventDefault();
+    }
+  }
+  function onMove(e) {
+    if (!drag || !state.img) return;
+    e.preventDefault();
+    var p = evtPos(e), o = drag.orig, c = cur();
+    if (!c) return;
+    var iw = state.img.naturalWidth, ih = state.img.naturalHeight;
+    var dx = p.x - drag.start.x, dy = p.y - drag.start.y;
+    if (drag.kind === 'move') {
+      c.x = Math.max(0, Math.min(iw - o.w, o.x + dx));
+      c.y = Math.max(0, Math.min(ih - o.h, o.y + dy));
+    } else {
+      // resize keeping aspect; anchor = opposite corner
+      var anchor = { nw: { x: o.x + o.w, y: o.y + o.h }, ne: { x: o.x, y: o.y + o.h }, sw: { x: o.x + o.w, y: o.y }, se: { x: o.x, y: o.y } }[drag.kind];
+      var w = Math.abs(p.x - anchor.x);
+      var h = w / state.aspect;
+      if (Math.abs(p.y - anchor.y) > h) { h = Math.abs(p.y - anchor.y); w = h * state.aspect; }
+      w = Math.max(60, w); h = w / state.aspect;
+      var nx = Math.min(anchor.x, anchor.x + (p.x < anchor.x ? -w : w));
+      var ny = Math.min(anchor.y, anchor.y + (p.y < anchor.y ? -h : h));
+      nx = Math.min(anchor.x, p.x < anchor.x ? anchor.x - w : anchor.x);
+      ny = Math.min(anchor.y, p.y < anchor.y ? anchor.y - h : anchor.y);
+      // clamp into the image
+      if (nx < 0) { w += nx; h = w / state.aspect; nx = 0; }
+      if (ny < 0) { h += ny; w = h * state.aspect; ny = 0; }
+      if (nx + w > iw) { w = iw - nx; h = w / state.aspect; }
+      if (ny + h > ih) { h = ih - ny; w = h * state.aspect; }
+      c.x = nx; c.y = ny; c.w = w; c.h = h;
+    }
+    drawCrop();
+  }
+  function onUp() { if (drag) { drag = null; rememberCrop(); portraitEditor?.refresh(); } }
+  canvas.addEventListener('mousedown', onDown);
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+  canvas.addEventListener('touchstart', onDown, { passive: false });
+  window.addEventListener('touchmove', onMove, { passive: false });
+  window.addEventListener('touchend', onUp);
+  window.addEventListener('resize', function () { if (state.img) { sizeCanvas(); drawCrop(); } });
+
+  document.querySelectorAll('.aspect button[data-aspect]').forEach(function (b) {
+    b.onclick = function () {
+      document.querySelectorAll('.aspect button[data-aspect]').forEach(function (x) { x.classList.remove('active'); });
+      b.classList.add('active');
+      state.aspect = parseFloat(b.dataset.aspect);
+      if (!state.img) return;
+      // Group mode re-shapes every placed box in place — on EVERY source photo; losing four
+      // carefully placed faces to a ratio click would be cruel.
+      if (isGroup() && totalFaces() > 1) {
+        syncPhoto();
+        state.photos.forEach(function (p) {
+          p.crops = p.crops.map(function (box) { return CAP.clampBox({ x: box.x, y: box.y, w: box.w }, p.img.naturalWidth, p.img.naturalHeight, state.aspect); });
+        });
+        state.crops = state.photos[state.photo].crops;
+      } else {
+        defaultCrop();
+        syncPhoto();
+      }
+      drawCrop();
+    };
+  });
+
+  // ── face toolbar (group mode) ──────────────────────────────────────────────
+  function updateFaceTools() {
+    var total = isGroup() ? totalFaces() : state.crops.length;
+    var here = state.crops.length;
+    var label = '';
+    if (state.img) {
+      label = total + (total === 1 ? ' face' : ' faces') + (isGroup() ? ' of ' + groupMax() : '');
+      if (isGroup() && state.photos.length > 1) label += ' · photo ' + (state.photo + 1) + '/' + state.photos.length;
+    }
+    $('faceCount').textContent = label;
+    $('addFaceBtn').disabled = !state.img || total >= groupMax();
+    $('removeFaceBtn').disabled = !state.img || here <= 1;
+    $('cropHint').textContent = isGroup()
+      ? 'Put a box on every face: click a face to add a box, drag to move it, drag a corner to resize. Use ＋ photo below to pull people from other pictures. Boxes are numbered in the order you add them; the scene keeps everyone.'
+      : 'Drag the box over the face/head (include a little space above the head). Drag corners to resize.';
+    if (isGroup()) renderPhotoStrip();
+    updateGenerateBtn();
+  }
+  $('addFaceBtn').onclick = function () {
+    if (!state.img || totalFaces() >= groupMax()) return;
+    state.crops.push(CAP.nextFaceBox(state.crops, imgW(), imgH(), state.aspect));
+    state.active = state.crops.length - 1;
+    drawCrop(); updateFaceTools();
+  };
+  $('removeFaceBtn').onclick = function () {
+    if (state.crops.length <= 1) return;
+    state.crops.splice(state.active, 1);
+    state.active = Math.max(0, Math.min(state.active, state.crops.length - 1));
+    drawCrop(); updateFaceTools();
+  };
+  // The optional local detector never changes the provider or artifact handoff.
+  var faceFinder = window.PortraitFaces && window.PortraitFaces.install({
+    button: $('findFacesBtn'), host: document,
+    read: function () {
+      return { allowed: sourceEditable() && isGroup(), image: state.img, photo: state.photo,
+        mode: state.mode, aspect: state.aspect, boxes: state.crops,
+        maxFaces: Math.max(1, groupMax() - (totalFaces() - state.crops.length)) };
+    },
+    apply: function (found, maxFaces) {
+      var boxes = CAP.detectionsToBoxes(found, imgW(), imgH(), state.aspect, maxFaces);
+      if (!boxes.length) { setStatus('No faces found. Your boxes are unchanged; adjust them by hand.'); return; }
+      state.crops = boxes; state.active = 0; syncPhoto(); drawCrop(); updateFaceTools();
+      setStatus('Found ' + boxes.length + (boxes.length === 1 ? ' face' : ' faces') + ' — review and adjust every box. Faces are not identified.');
+    },
+    status: setStatus
+  });
+
+  // ── generate ───────────────────────────────────────────────────────────────
+  /** @description The Generate button's own name for the current mode. @returns {string} The label. */
+  function generateLabel() {
+    return state.mode === 'professional' ? '✨ Generate my headshot'
+      : state.mode === 'character' ? '🎭 Generate my character portrait'
+      : '👥 Generate our group portrait';
+  }
+  /**
+   * @description Why Generate cannot run right now, in one plain line that also says what makes it work; empty when it
+   * can. Roger, 2026-11-06: a hidden Generate left Step 3 with Back alone, so the button stays and this line explains it.
+   * @returns {string} The reason, or ''.
+   */
+  function generateBlocker() {
+    if (!can('create')) return 'Generating portraits is not included in your access here. This server\'s administrator can add it.';
+    if (state.engineUnavailable) return state.engineReason || 'Generating needs an image model, and this server has none running.';
+    if (!state.img) return 'Add a photo in Step 1 first.';
+    if (!state.style) return 'Pick a style in Step 2 first.';
+    return isGroup() ? CAP.subjectsRejectReason(totalFaces(), groupMax()) || '' : '';
+  }
+  function drawPreviewCrop(pCanvas) {
+    if (!state.img) return false;
+    if (isGroup()) {
+      var srcs = flatCropSources();
+      if (!srcs.length) return false;
+      var tileW = 104, tileH = Math.max(1, Math.round(tileW / state.aspect));
+      var layout = CAP.sheetLayout(srcs.length, tileW, tileH, 4);
+      pCanvas.width = layout.width; pCanvas.height = layout.height;
+      var g = pCanvas.getContext('2d');
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, pCanvas.width, pCanvas.height);
+      layout.tiles.forEach(function (t) { var sref = srcs[t.index], c = sref.crop; g.drawImage(sref.img, c.x, c.y, c.w, c.h, t.x, t.y, t.w, t.h); });
+      return true;
+    }
+    var c = cur();
+    if (!c) return false;
+    var scale = Math.min(200 / c.w, 220 / c.h);
+    pCanvas.width = Math.max(1, Math.round(c.w * scale));
+    pCanvas.height = Math.max(1, Math.round(c.h * scale));
+    pCanvas.getContext('2d').drawImage(state.img, c.x, c.y, c.w, c.h, 0, 0, pCanvas.width, pCanvas.height);
+    return true;
+  }
+
+  function describeStep3Layers(preset) {
+    var parts = [], over = tuneOverrides();
+    ['attire', 'headwear', 'background', 'finish', 'framing', 'prop'].forEach(function (k) {
+      var id = over[k] || (preset && preset[k]) || '';
+      if (!id || id === 'none') return;
+      var hit = (state.catalog[LAYER_LISTS[k]] || []).find(function (i) { return i.id === id; });
+      if (hit) parts.push(hit.label);
+    });
+    var note = $('notes') ? $('notes').value.trim() : '';
+    if (note) parts.push('“' + note.slice(0, 40) + (note.length > 40 ? '…”' : '”'));
+    return parts.length ? parts.join(' · ') : 'Preset defaults active — tweak any dropdown to customize.';
+  }
+
+  function renderStep3Preview() {
+    var pCanvas = $('step3PreviewCanvas'), pImg = $('step3PreviewImg'), pEmpty = $('step3PreviewEmpty');
+    if (!pCanvas || !pImg || !pEmpty) return;
+    var preset = currentPresets().find(function (s) { return s.id === state.style; });
+    $('step3PreviewTitle').textContent = preset ? preset.icon + ' ' + preset.label : 'Pick a style in Step 2';
+    var summary = describeStep3Layers(preset);
+    if (state.lastGeneratedUrl) {
+      pCanvas.hidden = true; pEmpty.hidden = true; pImg.hidden = false;
+      if (pImg.getAttribute('src') !== state.lastGeneratedUrl) pImg.src = state.lastGeneratedUrl;
+      $('step3PreviewMeta').textContent = 'Finished portrait · ' + summary;
+      return;
+    }
+    pImg.hidden = true;
+    var hasCrop = drawPreviewCrop(pCanvas);
+    pCanvas.hidden = !hasCrop; pEmpty.hidden = hasCrop;
+    var faces = isGroup() && hasCrop ? totalFaces() + ' faces · ' : '';
+    $('step3PreviewMeta').textContent = faces + summary;
+  }
+  $('step3PreviewImg').onerror = function () { state.lastGeneratedUrl = ''; renderStep3Preview(); };
+  $('tuneOpts').addEventListener('change', function () { state.lastGeneratedUrl = ''; renderStep3Preview(); });
+  $('notes').addEventListener('input', function () { state.lastGeneratedUrl = ''; renderStep3Preview(); });
+
+  function updateGenerateBtn() {
+    portraitEditor?.refresh(); refreshPortraitConcierge(); updateCropButtons();
+    var btn = $('generateBtn'), why = $('generateWhy');
+    var blocker = state.generating ? '' : generateBlocker();
+    btn.hidden = false;
+    btn.disabled = state.generating || !!blocker;
+    btn.textContent = state.generating ? 'Generating…' : generateLabel();
+    why.textContent = blocker; why.hidden = !blocker;
+    renderStep3Preview();
+  }
+
+  /**
+   * @description A person-readable sentence for an image engine the server reports as unavailable
+   * (GET /provider configured:false, or a refused POST /portraits), never the bare refusal code.
+   * @param {object} j - The server's answer ({provider, unavailable|error, detail|hint|message}).
+   * @returns {string} The sentence.
+   */
+  function engineUnavailableText(j) {
+    var code = j.unavailable || j.error;
+    if (!j.provider || j.provider === 'native-unconfigured') {
+      return 'Portraits cannot be generated here: no image-generation provider is configured on this installation. Your photos and gallery still work; generation needs an image provider connected by the operator.';
+    }
+    if (code === 'portrait_cli_authorization_unavailable') return 'Portraits cannot be generated here: ' + (j.detail || j.message || 'this image transport cannot carry application permissions.');
+    // A configured engine that said why it cannot run (for example the local image model is not running) is quoted.
+    if (j.detail && j.detail.indexOf('not available to you') < 0) return 'Portraits cannot be generated right now: ' + j.detail.replace(/\.$/, '') + '.';
+    return 'Portraits cannot be generated right now: the ' + j.provider + ' image provider is not available to you' + (j.detail && j.detail.indexOf('not available to you') < 0 ? ' (' + j.detail + ')' : '') + '.';
+  }
+  /** @description The refusal of a failed POST as prose: a provider refusal is explained, else the server's own message. @param {object} j - Error body. @returns {string} Text. */
+  function refusalText(j) {
+    if (!j) return '';
+    if (j.error === 'portrait_provider_unavailable' || j.error === 'portrait_cli_authorization_unavailable' || j.unavailable) return engineUnavailableText(j);
+    return j.detail || j.message || j.error || '';
+  }
+
+  function setStatus(msg, isErr) {
+    var el = $('genStatus');
+    el.textContent = msg;
+    el.className = isErr ? 'err' : '';
+  }
+
+  function setGalleryStatus(msg, isErr) {
+    var el = $('galleryStatus');
+    if (el) { el.textContent = msg || ''; el.className = isErr ? 'err' : ''; }
+    setStatus(msg || '', isErr);
+  }
+
+  function rerunPortrait(id, btn) {
+    if (!can('create') || !id) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'Running…'; }
+    setGalleryStatus('Starting another run with the same photo and settings…', false);
+    fetch(API + '/portraits/' + encodeURIComponent(id) + '/rerun', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; });
+    }).then(function (res) {
+      if (btn) { btn.disabled = false; btn.textContent = '↻ Run again'; }
+      if (!res.ok) {
+        setGalleryStatus(refusalText(res.j) || ('Could not run again (' + res.status + ').'), true);
+        if (res.j && res.j.portraitId) refreshGallery();
+        return;
+      }
+      if (res.j && res.j.status === 'done') {
+        setGalleryStatus('Done! Your new portrait is ready in Your portraits.', false);
+        refreshGallery();
+        return;
+      }
+      setGalleryStatus('Queued! Running again with the same photo and settings.', false);
+      refreshGallery(true);
+    }).catch(function (error) {
+      if (btn) { btn.disabled = false; btn.textContent = '↻ Run again'; }
+      setGalleryStatus('Run again failed: ' + error.message, true);
+    });
+  }
+
+  function cropBlob(maxW, cb) {
+    var c = cur();
+    var scale = Math.min(1, maxW / c.w);
+    var out = document.createElement('canvas');
+    out.width = Math.round(c.w * scale);
+    out.height = Math.round(c.h * scale);
+    out.getContext('2d').drawImage(state.img, c.x, c.y, c.w, c.h, 0, 0, out.width, out.height);
+    // PNG: the image-edit providers take the reference photo as PNG bytes.
+    out.toBlob(cb, 'image/png');
+  }
+
+  /** Group mode: every face box — across EVERY source photo — becomes one numbered tile on a
+   *  single reference sheet, the ONE anchor the image engine takes. Tile order is badge order:
+   *  photo order, then box order, so "person 3" means the same thing on canvas and sheet. */
+  function sheetBlob(tileW, cb) {
+    var srcs = flatCropSources();
+    var tileH = Math.round(tileW / state.aspect);
+    var layout = CAP.sheetLayout(srcs.length, tileW, tileH, 8);
+    var out = document.createElement('canvas');
+    out.width = layout.width; out.height = layout.height;
+    var g = out.getContext('2d');
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, out.width, out.height);
+    layout.tiles.forEach(function (t) {
+      var sref = srcs[t.index];
+      var c = sref.crop;
+      g.drawImage(sref.img, c.x, c.y, c.w, c.h, t.x, t.y, t.w, t.h);
+      // The badge is what makes "person 3" unambiguous to the engine; the prompt tells it not to paint the badges.
+      g.beginPath(); g.arc(t.x + 30, t.y + 30, 24, 0, Math.PI * 2); g.fillStyle = '#ffffff'; g.fill();
+      g.lineWidth = 3; g.strokeStyle = '#111111'; g.stroke();
+      g.fillStyle = '#111111'; g.font = 'bold 30px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(String(t.number), t.x + 30, t.y + 31);
+    });
+    out.toBlob(cb, 'image/png');
+  }
+
+  $('generateBtn').onclick = async function () {
+    try { await portraitEditor?.flushPending(); } catch (error) { setStatus(error.message, true); return; }
+    if (!can('create')) return;
+    if (!state.img || !state.style || state.generating) return;
+    var subjects = isGroup() ? totalFaces() : state.crops.length;
+    if (isGroup()) {
+      var reason = CAP.subjectsRejectReason(subjects, groupMax());
+      if (reason) { setStatus(reason, true); return; }
+    }
+    state.generating = true; updateGenerateBtn(); setStatus(isGroup() ? 'Building the reference sheet…' : 'Preparing your photo…');
+    var produce = isGroup() ? function (cb) { sheetBlob(640, cb); } : function (cb) { cropBlob(1280, cb); };
+    produce(function (blob) {
+      if (!blob) { state.generating = false; updateGenerateBtn(); setStatus('Could not crop the photo.', true); return; }
+      var fd = new FormData();
+      fd.append('photo', blob, isGroup() ? 'sheet.png' : 'crop.png');
+      fd.append('mode', state.mode);
+      fd.append('style', state.style);
+      if (isGroup()) fd.append('subjects', String(subjects));
+      var opts = tuneOverrides();
+      opts.notes = $('notes').value.trim();
+      fd.append('options', JSON.stringify(opts));
+      setStatus('Uploading + queuing generation…');
+      sendPortrait(fd, false);
+    });
+  };
+
+  /**
+   * @description Send one portrait request. The native kernel's local image model may be asleep: its first request only
+   * wakes it and answers 503 "the image model is starting". That press then waits for the model (wakeThenResend) and
+   * sends the same request once more, so one press of Generate makes the portrait.
+   * @param {FormData} fd - The photo, mode, style and options. @param {boolean} afterWake - True on the one resend.
+   * @returns {void}
+   */
+  function sendPortrait(fd, afterWake) {
+    fetch(API + '/portraits', { method: 'POST', body: fd })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (!res.ok && !afterWake && res.j && res.j.error === 'portrait_generation_failed' && /\bstarting\b/i.test(res.j.detail || '')) { wakeThenResend(fd, res.j.portraitId); return; }
+        state.generating = false; updateGenerateBtn();
+        if (!res.ok) { setStatus(refusalText(res.j) || 'Generation failed to start.', true); if (res.j && res.j.portraitId) refreshGallery(); return; }
+        // The native kernel's local image model answers when the portrait is already finished.
+        if (res.j && res.j.status === 'done') {
+          $('engineMeta').hidden = true;
+          if (res.j.portraitId) { state.lastGeneratedUrl = API + '/portraits/' + encodeURIComponent(res.j.portraitId) + '/image?v=' + Date.now(); renderStep3Preview(); }
+          setStatus('Done! Your portrait is in Your portraits.'); refreshGallery(); return;
+        }
+        if (res.j && res.j.portraitId) state.pendingPreviewId = res.j.portraitId;
+        setStatus(isGroup()
+          ? 'Queued! Your group portrait will appear in Your portraits (a few minutes for several faces).'
+          : 'Queued! Your portrait will appear in Your portraits (usually under a minute).');
+        refreshGallery(true);
+      })
+      .catch(function (e) { state.generating = false; updateGenerateBtn(); setStatus('Upload failed: ' + e.message, true); });
+  }
+  /**
+   * @description The first request woke the image model. Remove the empty record that wake left (when this person may
+   * delete), read GET /provider every 5 s until the model runs (at most 3 minutes), then send the same request once.
+   * @param {FormData} fd - The request to resend. @param {string} wakeId - The failed record the wake left, if any.
+   * @returns {void}
+   */
+  function wakeThenResend(fd, wakeId) {
+    setStatus('Waking the image model. Your portrait starts by itself in about a minute.');
+    if (wakeId && can('delete')) fetch(API + '/portraits/' + encodeURIComponent(wakeId), { method: 'DELETE' }).catch(function () { });
+    var deadline = Date.now() + 180000;
+    (function check() {
+      fetch(API + '/provider', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j.configured && !engineAsleep(j)) { setStatus('The image model is awake. Making your portrait…'); sendPortrait(fd, true); return; }
+        if (Date.now() > deadline) { state.generating = false; updateGenerateBtn(); refreshGallery(); setStatus('The image model did not wake within 3 minutes. Press Generate to try again.', true); return; }
+        setTimeout(check, 5000);
+      }).catch(function () { setTimeout(check, 5000); });
+    })();
+  }
+
+  // ── gallery ────────────────────────────────────────────────────────────────
+  function styleLabel(row) {
+    var p = state.catalog.presets || {};
+    var all = (p.professional || []).concat(p.character || [], p.group || []);
+    var hit = all.find(function (s) { return s.id === row.style; });
+    var label = hit ? hit.icon + ' ' + hit.label : row.style;
+    if (row.mode === 'group' && row.subjects) label += ' · 👥 ' + row.subjects;
+    return label;
+  }
+
+  function refreshGallery(startPolling) {
+    if (!can('read')) return;
+    fetch(API + '/portraits').then(function (r) { if (!r.ok) { loadAccess(); throw new Error('Portrait read refused'); } return r.json(); }).then(function (j) {
+      var rows = j.portraits || [];
+      if (state.pendingPreviewId) {
+        var finished = rows.find(function (r2) { return r2.portrait_id === state.pendingPreviewId && r2.status === 'done'; });
+        if (finished) { state.pendingPreviewId = null; state.lastGeneratedUrl = API + '/portraits/' + encodeURIComponent(finished.portrait_id) + '/image?v=' + (finished.updated_at || Date.now()); renderStep3Preview(); }
+      }
+      chooseFirstView(rows);
+      var grid = $('galleryGrid');
+      grid.innerHTML = '';
+      $('galleryEmpty').style.display = rows.length ? 'none' : 'block';
+      var pending = false;
+      rows.forEach(function (row) {
+        var el = document.createElement('div');
+        el.className = 'g-item';
+        var when = new Date(row.created_at).toLocaleString();
+        var box;
+        if (row.status === 'done') {
+          box = '<div class="imgbox"><img loading="lazy" src="' + API + '/portraits/' + row.portrait_id + '/image?v=' + (row.updated_at || '') + '" alt=""></div>';
+        } else if (row.status === 'failed') {
+          box = '<div class="imgbox"><div class="failed">✗ ' + (row.error ? escapeText(String(row.error).slice(0, 120)) : 'Generation failed') + '</div></div>';
+        } else {
+          pending = true;
+          box = '<div class="imgbox"><div class="spin"></div></div>';
+        }
+        var rerunBtn = can('create')
+          ? '<button type="button" data-rerun="' + row.portrait_id + '" title="Run again with the same photo, style and settings">↻ Run again</button>'
+          : '';
+        el.innerHTML = box +
+          '<div class="meta"><span class="lbl">' + escapeText(row.title || styleLabel(row)) + '<span class="sub2">' + when + '</span></span>' +
+          (row.status === 'done' ? '<a href="' + API + '/portraits/' + row.portrait_id + '/image?download=1" download title="Download the original">⬇</a>' : '') +
+          '<button data-del="' + row.portrait_id + '" title="Delete">🗑</button></div>' +
+          (row.status === 'done' ?
+            '<div class="acts">' +
+            rerunBtn +
+            '<a href="' + API + '/portraits/' + row.portrait_id + '/export?size=600" download title="Passport 600×600 PNG">🪪 600</a>' +
+            '<a href="' + API + '/portraits/' + row.portrait_id + '/export?size=300" download title="Passport 300×300 PNG">🪪 300</a>' +
+            '<a href="' + API + '/portraits/' + row.portrait_id + '/export?size=portrait" download title="Portrait 4×6 print PNG (1200×1800)">▯ 4×6</a>' +
+            '<a href="' + API + '/portraits/' + row.portrait_id + '/export?size=landscape" download title="Landscape 6×4 print PNG (1800×1200)">▭ 6×4</a>' +
+            '<button data-email="' + row.portrait_id + '" title="Email this portrait">✉️ Email</button>' +
+            '<button data-sendto="' + row.portrait_id + '" title="Open this rendered image in an editor or another app">Edit or send image…</button>' +
+            '</div>' : (row.status === 'failed' && rerunBtn ? '<div class="acts">' + rerunBtn + '</div>' : ''));
+        if (!can('delete')) el.querySelector('[data-del]').remove();
+        if (!can('export')) el.querySelectorAll('a[download], [data-sendto]').forEach(function (node) { node.remove(); });
+        if (!can('email') || state.unavailable.email) el.querySelectorAll('[data-email]').forEach(function (node) { node.remove(); });
+        if (can('change')) {
+          var rename = document.createElement('button'); rename.textContent = 'Rename'; rename.dataset.change = row.portrait_id;
+          rename.onclick = function () { renamePortrait(row.portrait_id, row.title); }; el.querySelector('.meta').appendChild(rename);
+        }
+        grid.appendChild(el);
+      });
+      grid.querySelectorAll('button[data-rerun]').forEach(function (b) {
+        b.onclick = function () { rerunPortrait(b.dataset.rerun, b); };
+      });
+      grid.querySelectorAll('button[data-del]').forEach(function (b) {
+        b.onclick = function () {
+          fetch(API + '/portraits/' + b.dataset.del, { method: 'DELETE' }).then(function (response) { if (!response.ok) throw new Error('Delete refused (' + response.status + ')'); setGalleryStatus('Portrait deleted.', false); refreshGallery(); }).catch(function (error) { setGalleryStatus(error.message, true); loadAccess(); });
+        };
+      });
+      grid.querySelectorAll('button[data-email]').forEach(function (b) {
+        b.onclick = function () { openEmailModal(b.dataset.email); };
+      });
+      grid.querySelectorAll('button[data-sendto]').forEach(function (b) {
+        b.onclick = function () {
+          ensureSendTo().then(function (ok) {
+            if (!ok) { setGalleryStatus('Send to… is not available on this deployment yet.', true); return; }
+            window.oshalSendTo({
+              type: 'image/png',
+              name: 'portrait-' + String(b.dataset.sendto).slice(0, 8) + '.png',
+              source: API + '/portraits/' + b.dataset.sendto + '/image'
+            }, b);
+          });
+        };
+      });
+      if (pending || startPolling) schedulePoll();
+    }).catch(function () { /* transient — next poll retries */ });
+  }
+
+  // ── ADR-139 artifact exchange ──────────────────────────────────────────────
+  // The ONE shared "Send to…" component, loaded lazily from core. An older core without
+  // /api/artifacts simply resolves false and the button explains itself — no dead menu.
+  var sendToLoader = null;
+  function ensureSendTo() {
+    if (window.oshalSendTo) return Promise.resolve(true);
+    if (!sendToLoader) {
+      sendToLoader = new Promise(function (resolve) {
+        var s = document.createElement('script');
+        s.src = '/api/artifacts/send-to.js';
+        s.onload = function () { resolve(!!window.oshalSendTo); };
+        s.onerror = function () { resolve(false); };
+        document.head.appendChild(s);
+      });
+    }
+    return sendToLoader;
+  }
+
+  // Arrive pre-loaded: an open-mode "Send to…" dispatch lands with a one-shot artifact handle
+  // in OUR url (the cockpit shell forwards it — ADR-139 D4a). Resolve it into Step 1; an
+  // expired or foreign ref 404s and the studio simply renders its normal empty state.
+  function receiveArtifact() {
+    if (!can('create')) return;
+    var ref = new URLSearchParams(location.search).get('artifact');
+    if (!ref || !/^art_[A-Za-z0-9_-]{8,64}$/.test(ref)) return;
+    fetch('/api/artifacts/handles/' + encodeURIComponent(ref) + '/content')
+      .then(function (r) {
+        if (!r.ok) throw new Error('expired');
+        return r.blob().then(function (b) {
+          return b.slice(0, b.size, (r.headers.get('Content-Type') || b.type || 'image/png').split(';')[0]);
+        });
+      })
+      .then(function (typed) {
+        loadFile(typed, 'shared-image.png');
+        setStatus('Loaded the image you sent here — crop the head and pick a style.');
+      })
+      .catch(function () { /* expired/foreign handle — normal empty state, never an error page */ });
+  }
+
+  // ── email a portrait (server: confirm-gated, caller's own mailbox) ─────────
+  var emailPortraitId = null;
+
+  function emailStatus(msg, isError) {
+    var s = $('emailStatus');
+    s.textContent = msg || '';
+    s.style.color = isError ? 'var(--err)' : 'var(--ok, #4ecf8a)';
+  }
+
+  function openEmailModal(id) {
+    emailPortraitId = id;
+    emailStatus('');
+    $('emailSend').disabled = false;
+    $('emailModal').classList.add('open');
+    $('emailTo').focus();
+  }
+
+  function closeEmailModal() {
+    emailPortraitId = null;
+    $('emailModal').classList.remove('open');
+  }
+
+  $('emailCancel').onclick = closeEmailModal;
+  $('emailModal').onclick = function (e) { if (e.target === $('emailModal')) closeEmailModal(); };
+  $('emailSend').onclick = function () {
+    var to = $('emailTo').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { emailStatus('Enter a valid email address.', true); return; }
+    var body = { confirm: true, to: to };
+    if ($('emailSizeSel').value) body.size = $('emailSizeSel').value;
+    if ($('emailNote').value.trim()) body.note = $('emailNote').value.trim();
+    $('emailSend').disabled = true;
+    emailStatus('Sending…');
+    fetch(API + '/portraits/' + emailPortraitId + '/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
+      .then(function (res) {
+        if (res.ok) {
+          emailStatus('Sent ✓ (via ' + (res.j.via || 'your mailbox') + ')');
+          setTimeout(closeEmailModal, 1400);
+          return;
+        }
+        $('emailSend').disabled = false;
+        emailStatus(res.j.message || res.j.error || ('Send failed (' + res.status + ')'), true);
+      })
+      .catch(function () {
+        $('emailSend').disabled = false;
+        emailStatus('Send failed — check your connection and try again.', true);
+      });
+  };
+
+  function schedulePoll() {
+    if (!can('read')) return;
+    if (state.pollTimer) return;
+    state.pollTimer = setInterval(function () {
+      fetch(API + '/portraits').then(function (r) { if (!r.ok) { loadAccess(); throw new Error('Portrait read refused'); } return r.json(); }).then(function (j) {
+        var rows = j.portraits || [];
+        var pending = rows.some(function (r2) { return r2.status === 'queued' || r2.status === 'generating'; });
+        refreshGalleryFromRows(rows);
+        if (!pending) { clearInterval(state.pollTimer); state.pollTimer = null; }
+      }).catch(function () { });
+    }, 3000);
+  }
+  function refreshGalleryFromRows() { refreshGallery(); }
+
+  /**
+   * @description Whether the provider answer says the image model is asleep (it wakes on the first image). The platform
+   * sends ready:false; the native kernel's answer carries no ready field, only its own words ("... is asleep ...").
+   * @param {object} j - GET /provider's answer. @returns {boolean} True while the model is asleep or starting.
+   */
+  function engineAsleep(j) {
+    if (!j || !j.configured || !j.detail) return false;
+    return j.ready === false || (j.ready === undefined && /\b(asleep|starting)\b/i.test(j.detail));
+  }
+
+  // ── boot ───────────────────────────────────────────────────────────────────
+  loadAccess().then(function (allowed) {
+  if (!allowed) return;
+  mountPortraitWorkspace().catch(function (error) { setStatus('The shared editor could not open: ' + error.message, true); });
+  fetch(API + '/catalog').then(function (r) { return r.json(); }).then(function (j) {
+    state.catalog = j;
+    populateTunePickers();
+    renderGroupChips();
+    renderStyles();
+    updateGenerateBtn();
+    if (!state.img && !$('notes').value && portraitSourceTitle?.value === 'Portrait source') portraitSourceBaseline = JSON.stringify(sourceDraft());
+  }).catch(function () { setStatus('Could not load the style catalog — is the app installed?', true); });
+  if (can('create')) fetch(API + '/provider').then(function (r) { return r.json(); }).then(function (j) {
+    var b = $('providerBanner');
+    if (!j.configured) {
+      b.style.display = 'block';
+      b.textContent = '⚠ ' + engineUnavailableText(j);
+      state.engineUnavailable = true; state.engineReason = engineUnavailableText(j); updateGenerateBtn();
+    } else if (engineAsleep(j)) {
+      // One meta line beside Generate, only while the image model is asleep (design standard §4.8); a running engine shows nothing.
+      var meta = $('engineMeta'); meta.textContent = j.detail.charAt(0).toUpperCase() + j.detail.slice(1).replace(/\.?$/, '.'); meta.hidden = false;
+    }
+  }).catch(function () { });
+  refreshGallery();
+  receiveArtifact();
+  });
+  window.addEventListener('focus', function () { loadAccess().then(function () { refreshGallery(); }); });
+})();
+</script>
+</body>
+</html>

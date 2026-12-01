@@ -1,0 +1,1273 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register every shipped Node test suite with exact files and honest fixture boundaries; retain readiness smoke identity.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Register the company audience view contract (ADR-164 D6, 1.4.3): kit placement and boot, the console start and both module scripts gated, the bounded reads and what the view paints, and its named refusals.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Correct the audience-view expectation: the evidence section had been described as repeating the headers while it read confidence words the header never sends; it now counts coverage.bySourceKind, checked against SOURCE_KINDS and the real coverageOf.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.4.4: the family audience view registered beside the company one (ADR-164 D6); the audience-view case covers both and the browser fixture expects the same card under each.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.5.0, the authorization catalog: catalog-bindings (every route bound once under the kernel's segment rule, the tick and bots pinned), kernel-catalog-activation (the real kernel loader, enforce-mode authorization runtime, route mounter, ADR-157 activation and tick runner over the package), rebaseline-live-acceptance-doubles (the live walk against a loopback api and scheduler double) and rebaseline-live-acceptance (the dated live walk itself, run after install as the operator automation identity and a second caller).
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.5.1: schema-bootstrap-postgres, the two schema bootstraps one api boot starts (console and rebaseline-tick routers) against a uniquely labelled disposable PostgreSQL, round after round from a fresh schema; an external case like the other disposable-PostgreSQL suites in the store.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | venture-run-native: on the native kernel an authoring run is driven and closed inside its request (host calls after the response are refused there); a cut-off reply fails its phase with that reason, analysts one request cannot fit are deferred and the next run continues from them, and a run an earlier request left running is closed as interrupted.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | venture-run-native also reads a run whose request was abandoned as interrupted once past the request deadline, writing nothing (venture-routes asserts the same against a pool that refuses writes, as the kernel does on a read); new venture-analyst-budget (each analyst contract's largest reply fits the explicit output cap, which fits one native request) and venture-run-ui (the console's running banner before the POST answers and each phase's reason after a run closes).
+# 9 | maintainer@emeraldcoastsystemsgroup.com | venture-numbers-ui: the Numbers tab groups the stored flat waterfall rows into one card per channel with the engine's contribution figure, the sensitivity table shows the sweep's own baseline and each assumption in its unit and names a stale saved model, and Delete removes a venture only after a confirm.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | venture-verdicts-ui: the "What would have to be true" rows compare each threshold with the plan values the tiles show (sell-through headroom read higher-is-better, the planned run from the inversion answer), and the publish banner, stage strip and posture strip agree with the stored "[severity] where: message" issues and the guessed chips.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | venture-verdicts-ui: the sell-through row compares the threshold with the share the plan's demand sells (not a fixed 100%), checked against the compiled engine on a money-losing plan; above 100% reads impossible.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | New venture-required-inputs (fixture analyst replies register every input the model names and the real composed model traces with no unsourced figure, computing with the registered values); venture-run-native adds resume from a failed or gap-left analyst, a named unsupplied slot, and documents stored from the computed numbers on a native full run; venture-analyst-budget counts the required slots.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | New analyst-run-keeps-evidence (disposable PostgreSQL): an ops run keeps a recorded vendor quote and a person's own entry on its required slots, the composed freight and duty are the quoted and entered values, a held slot is no gap, and the analyst still revises its own estimate.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | New venture-registered-terms: the registered cost per direct order and container fill are what the plan computes with (the live -$33.24 contribution reproduced on the parent shape), analyst units are converted or refused, GET /assumptions answers each row's grade and the console tallies and edits in the server's vocabulary. analyst-run-keeps-evidence adds the BOM redraft case: the BOM analyst's estimates for lines and vendors a redraft no longer has are closed, a person's entry stays.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | venture-required-inputs expects one range for the shipped volume per unit (slot and compose agree).
+# 16 | maintainer@emeraldcoastsystemsgroup.com | New documents-carry-current-numbers (disposable PostgreSQL + the kernel runtime's Office renderer): narrated figure tokens render, an unknown token rejects only its section, the computed document set is one batched INSERT, a document from an earlier computation is marked stale and print/export use the current numbers, and plan.docx has no Markdown markers. venture-run-native adds the batched write and the document deadline; venture-run-ui and venture-verdicts-ui the Documents banner line and Step 4 with documents stored.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | Sweep 10: venture-run-native adds the strict retry of an analyst reply that did not parse (once, only when it fits the request, never for a cut-off reply) and Regenerate prose with an unreachable break-even; new venture-prose-claims (real catalogue: unreachable figures named to the strategist, a sentence claiming one removed, STRICT_JSON on the retry only).
+# 18 | maintainer@emeraldcoastsystemsgroup.com | Review of sweep 10: venture-prose-claims expects conditional sentences ("would have to", "need", "if", "to reach") kept and only assertions that break-even is reached removed, and an emptied section kept with a note; venture-run-native stores those conditions through Regenerate prose.
+# 19 | maintainer@emeraldcoastsystemsgroup.com | Round 14: no narrated sentence is deleted. venture-prose-claims expects break-even facts from the real engine (reached month and run size, or not reached with the horizon net income as the gap) in the narrate prompt, conditions kept with no note, claims (including the round-13 modal forms) kept with the visible check note, and no note on a reached model; venture-run-native stores them that way through Regenerate prose.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | Register venture-landed-label: the landed figures' labels say the BOM cost is included, so a summary no longer adds the landed cost on top of the factory cost (sweep 13).
+# 21 | maintainer@emeraldcoastsystemsgroup.com | Register venture-figure-units: narrated figures read with their unit words, a ratio as a rounded percent, and a rejected section names no machine id (sweep 14); venture-numbers-ui also expects Delete to clear the deleted venture's banners.
+# 22 | maintainer@emeraldcoastsystemsgroup.com | 1.5.2: register venture-routing-words: a general question about the workspace ("In one short sentence, what workspace tools can you coordinate here?") claims no Venture Plan bot under the kernel's matching rules, the manifest and persona words agree, and the venture questions still claim the package (UX audit 2026-11-06, jarvis--jarvis-home).
+# 23 | maintainer@emeraldcoastsystemsgroup.com | 1.5.3: register venture-home-ui (the first screen per the UX audit decision): card formulas in words for every registered figure, Break-even naming the searched run, the status line and its details, Rename through PATCH, the venture menu, one primary, the one-line stepper and the phone bottom bar.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | Reconcile rebaseline-live-acceptance install pin from venture-plan 1.5.0 to current 1.5.4.
+# 25 | maintainer@emeraldcoastsystemsgroup.com | 1.5.5: register venture-compare and venture-compare-browser suites and update rebaseline-live-acceptance pin to venture-plan 1.5.5.
+# 26 | maintainer@emeraldcoastsystemsgroup.com | 1.5.6: register venture-fx-console and venture-fx-console-browser suites and update rebaseline-live-acceptance pin to venture-plan 1.5.6.
+# 27 | maintainer@emeraldcoastsystemsgroup.com | 1.5.7: register venture-quote-inbox and venture-quote-inbox-browser suites, expect 14 tables in schema-bootstrap-postgres, and update rebaseline-live-acceptance pin to venture-plan 1.5.7.
+# -----------------------------------------------------------------------------
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Retain the existing metadata-only installation probe without running a business workflow.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed venture-plan metadata satisfies its existing manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+  - id: venture-bom
+    name: Bill-of-materials rollup
+    purpose: Evaluate synthetic component trees with the compiled BOM engine.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-bom.test.js
+    expected:
+      - Scrap, quantity breaks and vendor costs produce hand-derived totals.
+      - Invalid references and malformed quantities cannot become plausible costs.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fixture-venture.js
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-channels
+    name: Channel economics
+    purpose: Calculate synthetic channel waterfalls and their inverse price targets.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-channels.test.js
+    expected:
+      - Channel fees and margins agree with independently derived values.
+      - Forward and inverse calculations reconcile across the supported channel shapes.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fixture-venture.js
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-contracts
+    name: Model-authoring and document contracts
+    purpose: Run compiled assumption parsers and document checks with a logger stub.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-contracts.test.js
+    expected:
+      - Unknown computed fields, missing ranges and unsupported evidence confidence are refused or downgraded.
+      - Documents flag unsupported numerals and refuse a required figure that the engine did not compute.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-currency
+    name: Exact currency conversion
+    purpose: Exercise integer micro-unit currency arithmetic and explicit FX evidence.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-currency.test.js
+    expected:
+      - Known conversion and half-micro rounding vectors match exact expectations.
+      - Missing, invalid or mismatched currency evidence is refused.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fixture-venture.js
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-dataset
+    name: Shipped planning datasets
+    purpose: Rebuild every shipped public venture dataset and check its evidence and golden vectors.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-dataset.test.js
+    expected:
+      - Source references, units, confidence ranges and numerical vectors remain valid.
+      - Model-authored evidence cannot acquire quoted or observed status.
+    prerequisites:
+      - runner:node-test
+      - fixture:package-venture-datasets
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-example-pumpkin
+    name: Worked-example document generator
+    purpose: Render the shipped pumpkin example in memory and rebuild its scenario calculations.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-example-pumpkin.test.js
+    expected:
+      - >-
+        Rate-range and formatter checks catch scale errors; each rendered document retains its advice
+        boundary.
+      - Inventory, sell-through, cash and inversion claims agree with the rebuilt model.
+    prerequisites:
+      - runner:node-test
+      - fixture:package-venture-example
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-financials
+    name: Profit and cash reconciliation
+    purpose: Build synthetic profit, cash and working-capital statements through compiled modules.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-financials.test.js
+    expected:
+      - Monthly cash movements reconcile to profit and closing working capital.
+      - Unsold inventory and every buyer-paid landed-cost leg affect the corresponding financial statements.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fixture-venture.js
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-landed
+    name: Landed-cost calculations
+    purpose: Calculate synthetic shipping, incoterm, duty and fee stacks.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-landed.test.js
+    expected:
+      - Buyer-paid costs, caps and container choices produce known landed values.
+      - Unsupported or incomplete inputs surface issues instead of invented costs.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fixture-venture.js
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-primitives
+    name: Numerical primitives
+    purpose: Exercise the compiled engine unit and arithmetic primitives.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-primitives.test.js
+    expected:
+      - Rounding, bounds and integer quantities behave at their boundary values.
+      - Non-finite or malformed values cannot silently enter valid computed figures.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fixture-venture.js
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-provenance
+    name: Figure evidence and confidence
+    purpose: Rebuild synthetic models with altered assumption provenance.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-provenance.test.js
+    expected:
+      - Every figure carries its dependencies and the weakest supported confidence.
+      - Missing ledger entries or provenance chains block publishable output.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fixture-venture.js
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-purity
+    name: Deterministic engine isolation
+    purpose: Load actual compiled engine modules in clean child processes and rebuild synthetic models.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-purity.test.js
+    expected:
+      - Source and compiled engine inventories agree and modules load without framework dependencies.
+      - >-
+        Repeated output is byte-identical, inputs remain unchanged and wall-clock changes do not affect
+        results.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fixture-venture.js
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-rebaseline
+    name: Rebaseline policy and cost caps
+    purpose: Exercise pure closed policy parsing, UTC scheduling and integer-micro settlement.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-rebaseline.test.js
+    expected:
+      - Absent policies remain disabled and dry-run; malformed or unknown fields refuse.
+      - Run slots are deterministic and exhausted, invalid or unknown measured costs stop spending.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fixture-venture.js
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-rebaseline-routes
+    name: Scheduled-worker handler gates
+    purpose: Call compiled service and owner handlers with synthetic database and dispatch ports.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-rebaseline-routes.test.js
+    expected:
+      - The default service tick is dry-run and only exact execution intent reaches an enabled owner policy.
+      - Owner isolation, idempotent slots, closed timestamps and bounded measured-cost gates remain enforced.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-routes
+    name: Venture handler boundaries
+    purpose: Invoke compiled handlers through a fake router and pool with synthetic bot ports.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-routes.test.js
+    expected:
+      - Anonymous and foreign-owner calls refuse; free calculation and sensitivity never dispatch paid bots.
+      - >-
+        Runs remain single-flight, missing-model exports refuse and surface fetch targets match registered
+        routes.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-run-rebaseline
+    name: Paid-step stopping behavior
+    purpose: Run the compiled orchestrator with synthetic model results and measured-cost receipts.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-run-rebaseline.test.js
+    expected:
+      - >-
+        Cost overshoot or failed cost capture stops subsequent paid steps while free calculations remain
+        available.
+      - Replaying an owned run slot cannot dispatch the same work again.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-run-native
+    name: Analyst runs finish on the native kernel
+    purpose: >-
+      Run the compiled orchestrator against store and bot doubles that refuse every call once the request has
+      answered, as the native kernel does.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-run-native.test.js
+    expected:
+      - A run is closed inside its request and nothing is attempted after the response.
+      - A BOM reply cut off before its JSON closed fails the phase with that reason, never leaving it running.
+      - Analysts that one 60-second request cannot fit are deferred, and the next run continues from them.
+      - A run an earlier request left running is closed as interrupted before a new run opens.
+      - A run whose request was abandoned mid-call is read as interrupted once it is past the request deadline plus a
+        margin, without any write; a fresh run, a run this process drives and any run off the native kernel read as stored.
+      - Run continues from the first analyst the latest full run deferred, failed or left with an unsupplied input, and
+        starts over only after a clean cycle.
+      - A market reply that leaves a required slot empty finishes the phase with that slot named on the phase and run.
+      - A native full run stores every catalogue document rendered from the computed numbers with no narration call.
+      - A BOM reply that does not parse is asked for once more with the strict JSON rule and the run goes on with it; a slow
+        reply that leaves no room, or a cut-off reply, is not retried and fails with its reason.
+      - Regenerate prose gives the strategist break-even as computed and stores a sentence claiming it is reached as written,
+        with the visible check note after its section.
+      - Regenerate prose stores the conditions for breaking even exactly as written with no note, and a section whose only
+        sentence claimed break-even is kept with the check note.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All records are synthetic in-memory fixtures; nothing is written outside the test process.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-required-inputs
+    name: The analysts register every input the model names
+    purpose: >-
+      Turn fixture analyst replies in the stated contract into stored assumption rows through the package's own parsers
+      and phase helpers, then compose and build the real model from them. Live, after bom, market and ops ran, the model
+      refused on model:traceability because the analysts named their own keys and nothing registered the rest.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-required-inputs.test.js
+    expected:
+      - After the analysts, no input the model names is missing and no figure is unsourced.
+      - Without those rows the same plan names each missing key (the live failure shape).
+      - Registered freight, duty, demand, shelf price and final-assembly values are what the model computes with, in the
+        ledger unit; a scenario's own retail price still wins.
+      - An empty, wrongly banded or out-of-range slot is named and never registered.
+      - The market and ops prompts ask for exactly their own slots.
+      - A shipped volume per unit the slot accepts is the volume the freight computes with; slot and compose share one range.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All records are synthetic in-memory fixtures; nothing is written outside the test process.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-analyst-budget
+    name: Analyst replies fit one native request
+    purpose: >-
+      Build the largest reply each analyst prompt's contract allows, from the compiled prompts themselves, and measure
+      it against the explicit output cap and the cap against the native request deadline.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-analyst-budget.test.js
+    expected:
+      - Every analyst call sends max_output_tokens equal to the package's cap and asks for minified JSON.
+      - The largest BOM, market and ops replies the contracts allow parse with no rejected rows and fit the cap.
+      - The cap is written within a native request even at the slowest output rate seen, starting as late as allowed.
+      - The unbounded 10-line, 4-vendor BOM shape that was cut off live does not fit.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All records are synthetic in-memory fixtures; nothing is written outside the test process.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-run-ui
+    name: The console says what an analyst run did
+    purpose: >-
+      Run the console's own run-status block against stub elements and a stub API, step by step.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-run-ui.test.js
+    expected:
+      - Pressing Run shows the running banner and disables the button before the POST answers.
+      - A closed run names each failed, skipped and deferred phase with its reason and the run-again note, never a
+        plain "Run finished", and says so again when the venture is reopened.
+      - A run that finished every phase still says finished; a refused start clears the banner and names the refusal.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All records are synthetic in-memory fixtures; nothing is written outside the test process.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-numbers-ui
+    name: The Numbers tab reads the stored model, and a venture can be deleted
+    purpose: >-
+      Run the page's own waterfall grouping, sensitivity formatting and Delete functions (extracted from
+      tools/venture.html) against stub elements, the live snapshot's flat waterfall shape and a recording API.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-numbers-ui.test.js
+    expected:
+      - Flat stored waterfall rows become one card per channel, each with the engine's contribution per unit and rate;
+        a channel without the figure states the gap and draws no closing bar.
+      - The sensitivity table shows the outcome at the plan values, reads each assumption in its unit (bps as a
+        percentage), and names a saved model whose net income differs from the sweep's baseline.
+      - Delete calls DELETE /ventures/:id only after the person confirms, then returns to the empty state and reloads
+        the list, with the deleted venture's run banner, posture tiles and publish banner cleared (sweep 14).
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All records are synthetic in-memory fixtures; nothing is written outside the test process.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-verdicts-ui
+    name: The inversion verdicts and the publish state agree with the engine
+    purpose: >-
+      Run the page's own invRow, renderInversionCard, renderHeader and renderStages (extracted from tools/venture.html)
+      against stub elements with figure values, warnings and inversions copied from a live reproduction.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-verdicts-ui.test.js
+    expected:
+      - >-
+        The sell-through row's plan side is the share the plan's demand sells, min(demand.units, planned run) / run:
+        needing 85.2% while demand covers the run is +14.8% headroom; the engine fixture with demand 400 on a 1,000 run
+        (loses money, needs 51.1%, sells 40%) is breached, never headroom; above 100% is impossible; a missing demand
+        or run shows no plan value instead of 100%.
+      - The landed-cost, factory-price and run rows read the plan side from the figure registry and the inversion
+        answer's plannedRunUnits, never "no plan value to compare" while the tiles show the value.
+      - >-
+        Stored "[severity] where: message" warnings are issues, so a refused model names its blocker in the banner and
+        the stage strip and never prints "0 blocking issue(s)".
+      - The posture strip counts the figures whose chip says guessed or estimated, and the inputs no assumption registers.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All records are synthetic in-memory fixtures; nothing is written outside the test process.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-schedule
+    name: Manufacturing and cash timing
+    purpose: Calculate synthetic critical paths, production and inventory timelines.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-schedule.test.js
+    expected:
+      - Manufacturing, transport and customer payment terms produce expected availability and cash timing.
+      - Stockouts, unsold inventory and schedule bounds remain explicit.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fixture-venture.js
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-sensitivity
+    name: Sensitivity and inverse targets
+    purpose: Rebuild synthetic models through the actual sensitivity and search engines.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-sensitivity.test.js
+    expected:
+      - Each sweep really rebuilds the model and ranks only supported bounded input paths.
+      - Inverse searches identify achievable targets and refuse invalid or non-monotonic cases.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fixture-venture.js
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-store
+    name: Store ownership and immutable evidence
+    purpose: Exercise compiled store modules using recording in-memory pool and framework stubs.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-store.test.js
+    expected:
+      - >-
+        Foreign references, evidence rewrites and retry-key rebinding refuse; simulated races preserve atomic
+        contracts.
+      - Owner predicates, run slots, document versions and migration policy definitions remain consistent.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its company (Business shell) and family (Home shell) audience views through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - The console start (which auto-selects the first venture and fires its reads) and both module scripts run only without an audience view; under a view no handoff is received, nothing is mounted and no section is appended to the page.
+      - The company view reads only the venture list, the Home summary and at most eight venture headers (never assumptions, model, documents, inversion or sensitivity), and the portfolio, attention and runs repeat what those headers say.
+      - The evidence section counts each header's coverage.bySourceKind, the key set routes/venture-types.js SOURCE_KINDS defines, and a header built by the package's real coverageOf paints counts that add up to its total (no invented confidence vocabulary, no all-zero bars).
+      - A deleted venture drops out and an unreadable one stays marked; signed out, a failed list, a failed summary and an empty list are each named instead of shown as zero.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: catalog-bindings
+    name: Authorization catalog bound to every route, bot and the scheduled tick
+    purpose: >-
+      Read the routers, the manifest and authorization.yaml on a bare checkout and hold them to each other under the
+      kernel's segment rule (mirrored in tests/helpers/venture-route-bindings.cjs and held to the kernel's own matcher by
+      kernel-catalog-activation), because oshal-app validate reads the catalog alone and cannot see a route it forgot.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-catalog-bindings.test.js
+    expected:
+      - Every literal route in src-routes, under every manifest mount that serves it, matches exactly one http binding, and every binding serves a route.
+      - GET / (console, Home summary and readiness smoke) is bound to app.open alone; the routes that can reach a bot need venture.execute and no other route does; the four downloads need venture.export; no GET needs a write.
+      - The jobs binding is venture-plan-rebaseline-policy-tick needing exactly the schedule's requires (venture.rebaseline), the HTTP tick needs the same, and no role grants it.
+      - The four manifest bots are bound once each to venture.execute under the agent ids the package bills.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/helpers/venture-route-bindings.cjs
+      cleanup: The suite only reads package files; the runner removes its disposable container and staged files.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: kernel-catalog-activation
+    name: The catalog through the kernel's enforce-mode boundary and the scheduled-service activation
+    purpose: >-
+      Activate the real package through the kernel's manifest reader, ADR-149 authorization service and runtime (enforce),
+      route mounter, ADR-157 activation service with its HTTP routes, protected-execution policy and service-route
+      schedule registry, loaded from the framework checkout through its tsx hook. Request identity, the principal
+      directory, the database (a recording pool) and the bot rail (a recorder that crosses the kernel's protected bot
+      gate) are named fixture seams; the policy and activation stores are the kernel's own in-memory stores.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-catalog-kernel.core.spec.mjs
+    expected:
+      - The package activates in enforce mode with its catalog and registers its resource adapter; the real loader accepts the tick's requires against the catalog.
+      - The kernel's own matcher binds every enumerated route to exactly the permission set the bare guard's mirror finds.
+      - A signed-in person with no role is refused every route before package code with no database query; a member is served by the owner-scoped handler.
+      - The HTTP tick refuses a caller without the service secret, the secret alone (no user) and a member holding the whole role.
+      - Before activation the tick skips as not-activated; a non-administrator's system activation is refused and writes nothing; a swarm administrator's is admitted and grants the service principal exactly venture.rebaseline, which admits the jobs operation and nothing else.
+      - The activated tick runs the compiled handler; with the grant gone it is denied and the activation suspended until reactivated; after deactivation it skips again.
+      - Under the system activation the package's owner-pinned analyst call is refused authorization_execution_identity_required and the cost gate skips the next call; the same call as the owner is admitted.
+      - The same package without its catalog is refused 409 authorization_service_catalog_required with nothing written.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/helpers/venture-kernel-harness.cjs
+        - tests/helpers/venture-route-bindings.cjs
+      cleanup: The suite unmounts the package, unregisters the tick, clears the kernel ports it set and closes its loopback server.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: rebaseline-live-acceptance-doubles
+    name: The dated live walk against a loopback api and scheduler double
+    purpose: >-
+      Drive tests/rebaseline-live-acceptance.mjs, unchanged, against a loopback api that keeps the routes' contracts and
+      an hourly scheduler double that keeps the package's run semantics (one run per venture and UTC slot, integer-micro
+      cost with the gate checked before each call), on a fake clock.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/rebaseline-live-acceptance.test.js
+    expected:
+      - With every done-when met the walk passes, records the runs, slots, costs and spend, deletes exactly the five synthetic ventures and reports no token.
+      - When the owner-pinned analyst call is refused (today's kernel under a system activation) the walk fails naming bom=failed (authorization_execution_identity_required), still reports the disabled and dry-run, isolation and activation clauses as holding, and cleans up.
+      - Without --allow-paid, a second caller, an early-enough UTC hour, an active service or the 1.5.0 install, the walk is unavailable and writes nothing; --activate makes a missing activation and a 409 there fails before seeding.
+      - A second run in one slot, a run on the disabled venture, a cross-owner read, a charge to the non-spending owner and cleanup residue each fail by name.
+      - A gate that keeps calling after an overshoot fails costGate, an activation suspended after the ticks fails activation, and a new charge to the non-spending owner fails disabledAndDryRun even while an older charge ages out of a 6-hour window.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/rebaseline-live-acceptance.mjs
+      cleanup: Each walk closes its loopback server; the token-reading case removes its temporary env file.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: rebaseline-live-acceptance
+    name: The scheduled rebaseline on the installed package, dated
+    purpose: >-
+      After venture-plan 1.5.7 is installed, its catalog adopted and the member role granted to both identities, walk
+      the real routes and the real hourly schedule as the operator automation identity (OSHAL_VERIFY_OPERATOR_PAT, a swarm
+      administrator, owner of the opted-in ventures) and a second caller (OSHAL_VERIFY_SECOND_PAT, owner of a disabled and
+      a dry-run venture), tokens read by name and never printed. The walk spans two scheduled ticks (up to about two and a
+      half hours); limits.timeoutMs bounds each request. Run with OSHAL_VERIFY_BASE_URL=http://127.0.0.1:35457 node
+      venture-plan/tests/rebaseline-live-acceptance.mjs --allow-paid [--activate].
+    level: live
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/rebaseline-live-acceptance.mjs
+    expected:
+      - One RESULT line with state pass, a verdict for every clause, the activation in place (made only with --activate), and the two tick instants on one UTC date.
+      - The disabled and dry-run ventures have no run and their owner's measured spend does not rise across the ticks (the second reading covers the 6-hour baseline window plus every started hour since).
+      - The opted-in venture has exactly one scheduled run for its UTC slot after two ticks, its analyst phases done and a positive integer-micro cost within its cap; a venture created after the first tick gets its run at the second.
+      - The 1 micro-USD venture records an overshoot after the first charge and its market and ops calls are skipped.
+      - Neither owner reads the other's ventures or runs; every synthetic venture is deleted and read back as gone, and leftover ventures fail the walk.
+    prerequisites:
+      - runner:node
+      - credential:operator-pat
+      - credential:second-pat
+      - install:venture-plan-1.5.7
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: >-
+        The walk deletes the five tagged ventures it created (each owner its own, DELETE /api/venture/ventures/:id, which
+        removes their policies and runs) and reads each back as 404; anything less fails. It never deactivates the service.
+    limits:
+      timeoutMs: 300000
+      maxMemoryMb: 256
+    installation: never
+  - id: schema-bootstrap-postgres
+    name: Both boot-time schema bootstraps against a disposable PostgreSQL
+    purpose: >-
+      Build the console and rebaseline-tick routers back to back, as the kernel's route mounter does at every api boot, on
+      the api's pool shape (identity wrapper and runtime DDL guard) over a uniquely labelled disposable PostgreSQL, with the
+      framework's real schema bootstrap and schema lock loaded from the core checkout; repeat from a fresh public schema,
+      on installed and on first-install databases. Logger, bot client, inline bot rail and caller-sub reader are inert seams.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/venture-schema-postgres.test.mjs
+    expected:
+      - Every boot on an installed schema finishes both bootstraps with no error logged (no 40P01 deadlock) and the package's scheduled tick handler then runs with evaluated=0.
+      - Every first-install boot finishes both bootstraps with no error logged (no duplicate catalog row) and the scheduled tick handler then runs.
+      - After every boot the catalog holds the 14 tables, each with row security enabled and forced and its owner-or-operator policy, plus the six functions and six triggers the schema declares.
+      - The application role is a plain login role without superuser or BYPASSRLS, and the fixture container is removed only after its label is verified.
+    prerequisites:
+      - runner:node
+      - core:dependencies
+      - harness:oshal-core-root
+      - service:docker
+      - image:postgres-16-alpine-local
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/venture-schema-postgres.fixture.mjs
+        - tests/helpers/venture-schema-boot.cjs
+      cleanup: Remove the uniquely labelled fixture container and its tmpfs storage; never connect to the installed database or a provider.
+    limits:
+      timeoutMs: 300000
+      maxMemoryMb: 1024
+    installation: never
+  - id: analyst-run-keeps-evidence
+    name: An analyst run keeps a vendor quote and a person's entry on its slots, against a disposable PostgreSQL
+    purpose: >-
+      Record a vendor quote on landed.freight.container-rate and a person's own landed.duty.hts-rate, then drive an ops
+      run (native, in-request) whose fixture analyst fills every ops slot, with the compiled run, store, quote and compose
+      modules over the package's forced owner RLS on the api's pool shape. Only the analysts' bot calls and the logger are
+      seams; no provider is reached.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/venture-run-evidence-slots.test.mjs
+    expected:
+      - After the ops run the live freight row is still the quote and the live duty row is still the person's entry; the final-assembly slot nobody held takes the analyst's value.
+      - The ops phase finishes done with no gap named, and the run would not repeat the analyst over the held slots.
+      - The composed engine input computes with the quoted container freight and the entered duty rate.
+      - A second ops run that leaves the quoted slot empty names no gap for it and still replaces the analyst's own earlier estimate.
+      - The composed freight ships the registered units per container and CBM per unit.
+      - A second BOM run with different line refs closes the BOM analyst's live estimates for the first draft's lines and vendor terms (kept in each key's history), leaves a person's entry on an old line live, and the plan rolls up only the redrafted lines.
+    prerequisites:
+      - runner:node
+      - core:dependencies
+      - harness:oshal-core-root
+      - service:docker
+      - image:postgres-16-alpine-local
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/venture-schema-postgres.fixture.mjs
+        - tests/helpers/venture-schema-boot.cjs
+      cleanup: Remove the uniquely labelled fixture container and its tmpfs storage; never connect to the installed database or a provider.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: venture-registered-terms
+    name: The plan computes with the registered channel and freight terms, in their units, and the ledger is graded
+    purpose: >-
+      Live (sweep 8) a reading light at $19.99 refused to publish with a -$33.24 contribution while $12 per order was
+      registered: the default direct channel charged its itemised stack and every product shipped 400 units of 0.05 CBM
+      to a container. The analyst ledger held percentages as money, and the Assumptions tab said 0 of 36 assumptions
+      were estimates beside 34 model guesses. Runs the compiled compose, channel engine, model, contract parser and
+      routes, and the page's own functions.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-registered-terms.test.js
+    expected:
+      - The parent shape (no order cost) reproduces the live contribution, -33,238,730 micros, to the micro.
+      - A registered channel.dtc.terms is the single per-order charge in the direct waterfall, bound so the sweep moves it.
+      - Registered units per container and CBM per unit decide the containers shipped; an unregistered fill is named missing.
+      - An analyst's usd and pct convert to micros and basis points; a percentage key stated as money and an unknown unit are refused.
+      - GET /assumptions and the history answer each row's grade on the engine ladder.
+      - The ledger banner counts the graded estimates and guesses, and the editor offers only the confidences and sources PATCH accepts.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All records are synthetic in-memory fixtures; nothing is written outside the test process.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: documents-carry-current-numbers
+    name: Documents and exports carry the computed numbers in words, from the current model
+    purpose: >-
+      Sweep 9 (2026-10-12): the Executive summary printed {{fig:demand.priceMicros}}, plan.docx printed
+      "**Decision this supports:**", a document showed an earlier computation's landed cost with no note, and a native
+      run timed out storing 17 documents one insert at a time. Drives the compiled run, store and document routes over
+      the package's forced owner RLS on the api's pool shape, and exports plan.docx through @oshal/office-runtime, the
+      renderer the native kernel's office port wraps. Seams: the analysts' and narrator's bot calls, the caller sub, the router.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/venture-prose-export.test.mjs
+    expected:
+      - A native full run stores the whole computed document set with exactly one INSERT INTO venture_documents; a key given twice gets one next version and the last entry.
+      - A narrated section's {{fig:id}} tokens print the engine's formatted values, no token reaches the reader, and a token naming an uncomputed figure replaces only its own section with a rejection naming that id.
+      - After a recompute every stored document is listed with stale naming the latest model, the read keeps the stored version with stale.latestComputedAt, and the print view renders from the latest computation.
+      - plan.docx's document.xml has no "**", no "{{fig:" and no "> " quote marker, and one slide per document heading keeps each table separate with escaped pipes inside a cell.
+    prerequisites:
+      - runner:node
+      - core:dependencies
+      - core:runtime-dependencies
+      - harness:oshal-core-root
+      - service:docker
+      - image:postgres-16-alpine-local
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/venture-schema-postgres.fixture.mjs
+        - tests/helpers/venture-schema-boot.cjs
+      cleanup: Remove the uniquely labelled fixture container and its tmpfs storage; never connect to the installed database or a provider.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: venture-prose-claims
+    name: Narration states break-even as computed and a contradicting claim carries a check note
+    purpose: >-
+      Sweep 10: the narrated "What would have to be true" said the venture reaches break-even while the figure table read
+      it not reachable. Round 14: nothing is deleted; the narrator gets break-even as computed and one check attaches a
+      visible note. Read the real document catalogue and engine, and drive the compiled venture-bots over a recording bot rail.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-prose-claims.test.js
+    expected:
+      - Break-even is not a NOT REACHABLE figure; other unreachable figures are still named.
+      - Over the real engine, break-even facts give the reached month and run size, or say it is not reached with the horizon net income as the gap.
+      - The narrate prompt carries those facts under BREAK-EVEN AS COMPUTED and adds nothing without them.
+      - Conditional, hypothetical and scenario sentences (would have to, need, if, to reach, at $2.10 per lid, with demand tripled) are kept with no note.
+      - A sentence asserting break-even is reached (including a modal in another clause, as in would cover ... before the venture reaches break-even) is kept as written and its section gets the visible check note; no section is dropped.
+      - A plan whose computed model reaches break-even gets no note.
+      - The strict analyst retry carries STRICT_JSON and the first call does not.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: venture-landed-label
+    name: "The landed cost reads as including the BOM cost"
+    purpose: "Build the compiled model over the fixture venture and read its landed figures as the narration table carries them - no network, database or model."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-landed-label.test.js
+    expected:
+      - "The landed unit and run figures are labelled as including the BOM cost and carry it, and the narration's figure table pairs each label with its value."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-figure-units
+    name: Narrated figures read with their units
+    purpose: >-
+      Over a model the compiled engine computes from the fixture venture, the compiled proseSection renders the sweep's
+      own sentences (sweep 14: "requiring 2 of ocean freight to achieve a fill ratio of 0.8333333333333334").
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-figure-units.test.js
+    expected:
+      - Containers and weeks carry their unit word, the fill reads as a rounded percent, and a token already followed by its unit is not given it twice.
+      - A misnamed figure is said by its label, an unknown one as "a figure the model did not compute", with no id shown.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: venture-routing-words
+    name: Jarvis routes only venture questions here
+    purpose: >-
+      The routing words Venture Plan declares, read with the kernel's matching rules: "In one short sentence, what
+      workspace tools can you coordinate here?" was handed to the Venture BOM Analyst on "one" (from "cost to make one")
+      and "tools" (read as "tooling").
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-routing-words.test.js
+    expected:
+      - A general question about the assistant's tools claims no Venture Plan bot.
+      - The manifest bot entries and the persona files declare the same words.
+      - No one-word keyword reads as an everyday assistant word, and no phrase carries a number word.
+      - Tooling, unit-cost, BOM, landed-cost and lead-time questions still claim the package.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: venture-home-ui
+    name: The console's first screen reads as a decision
+    purpose: >-
+      UX audit 2026-11-05 (venture-plan--venture-home): 520 px of banners before the tabs, code names on the headline
+      cards, Delete beside Run the analysts and "not computed" for a break-even the engine had searched. The page's own
+      functions run against stub elements and every figure formula the engine registers.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-home-ui.test.js
+    expected:
+      - Every registered figure's card shows its formula in words or not at all, never camelCase or code.
+      - Break-even reads "Not within N units" with the engine's searched run, or "None" when each unit loses money.
+      - One status line reads the run, posture and publish state; its info button controls the details.
+      - Rename sends PATCH /ventures/:id with the new name; the venture menu holds switching, New venture, Rename and Delete.
+      - The head keeps Recompute and the one primary Run the analysts; the stepper is one line; the tabs are the phone bottom bar.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: venture-compare
+    name: Side-by-side scenario compare engine and HTTP route
+    purpose: >-
+      Exercise the compiled pure venture-compare module and owner-scoped GET /ventures/:id/scenarios/compare route
+      with synthetic fixtures and zero model calls.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-compare.test.js
+    expected:
+      - Exact integer micro-currency and basis-point metrics and deltas match independent buildVentureModel runs.
+      - Switching baseline inverts deltas symmetrically and surfaces both assumption value/confidence diffs and scenario lever diffs.
+      - Cardinality bounds (2 to 10 distinct scenarios), deduplication, anonymous 401, foreign-owner 404, foreign scenario id 404, zero writes and zero bot calls hold.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/fixture-venture.js
+      cleanup: All records are synthetic in-memory fixtures; nothing is written outside the test process.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-compare-browser
+    name: Side-by-side scenario compare browser contract
+    purpose: >-
+      Render tools/venture.html in headless Chromium at 1440x900 and 412x915 against the compiled venture-routes
+      over a local loopback server with zero model calls.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/venture-compare-browser.test.mjs
+    expected:
+      - Fewer than 2 scenarios shows the empty state; 3 scenarios render side-by-side metrics, deltas, provenance badges and differing assumptions.
+      - Baseline switching flips delta signs, unchecking removes columns, hostile scenario names stay literal text with zero XSS, and both desktop and mobile viewports have zero horizontal overflow and zero pageErrors.
+    prerequisites:
+      - runner:node
+      - toolchain:playwright
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Closes the loopback server and headless Chromium instance after the run.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: venture-fx-console
+    name: Exact FX decimal-to-nano parser and conversion preview guards
+    purpose: >-
+      Exercise tools/venture-fx-console.js and the parity inline helper block in tools/venture.html against the
+      compiled routes/venture-currency.js backend with zero floats and zero model calls.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-fx-console.test.js
+    expected:
+      - Decimal rate strings convert strictly to integer nano-units (1e-9) and fail closed on zero, negative, NaN, overflow, and more than 9 decimal places.
+      - Half-up-away-from-zero BigInt conversion previews agree with routes/venture-currency.js to the exact micro across sub-cent and signed tie vectors.
+      - Safe URL filtering allows only http/https links and neutralizes unsafe schemes to plain text.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tools/venture-fx-console.js
+        - tools/venture.html
+      cleanup: All values are pure in-memory vectors; nothing is written outside the test process.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-fx-console-browser
+    name: FX Evidence Console and foreign-currency quote binding browser contract
+    purpose: >-
+      Render tools/venture.html in headless Chromium at 1440x900 and 412x915 against the compiled venture-routes
+      over a local loopback server with zero model calls.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/venture-fx-console-browser.test.mjs
+    expected:
+      - Recording an immutable EUR to USD 1.085 rate snapshot displays exact rateNanos, Inspect details, zero Edit or Delete controls, and neutralizes unsafe URLs.
+      - Foreign quotes without a recorded FX snapshot show the inline prompt and block submission; bound EUR quotes preview and save both EUR and converted USD with FX provenance.
+      - Both 1440x900 desktop and 412x915 mobile viewports have zero horizontal overflow and zero pageErrors.
+    prerequisites:
+      - runner:node
+      - toolchain:playwright
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Closes the loopback server and headless Chromium instance after the run.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: venture-quote-inbox
+    name: Saved-quote inbox parser, store, and HTTP routes
+    purpose: >-
+      Exercise the compiled pure venture-quote-parser module and owner-scoped quote-inbox store and routes
+      with synthetic fixtures and zero model calls.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-quote-inbox.test.js
+    expected:
+      - Pure SHA-256 matches node crypto and deterministic parsing extracts vendor, exact integer micro-currency price, currency, MOQ, week-to-day lead time, incoterm, and quote ref across EML, CSV, Markdown, and FlateDecode PDF inputs while honestly flagging image-only PDFs.
+      - Foreign-currency promotion refuses unbound quotes with 400 fx_assumption_required before any write, bound promotion records converted reporting amounts and document SHA-256 provenance, double-promote and dismiss-after-promote return 409, and foreign owners get 404.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All records are synthetic in-memory fixtures; nothing is written outside the test process.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-quote-inbox-browser
+    name: Saved-quote inbox browser contract
+    purpose: >-
+      Render tools/venture.html in headless Chromium at 1440x900 and 412x915 against the compiled venture-routes
+      over a local loopback server with zero model calls.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/venture-quote-inbox-browser.test.mjs
+    expected:
+      - Attaching pasted and uploaded quote documents populates reviewed candidate fields with SHA-256 digests and extraction notes.
+      - Promoting USD and FX-bound EUR inbox items writes converted quotes with provenance badges, dismissing marks items dismissed, hostile filenames and vendor strings render safely without XSS, and desktop and mobile viewports have zero horizontal overflow and zero pageErrors.
+    prerequisites:
+      - runner:node
+      - toolchain:playwright
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Closes the loopback server and headless Chromium instance after the run.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never

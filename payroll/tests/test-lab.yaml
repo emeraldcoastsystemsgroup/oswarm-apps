@@ -1,0 +1,527 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register every shipped Node test suite with exact files and honest fixture boundaries; retain readiness smoke identity.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Register the schema-lock guard (2.3.5): the compiled bootstrap hands the kernel the stable package advisory-lock key.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 2.3.6: the family audience view registered beside the company one (ADR-164 D6); the audience-view case covers both and the browser fixture expects the same card under each.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | UX audit batch 7 (payroll--payroll-home): register payroll-ux-batch7 covering keyboard role="tab" switching, phone 4+More navigation, and the 4-step Add employee dialog/sheet.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 2.3.8: register product-name guard (tests/product-name.test.mjs) in the plain-Node payroll job.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 14): the calendar case now expects transcribed tables with explicit years and a refusal for a year neither holds.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 8): register payroll-deposits (lookback status, deposit-period schedule, One-Day rule, $2,500 test, and both deposit routes).
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 7): register payroll-garnish (Publication 1494, cumulative federal ceilings, levy and support priority, refusals, both engines, order routes and approval).
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 3): register payroll-flsa-records (workweek placement, split-workweek overtime, the earnings route, the 29 CFR 516.2 record and its route).
+# -----------------------------------------------------------------------------
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Retain the existing metadata-only installation probe without running a business workflow.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed payroll metadata satisfies its existing manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+  - id: payroll-ach-returns
+    name: ACH returns and notifications
+    purpose: Parse synthetic return and notification records using the compiled ACH module.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-ach-returns.test.mjs
+    expected:
+      - Return and NOC codes retain their distinct meanings and field layouts.
+      - Malformed records are refused and generated trace numbers round-trip through return parsing.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-calendar
+    name: Versioned payroll calendars
+    purpose: Exercise the compiled banking and tax-deposit calendars against fixed-year vectors.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-calendar.test.mjs
+    expected:
+      - The transcribed Federal Reserve (K.8 2026-2030) and IRS legal-holiday lists produce their separately expected dates and agree with the statutory rules used to cross-check them.
+      - Deposit and pay-date calculations handle year boundaries and flag a year whose list is a draft.
+      - A date in a year a calendar does not hold is refused by name rather than computed.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-deposits
+    name: Federal deposit schedule
+    purpose: Exercise the compiled deposit-schedule module and its two routes against the worked examples in Publication 15 (2026) section 11 and 26 CFR 31.6302-1.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-deposits.test.mjs
+    expected:
+      - The lookback period and the $50,000 line give the depositor status, and an unheld year or an amount that is not whole cents is refused in words.
+      - Deposits group by deposit period with due dates from the IRS legal-holiday calendar, including the semiweekly extra day for a holiday.
+      - The $100,000 next-day rule is tested on taxes accumulated in the period, restarts after the day it is met, and makes a monthly depositor semiweekly from the next day.
+      - The $2,500 pay-with-return test is reported per quarter, and both routes are owner-scoped, answer 422 in words, and 401 before any query.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-garnish
+    name: Garnishment orders in priority
+    purpose: Exercise the compiled garnishment allocator, both pay engines that use it, the order routes and approval against 15 U.S.C. 1673, 29 CFR 870, 31 CFR 285.11, 26 U.S.C. 6334 and Publication 1494 (2026).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-garnish.test.mjs
+    expected:
+      - Publication 1494 (2026) exempt amounts match every printed cell and the publication's four examples, and another year's table is refused.
+      - Each order meets its own federal ceiling counting what orders with priority took, and a levy takes take-home pay above the exempt amount.
+      - Support entered before a levy goes first; missing priority or allocation facts are refused in words and stop approval with 409.
+      - Approval keeps an earning-row line on its own engine and settles each order's balance by election after the run is paid.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-flsa-records
+    name: Hours by day and the FLSA record
+    purpose: Exercise the compiled workweek placement, the overtime engine for a workweek two checks share, the earnings route and the 29 CFR 516.2 record against 29 CFR 516 and 778.104.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-flsa-records.test.mjs
+    expected:
+      - A dated row's workweek comes from its date and the employer's workweek start, and a date outside the period or an undated hour beside dated ones is refused in words.
+      - A workweek two checks split is paid over the whole workweek at its weighted regular rate, less premium already paid, with voided checks left out.
+      - The 516.2 record answers each item from stored rows, names what is not on file, reads only, and answers only the caller's employee.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-checks
+    name: Check artifacts and numbering
+    purpose: Build synthetic check artifacts with in-memory numbering and vault stubs.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-checks.test.mjs
+    expected:
+      - Amounts in words agree with cents and invalid negative payments are refused.
+      - Number allocation uses its atomic contract; bank data stays masked and no MICR line is invented.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-efw2
+    name: EFW2 file invariants
+    purpose: Build electronic wage-report text in memory from synthetic employee records.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-efw2.test.mjs
+    expected:
+      - Fixed-width records, reserved fields and aggregate totals match the finished output.
+      - Unverified tax years, missing identities and invalid Social Security numbers prevent an export.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-engine
+    name: Payroll calculation known answers
+    purpose: Run hand-derived withholding, FICA, overtime and deduction vectors through the compiled engine.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-engine.test.mjs
+    expected:
+      - Tax bases, wage caps, supplemental pay and garnishment limits produce the expected cents.
+      - Negative or non-finite inputs are refused and gross, deductions and net reconcile.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-forms
+    name: Federal payroll worksheets
+    purpose: Exercise compiled 941, 940 and W-2 calculations with synthetic ledger and vault seams.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-forms.test.mjs
+    expected:
+      - Combined FICA, additional Medicare and per-employee FUTA bases reconcile to ledger amounts.
+      - W-2 readiness and code rules refuse missing identity and exclude prior-provider entries as designed.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-grossup
+    name: Gross-up round trips
+    purpose: Find gross pay through the actual compiled payroll calculation using deterministic target nets.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-grossup.test.mjs
+    expected:
+      - Computed gross reaches the requested net at the minimum cent boundary.
+      - Wage caps are respected and unsupported garnishment scenarios are refused.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-identity
+    name: Identity masking and confirmation
+    purpose: Call compiled identity handlers with synthetic router, pool and reversible test-only vault stubs.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-identity.test.mjs
+    expected:
+      - Sensitive identifiers validate, seal idempotently and remain masked in normal responses and audits.
+      - Full reveal requires explicit confirmation and its audit path before disclosure.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-nacha
+    name: NACHA file invariants
+    purpose: Build and independently read synthetic ACH text entirely in memory.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-nacha.test.mjs
+    expected:
+      - Record lengths, block padding, entry hashes and control totals agree with finished records.
+      - >-
+        Trace numbers, account-type codes and prenotes are correct; invalid routing or zero payments refuse
+        output.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-payrun
+    name: Pay-run assembly
+    purpose: Assemble synthetic earnings and deductions through compiled modules with framework ports stubbed.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-payrun.test.mjs
+    expected:
+      - >-
+        Overtime is per workweek, weighted regular rates include required pay and taxable-but-unpaid income
+        stays distinct.
+      - >-
+        Deduction priority, shared annual caps, arrears and the cash identity hold across constrained-net
+        cases.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-routes
+    name: Pay-run handler boundaries
+    purpose: Invoke compiled handlers through a fake router and recording pool without HTTP or a database.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-routes.test.mjs
+    expected:
+      - Anonymous access and missing irreversible-action confirmation stop before database calls.
+      - Owner predicates and paid-run immutability hold; shipped inline scripts parse.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-rt6
+    name: Florida RT-6 worksheet
+    purpose: Calculate a synthetic state worksheet with fixed-year values and a scripted query pool.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-rt6.test.mjs
+    expected:
+      - Per-employee year-to-date wage bases and accrued-tax reconciliation match known values.
+      - >-
+        Rate, identity, penalty and interest checks refuse unsupported output, including an invented OCR
+        scanline.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-schema-lock
+    name: Schema bootstrap advisory lock
+    purpose: >-
+      Call the compiled ensurePayrollSchema with the kernel bootstrap stubbed and assert the options it hands over,
+      so concurrent first requests on a fresh database serialise instead of racing on CREATE TABLE.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-schema-lock.test.mjs
+    expected:
+      - The bootstrap receives lockKey equal to the exported PAYROLL_SCHEMA_LOCK_KEY.
+      - The key is the stable 47120123, a positive 32-bit integer outside the kernel 4711xxxx block.
+      - The statements, owner RLS and schema requirements are otherwise unchanged.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; the kernel bootstrap is a recording stub
+        and no database is contacted.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-settle-routes
+    name: Settlement handler boundaries
+    purpose: Invoke compiled settlement handlers using a synthetic router, pool and vault.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-settle-routes.test.mjs
+    expected:
+      - NOC changes, electronic reports and check allocation require literal confirmation.
+      - >-
+        Normal ACH generation records matching traces, prenotes preserve their distinct behavior and
+        unauthenticated calls refuse.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its company (Business shell) and family (Home shell) audience views through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: payroll-ux-batch7
+    name: Payroll module tabs and 4-step employee onboarding
+    purpose: >-
+      Verify Payroll's module navigation uses semantic role="tab" buttons with keyboard arrow/Home/End switching and a phone (<600px) 4+More bottom bar, and Add employee opens as a 4-step sheet/dialog with blur validation, engine-verified Work state options, 44px W-4 switches, and Save on step 4.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-ux-batch7.test.mjs
+    expected:
+      - Module tabs use button role="tab" inside role="tablist" and switch active views and focus by ArrowLeft, ArrowRight, Home, and End.
+      - Phone (<600px) moves module navigation to Employees, Run payroll, Pay stubs, Reports, and More (Pay & file, Settlement, Settings).
+      - Work state offers the verified payroll-state-tax supportedStates() options, W-4 checkboxes render as 44px switches, and Termination date is withheld on new hires.
+      - The 4-step Add employee sheet/dialog checks required fields on blur and saves an employee from step 4.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: product-name
+    name: Person-facing Payroll text names the product Open Swarm
+    purpose: Check the compiled RT-6 worksheet caveat, ACH NOC notes, HTML surface, manifest, routes and TypeScript route sources outside comments.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/product-name.test.mjs
+    expected:
+      - The RT-6 worksheet caveat, ACH NOC notes, Payroll surface lede, notices, stub footer and confirm prompts name Open Swarm.
+      - Shipped manifest, routes, TypeScript route sources and tools files contain no product-name OSHAL or oshal outside comments.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never

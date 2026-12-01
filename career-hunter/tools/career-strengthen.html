@@ -1,0 +1,292 @@
+<!doctype html>
+<!--
+  CHANGE LOG
+  -----------------------------------------------------------------------------
+  SEQ | AUTHOR | DESCRIPTION
+  -----------------------------------------------------------------------------
+  1 | maintainer@emeraldcoastsystemsgroup.com | Follow the shared portal palette and scoped Career branding without changing screen workflows or document paper.
+  2 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (grade C): with no scored jobs the screen was one button over "Try Rescan after scoring more jobs" with no way to get there, and the intro told people to tap a mic in boxes that were not there. An empty list is now one empty state, "No gaps to work on yet", whose one primary is the step that makes gaps: Upload your résumé (Resume Studio) when no résumé is indexed, otherwise Score jobs on the Job Board (gaps come from jobs scored against the résumé). The mic line shows only above real answer boxes; Open · Answered is a segmented control once there are answered stories; Rescan gaps is a 44px secondary. Guard: tests/career-strengthen-screen.test.mjs.
+  3 | maintainer@emeraldcoastsystemsgroup.com | Career opens as its own application: load the page frame (career-frame.js and its stylesheet), which draws Career's top bar and takes the whole window when the page is the top window or the cockpit frames it.
+  4 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, change 5: résumé carries its accents in the lines a person reads.
+  5 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, changes 4, 12, 13 and 14: one name for each page. The page is titled and headed Improve it (was Strengthen), the name it has under Résumé in the bar; its empty state says My jobs. Guard: tests/career-page-names.test.mjs.
+  6 | maintainer@emeraldcoastsystemsgroup.com | 1.55.0: the page is named Improve my résumé. "Improve it" says nothing where the name stands alone (the workspace group's toolbar, the cockpit's main menu, a sentence that sends a person there), so the title and the heading carry the whole name. Career's own bar still says Improve it under Résumé.
+  7 | maintainer@emeraldcoastsystemsgroup.com | Name the existing saved-job Check my fit action as the next step that produces résumé gaps.
+-->
+
+<!--
+  Career Hunter — native Strengthen surface (Phase 4): the "talk and it strengthens
+  your resume" flow. Reads gap themes via /api/career-hunter/strengthen; each theme carries the
+  engine's own interviewer question (gaps.THEMES[].prompt). An answer saves the example AND
+  enriches the durable profile (so future tailored resumes pull it) — and the bullets that
+  augmentation actually wrote are read back from /api/career-hunter/strengthen/changelog and
+  shown, because the augmentation runs detached and cannot answer on the POST.
+  Dictation comes from /api/career-hunter/static/mic.js (Web Speech API, no key, no cost).
+  Author: roger.murphy@emeraldcoastsystemsgroup.com
+-->
+<html lang="en" data-theme="midnight" data-career-surface="strengthen-ui"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Improve my résumé</title>
+<!-- Framework theme tokens + the bootstrap that picks the operator's theme and follows it live.
+     Custom properties do NOT cross an iframe boundary, so the surface must carry the tokens and
+     set its own data-theme; theme files scope to [data-theme="…"] with no :root fallback, hence
+     the default above. -->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<script src="/api/career-hunter/static/mic.js" defer></script>
+<style>
+  /* Short alias names kept, but DERIVED from the framework tokens — no hardcoded hex, so all
+     eleven themes work instead of only the dark ones. */
+  :root { --bg:var(--bg-primary); --panel:var(--bg-card); --panel2:var(--bg-tertiary); --line:var(--border-color); --text:var(--text-primary); --muted:var(--text-muted); --accent:var(--accent-primary); --accent2:var(--status-success); --warn:var(--status-warning); }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { max-width:820px; margin:0 auto; padding:22px 22px 60px; }
+  h1 { font-size:20px; margin:0 0 4px; } .sub { color:var(--muted); font-size:12.5px; margin:0 0 16px; line-height:1.5; }
+  .bar { display:flex; gap:10px; align-items:center; margin:0 0 16px; }
+  .btn { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 13px; font-size:12.5px; cursor:pointer; } .btn:hover { border-color:var(--accent); }
+  .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); } .btn.ghost { background:transparent; color:var(--muted); }
+  .btn[disabled] { opacity:.55; cursor:default; }
+  .prog { color:var(--muted); font-size:12px; margin-left:auto; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:13px; padding:16px 18px; margin-bottom:11px; }
+  .card.focus { border-color:var(--accent); }
+  .q { font-size:15px; font-weight:600; margin:0 0 3px; }
+  .desc { color:var(--muted); font-size:12px; margin:0 0 6px; line-height:1.45; }
+  .impact { color:var(--warn); font-size:12px; margin:0 0 8px; }
+  .ask { font-size:13.5px; line-height:1.5; margin:0 0 10px; }
+  textarea { width:100%; min-height:84px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:9px; padding:10px 12px; font-size:13px; font-family:inherit; resize:vertical; }
+  .ans { display:flex; gap:8px; margin-top:9px; align-items:center; }
+  .note { color:var(--muted); font-size:12px; margin:9px 0 0; }
+  .answered { background:var(--bg-card-hover); border-color:var(--accent2); }
+  .answered .q { color:var(--accent2); } .resp { color:var(--text); font-size:13px; line-height:1.5; white-space:pre-wrap; margin:6px 0 0; }
+  .pill { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; padding:2px 8px; border-radius:10px; background:var(--panel2); color:var(--muted); }
+  .grp { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:18px 0 8px; }
+  .empty { color:var(--muted); font-size:13px; padding:40px; text-align:center; border:1px dashed var(--line); border-radius:12px; }
+  .added { border:1px solid var(--accent2); border-radius:13px; padding:13px 17px; margin:0 0 14px; background:var(--bg-card-hover); }
+  .added h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--accent2); margin:0 0 8px; }
+  .added .item { margin:0 0 10px; } .added .item:last-child { margin-bottom:0; }
+  .added .it { font-size:12.5px; color:var(--muted); margin:0 0 4px; }
+  .added ul { margin:0; padding-left:18px; } .added li { font-size:13px; line-height:1.5; margin:0 0 3px; }
+  .toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:9px 15px; font-size:13px; opacity:0; transition:opacity .2s; pointer-events:none; } .toast.show { opacity:1; }
+  ::-webkit-scrollbar{width:11px;height:11px} ::-webkit-scrollbar-thumb{background:var(--scrollbar-thumb);border-radius:6px} ::-webkit-scrollbar-track{background:transparent}
+  html{scrollbar-width:thin;scrollbar-color:var(--scrollbar-thumb) transparent}
+  @media (max-width:640px){
+    .wrap { padding:14px 14px 48px; }
+    textarea { font-size:16px; }
+    .ans { flex-wrap:wrap; }
+    .ans .btn { flex:1 1 auto; min-height:40px; font-size:14px; }
+    .bar { flex-wrap:wrap; }
+    .prog { margin-left:0; width:100%; }
+  }
+</style>
+  <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<link rel="stylesheet" href="/api/career-hunter/static/career-theme.css">
+<link rel="stylesheet" href="/api/career-hunter/static/career-frame.css"><script src="/api/career-hunter/static/career-frame.js"></script></head>
+<body>
+<div class="wrap">
+  <h1>Improve my résumé</h1>
+  <p class="sub" id="intro">Gaps the AI found across your matched jobs, grouped into themes.</p>
+  <p class="sub" id="micHint" hidden>Answer one with a real example: type it, or tap the mic in its box. It is woven into your profile, so every future tailored résumé pulls from it.</p>
+  <div class="bar">
+    <button class="ck-btn" id="rescanBtn" onclick="rescan()">↻ Rescan gaps</button>
+    <span class="prog" id="prog"></span>
+  </div>
+  <div class="ck-seg" id="gapView" role="tablist" aria-label="Show gaps" hidden>
+    <button type="button" role="tab" aria-selected="true" data-view="open">Open<span class="n" id="nOpen"></span></button>
+    <button type="button" role="tab" aria-selected="false" data-view="answered">Answered<span class="n" id="nAnswered"></span></button>
+  </div>
+  <div id="stories"></div>
+  <div id="added"></div>
+  <div id="list"></div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="/api/career-hunter/static/career-job-actions.js"></script>
+<script>
+const $=id=>document.getElementById(id); const listEl=$('list'), toastEl=$('toast'), progEl=$('prog'), addedEl=$('added');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const GENERIC_ASK='Give a concrete example of your experience here — what you built or owned, and the outcome.';
+const byKey={};          // key -> theme, so an in-flight answer knows its title
+const added=[];          // what augmentation wrote, newest first; survives a list reload
+function toast(m){ toastEl.textContent=m; toastEl.className='toast show'; setTimeout(()=>toastEl.className='toast',2600); }
+
+// ── ADR-141 D7: the story review — one defensible story per job title ─────────────────────
+// A bullet asserts; a story proves. This walks YOUR roles, asks about the one still missing a
+// story, and keeps your answer against the bullet it supports so every tailored résumé can cite
+// evidence. It shares the page's mic-friendly answer box; nothing here touches the gap themes.
+const storiesEl=$('stories');
+let storyState=null;
+
+function storyCard(){
+  if(!storyState || !storyState.total) return '';
+  const done=storyState.withStory, total=storyState.total;
+  const head=`<div class="grp">Your stories — ${done} of ${total} roles</div>`;
+  if(storyState.complete){
+    return head+`<div class="card answered"><p class="q">Every role has a story. Your tailored résumés cite them as evidence.</p></div>`;
+  }
+  const next=storyState.next;
+  return head+`<div class="card focus" id="story-card">
+    <p class="q">${esc(next.question)}</p>
+    <textarea id="story-ta" placeholder="Type it, or tap the mic and just talk…"></textarea>
+    <div class="ans">
+      <button class="btn primary" id="story-save" onclick="answerStory()">Save this story</button>
+    </div>
+    <p class="note" id="story-note"></p>
+  </div>`;
+}
+
+async function loadStories(){
+  try{
+    const r=await fetch('/api/career-hunter/stories');
+    if(!r.ok) throw new Error('unavailable');
+    storyState=await r.json();
+  }catch(_){ storyState=null; }
+  storiesEl.innerHTML=storyCard();
+}
+
+async function answerStory(){
+  const ta=$('story-ta'); const note=$('story-note'); const btn=$('story-save');
+  const response=(ta&&ta.value||'').trim();
+  if(!response){ toast('Tell it in your own words first'); return; }
+  btn.disabled=true; note.textContent='Saving…';
+  try{
+    const r=await fetch('/api/career-hunter/stories/answer',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({role:storyState.next.index,response})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||!j.ok){ note.textContent=j.error||'That did not save — try again.'; btn.disabled=false; return; }
+    toast('Story saved to '+(j.role||'your profile'));
+    await loadStories();
+  }catch(_){ note.textContent='That did not save — try again.'; btn.disabled=false; }
+}
+
+function openCard(t,focus){
+  return `<div class="card${focus?' focus':''}" id="card-${esc(t.key)}">
+    <p class="q">${esc(t.title||t.key)}</p>
+    ${t.desc?`<p class="desc">${esc(t.desc)}</p>`:''}
+    <p class="impact">Costs you ~${t.n_jobs} in-lane job${t.n_jobs===1?'':'s'}.</p>
+    <p class="ask">${esc(t.prompt||GENERIC_ASK)}</p>
+    <textarea id="ta-${esc(t.key)}" placeholder="Type it, or tap the mic and just talk…"></textarea>
+    <div class="ans">
+      <button class="btn primary" id="save-${esc(t.key)}" onclick="answer('${esc(t.key)}')">Save &amp; strengthen</button>
+      <button class="btn ghost" onclick="setStatus('${esc(t.key)}','skipped')">Skip</button>
+    </div>
+    <p class="note" id="note-${esc(t.key)}"></p>
+  </div>`;
+}
+function answeredCard(t){
+  return `<div class="card answered">
+    <p class="q">✓ ${esc(t.title||t.key)} <span class="pill">answered</span></p>
+    ${t.response?`<div class="resp">${esc(t.response)}</div>`:''}
+    <div class="ans"><button class="btn ghost" onclick="setStatus('${esc(t.key)}','open')">Reopen</button></div>
+  </div>`;
+}
+
+function renderAdded(){
+  if(!added.length){ addedEl.innerHTML=''; return; }
+  addedEl.innerHTML=`<div class="added"><h2>Profile updates</h2>`+added.map(a=>`
+    <div class="item"><p class="it">${esc(a.title)}</p>${
+      a.bullets.length ? `<p class="it">Added to your profile:</p><ul>${a.bullets.map(b=>`<li>${esc(b)}</li>`).join('')}</ul>`
+      : `<p class="it">${esc(a.message||'Saved — nothing new to add; your example is stored on this theme.')}</p>`
+    }</div>`).join('')+`</div>`;
+}
+function note(key,text){ const el=$('note-'+key); if(el) el.textContent=text; }
+
+let gapView='open';
+{const gv=$('gapView');if(gv&&typeof gv.addEventListener==='function')gv.addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(!b)return;gapView=b.dataset.view;gv.querySelectorAll('[data-view]').forEach(x=>x.setAttribute('aria-selected',String(x===b)));load();});}
+/* §4.8: the one action that makes gaps. Gaps come from jobs scored against an indexed résumé. */
+async function emptyGaps(){
+  let hasResume=true;
+  try{const r=await fetch('/api/career-hunter/resume/state',{cache:'no-store'});if(r.ok)hasResume=Boolean((await r.json()).hasResume);}catch(_){}
+  const [tool,href,label]=hasResume?['career-board','/api/career-hunter/board-native','Check my fit in My jobs']:['career-resume-studio','/api/career-hunter/resume-studio','Upload your résumé'];
+  listEl.innerHTML=`<div class="ck-empty"><div class="ck-empty-icon" aria-hidden="true">✨</div><h2>No gaps to work on yet</h2><p>Gaps come from jobs scored against your résumé.${hasResume?' Open a saved job and choose Check my fit.':''}</p><a class="ck-primary" id="gapNext" data-career-tool="${tool}" href="${href}">${label}</a></div>`;
+  $('gapNext').onclick=e=>{if(window.parent===window)return;e.preventDefault();CareerJobActions.navigate(tool,href);};
+}
+async function load(){
+  loadStories();
+  listEl.innerHTML='<div class="empty">Loading gaps…</div>';
+  try {
+    const { themes=[], total=0 } = await (await fetch('/api/career-hunter/strengthen')).json();
+    themes.forEach(t=>{ byKey[t.key]=t; });
+    const addr=themes.filter(t=>t.addressable && (t.n_jobs>0 || t.status!=='open'));
+    const open=addr.filter(t=>t.status==='open' && t.n_jobs>0).sort((a,b)=>b.n_jobs-a.n_jobs);
+    const answered=addr.filter(t=>t.status==='answered');
+    const skipped=addr.filter(t=>t.status==='skipped');
+    progEl.textContent=`${answered.length} answered · ${open.length} open`;
+    const mic=$('micHint'),gv=$('gapView');if(mic)mic.hidden=!(open.length&&gapView==='open');
+    if(gv){gv.hidden=!answered.length;$('nOpen').textContent=open.length||'';$('nAnswered').textContent=answered.length||'';}
+    if(!open.length && !answered.length){ await emptyGaps(); return; }
+    let html='';
+    if(gapView==='answered'&&answered.length) html+=answered.map(answeredCard).join('');
+    else if(open.length) html+=`<div class="grp">Highest impact — answer one</div>`+openCard(open[0],true)+open.slice(1,8).map(t=>openCard(t,false)).join('');
+    else html+='<div class="ck-empty"><h2>Every open gap is answered</h2><p>Rescan after more jobs are scored to find new ones.</p></div>';
+    if(skipped.length&&gapView==='open') html+=`<div class="grp">Skipped (${skipped.length})</div>`+skipped.map(t=>`<div class="card"><p class="q" style="color:var(--muted)">${esc(t.title||t.key)}</p><div class="ans"><button class="btn ghost" onclick="setStatus('${esc(t.key)}','open')">Reopen</button></div></div>`).join('');
+    listEl.innerHTML=html;
+  } catch(e){ listEl.innerHTML='<div class="empty">Could not load: '+esc(e.message)+'</div>'; }
+}
+
+/* The augmentation child owns this user's engine slot while it runs, so a 409 here means
+   "still weaving", not a failure; 429 is the global engine ceiling — same retry, different
+   cause. Anything else is a real read of the durable audit. */
+async function fetchChangelog(){
+  const r=await fetch('/api/career-hunter/strengthen/changelog');
+  if(r.status===409||r.status===429) return { status:'in-progress', entries:[] };
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  const d=await r.json();
+  return { status:d.status||'idle', entries:Array.isArray(d.entries)?d.entries:[] };
+}
+function newestAt(entries){ return entries.reduce((a,e)=>(e&&e.at>a?e.at:a),''); }
+function pickEntry(entries,baseline,title){
+  const sorted=entries.slice().sort((a,b)=>(a.at<b.at?1:-1));
+  return sorted.find(e=>baseline!==null ? e.at>baseline : String(e.facts||'').indexOf(title)===0) || null;
+}
+/* Each poll is NOT a cheap read — the changelog route claims an engine capacity slot and
+   spawns the CLI. Back off 3s→10s instead of hammering every 3s: ~11 spawns over the same
+   ~90s window a fixed 3s cadence would hit 30 times. */
+async function waitForEntry(baseline,title){
+  let idle=0, fails=0;
+  for(let i=0;i<12;i++){
+    await sleep(Math.min(3000+i*1000,10000));
+    let d;
+    try { d=await fetchChangelog(); fails=0; }
+    catch(e){ if(++fails>=3) return { pending:true, changelog:[] }; continue; }
+    if(d.status==='in-progress'){ idle=0; continue; }
+    const hit=pickEntry(d.entries,baseline,title);
+    if(hit) return hit;
+    if(++idle>=2) return null;   // engine idle twice with nothing new: augmentation added nothing
+  }
+  return { pending:true, changelog:[] };
+}
+
+async function answer(key){
+  const ta=document.getElementById('ta-'+key); const response=(ta&&ta.value||'').trim();
+  if(!response){ toast('Type or dictate an example first'); return; }
+  const title=(byKey[key]&&byKey[key].title)||key;
+  const save=$('save-'+key); if(save) save.disabled=true;
+  note(key,'Saving your example…');
+  let baseline=null;
+  try { const b=await fetchChangelog(); if(b.status!=='in-progress') baseline=newestAt(b.entries); } catch(e){ /* poll falls back to title matching */ }
+  try {
+    const r=await fetch('/api/career-hunter/strengthen/answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,response})});
+    if(r.status!==202&&!r.ok) throw new Error('HTTP '+r.status);
+  } catch(e){ if(save) save.disabled=false; note(key,''); toast('Failed: '+e.message); return; }
+  note(key,'Saved — weaving it into your profile…');
+  const hit=await waitForEntry(baseline,title);
+  const bullets=(hit&&Array.isArray(hit.changelog))?hit.changelog:[];
+  added.unshift({ title, bullets, message: hit&&hit.pending
+    ? 'Still weaving this in — reopen this screen shortly to see what was added.'
+    : 'Saved — nothing new to add; your example is stored on this theme.' });
+  renderAdded();
+  if(bullets.length) toast('Added to your profile');
+  load();
+}
+
+async function setStatus(key,status){
+  try { const r=await fetch('/api/career-hunter/strengthen/'+encodeURIComponent(key)+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});
+    if(!r.ok) throw new Error('HTTP '+r.status); load();
+  } catch(e){ toast('Failed: '+e.message); }
+}
+async function rescan(){
+  try { await fetch('/api/career-hunter/strengthen/scan',{method:'POST'}); toast('Rescanning gaps…'); setTimeout(load,1500); }
+  catch(e){ toast('Failed: '+e.message); }
+}
+load();
+</script>
+</body></html>

@@ -1,0 +1,1277 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register all shipped package tests with explicit runner and fixture boundaries; retain readiness smoke identity.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Register actual Home/New palette, input retention, optional application colors and cross-tab browser proof.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Register actual responsive workspace layout, distinct templates, keyboard navigation and unchanged studio access boundaries.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register real Scan-to-Print launchers, access-gated owner summaries and query-free handoffs using the existing isolated Create fixture.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Register seven editor suites with explicit model, browser, HTTP, PostgreSQL and real core admission boundaries.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Include real shared-pool concurrency and queued authorization checks in the existing editor authorization recipe.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Register original editable templates and real gallery, project, export and access behavior.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Register shared artifact handoffs and bounded read-only editor context against the real core contracts.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Retain the Home boot-order guard for the access-gated artifact handoff in the existing surface recipe.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Register the brand kit: shared contract, HTTP boundary, PostgreSQL ownership and the real page, editor and Home in Chromium.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Register the owner-role row-security proof: the api owns these tables and is the role that reads them, so the exact-owner policy only filters anything once the tables are FORCEd, and every other recipe here reads them through a role that is not the owner.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Extend the owner-role row-security recipe with the platform identity arm: the same policy must also be satisfiable by the oshal.current_sub / oshal.current_issuer stamp core's catalog-driven /api/me export and delete arrive with, or forcing these tables makes a person's export omit their projects and their deletion remove nothing, both reporting success.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 1.8.3 image filters: the model, renderer and workspace recipes now also cover saturation, grayscale, sepia and blur, named looks, neutral-value omission and preview-equals-export pixels.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | 1.8.4 region selection: register the source-pixel coordinate model (zoom, crop, rotation, resize, stale and ambiguous refusals) and the real-pointer Chromium proof that also checks the bounded read-only Jarvis region context.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | 1.9.0 region regeneration: register the real-sharp compositing boundary, the HTTP admission boundary with the named fixture provider and the disposable-PostgreSQL candidate/accept/reject/cancel lifecycle; the owner-RLS and core-authorization recipes now also cover create_region_edits, project.generate and the generator role.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | 1.9.1 region edit panel: register the real-Chromium proof that runs two complete generate, manual edit, regenerate, edit cycles through the real editor and the real compiled routes over a disposable PostgreSQL with the named fixture provider.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | 1.9.2 Edit video: the surface, New and workspace recipes now also cover the create-video-editor tile, card and quick start that open Video Studio's own editor.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | 1.9.3 audience views: register the audience-view contract and behaviour case (the view fed by the real compiled router over a strict read-only pool double).
+# 19 | maintainer@emeraldcoastsystemsgroup.com | 1.9.4 cost consent: extend HTTP, PostgreSQL and real-editor recipes with explicit cap validation, post-queue refusal, legacy compatibility and click-time disclosure snapshots; registration is not execution evidence.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | 1.9.5 command-line image rails: the HTTP and PostgreSQL recipes now also expect the operator-only antigravity-cli rail to serve the operator, a refused or unavailable caller to be reported not configured with no other provider tried, and codex-cli to stay refused.
+# 21 | maintainer@emeraldcoastsystemsgroup.com | 1.9.6 Brand Graphics: register the real Home, Quick start and New launchers, the access-gated owner summary and the exact handoffs on the existing isolated Create fixture.
+# 22 | maintainer@emeraldcoastsystemsgroup.com | Register the catalog binding guard: the create-editor concierge turn and every route tool are bound to named permissions a workspace member holds, an unbound bot stays refused, and owners delete only their own records.
+# 23 | maintainer@emeraldcoastsystemsgroup.com | Register real PSD format, forced-owner source transactions and desktop/phone original-preserving browser proof without container provisioning.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | 1.15.3: agent colour names become hex and a refused agent project says why (editor-agent and editor-api expectations).
+# 25 | maintainer@emeraldcoastsystemsgroup.com | 1.15.4: the schema checked before a card is held and the worked drawing (editor-agent expectations).
+# 26 | maintainer@emeraldcoastsystemsgroup.com | 1.16.0: the generated-image route's refusals (region-edit HTTP expectations) and its save against the real store (generated-image-postgres).
+# -----------------------------------------------------------------------------
+# 27 | maintainer@emeraldcoastsystemsgroup.com | Register deterministic statement-clock create/append/read/list/history equality with immutable images and owner/revision guards.
+# 28 | maintainer@emeraldcoastsystemsgroup.com | Register fourteen-module discovery parity and actual CAD/LoRA Home/New access, navigation and owner-summary guards without a browser, CAD engine or training job.
+# 29 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (create--create-editor): register the editor's app row, autosave, Insert, bar-only tool options, one Format inspector and 16 px offset browser proof at 412x915 touch and 1440x900.
+# 30 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06: New merges into Home as a sheet; register the Home cards unit case (meta in words, match counts, planned controls, Blank starts, skeletons) and restate the workspace and New expectations for the merged Home.
+# 31 | maintainer@emeraldcoastsystemsgroup.com | Name Tier-B API tools create-list-projects and create-export-document on their backing editor-api case (AGY-24).
+# 31 | maintainer@emeraldcoastsystemsgroup.com | Roger, 2026-11-17 02:22Z (production): register create-concierge-entry, Create's Image editor and Portrait screens inside the shipped Today page, where every concierge entry a person sees is pressed for real and must open the one chat window as that screen's own application's concierge.
+# 32 | maintainer@emeraldcoastsystemsgroup.com | 1.20.4: register editor-text-styling-browser (CREATE-TOOL-CREATE-04) covering text styling controls, double-click in-place canvas typing, PNG/SVG export, and concierge apply-edits.
+# 33 | maintainer@emeraldcoastsystemsgroup.com | Quote the case editor-flip-browser expected line in single quotes. The plain value held ": ", so the kernel's serde_yaml refused the whole catalog ("the catalog is not valid YAML") and this package's Test Lab showed no case; js-yaml and PyYAML refused it too. The text is unchanged and no case was added or removed.
+# 34 | maintainer@emeraldcoastsystemsgroup.com | 1.20.5: register create-parity-1205 and editor-parity-1205-browser covering CREATE-TOOL-CREATE-02, -08, -10, -29 and CREATE-TOOL-BRAND-01..-03.
+# 35 | maintainer@emeraldcoastsystemsgroup.com | Register saved layer read discovery and the current editing contract before held changes.
+version: 1
+cases:
+  - id: editor-foundation-adapter
+    name: Shared editor properties retain Create commands and history
+    purpose: Verify the actual foundation adapter against immutable Create validation, stale unsaved identities, inherited locks and group scaling.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/editor/foundation-adapter.test.mjs]
+    expected:
+      - Supported properties call the existing validated edit/history path and failed mutations preserve the project.
+      - Two unsaved drafts have distinct identities; stale selection, locked ancestors and withdrawn authority refuse changes.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 512 }
+    installation: never
+  - id: editor-foundation-browser
+    name: Shared editor canvas, properties and document handoff
+    purpose: Drive the actual editor and shared foundation through selection, typed edits, saved revisions, AI handoff and phone drawers.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files: [tests/browser/create-foundation-proof.mjs]
+    expected:
+      - Canvas selections and shared properties retain unrelated editable objects through undo, save and reopen.
+      - Invalid and stale focused fields remain recoverable and cannot publish a revision or change another target.
+      - The existing handoff saves focused text before reading and returns an editable same-layer update.
+      - Read-only permissions hold and phone drawers retain a usable canvas without horizontal page overflow.
+    prerequisites: [runner:playwright, browser:chromium, harness:oshal-core-root, core:dependencies, core:shared-theme-assets, core:editor-foundation]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/browser/create-editor-fixture.mjs]
+      cleanup: Close loopback servers, synthetic stores and the exact owned Chromium process; no installed projects or model providers.
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+  - id: create-concierge-entry
+    name: Every concierge entry on Create's screens opens that screen's own concierge
+    purpose: Roger, 2026-11-17 02:22Z, in production - the Image editor's concierge button could not be clicked and Portrait's Jarvis ball opened create-editor. Open Create's Image editor and Portrait screens inside the shipped Today page (the kernel platform export) and press every concierge entry a person sees, as a person does.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files: [tests/browser/create-concierge-entry-proof.mjs]
+    expected:
+      - At 1440x900 with a mouse and 412x915 with touch, each concierge entry a person can see on the screen (Today's bar Concierge, the floating ball, the screen's own Concierge) is pressed with Playwright's own actionability, never forced and never a script click.
+      - Each press opens exactly one window, the one Jarvis chat window with its message box ready, at /api/jarvis/?concierge=<app>&bot=<that app's chat bot>.
+      - The Image editor opens Create's concierge (create-editor); Portrait opens Portrait Studio's (portrait-artist), not Create's.
+    prerequisites: [runner:playwright, browser:chromium, harness:oshal-core-root, core:dependencies, runtime:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/browser/create-editor-fixture.mjs]
+      cleanup: Close loopback servers, synthetic stores and the exact owned Chromium process; no installed projects or model providers.
+    limits: { timeoutMs: 180000, maxMemoryMb: 1024 }
+    installation: never
+  - id: create-concierge-layer-read-discovery
+    name: Create concierge discovers saved layers and proposes edits with the current contract
+    purpose: Keep common saved layer questions discoverable within the prompt and require the existing current contract and exact owned revision before a held edit.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-editor-persona.test.js]
+    expected:
+      - The current project context and ordinary layer and shape terms identify the saved-project read.
+      - The concise write description leaves space for read tools and directs edits to the current contract.
+      - The typed write still requires the exact base revision and holds the operations for approval.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: No persisted data or provider calls.
+    limits: { timeoutMs: 10000, maxMemoryMb: 128 }
+    installation: never
+  - id: editor-ux-audit-browser
+    name: The image editor's app row, Insert tools and one Format inspector
+    purpose: Drive the actual editor and shared foundation at 412x915 touch and 1440x900 through the UX audit's fixes for create--create-editor.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files: [tests/browser/create-editor-ux-proof.mjs]
+    expected:
+      - One app row of at most 48px holds the image's document menu, Undo, Redo, a Saved caption and one primary; Add opens the Insert sheet on a phone and Save is never the primary.
+      - Automatic saving saves a new image with content through the same create route; Save returns only while Save automatically is off; Delete image is the document menu's last item.
+      - MEDIA-CREATE-IMAGE-NAME-001 confirms a name by keyboard, autosaves it, and opens the same title and layer from My projects after reload.
+      - The pen's Closed path, Finish and Cancel and the Select tool's options appear in the canvas bar only while their tool is on, and the canvas does not move when they do.
+      - The duplicate Selected layer form is gone, Format with nothing selected edits the canvas, and a second new layer lands 16 px from the first.
+      - On a desktop Insert is a 48px rail, the concierge starts closed and says image, and Export becomes the finishing primary once the canvas has content.
+    prerequisites: [runner:playwright, browser:chromium, harness:oshal-core-root, core:dependencies, core:shared-theme-assets, core:editor-foundation]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/browser/create-editor-fixture.mjs]
+      cleanup: Close loopback servers, synthetic stores and the exact owned Chromium process; no installed projects or model providers.
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+  - id: psd-parser
+    name: Bounded real PSD format and editable layer profile
+    purpose: Decode original raw/RLE binary PSD and licensed upstream corpus with independent pixels, native group geometry and explicit unsupported findings.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/editor/psd-reader.test.mjs, tests/psd-contract.test.mjs]
+    expected:
+      - Real raw/RLE planes, alpha, opacity, Unicode and normal folders become bounded editable layer data.
+      - Unsupported semantics refuse editable conversion and transparent merged caches refuse flattened fallback.
+      - Corrupt/truncated/oversized inputs refuse without expansion; original source and fresh grants remain separate contracts.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 512 }
+    installation: never
+  - id: psd-source-transactions
+    name: Actual owned PSD original and image publication
+    purpose: Run the real compiled routes, PNG codec and forced-RLS migrations in one uniquely owned shared35689 database; never launch or remove a container.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/psd-api.test.mjs]
+    expected:
+      - Real imported PNG pixels, editable revisions and exact full4MiB original bytes survive reopening.
+      - Sealed replay is idempotent; source/image/project writes and current revocation roll back together.
+      - Foreign/inactive/Reader/export denial, original immutability and whole-pipeline quotas are enforced independently.
+    prerequisites: [runner:node-test, harness:oshal-core-root, core:dependencies]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close owned loopback endpoints/pools and drop only this case's unique database/role on127.0.0.1:35689; shared container untouched.
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: psd-human-browser
+    name: Actual desktop and phone PSD review and editing
+    purpose: Drive current Create HTML/model/renderer and original download through the owned shared35689 fixture; manual operation needs no provider.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/psd-browser.test.mjs]
+    expected:
+      - Review cancellation saves nothing; editable import preserves real pixels/groups, undo/redo and immutable save/reopen.
+      - Original browser download is exact and unsupported text offers only explicit flattened conversion.
+      - Phone controls/dialogs remain within the viewport; uncertain transport retries preserve the sealed key.
+    prerequisites: [runner:node-test, browser:chromium, harness:oshal-core-root, core:dependencies]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close own browser/server/pools and drop only the case's unique database/role; no containers are provisioned or removed.
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: region-edit-browser
+    name: Change a region in the real editor, twice
+    purpose: Drive the real editor in Chromium through the real compiled Create routes over a disposable PostgreSQL with the named create-region-fixture-provider.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files: [tests/browser/create-region-edit-proof.mjs]
+    expected:
+      - Before sending, the panel names the region, its layer and the saved revision, and the configured image service with its cost.
+      - Two complete generate, manual edit, regenerate, edit cycles land as revisions 2 and 4; every manual change is kept and the title stays editable text; undo and redo step across an accepted candidate.
+      - A delayed candidate is refused after a newer manual save locked its target and after another tab saved; reject, cancel and a provider failure leave the project as it was.
+      - Without project.generate the panel explains why and no region request is ever sent.
+      - A free disclosure captured at the click stays free across asynchronous save and a paid refresh; refusal generates nothing and only another explicit click submits a paid cap.
+      - Missing, string-valued or unsupported consent versions and missing or unknown cost classes disable region submission.
+    prerequisites: [runner:playwright, browser:chromium, harness:oshal-core-root, core:dependencies, core:shared-theme-assets, service:docker, image:postgres-16-alpine-local]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/browser/create-region-edit-fixture.mjs, tests/region-edit.fixture.mjs, tests/project-api.fixture.mjs, tests/project-postgres.fixture.mjs]
+      cleanup: Close browser contexts and loopback servers, remove the unique PostgreSQL fixture container and temporary storage; synthetic actors and a named fixture provider only.
+    limits: {timeoutMs: 300000, maxMemoryMb: 1536}
+    installation: never
+  - id: region-edit-composite
+    name: Region compositing leaves everything outside the region untouched
+    purpose: Composite real provider-shaped answers into real images with sharp and compare every decoded pixel against the mask the compositor used.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/region-edit-composite.test.mjs
+    expected:
+      - Every pixel the mask does not cover is byte-identical to the source, and every fully covered pixel is the provider's answer.
+      - An inward feather softens only inside the region; box, rotated-quad and whole-image regions replace exactly what they cover.
+      - The provider anchor is exactly the crop box; empty, non-image, SVG, GIF, oversized and size-mismatched inputs are refused.
+    prerequisites:
+      - runner:node
+      - core:dependencies
+      - harness:oshal-core-root
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/region-edit.fixture.mjs
+        - tests/project-api.fixture.mjs
+      cleanup: In-memory synthetic images only; no files, database, network or provider.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: region-edit-api
+    name: Region edit HTTP admission with a named fixture provider
+    purpose: Drive the compiled region-edit routes over real HTTP with the explicitly named create-region-fixture-provider and a strict non-writing database double.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/region-edit-api.test.mjs
+    expected:
+      - Every region route refuses a missing project.view, project.read, project.generate or project.change before decoding, storage or any provider call.
+      - Unknown fields, bad revisions, instructions and selections, bad IDs, tenant selectors and inactive identities are refused without database work.
+      - The provider report names the fixture provider and cost class, refuses the CLI transport and never generates.
+      - Provider reports advertise numeric costConsentVersion 1; malformed supplied maxCostClass values are refused before storage, provider resolution or generation.
+      - The operator-only antigravity-cli rail is reported configured for the operator; a caller the kernel refuses, or whose provider is not available to them, is reported not configured with no provider tried and no generation; codex-cli stays refused.
+    prerequisites:
+      - runner:node
+      - core:dependencies
+      - harness:oshal-core-root
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/region-edit.fixture.mjs
+        - tests/project-api.fixture.mjs
+      cleanup: Close loopback servers and remove owned temporary asset directories; synthetic actors and a named fixture provider only.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 512
+    installation: never
+  - id: generated-image-postgres
+    name: A picture from a sentence in PostgreSQL
+    purpose: Apply the real migrations to a uniquely named disposable PostgreSQL and run the generated-image route over real HTTP with the explicitly named fixture provider.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/generated-image-postgres.test.mjs
+    expected:
+      - A sentence makes a new project whose one layer is the saved picture, served to its owner.
+      - With an id the picture is a new centred layer and one new revision, and the rest of the project is kept.
+      - Another owner cannot add to a project, and a failed generation saves nothing and reports the provider's words.
+      - The daily ceiling refuses before the provider is asked, per person.
+      - A generator still waking is asked again inside the request, so the person approves once.
+      - One call makes a project and draws it; a refused batch leaves no project and says why.
+    prerequisites:
+      - runner:node
+      - core:dependencies
+      - harness:oshal-core-root
+      - service:docker
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/project-postgres.fixture.mjs
+        - tests/project-api.fixture.mjs
+        - tests/region-edit.fixture.mjs
+      cleanup: Remove the uniquely named disposable PostgreSQL and owned temporary asset directories; synthetic actors and a named fixture provider only.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 512
+    installation: never
+  - id: region-edit-postgres
+    name: Region edit candidates, acceptance and ownership in PostgreSQL
+    purpose: Apply the real migrations to a uniquely named disposable PostgreSQL and run the whole region-edit lifecycle over HTTP with the named fixture provider.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/region-edit-postgres.test.mjs
+    expected:
+      - A candidate changes only the region; accepting it appends one child revision on the revision the person holds and records its source revision.
+      - Two generate, manual edit, regenerate, manual edit cycles keep every manual change.
+      - A late candidate never replaces a newer manual revision; replaced or locked targets are refused; cancel, failure and timeout keep the last revision.
+      - A second owner and a colliding issuer see and act on nothing, down to the forced policy; revocation during generation discards the result.
+      - One request in flight per person, a rolling daily ceiling, cleanup that keeps pending candidates, and no provider or cost for manual editing.
+      - Explicit free and paid caps permit only known compatible providers; omitted caps retain legacy paid behavior.
+      - Free-to-paid or unknown provider changes while queued fail before either generation method or accounting; the checked provider instance is used without fallback.
+      - The operator's edit on the operator-only antigravity-cli rail becomes a ready candidate; anyone else's fails region_edit_provider_unavailable with nothing generated and no other provider tried; codex-cli is still refused before generation.
+    prerequisites:
+      - runner:node
+      - core:dependencies
+      - harness:oshal-core-root
+      - service:docker
+      - image:postgres-16-alpine-local
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/project-postgres.fixture.mjs
+        - tests/project-api.fixture.mjs
+        - tests/region-edit.fixture.mjs
+      cleanup: Remove the unique fixture container and temporary storage; never connect to the installed database or a real provider.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: editor-region-select
+    name: Image region selection in source pixels
+    purpose: Prove lasso, box and whole-image regions map onto one image layer's source pixels and are re-checked before use.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/editor/region-select.test.mjs
+    expected:
+      - Canvas and source mappings are exact inverses through rotation, crop and non-uniform resize, and zoom never changes the named pixel.
+      - A region keeps naming the same source pixels when the layer later moves, resizes or turns, and is clipped to what the layer shows.
+      - Replaced, deleted, hidden, locked, re-cropped, ambiguous, malformed, oversized and too-small regions are refused with a reason.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Fresh in-memory documents only; no filesystem, provider, user-data or network operations.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: editor-region-select-browser
+    name: Select an image region with the pointer
+    purpose: Drive region mode with a real pointer in the real editor and observe the bounded context through the unchanged core bridge contract.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files: [tests/browser/create-region-select-proof.mjs]
+    expected:
+      - The same lasso at 50 % and 25 % zoom names the same source pixels; the outline is drawn on the overlay only and Escape clears it.
+      - Turning the layer keeps the region and its outline follows; a crop change reports the region as stale in words; whole-image selection follows the crop.
+      - Stacked images with none selected and a locked image are refused before any region exists; no project write happens.
+      - Jarvis context carries only kind, target layer, source bounds, area, point count and readiness, with no outline points, pixels or asset references.
+    prerequisites: [runner:playwright, browser:chromium, harness:oshal-core-root, core:dependencies, core:shared-theme-assets, core:surface-bridge]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/browser/create-editor-context-fixture.mjs, tests/browser/create-editor-fixture.mjs]
+      cleanup: Close loopback servers, synthetic stores and the exact owned Chromium process; no installed data or providers.
+    limits: {timeoutMs: 120000, maxMemoryMb: 1024}
+    installation: never
+  - id: editor-context
+    name: Selected image layer context for Jarvis
+    purpose: Exercise actual editor selection and the core surface bridge without granting editing capabilities.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files: [tests/browser/create-editor-context-proof.mjs]
+    expected:
+      - The shared bridge receives bounded current project and selected-layer context, with no pixels, asset references or editing operations.
+      - Selection, draft and revision changes stay current; loading, dialogs, missing permissions and teardown retire stale context.
+      - Exact manifest operations and the compiled static route admit the shipped module; browser restoration rebinds once.
+    prerequisites: [runner:playwright, browser:chromium, harness:oshal-core-root, core:dependencies, core:shared-theme-assets, core:surface-bridge]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/browser/create-editor-context-fixture.mjs, tests/browser/create-editor-fixture.mjs]
+      cleanup: Close loopback servers, synthetic stores and the exact owned Chromium process with exit verification; no installed data or providers.
+    limits: {timeoutMs: 120000, maxMemoryMb: 1024}
+    installation: never
+  - id: editor-artifact
+    name: Send an authorized image to Create
+    purpose: Exercise shared artifact dispatch, actual Cockpit navigation and the existing owned image import path.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files: [tests/browser/create-artifact-proof.mjs]
+    expected:
+      - The shared Send to action opens one independent image layer through the existing owner upload path.
+      - Duplicate forwarding imports once; ambiguous, denied and expired handles preserve the current draft.
+      - Held permission, content and upload responses cannot modify a different document or revision.
+      - Consumed handle cleanup preserves unrelated local and parent query parameters and history state.
+    prerequisites: [runner:playwright, browser:chromium, harness:oshal-core-root, core:dependencies, core:shared-theme-assets]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/browser/create-artifact-fixture.mjs, tests/browser/create-editor-fixture.mjs]
+      cleanup: Close synthetic HTTP servers, owner-upload fixtures and the exact owned Chromium process; no installed records or provider calls.
+    limits: {timeoutMs: 120000, maxMemoryMb: 1024}
+    installation: never
+  - id: editor-templates
+    name: Original editable image templates
+    purpose: Validate every catalog design with the production project model and prove independent editable copies.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/editor/templates.test.mjs
+    expected:
+      - All eight templates produce bounded named editable layers and portable documents with no external assets.
+      - Exact catalog IDs are required and separate instances never share mutable layers or identities.
+      - Text and shapes remain editable after reference and portable serialization round trips.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Fresh in-memory documents only; no filesystem, provider, user-data or network operations.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: editor-templates-browser
+    name: Image template gallery and editable project workflow
+    purpose: Exercise the actual template picker, Create entry points, production Canvas2D rendering and owned-project operations over isolated synthetic HTTP.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/browser/create-templates-proof.mjs
+    expected:
+      - Search and category filters show real template previews with usable keyboard and narrow-screen controls in current portal palettes.
+      - Choosing a template starts a new unsaved project; cancelled draft replacement and original saved projects remain intact.
+      - Open dialogs isolate background canvas shortcuts and raster paste without breaking normal editing after close.
+      - Current create permissions, loading and saved-project precedence govern template deep links and application.
+      - Manual text edits, save/reopen and actual exported image pixels retain the selected design.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - core:shared-theme-assets
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/browser/create-editor-fixture.mjs
+      cleanup: Close isolated HTTP servers and browser contexts; synthetic stores only, reject external requests and provider calls.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: create-scan-to-print-browser
+    name: Create 3D scan-to-print launchers
+    purpose: Exercise actual Home and New HTML, their access checks and owner-summary presentation with synthetic local HTTP and real shared theme code.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/browser/create-scan-to-print-proof.mjs
+    expected:
+      - Home has one studio and one 3D Quick start; New has one 3D & print starter with the owning tool identity.
+      - The owner summary waits for access; denied entries neither navigate nor request that summary, and unavailable data stays distinct from empty data.
+      - Create emits an embedded app-navigate message containing only the exact tool identity; its standalone fallback opens the exact app URL without query context.
+      - Narrow Workspace and Midnight layouts retain reachable controls and a readable cube preview without camera access, external traffic or business mutations.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - core:shared-theme-assets
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/browser/create-theme-fixture.mjs
+      cleanup: Close every browser context and ephemeral HTTP server; reject external traffic, camera use and business mutations.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: create-brand-graphics-browser
+    name: Create Brand Graphics launchers
+    purpose: Exercise actual Home and New HTML for the Brand Graphics studio, its access check and owner-summary presentation with synthetic local HTTP and real shared theme code.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/browser/create-brand-graphics-proof.mjs
+    expected:
+      - Home has one Brand Graphics studio and one Brand intro clip Quick start in Video; New's Video category has one Brand intro clip card with the owning tool identity.
+      - The owner summary waits for access; denied entries neither navigate nor request that summary, and unavailable data stays distinct from empty data.
+      - Create emits an embedded app-navigate message containing only the exact tool identity; its standalone fallback opens the exact app URL without query context.
+      - Narrow Workspace and Midnight layouts keep the entries reachable without external traffic or business mutations.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - core:shared-theme-assets
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/browser/create-theme-fixture.mjs
+      cleanup: Close every browser context and ephemeral HTTP server; reject external traffic and business mutations.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: create-workspace-browser
+    name: Create workspace layout and studio handoffs
+    purpose: Exercise the actual Home and New pages over isolated synthetic HTTP with real shared theme code and Chromium.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/browser/create-workspace-proof.mjs
+    expected:
+      - Home opens on picture cards newest first (a real render for a saved image), with meta in words and skeletons while a studio answers; a tap opens a card and its ⋯ holds Open plus greyed Rename, Duplicate and Delete that do nothing.
+      - One 52px New at the bottom right opens the New sheet (phone) or dialog (desktop) with the Blank row first, greyed Custom size and Import a file, then templates with 44px format chips and "No templates match" with Clear.
+      - Search sits in the app row (behind an icon on a phone) over work and templates and counts "1 match" / "N matches"; Back closes the sheet and the old /api/create/new address lands on Home with New open.
+      - Pages stay inside 320–1440px viewports; locked studios never navigate or receive summary probes, and unavailable data stays visibly unavailable.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - core:shared-theme-assets
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/browser/create-theme-fixture.mjs
+      cleanup: Close browser contexts and ephemeral HTTP servers; reject external requests and business mutations.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: create-theme-browser
+    name: Create surfaces follow the portal palette
+    purpose: Render the actual Home and New HTML with current shared theme code and synthetic read-only responses.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/browser/create-theme-proof.mjs
+    expected:
+      - All twelve portal palettes reach both surfaces without replacing their documents or search inputs.
+      - Optional Create colors preserve the saved portal theme; standalone pages follow real cross-tab changes without preference writes.
+      - Primary and preview labels retain readable contrast in every portal palette.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - core:shared-theme-assets
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/browser/create-theme-fixture.mjs
+      cleanup: Close every browser context and ephemeral HTTP server; reject external requests and all business mutations.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify the existing metadata-only readiness probe without provider or user-data access.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed create package identity satisfies its manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+  - id: create-surface
+    name: Home surface contracts
+    purpose: Parse the shipped Home scripts and verify theme, rail, starter and access-discovery contracts.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/create-surface.test.js
+        - tests/create-cad-navigation.test.js
+    expected:
+      - Inline scripts parse and the bundled theme supplies the framework tokens.
+      - Studios and starters match declared navigation; unauthorized studios are not opened or probed.
+      - CAD remains optional with independently assigned access; Home and New open the same existing editor and only accessible CAD studios read their owner summary.
+      - All fourteen modules appear in Home and New; the LoRA card opens its own workspace without starting a job and honors locked access.
+      - The Edit video quick start and Video editor card open Video Studio's own editor tile, and that entry never reads Video's summary a second time.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: create-new
+    name: New sheet and the old New address
+    purpose: Verify the New sheet inside Home, the old /api/create/new forward and the owning-app template links without opening any provider.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/create-new.test.js
+    expected:
+      - Outside an audience view /api/create/new forwards to /api/create/home?new=1 with only a known format; an audience view stays.
+      - The manifest has no create-new tile while GET /new still answers; every template and Blank start opens a rail tile at its manifest URL.
+      - Office templates remain owned by AI Office, access-denied cards stay locked, and Edit video / Short video keep their editors.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: create-home-cards
+    name: Home work cards, New sheet starts and planned controls
+    purpose: Run Home's own card, search, Blank-row and skeleton functions in isolation, with no browser and no network.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/create-home-cards.test.js
+    expected:
+      - Studio details read as words ("Built · revision 1", "Reconstructed from photos", "Saved PowerPoint") and the date as "Image editor · 2 days ago"; no slash, instant or provider id survives.
+      - Search counts read "1 match" / "2 matches"; every planned control is aria-disabled, says "Not available yet", names its backlog id and has no handler.
+      - The Blank row opens real studio addresses (AI Office kind=pptx|docx|xlsx, the editor's blank canvas, the video editor's empty timeline) and skeletons show only while a studio answers.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: create-routes
+    name: Packaged surfaces over local HTTP
+    purpose: Exercise compiled routes over an ephemeral loopback server with only the Express seam replaced.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/create-routes.test.js
+    expected:
+      - Home, New and theme bytes come from the captured package directory with correct headers.
+      - Missing files return a safe 404 and readiness reads the package manifest.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: The suite closes all loopback connections and removes temporary directories in finally blocks.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: editor-model
+    name: Editable image model and history
+    purpose: >-
+      Exercise immutable layer operations, validation, crop geometry, hit testing and bounded independent undo
+      snapshots.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/editor/model.test.mjs
+    expected:
+      - Layer operations preserve independent editable snapshots.
+      - Malformed geometry, sources, oversized documents and unsafe keys are refused.
+      - Image filters stay within their bounds, drop neutral values, round-trip in Create v1 JSON and every named look replaces the previous one.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 512
+    installation: never
+  - id: editor-renderer
+    name: Native canvas pixels and editable image export
+    purpose: Render supported layers in Chromium and decode real exported files with synthetic local raster assets.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/editor/renderer-browser.test.mjs
+    expected:
+      - Crop, transforms, opacity, layer order and adjustments produce the expected pixels.
+      - Saturation, grayscale, sepia and blur change real pixels as named, and a filtered PNG export decodes to exactly the preview canvas.
+      - PNG, JPEG and portable round trips retain declared content; unavailable assets fail honestly.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - core:dependencies
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/editor/renderer-fixture.mjs
+      cleanup: >-
+        Close local servers and browser contexts and remove owned temporary assets; all account and project
+        data is synthetic.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: editor-workspace
+    name: Image editor save, reopen and export
+    purpose: Exercise actual editor HTML, modules and shared themes in Chromium with isolated stateful HTTP fixtures.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/browser/create-editor-proof.mjs
+    expected:
+      - Manual layered edits save, reopen, export real pixels and import an editable project.
+      - Conflicts, failed autosave, denied actions and pending reads preserve drafts.
+      - Live portal themes and phone canvas controls retain a working editor.
+      - A filter look and sliders are one undoable edit each, show neutral values for an unfiltered layer, and save, reopen and export unchanged.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - core:shared-theme-assets
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/browser/create-editor-fixture.mjs
+      cleanup: >-
+        Close local servers and browser contexts and remove owned temporary assets; all account and project
+        data is synthetic.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: editor-api
+    name: Owned image project HTTP boundary
+    purpose: >-
+      Exercise the compiled Express routes (including create-list-projects on GET /api/create/projects and
+      create-export-document on GET /api/create/projects/{id}/export) and raster normalization against isolated
+      verified actors and a transactional store double.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/project-api.test.mjs
+    expected:
+      - A refused agent project answers 400 with the editor validator's reason in detail, before any query.
+      - Only the active framework actor establishes ownership, including create-list-projects, create-export-document, and multipart continuation.
+      - Invalid inputs, denied operations and failed transactions do not become successful writes.
+    prerequisites:
+      - runner:node
+      - core:dependencies
+      - harness:oshal-core-root
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/project-api.fixture.mjs
+      cleanup: >-
+        Close local servers and browser contexts and remove owned temporary assets; all account and project
+        data is synthetic.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: editor-postgres
+    name: Durable revisions and ownership in PostgreSQL
+    purpose: >-
+      Apply the real migration and exercise SQL through HTTP against a uniquely named disposable PostgreSQL
+      container.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/project-postgres.test.mjs
+    expected:
+      - Concurrent saves admit one current revision and preserve immutable history and owner separation.
+      - Advancing SQL defaults preserve complete create, read, list and revision snapshots without timing sleeps.
+      - Revocation rollback, deletion, quota and cleanup are exercised against actual PostgreSQL.
+    prerequisites:
+      - runner:node
+      - core:dependencies
+      - harness:oshal-core-root
+      - service:docker
+      - image:postgres-16-alpine-local
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/project-postgres.fixture.mjs
+        - tests/project-api.fixture.mjs
+      cleanup: Remove the unique fixture container and temporary storage; never connect to the installed database.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: editor-owner-rls
+    name: Exact-owner row security holds against the role that OWNS the tables
+    purpose: >-
+      Apply the real migrations as the application role, so the reader is the table owner - the installed
+      condition - and prove the exact-owner policy still refuses a missing, mismatched or wrong-issuer
+      identity, including the write path, and that the platform identity arm lets core's catalog-driven
+      /api/me export and delete reach the same person's rows without widening the policy to anyone else.
+      One case performs the defect live: NO FORCE hands the row back to the wrong identity, FORCE takes it
+      away again.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/project-owner-rls.test.mjs
+    expected:
+      - Every table this package owns is row-security ENABLEd, FORCEd, and owned by the reading role.
+      - An unstamped, mismatched-subject or mismatched-issuer read returns no rows, and a cross-owner UPDATE/DELETE changes none.
+      - Writing a row for another owner is refused by WITH CHECK rather than silently dropped.
+      - Removing FORCE exempts the owner immediately, which is why ENABLE alone protects nothing here.
+      - Every owned table's policy carries both identity arms and no operator arm, including create_region_edits.
+      - Stamped only with the platform identity core arrives with, the catalog-driven /api/me export reads every owned table and the delete removes every row.
+      - A second person, an unstamped connection and the empty system stamp all read and delete nothing through either arm.
+    prerequisites:
+      - runner:node
+      - core:dependencies
+      - harness:oshal-core-root
+      - service:docker
+      - image:postgres-16-alpine-local
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/project-postgres.fixture.mjs
+      cleanup: Remove the unique fixture container and temporary storage; never connect to the installed database.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: editor-authorization
+    name: Editor catalog and real core admission
+    purpose: >-
+      Mount real package factories through the actual policy runtime and route mounter with synthetic
+      principals; verify concurrent saves and fresh permission checks against an isolated PostgreSQL pool.
+    level: integration
+    runner:
+      kind: vitest
+      scope: package
+      files:
+        - tests/editor/authorization-boundary.spec.ts
+        - tests/editor/project-concurrency.spec.ts
+        - tests/editor/brand-authorization.spec.ts
+    expected:
+      - Seven app roles expose their exact actions and fixed assets.
+      - >-
+        Unknown paths, wrong issuers, tenant selectors, revocation and legacy management grants cannot bypass
+        admission.
+      - Concurrent saves retain database capacity for current authorization; queued and failed work releases its admission slot.
+      - Each role gets exactly its brand kit access (read for project readers, change for editors and admins) through the real runtime.
+      - Only generator and admin carry project.generate; the six region-edit routes admit exactly the roles their bindings name before any business database work.
+    prerequisites:
+      - runner:vitest
+      - harness:oshal-core-root
+      - core:authorization-runtime
+      - service:docker
+      - image:postgres-16-alpine-local
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/editor/authorization-boundary.fixture.ts
+        - tests/editor/authorization-boundary.config.mjs
+        - tests/editor/project-concurrency.fixture.ts
+        - tests/project-postgres.fixture.mjs
+      cleanup: >-
+        Close local servers and pools, remove the uniquely named PostgreSQL fixture container and temporary
+        storage; never connect to the installed database. All account and project data is synthetic.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: editor-launchers
+    name: Image editor entry points and exact project reopening
+    purpose: Exercise actual Home and New with the existing isolated read-only fixture and current shared themes.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/browser/create-editor-launchers-proof.mjs
+    expected:
+      - The editor appears once as a studio and opens the exact saved project or blank design.
+      - Pending, unknown and denied Create access block project probes and navigation.
+      - Malformed/null actions cannot inject a project query and narrow controls stay usable.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - core:shared-theme-assets
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/browser/create-theme-fixture.mjs
+      cleanup: Close every local browser and HTTP fixture; reject all business mutations and external traffic.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: brand-kit
+    name: Brand kit contract and branded templates
+    purpose: Validate the shared brand module and dress every original image template in several deliberately different brands.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/editor/brand-kit.test.mjs
+    expected:
+      - Kits admit only role colors, Office faces, one-line text and an owned Create image as the logo.
+      - Every template takes only brand colors and faces, carries the brand name and a fitted logo, and keeps text readable.
+      - Branding never alters the catalog or shares layers between copies.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Fresh in-memory kits and documents only; no filesystem, provider, user-data or network operations.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: brand-api
+    name: Brand kit HTTP boundary
+    purpose: >-
+      Exercise the compiled brand kit routes with real Express, multer and sharp against isolated verified actors and a
+      strict non-writing store double.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/brand-api.test.mjs
+    expected:
+      - Only the active framework actor reaches a brand function; brand.read and brand.change are checked before any work.
+      - Tenant selectors, identity fields, invalid kits and invalid revisions are refused without database work.
+      - A logo upload needs brand.change, not project create or change.
+    prerequisites:
+      - runner:node
+      - core:dependencies
+      - harness:oshal-core-root
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/project-api.fixture.mjs
+      cleanup: Close local servers and remove owned temporary assets; all actors and kits are synthetic.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: brand-postgres
+    name: Brand kits in PostgreSQL
+    purpose: >-
+      Apply both real migrations and exercise brand kit SQL through HTTP against a uniquely named disposable PostgreSQL
+      container.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/brand-postgres.test.mjs
+    expected:
+      - One row per owner with optimistic revisions; other owners, including a same-subject other issuer, see nothing.
+      - A logo must be an image the same owner uploaded at its real size; the database refuses a foreign logo.
+      - Unused-upload cleanup keeps a kit's logo and releases it once the kit lets go.
+    prerequisites:
+      - runner:node
+      - core:dependencies
+      - harness:oshal-core-root
+      - service:docker
+      - image:postgres-16-alpine-local
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/project-postgres.fixture.mjs
+        - tests/project-api.fixture.mjs
+      cleanup: Remove the unique fixture container and temporary storage; never connect to the installed database.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: brand-browser
+    name: Brand Kit page, branded editor and Home band
+    purpose: Exercise the real Brand Kit page, image editor and Home over isolated synthetic HTTP in Chromium.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/browser/create-brand-proof.mjs
+    expected:
+      - Editing colors, fonts and the logo repaints real branded templates; suggested colors come from the logo's pixels and can be undone.
+      - Saving sends the validated kit with its base revision and survives a reload.
+      - The editor opens templates in the brand, recolors the selected layer from a brand swatch, lists brand fonts and adds the logo without a new upload.
+      - Home shows the saved brand or a setup prompt; without brand read the page is locked and the editor unchanged; without change the kit is view-only.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - core:shared-theme-assets
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/browser/create-brand-fixture.mjs
+        - tests/browser/create-editor-fixture.mjs
+      cleanup: Close isolated HTTP servers and browser contexts; synthetic stores only, reject external requests and provider calls.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its family (Home shell) and company (Business shell) audience view through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - On open the view reads only GET /api/create/home-summary; the company audience is the same builder as the family one.
+      - Fed the real router's answer, the view counts the account's image projects and lists each with its update time and editor link.
+      - Every refusal (401, 403, 503, non-JSON, network) is said with no figure in its place; the action opens the full page.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+
+# Create 1.10.0 mask coverage uses the existing editor-model, editor-renderer and
+# editor-workspace recipes: invalid/locked masks and v2 persistence; actual crop,
+# rotation, invert/feather/export pixels; real UI save/reopen/undo/source preservation.
+
+  - id: document-handoff
+    name: Manual and concierge document handoff
+    purpose: Save the browser draft automatically before the concierge reads it and refresh real editable layers when it returns.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-handoff-proof.mjs]
+    expected:
+      - A manual edit is saved without pressing Save before the assistant can read the current document.
+      - The actual original-owner operations route creates editable text and a gray adjustment layer, and the same canvas refreshes.
+      - A second manual adjustment is saved and read on the next handoff, preserving the project identity and revision.
+      - A failed save stops the handoff, and a concurrent browser draft survives a conflicting refresh.
+    prerequisites: [runner:node-test, browser:chromium, runtime:docker, image:postgres16-alpine, core:shared-theme-assets]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/browser/create-handoff-fixture.mjs, tests/project-postgres.fixture.mjs]
+      cleanup: Close the owned browser/server and remove only the uniquely labelled disposable PostgreSQL container.
+    limits: { timeoutMs: 180000, maxMemoryMb: 1024 }
+    installation: never
+
+  - id: agent-editing-contract
+    name: Agent editing operations
+    purpose: Verify immutable batch edits, declared fields, locks and the shipped editing contracts.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/editor/agent-tools.test.mjs]
+    expected:
+      - Valid edits use the editor model and rejected batches never mutate the source.
+      - Locked layers or tracks are refused and source geometry or linked timing is retained.
+      - The editing contract gives exact units and bounds and marks unbuilt domains unsupported.
+      - A colour named in words (white, red, Sky Blue) becomes the hex the editor stores under colour fields only; an unknown name is still refused.
+      - The schema the kernel checks before holding a card states the layer types and path bounds the validator refuses, and the contract's worked drawing is valid.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 10000, maxMemoryMb: 256 }
+    installation: never
+  - id: authorization-catalog
+    name: Concierge, tool and owner-delete bindings
+    purpose: Read the shipped catalog, manifest and studio-experience role template the way the native kernel resolves bot, tool and HTTP permissions.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/authorization-catalog.test.mjs]
+    expected:
+      - The create-editor concierge has an explicit bots binding of read permissions only, admitted for a workspace member's Create roles.
+      - Every bot the package declares is bound; an undeclared bot has no binding and is refused.
+      - Each route-backed tool's binding equals the permissions of the HTTP route it calls.
+      - Workspace members delete their own projects; viewer, reader and exporter roles alone cannot, and every grant stays own-scoped.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 10000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: shape-appearance
+    name: Native shape outlines and shadows in actual pixels
+    purpose: Prove selectable primitive geometry, dash outlines and isolated alpha shadows through native Canvas2D, PNG and SVG export.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/editor/appearance-browser.test.mjs]}
+    expected:
+      - Hit tests follow the painted shape and dash gaps.
+      - PNG pixels match the editor and SVG renders the same shadow alpha.
+      - Group frames retain shadows; transformed paint properties and solid interiors survive ungrouping.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only.}
+    limits: {timeoutMs: 120000, maxMemoryMb: 1536}
+    installation: never
+  - id: editor-source-vendor
+    name: Canonical source persistence vendoring check
+    purpose: Execute the canonical no-write generator check against every package-owned runtime, DDL and disposable source fixture copy.
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/editor-source-vendor.test.mjs]}
+    expected: [Every generated copy matches its canonical source and provenance hash.]
+    prerequisites: [runner:node, source:store-repository]
+    sideEffects: none
+    isolation: {mode: none}
+    limits: {timeoutMs: 30000, maxMemoryMb: 512}
+    installation: never
+
+  - id: project-canonical-timestamps
+    name: Canonical owned project timestamps across snapshots
+    purpose: Exercise the actual project store with advancing statement-time defaults, keeping full saved snapshots stable across create, append, read, list and immutable history.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/project-timestamp-roundtrip.test.mjs]
+    expected:
+      - Create and append responses equal their full owned GET snapshots, with matching list and revision timestamps.
+      - Immutable image references and asset metadata stay unchanged; another owner and a stale revision remain refused.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 10000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-flip-browser
+    name: Horizontal and vertical layer flip by button and concierge tool
+    purpose: Prove CREATE-TOOL-CREATE-03 end-to-end in real Chromium — flip an asymmetric photo via Format controls, verify reload/undo/redo and exported PNG pixels, flip back via concierge operations, and verify desktop and phone layout cleanliness.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-flip-proof.mjs]
+    expected:
+      - On-screen Flip horizontal and Flip vertical buttons mirror exported PNG pixels accurately, persist across reload, and obey undo/redo and layer locks.
+      - 'Concierge update patch { flipX: false, flipY: false } flips the photo back to pixel-identical original PNG output and rejects invalid or locked flips.'
+      - Controls meet touch-target sizing with zero horizontal overflow at 1440x900 and 412x915.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: editor-text-styling-browser
+    name: Text styling and double-click in-place canvas typing
+    purpose: Prove CREATE-TOOL-CREATE-04 end-to-end in real Chromium — double-click to type in place on the canvas (with Escape cancel, Backspace text editing, blur/shortcut commit, locked refusal), set italic/underline/lineHeight/letterSpacing/outline/shadow via Format controls and concierge apply-edits, and verify save/reload, PNG pixels, SVG export, and desktop/phone layout cleanliness.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-text-styling-proof.mjs]
+    expected:
+      - Double-clicking an unlocked text layer opens the aligned inline canvas editor; Backspace edits text rather than deleting the layer; Escape cancels without dirtying history; blur and Ctrl/Cmd+Enter commit one undoable edit; locked text refuses inline editing.
+      - Italic, underline, line height, letter spacing, outline color/width, and shadow work from Format controls and concierge apply-edits, survive autosave and reload, and appear in exported PNG pixels and SVG markup.
+      - Desktop 1440x900 and phone 412x915 layouts have zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-parity-1205
+    name: Create 1.20.5 tool parity unit and store contracts
+    purpose: Verify CREATE-TOOL-CREATE-02, -08, -10, -29 and CREATE-TOOL-BRAND-01..-03 without a browser or external services.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-parity-1205.test.js]
+    expected:
+      - Store restoreRevision restores the immediately previous retained revision or an explicit revision as a new immutable revision while enforcing conflicts and owner isolation.
+      - applyBrandToProject maps canvas background, shapes, text fonts and readable contrast colors deterministically, places the owned logo once, leaves locked layers untouched, and returns every layer change.
+      - Canvas size up to 8192 px (32 MP) is accepted identically by editor and concierge and out-of-range dimensions fail with identical wording.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-parity-1205-browser
+    name: Text alignment controls, Apply my brand and single Undo in Chromium
+    purpose: Prove CREATE-TOOL-CREATE-02, -08, -10 and CREATE-TOOL-BRAND-03 end-to-end in real Chromium at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-parity-1205-proof.mjs]
+    expected:
+      - Left, Center and Right text alignment buttons move exported PNG ink and SVG anchors, persist across reload, and stay in sync with concierge align updates and revision restore.
+      - Apply my brand applies kit colors, fonts and owned logo once without duplication, matches the server apply-brand route, and reverts completely in one Undo step.
+      - Desktop 1440x900 and phone 412x915 layouts keep 44px touch targets with zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never

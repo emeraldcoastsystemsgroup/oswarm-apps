@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Monsters — Teacher</title>
+<!--
+  CHANGE LOG
+  ---------------------------------------------------------------------------
+  SEQ | AUTHOR                                    | DESCRIPTION
+  ---------------------------------------------------------------------------
+  1   | maintainer@emeraldcoastsystemsgroup.com   | Teacher analytics dashboard: class overview + per-class roster with quiz average, cards reviewed, XP, last active
+  2   | maintainer@emeraldcoastsystemsgroup.com   | Little Monsters design system: shared theme bootstrap (classroom default), package stylesheet and page frame replace the per-page theme reader and glass; hero, class cards, stat tiles and table use the system; a refused or failed load now shows its state instead of a blank page
+  ---------------------------------------------------------------------------
+-->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js" data-theme-default="classroom"></script>
+<link rel="stylesheet" href="/api/education/education.css">
+<style>
+  .class-tile .avg { font-size: 26px; font-weight: 800; margin-top: 12px; letter-spacing: -0.5px; }
+  .class-tile .avg small { font-size: 12px; font-weight: 600; color: var(--lm-muted); letter-spacing: 0; }
+</style>
+</head>
+<body>
+<main class="lm-page">
+  <header class="lm-hero">
+    <div>
+      <div class="lm-eyebrow">Teacher view</div>
+      <h1 class="lm-display">A moment for each learner.</h1>
+      <p class="lm-lead">Class progress at a glance: quiz averages, study activity and each student’s detail, for the classes you teach.</p>
+    </div>
+    <img class="lm-hero-art" src="/api/education/logo-256.png" alt="" width="168" height="162">
+  </header>
+
+  <div id="loading" class="lm-loading">Loading your classes…</div>
+  <div id="forbidden" class="lm-empty hide"><div class="lm-empty-icon">🔒</div><strong>This view is for teachers.</strong>If you should have access, ask your admin to add you to <code>LM_TEACHER_EMAILS</code>.</div>
+  <div id="error" class="lm-empty hide"><div class="lm-empty-icon">☁️</div><strong>Your classes could not be loaded right now.</strong><span id="errorDetail">Nothing is assumed in their place; try again in a moment.</span></div>
+  <div id="empty" class="lm-empty hide"><div class="lm-empty-icon">🌱</div><strong>No classes to show yet.</strong>Classes you create appear here with their rosters and progress.</div>
+
+  <div id="content" class="hide">
+    <section class="lm-section">
+      <div class="lm-section-head"><h2>Your classes</h2><span class="lm-subtle lm-small" id="classCount"></span></div>
+      <div class="lm-grid" id="classGrid" style="--min:240px"></div>
+    </section>
+
+    <section id="detail" class="lm-section hide">
+      <div class="lm-section-head"><h2 id="detailTitle">Class</h2><span class="lm-pill">Teacher view</span></div>
+      <div class="lm-grid is-tight" id="summaryRow" style="--min:150px"></div>
+      <div class="lm-table-wrap lm-mt-md">
+        <table class="lm-table">
+          <thead><tr>
+            <th>Student</th><th class="num">Quiz avg</th><th class="num">Quizzes</th>
+            <th class="num">Cards reviewed</th><th class="num">XP</th><th>Last active</th>
+          </tr></thead>
+          <tbody id="rosterBody"></tbody>
+        </table>
+      </div>
+      <p class="lm-subtle lm-small lm-mt-md">Only this class’s teacher sees its roster. Students never see this panel.</p>
+    </section>
+  </div>
+</main>
+
+<script src="/api/education/mascot.js?v=4"></script>
+<script>
+var esc = window.LM.esc;
+function show(id) { ['loading', 'forbidden', 'error', 'empty'].forEach(function (k) { document.getElementById(k).classList.toggle('hide', k !== id); }); }
+function avgPill(v, count) {
+  if (!count || count === 0) return '<span class="lm-pill is-neutral">—</span>';
+  var n = Math.round(v), cls = n >= 80 ? 'is-success' : n >= 60 ? 'is-warning' : 'is-danger';
+  return '<span class="lm-pill ' + cls + '">' + n + '%</span>';
+}
+
+async function loadClasses() {
+  var resp;
+  try { resp = await fetch('/api/education/teacher/classes?surface=1'); }
+  catch (e) { return showError(0); }
+  if (!resp.ok) return showError(resp.status);
+  var data = await resp.json();
+  if (data.allowed === false) { show('forbidden'); return; }
+  var classes = data.classes || [];
+  show(null);
+  document.getElementById('content').classList.remove('hide');
+  document.getElementById('classCount').textContent = classes.length + (classes.length === 1 ? ' class' : ' classes');
+  if (classes.length === 0) { show('empty'); return; }
+  var grid = document.getElementById('classGrid');
+  grid.innerHTML = classes.map(function (c) {
+    return '<button type="button" class="lm-card is-clickable lm-card-stripe class-tile" data-id="' + esc(c.class_id) + '">' +
+      '<h3>' + esc(c.name) + '</h3>' +
+      '<div class="lm-card-meta">' + esc(c.subject || '') + ' · ' + (c.student_count || 0) + ' students · ' + (c.lecture_count || 0) + ' lectures</div>' +
+      (c.class_quiz_average != null ? '<div class="avg">' + c.class_quiz_average + '% <small>class quiz avg</small></div>' : '<div class="lm-mt-md"><span class="lm-pill is-neutral">No quizzes yet</span></div>') +
+    '</button>';
+  }).join('');
+  grid.querySelectorAll('.class-tile').forEach(function (tile) { tile.addEventListener('click', function () { openClass(tile.dataset.id, tile); }); });
+  if (classes[0]) openClass(classes[0].class_id, grid.querySelector('.class-tile'));
+}
+
+async function openClass(classId, tile) {
+  document.querySelectorAll('.class-tile').forEach(function (t) { t.classList.remove('is-selected'); });
+  if (tile) tile.classList.add('is-selected');
+  var detail = document.getElementById('detail');
+  detail.classList.remove('hide');
+  document.getElementById('rosterBody').innerHTML = '<tr><td colspan="6" class="lm-subtle">Loading…</td></tr>';
+  var resp = await fetch('/api/education/teacher/classes/' + encodeURIComponent(classId) + '/analytics');
+  if (!resp.ok) { document.getElementById('rosterBody').innerHTML = '<tr><td colspan="6" class="lm-error">Could not load analytics (HTTP ' + resp.status + ').</td></tr>'; return; }
+  var d = await resp.json();
+  document.getElementById('detailTitle').textContent = (d.class && d.class.name) || 'Class';
+  var s = d.summary || {};
+  document.getElementById('summaryRow').innerHTML =
+    stat(s.studentCount || 0, 'Students') +
+    stat(s.classQuizAverage != null ? s.classQuizAverage + '%' : '—', 'Class quiz avg', s.classQuizAverage != null ? 'is-success' : '') +
+    stat(s.studentsWithActivity || 0, 'Active students', 'is-info') +
+    stat(s.totalCardsReviewed || 0, 'Cards reviewed', 'is-accent');
+  var rows = (d.students || []).map(function (st) {
+    var last = st.last_active_date ? new Date(st.last_active_date).toLocaleDateString() : '—';
+    return '<tr>' +
+      '<td><strong>' + esc(st.name) + '</strong></td>' +
+      '<td class="num">' + avgPill(st.quiz_average, st.quiz_count) + '</td>' +
+      '<td class="num">' + (st.quiz_count || 0) + '</td>' +
+      '<td class="num">' + (st.cards_reviewed || 0) + '</td>' +
+      '<td class="num">' + (st.xp || 0) + '</td>' +
+      '<td>' + esc(last) + '</td>' +
+    '</tr>';
+  }).join('');
+  document.getElementById('rosterBody').innerHTML = rows || '<tr><td colspan="6" class="lm-subtle">No students enrolled yet.</td></tr>';
+}
+
+function stat(v, l, tone) { return '<div class="lm-stat ' + (tone || '') + '"><div class="lm-stat-value">' + esc(v) + '</div><div class="lm-stat-label">' + esc(l) + '</div></div>'; }
+function showError(status) {
+  if (status === 401 || status === 403) { show('forbidden'); return; }
+  document.getElementById('errorDetail').textContent = status ? 'The classes route answered HTTP ' + status + '. Nothing is assumed in its place.' : 'The classes route did not answer. Nothing is assumed in its place.';
+  show('error');
+}
+
+loadClasses();
+</script>
+</body>
+</html>

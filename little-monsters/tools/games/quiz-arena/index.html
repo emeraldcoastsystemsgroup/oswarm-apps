@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Quiz Arena</title>
+<!--
+  CHANGE LOG
+  ---------------------------------------------------------------------------
+  SEQ | AUTHOR                                    | DESCRIPTION
+  ---------------------------------------------------------------------------
+  1   | maintainer@emeraldcoastsystemsgroup.com   | Quiz Arena mini-game: boss battles answered with the learner's own flashcards (practice fallback), levels and health bars, lm-game score and lm-exit messages to the arcade
+  2   | maintainer@emeraldcoastsystemsgroup.com   | Little Monsters design system: shared theme bootstrap (classroom default) and package stylesheet replace the hard-coded dark palette, radial background and glass; health bars, question card, choices and the game-over dialog use tokens with semantic success/danger colours; the arcade-only "I'm done" control hides when the game is opened on its own
+  ---------------------------------------------------------------------------
+-->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js" data-theme-default="classroom"></script>
+<link rel="stylesheet" href="/api/education/education.css">
+<style>
+  * { -webkit-tap-highlight-color: transparent; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 14px; }
+  h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.2px; }
+  .arena { display: flex; justify-content: space-between; align-items: flex-end; width: min(92vw, 460px); }
+  .fighter { text-align: center; width: 46%; }
+  .fighter .m { font-size: 54px; line-height: 1.2; }
+  .hpwrap { height: 12px; border-radius: 8px; background: var(--lm-accent-soft); overflow: hidden; margin-top: 4px; }
+  .hpwrap i { display: block; height: 100%; transition: width .3s; }
+  .me i { background: var(--lm-success); } .boss i { background: var(--lm-danger); }
+  .nm { font-size: 12px; font-weight: 700; margin-top: 4px; color: var(--lm-ink-2); }
+  .q { width: min(92vw, 460px); min-height: 70px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px;
+    font-size: 17px; font-weight: 700; overflow-wrap: anywhere; background: var(--lm-card); border: 1px solid var(--lm-line); border-radius: var(--lm-radius-lg); box-shadow: var(--lm-shadow-soft); }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: min(92vw, 460px); }
+  .opt { min-height: var(--lm-touch); padding: 12px; border-radius: var(--lm-radius-md); border: 1px solid var(--lm-line-strong); background: var(--lm-card); color: var(--lm-ink);
+    font-size: 14px; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+  .opt:hover { border-color: var(--lm-accent-line); background: var(--lm-accent-wash); }
+  .opt.right { background: var(--lm-success); border-color: var(--lm-success); color: #fff; }
+  .opt.wrong { background: var(--lm-danger); border-color: var(--lm-danger); color: #fff; }
+  .shake { animation: shake .3s; } @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  .over-score { margin: 8px auto 16px; }
+  .over-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+</style>
+</head>
+<body>
+  <h1>⚔️ Quiz Arena</h1>
+  <div class="arena">
+    <div class="fighter"><div class="m" id="meM">🐲</div><div class="hpwrap me"><i id="meHp" style="width:100%"></i></div><div class="nm">You</div></div>
+    <div class="fighter"><div class="m" id="bossM">👾</div><div class="hpwrap boss"><i id="bossHp" style="width:100%"></i></div><div class="nm" id="bossNm">Brain Goblin · Lv 1</div></div>
+  </div>
+  <div class="q" id="q">Loading…</div>
+  <div class="opts" id="opts"></div>
+  <p class="lm-help" id="src"></p>
+  <div class="lm-modal" id="over" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+    <div class="lm-modal-card lm-text-center">
+      <h2 class="lm-display" id="overTitle"></h2>
+      <p class="lm-lead over-score" id="overScore"></p>
+      <div class="over-actions">
+        <button type="button" class="lm-btn lm-btn-primary" onclick="start()">Fight again</button>
+        <button type="button" class="lm-btn lm-btn-ghost" id="doneBtn" onclick="if(window.parent!==window)window.parent.postMessage({type:'lm-exit'},'*')">I'm done</button>
+      </div>
+    </div>
+  </div>
+<script>
+var pool=[],meHp,bossHp,bossMax,level,score,cur,busy,bosses=['👾','👹','🤖','🐙','🦖'];
+var FALLBACK=[{q:'8 × 7 = ?',a:'56'},{q:'Opposite of "hot"?',a:'Cold'},{q:'Water freezes at __ °C',a:'0'},{q:'Plural of "mouse"?',a:'Mice'},
+  {q:'A triangle has __ sides',a:'3'},{q:'Sun rises in the…',a:'East'},{q:'5² = ?',a:'25'},{q:'Gas we breathe in?',a:'Oxygen'},{q:'Past tense of "go"?',a:'Went'},{q:'Half of 50?',a:'25'}];
+if(window.parent===window) document.getElementById('doneBtn').classList.add('hide');
+async function loadPool(){
+  try{ var sr=await fetch('/api/education/flashcards/sets'); if(sr.ok){ var sets=(await sr.json()).sets||[];
+    for(var i=0;i<Math.min(sets.length,5);i++){ var cr=await fetch('/api/education/flashcards/sets/'+sets[i].set_id+'/cards');
+      if(cr.ok)(((await cr.json()).cards)||[]).forEach(function(c){ if(c.front&&c.back)pool.push({q:String(c.front),a:String(c.back)}); }); } } }catch(e){}
+  if(pool.length<4){ pool=FALLBACK.slice(); document.getElementById('src').textContent='Practice questions — add your own in Card Maker!'; }
+  else document.getElementById('src').textContent='Questions from your flashcards 🎯';
+  start();
+}
+function start(){ meHp=100; level=1; score=0; document.getElementById('over').classList.remove('is-open'); newBoss(); next(); }
+function newBoss(){ bossMax=60+level*20; bossHp=bossMax; document.getElementById('bossM').textContent=bosses[(level-1)%bosses.length];
+  document.getElementById('bossNm').textContent='Brain Goblin · Lv '+level; drawHp(); }
+function drawHp(){ document.getElementById('meHp').style.width=Math.max(0,meHp)+'%'; document.getElementById('bossHp').style.width=Math.max(0,bossHp/bossMax*100)+'%'; }
+function next(){ busy=false; cur=pool[Math.random()*pool.length|0]; document.getElementById('q').textContent=cur.q;
+  var others=pool.filter(function(c){return c.a!==cur.a;}),opts=[cur.a];
+  for(var k=0;k<3&&others.length;k++){var j=Math.random()*others.length|0;opts.push(others[j].a);others.splice(j,1);}
+  for(var s=opts.length-1;s>0;s--){var t=Math.random()*(s+1)|0,tmp=opts[s];opts[s]=opts[t];opts[t]=tmp;}
+  var box=document.getElementById('opts'); box.innerHTML='';
+  opts.forEach(function(o){var b=document.createElement('button');b.type='button';b.className='opt';b.textContent=o;b.onclick=function(){answer(b,o);};box.appendChild(b);});
+}
+function answer(btn,val){
+  if(busy)return; busy=true;
+  document.querySelectorAll('.opt').forEach(function(b){ if(b.textContent===cur.a)b.classList.add('right'); });
+  if(val===cur.a){ bossHp-=22+level*3; score+=10; document.getElementById('bossM').classList.add('shake'); }
+  else { btn&&btn.classList.add('wrong'); meHp-=20; document.getElementById('meM').classList.add('shake'); }
+  drawHp();
+  setTimeout(function(){ document.getElementById('bossM').classList.remove('shake'); document.getElementById('meM').classList.remove('shake');
+    if(meHp<=0) return end(false);
+    if(bossHp<=0){ level++; score+=25; newBoss(); }
+    next();
+  }, 650);
+}
+function end(win){
+  document.getElementById('overTitle').textContent = win?'Victory! 🏆':'Defeated 💥';
+  document.getElementById('overScore').textContent='Reached Level '+level+' · Score '+score;
+  document.getElementById('over').classList.add('is-open');
+  try{ if(window.parent!==window) window.parent.postMessage({type:'lm-game',game:'quiz-arena',score:score},'*'); }catch(e){}
+}
+loadPool();
+</script>
+</body>
+</html>

@@ -1,0 +1,294 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR                                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1   | maintainer@emeraldcoastsystemsgroup.com     | Register the package's audience view contract test (ADR-164 D6) with its runner and isolation boundaries: the static kit contract plus the family view behaviour over the real home-summary and playlist routes (two reads, plain stats and saved lines, every named state, the module script gated).
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.3.3: the company audience view registered beside the family one (ADR-164 D6); the audience-view case covers both and the browser fixture expects the same card under each.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Register surface-scripts: the pages load the face and voice scripts from this package's own /api/pumpkin/assets routes, and the shipped files define the constructors the pages call.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register room-transport: on a runtime whose response cannot stream (the native kernel bridge) the projector's room link polls instead of a /stream that answered 500.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Register live-rooms-hint: a Say/Ask that reached no screen names only other rooms a screen is attached to, never the current room.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | room-transport also proves each speaking door saved its line before answering (sweep 8: Saved responses said 'Nothing saved yet' after a save).
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Register model-unavailable: a refused bot turn answers 503 with the cause (sweep 9: it was 500 internal_error).
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Register review-saved-times: Pumpkin Review shows a saved line's time in the viewer's zone, not a raw UTC instant (sweep 13).
+# 9 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 split: register pumpkin-views (Show and Look & setup, one primary per view, the greyed Stop placeholder, colour wells, Reset to preset).
+# 10 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06: register review-brief-gate (the review brief shows only when a connected action mounts).
+# 11 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (pumpkin--pumpkin-review, MERGE): register pumpkin-review-merge (tile removal, disclaimer/Refresh removal, Saved lines + Play on the projector).
+# 12 | maintainer@emeraldcoastsystemsgroup.com | RP-PUMP-01: update pumpkin-views for the live Stop control and register stop-mid-sentence (tests/pumpkin-stop.test.cjs) with regressionTests.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | Quote the case pumpkin-bot-tools-contract purpose in single quotes. The plain value held ": ", so the kernel's serde_yaml refused the whole catalog ("the catalog is not valid YAML") and this package's Test Lab showed no case; js-yaml and PyYAML refused it too. The text is unchanged and no case was added or removed.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | 1.4.2: release the already-quoted Test Lab catalog so installed cases are visible in production.
+# -----------------------------------------------------------------------------
+# 15 | maintainer@emeraldcoastsystemsgroup.com | Register actual native poll relay, pairing refusal, saved-line persistence and exact fixture expiry without a projector or provider.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | Register the owner-scoped saved-look concierge read.
+version: 1
+cases:
+  - id: installed-poll-relay
+    name: Installed Pumpkin pairing and poll relay with exact cleanup
+    purpose: >-
+      Run node pumpkin/tests/installed-poll-acceptance.mjs --execute with
+      OSHAL_PUMPKIN_ACCEPTANCE_BASE_URL, OSHAL_PUMPKIN_ACCEPTANCE_TOKEN and
+      OSHAL_PUMPKIN_ACCEPTANCE_OUTPUT. Use an existing authorized actor, one unique
+      room and one synthetic line; the HTTP poll clients are the entire projector
+      fixture. Require fewer than ten saved responses, well below the forty-row
+      retention bound; preserve baseline rows. No projector browser, speech,
+      model/provider, physical output, service-secret bypass or identity grant.
+    level: live
+    runner:
+      kind: external
+      scope: package
+      files: [tests/installed-poll-acceptance.mjs]
+    expected:
+      - The native register route names poll transport; wrong pairing tokens refuse with403, and the correct synthetic speak then Stop events arrive in order for one polling client.
+      - The synthetic line persists once as mimic; delete only its captured exact row, preserve baseline IDs and verify the temporary room expires and then polls as409. Cleanup failure fails the case and retains a private recovery journal.
+    prerequisites: [runner:node, credential:pumpkin-acceptance-actor, install:pumpkin]
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: Delete only the captured uniquely named synthetic response, preserve preexisting rows, stop polling/heartbeats and verify the90-second idle room expires within125 seconds. Retain public result evidence; keep the private pairing journal only on incomplete cleanup.
+    limits: {timeoutMs: 180000, maxMemoryMb: 256}
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its family (Home shell) and company (Business shell) audience views through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - On open the family view makes two reads, GET /api/pumpkin/home-summary and GET /api/pumpkin/responses, and both routes run only owner-scoped SELECTs; it never writes, never reads the live rooms or the projector stream and never makes the pumpkin speak.
+      - Fed by the real routes, the counts read as plain stats, pinned favourites as tiles and the other saved lines as a list with plain face and source words, update times and playlist sends; no line speaks, replays or links out.
+      - A long playlist shows the newest eight favourites and twenty other lines and says where the rest are; nothing saved yet reads as nothing saved.
+      - An empty list beside a summary that counts saved lines is named as a failed read and the summary newest lines show instead; a count that could not be checked reads as not checked.
+      - Signed out, refused, every source failed, a non-JSON failure and an unreachable server each read as what they are.
+      - Under the family view the module script mounts no connected actions, binds no Refresh handler and reads nothing; the full page still runs every start step.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: surface-scripts
+    name: Surface scripts served by the package
+    purpose: Read the bundled pages' script tags, build the compiled router with inert framework stand-ins, and run the shipped scripts in a VM - no browser, database or provider.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/pumpkin-surface-scripts.test.cjs
+    expected:
+      - No page loads a script from the framework's /pumpkin/ page directory.
+      - pumpkin-face.js and pumpkin-audio.js load from /api/pumpkin/assets/, each answered by a registered GET route that sends the file from the package's tools/.
+      - Running the shipped files defines window.PumpkinFace and window.PumpkinAudio.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: room-transport
+    name: Projector room link on a non-streaming runtime
+    purpose: Build the compiled router with inert framework stand-ins and drive register, /stream and /rooms/poll through a response shaped like the native kernel bridge's (buffered, no writeHead), plus the swarm door and the paired-remote push - no browser, database or provider.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/pumpkin-swarm-push.test.cjs
+    expected:
+      - On a buffered response register answers transport poll with its interval, and GET /stream answers 501 stream_unavailable, never 500.
+      - On a streaming response register keeps the sse transport.
+      - A polling screen starts at the present, receives a remote rooms/say and a swarm /speak in order once each, and counts as one listener for both.
+      - A screen that stopped polling is no longer counted, and a poll for an unknown room answers 409 unknown_room so the projector re-registers.
+      - POST /chat, /rooms/say, /rooms/ask and /speak have each saved the spoken line before they answer, so the page's Saved responses re-read shows it (sweep 8 read 'Nothing saved yet').
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: live-rooms-hint
+    name: Say/Ask status names only rooms a screen is watching
+    purpose: Run the shipped otherWatchedRoomsHint from tools/pumpkin-app.html in a VM - no browser, database or provider.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/pumpkin-live-rooms-hint.test.cjs
+    expected:
+      - The room this remote just registered, live with zero listeners, is not listed as a live room after "no projector is listening".
+      - The current room is never offered as the alternative.
+      - Another room with a screen attached is named with its label and slug.
+      - A missing rooms list reads as no projector screen connected.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: model-unavailable
+    name: A reply the model could not give names its cause
+    purpose: >-
+      Drive the compiled /rooms/ask and /chat with the real room registry and reply parser while the bot turn rejects the way the
+      native bridge rejects a refused intent (an Error carrying the kernel's reason).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/pumpkin-model-unavailable.test.cjs
+    expected:
+      - The answer is 503 model_unavailable, its message says nothing was spoken and gives the reason, its detail is the bounded reason.
+      - Nothing is pushed to the room and nothing is saved; a working reply still reaches the room.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: review-saved-times
+    name: "Pumpkin Review shows a saved line's local time"
+    purpose: "Feed the compiled home-summary route's JSON into the review page's shipped refresh over a stub DOM in the America/Chicago zone - no browser, network or database."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/review-saved-times.test.cjs
+    expected:
+      - "The summary detail carries the saved instant and the page renders it as the local date and time (Oct 13, 2026, 5:55 AM in Chicago) with no raw instant."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: pumpkin-views
+    name: Pumpkin is Show and Look & setup
+    purpose: Read tools/pumpkin-app.html and run its rgba helpers in a VM - no browser, server, projector or voice.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/pumpkin-views.test.cjs
+    expected:
+      - Save as new look uses an in-page name form that keeps invalid input editable and saves a corrected name.
+      - Show is the default and holds the look, mode, Speak and Saved responses; Look & setup holds the editor, projector setup and phone remote.
+      - Say it and Save as new look are the only primaries; Launch Projector is a secondary with an SVG icon; the selected mode is inverted.
+      - Stop is a live secondary control beside Ask the pumpkin bound to stopAll() with no remaining backlog placeholder attributes.
+      - A colour well and opacity slider write the rgba string the Advanced field holds; Reset to preset restores the preset; status lines use the page ink.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: review-brief-gate
+    name: Pumpkin Review offers a brief only when it can hand it on
+    purpose: Run the review page's module script over stub elements with and without a mounted connected action - no browser or server.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/review-brief-gate.test.cjs
+    expected:
+      - With no connected action the brief panel stays hidden and no Use this evidence button is added.
+      - With a connected action the brief shows and each saved row offers its evidence.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: pumpkin-review-merge
+    name: Pumpkin Review merged into Pumpkin Control Saved lines
+    purpose: Verify pumpkin-review left ui.static, routes/review.js stays mounted, the 67-word disclaimer and Refresh evidence are gone, and Saved lines renders Play on the projector.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/pumpkin-review-merge.test.cjs
+    expected:
+      - pumpkin-review is absent from ui.static while pumpkin-control is first and routes/review.js remains mounted.
+      - Neither home-summary nor tools/review.html carries the 67-word disclaimer or Refresh evidence.
+      - Saved lines shows saved and pinned counts, orders pinned lines first, and replays via Play on the projector.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: stop-mid-sentence
+    name: Stop silences the pumpkin mid-sentence across paired rooms and concierge
+    purpose: Drive POST /rooms/stop and POST /stop over the compiled router and run PumpkinFace.stop() and PumpkinAudio.forceStop() in a VM - no browser, database or provider.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/pumpkin-stop.test.cjs
+    expected:
+      - POST /rooms/stop delivers stop to SSE and polling projectors with a valid pairing token and refuses bad tokens or foreign owners with 403.
+      - POST /stop silences the owner's live rooms for concierge OIDC or service secret and refuses MOCK_OIDC, forged secrets, and dark rooms.
+      - PumpkinFace.stop() snaps the jaw shut to zero immediately and PumpkinAudio.forceStop() aborts mid-synthesis without falling through to browser TTS.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+
+  - id: pumpkin-bot-tools-contract
+    name: Inline concierge posture, tool schemas, and tool_call fence contract
+    purpose: 'Verify pumpkin-bot declares explicit inline posture, chatBot binding, object inputSchemas on all declared tools, and valid ```tool_call {"tool": ...} syntax for oshald.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/pumpkin-bot-tools-contract.test.cjs
+    expected:
+      - pumpkin-bot declares posture inline and chatBot pumpkin-bot with object inputSchemas on pumpkin-rooms, pumpkin-speak, and pumpkin-stop.
+      - MEDIA-PUMPKIN-LOOK-READ-001 uses the existing owner-scoped GET for the exact named saved look without changing the saved look or a projector.
+      - Every ```tool_call fence in personas/pumpkin-bot.yaml uses the "tool" key (never "name") naming a declared tool.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never

@@ -1,0 +1,425 @@
+# CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Register the meeting-brief agent's honesty, consent and delivery-parity evidence as runnable Test Lab cases.
+# CHANGE LOG: 2 | maintainer@emeraldcoastsystemsgroup.com | Restate the registered evidence after the privacy fixes: the assembler cites recorded conversation instead of quoting it, the consent question is settled before anything is read, and the per-speaker consent gate decides which voices may be cited at all.
+# CHANGE LOG: 3 | maintainer@emeraldcoastsystemsgroup.com | 1.1.3: register the audience view contract of the review page (ADR-164 D6): the company view for the Business shell reads only GET /home-summary and GET /meeting-briefs on open, never POSTs /sync, names not synced, empty, refused and failed states for what they are, and leaves the full page's own start ungated only when no audience view renders.
+# CHANGE LOG: 4 | maintainer@emeraldcoastsystemsgroup.com | 1.1.4: the audience-view case also covers the family view for the Jarvis shell: the same two reads (proved over the package's real home-summary and meeting-brief handlers, only SELECTs pinned to the caller), "Coming up" in plain words with all-day and timed starts formatted by their shape, and every named state.
+# CHANGE LOG: 5 | maintainer@emeraldcoastsystemsgroup.com | Register the native-kernel egress case: the explicit sync reads the declared Calendar host with no Authorization header, a missing or rejected Google grant answers 409 without a write, and the Home summary names connected-not-synced, not connected and reconnect from connection metadata.
+# CHANGE LOG: 6 | maintainer@emeraldcoastsystemsgroup.com | Register the own-events case: events the person adds in OSHAL (confirmed, offset-bearing, caller-pinned, bounded) and their place in the Home summary; the audience-view case now counts the own-events read among the family view's owner-pinned SELECTs.
+# CHANGE LOG: 7 | maintainer@emeraldcoastsystemsgroup.com | Register own-events-postgres: migration 004's forced exact-owner row security on a disposable PostgreSQL under the package's runtime role, through the compiled routes and raw statements.
+# CHANGE LOG: 8 | maintainer@emeraldcoastsystemsgroup.com | own-events also proves removal by the listed uuid: the remove tool declares `format: uuid`, a title is refused unwritten, and the persona reads calendar-my-events first, answers status questions without a card and guesses no zone abbreviation (sweep 10).
+# CHANGE LOG: 9 | maintainer@emeraldcoastsystemsgroup.com | own-events also proves (sweep 11) that approval-held tool descriptions read as card sentences without model instructions and that a span the person gave is one event with its end.
+# CHANGE LOG: 10 | maintainer@emeraldcoastsystemsgroup.com | own-events also expects a card named by its event, never by its place (sweep 13); the span expectation is quoted, since its unquoted colon made it a map the kernel loader refuses.
+# CHANGE LOG: 11 | maintainer@emeraldcoastsystemsgroup.com | Register the design-standard layout case; Remove asks in the page now (the local-time expectation follows).
+# CHANGE LOG: 12 | maintainer@emeraldcoastsystemsgroup.com | 1.3.0: register google-events (single and repeating events written to the person's own Google Calendar through the declared egress, every refusal, the 20-weeks defect) and google-events-card (the card the kernel's own card code renders for it).
+# CHANGE LOG: 13 | maintainer@emeraldcoastsystemsgroup.com | 1.4.1: register product-name (what a person reads or hears from Calendar names the product Open Swarm, never OSHAL), and say Open Swarm in the case names and expectations that named the product.
+# CHANGE LOG: 14 | maintainer@emeraldcoastsystemsgroup.com | 1.5.0: register home-summary-live (Home and the agenda read Google Calendar live, combined with the events added in Open Swarm, under a read-only admission; the saved copy only when Google did not answer). The kernel-egress case now proves the live summary read instead of connected-not-synced, and the audience-view and design-standard cases follow the live summary.
+# CHANGE LOG: 15 | maintainer@emeraldcoastsystemsgroup.com | The design-standard case picks its days for the moment it runs: it added its event on the 15th, which Added in Open Swarm (events from today in UTC) no longer lists from the 16th, so it failed from the 16th to the end of every month. Its new expectation names the fixed-moment proof.
+# CHANGE LOG: 16 | maintainer@emeraldcoastsystemsgroup.com | The compact Chromium case reads the grid's month in the browser's zone: it took the month from the test process's own zone (UTC on the gate host), a month ahead of the grid from 00:00Z to 06:00Z on the 1st, so it failed then every month. Its new expectation names the month-boundary proof.
+# CHANGE LOG: 17 | maintainer@emeraldcoastsystemsgroup.com | Name Tier-B API tool calendar-briefs on its backing GET /api/calendar/meeting-briefs case meeting-brief-agent (AGY-24).
+version: 1
+cases:
+  - id: home-summary-live
+    name: Home shows Google Calendar as it is now, with the events added in Open Swarm
+    purpose: >-
+      Drive the compiled Home summary and agenda routes over the package's real manifest egress, the stand-in kernel egress
+      and a stand-in Google Calendar API (the calendar list, other calendars, a calendar that never answers), with a pool under
+      a read-only SQL admission that refuses any write. Roger, 2026-11-15: "I put a calendar event on my Google calendar and
+      its not showing on the landing home ... i would think it would have a combination of calendars". Seam: the signed-in caller.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/home-summary-live-events.test.cjs] }
+    expected:
+      - A Google event the saved copy does not hold shows on the next read, marked Google Calendar, in one list by start with an event added in Open Swarm.
+      - A second calendar the person shows in Google Calendar is included and named; one they hide or do not show is not; at most ten calendars are read and the rest are named.
+      - A grant that may not list calendars (calendar.events alone) reads the primary calendar only and says so.
+      - Both GETs run only SELECTs pinned to the caller, attempt no write and leave the saved copy unchanged; Google is sent only GETs.
+      - "A Google that does not answer within the budget shows the saved copy with: Showing your last synced copy from <time>: Google did not answer.; no read is started after the budget."
+      - Without a connection the card says to connect Google on the Connections page and nothing says sync; an expired grant says to reconnect.
+      - The agenda lists each Google event with the calendar it is on, says nothing in its status line on a fine read, and asks Google for the window's days in the viewer's zone.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: The loopback stand-in Google closes and the global fetch and OSHAL_EGRESS are restored. }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: own-events
+    name: Events the person adds in Open Swarm
+    purpose: Drive the compiled own-events and home-summary handlers over a recording pool that keeps rows per owner.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/own-events.test.cjs] }
+    expected:
+      - "The persona names a card by the event it holds, never by where it sits or when it appeared (sweep 13)."
+      - Adding needs confirm, a title and a real start; a date is all day and a timed start must carry its UTC offset.
+      - Every statement is pinned to the verified caller; another person neither sees nor removes the event; a full calendar answers 409 without a write.
+      - The Home summary lists added events marked added in Open Swarm with an Added in Open Swarm tile, and is unchanged when there are none.
+      - The manifest mounts /api/calendar/events, applies migration 003 and holds calendar-add-event and calendar-remove-event for approval.
+      - A local start with the person's IANA timeZone is saved as that zone's instant and listed with its local words; an unknown zone or a start with neither is refused naming timeZone.
+      - An event identical to a saved one (title, start, all-day) answers 409 and writes no second row.
+      - The add tool declares timeZone, migration 005 is declared, and the persona never asks for a UTC offset, never re-proposes an approved event and never says an Open Swarm event appears in Google.
+      - The remove tool's id is format uuid and its id field says to read calendar-my-events first and never send a title; a title answers 400 and removes nothing; the listed id removes the event; the persona reads calendar-my-events before removing, never proposes a card for a question and never guesses CST or CDT.
+      - Every approval-held tool's description, which the kernel shows as the approval card's sentence, is person-facing with no tool name, id or call instruction.
+      - "A span the person gave is one event with its end: the add tool's end field and the persona say so, and the route saves a local Friday-to-Sunday span with its end in the person's zone."
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: kernel-egress-sync
+    name: Native kernel sync and Home summary through the declared egress
+    purpose: Drive the compiled sync and Home summary handlers with OSHAL_EGRESS=kernel and a recording fetch.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/kernel-egress.test.cjs] }
+    expected:
+      - The sync request goes to www.googleapis.com primary events with fixed bounds and no Authorization header.
+      - The stored rows carry only id, title, start, end, all-day and link; description and attendees are dropped.
+      - A kernel "not connected" refusal, a 401 or a 403 answers 409 and keeps the previous snapshot.
+      - The Home summary reads the calendar list and the primary calendar live from the same host with no Authorization header, asks for no connection metadata and writes nothing; a kernel "not connected" refusal says to connect Google and a 401 to reconnect, never to sync.
+      - The legacy connector broker and Calendar service are never loaded under the kernel.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: native-independent-load
+    name: Independent reads with optional services unavailable
+    purpose: Exercise real Calendar HTTP route factories without legacy connector or briefing modules.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-load.test.cjs] }
+    expected:
+      - The review page loads without resolving optional connector or briefing services.
+      - Unconfirmed sync performs no optional import or storage operation.
+      - Confirmed sync and briefing collection report failure when their real services are absent.
+    prerequisites: [runner:node-test, fixture:core-checkout]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Loopback HTTP closes and the module resolver is restored. }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Read package metadata without syncing a calendar, assembling a brief or contacting a provider.
+    level: integration
+    runner: { kind: smoke, smoke: package-readiness }
+    expected: [The installed package readiness marker satisfies the manifest assertions.]
+    prerequisites: []
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: safe-smoke
+  - id: meeting-brief-honesty
+    name: A brief never invents background
+    purpose: Exercise the compiled brief assembler with explicit synthetic material and no database.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/meeting-brief.test.js] }
+    expected:
+      - Every claim names the recorded row that produced it.
+      - Material that cannot be cited is dropped rather than rendered without a source.
+      - A meeting with no recorded material states that plainly instead of producing background.
+      - Recorded conversation is cited by its row id and never copied into the brief.
+      - The assembler is handed recorded words on purpose and renders none of them.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: meeting-brief-agent
+    name: Consent before reading, delivery parity, and the ambient consent gates
+    purpose: Drive the compiled collector, calendar-briefs surface read (GET /api/calendar/meeting-briefs) and real briefing service over synthetic SQL and loopback HTTP.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/meeting-briefs.core.test.js] }
+    expected:
+      - An owner who never enabled this source has nothing of theirs read, delivered or stored.
+      - The stored brief carries the exact bytes delivered, and the calendar-briefs surface route returns those bytes.
+      - With ambient capture off the transcript and review tables are never read.
+      - A voice that declined, was never asked, is a minor, or is unattributed is never cited.
+      - Neither the query, the delivered notification nor the stored row carries the recorded words.
+      - The scheduled handler returns only the bounded summary the scheduler accepts.
+    prerequisites: [runner:node-test, fixture:core-checkout]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/meeting-briefs.fixture.js]
+      cleanup: Synthetic SQL maps are discarded; loopback connections close; the composed briefing runtime is restored. No live database is used.
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its company (Business shells) and family (Jarvis shell) audience views through the
+      shared kit: kit loaded after the theme bootstrap, boot with this application's own name and exactly its
+      audiences, full-page start gated on the kit's decision, head block parses and reads only this package's own
+      routes; the family view also runs over the package's real home-summary and meeting-brief handlers, the summary
+      reading the stand-in Google Calendar through the stand-in kernel egress.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - On open the company view reads only GET /home-summary and GET /meeting-briefs; it never POSTs /sync (the one write on this page, which saves a copy of Google Calendar) and never fetches connected-actions offers.
+      - The stats are the route's own event tiles plus when Google Calendar was read (or the saved copy shown because Google did not answer); the events table names each event's day, its clock time or all day, and the calendar it is on; the briefs list names the meeting, its time and whether it was cited, newest first as the route orders them, capped at ten.
+      - Not connected (with Manage Google connection), the saved copy, an empty calendar, no delivered brief, a 401, a 403, a failed summary read and a failed briefs read each read as what they are, nothing says sync, and a failed briefs read never hides the calendar.
+      - On open the family view reads only GET /home-summary and GET /meeting-briefs, and over the real handlers those routes run only SELECTs pinned to the caller while the summary reads Google live; it never POSTs /sync.
+      - The family view lists "Coming up" in plain words with the calendar each event is on, an all-day start as its calendar day and a timed start as a local date, clock and relative time, says when only the next few events are shown, and names the briefs plainly, capped at five.
+      - In the family view not connected ("Nothing on the calendar yet", with the full page's own Google link in a new tab), Google not answering (the saved copy and when it was saved), an empty calendar, nothing in five days, no brief, a 401, a 403, a failed own-events read, a failed summary read and a failed briefs read each read as what they are.
+      - Under an audience view the page's module script mounts no connected actions and reads nothing; without the audience it still runs every start step.
+    prerequisites:
+      - runner:node-test
+      - dependency:js-yaml
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: The loopback stand-in Google closes and the global fetch and OSHAL_EGRESS are restored.
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: own-events-postgres
+    name: Another person's own event is invisible and undeletable on PostgreSQL
+    purpose: >-
+      Apply migrations 003 and 004 as the package's NOSUPERUSER NOBYPASSRLS runtime role (it owns the table) on a
+      disposable PostgreSQL 16, then drive the compiled own-events routes over loopback HTTP and raw statements through
+      the framework's identity (GUC) pool. Seams: the logger and the caller middleware standing in for OIDC.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/own-events-postgres.test.cjs
+    expected:
+      - With 003 alone the runtime role reads and deletes another person's row (the gap the fixture shows first).
+      - After 004 the table has row security enabled and forced, owned by the runtime role, with one owner policy.
+      - Through the routes B's list never shows A's event and B's DELETE answers 404 with A's row still stored.
+      - Under B's identity a select, update or delete reaches none of A's rows, a row in A's name is refused 42501, and an operator identity sees none.
+      - With migration 005 a local start with timeZone is stored with its zone and answered in its own words, and an identical add answers 409 leaving one row.
+    prerequisites:
+      - runner:node-test
+      - core:dependencies
+      - harness:oshal-core-root
+      - service:docker
+      - image:postgres-16-alpine-local
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/own-events-postgres.test.cjs
+      cleanup: Remove the uniquely labelled fixture container and its tmpfs storage; never connect to the installed database.
+    limits:
+      timeoutMs: 300000
+      maxMemoryMb: 1024
+    installation: never
+  - id: own-events-local-time-browser
+    name: Added events read in their own zone and can be removed from the screen
+    purpose: >-
+      Serve tools/review.html with the REAL compiled own-events, home-summary and event-time routes on express over loopback,
+      add an event with timeZone America/Chicago, and drive the page in Chromium at 412x915. Seams: an in-memory pool, a
+      signed-in caller stub and empty stand-ins for the shell's theme scripts and connected-action modules.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/local-time.test.cjs] }
+    expected:
+      - The Added in Open Swarm list and the Recorded work list show 'Fri, Nov 6, 2099, 6:00 PM CST', never a raw UTC instant.
+      - Remove asks first, in the page; Cancel removes nothing; Remove sends DELETE and the event leaves the list and the summary.
+      - Nothing is wider than the 412-pixel screen.
+    prerequisites: [runner:node-test, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: personal-calendar-dates
+    name: Personal calendar civil-day boundaries
+    purpose: Validate the closed bounded window, original event shapes and exclusive-end date projection.
+    level: unit
+    runner: { kind: external, scope: package, files: [tests/personal-calendar.test.cjs] }
+    expected:
+      - Invalid windows and zones are refused; timed DST spans and all-day exclusive ends retain their intended days.
+    prerequisites: [runner:node, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: personal-calendar-postgres
+    name: Personal calendar original-owner PostgreSQL
+    purpose: Real HTTP and forced nonbypass RLS over original migrations; OIDC and scoped session are named Source fixture seams.
+    level: integration
+    runner: { kind: external, scope: package, files: [tests/personal-calendar-postgres.test.cjs] }
+    expected:
+      - Owned past and ongoing events merge with the actual saved snapshot; foreign access and writes refuse, and both caps refuse explicitly.
+    prerequisites: [runner:node, runtime:store-pinned-toolchain, fixture:postgres-127.0.0.1-35689]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Drop only the unique owned fixture database and role; never remove the shared Postgres container. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: personal-calendar-browser
+    name: Personal calendar actual Chromium entry
+    purpose: Load the real compact review screen over actual owner-scoped PostgreSQL routes with named OIDC and session fixture seams.
+    level: integration
+    runner: { kind: external, scope: package, files: [tests/personal-calendar-browser.test.mjs] }
+    expected:
+      - Month and selected-day agenda show real own events and saved Google data, with no implicit write or sync.
+      - Human save, reload, removal, DST-gap refusal and phone layout pass; refused reads are never presented as an empty calendar.
+      - The month it reads is the grid's month in the browser's zone at any moment, proved at month-boundary moments (a month's last local evening, the 1st in UTC, the 1st in both, a leap February), where the process's own zone (UTC on the gate host) is a month ahead from 00:00Z to 06:00Z on the 1st.
+    prerequisites: [runner:node, runtime:store-pinned-toolchain, runtime:chromium, fixture:postgres-127.0.0.1-35689]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close only own browser/server and drop unique fixture database and role; preserve shared Postgres. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: personal-calendar-design-standard
+    name: The design standard on the full Calendar page
+    purpose: >-
+      Real Chromium over the real owner-scoped PostgreSQL routes (named OIDC and session fixture seams): the declared contract,
+      one New event primary whose dialog the browser's Back closes, a save that refreshes Added in Open Swarm at once, in-page asks
+      for Remove and Sync, Sync as one item of More, and on a phone inside a frame the grid within 120px with day dots.
+    level: integration
+    runner: { kind: external, scope: package, files: [tests/personal-calendar-layout-browser.test.mjs] }
+    expected:
+      - The page declares category collection and first action tap, and the month grid is inside data-ds-work.
+      - New event opens a modal add form that Back closes; a save appears in the grid and in Added in Open Swarm in the same step.
+      - Remove and Sync confirm in the page; Cancel changes nothing and sends no sync; no native dialog opens.
+      - Framed at 412x743 (Google read live through the stand-in kernel egress) the name is not repeated, the status line says nothing, the work starts within 120px, days show dots and nothing is wider than the screen.
+      - Each case uses a day its page shows whenever it runs, proved at fixed moments against the route's real list bound. The event is added on today in UTC as it will be when the case's budget runs out, which Added in Open Swarm lists, and on a month's last local evening (UTC already on the 1st) Next month first moves the grid there; the framed case's 10th is of the month in the browser's zone.
+    prerequisites: [runner:node, runtime:store-pinned-toolchain, runtime:chromium, fixture:postgres-127.0.0.1-35689]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close only own browser/server and drop unique fixture database and role; preserve shared Postgres. }
+    limits: { timeoutMs: 90000 }
+    installation: never
+  - id: google-events
+    name: Events added to the person's Google Calendar
+    purpose: >-
+      Drive the compiled google-events route over a stand-in for the kernel's package egress (declared host only, the
+      package's closed header list, the caller's own google-calendar credential placed by the kernel, "not connected"
+      without one) in front of a stand-in Google Calendar v3 events API on a loopback HTTP server that checks the bearer's
+      scopes and each event as Google does. Seams: the signed-in caller, the stand-in egress and the stand-in Google.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/google-events.test.cjs] }
+    expected:
+      - "Every Friday 6 to 7 PM for 20 weeks is one Google insert on the primary calendar: start 18:00 and end 19:00 in America/Chicago on the first Friday, RRULE:FREQ=WEEKLY;BYDAY=FR;COUNT=20, the location, and no Authorization header from the package."
+      - A series ending on a date carries UNTIL at the end of that local day in UTC; a single event has no recurrence; an all-day event's last day is included; a timed event with no end lasts one hour.
+      - Without a connection nothing reaches Google and the answer says to connect Google with event access; a read-only grant (403 insufficient scopes) and a refused credential (401) answer 409 in words and add nothing.
+      - The same series approved twice is added once (Google refuses the client-chosen id); a series removed in Google is restored when asked again.
+      - No caller, no confirmation, a timed start without a zone, a series without an end or with both, an unknown frequency, weekdays on a non-weekly series, a first date off its weekday (naming the first matching date) and an end before the start each answer 400 and reach nothing.
+      - "The manifest mounts /api/calendar/google-events and holds calendar-add-google-event for approval with its cardText; the add that keeps an event in Open Swarm refuses a repeat instead of saving one event (the 20-weeks defect), and the persona sends a series as one call whose start is its first date."
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: The loopback stand-in Google closes and the global fetch and OSHAL_EGRESS are restored. }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: google-events-card
+    name: The Add to Google Calendar card as the kernel renders it
+    purpose: >-
+      Render the approval card and the after-Approve line for the production request with the kernel's own card code
+      (platform/src/api/jarvis-package-tools.js from OSHAL_KERNEL_PLATFORM, a read-only export of the kernel's platform folder).
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/google-events-card.test.cjs] }
+    expected:
+      - The card reads Add to Google Calendar and says it goes to the primary Google Calendar and that nothing is written before Approve.
+      - Its rows are Title, Starts (Fri, Nov 13, 6:00 PM CST), Ends, Where, Time zone, Repeat every (week), Repeat on (Friday) and Repeat times (20).
+      - After Approve the line names the series and its first time in its zone, keeps the calendar note and offers the event in Google Calendar; a refusal reads that Calendar Preparation did not do it, in the route's words.
+    prerequisites: [runner:node-test, dependency:js-yaml, harness:kernel-platform-export]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: google-meetings
+    name: Finding, changing, cancelling and declining Google Calendar meetings
+    purpose: >-
+      Drive the compiled meetings routes over a stand-in for the kernel's package egress (declared host only, the headers a
+      package may set, the caller's own google-calendar credential placed by the kernel) in front of a stand-in Google
+      Calendar v3 events API on loopback that keeps single meetings and weekly series with etags, guests and organizers.
+      Seams: the signed-in caller, a recording pool, the stand-in egress and the stand-in Google. Made-up people only.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/google-meetings.test.cjs] }
+    expected:
+      - The finder lists meetings in a window by a guest's name with a revision each, and says to ask which when two match.
+      - A change sends only the named field (PATCH), keeps the meeting's length when only its start moves, and tells the guests unless the card says not (sendUpdates all or none); its undo puts the old value back.
+      - A meeting changed elsewhere after it was read, a card naming another meeting, a time in the past and a None guests choice for a meeting with guests are refused and write nothing; a second Approve does nothing twice.
+      - Cancel deletes a meeting the person organizes and tells its guests; an invited guest is refused a cancel or a move and declines instead.
+      - A repeating meeting changes or cancels this one only or the whole series, as the card says (the series moves its weekdays with it), and is refused when the card does not say.
+      - No connection, a read-only grant and a refused credential answer in words what to reconnect, and nothing is written.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: The loopback stand-in Google closes and the global fetch and OSHAL_EGRESS are restored. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: own-event-changes
+    name: Changing and removing an event added in Open Swarm
+    purpose: >-
+      Drive the compiled meetings and own-event-changes routes over a recording pool that keeps calendar_own_events rows per
+      owner and answers exactly the statements they send. Seam: the signed-in caller.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/own-event-changes.test.cjs] }
+    expected:
+      - A change replaces only the named fields, is bound to the revision the card was read with, and its undo puts it back; a new start keeps the length.
+      - A change made elsewhere meanwhile, a card naming another event, a past time, an end before the start, a series and another person's event are refused in words.
+      - A removal is held to the title and start its card shows, names the event and carries the add that puts it back.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: product-name
+    name: Calendar names the product Open Swarm
+    purpose: >-
+      Drive the compiled own-event, meetings and Home summary routes through their refusals and success lines over a
+      recording pool and the stand-in Google behind the stand-in kernel egress, and read the manifest, the persona and the
+      shipped route and screen files, for any place a person would read or hear OSHAL. Seam: the signed-in caller.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/product-name-events.test.cjs] }
+    expected:
+      - Adding, finding, changing and removing an event kept in the app, refused or done, says your Open Swarm calendar or events added in Open Swarm, never OSHAL.
+      - A decline and the refusals around it, and the Home summary's tile and mark for an added event, never name OSHAL.
+      - Every string of the manifest and the persona that the kernel hands a card or the model names Open Swarm; the persona says the source value is a label to read, never a word to say.
+      - The shipped routes and screen name Open Swarm outside their comments; only the listed identifier forms keep oshal.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: The loopback stand-in Google closes and the global fetch and OSHAL_EGRESS are restored. }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: meeting-cards
+    name: Change, cancel and decline cards as the kernel renders them
+    purpose: >-
+      Render the cards the assistant proposes for meetings the finder really listed, and the line after Approve, with the
+      kernel's own card code (platform/src/api/jarvis-package-tools.js from OSHAL_KERNEL_PLATFORM), through a stand-in for
+      the kernel's route tools (schema check, rendering, single-use held proposals).
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/meeting-cards.test.cjs] }
+    expected:
+      - A card names the meeting by title, day and time, shows each changed field before and after, and says whether the guests are told; it never shows the revision or a bare reference.
+      - Nothing reaches Google before Approve; after Approve the line names the meeting as it is now; a second Approve runs nothing.
+    prerequisites: [runner:node-test, dependency:js-yaml, harness:kernel-platform-export]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: The loopback stand-in Google closes and the global fetch and OSHAL_EGRESS are restored. }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: meeting-conversation
+    name: "\"Move my 3 PM with Dana to Thursday at 2\" with two that fit"
+    purpose: >-
+      A two-step conversation with the concierge in which only the model is scripted, each of its answers built from the real
+      observations of the declared tools, the cards rendered by the kernel's own card code.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/meeting-conversation.test.cjs] }
+    expected:
+      - It finds, sees two 3 PM meetings with Dana and asks which, naming each with its day and time; no card and no write.
+      - Told "the budget review", it proposes one change card naming that meeting before and after; Approve moves it, keeping its hour; a second Approve does nothing.
+    prerequisites: [runner:node-test, dependency:js-yaml, harness:kernel-platform-export]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: The loopback stand-in Google closes and the global fetch and OSHAL_EGRESS are restored. }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: personal-calendar-meetings
+    name: Edit and Cancel meeting on the Calendar screen
+    purpose: >-
+      Real headless Chromium over the real owner-scoped PostgreSQL routes of the personal-calendar fixture, with the stand-in
+      kernel egress and Google Calendar API for the Google meeting, at desktop and phone width.
+    level: integration
+    runner: { kind: external, scope: package, files: [tests/personal-calendar-meetings-browser.test.mjs] }
+    expected:
+      - An event opens its view; Edit opens the New event form filled in and Save changes changes only what changed, with Undo.
+      - Cancel meeting asks in the page (Keep it or Cancel meeting) and offers Undo for an Open Swarm event.
+      - A Google meeting is read fresh with its guests; its change and its cancellation ask whether to tell them, and the screen follows.
+      - No native dialog, no page error, and nothing is wider than the screen at 390 or 1280 pixels.
+    prerequisites: [runner:node, runtime:store-pinned-toolchain, runtime:chromium, fixture:postgres-127.0.0.1-35689]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close only own browser/server and drop unique fixture database and role; preserve shared Postgres. }
+    limits: { timeoutMs: 120000 }
+    installation: never

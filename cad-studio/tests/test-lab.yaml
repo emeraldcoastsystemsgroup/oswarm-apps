@@ -1,0 +1,488 @@
+# CHANGE LOG
+# 21 | maintainer@emeraldcoastsystemsgroup.com | Register on-demand engineering drawings for the saved part.
+# 2026-11-05 | maintainer@emeraldcoastsystemsgroup.com | Run native first-use/readiness/owner-preserving UI regression beside the transport contract.
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register every shipped package test with explicit runner and fixture boundaries; retain the readiness smoke identity. The framework-coupled route suite is registered with its real prerequisite (a framework checkout), and the real-kernel Python suite with its (the engine image) — neither is hidden.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Use canonical prerequisites, declare temporary HTTP fixture writes and keep the Python engine suite on the explicitly unavailable external-runner boundary.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Register actual-page selection and preview lifecycle regression with its isolated browser prerequisite.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | revolve, sweep and loft (BACKLOG B1): sixteen feature types, the worker-registry parity guard, 24 real-kernel cases, and the generated form authoring the new parameter shapes.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Per-feature budget and cancel (BACKLOG B5): the worker orchestration suite with the kernel stubbed out, the client and route cancel cases, 28 real-kernel cases, and Stop rebuild in the editor.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Rename the drifted framework-checkout prerequisites to the Test Lab's own vocabulary so these cases can run: node-test cases declare fixture:core-checkout (the sealed Node profile runs on the oshal image, where /app is the checkout); browser cases declare harness:oshal-core-root and core:dependencies, as create does. A case that imports core's tests/fixtures, which the image does not ship, also declares harness:core-test-fixtures and stays pending with that exact reason instead of an unknown name.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 0.2.3: the family audience view registered beside the company one (ADR-164 D6); the audience-view case covers both and the browser fixture expects the same card under each.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Register sql-declared-keys: the create path's INSERTs and every INSERT target in routes/ checked against the primary keys the listed migration declares, the rule the native kernel enforces on insert.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Register part-list-names: parts sharing a title carry 'made <date>' in the list (sweep 8: two identical rows read as one model).
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Register engine-down-words: with no engine the page says once, in words, that the CAD engine is not answering on this installation, never the host's install command (demo sweep 1).
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Register document-handoff: the person and the concierge edit the same part in turn through the shared document handoff, over the compiled routes and a disposable PostgreSQL database.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 0.3.2: register phone-editor (one app bar row on a phone, Project and Rebuild in More, content within 74 px).
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 0.4.0: register surface-design-standard (the design standard's contract, New part as the empty canvas's first action, one primary, no native dialog, the Part menu, and the five planned controls RP-CAD-01 to -05 in their places); phone-editor now ends the app bar with Export and More.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | 0.5.0: update surface-design-standard for live RP-CAD-01..05 controls (zero planned placeholders) and register rp-cad-exports-print-measure covering OBJ/MTL, 3MF, GLB, USDZ, sharp-edge mm/in measurement, AR QR, and honest printer queue handoff.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | 0.5.5 (BACKLOG B4): 18 feature types (thread and text), 34 real-kernel cases including watertight threaded-boss STL mesh validation, and b4-thread-text-mesh contract suite.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | Quote the case cad-bot-tools-contract purpose in single quotes. The plain value held ": ", so the kernel's serde_yaml refused the whole catalog ("the catalog is not valid YAML") and this package's Test Lab showed no case; js-yaml and PyYAML refused it too. The text is unchanged and no case was added or removed.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | 0.5.6: release the already-quoted Test Lab catalog so installed cases are visible in production.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | Register actual STEP reopening and geometry assertions with current read-only tests in the existing reviewed image.
+# -----------------------------------------------------------------------------
+# 19 | maintainer@emeraldcoastsystemsgroup.com | Verify New part responds during pending readiness and background part detail reads stay serial.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | Verify the open part remains available when an artifact request is busy.
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify the existing metadata-only readiness probe without provider or user-data access.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed cad-studio package identity satisfies its manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+  - id: contract-features
+    name: Feature contract and engine build hash
+    purpose: Prove the model contract the routes, tools and engine share — every base and feature type normalises, ranges and selectors are enforced with the field named, unknown parameters are refused, ids are kept on update, the list refuses duplicates and the cap, the published contract lists the engine's names — and that the Node and Python engine build hashes agree.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/contract-features.test.js
+    expected:
+      - Eighteen feature types and five base kinds validate; a typo'd parameter is refused naming the field.
+      - The worker's FEATURES registry and PLANE_AXES, read from cad_worker.py's source, equal the contract's.
+      - settings.featureBudgetMs outside 1..600000 whole ms is refused naming the field, and the range equals the worker's.
+      - engine-build-hash.js and cad_engine_bridge.py --build-hash produce the same digest including the bundled font.
+    prerequisites:
+      - runner:node-test
+      - python3
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-client
+    name: Engine transport against a fake bridge
+    purpose: Prove the api's engine client over the real wire protocol on loopback — hello verification (protocol, build hash, busy), serialised requests answered by id, typed refusals, timeout kills and reconnects, a dropped bridge fails the queue, the bounded queue and the address parser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-client.test.js
+        - tests/native-readiness.test.js
+    expected:
+      - A stale build hash is capability_unavailable naming the install command; a timeout is engine_timeout and the next request reconnects.
+      - Cancelling the in-flight request closes its connection while another caller's queued request is answered on a fresh one.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: sql-declared-keys
+    name: Create-path SQL against the declared primary keys
+    purpose: Prove the native kernel's insert rule holds for this package — the create path's actual INSERTs (a part, then the revision row a recorded build writes) and every INSERT target in routes/ name a table that a listed migration declares with a primary key, and every key column is supplied non-null or declared with a default.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sql-declared-keys.test.js
+    expected:
+      - cad_model is keyed by a defaulted model_id and cad_revision by (model_id, revision); the create path's INSERTs raise no problem.
+      - The checker refuses an undeclared table, a keyless table, an omitted key column and a null key value.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: routes-http
+    name: Packaged routes over loopback HTTP
+    purpose: Drive the compiled routes with express and multer from a framework checkout and the real engine client against a fake bridge — caller gate, create/build, the feature operations as revisions, owner scoping, artifacts by revision, mesh base upload, Home summary, deletion, and the 503 with the install command when the bridge is gone.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/routes.core.test.js
+    expected:
+      - 401 without a caller, 404 across owners, 400 with the field for bad input, 422 for a refused base, 503 naming install-engine.sh when the bridge is gone.
+      - A cancel mid-rebuild answers the triggering request 409 and keeps the last good revision, and another subject's cancel is 404.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the loopback HTTP server and fake engine bridge and remove the temporary model directory; module hooks remain confined to the disposable Node process, with no real database or CAD engine.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: worker-logic
+    name: Worker orchestration with the kernel stubbed out
+    purpose: Run cad_worker's own bookkeeping under python with a stub in place of CadQuery that raises if the kernel is reached — the per-feature budget refuses and discards a slow feature while the next still runs, the budget parse, and every revolve, sweep and loft refusal happening before any kernel call (a valid loft is the positive control). Branch logic only; geometry is the engine-kernel case.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/worker-logic.test.js
+    expected:
+      - A feature past its budget reports budget_exceeded with its ms and the previous solid stays.
+      - No revolve, sweep or loft refusal reaches the stubbed kernel.
+    prerequisites:
+      - runner:node-test
+      - python3
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/worker_logic_harness.py
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-kernel
+    name: Real-kernel worker suite (engine image)
+    purpose: Prove the worker on the real OCCT kernel — every base and feature builds to analytic volumes, a refused
+      feature is reported and skipped, STEP is byte-stable across rebuilds, a mesh round-trips through sewing, and
+      the protocol answers every line. Runs inside the engine container, not under node. Mount the current package
+      engine/tests read-only into the provenance-matched existing image so a test-only update uses the current tests.
+      Reopen actual exported STEP with the OCCT reader and verify geometry independently of the rebuild report; a
+      malformed reader control must fail.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+      - engine/tests/test_cad_worker.py
+    expected:
+    - All worker tests pass under python -m unittest discover -s tests in the existing reviewed engine image with
+      current package tests mounted read-only, including analytic base/features, budgets, threads, text and mesh validation.
+    - An actual STEP export reopens as one valid solid with the expected analytic volume, bounds, hole void and solid
+      upright; a header alone is insufficient.
+    - The importer refuses a malformed STEP reader-control file; this is an output-reader control, not a claim that
+      the application imports STEP.
+    prerequisites:
+    - engine-container:oshal-cad-studio-engine
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 300000
+      maxMemoryMb: 3072
+    installation: never
+  - id: surface-lifecycle
+    name: Current part and revision in the CAD editor
+    purpose: Drive the actual packaged editor and shared STL viewer in Chromium while holding synthetic detail, preview, rebuild, revision-list and deletion responses across selection changes.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/surface-lifecycle.core.spec.mjs
+    expected:
+      - MEDIA-CAD-NEW-PART-FEEDBACK-001 shows creation in progress and admits only one request across the canvas and Part menu.
+      - MEDIA-CAD-BOOT-READINESS-001 lets New part respond while readiness is pending.
+      - MEDIA-CAD-POLL-BACKPRESSURE-001 allows one background read at a time and resumes refreshing once it settles.
+      - MEDIA-CAD-STEP-BUSY-001 keeps the open part when its saved STEP link returns 503 and lets the user retry the same revision.
+      - MEDIA-CAD-DRAWINGS-DEMAND-001 requests engineering drawings only when opened and reuses the same saved drawings on reopen.
+      - A late response for another part or retired revision cannot replace the selected part or its preview.
+      - Deletion clears the selected preview while late deletion replies cannot hide another part.
+      - Background refresh preserves newer unsaved feature input.
+      - The generated form sends revolve, sweep and loft with JSON path and sections, a plane select and a boolean ruled.
+      - Stop rebuild shows only while the selected part rebuilds and cancels that part.
+    prerequisites:
+      - runner:playwright
+      - harness:oshal-core-root
+      - browser:chromium
+      - core:dependencies
+      - harness:core-test-fixtures
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/surface-lifecycle.core.fixture.mjs
+      cleanup: Close the owned Chromium process and loopback fixture; synthetic models and API responses remain in the disposable fixture, with no live database or CAD engine.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its company (Business shell) and family (Home shell) audience views through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: surface-design-standard
+    name: CAD Studio to the design standard
+    purpose: >-
+      Prove the served studio against the design standard: it declares a studio whose first action is a press and marks
+      its work; the empty canvas opens on New part through the shared start card, with no create-or-open paragraph; the
+      markup's one primary is Export (once a part is open) and New part is a Part menu item; it never opens a native
+      prompt or confirm (New part posts a ready Untitled part on a 60 x 40 x 30 mm box); the app row holds no disclosure;
+      and all five reference-product functions (Measure in mm/in, 3D View Cube + Fit, OBJ/MTL and 3MF, View in AR, and
+      Send to printer) are live controls in their places with zero planned placeholders remaining.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/surface-design-standard.test.js
+    expected:
+      - The contract is declared, New part is the start card's first action, Export is the one primary and no native dialog is called.
+      - New part posts {title Untitled part, base box 60 x 40 x 30} and nothing else.
+      - Measure follows Add feature and Report in the tool strip, the 7-view cube + Fit sit in the canvas's top-right corner, AR on its right edge, and OBJ, MTL, 3MF and Send to printer are live in the Export sheet.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: rp-cad-exports-print-measure
+    name: Reference-product mesh exports, CAD measurement, AR QR, and printer handoff
+    purpose: >-
+      Prove Wavefront OBJ + MTL, 3MF OPC ZIP, GLB 2.0, and uncompressed 64-byte-aligned USDZ round-trip geometry
+      (RP-CAD-03, RP-CAD-04), sharp feature-edge extraction and mm/in measurement (RP-CAD-01), AR SVG QR encoding, and
+      confirmed OctoPrint / Moonraker / PrusaLink print-queue uploads with zero fake printing claims when unconfigured (RP-CAD-05).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/rp-cad-exports.test.js
+        - tests/rp-cad-print-measure.test.js
+    expected:
+      - OBJ + MTL, 3MF, GLB, and USDZ round-trip an 8-vertex, 12-triangle 60 x 40 x 30 mm solid with valid headers and alignment.
+      - Missing printer URL or missing confirm returns printing:false; loopback OctoPrint, Moonraker, and PrusaLink receive valid 3MF bytes.
+      - Sharp-edge extraction yields 12 box edges and measurement converts 25.4 mm to 1.000 in.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: part-list-names
+    name: Parts that share a name read differently
+    purpose: >-
+      Run the served tools/cad-studio.js: in the parts list a title that another part repeats carries the date
+      it was made (and the short id on a same-minute tie); sweep 8 found two identical rows the concierge
+      called the same model.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/part-list-names.test.js
+    expected:
+      - >-
+        Two same-named parts made a day apart carry different 'made' notes; a unique title carries none.
+      - >-
+        Same-named parts made in the same minute add the short part id.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: engine-down-words
+    name: "An engine that is not answering is told in words, not an install command"
+    purpose: "Run the shipped page's renderEngine and buildWords in a VM over the routes' no-engine answers - no browser, network or engine."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-down-words.test.js
+    expected:
+      - "The banner says once that the CAD engine is not answering on this installation, with no address, setting or install command."
+      - "A failed build toast names the engine in a short sentence; an engine's own refusal sentence is still shown."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: document-handoff
+    name: Manual and concierge part handoff
+    purpose: >-
+      Drive the actual CAD page and the shared document-handoff module over the compiled routes, a disposable PostgreSQL
+      database built from the package migration and the real engine client against a loopback wire-protocol bridge: the
+      handoff saves the person's unsaved work before an assistant reads, and refresh draws the concierge's saved change.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/document-handoff.core.spec.mjs
+    expected:
+      - An unsaved hole in the feature form is saved as revision 2 before reading; the context carries the part id and revision 2.
+      - A feature change made through the routes is drawn by refresh as revision 3; the next unsaved density reaches revision 4 and the next context.
+      - A density the person is still typing survives refresh and the toast says it is kept; a refused feature save keeps the form and the part unchanged.
+    prerequisites:
+      - runner:playwright
+      - harness:oshal-core-root
+      - browser:chromium
+      - core:dependencies
+      - harness:core-test-fixtures
+      - core:shared-theme-assets
+      - fixture:postgres-35689
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Drop the uniquely named fixture database, close the loopback server, the fake bridge and the owned Chromium, and remove the temporary model directory; preserve shared PostgreSQL and never use live data.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1536
+    installation: never
+  - id: common-editor-native
+    name: Shared editor with real OCCT geometry
+    purpose: Prove selected native base and feature edits against an isolated existing reviewed engine image and forced-owner PostgreSQL role; genuine STEP and reopened geometry.
+    level: integration
+    runner: {kind: external, scope: package, files: [tests/editor-foundation.native.test.mjs]}
+    expected: [Native dimension and hole changes rebuild the same owned part, Immutable revisions and real STEP survive reopen, Common properties work on mobile]
+    prerequisites: [runner:node, runtime:docker-existing-reviewed-cad-image, service:postgres-disposable-35689, runtime:kernel-shared-ui, runtime:playwright]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Remove only the labelled fixture engine container, temporary artifact directory and unique SQL schema/role; preserve shared services."}
+    limits: {timeoutMs: 180000, maxMemoryMb: 4096}
+    installation: never
+  - id: phone-editor
+    name: CAD Studio on a phone keeps one app bar row
+    purpose: At 390x844 with touch the app's name is not repeated, Project and Rebuild wait in More, content starts within 74 px of the frame, and Rebuild from More rebuilds the part and closes the sheet (Roger F9 and the trial check, 2026-11-06).
+    level: browser
+    runner: {kind: external, scope: package, files: [tests/phone-editor.native.test.mjs]}
+    expected: [One app bar row ending Export and More, New part waits in More, Content within 74 px of the frame, Rebuild from More advances the revision and returns to its place]
+    prerequisites: [runner:node, runtime:docker-existing-reviewed-cad-image, service:postgres-disposable-35689, runtime:kernel-shared-ui, runtime:playwright]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Remove only the labelled fixture engine container, temporary artifact directory and unique SQL schema/role; preserve shared services."}
+    limits: {timeoutMs: 180000, maxMemoryMb: 4096}
+    installation: never
+  - id: b3-print-handoff
+    name: STL handoff to Scan to Print and ADR-139 artifacts.provides (B3)
+    purpose: Verify caller-scoped GET /api/cad-studio/artifacts listing, revision-row Print in Scan to Print link with ADR-139 attributes, and confirmed Scan to Print multipart model upload.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/b3-print-handoff.test.js
+    expected:
+      - GET /api/cad-studio/artifacts returns caller-scoped built STL/3MF/OBJ/STEP entries with Cache-Control private, no-store and refuses invalid cursors.
+      - queueViaScanToPrint requires confirmation, posts multipart field "model" for the chosen revision, and renders outcome messages cleanly.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: cad-bot-tools-contract
+    name: Inline concierge posture, tool schemas, tool_call fence, and route principal execution
+    purpose: 'Verify cad-studio-designer declares explicit inline posture, chatBot binding, object inputSchemas on all ten tools, plain-prose + ```tool_call {"tool": ...} syntax, and route execution under caller principal.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/bot-tools-contract.test.js
+    expected:
+      - cad-studio-designer declares posture inline and chatBot cad-studio-designer with object inputSchemas on all ten tools.
+      - personas/cad-studio-designer.yaml teaches plain prose and ```tool_call with "tool" naming all ten tools.
+      - GET /capabilities and GET /models execute cleanly under caller principal.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: b5-budget-cancel
+    name: Per-feature timing budget telemetry, native cancel, and bridge kill-on-close (B5)
+    purpose: Prove native engine.exchange in-flight cancellation preserving last good revision and freeing slots, structured budgetExceeded reporting on rebuildModel, real cad_engine_bridge.py SIGKILL of hung worker process group on cancel, and UI per-feature timing + featureBudgetMs controls.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/b5-budget-cancel.test.js
+    expected:
+      - Native engine.exchange cancelRebuild rejects the active build as cancelled, frees its slot immediately, discards late replies, and preserves lastGoodRevision.
+      - Real cad_engine_bridge.py SIGKILLs a hung worker process group when the client closes the connection on cancel and serves the next rebuild on the released slot.
+      - rebuildModel surfaces structured budgetExceeded entries naming featureId and elapsed ms, and tools/cad-studio.{html,js} renders per-feature timing and featureBudgetMs settings.
+    prerequisites:
+      - runner:node-test
+      - python3
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Temporary engine dir and loopback bridge child process are terminated and removed in test cleanup.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: b4-thread-text-mesh
+    name: Threads, text, bundled OFL font, and binary STL mesh validation (B4)
+    purpose: Verify the self-contained binary STL mesh validator (watertight edge census, winding, positive volume, degenerate check, Euler chi=2), bundled LiberationSans-Regular.ttf OFL-1.1 font and LICENSE integrity, and UI form handling for thread and text features.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/b4-thread-text-mesh.test.js
+    expected:
+      - Binary STL validator accepts closed outward manifold solids (chi=2) and rejects open, inverted, and mis-wound meshes.
+      - engine/fonts/LiberationSans-Regular.ttf has a valid TrueType SFNT header alongside engine/fonts/LICENSE.txt (SIL OFL 1.1).
+      - tools/cad-studio.js renders typed select and string inputs for thread and text parameters without coercing text to NaN.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never

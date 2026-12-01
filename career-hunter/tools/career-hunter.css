@@ -1,0 +1,71 @@
+/* CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Design standard finish: keep radii on {6,10,14,20}, type sizes on {12,14,15,16,18,24}, 44px controls, and opaque disabled states.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | A pressed button visibly depresses and a busy button shows a spinner, so a slow save is seen to have started.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Scroll bars follow the theme on the Career pages.
+ */
+/* Career Hunter — shared surface styling (cockpit-native, navy accent). */
+:root {
+  --navy:var(--accent-primary,#16304F);
+  --navy2:var(--accent-primary-hover,#1F3A5F);
+  --line:var(--border-color,#dce3ec);
+  --ink:var(--text-primary,#1a2330);
+  --sub:var(--text-secondary,#5a6675);
+  --good:var(--status-success,#2E5E43);
+  --bad:var(--status-error,#9a2a2a);
+  --amber:var(--status-warning,#b06f12);
+  --page:var(--bg-primary,#f5f7fb);
+  --card:var(--bg-card,#fff);
+  --control:var(--bg-secondary,#fff);
+  --hover:var(--bg-card-hover,#eef3fa);
+}
+* { box-sizing: border-box; }
+body { margin:0; font:14px/1.5 "Segoe UI","Calibri",system-ui,sans-serif; color:var(--ink); background:var(--page); }
+.wrap { max-width: 960px; margin: 0 auto; padding: 18px 20px 60px; }
+h1 { font-size:24px; color:var(--ink); margin:6px 0 2px; letter-spacing:.2px; }
+.lede { color:var(--sub); margin:0 0 16px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 18px; margin:0 0 14px; }
+.card h2 { font-size:14px; color:var(--ink); margin:0 0 4px; text-transform:uppercase; letter-spacing:.6px; }
+.card .hint { color:var(--sub); font-size:14px; margin:0 0 12px; }
+.row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.btn { border:1px solid var(--ds-line-control,var(--line)); background:var(--ds-surface-2,var(--control)); color:var(--ink); border-radius:10px; min-height:44px; padding:8px 14px; font:600 14px inherit; cursor:pointer; transition:background-color .14s,border-color .14s; backdrop-filter:none; -webkit-backdrop-filter:none; background-image:none; box-shadow:none; }
+.btn:hover { background:var(--hover); border-color:var(--navy); }
+.btn.primary { background:var(--navy); color:var(--text-on-accent,var(--page)); border-color:var(--navy); }
+.btn.primary:hover { background:var(--navy2); }
+.btn.good { border-color:var(--good); color:var(--good); }
+.btn.good:hover { background:color-mix(in srgb,var(--good) 12%,var(--card)); }
+.btn.danger { border-color:var(--bad); color:var(--bad); }
+.btn.danger:hover { background:color-mix(in srgb,var(--bad) 12%,var(--card)); }
+.btn:disabled { opacity:1; color:var(--ds-ink-disabled,var(--sub)); background:var(--ds-surface-2,var(--control)); border-color:var(--ds-hairline,var(--line)); cursor:default; }
+.btn:active:not(:disabled) { transform:translateY(1px); background:color-mix(in srgb,var(--navy) 12%,var(--control)); }
+.btn[aria-busy="true"] { position:relative; padding-left:28px; }
+.btn[aria-busy="true"]::before { content:''; position:absolute; left:8px; top:50%; width:12px; height:12px; margin-top:-6px; border:2px solid var(--line); border-top-color:var(--navy); border-radius:50%; animation:sp .7s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .btn[aria-busy="true"]::before { animation: none; content: '\2026'; } }
+input[type=text],input[type=password] { border:1px solid var(--ds-line-control,var(--line)); border-radius:10px; min-height:44px; padding:8px 10px; font:14px inherit; min-width:260px; background:var(--ds-surface,var(--control)); color:var(--ink); backdrop-filter:none; -webkit-backdrop-filter:none; background-image:none; }
+.app { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:12px 4px; border-bottom:1px solid var(--line); }
+.app:last-child { border-bottom:0; }
+.app .meta { min-width:0; }
+.app .title { font-weight:700; color:var(--ink); }
+.app .co { color:var(--sub); font-size:14px; }
+.app .acts { display:flex; gap:7px; flex-shrink:0; }
+.badge { font-size:12px; font-weight:700; padding:2px 9px; border-radius:20px; text-transform:uppercase; letter-spacing:.4px; }
+.b-approval_required { background:color-mix(in srgb,var(--amber) 14%,var(--card)); color:var(--amber); }
+.b-drafting { background:color-mix(in srgb,var(--navy) 14%,var(--card)); color:var(--navy); }
+.b-drafted,.b-applied { background:color-mix(in srgb,var(--good) 14%,var(--card)); color:var(--good); }
+.b-denied,.b-error { background:color-mix(in srgb,var(--bad) 14%,var(--card)); color:var(--bad); }
+.empty { color:var(--sub); padding:22px 4px; text-align:center; }
+.pill-ok { color:var(--good); font-weight:700; }
+.pill-no { color:var(--sub); }
+.toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--navy); color:var(--text-on-accent,var(--page)); padding:9px 16px; border-radius:10px; font-size:14px; opacity:0; transition:opacity .18s; pointer-events:none; }
+.toast.show { opacity:1; }
+.spin { display:inline-block; width:14px; height:14px; border:2px solid #c9d3df; border-top-color:var(--navy); border-radius:50%; animation:sp .7s linear infinite; vertical-align:-2px; }
+@keyframes sp { to { transform:rotate(360deg); } }
+
+/* ── themed scroll bars (Firefox + WebKit) ─────────────────────────── */
+html { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 34%, transparent) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink) 34%, transparent); border-radius: 5px; border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--ink) 56%, transparent); border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-track { background: transparent; }

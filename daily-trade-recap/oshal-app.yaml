@@ -1,0 +1,246 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Import vids-operator from its single owning application, vids, instead of relying on global aliases or duplicate bot ownership.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.3.6: the review page no longer forces color-scheme: dark, so its native form controls follow the portal theme like the rest of the page.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.3.7 (UX audit 2026-11-05, recap-review, D): the two declared offers (Prepare a document, Prepare a video episode) never render because the cockpit's shared mountConnectedActions has turned cross-app continuation off for every application since kernel 5174083d (2026-10-28): it hides its container and offers nothing. The Recap Review page now withholds the brief form whenever no action mounted (a form with nowhere to go is not shown), shows only counters with data, shows one empty state 'No trading sessions this week' with Open Trading when the week had no session, moves the counting rules into a 'How these are counted' disclosure, and drops the overline and the second application heading. Routes, offers and accepts are unchanged.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.3.8: the brief form follows the shared shape (@ux-career, 2026-11-06): it starts hidden, the connected-actions mount sits in a try so a failed mount withholds it too, and an offer counts only when it mounted a button or a link.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.3.9: the review page's buttons are on the design standard's scale (docs/ux/design-standard.md §4.1; Roger F14, 2026-11-06: "not following the general sizing of objects"): body-size labels at 600 (15px on a desktop with a fine pointer), 44px tall with 16px sides, radius m, a solid secondary fill with the control edge, and the label on one line, so a button hugs its label instead of wrapping into a two-line bubble.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.3.10: retire dead legacy CLI tools trade_recap_pipeline, trade_recap_render, and trade_recap_email (pointed at nonexistent /run/desktop/mnt/host/c/.../scripts/oshal-recap-*.js host paths; the native kernel offers only executorType api tools).
+
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — daily-trade-recap ("Daily Trade Recap")
+# Carved out of OSHAL core 2026-07-19 (ADR-085 Wave 3, "skill with a surface" —
+# Initial carve retained the media workflow; the package now owns Recap Review,
+# a saved-work summary and registered recorded-report briefings.
+# This package is the app: the manifest (ticketType 'daily-trade-recap' + the
+# approval-gated graph workflow) + the three trade_recap_* CLI tools + a package
+# COPY of the vids-operator persona for the registrar.
+#
+# NOTE: despite the name this is a VIDS-family media pipeline (its only real
+# dependency is the SHARED vids-operator remote-client desktop worker), which is
+# why it carves with the media cluster and NOT the trading wave.
+#
+# What STAYS framework-resident per ADR-093 (this package ships none of it):
+#   - the SHARED vids-operator remote-client desktop worker
+#     (packages/oshal-vids-operator → `npx oshal-vids worker`) + its registry
+#     entries in BOTH swarm-bot-registry blocks (all four vids-family apps
+#     reference it);
+#   - ALL trading engines, schedule pins, and the deck-data pipeline — the recap
+#     stage scripts (scripts/oshal-recap-agent-remote.js, oshal-recap-render-
+#     remote.js, oshal-recap-email.js, oshal-trade-data.js, oshal-trade-recap.js,
+#     oshal-deck-data.js) are kernel-owned; the tools below shell to them at
+#     their host-mount paths;
+#   - the 5PM CT recap cron (a HOST scheduled task driving
+#     scripts/run-daily-recap.ps1) and the generic workflow:<ticketType> schedule
+#     dispatch engine (src/app/workflow-ticket-schedule-dispatch.ts).
+# Framework: OSHAL (see docs/adr/085-remote-app-packages-and-registries.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: daily-trade-recap
+# CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Register bounded recorded-report briefing collection and isolated contract evidence.
+# CHANGE LOG: 3 | maintainer@emeraldcoastsystemsgroup.com | 1.3.0: Home counts the records the production nightly actually writes. The four tiles counted `workflow_runs` for ticket_type 'daily-trade-recap', but the nightly recap is a host scheduled task (scripts/run-daily-recap.ps1) that creates no ticket and no workflow run - the type has never had a single row, so every tile read 0 on a good night and a bad one alike. Home now reads the recorded Eastern trading session (oshal_trading_daily_equity, written by the trading schedule and independent of the recap), the day's published report (oshal_trading_strategy_journal kind='report' source='daily-report', written by the recap's own publish step) and the ticket path's own approval_required backlog, which workflow-run states could never see. A market holiday records no session, so it raises nothing.
+# CHANGE LOG: 2 | maintainer@emeraldcoastsystemsgroup.com | 1.2.1, ADR-157 S3: classify the recorded-report collector as a system service. It is not one person's job — collectCompletedReports opens runWithSystemIdentity and reads the journal for EVERY owner, then fans each row to the owner recorded on it, so a per-person activation would run the same whole-application sweep once per activating person. No `requires:` is declared because this package imports no ADR-149 authorization catalog, and the loader refuses a `requires` naming a permission no catalog defines.
+# CHANGE LOG: 4 | maintainer@emeraldcoastsystemsgroup.com | 1.3.2, ADR-164 D6: the company audience view. The Business shell and the all-inclusive shells (Studio, Orbit, Commons) open the first surface, Recap Review, with ?audience=company; the page now answers with the owner's recap record for the closed Eastern trading days in the last 7 days, today excluded, from the same GET /home-summary the full page reads, painted by the shared kit (the four counts, each closed session with whether and when its recap was recorded, the parked tickets), reading nothing else on open: not the framework plan for connected-actions offers, no handoff listener, no write. The full page's start is gated on the kit's decision and runs unchanged without the parameter. Version only; no route, schema or manifest key change.
+# CHANGE LOG: 5 | maintainer@emeraldcoastsystemsgroup.com | Name the screen's concierge (chatBot: vids-operator, the required vids bot this app already imports) so the shell offers a live conversation beside Recap Review; it declared no bot or chatBot, so its concierge panel was hidden. Version unchanged.
+suite: ai-finance   # ADR-097: primary catalog shelf (tools keep their own category:)
+chatBot: vids-operator # Concierge the shell offers beside this screen (resolved through its owning application).
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: daily-recap-production
+      unit: daily recap production
+      tier: T4
+      generation: hosted
+      degrade: disable
+displayName: Daily Trade Recap
+status: active
+description: >-
+  Review saved trade-recap work and receive owner-qualified recorded-report updates in Jarvis.
+  The existing approval-gated media workflow renders and emails the after-close recap;
+  briefing collection reads its report journal and does not generate reports or trade.
+scope: public
+ticketType: daily-trade-recap
+version: 1.3.10
+
+uses: [jarvis-briefings, test-catalog, app-dependencies]
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+briefings:
+  - id: recorded-reports
+    title: Recorded trading reports
+    description: Existing owner-qualified report journal entries; not confirmation of email or site delivery.
+    sessionId: daily-trade-recap-recorded-reports
+    defaults: { enabled: true, frequency: as-available, channel: voice }
+schedules:
+  # ADR-157: a SYSTEM service. collectCompletedReports reads the report journal under the system
+  # identity with no owner filter and publishes to whichever owner each row names, re-authorizing
+  # every recipient through the kernel's exact-owner briefing transaction. Nothing about the run
+  # depends on who turned it on, so it is activated once by a swarm administrator, not per person.
+  - id: daily-trade-recap-recorded-reports
+    cron: "*/15 * * * *"
+    scope: framework
+    runsAs: system
+    description: Reconcile at most 50 report journal entries from the last 72 hours into registered owner briefings.
+    target: service-route
+    route: /api/daily-trade-recap/briefings/collect
+    handler: collectCompletedReports
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: daily-trade-recap
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+routes:
+  - module: routes/completed-report-briefings.js
+    factory: createCompletedReportBriefingRoutes
+    mountPath: /api/daily-trade-recap/briefings
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/daily-trade-recap
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/daily-trade-recap/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/daily-trade-recap/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/daily-trade-recap/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: [vids]
+    bots:
+      - app: vids
+        name: vids-operator
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+# Reuse the vids-owned worker through the explicit required bot import above.
+# The workflow selects that identity; the server retains execution authority.
+# Legacy trade_recap_* CLI tools were retired in 1.3.10 (no native CLI or route behind them).
+
+workflow:
+  name: Daily Trade Recap
+  pipeline: graph
+  workerBot: vids-operator
+  stages:
+    - bot: vids-operator
+      name: Render + email the recap
+      approvalAfter: true
+  processDefinition:
+    name: Daily Trade Recap
+    nodeGraph:
+      nodes:
+        - id: n-start
+          type: start
+          title: Start
+          config:
+            triggerMode: manual
+        - id: n-recap
+          type: execute-agent
+          title: Render + email the recap
+          config:
+            agentBinding: vids-operator
+            workType: authored
+        - id: n-gate
+          type: approval-gate
+          title: Approve for posting
+          config:
+            gateState: approval_required
+        - id: n-deliver
+          type: deliver
+          title: Deliver
+          config:
+            deliveryMode: standard
+      edges:
+        - id: e-start-recap
+          source: n-start
+          target: n-recap
+        - id: e-recap-gate
+          source: n-recap
+          target: n-gate
+        - id: e-gate-deliver
+          source: n-gate
+          target: n-deliver
+      topologicalOrder:
+        - n-start
+        - n-recap
+        - n-gate
+        - n-deliver
+  autoStart: true
+
+summary:
+  path: /api/daily-trade-recap/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-episode
+      label: Prepare a video episode
+      targetApp: video
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+  accepts:
+    - id: prepare-brief
+      contextType: research-brief
+      version: 1
+      surface: recap-review
+      fields:
+        - title
+        - notes
+        - sourceUrl
+
+ui:
+  static:
+    - toolName: recap-review
+      label: Recap Review
+      iframeUrl: /api/daily-trade-recap/review
+      icon: codicon codicon-report
+      section: top

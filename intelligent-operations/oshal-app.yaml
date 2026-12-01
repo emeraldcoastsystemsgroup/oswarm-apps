@@ -1,0 +1,624 @@
+# CHANGE LOG: 65 | maintainer@emeraldcoastsystemsgroup.com | 1.9.15: an installation's open 15-minute buckets close into the day table once an hour, at a moment of the hour set by its source id, in one write per day. 1.9.12 closed a bucket on the first report of each slot, so all six installations wrote their day rows in the same minute four times an hour; on Roger's production kernel those closes (about 20 s each) held Operations' one slot through 01:29-01:32Z on 2026-12-01 and three ticks were refused. Charts and Disconnect take every open bucket; a row from 1.9.12-1.9.14 keeps its one. No migration, route, permission, schedule or authorization change. Guard: tests/heartbeat-cost.test.cjs.
+# CHANGE LOG: 64 | maintainer@emeraldcoastsystemsgroup.com | 1.9.14: a periodic installation scan that repeats the last one (same health and containers) is kept two hours and a scan that records a change two days, so Roger's operations_topology_scans (916 rows, 7.5 MB, two days of ten-minute scans) shrinks to a few hours of refreshes plus the changes; on the native kernel every statement over that table read all of it, and the evidence capture's topology read alone took 27 s of a tick. Scans written before 1.9.14 go as refreshes. No migration, route, permission, schedule or authorization change. Guard: tests/heartbeat-cost.test.cjs.
+# CHANGE LOG: 63 | maintainer@emeraldcoastsystemsgroup.com | 1.9.13: per-incident dedupe of automatic investigations. Evidence of an alert (type, environment, resource id, and service label where it has one) whose investigation started inside the person's window (worker setting investigationDedupeSeconds, default 3600, 0 off) starts no ticket: it is recorded as deduped with dedupeOf, the ticket it repeats, and its evidence card says so and links it; the person can still start it. The processing tick also plans for the kernel's 60 s, which count from the fire, slot wait included: it stops starting steps at 20 s and paces items (an evaluation only if this person's longest recent one still ends by 20 s, a capture by 30 s, the first of each by 12 s and 20 s so a backlog moves, at most ten of each a tick); a worker evaluation reads its decision once and a source's binding and policy once a pass; a capture's write transaction no longer loads the deliveries or the topology, which a pass reads once. No migration, route, permission, schedule or authorization change. Guards: tests/investigation-dedupe.test.cjs, tests/tick-budget.test.cjs.
+# CHANGE LOG: 62 | maintainer@emeraldcoastsystemsgroup.com | 1.9.12: a heartbeat is cheap, so the per-minute tick fits its minute again. On Roger's production kernel (2026-11-30) the runtime was past full with heartbeats (16.5 s of SQL each, half dropped at 60 s) and the tick was refused nearly every minute. A beat now adds to the open 15-minute bucket in the installation's own row and writes the day table only when it starts a new slot; the charts merge the open bucket; readings go in one INSERT per bank without duplicate reads; the installation scan skips its duplicate reads and prunes at most hourly. No migration, route, permission, schedule or authorization change. Guard: tests/heartbeat-cost.test.cjs.
+# CHANGE LOG: 61 | maintainer@emeraldcoastsystemsgroup.com | 1.9.11: the processing tick's step-timing line reaches the kernel: the native route ctx has no logger, so 1.9.9's line was never written; it now goes to the bridge's shared logger (@/shared/logger) unless a caller passes one. Guard: tests/processing-tick-steps.test.cjs.
+# CHANGE LOG: 60 | maintainer@emeraldcoastsystemsgroup.com | 1.9.10: 1.9.9 moved the old day rows inside the heartbeat's own transaction, which ran past the package-call deadline on production, so heartbeats rolled back from 21:06 to 21:10Z on 2026-11-30 (hot-fixed then by taking the call out). The move now runs after a report commits, ten rows at a time in plain statements; today's old row is carried by the heartbeat and a day kept in both tables is merged bucket by bucket. Guard: tests/installations.test.cjs.
+# CHANGE LOG: 59 | maintainer@emeraldcoastsystemsgroup.com | 1.9.9 (Operations runs smoother): (1) the processing tick logs one info line per run, operations_tick_steps, with each step's milliseconds in order; (2) an installation's day history moves out of operations_processing_config into its own table, operations_installation_days (migrations 032/033), because the native kernel reads a whole table for most statements and those rows were 2.0 MB of the config table's 2.1 MB on Roger's production copy (about 30 of an idle tick's 48 statements read it); the first report after the release moves the old rows and drops days past fourteen. Zero changes to routes, authorization.yaml, roles or schedules. Guards: tests/processing-tick-steps.test.cjs, tests/installations.test.cjs (day rows move; history keeps fourteen days in the new table).
+# CHANGE LOG: 58 | maintainer@emeraldcoastsystemsgroup.com | 1.9.8 (NAV-02 phone single-row navigation strips): keep Operations experience primary nav, topbar, .operator-tabs, .seg-tabs, .git-tabs, .ticket-filters, .replay-choices, .console-chips and ui/index.html nav on single horizontally scrollable rows with >=44px nowrap touch targets, <=60px primary nav height, horizontal active-item reveal, and zero document overflow at 412x915 and 360x800 while preserving 1440x900 desktop sidebar layout; zero changes to routes, authorization.yaml, roles, or migrations. Guard: tests/operations-nav-phone.test.cjs.
+# CHANGE LOG: 57 | maintainer@emeraldcoastsystemsgroup.com | 1.9.7 (R21 response plan manifest & unified diff view): add deterministic buildManifest, bundleDigest, bounded unifiedDiff and comparePlans in ui/response-artifacts.js (re-exported via UMD ui/response-manifest.js), render a collapsible Manifest & diff review panel on every response plan card in experience/response.js with explicit non-authorization notice, file manifest table, authenticated plan-to-plan diff comparison, generation guards, 401/403 refusal clearing, strict textContent escaping and responsive CSS; zero changes to authorization.yaml, roles, or migrations. Guard: tests/response-manifest.test.cjs.
+# CHANGE LOG: 56 | maintainer@emeraldcoastsystemsgroup.com | 1.9.6 (R14 node-level alerts): add kubernetes-node as a first-class alert/ingest/telemetry/topology resource kind (contracts/operations-alert-v1.schema.json, ui/source-contract.js, ingest, telemetry-model, telemetry-store inventory facts, topology-store event-to-asset resolution, replay-sandbox, experience/explorer.js) so Kubernetes node alerts resolve to discovered node assets and correlate with affected pods/containers over RUNS_ON edges with complete status; zero changes to authorization.yaml, roles, or migrations. Guard: tests/node-alerts.test.cjs.
+# CHANGE LOG: 55 | maintainer@emeraldcoastsystemsgroup.com | 1.9.5 (Option 1 — Ticket + Per-User Workspace + Workflow): move Cloud & SSH commands, Console and Pod console specialist packet analyses off the 4,000-character chat window onto caller-owned ops-specialist tickets (workflows: intelligent-operations:ops-specialist -> ops-rca-specialist -> complete) with untrimmed evidence/packet.json up to 64 KiB and server-verified getAcceptedWork readback; keep jarvis-chat-frame.js mounted as ops-concierge strictly for conversation. Guards: tests/ops-specialist-workflow.test.cjs, tests/ops-one-chat-window.test.cjs.
+# CHANGE LOG: 54 | maintainer@emeraldcoastsystemsgroup.com | 1.9.4 (Roger, 2026-11-16/17: one concierge chat window everywhere): Cloud & SSH commands (experience/command-helper.js), Console (experience/console.js) and Pod console (experience/pod-console.js) mount /shared/ui/js/jarvis-chat-frame.js as intelligent-operations / ops-rca-specialist with live screen_state and review-only command staging, removing all three from PENDING_BESPOKE_CHAT_SURFACES. Guard: tests/ops-one-chat-window.test.cjs.
+# CHANGE LOG: 53 | maintainer@emeraldcoastsystemsgroup.com | 1.9.3 (lane mobilesweep2, the phone first-screen sweep of 2026-11-16): in Today on a phone the Systems list started 252 px down a 915 px phone (28%) under the Updated row, List / Graph, the heading and two paragraphs, and Cloud clusters ended under the floating Jarvis button. On a phone in Today the Updated row and List / Graph sit closer, the general lead steps aside while no installation has reported (the empty line says what to do), and the page ends 120 px higher so its last row clears the button. Guard tests/ops-phone-first-screen.test.cjs. Presentation only; the desktop is unchanged.
+# CHANGE LOG: 52 | maintainer@emeraldcoastsystemsgroup.com | 1.9.2: what a person reads or hears names the product Open Swarm (Roger, 2026-11-13: the UI says "Open Swarm"; technical identifiers keep oshal; OSHAL Node component wording stays for the owner's decision). Guard: tests/product-name.test.cjs.
+# CHANGE LOG: 51 | maintainer@emeraldcoastsystemsgroup.com | 1.9.1, the Operations store-gate step made deterministic (backlog T89; it failed one case of 450 in several gate runs on 2026-11-12 and then never finished). Engine: a rule generation is sealed with OpenSearch's add-block API (PUT /<index>/_block/write) instead of an index settings update, which on OpenSearch 3.3.2 leaves one query cache of about 125 KB on the search heap per new generation for good, never freed by deleting the index; the shared test search had 7,545 of them, 89 % of its heap live, and refused requests with HTTP 429. The engine build changes (identity.json): restart the engine after delivery. Experience: opened on Git explorer, the page loaded that screen twice while it started, and a Load my repositories pressed between the two was dropped; it now loads once. Tests: a fixture a case left open (a database or an engine, when a setup step threw) no longer keeps the file's process alive; the SSH card, response panel and Systems poll cases wait for the read they pressed rather than text already on screen. Guards: tests/pipeline.test.cjs (the seal), tests/git-explorer.test.cjs (one load). No permission, role, route or tool changed.
+# CHANGE LOG: 50 | maintainer@emeraldcoastsystemsgroup.com | 1.9.0, concierge audit batch 2b (Roger, 2026-11-10: "make sure it holds the existing pattern that was designated in Create"; the Create concierge pattern, Intelligent Trades 1.54.0 and Intelligent Career 1.57.0 the worked examples): the concierge panel and Jarvis's hand-offs were answered by ops-rca-specialist, the RCA pipeline's own investigator, sitting in as chatBot. The front desk is now ops-concierge (personas/ops-concierge.yaml), an inline bot that answers from the person's own Operations records through this package's route tools (ops-remove-source still held for approval), carries the specialist's concierge-panel rules word for word, and follows Create's create-editor: the plain-prose rule, the ```tool_call fence and runtime harness claude-code. The routing words move to it, not copied. ops-rca-specialist and ops-incident-reviewer stay the workers: the investigate, review and revise phases are unchanged, and the Console, Cloud & SSH commands and Pod console still ask the specialist for their JSON packets. One bot binding on the existing app.open (authorization.yaml); no permission, role, route or tool changed. Guard: tests/ops-create-concierge.test.cjs (Test Lab create-concierge).
+# CHANGE LOG: 49 | maintainer@emeraldcoastsystemsgroup.com | 1.8.2, Systems tab infrastructure stack tree (lanes/ops-stack-tree-2026-11-10.md): each monitored installation card on Systems renders a collapsible + / − hierarchical stack tree (Server -> Cluster/VM -> Node -> Workloads) with bottom-up child-to-parent alert and health roll-up, per-level readings, last-heard times, operational actions (Runbook, Restart / Incident, Rules) and one-click jumps (Platform Ops, App Ops, Console), and excludes personal satellite devices (oshal-node-desktop, phones, TVs); Triage (#overview), the four desks, layout and navigation remain untouched. Guard: tests/systems-stack-tree.test.cjs.
+# CHANGE LOG: 48 | maintainer@emeraldcoastsystemsgroup.com | 1.8.1, Monitoring Trust M2 rework (2026-11-10T04:25:04Z decision): remove monitoring-scope (no set_config, no oshal.current_sub, no system:monitoring, no row migration; monitoring data stays in its existing owner scope as in 1.7.0). Keep removed-source topology scan filtering in systemsSummary and scheduled discovery auto-disable when its source is removed, and Systems device trust controls (pending self-registered device approval with Ed25519 key fingerprint and allowed source CIDR editing, per-card allowed address editing, and headless --register / Windows / macOS / --config-pack instructions). Guards: tests/monitoring-trust-m2.test.cjs.
+# CHANGE LOG: 47 | maintainer@emeraldcoastsystemsgroup.com | 1.8.0, Monitoring Trust M2 (monitoring-trust-proposal-2026-11-10.md Option A): shared monitoring scope across operators and monitoring service principals, automatic idempotent migration of legacy personal-scope monitoring records (sources, mappings, policies, heartbeats, topology scans, runbooks) with zero desk history lost, removed-source topology scan filtering in systemsSummary and scheduled discovery auto-disable when its source is removed, and Systems device trust controls (pending self-registered device approval with Ed25519 key fingerprint and allowed source CIDR editing, per-card allowed address editing, and headless --register / Windows / macOS / --config-pack instructions). Guards: tests/monitoring-trust-m2.test.cjs.
+# CHANGE LOG: 46 | maintainer@emeraldcoastsystemsgroup.com | 1.7.0, an OpenTelemetry Collector enrolls too (oshal-kernel ADR-216, lane S2). producers.enroll declares /ingest/otlp/ beside /ingest/alertmanager/; prepare answers /ingest/otlp/<id> for a server whose agent is otel. POST /ingest/otlp/:sourceId (records.write) reads the collector's OTLP/HTTP JSON metrics onto the heartbeat's readings through the same beat, so Systems, the charts, the telemetry banks and InstallationSilent are unchanged, and evaluates SiteDown, SiteSlow, DiskFull, DiskHigh, MemoryLow and LoadHigh with the Prometheus rules' names, thresholds and windows, admitting them through intake and the source's policy; logs and traces are answered and ignored; a removed source answers 410. Systems: a third install line (--agent otel), and on each installation card the last delivery, Rotate token (kernel POST /api/v1/producer-tokens/{id}/rotate) and Disconnect (revokes its producer tokens, then stops the watch with the history kept). One route on the existing records.write grant; no permission, role, tool or routing word changed.
+# CHANGE LOG: 45 | maintainer@emeraldcoastsystemsgroup.com | 1.6.0, enrolling a monitored installation with a one-time code (oshal-kernel ADR-216, lane S1). producers.enroll: the consent button Monitor this installation, prepare POST /installations/enroll (the kernel runs it as the approving person: source, Alertmanager mapping, the policy moved from wire_producer.py, processing, on records.write) and the one prefix /ingest/alertmanager/. A removed source answers 410 Gone. Systems gains Monitor an installation (the one-line installs, Download an enrolment file through the kernel's confirmed offline route, the servers waiting for their first report), each installation card says how it was enrolled and when its producer token expires, and removing a source revokes its producer tokens. No permission, role, grant, tool or routing word changed.
+# CHANGE LOG: 44 | maintainer@emeraldcoastsystemsgroup.com | 1.5.3: remove a saved source (backlog P5-55b: the stopped fleet observer's six made-up installations, oshal-saas-green/-blue, oshal-trial-green/-blue and oshal-bare-metal-green/-blue, stayed in Operations and nothing could take a source out). POST /api/intelligent-operations/sources/remove (routes/sources.js) marks one of the caller's own sources discarded, as a failed sample replay's clean-up does, after an explicit confirm: true; Systems offers Remove this source on each monitored installation card, two presses with what goes and what stays said first; Jarvis gets ops-remove-source, held for the person's approval. Nothing it recorded is deleted (a source registered in Sources comes back with its history when the same definition is saved there again), a desk's own source is refused, and the attention and systems summaries stop naming a removed installation. Catalog change: one route and one tool on the existing records.write grant; no permission or role changed. Guard: tests/remove-source.test.cjs.
+# CHANGE LOG: 43 | maintainer@emeraldcoastsystemsgroup.com | 1.5.2: engine/install-engine.sh finishes only when the running search reports the free-space watermarks compose.yaml sets and no index-create block (engine/search-disk-guard.py over GET /_cluster/settings?include_defaults=true&flat_settings=true, retried for 3 minutes while the disk monitor lifts a block an older install left, otherwise search's answer and log and exit 1); before this an install could report success while every new rule index was refused with HTTP 403. The tests' engine fixture deletes every rule index it published: the four desk indexes each tick publishes had filled the gate's test search to its 1000-shard limit. Guards: tests/search-disk-guard.test.cjs (real OpenSearch), tests/engine-container.test.cjs, tests/desks.test.cjs.
+# CHANGE LOG: 42 | maintainer@emeraldcoastsystemsgroup.com | 1.5.1: the detection engine's search judges disk pressure by free space (low 30gb, high 20gb, flood stage 10gb in engine/container/compose.yaml and lab/detection.py), never by OpenSearch's default percentages. On 2026-11-08 the processing tick answered 503 every minute: the Spark's 3.5 TB disk passed 90 % used with 310 GB still free (20:13 UTC), the default high watermark put the index-create block on the engine's cluster, and desk activation publishes each desk's default policy as a new rule index, which the engine refused with HTTP 403 (reproduced on blue for all four desks). An engine installed before 1.5.1 keeps refusing new rule indexes while its disk is above 90 %; re-running install-engine.sh applies the free-space watermarks (search keeps its data) and the disk monitor lifts the block on its next pass. Guard: tests/engine-container.test.cjs.
+# CHANGE LOG: 41 | maintainer@emeraldcoastsystemsgroup.com | 1.5.0, the four monitoring desks (Roger, 2026-11-08: separate application monitoring from infrastructure monitoring and add security monitoring; spec lanes/monitoring-four-desks-spec-2026-11-08.md). One pipeline, four desks: App Ops, Sec Ops, Platform Ops and Dev Ops are four tabs after Overview, each a saved source (spark/<desk>) with a default policy shipped in deploy/policy.<desk>.default.json (the alert types of the spec: critical rules capture, warning rules record), a notification topic (app-attention, security-attention, platform-attention, release-attention; operations-attention stays the umbrella) and an authorization composite (ops-app, ops-security, ops-platform, ops-release). The processing schedule activates the desks for the person it runs as; the tab seeds the topics with channel none through the kernel's own notification preferences, where the person picks the channel. Four read-only Jarvis tools, one per desk. Catalog change: new permissions, roles, routes and tiles, so delivering it re-approves assignments.
+# CHANGE LOG: 40 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0: Replay a sample adds isolated recorded-window replay (RP-OPS-01) and bounded CloudEvents/OTLP batch replay (RP-OPS-02) with sandbox run clean-up, and Git explorer adds verified HTTPS GitHub repository URL linking (RP-OPS-03); all ride existing route and asset bindings.
+# CHANGE LOG: 39 | maintainer@emeraldcoastsystemsgroup.com | 1.3.4, UX audit 2026-11-06 P1 (operations-commands): add a row ⋯ menu (Copy, Run again) on each recorded command history row.
+# CHANGE LOG: 38 | maintainer@emeraldcoastsystemsgroup.com | 1.3.3, UX audit 2026-11-06 P1: Runbooks is its own screen (split from RCA library).
+# CHANGE LOG: 37 | maintainer@emeraldcoastsystemsgroup.com | 1.3.2, UX audit 2026-11-06 P1: Topology is the Graph view of Systems (its tile leaves the rail), the imports move to Sources.
+# CHANGE LOG: 36 | maintainer@emeraldcoastsystemsgroup.com | 1.3.1, UX audit 2026-11-06 P1: Swarm hand-off (Inbox and Sent tabs, a Send sheet), Git explorer (one empty state until a connection exists, cluster links first), Cloud & SSH commands (two columns, one primary, one scope field per tool, history search and filter).
+# CHANGE LOG: 35 | maintainer@emeraldcoastsystemsgroup.com | 1.3.0, UX audit 2026-11-06: Scenario lab becomes the Replay a sample sheet on Data pipeline (all or nothing, steps shown, a failure named with its fix, the test data removed) and its tile leaves the rail; Credentials & access merges into Connections & access, the one settings screen; Live context loads its detector on open.
+# CHANGE LOG: 34 | maintainer@emeraldcoastsystemsgroup.com | 1.2.2: only the existing personal recorded-alerts schedule starts on first admitted writer use; processing/discovery/evidence/investigation remain explicit opt-ins, and native owner stops are preserved.
+# CHANGE LOG: 33 | maintainer@emeraldcoastsystemsgroup.com | 1.2.1, what a fifth review proved (2026-11-04). A blank list holds, an unjudgeable one too, and Prometheus must be seen moving, so a restart past the lookback, a full disk or a heartbeat repeated after Prometheus died says nothing false. A resolve evaluated ahead of its firing is still told. The newest undecided rows are named during an outage. An outage clears the attempt count, stops adding attempt rows after three failures and shows on attention. A failed read of the phone mark no longer blanks it.
+# CHANGE LOG: 32 | maintainer@emeraldcoastsystemsgroup.com | Describe monitored installations and recorded server health, and explicitly route the reordered degraded-systems question, monitored installations and stopped reporting; shared health/check words stay out of routing to preserve other applications.
+# CHANGE LOG: 31 | maintainer@emeraldcoastsystemsgroup.com | 1.2.0: Connections gains Your computers (kernel ADR-206): the person's own OSHAL Node computers from the kernel's /api/computers, whether Jarvis can use each, and Work on it to the kernel's page for that computer; Operations holds no device token and no picture. Guard: tests/computers.test.cjs.
+# CHANGE LOG: 29 | maintainer@emeraldcoastsystemsgroup.com | Engine-container pattern (store gate check-engine-container-pattern.mjs): routes/detection-engine.js exports INSTALL_HINT and refuses an unreachable engine or an identity mismatch with the install command as installHint, which the experience route answers beside the error; the installer restarts an existing oshal-native-operations-link user unit after the recreate, because the link resolves the container's address only when it starts. Same 1.1.2 release, guard extended in tests/engine-container.test.cjs.
+# CHANGE LOG: 28 | maintainer@emeraldcoastsystemsgroup.com | Spark detection engine: engine/container/compose.yaml and engine/install-engine.sh run the digest-pinned OpenSearch percolator and the typed engine as their own compose project (search on a private network only, the engine on the engines network, no published port, read-only and capability-free); the installer self-tests the hello against identity.json and prints the link-unit and OSHAL_PACKAGE_ENGINES steps for the operator without applying them. Guard: tests/engine-container.test.cjs.
+# CHANGE LOG: 27 | maintainer@emeraldcoastsystemsgroup.com | Drop the routing phrase "inventory health": it tied Operations with Finance on "What's the health of my cluster?" (kernel jarvis_routing guard); "degraded systems" and "is the inventory current" keep systems questions routed.
+# CHANGE LOG: 26 | maintainer@emeraldcoastsystemsgroup.com | Routing words for hand-offs and investigations as people actually ask ("handed to us by another swarm", "my investigations"); the live Jarvis check missed the first.
+# CHANGE LOG: 25 | maintainer@emeraldcoastsystemsgroup.com | Jarvis tools ops-systems, ops-response-plans and ops-anomalies (reads of the caller's own summaries) and routing words for system health, remediation and anomalies.
+# CHANGE LOG: 24 | maintainer@emeraldcoastsystemsgroup.com | Scheduled live discovery: declare connector.read.kubernetes (kernel ADR-196, reads only, shown at consent) and say in the schedule offer that it refreshes the chosen cluster's inventory when turned on.
+# CHANGE LOG: 23 | maintainer@emeraldcoastsystemsgroup.com | Git explorer: repository-link migrations and the Git explorer navigation entry.
+# CHANGE LOG: 22 | maintainer@emeraldcoastsystemsgroup.com | Jarvis works inside Operations: read-only tools ops-attention, ops-handoffs and ops-investigations over the caller's own routes, and routing words for operations attention and swarm hand-offs (contract change).
+# CHANGE LOG: 21 | maintainer@emeraldcoastsystemsgroup.com | Provisioning: migrations and the Provisioning navigation entry.
+# CHANGE LOG: 20 | maintainer@emeraldcoastsystemsgroup.com | Swarm hand-off: delegations migrations and the Swarm hand-off navigation entry (kernel ADR-194).
+# CHANGE LOG: 19 | maintainer@emeraldcoastsystemsgroup.com | Register Git promotion storage with native caller-isolated migration ownership.
+# CHANGE LOG: 18 | maintainer@emeraldcoastsystemsgroup.com | Add the Command helper toolbar entry and its own-scope command records; the package still executes nothing itself.
+# CHANGE LOG: 17 | maintainer@emeraldcoastsystemsgroup.com | Use the kernel notification rail (notify.send) so a scheduled tick can tell the person about admitted symptoms, anomaly candidates and failures through their own channel preferences.
+# CHANGE LOG: 16 | maintainer@emeraldcoastsystemsgroup.com | Register the anomaly service state with native caller-isolated migration ownership.
+# CHANGE LOG: 15 | maintainer@emeraldcoastsystemsgroup.com | Register the response stage storage (plans, byte-exact artifacts, approvals, executions) with native caller-isolated migration ownership, and describe reviewed exec remediation honestly: approval is bound to exact artifacts and target, execution is the person's own confirmed connection, recovery is a measured outcome.
+# CHANGE LOG: 14 | maintainer@emeraldcoastsystemsgroup.com | Describe installed operator evidence views and separately admitted pod access accurately.
+# CHANGE LOG: 13 | maintainer@emeraldcoastsystemsgroup.com | Expose consistent native navigation, default Systems inspection and a canonical-source RCA library.
+# CHANGE LOG: 12 | maintainer@emeraldcoastsystemsgroup.com | Declare original-person manual ticket handoff storage with native scope isolation.
+# CHANGE LOG: 11 | maintainer@emeraldcoastsystemsgroup.com | Persist caller-owned links from reserved evidence to canonical investigation tickets.
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Native port of the platform's Intelligent Operations RCA queue. The native kernel held only its migrated declaration (no bots, workflow or queue registered), so activating it opened an empty application. Its bots are now declared here under names the kernel does not own (its fleet already has rca-specialist), and the platform reviewer loop (reviewerBot queue-bot, maxRevisions 2) is written out as explicit phases: investigate, review, revise. It replaces Issue RCA, Incident Remediation and SAP Incident, which the platform retired into it on 2026-06-18. The platform's runbook corpus, log and cluster access are not available to a native bot; the description and personas say so.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Correct entry 1: the platform unified Issue RCA and Incident Remediation into this application (header of its swarm-apps/intelligent-operations.yaml); SAP Incident was not part of that and stays a turned-off migrated declaration, because its sap-rca-specialist persona and sap-runbooks corpus exist in no repository.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Ship the store's canonical service-authenticated package-readiness route (routes/package-smoke.js, byte-identical to the reviewed module) and its smoke expectation, which the store security contract requires of every package except Pumpkin and the four front-door groups. It reads only this manifest; no screen, user data or model call.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Correct entry 2: SAP Incident's sap-rca-specialist persona and its manifest (swarm-apps-incident/sap-incident.yaml) are in the archived core trunk at commit 41da137, not in the current platform tree or the stores, and its sap-runbooks corpus was populated by an operator from SAP documentation; this installation searches no such collection. SAP Incident is not yet ported and stays a turned-off migrated declaration.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Register the signed-in experience with named reader/operator roles and caller-owned source, event and inventory records.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Add the package-owned Operations incident workspace and local alert-format preview, preserving the workflow and specialist identities. Automatic monitoring and infrastructure execution remain unavailable. Register foundation checks with Test Lab.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Keep report acceptance separate from infrastructure execution and link the incident experience to the native ticket board.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Define the focused Operations toolbar and preserve its app context when opening canonical tickets.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Open the existing estate toolbar destination on the current-user Systems inventory lens; detailed topology remains linked inside it.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Register three-bank telemetry storage and native caller-isolated migration ownership.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 1.1.3: migration 031's cohort index is a btree on (user_sub, created_at DESC); the native kernel's migration grammar accepts btree indexes only (crates/packages/src/sql_constraints/ddl.rs index_contract), so the GIN expression index refused the whole declared set and the package's tables were never provisioned in a scope on the native kernel (the Spark, 2026-11-03). The ?| lookup it served stays correct without it. tests/migrations-native-grammar.test.cjs guards every migration against that grammar.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 1.1.4: Connections gains Your SSH connection (experience/command-helper.js mountConnection, inside the bound SSH asset, since the catalog binds each asset path): the username and the key file (or the pasted key) are checked in the browser (OpenSSH envelope, ed25519, no passphrase) and saved as the kernel's ssh connection {"username","privateKey"} (ADR-195) through POST /connectors/ssh/connect; the card reads its standing, lists the administrator-selected hosts under one confirmation, checks the login with one confirmed uptime recorded as a command run, and disconnects. Cloud & SSH commands names a missing connection instead of clearing the page on the kernel's 403 capability_not_granted. The standard Connections dialog's one masked line saved a pasted key that never logged in (the Spark, 2026-11-03). The Credentials & access SSH card opens that card, never the standard dialog. Review fixes the same day: the key leaves the page once the kernel has it or a retry cannot change the answer, the kernel's capability refusal keeps its meaning (missing, revoked or expired, turned off), a record the kernel cannot read is named on Check login, Disconnect says revoked, a lapsed session names the way back, pastes are canonicalized, no save where no hosts are selected.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 1.1.5: Investigate again: an evidence card whose ticket failed or was cancelled opens a fresh ticket for the same sealed evidence through the same POST /investigations (again:true) and records the earlier attempt; the scheduled tick never retries. On the Spark three dev-droplet investigations were settled no_live_claimant while the operator worker was down (2026-10-23 to 2026-11-03) and could never run again. The Overview incident card keeps the Operations tickets of a person with more than 1,000 tickets (its cap on the whole list said "Incident work response is unavailable"), and both incident lists and the evidence cards name each investigation by its alert. Git explorer: a provider switch's late load no longer erases a newer message (the store gate failed on it under load).
+# 14 | maintainer@emeraldcoastsystemsgroup.com | 1.1.6: Monitored installations (Roger, 2026-11-03: no proof the dev droplet is monitored). A droplet's InstallationHeartbeat alert arrives every minute through the same producer door and route as its alerts, and is never admitted as an event: Operations keeps its time and readings, 15-minute history for 14 days, the readings in the source's telemetry banks and the droplet with its containers in the topology. Systems and Overview show each installation: when it was last heard, every check in words, what is firing and the charts. The processing tick raises InstallationSilent when one stops reporting for 10 minutes (a dead droplet cannot report its own death), the next report clears it, and a gap in the schedule itself blames nobody. Fixed on the way: every later outage of an alert was refused as a conflict, because its event id had no start time. No catalog change, no new asset path: delivering it suspends no assignment.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | 1.1.10, what a fourth review proved on the real stack (2026-11-04). Only the tick's own decisions reach the phone, because 1.1.8 paged a replay's synthetic alerts. Each report carries what Prometheus lists and how long it has been up, which now decides whether an alert cleared, including when no resolve ever comes, so a quick restart, a dead exporter or a wrong clock says nothing false and a reboot leaves nothing standing. An engine outage spends no retries and names a critical once. A message fits the shortest rail with what is firing first. Each failing step is its own news. A rail that keeps refusing is on the attention list. The kernel's conflict wording retries like any conflict. Discovery and detection stop at the tick's deadline, and correlation deferred by it is owed to the next tick.
+# 19 | maintainer@emeraldcoastsystemsgroup.com | 1.8.3, T71 (Roger, 2026-11-11: "Open search needs to be on a rotation and sumerization"): rule generations rotate. After a source policy is activated, the engine retires the person's generations no source binding keeps, once older than an hour (engine retire, pipeline retireUnbound); each rules change used to leave its index in the search forever. Engine build changes (identity.json): restart the engine after delivery.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | 1.1.8, what a third review proved on the real stack (2026-11-04). The phone: a message is owed until the rail takes it, from the decisions on record, naming the latest word per alert, and cleared is not said while another of that type is on the card or when a dead Prometheus's alerts time out. The tick: alarms first, one failing step stops only itself, it tells the phone once per failing streak, and it starts nothing new after 25 s so the kernel never ends it at 60 s. A blip that becomes an outage gets its evidence after the window. Stop watching refuses a server still reporting. Jarvis says when the silence watch has stopped. The Overview no longer says healthy under a firing critical, and a page with failed reads no longer calls a healthy server silent or offers to delete it.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | 1.1.7, what two independent reviews of Monitored installations proved. The alarm: a failed admit no longer loses InstallationSilent or its resolve, both stay owed and the tick retries them; one report between two silences is a second occurrence; a resolve evaluated first makes the older firing late; a flap inside the window is recorded and told with no second packet or ticket. The phone: critical alerts only, as they fire, fire again and clear, and a second container is its own symptom and message. Jarvis: ops-attention and ops-systems name what is silent and what critical is firing. Evidence: a packet seals one series per reading and is bounded in bytes, and one already over the ceiling is a refused start instead of holding a slot for good. GET /telemetry says when the watch last ran; scans every 10 minutes; a delivery whose admission failed answers 503; stopping the watch leaves nothing behind. Guards: tests/installations-alarm.test.cjs, tests/installations-screen.test.cjs.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | Roger, 2026-11-04: the default look is now Light Blue, "the white background blue highlights"; this package declared midnight, so it now declares light-blue. A person's saved theme still wins.
+name: intelligent-operations
+suite: ai-engineering
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 192, high: 768, basis: declared }
+  features:
+    - id: incident-rca
+      unit: incident ticket
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: specialist-analysis
+      unit: specialist analysis ticket
+      tier: T2
+      generation: none
+      degrade: disable
+displayName: Intelligent Operations
+description: >-
+  Watch monitored installations and recorded server health: last-heard times, firing alerts, and
+  healthy, degraded or unknown assets. Inspect source-owned telemetry, recorded topology and
+  incident work in an operator workspace.
+  Stored-query filtering, noise reduction and bounded evidence packets support accountable RCA
+  investigation and review. A separately configured personal Kubernetes connection enables current
+  pod inspection, logs and reviewed commands; the evidence-only analysis bot receives selected
+  results and no cluster credential. Report acceptance does not establish verified recovery. A
+  generated response (remediate.sh, verify.sh, rollback.md, verify.md) can be approved as exact
+  artifacts for one exec on one observed pod through that same personal connection, then verified
+  against a resolved signal before the canonical ticket is updated. Four monitoring desks over the
+  same pipeline, App Ops, Sec Ops, Platform Ops and Dev Ops, each with its own alert rules, alert
+  topic and role: what is firing in security, in the platform, in the applications or in releases.
+version: 1.9.15
+status: active
+scope: public
+theme: light-blue
+access:
+  supported: [deny, viewer, editor, admin]
+  defaultTier: editor
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: intelligent-operations
+  ref: main
+uses:
+  - application-authorization
+  - experience
+  - app-dependencies
+  - test-catalog
+  - notify.send
+  - connector.read.kubernetes
+  - connector.read.splunk
+  - connector.read.jira
+  - connector.read.gitlab
+  - connector.read.servicenow
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/intelligent-operations/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+authorization:
+  version: 1
+  catalog: authorization.yaml
+experience:
+  version: 1
+  label: Operations
+  entry: /api/intelligent-operations/app
+  shell: page
+  skin: light-blue
+  surfaces: []
+routes:
+  - module: routes/experience.js
+    factory: createOperationsExperienceRoutes
+    mountPath: /api/intelligent-operations
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/intelligent-operations/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+# Enrolling a monitored installation with a one-time code (oshal-kernel ADR-216): a server may start an enrolment into
+# Operations; the person who approves it runs prepare as themselves, and the token minted for the server names only the
+# route prepare answered, under these prefixes.
+producers:
+  enroll:
+    action: Monitor this installation
+    prepare: /installations/enroll
+    routes: [/ingest/alertmanager/, /ingest/otlp/]
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+# The package-owned workspace reads the canonical ticket projection; no alternate incident engine.
+ticketType: intelligent-operations
+workflow:
+  name: Intelligent Operations RCA Pipeline
+  phases:
+    - name: investigate
+      bot: ops-rca-specialist
+    - name: review
+      bot: ops-incident-reviewer
+    - name: revise
+      bot: ops-rca-specialist
+    - name: queue-deliver
+      action: complete
+      approval:
+        approver: admin
+workflows:
+  - id: intelligent-operations:ops-specialist
+    ticketType: ops-specialist
+    name: Operations Specialist Analysis
+    phases:
+      - {name: analyze, bot: ops-rca-specialist}
+      - {name: complete, action: complete}
+# The front-desk inline concierge answers the concierge panel and Jarvis (1.9.0, the Create concierge pattern: trading 1.54.0,
+# career 1.57.0); ops-rca-specialist and ops-incident-reviewer stay the workers of the RCA pipeline above.
+chatBot: ops-concierge
+ui:
+  static:
+    - toolName: operations-workspace
+      label: Overview
+      icon: codicon codicon-server-environment
+      iframeUrl: /api/intelligent-operations/app#overview
+      section: top
+    - toolName: operations-desk-app
+      label: App Ops
+      icon: codicon codicon-package
+      iframeUrl: /api/intelligent-operations/app#app-ops
+      section: top
+    - toolName: operations-desk-security
+      label: Sec Ops
+      icon: codicon codicon-shield
+      iframeUrl: /api/intelligent-operations/app#sec-ops
+      section: top
+    - toolName: operations-desk-platform
+      label: Platform Ops
+      icon: codicon codicon-server
+      iframeUrl: /api/intelligent-operations/app#platform-ops
+      section: top
+    - toolName: operations-desk-release
+      label: Dev Ops
+      icon: codicon codicon-rocket
+      iframeUrl: /api/intelligent-operations/app#dev-ops
+      section: top
+    - toolName: operations-estate
+      label: Systems
+      icon: codicon codicon-type-hierarchy
+      iframeUrl: /api/intelligent-operations/app#systems
+      section: top
+    - toolName: operations-data
+      label: Data pipeline
+      icon: codicon codicon-filter
+      iframeUrl: /api/intelligent-operations/app#data
+      section: top
+    - toolName: operations-sources
+      label: Sources
+      icon: codicon codicon-plug
+      iframeUrl: /api/intelligent-operations/app#sources
+      section: top
+    # UX audit 2026-11-06: Topology is the Graph view of Systems (List | Graph), so its tile is off the rail; the old
+    # ?screen=operations-topology address opens the default screen, Systems. To bring it back, restore: toolName
+    # operations-topology, label Topology, icon codicon-type-hierarchy, iframeUrl /api/intelligent-operations/app#estate.
+    - toolName: operations-streams
+      label: Live context
+      icon: codicon codicon-pulse
+      iframeUrl: /api/intelligent-operations/app#streams
+      section: top
+    # UX audit 2026-11-06: Scenario lab is the Replay a sample sheet on Data pipeline and Credentials & access merged into
+    # Connections & access; their tiles are off the rail (the addresses #replay and #credentials still lead there). To bring
+    # one back, restore its entry: toolName operations-replay, label Scenario lab, icon codicon-beaker, iframeUrl
+    # /api/intelligent-operations/app#replay (or operations-credentials, Credentials & access, codicon-key, #credentials).
+    - toolName: operations-connections
+      label: Connections & access
+      icon: codicon codicon-plug
+      iframeUrl: /api/intelligent-operations/app#connections
+      section: top
+    - toolName: operations-commands
+      label: Command helper
+      icon: codicon codicon-terminal
+      iframeUrl: /api/intelligent-operations/app#commands
+      section: top
+    - toolName: operations-git
+      label: Git explorer
+      icon: codicon codicon-source-control
+      iframeUrl: /api/intelligent-operations/app#git
+      section: top
+    - toolName: operations-provisioning
+      label: Provisioning
+      icon: codicon codicon-server-process
+      iframeUrl: /api/intelligent-operations/app#provision
+      section: top
+    - toolName: operations-swarms
+      label: Swarm hand-off
+      icon: codicon codicon-references
+      iframeUrl: /api/intelligent-operations/app#swarms
+      section: top
+    - toolName: operations-library
+      label: RCA library
+      icon: codicon codicon-book
+      iframeUrl: /api/intelligent-operations/app#library
+      section: top
+    - toolName: operations-runbooks
+      label: Runbooks
+      icon: codicon codicon-notebook
+      iframeUrl: /api/intelligent-operations/app#runbooks
+      section: top
+    - toolName: operations-files
+      label: Files
+      icon: codicon codicon-folder-opened
+      iframeUrl: /api/files
+      section: top
+    - toolName: operations-workflow
+      label: Workflow Studio
+      icon: codicon codicon-type-hierarchy-sub
+      iframeUrl: /workflow-studio/
+      section: top
+ribbon:
+  defaultView: operations-estate
+  hideFrameworkItems: [chat, calendar, addressbook, dashboard, logs, settings, operations]
+  showPlatformTools: false
+
+tools:
+  - name: ops-attention
+    displayName: Operations attention
+    type: api
+    category: operations
+    description: What waits on the person in Intelligent Operations, from their own saved records only - response plans to approve, executions without verified recovery, overdue break-glass reconciliations, firing anomaly baselines, investigations started automatically or whose automatic start was refused or uncertain, processing that needs review, and swarm hand-offs sent and received.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/attention" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks what needs their attention in operations, about incidents, servers that stopped reporting, critical alerts, response plans, anomalies or hand-offs. Read the summary sentence aloud and offer to open the page named for each count. Nothing here runs anything.
+    routingTags: [operations, incidents, attention]
+    tags: [operations, route-backed, read-only]
+  - name: ops-handoffs
+    displayName: Swarm hand-offs
+    type: api
+    category: operations
+    description: The person's swarm-to-swarm hand-offs - response plans sent to peer swarms with their delivery state, and delegations from other swarms they filed as investigations with the ticket.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/delegations" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks what was handed to or received from another swarm. Delegations not yet filed are on the Swarm hand-off page; sending and filing happen there with the person's confirmation.
+    routingTags: [operations, swarm, hand-off]
+    tags: [operations, route-backed, read-only]
+  - name: ops-investigations
+    displayName: Operations investigations
+    type: api
+    category: operations
+    description: The person's evidence investigations with their canonical ticket state, including whether each was started automatically, refused or uncertain.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/investigations" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks about investigations or RCA tickets. Starting or approving happens in Incident work.
+    routingTags: [operations, incidents, investigations]
+    tags: [operations, route-backed, read-only]
+  - name: ops-systems
+    displayName: Operations systems health
+    type: api
+    category: operations
+    description: Whether each monitored server is reporting (when it was last heard, what is firing, or that it has stopped reporting), and the person's recorded inventory health - counts of healthy, degraded and unknown assets, the degraded and unknown assets themselves (name, kind, cluster scope, namespace, pressure) and whether scheduled discovery is keeping the inventory current.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/summary/systems" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks whether a server or droplet is being monitored or has stopped reporting, which systems, nodes, pods or workloads are unhealthy or degraded, or whether the inventory is current. Read the summary sentence, name the degraded assets with their cluster and namespace, and offer to open Systems. Nothing here reads a cluster now or runs anything.
+    routingTags: [operations, systems, health, kubernetes]
+    tags: [operations, route-backed, read-only]
+  - name: ops-response-plans
+    displayName: Operations response plans
+    type: api
+    category: operations
+    description: The person's response plans - the ticket, the target pod, the generated files, whether the plan is approved, invalidated or expired, and each execution's result and verified recovery.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/summary/responses" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks about remediation, response plans, what was executed or whether recovery was verified. Say which plans wait for approval and which executions lack verified recovery. Approving and running happen only in Incident work with the person's fresh confirmation; never claim Jarvis approved or ran anything.
+    routingTags: [operations, remediation, response, recovery]
+    tags: [operations, route-backed, read-only]
+  - name: ops-anomalies
+    displayName: Operations anomaly baselines
+    type: api
+    category: operations
+    description: The person's anomaly detection - whether it is on, and the metric baselines with readiness, last score and whether each is firing, firing first.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/summary/anomalies" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks about anomalies, unusual metrics or what is firing. Name firing metrics with their resource and score, and offer to open Live context. Nothing here changes detection.
+    routingTags: [operations, anomalies, metrics]
+    tags: [operations, route-backed, read-only]
+  - name: ops-app-desk
+    displayName: App Ops desk
+    type: api
+    category: operations
+    description: The App Ops desk, from the person's own records - which application alerts are firing or cleared on the spark/app-ops source (refused or missed package schedules, failed cost durability, failed installs, error bursts, egress spikes, version drift), whether that source is reporting and when it was last heard, how many of its rules are on, and the runbooks for its alert types.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/desks/app-ops" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks what is firing in the applications or packages, about app ops, package health, a refused or missed schedule, version drift or an install that failed. Read the summary sentence aloud, name the firing alert types, and offer to open App Ops. Nothing here runs anything or changes a rule.
+    routingTags: [operations, app ops, package health, application alerts]
+    tags: [operations, route-backed, read-only]
+  - name: ops-security-desk
+    displayName: Sec Ops desk
+    type: api
+    category: operations
+    description: The Sec Ops desk, from the person's own records - which security alerts are firing or cleared on the spark/sec-ops source (sign-in failure bursts, a root transfer, an admin tier granted, a producer token issued, door seats exhausted, uncommitted code in production, a plain HTTP listener, refusal storms, new refusal codes, token revocations, location step-ups), whether that source is reporting, how many rules are on, and the runbooks for its alert types.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/desks/sec-ops" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks what is firing in security, about sec ops, sign-in failures, refusals, tokens, admission or the perimeter. Read the summary sentence aloud, name the firing alert types, and offer to open Sec Ops. Nothing here runs anything or changes a rule.
+    routingTags: [operations, sec ops, security alerts, sign-in failures]
+    tags: [operations, route-backed, read-only]
+  - name: ops-platform-desk
+    displayName: Platform Ops desk
+    type: api
+    category: operations
+    description: The Platform Ops desk, from the person's own records - which infrastructure alerts are firing or cleared on the spark/platform-ops source (site down or slow, kernel metrics unreachable, containers missing or restarting, disk, memory, Postgres, monitoring blind, a silent installation, a slot or tunnel down, reboots and updates pending), the host's last heartbeat readings, how many rules are on, and the runbooks for its alert types.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/desks/platform-ops" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks what is firing in the platform or infrastructure, about platform ops, the host, disk, memory, containers, the database, the tunnel or a slot. Read the summary sentence aloud, name the firing alert types, and offer to open Platform Ops. Nothing here runs anything or changes a rule.
+    routingTags: [operations, platform ops, infrastructure alerts, host health]
+    tags: [operations, route-backed, read-only]
+  - name: ops-release-desk
+    displayName: Dev Ops desk
+    type: api
+    category: operations
+    description: The Dev Ops desk, from the person's own records - which release alerts are firing or were recorded on the spark/dev-ops source (a release promoted, rolled back, a label mismatch, a failed verification, the trial behind dev, a dirty tree on a host, a red publish gate), whether that source is reporting, how many rules are on, and the runbooks for its alert types.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/desks/dev-ops" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks what is firing in releases or deployments, about dev ops, what was promoted or rolled back, a label mismatch, the trial being behind or a red gate. Read the summary sentence aloud, name the alert types, and offer to open Dev Ops. Nothing here runs anything or changes a rule.
+    routingTags: [operations, dev ops, release alerts, deployments]
+    tags: [operations, route-backed, read-only]
+  - name: ops-remove-source
+    displayName: Remove an Operations source
+    cardText: Removes this source from Operations; everything it recorded stays.
+    type: api
+    category: operations
+    description: Remove one of the person's saved sources from Operations, such as a retired or made-up monitored installation. It leaves Sources, Systems, the desks and the attention list, and alerts sent to it are refused; its alerts, readings and investigations stay. Held for the person's approval.
+    executor: { executorType: api, apiEndpoint: "POST /api/intelligent-operations/sources/remove" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80, description: "The source's exact name, as ops-systems names its installation. Send name or sourceId, not both." }
+        sourceId: { type: string, pattern: "^[a-f0-9]{64}$", description: "The source's id, when a tool result gave it. Send sourceId or name, not both." }
+        confirm: { type: boolean, const: true }
+      required: [confirm]
+    usageInstructions: Only when the person asks to remove a source or a monitored installation from Operations. Use the exact name ops-systems gives, send confirm true, and the person approves before it runs. A 409 answer means two saved sources share that name or it is a desk's own source, and a 404 means no saved source has it; say so in the answer's words. Say it is removed only after the tool answers removed true.
+    routingTags: [operations, systems]
+    tags: [operations, route-backed]
+bots:
+  - agentId: 0be32215-3a5a-43cd-9f84-afc659aa1d65
+    name: ops-concierge
+    persona: personas/ops-concierge.yaml
+    posture: inline
+    role: operations/concierge
+    routingKeywords:
+      - needs my attention in operations
+      - operations attention
+      - swarm hand-off
+      - handed off to another swarm
+      - delegation from another swarm
+      - response plan
+      - incident investigation
+      - degraded systems
+      - which systems are degraded
+      - monitored installations
+      - monitored servers
+      - stopped reporting
+      - unhealthy pods
+      - is the inventory current
+      - remediation status
+      - response plans
+      - verified recovery
+      - anomalies firing
+      - handed to us by another swarm
+      - another swarm
+      - from another swarm
+      - operations investigations
+      - my investigations
+      - app ops
+      - sec ops
+      - platform ops
+      - dev ops
+      - firing in security
+      - firing in the platform
+      - firing in the applications
+      - firing in releases
+      - security alerts
+      - release alerts
+      - platform alerts
+      - application alerts
+    capabilities:
+      - operations-attention
+      - systems-health
+      - operations-alerts
+      - incident-investigations
+      - response-and-recovery
+      - anomalies
+      - swarm-hand-off
+    selectorDescriptor: >-
+      Select for the person's Intelligent Operations front desk: what needs their attention, whether their monitored
+      servers and installations are reporting, degraded systems, what is firing on App Ops, Sec Ops, Platform Ops and
+      Dev Ops, their investigations, response plans and verified recovery, anomaly baselines and swarm hand-offs, read
+      from their own saved records. Root-cause investigation stays with the RCA pipeline (ops-rca-specialist and
+      ops-incident-reviewer).
+  - agentId: a0000000-0000-0000-0000-000000000016
+    name: ops-rca-specialist
+    persona: personas/ops-rca-specialist.yaml
+    role: incident/rca
+    capabilities:
+      - root-cause-analysis
+      - timeline-reconstruction
+      - impact-assessment
+      - remediation-proposal
+  - agentId: 5b770acf-69d5-4361-8d2e-19a2cd05e181
+    name: ops-incident-reviewer
+    persona: personas/ops-incident-reviewer.yaml
+    role: incident/review
+    capabilities:
+      - deliverable-review
+      - quality-gate
+
+schedules:
+  - id: operations-process-recorded-alerts
+    startsItself: true
+    cron: "* * * * *"
+    runsAs: user
+    target: service-route
+    route: /api/intelligent-operations/pipeline/process
+    method: POST
+    body: {}
+    description: Evaluate admitted alerts and optionally preserve retained evidence from explicitly enabled source revisions, with durable retries under the activating person's authority. When the person turns on scheduled discovery, also read one chosen cluster and namespace through their own Kubernetes connection (reads only) and save it as a live scan.
+    offer: Process my enabled Operations sources every minute, and refresh my chosen cluster's live inventory if I turn that on. This does not authorize infrastructure actions.
+    timeoutSeconds: 120
+
+migrations:
+  - migrations/001-intake.sql
+  - migrations/002-intake-rls.sql
+  - migrations/003-topology.sql
+  - migrations/004-topology-rls.sql
+  - migrations/005-pipeline.sql
+  - migrations/006-pipeline-rls.sql
+  - migrations/007-processing-worker.sql
+  - migrations/008-processing-worker-rls.sql
+  - migrations/009-telemetry.sql
+  - migrations/010-telemetry-rls.sql
+  - migrations/011-investigations.sql
+  - migrations/012-investigations-rls.sql
+  - migrations/013-ticket-sync.sql
+  - migrations/014-ticket-sync-rls.sql
+  - migrations/015-execution.sql
+  - migrations/016-execution-rls.sql
+  - migrations/017-anomaly.sql
+  - migrations/018-anomaly-rls.sql
+  - migrations/019-commands.sql
+  - migrations/020-commands-rls.sql
+  - migrations/021-git-promotions.sql
+  - migrations/022-git-promotions-rls.sql
+  - migrations/023-delegations.sql
+  - migrations/024-delegations-rls.sql
+  - migrations/025-provisioning.sql
+  - migrations/026-provisioning-rls.sql
+  - migrations/027-repo-links.sql
+  - migrations/028-repo-links-rls.sql
+  - migrations/029-external-evidence.sql
+  - migrations/030-external-evidence-rls.sql
+  - migrations/031-incident-trace-indexes.sql
+  - migrations/032-installation-days.sql
+  - migrations/033-installation-days-rls.sql
+nativeMigrations:
+  - id: migrations/033-installation-days-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policy; native SQL preserves original-person scope for installation day history."
+  - id: migrations/030-external-evidence-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policy; native SQL preserves original-person scope for optional connector evidence."
+  - id: migrations/028-repo-links-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policy; native SQL preserves original-person scope for repository links."
+  - id: migrations/026-provisioning-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policy; native SQL preserves original-person scope for provisioning requests."
+  - id: migrations/024-delegations-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policy; native SQL preserves original-person scope for delegations."
+  - id: migrations/022-git-promotions-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policy; native SQL preserves original-person scope for Git promotions."
+  - id: migrations/020-commands-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policy; native SQL preserves original-person scope for command records."
+  - id: migrations/018-anomaly-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policy; native SQL preserves original-person scope for detector state."
+  - id: migrations/016-execution-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policies; native SQL preserves original-person scope and checked atomic commits for response plans, artifacts, approvals and executions."
+  - id: migrations/014-ticket-sync-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policies; native SQL preserves original-person scope and checked atomic commits for ticket links and attempts."
+  - id: migrations/012-investigations-rls.sql
+    native: skip
+    reason: "PostgreSQL forced owner policy; native SQL retains original-caller person scope and atomic checked commits for investigation links."
+  - id: migrations/010-telemetry-rls.sql
+    native: skip
+    reason: "PostgreSQL forced owner policies; native SQL retains original-caller scope and atomic checked commits for every telemetry bank."
+  - id: migrations/002-intake-rls.sql
+    native: skip
+    reason: "PostgreSQL owner policies; native SQL supplies original-caller person scope and atomic checked commits."
+  - id: migrations/004-topology-rls.sql
+    native: skip
+    reason: "PostgreSQL owner policies; native SQL preserves original-caller isolation and atomic checked commits."
+  - id: migrations/006-pipeline-rls.sql
+    native: skip
+    reason: "PostgreSQL owner policies; native SQL enforces original-caller isolation and checked commits."
+  - id: migrations/008-processing-worker-rls.sql
+    native: skip
+    reason: "PostgreSQL owner policies; native SQL retains original-caller person scope for activated personal schedules."

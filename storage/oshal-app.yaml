@@ -1,0 +1,354 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Declare the GitHub and Dropbox API hosts for the native kernel's egress, with the caller's github and dropbox connections applied as Bearer tokens by the kernel.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Give storage-assistant route-backed tools over this package's own routes (storage-prefs, storage-local-files, storage-github-repos, and storage-set-targets held for the person's approval). With no tools the concierge answered from its persona alone and told an all-OSHAL-local person their buckets were on GitHub and Dropbox. Guarded by scripts/check-store-bots.test.mjs.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Notes: storage-save-note (POST /api/storage/local/save, held for the person's approval) saves a text note in the person's OSHAL-local store and storage-read-file (GET /api/storage/local/read) reads it back. Jarvis handed "save that note somewhere I can find it again" to Storage and the assistant answered that it could not create files. Guarded by storage/tests/notes.test.cjs.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | storage-delete-note (DELETE /api/storage/local/note, held for the person's approval) removes a saved note; on the native kernel Storage had no way to take an OSHAL-local file out again. Guarded by storage/tests/notes.test.cjs.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Sweep 10: a .txt note is saved as plain text. storage-save-note's text says so, and routes/local-notes.js takes chat Markdown out of a .txt note before saving (a saved note kept "**Sweep10 Budget Note**"). Words and route only; no schema type, permission or binding change. Guarded by storage/tests/notes.test.cjs.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Review of sweep 10: storage-save-note's text says only ** bold is taken out of a .txt note and everything else is saved exactly as sent (routes/local-notes.js no longer rewrites #, *, _, ticks or links, which changed approved code and commands). Words only; no schema type, permission or binding change. Guarded by storage/tests/notes.test.cjs.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Sweep 12: the approval-held note tools declare `cardText`, the people-facing sentence the kernel's approval card shows under its heading (the delete card read 'Delete note' then 'Remove Note', one action named twice in different words). Words only; no route, schema or binding change. Guarded by storage/tests/notes.test.cjs.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.3.0: the person's connected shares are sources for the shared OSHAL file picker (ADR-139), which Jarvis's "+ Add" opens. artifacts.provides declares Dropbox, Google Drive, GitHub and OSHAL-local, each a read-only listing with folder browsing and a `q` search under /api/storage/sources (routes/file-sources.js); egress adds *.dropboxusercontent.com with no credential (a Dropbox file's temporary link, since the Dropbox credential goes only to api.dropboxapi.com) and www.googleapis.com (Drive, under the person's google-drive grant). Guarded by storage/tests/file-sources.test.cjs.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 1.3.1: UX audit 2026-11-06 (storage--storage-assistant MERGE, storage--storage-settings FIX-LAYOUT): declare storage-assistant as chatBot so the shell's one concierge button opens the route-backed storage assistant; open Storage on storage-files (/api/files) via ribbon.defaultView while keeping Storage Settings as ui.static[0] (carrying the Business/Home audience view, disabled unconnected backends, and save-on-change) and /api/storage/assistant/ui live by address. Guarded by storage/tests/storage-ux-batch7.test.cjs.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0 (J-4 / Defect 7): Add schema-bounded storage-upload-file operation (POST /api/storage/files/upload, held for approval) backed by kernel storage.save so files and device captures can be uploaded to a person's connected Dropbox, Google Drive, OneDrive, GitHub, or OSHAL-local storage with an optional provider/folder override and exact destination reporting. Guarded by storage/tests/notes.test.cjs.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 1.4.1: an upload to a provider the person has not connected answers 409 naming the provider ("Dropbox is not connected. Connect it under Connections, then upload again."); it answered 503 "Try again".
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 1.4.2: a GitHub upload with no repository answers 400 and says to name one as owner/repo; it answered 503 "Try again".
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 1.4.3: person-facing copy in the manifest, persona, routes and surfaces names the product Open Swarm while keeping technical oshal-local identifiers. Guarded by storage/tests/product-name.test.cjs.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | 1.4.4 (Roger, 2026-11-16: every concierge is the core Jarvis chat window, with its model menu): the Storage Assistant page (/api/storage/assistant/ui, the audience views' Open the assistant) no longer draws a chat of its own; it is the kernel's one chat window as Storage's concierge (storage-assistant), the same window the shell's Concierge opens, with its model menu, New conversation, Recent conversations, Files, Tap to talk and Keep trying. Needs a kernel with /shared/ui/js/jarvis-chat-frame.js (00c62f98 or later).
+# 15 | maintainer@emeraldcoastsystemsgroup.com | Declare optional microsoft connector for OneDrive uploads backed by kernel storage.save (oshald maps onedrive to microsoft).
+
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — storage (Storage hub: targets + assistant)
+# Carved out of OSHAL core 2026-07-19 (ADR-085 Wave 2). "Skills with a surface":
+# ONLY the surface carves — the storage-target/storage-browse kernel skill layer
+# (ADR-041), the oshal_storage_prefs schema chokepoint, and the unified file
+# browser at /api/files (a FRAMEWORK surface: default-ribbon Files tile, career
+# provider, kernel downloadUrl contract) all STAY core. The storage-assistant
+# REAL bot node (storage-bot container, registry block a0…041, core persona)
+# stays in the framework repo per ADR-093 interim — this manifest re-declares
+# the bot with a package persona COPY (career-hunter precedent) so the app keeps
+# its right-rail agent + agent_ids wiring.
+# Framework: OSHAL (see docs/build-your-own-swarm-app.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: storage
+suite: ai-productivity   # ADR-097: primary catalog shelf (tools keep their own category:)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: storage-assistant-command
+      unit: storage command
+      tier: T1
+      generation: none
+      degrade: disable
+displayName: Storage
+description: >-
+  Your storage hub: choose where Open Swarm saves generated code vs files (GitHub / Dropbox /
+  Open Swarm local), upload files to your connected cloud storage (Dropbox, Google Drive,
+  OneDrive, GitHub, or Open Swarm local), and browse your files. Generators (e.g. Presentations)
+  save to the target you set here.
+version: 1.4.4
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: storage
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/storage/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# Runtime connector allow-list — the storage surfaces drive Dropbox + GitHub via the
+# per-user broker; the Files tile (core /api/files) also browses Google Drive, and
+# storage-upload-file writes to OneDrive through the microsoft connector.
+# Kernel skills this package IMPORTS (ADR-085 §2). Declared because an undeclared import is
+# invisible to the prune guard: the first carve that drops the skill would break this app at
+# MOUNT time, not at compile time. See docs/apps/kernel-skills.md.
+uses:
+  - storage          # storage-routes.js calls the kernel storage-target resolver
+  - app-dependencies # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - test-catalog
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: [dropbox, github, google-drive, microsoft]
+
+# Per-app skin (approved palette) — graphite so the storage hub reads distinct.
+theme: graphite
+
+# The app's right-rail chat agent. Suggested prompts (N9, RP-ALL-01):
+# Where do my files save? · List my files · Save my files to Dropbox · Make a GitHub repo.
+chatBot: storage-assistant
+
+# The storage-assistant NODE (storage-bot container +
+# static registry block) is framework-resident (ADR-093); the persona here is a package
+# COPY for the registrar — the container keeps using /app/ai-lab. The Storage Assistant
+# *surface* NLU runs on the comms bot via executeBotOrInline (see routes).
+bots:
+  - agentId: a0000000-0000-0000-0000-000000000041
+    name: storage-assistant
+    persona: personas/storage-assistant.yaml
+    role: storage/operations-assistant
+    capabilities:
+      - storage-target-config
+      - github-repo-create
+      - file-store-listing
+      - storage-backend-routing
+      - storage-management
+
+# Route-backed tools for storage-assistant (native kernel: executorType api, inside /api/storage).
+# Reads run under the caller; the target change is held for the person's approval.
+tools:
+  - name: storage-prefs
+    displayName: Storage Targets
+    type: api
+    category: storage
+    description: Where the person's CODE and FILES buckets save now (github, dropbox or oshal-local, with repo/folder) and which storage connections are usable.
+    executor: { executorType: api, apiEndpoint: "GET /api/storage/prefs" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} before describing where anything saves. "connected" lists the usable storage connections; an empty list means none is connected.
+    tags: [storage, route-backed]
+  - name: storage-local-files
+    displayName: Open Swarm Local Files
+    type: api
+    category: storage
+    description: The files saved in the person's Open Swarm local store.
+    executor: { executorType: api, apiEndpoint: "GET /api/storage/local/list" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} to list saved files. An empty "files" list means nothing is saved yet.
+    tags: [storage, route-backed]
+  - name: storage-github-repos
+    displayName: GitHub Repositories
+    type: api
+    category: storage
+    description: The person's GitHub repositories, through their own GitHub connection.
+    executor: { executorType: api, apiEndpoint: "GET /api/storage/github/repos" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} only when the person asks about GitHub repositories. A not-connected answer means GitHub is not connected in Connections.
+    tags: [storage, github, route-backed]
+  - name: storage-set-targets
+    displayName: Set Storage Targets
+    type: api
+    category: storage
+    description: Change where the CODE and FILES buckets save. Held for the person's approval.
+    executor: { executorType: api, apiEndpoint: "PUT /api/storage/prefs" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        code:
+          type: object
+          properties: { provider: { type: string, enum: [github, dropbox, oshal-local] }, repo: { type: string }, folder: { type: string } }
+          required: [provider]
+        files:
+          type: object
+          properties: { provider: { type: string, enum: [github, dropbox, oshal-local] }, repo: { type: string }, folder: { type: string } }
+          required: [provider]
+      required: [code, files]
+    usageInstructions: Read storage-prefs first and send BOTH buckets, keeping the one the person did not ask to change. Only choose github or dropbox when storage-prefs lists it as connected.
+    tags: [storage, route-backed]
+  - name: storage-save-note
+    displayName: Save Note
+    cardText: Saves this note as a file in your Open Swarm storage.
+    type: api
+    category: storage
+    description: Save a text note as a .txt or .md file in the person's Open Swarm local store, where Storage lists it. Held for the person's approval.
+    executor: { executorType: api, apiEndpoint: "POST /api/storage/local/save" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        name: { type: string, maxLength: 120, description: "The file name the person asked for, like sweep8-budget-note.txt; .txt is added when there is no extension." }
+        text: { type: string, description: "The whole note, exactly as agreed with the person. Plain text for a .txt note (** bold is taken out on saving; everything else is saved exactly as sent); Markdown only for a .md note." }
+        replace: { type: boolean, description: "true only when the person asked to replace a file of the same name." }
+        confirm: { type: boolean, const: true }
+      required: [name, text, confirm]
+    usageInstructions: Send the note the person agreed to, with {"confirm":true}. A 409 answer means a file of that name exists; ask before sending replace true. Say it is saved only after the tool answers ok.
+    tags: [storage, route-backed]
+  - name: storage-read-file
+    displayName: Read Note
+    type: api
+    category: storage
+    description: Read a saved .txt or .md note from the person's Open Swarm local store as text.
+    executor: { executorType: api, apiEndpoint: "GET /api/storage/local/read?name={input.name}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        name: { type: string, maxLength: 120 }
+      required: [name]
+    usageInstructions: Call with the exact file name from storage-local-files when the person asks to read a note back. Quote only what it returns.
+    tags: [storage, route-backed]
+  - name: storage-delete-note
+    displayName: Remove Note
+    cardText: Deletes this note from your Open Swarm storage.
+    type: api
+    category: storage
+    description: Remove a saved .txt or .md note from the person's Open Swarm local store. Held for the person's approval.
+    executor: { executorType: api, apiEndpoint: "DELETE /api/storage/local/note?name={input.name}" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        name: { type: string, maxLength: 120 }
+      required: [name]
+    usageInstructions: Only when the person asks to remove a note; send its exact file name from storage-local-files.
+    tags: [storage, route-backed]
+  - name: storage-upload-file
+    displayName: Upload File to Storage
+    cardText: Uploads this file to your Open Swarm storage or connected cloud drive.
+    type: api
+    category: storage
+    description: Upload a text or base64-encoded file to the person's configured FILES target or a specified connected provider (Dropbox, Google Drive, OneDrive, GitHub, or Open Swarm local) and folder. Held for the person's approval.
+    executor: { executorType: api, apiEndpoint: "POST /api/storage/files/upload" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120, description: "Safe file name with an allowed extension (.txt, .md, .json, .csv, .pdf, .png, .jpg, .jpeg, .webp, .svg, .docx, .xlsx, .pptx, .zip, .html)." }
+        contentBase64: { type: string, description: "Base64-encoded file content (up to 10 MB decoded). Provide either contentBase64 or text." }
+        text: { type: string, description: "UTF-8 text content when uploading a text/markdown/CSV/JSON file." }
+        provider: { type: string, enum: [dropbox, google-drive, onedrive, github, oshal-local], description: "Optional connected storage provider override; omit to use the person's FILES bucket target." }
+        folder: { type: string, maxLength: 200, description: "Optional destination folder path (e.g. Research/2026) when provider is specified." }
+        repo: { type: string, maxLength: 200, description: "Optional owner/repo when provider is github." }
+        replace: { type: boolean, description: "true only when replacing an existing file of the same name." }
+        confirm: { type: boolean, const: true }
+      required: [name, confirm]
+    usageInstructions: >-
+      Send {"name", "contentBase64" (or "text"), "confirm": true} and optional {"provider", "folder"} when the person
+      asks to upload a file to Dropbox, Google Drive, OneDrive, GitHub, or Open Swarm local. Report the exact provider and
+      location returned by the route only after it answers ok.
+    tags: [storage, upload, route-backed]
+
+ui:
+  static:
+    # UX audit 2026-11-06 (storage--storage-assistant MERGE): the Assistant tile is merged into the
+    # app's chatBot (storage-assistant); /api/storage/assistant/ui stays mounted by address. To bring
+    # the tile back, restore storage-assistant (iframeUrl: /api/storage/assistant/ui) here.
+    - toolName: storage-settings
+      label: Storage Settings
+      icon: codicon codicon-settings-gear
+      iframeUrl: /api/storage
+      section: top
+    - toolName: storage-files
+      label: Files
+      icon: codicon codicon-folder
+      iframeUrl: /api/files   # core framework surface — stays kernel-mounted
+      section: top
+
+# Native kernel egress: inside the kernel's package sandbox the GitHub repo picker and repo
+# creation, and the Dropbox folder picker and file listing, call these hosts through the kernel's
+# fenced egress, which applies the caller's own github / dropbox connection as the Authorization
+# header. This package never holds the token.
+egress:
+  - host: api.github.com
+    credential: { connector: github, header: authorization, prefix: "Bearer " }
+  - host: api.dropboxapi.com
+    credential: { connector: dropbox, header: authorization, prefix: "Bearer " }
+  # A Dropbox file's temporary download link (files/get_temporary_link): no credential travels there.
+  - host: "*.dropboxusercontent.com"
+  - host: www.googleapis.com
+    credential: { connector: google-drive, header: authorization, prefix: "Bearer " }
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/storage/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/storage/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  # The shared file picker's sources (artifacts.provides below): read-only listings and file bytes.
+  - module: routes/file-sources.js
+    factory: createFileSourceRoutes
+    mountPath: /api/storage/sources
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/storage-routes.js
+    factory: createStorageRoutes
+    mountPath: /api/storage
+    auth: oidc   # what core server.ts mounted (requiresAuth — ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+# No migrations: oshal_storage_prefs is kernel-owned lazy DDL — ensureStoragePrefsSchema
+# lives in the storage-target kernel skill (owner RLS at that chokepoint) and the packaged
+# route calls it through the @/ alias.
+
+# Trim the ribbon to the storage surfaces + settings/logs. Hide the rest.
+# ADR-139: the person's connected shares in the shared OSHAL file picker (Jarvis "+ Add", and every other
+# application that asks for a file). Each listing is this package's own read-only route under the person's connection.
+artifacts:
+  provides:
+    - label: Dropbox
+      types: ["*/*"]
+      list: /api/storage/sources/dropbox
+    - label: Google Drive
+      types: ["*/*"]
+      list: /api/storage/sources/google-drive
+    - label: GitHub
+      types: ["*/*"]
+      list: /api/storage/sources/github
+    - label: Open Swarm local files
+      types: ["*/*"]
+      list: /api/storage/sources/local
+
+ribbon:
+  hideFrameworkItems:
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - operations
+  defaultView: storage-files
+
+summary:
+  path: /api/storage/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items

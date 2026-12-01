@@ -1,0 +1,1066 @@
+<!doctype html>
+<!--
+  CHANGE LOG
+  2026-08-06 | maintainer@emeraldcoastsystemsgroup.com | Render every database/callback value as
+  escaped text, bind actions outside inline JavaScript, and allow only parsed HTTP(S) gallery URLs.
+  2 | maintainer@emeraldcoastsystemsgroup.com | Render only live owner-hosted cell images; an expired or missing thumbnail never falls back to a callback-supplied external URL.
+  3 | maintainer@emeraldcoastsystemsgroup.com | Add bounded console character creation, persisted identity inspection and explicit worker storage preparation without starting training.
+  4 | maintainer@emeraldcoastsystemsgroup.com | Add the owner-bound ADR-139 image destination, named-character dataset import control, and queued/ready receipt view without claiming live GPU delivery.
+  5 | maintainer@emeraldcoastsystemsgroup.com | The family audience view for the Home shell (ADR-164 D6): with ?audience=family the shared kit, loaded right after the theme bootstrap, paints the signed-in account's saved characters in plain words from GET /api/lora/home-summary alone (three counts, the three newest characters with their latest recorded version and score). The full page's own first read, GET /characters, saves the starter character for a new account, and every other studio read needs a character that read picks, so the view makes none of them; it never trains, validates, improves, imports or changes anything. The studio's control wiring and its character-list start now run only when no audience view renders; without the parameter the studio runs unchanged.
+  6 | maintainer@emeraldcoastsystemsgroup.com | GET /characters no longer saves the starter character (a GET is admitted read-only and must not write; the native host refused it, so the list failed to load for every account). An account with no characters now sees an explicit "Add the starter character" action, which calls POST /characters/starter and paints the list it returns; a refusal (a viewer may not create characters) is shown in place. The audience-view note no longer gives the starter as the reason the view skips /characters.
+  7 | maintainer@emeraldcoastsystemsgroup.com | Save character with a required field empty (Hero image on the worker) did nothing and said nothing: the browser's validity bubble did not show in the docked frame. The form is novalidate and names each empty required field by its label in the result line, focusing the first; nothing is sent.
+  8 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (lora--lora-studio, grade D). The studio opens ready: with no character selected the work area is New character at step 1 (Name, Trigger word, Identity sentence; Subject slug, Hero image and the other four under a closed Advanced) with Create character the one primary; a blank Subject slug is made from the Name, and a missing Hero image opens Advanced and is named. The Properties pane no longer repeats the creation form: it shows a selected character's facts (and Delete). A stepper in the app row, 1 Identity · 2 Dataset (Characters & dataset) and 3 Train · 4 Scorecards (Training & scorecards), shows one step's controls at a time; Train, Validate, Improve and Overnight are step 3's actions, withheld unless one GET /worker read on open says a GPU worker is registered. On a phone the first screen is the character list (thumbnail, versions, best score) with one + New character at the bottom right, and a tap opens the character. The inline Concierge column is retired (no editor-assistant column or pane button); the shell's Concierge stays the one entry and still reaches the open source through registerDocumentSession. Copy: "Hero image on the worker" is "Hero image", "prepare its own curated dataset on the GPU worker" and the byte limit are gone from the labels.
+  9 | maintainer@emeraldcoastsystemsgroup.com | The steps are painted again once the shared editor has mounted: the character list can finish first, and the Saved source panel (Reload saved source) then showed under New character with no character chosen.
+  10 | maintainer@emeraldcoastsystemsgroup.com | + New character carries data-ef-floating (kernel PR #197), so on a phone the shell orb rests above it instead of on it.
+  11 | maintainer@emeraldcoastsystemsgroup.com | RP-LORA-01 and design-standard sweep: add multi-photo Upload photos from this device (file picker, drag-and-drop, modal crop/framing canvas, per-photo captioning, owner-scoped preview thumbnails) in Step 2 Dataset while keeping Send-to import alongside; align controls, radii, type scale, focus rings, overscroll, inline discard confirmation, and phone Back drawer dismissal with DS-00..DS-45.
+  12 | maintainer@emeraldcoastsystemsgroup.com | 1.10.5: LoRA Studio carries its own concierge, the kernel's one Jarvis chat window (createRegisteredEditorAssistant as lora-director), starting closed at every width so Today hides its floating ball and its bar's Concierge (and the phone's bottom bar Concierge) opens LoRA Studio's own window both standalone and inside Create (create-lora). New character start and the phone character list name no document so general character and model turns reach lora-director directly; selecting a saved character hands over its UUID, subject and revision; + New character steps aside while a phone sheet or panel is open.
+  13 | maintainer@emeraldcoastsystemsgroup.com | 1.10.6 (CREATE-TOOL-LORA-02, CREATE-TOOL-LORA-13): surface per-character datasetCount and trainingState badges on #chars and #phoneChars, and add an inline-confirmed Delete version button (with explicit active-version warning, no native browser confirm dialog) on every version card in #vers.
+  14 | maintainer@emeraldcoastsystemsgroup.com | Page title names the product Open Swarm (CLAUDE.md Naming); identifiers unchanged.
+  15 | maintainer@emeraldcoastsystemsgroup.com | Show the required hero image reference in Identity and explain where the file must already exist.
+-->
+<html lang="en" data-theme="light-blue" data-ds-category="studio" data-ds-first-action="tap">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LoRA Studio · Open Swarm</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Home shell opens this page with ?audience=family: the signed-in account's saved
+     characters in plain words, from this package's own GET /api/lora/home-summary (owner-scoped and side-effect free:
+     three counts and the three newest characters with their latest recorded version and score), painted by the shared
+     kit in the family grammar. On open it reads only that summary: never /characters (the studio's own list), never
+     versions, scorecards, cell images or dataset receipts (each needs a character the studio picks), and it never
+     trains, validates, improves, imports or changes anything. Any other request runs
+     the full LoRA Studio below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var FULL = '/cockpit/?app=lora', KICKER = 'Character studio', NAMELESS = 'Saved character';
+  // The route's three counts (routes/home-summary.js metric ids) with the family view's stat id and plain label.
+  var COUNTS = [['characters', 'characters', 'Saved characters'], ['training-active', 'training', 'Versions waiting or training'], ['training-failed', 'failed', 'Versions that did not finish']];
+  // A version's status as the studio records it (queued | training | trained | scored | failed), in plain words.
+  var STATUS = { queued: 'Waiting to train', training: 'Training now', trained: 'Trained, not scored yet', scored: 'Trained and scored', failed: 'Did not finish' };
+  function call(path) {
+    return fetch('/api/lora' + path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (j) {
+        if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+        if (!j || typeof j !== 'object') throw new Error('not JSON');
+        return j;
+      });
+    });
+  }
+  function refused(e) { return !!e && (e.status === 401 || e.status === 403); }
+  // A status is looked up as an own key only, so a stored 'constructor' stays a word.
+  function own(map, key) { return typeof key === 'string' && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null; }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  // The route sends each count as digits in a string, or the word 'Unavailable' when that source failed.
+  function count(body, id) {
+    var list = Array.isArray(body.metrics) ? body.metrics : Array.isArray(body.tiles) ? body.tiles : [];
+    var m = list.filter(function (x) { return x && x.id === id; })[0];
+    return m && typeof m.value === 'string' && /^\d+$/.test(m.value.trim()) ? Number(m.value) : null;
+  }
+  function isPartial(body) { return body.partial === true || COUNTS.some(function (c) { return count(body, c[0]) === null; }); }
+  // A character item carries the route's prepare-document offer; the partial, no-work and bounds notes carry none.
+  function isCharacter(item) { return !!item && Array.isArray(item.actions) && item.actions.length > 0; }
+  function name(item) { return String(item.text || '').trim() || NAMELESS; }
+  // Its detail is 'No saved model version' or 'Latest version <n> · <status> · registered <ISO instant, or the route's
+  // 'date unavailable'>'. A detail in neither shape names no version state, so the character then shows by name alone.
+  function unversioned(item) { return item.detail === 'No saved model version'; }
+  function version(item) {
+    var m = /^Latest version (\d+) · ([a-z]+) · registered (.*)$/.exec(String(item.detail || ''));
+    return m ? { number: Number(m[1]), status: m[2], registered: /^\d{4}-\d{2}-\d{2}T/.test(m[3]) ? m[3] : null } : null;
+  }
+  function statusWords(v) { return own(STATUS, v.status) || 'Saved'; }
+  // The offer's notes carry the route's sentence 'Latest-version evaluation: <score> on a 0-1 scale at <ISO>', or '... not recorded.'
+  function score(item) {
+    var c = item.actions[0] && item.actions[0].context, notes = c && typeof c.notes === 'string' ? c.notes : '';
+    var m = /Latest-version evaluation: (\d+(?:\.\d+)?) on a 0/.exec(notes);
+    return m && isFinite(Number(m[1])) ? Number(m[1]).toFixed(2) : null;
+  }
+  function tile(item) {
+    var v = version(item), s = v ? score(item) : null;
+    return { icon: '🧿', title: name(item), text: v ? 'Version ' + v.number + ' · ' + statusWords(v) : unversioned(item) ? 'No trained version yet' : null,
+      meta: v && v.registered ? 'version recorded ' + A.when(v.registered) : null, badge: s ? 'Score ' + s : null };
+  }
+  function title(body, chars, partial) {
+    var total = count(body, 'characters'), training = count(body, 'training-active');
+    if (partial) return 'Some saved characters cannot be checked';
+    if (training > 0) return plural(training, 'version', 'versions') + ' waiting or training';
+    if (total > 0) return plural(total, 'character', 'characters') + ' saved';
+    return chars.length ? 'Your saved characters' : 'No characters saved yet';
+  }
+  function lede(chars, partial) {
+    if (!chars.length) return partial ? 'Your saved characters could not be checked right now.' : 'LoRA Studio teaches the computer to draw one character the same way every time. Characters you save there show up here.';
+    var v = version(chars[0]), s = v ? score(chars[0]) : null;
+    var state = v ? 'version ' + v.number + ' ' + statusWords(v).toLowerCase() : unversioned(chars[0]) ? 'no trained version yet' : null;
+    return 'Newest: ' + [name(chars[0]), state, s ? 'score ' + s + ' of 1' : null].filter(Boolean).join(', ') + '.';
+  }
+  function stats(body, chars) {
+    var v = chars.length ? version(chars[0]) : null, s = v ? score(chars[0]) : null;
+    return COUNTS.map(function (c) {
+      var n = count(body, c[0]);
+      return { id: c[1], label: c[2], value: n === null ? '—' : n, tone: n === null || (c[1] === 'failed' && n > 0) ? 'warn' : null, hint: n === null ? 'Could not check' : null };
+    }).concat([{ id: 'score', label: 'Newest score', value: s || '—', hint: chars.length ? (s ? name(chars[0]) : 'Not scored yet') : null }]);
+  }
+  function section(chars, partial) {
+    return { kind: 'tiles', id: 'characters', title: 'Your newest characters', items: chars.map(tile),
+      empty: partial ? 'Some saved characters could not be checked.' : 'No characters yet. Characters you save in LoRA Studio show up here.',
+      note: chars.length ? 'A score runs from 0 to 1: closer to 1 means the pictures look more like the character. Recorded is when a version was added, not when its training finished. Training starts only in LoRA Studio.' : null };
+  }
+  function model(body) {
+    var chars = (Array.isArray(body.items) ? body.items : []).filter(isCharacter), partial = isPartial(body);
+    return { kicker: KICKER, title: title(body, chars, partial), lede: lede(chars, partial),
+      actions: [{ label: 'Open LoRA Studio', primary: true, onClick: function () { A.open(FULL); } }],
+      stats: stats(body, chars), sections: [section(chars, partial)] };
+  }
+  function refusal(e) {
+    return { kicker: KICKER, title: e.status === 401 ? 'Sign in to see your characters' : 'This account cannot see saved characters',
+      lede: e.status === 401 ? 'LoRA Studio shows the characters of whoever is signed in, and this session is not signed in.' : 'The LoRA Studio routes refused this account (HTTP 403): seeing saved characters needs permission to read them.' };
+  }
+  function family() {
+    return call('/home-summary').then(model, function (e) {
+      if (refused(e)) return refusal(e);
+      throw new Error('LoRA Studio could not read your saved characters' + (e && e.status ? ' (HTTP ' + e.status + ')' : '') + '.');
+    });
+  }
+  // ADR-164 D6: the other shells' audience (company) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'lora', escapeLabel: 'Open LoRA Studio in the cockpit', audiences: { family: family, company: family } });
+})();
+</script>
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<link rel="stylesheet" href="/shared/ui/css/editor-foundation.css" />
+<style>
+  :root {
+    --bg:var(--bg-primary); --panel:var(--bg-card); --panel2:var(--bg-secondary,var(--bg-tertiary));
+    --line:var(--border-color); --ctrl-line:color-mix(in srgb,var(--text-primary) 46%,var(--bg-card));
+    --text:var(--text-primary); --muted:var(--text-muted); --accent:var(--accent-primary,#2563eb); --accent2:var(--status-success,#00d3a7);
+  }
+  * { box-sizing:border-box; }
+  html, body { overscroll-behavior:contain; }
+  body { margin:0; font-family:var(--font-family,system-ui,-apple-system,Segoe UI,sans-serif); font-size:14px; background:var(--bg); color:var(--text); }
+  .top { padding:10px 16px; border-bottom:1px solid var(--line); }
+  .top h1 { font-size:18px; margin:0 0 2px; }
+  .top .sub { color:var(--muted); font-size:12px; }
+  html.in-shell .top h1, html.in-shell .top .sub, .ef-editor[data-ef-framed] .top .sub { display:none; }
+  html.in-shell .lora-steps, .ef-editor[data-ef-framed] .lora-steps { margin-top:0; }
+  .split { display:flex; height:calc(100dvh - 64px); }
+  .pane { overflow-y:auto; padding:16px 18px; overscroll-behavior:contain; }
+  .left { flex:0 0 34%; border-right:1px solid var(--line); }
+  .right { flex:1; }
+  .lbl { font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); margin:0 0 10px; }
+  button, input, select, textarea {
+    font-family:inherit; backdrop-filter:none!important; -webkit-backdrop-filter:none!important;
+    background-image:none!important; box-shadow:none!important;
+    transition:background-color 150ms ease,border-color 150ms ease,color 150ms ease;
+  }
+  :is(button, input, select, textarea, summary, a):focus-visible { outline:2px solid var(--accent-primary); outline-offset:2px; }
+  .btn { min-height:40px; border:1px solid var(--accent); border-radius:10px; padding:8px 14px; font-size:14px; font-weight:600; cursor:pointer; background:var(--accent); color:var(--text-on-accent,#fff); }
+  .btn.ghost { background:var(--panel); border:1px solid var(--ctrl-line); color:var(--text); }
+  .btn.sm { min-height:36px; padding:6px 12px; font-size:12px; }
+  .btn:disabled, .lora-step:disabled, .ef-editor .ef-button:disabled, .ef-editor .source-edit-panel button:disabled,
+  input:disabled, textarea:disabled, select:disabled {
+    opacity:1!important; cursor:default; background:var(--panel2); border-color:var(--ctrl-line); color:var(--muted);
+  }
+  .bar { display:flex; align-items:center; gap:10px; margin-top:12px; flex-wrap:wrap; }
+  .hint { color:var(--muted); font-size:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; cursor:pointer; }
+  .card.sel { border-color:var(--accent); }
+  .card .ch { display:flex; align-items:center; gap:10px; }
+  .card .avatar { flex:0 0 auto; width:40px; height:40px; border-radius:10px; background:var(--panel2); border:1px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:18px; }
+  .card .nm { font-weight:600; font-size:14px; } .card .tg { color:var(--muted); font-size:12px; }
+  .card .meta { color:var(--muted); font-size:12px; margin-top:8px; display:flex; gap:12px; flex-wrap:wrap; }
+  .card .meta b { color:var(--text); }
+  .toggle { display:flex; align-items:center; gap:8px; margin-top:10px; font-size:14px; color:var(--text); min-height:44px; }
+  .toggle input { width:20px; height:20px; min-height:20px; }
+  .ver { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
+  .ver .vh { display:flex; align-items:center; gap:10px; }
+  .ver .vn { font-weight:700; font-size:14px; }
+  .badge { font-size:12px; text-transform:uppercase; letter-spacing:.4px; padding:2px 8px; border-radius:20px; border:1px solid var(--line); color:var(--muted); }
+  .badge.scored, .badge.ready { color:var(--accent2); border-color:var(--accent2); }
+  .badge.training, .badge.validating { color:var(--status-warning,#b26b00); border-color:var(--status-warning,#b26b00); }
+  .badge.failed { color:var(--status-error,#dc2626); border-color:var(--status-error,#dc2626); }
+  .badge.active { color:var(--text-on-accent,#fff); background:var(--accent); border-color:var(--accent); }
+  .scores { display:flex; gap:16px; margin:10px 0 4px; }
+  .score { text-align:center; } .score .n { font-size:18px; font-weight:700; } .score .k { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.4px; }
+  .weak { color:var(--muted); font-size:12px; margin-top:6px; } .weak span { color:var(--status-warning,#b26b00); }
+  .cells { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:10px; margin-top:12px; }
+  .cell { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:8px; font-size:12px; }
+  .cell .cs { font-weight:700; font-size:14px; } .cell .cm { color:var(--muted); margin-top:2px; }
+  .cell img { width:100%; border-radius:10px; margin-bottom:6px; background:var(--panel2); }
+  .result { margin-top:12px; padding:10px 14px; border-radius:10px; font-size:14px; display:none; background:var(--panel); border:1px solid var(--ctrl-line); color:var(--text); }
+  .result.ok { border-color:var(--accent2); display:block; }
+  .result.err { border-color:var(--status-error,#dc2626); display:block; }
+  .result.warn { border-color:var(--status-warning,#b26b00); display:block; }
+  .empty { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:20px; text-align:center; color:var(--muted); font-size:14px; }
+  .spin { color:var(--muted); font-size:14px; }
+  .character-editor { margin-bottom:16px; border:1px solid var(--line); border-radius:10px; padding:14px; background:var(--panel); }
+  .character-editor.lora-drop-active { border:2px dashed var(--accent); }
+  .character-editor fieldset { margin:12px 0 0; border:0; padding:0; display:grid; gap:10px; }
+  .character-editor label { display:grid; gap:4px; font-size:12px; color:var(--text); }
+  .character-editor input,.character-editor textarea { width:100%; min-height:40px; padding:8px 10px; background:var(--bg); color:var(--text); border:1px solid var(--ctrl-line); border-radius:10px; font:inherit; font-size:14px; }
+  .character-editor textarea { min-height:68px; resize:vertical; }
+  .character-config { margin-top:12px; font-size:12px; overflow-wrap:anywhere; }
+  .character-config dt { margin-top:8px; color:var(--muted); }
+  .character-config dd { margin:3px 0; white-space:pre-wrap; }
+  ::-webkit-scrollbar{width:10px;height:10px} ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:var(--scrollbar-thumb,rgba(120,130,150,.28));border-radius:10px}
+  html{scrollbar-width:thin;scrollbar-color:var(--scrollbar-thumb,rgba(120,130,150,.28)) transparent}
+
+  .split.ef-editor{display:block;height:100dvh;max-width:none;margin:0}
+  .ef-editor .ef-header-slot>.top{padding:8px 14px;margin:0}
+  .ef-editor .ef-header-slot:has(.lora-steps[hidden]) .top{padding:0;border:0}
+  .ef-editor .top h1{font-size:18px}
+  .ef-editor .ef-body{grid-template-columns:200px minmax(0,1fr) 240px}
+  .ef-editor .ef-button,.ef-editor .ef-discard{border-radius:10px;border:1px solid var(--ctrl-line);background:var(--panel);font-size:14px;min-height:40px}
+  .ef-editor .ef-property>input,.ef-editor .ef-property>textarea,.ef-editor .ef-property>select{border-radius:10px;border:1px solid var(--ctrl-line);background:var(--bg);font-size:14px;min-height:40px}
+  .ef-editor .ef-more-tools>summary{font-size:14px;min-height:40px;display:flex;align-items:center}
+  .ef-editor .ef-navigation>.left,.ef-editor .ef-viewport>.right,.ef-editor .lora-inspector{width:auto;max-width:none;height:auto;min-width:0;overflow:auto;border:0;padding:14px;flex:none}
+  .ef-editor .ef-viewport>.right{height:100%}
+  .ef-editor .lora-inspector .bar{display:flex;flex-wrap:wrap;gap:8px}
+  .ef-editor .lora-inspector button{min-height:40px}
+  .ef-editor .character-config dl{margin:0}
+  .ef-editor #datasetRows{overflow-wrap:anywhere}
+  .ef-editor #actions{margin-top:0}
+
+  .ef-editor .source-edit-panel{padding:4px 0 18px;border-block-end:1px solid var(--line);margin-bottom:16px}
+  .ef-editor .source-edit-panel h3,.ef-editor .source-edit-panel h4{margin:8px 0;font-size:16px}
+  .ef-editor .source-edit-panel label{display:grid;gap:6px;margin:12px 0;font-size:12px}
+  .ef-editor .source-edit-panel input,.ef-editor .source-edit-panel textarea{width:100%;border:1px solid var(--ctrl-line);border-radius:10px;background:var(--bg);color:var(--text);padding:10px;font:inherit;font-size:14px;min-height:44px}
+  .ef-editor .source-edit-panel textarea{min-height:140px;line-height:1.5}
+  .ef-editor .source-edit-panel button{min-height:44px;border:1px solid var(--ctrl-line);border-radius:10px;background:var(--panel);color:var(--text);padding:8px 12px;font:inherit;font-size:14px;font-weight:600;margin:0 6px 6px 0;cursor:pointer}
+  .ef-editor #datasetRows .card{overflow-wrap:anywhere;cursor:default;padding:10px 12px;margin:8px 0}
+  .ef-editor #datasetRows [data-dataset-id]{width:auto;text-align:left;white-space:normal}
+  .lora-ds-item{display:flex;align-items:flex-start;gap:12px}
+  .lora-ds-thumb{width:56px;height:56px;border-radius:10px;object-fit:cover;flex:0 0 auto;border:1px solid var(--line);background:var(--panel2)}
+
+  .lora-steps[hidden],.lora-home[hidden],.lora-work[hidden],.lora-panel[hidden],#trainActions[hidden],#noFacts[hidden],.lora-step[hidden],#importArtifactBtn[hidden],dialog.lora-upload-sheet[hidden]{display:none!important}
+  .lora-steps{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}
+  .lora-view{display:flex;align-items:center;gap:6px}
+  .lora-view-name{font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);margin-right:2px}
+  .lora-step{min-height:44px;padding:0 14px;border:1px solid var(--ctrl-line);border-radius:20px;background:var(--panel);color:var(--text);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+  .lora-step[aria-current=step]{border-color:var(--accent);color:var(--accent)}
+  .lora-list-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+  .lora-list-head .lbl{margin:0}
+  .lora-list-head .btn{min-height:44px}
+  .lora-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+  .lora-panel-title{font-size:16px;margin:0}
+  .lora-advanced{margin-top:4px}
+  .lora-advanced>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;font-size:14px}
+  .lora-advanced>summary::before{content:'▸';margin-right:6px}
+  .lora-advanced[open]>summary::before{content:'▾'}
+  .lora-advanced-fields{display:grid;gap:10px;margin-top:6px}
+  .character-editor fieldset>.bar{margin-top:4px}
+  .lora-home{padding:4px 0 150px}
+  .lora-row{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;margin:0 0 8px;padding:10px 12px;border:1px solid var(--ctrl-line);border-radius:10px;background:var(--panel);color:var(--text);font:inherit;text-align:left;cursor:pointer}
+  .lora-row .avatar{flex:0 0 auto;width:44px;height:44px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:18px}
+  .lora-row .nm{display:block;font-weight:600;font-size:16px}
+  .lora-row .tg{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+  .lora-fab{position:fixed;right:16px;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:31;min-height:48px;padding:0 20px;border-radius:20px;color:var(--text-on-accent,#fff)}
+  .ef-editor:is([data-editor-panel=ai],[data-editor-panel=navigation],[data-editor-panel=properties],[data-editor-sheet]) .lora-fab{display:none!important}
+
+  dialog.lora-upload-sheet{background:var(--panel);color:var(--text);border:1px solid var(--ctrl-line);border-radius:20px;padding:16px;width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto}
+  dialog.lora-upload-sheet::backdrop{background:rgba(15,23,42,.48)}
+  .lora-upload-grid{display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:14px;margin-top:10px;align-items:start}
+  .lora-crop-box{display:grid;gap:8px;justify-items:center}
+  #photoCropCanvas{max-width:100%;border-radius:10px;border:1px solid var(--ctrl-line);background:var(--panel2);touch-action:none;cursor:grab}
+  .lora-aspect-bar{display:flex;gap:6px;flex-wrap:wrap}
+  .lora-aspect-btn[aria-checked=true]{border-color:var(--accent);color:var(--accent)}
+  .lora-upload-thumbs{display:flex;gap:8px;overflow-x:auto;padding:6px 0}
+  .lora-upload-thumb{width:52px;height:52px;padding:2px;border-radius:10px;border:1px solid var(--ctrl-line);background:var(--panel);cursor:pointer;flex:0 0 auto}
+  .lora-upload-thumb[aria-current=true]{border:2px solid var(--accent)}
+  .lora-upload-thumb img{width:100%;height:100%;object-fit:cover;border-radius:10px}
+  .lora-sliders{display:grid;gap:6px;width:100%}
+  .lora-sliders label{display:grid;grid-template-columns:56px 1fr;align-items:center;gap:8px;font-size:12px}
+  .lora-sliders input[type=range]{min-height:32px;padding:0}
+
+  @media(max-width:800px){
+    .split{flex-direction:column;height:auto}
+    .left{flex:none;width:100%;border-right:none;border-bottom:1px solid var(--line)}
+    .lora-view-name,.top .sub{display:none}
+    .lora-steps{flex-wrap:nowrap;gap:4px;margin-top:0;overflow-x:auto}
+    .lora-view{gap:4px}
+    .lora-step{padding:0 10px;font-size:12px;white-space:nowrap}
+    .ef-editor .btn,.ef-editor summary,.ef-editor input,.ef-editor select,.ef-editor button{min-height:44px}
+    .ef-editor input,.ef-editor textarea,.ef-editor select,dialog.lora-upload-sheet input,dialog.lora-upload-sheet textarea{font-size:16px}
+    .ef-editor .ef-navigation,.ef-editor .ef-inspector,.ef-editor .ef-sheet{border-radius:20px 20px 0 0;background:var(--panel);backdrop-filter:none}
+    .ef-editor .ef-panes>.ef-button{border:0}
+    .lora-upload-grid{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+  <div class="top">
+    <h1 data-ef-phone="brand">🧬 LoRA Studio</h1>
+    <div class="sub">Train a reusable character, validate it on a fixed matrix, and improve weak spots with objective scores.</div>
+    <nav class="lora-steps" id="loraSteps" aria-label="Steps">
+      <div class="lora-view" role="group" aria-label="Characters &amp; dataset"><span class="lora-view-name" aria-hidden="true">Characters &amp; dataset</span>
+        <button type="button" class="lora-step" data-no-glass data-step="identity">1 Identity</button><button type="button" class="lora-step" data-no-glass data-step="dataset">2 Dataset</button></div>
+      <div class="lora-view" role="group" aria-label="Training &amp; scorecards"><span class="lora-view-name" aria-hidden="true">Training &amp; scorecards</span>
+        <button type="button" class="lora-step" data-no-glass data-step="train">3 Train</button><button type="button" class="lora-step" data-no-glass data-step="scorecards">4 Scorecards</button></div>
+    </nav>
+  </div>
+  <div class="split">
+    <div class="pane left">
+      <div class="lora-list-head"><div class="lbl">Characters</div><button class="btn ghost sm" data-no-glass id="newCharacterBtn" type="button">+ New character</button></div>
+      <div class="result" id="charsStatus" role="status" aria-live="polite"></div>
+      <div id="chars"><div class="spin">Loading…</div></div>
+      <div id="actions" style="display:none">
+        <div class="lbl">Character · <span id="actName"></span></div>
+        <div class="character-config" id="characterConfig"></div>
+        <div class="bar"><button class="btn ghost sm" data-no-glass id="deleteCharBtn" type="button">Delete character</button><button class="btn ghost sm" data-no-glass id="deleteCharCancel" type="button" style="display:none">Keep it</button></div>
+      </div>
+    </div>
+    <div class="pane right" data-ds-work>
+      <section class="lora-home" id="phoneHome" hidden aria-label="Your characters">
+        <div id="phoneChars"></div>
+        <button class="btn lora-fab" data-no-glass id="newCharacterFab" type="button" data-ef-floating>+ New character</button>
+      </section>
+      <div class="lora-work" id="loraWork">
+        <p class="hint" id="sourceEditStatus" role="status"></p>
+        <div class="result" id="result" role="status" aria-live="polite"></div>
+        <section class="lora-panel" data-step-panel="identity" id="stepIdentity">
+          <section class="character-editor" id="characterEditor" aria-labelledby="newCharacterTitle">
+            <h2 class="lora-panel-title" id="newCharacterTitle">New character</h2>
+            <p class="hint">Saving starts no training and creates no schedule.</p>
+            <form id="characterForm" novalidate>
+              <fieldset id="characterFields">
+                <label>Name<input name="displayName" data-no-glass maxlength="2048" required autocomplete="off" /></label>
+                <label>Trigger word<input name="triggerWord" data-no-glass maxlength="2048" autocomplete="off" /></label>
+                <label>Identity sentence<textarea name="identPrompt" data-no-glass maxlength="2048" required></textarea></label>
+                <label>Hero image<input name="heroImage" data-no-glass maxlength="2048" required autocomplete="off" aria-describedby="heroImageHint" /></label>
+                <span class="hint" id="heroImageHint">Enter the filename or path of the reference image already on your training worker.</span>
+                <details class="lora-advanced" id="characterAdvanced">
+                  <summary>Advanced</summary>
+                  <div class="lora-advanced-fields">
+                    <label>Subject slug<input name="subject" data-no-glass maxlength="64" autocomplete="off" placeholder="Made from the name" /></label>
+                    <label>Negative prompt<textarea name="negativePrompt" data-no-glass maxlength="2048"></textarea></label>
+                    <label>Expected structure<textarea name="identityStructure" data-no-glass maxlength="2048"></textarea></label>
+                    <label>Structure violation<textarea name="identityViolation" data-no-glass maxlength="2048"></textarea></label>
+                    <span class="hint">Provide both structural prompts or neither.</span>
+                    <label>Base checkpoint<input name="baseModel" data-no-glass maxlength="2048" placeholder="v1-5-pruned-emaonly-fp16.safetensors" autocomplete="off" /></label>
+                  </div>
+                </details>
+                <div class="bar"><button class="btn" data-no-glass type="submit">Create character</button><button class="btn ghost" data-no-glass id="cancelCharacter" type="button">Cancel</button></div>
+              </fieldset>
+            </form>
+            <div class="result" id="createResult" role="status" aria-live="polite"></div>
+          </section>
+        </section>
+        <section class="lora-panel" data-step-panel="dataset" id="stepDataset" hidden>
+          <div class="character-editor" id="datasetPanel">
+            <div class="lora-panel-head">
+              <h2 class="lora-panel-title">Dataset</h2>
+              <div class="bar" style="margin-top:0">
+                <button class="btn" data-no-glass id="uploadPhotosBtn" type="button">Upload photos</button>
+                <input id="uploadPhotosInput" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden />
+                <button class="btn ghost sm" data-no-glass id="importArtifactBtn" type="button" hidden disabled>Import selected image</button>
+                <button class="btn ghost sm" data-no-glass id="refreshDatasetBtn" type="button">Refresh dataset</button>
+              </div>
+            </div>
+            <p class="hint" id="artifactHint">Upload PNG, JPEG, or WebP reference photos from this device (or drag and drop them here) to crop and caption each training pair, or send an image from Portrait Studio.</p>
+            <label class="hint" style="display:grid;gap:4px">Caption for the training pair
+              <textarea id="datasetCaption" data-no-glass maxlength="2048" placeholder="Leave blank to use this character's trigger word."></textarea>
+            </label>
+            <h3 class="lbl" style="margin-top:16px">Dataset images</h3>
+            <div id="datasetRows" class="hint">Loading dataset receipts…</div>
+          </div>
+        </section>
+        <section class="lora-panel" data-step-panel="train" id="stepTrain" hidden>
+          <div id="trainActions" hidden>
+            <div class="bar">
+              <button class="btn" data-no-glass id="trainBtn" onclick="act('train')">⚙️ Train new version</button>
+              <button class="btn ghost" data-no-glass id="valBtn" onclick="act('validate')">📊 Validate latest</button>
+              <button class="btn ghost" data-no-glass id="impBtn" onclick="act('improve')">🎯 Improve</button>
+            </div>
+            <label class="toggle"><input type="checkbox" id="autoTog" onchange="setAuto()" /> Improve overnight (autonomous, gated review)</label>
+            <div class="bar"><button class="btn ghost sm" data-no-glass id="overnightBtn" onclick="act('improve-overnight')">🌙 Run overnight now</button></div>
+          </div>
+          <div class="lbl" style="margin-top:16px">Versions <span class="hint" id="verMeta"></span></div>
+          <div id="vers"><div class="empty">Select a character to see its trained versions and scorecards.</div></div>
+        </section>
+        <section class="lora-panel" data-step-panel="scorecards" id="stepScorecards" hidden>
+          <div id="gallery"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+  <dialog id="photoUploadSheet" class="lora-upload-sheet" data-ds-sheet data-no-glass hidden aria-labelledby="photoUploadTitle">
+    <div class="lora-panel-head">
+      <div>
+        <h2 class="lora-panel-title" id="photoUploadTitle">Frame &amp; caption photos</h2>
+        <span class="hint" id="photoUploadCount">1 of 1 photo</span>
+      </div>
+      <button class="btn ghost sm" data-no-glass id="photoUploadCloseBtn" type="button">Close</button>
+    </div>
+    <div class="lora-upload-thumbs" id="photoUploadThumbs" aria-label="Selected photos"></div>
+    <div class="lora-upload-grid">
+      <div class="lora-crop-box">
+        <canvas id="photoCropCanvas" width="280" height="280" aria-label="Crop preview"></canvas>
+        <div class="lora-aspect-bar" role="radiogroup" aria-label="Crop aspect ratio">
+          <button type="button" class="btn ghost sm lora-aspect-btn" data-no-glass role="radio" aria-checked="true" data-crop-aspect="1:1">1:1 Square</button>
+          <button type="button" class="btn ghost sm lora-aspect-btn" data-no-glass role="radio" aria-checked="false" data-crop-aspect="3:4">3:4 Portrait</button>
+          <button type="button" class="btn ghost sm lora-aspect-btn" data-no-glass role="radio" aria-checked="false" data-crop-aspect="4:3">4:3 Landscape</button>
+        </div>
+        <div class="lora-sliders">
+          <label>Zoom<input id="photoZoomRange" data-no-glass type="range" min="100" max="300" value="100" /></label>
+          <label>Pan X<input id="photoPanXRange" data-no-glass type="range" min="-100" max="100" value="0" /></label>
+          <label>Pan Y<input id="photoPanYRange" data-no-glass type="range" min="-100" max="100" value="0" /></label>
+        </div>
+      </div>
+      <div class="character-editor" style="margin:0">
+        <label>Photo filename<input id="photoNameInput" data-no-glass maxlength="96" autocomplete="off" /></label>
+        <label style="margin-top:10px">Training caption<textarea id="photoCaptionInput" data-no-glass maxlength="2048" rows="4" placeholder="Describe subject, pose, framing, lighting…"></textarea></label>
+        <div class="bar">
+          <button type="button" class="btn ghost sm" data-no-glass id="photoUploadAddBtn">+ Add photos</button>
+          <button type="button" class="btn ghost sm" data-no-glass id="photoUploadRemoveBtn">Remove photo</button>
+        </div>
+      </div>
+    </div>
+    <div class="result" id="photoUploadStatus" role="status" aria-live="polite"></div>
+    <div class="bar" style="justify-content:flex-end">
+      <button type="button" class="btn ghost" data-no-glass id="photoUploadCancelBtn">Cancel</button>
+      <button type="button" class="btn" data-no-glass id="photoUploadSaveBtn">Save to dataset</button>
+    </div>
+  </dialog>
+
+<script>
+if (window.top && window.top !== window) document.documentElement.classList.add('in-shell');
+const $ = (id) => document.getElementById(id);
+let CHARS = [], SEL = null;
+let loraEditor, creationDraft=false;
+let STEP='identity', HOME=true, GPU_WORKER=null, DISCARD_ARMED='';
+const characterDraft='character-draft:'+crypto.randomUUID();
+let identitySource = null, captionObject = null, datasetObjects = [], sourceBusy = false, identityLoad = 0, datasetLoad = 0, loraAssistant = null, sourceSelectionEpoch = 0, modelDispatchBusy = false, currentModels = [], sourceUnavailableReason = "";
+function sourceSelection() { return { kind: creationDraft || !SEL ? 'character draft' : captionObject ? 'dataset image' : 'character', ids: [creationDraft || !SEL ? characterDraft : captionObject?.id ?? identitySource?.characterId ?? SEL] }; }
+function sourceDocumentId() { return creationDraft || !SEL ? characterDraft : identitySource?.characterId ?? SEL; }
+function sourceRevision() { return captionObject ? Number(captionObject.caption_revision ?? 0) : Number(identitySource?.revision ?? 0); }
+function captionDirty() { return Boolean(captionObject && $('editSavedCaption') && $('editSavedCaption').value !== String(captionObject.caption ?? '')); }
+function identityDirty() { return Boolean(identitySource && $('editIdentityName') && $('editIdentityName').value !== identitySource.displayName); }
+function sourceDirty() { return captionDirty() || identityDirty() || Boolean(loraEditor?.hasPending()); }
+function captionsPending() { return datasetObjects.some(row => row.caption_status && row.caption_status !== 'applied' || Number(row.caption_revision ?? 0) !== Number(row.applied_revision ?? 0)); }
+function confirmDiscardInline(key, msg) {
+  if (DISCARD_ARMED === key) { DISCARD_ARMED = ''; return true; }
+  DISCARD_ARMED = key;
+  sourceMessage(msg + ' Tap again to confirm.');
+  showResult('warn', msg + ' Tap again to confirm.');
+  return false;
+}
+function notifySource() { DISCARD_ARMED = ''; if ($('sourceEditPanel'))
+    $('sourceEditPanel').hidden = creationDraft || !SEL; loraEditor?.refresh(); loraAssistant?.refresh(); const pending = captionsPending(); for (const id of ['trainBtn', 'impBtn', 'overnightBtn']) {
+    $(id).disabled = sourceBusy || modelDispatchBusy || pending || Boolean(SEL && !identitySource) || identitySource?.canExecute === false;
+    $(id).title = pending ? 'Apply saved dataset captions on the worker before training.' : '';
+} $('valBtn').disabled = sourceBusy || modelDispatchBusy || Boolean(SEL && !identitySource) || identitySource?.canExecute === false || !currentModels.some(model => ['trained', 'scored'].includes(model.status)); if ($('saveIdentityName'))
+    $('saveIdentityName').disabled = sourceBusy || !identitySource?.canConfigure; if ($('saveSavedCaption'))
+    $('saveSavedCaption').disabled = sourceBusy || !captionObject || !identitySource?.canConfigure; if ($('retrySavedCaption'))
+    $('retrySavedCaption').disabled = sourceBusy || !captionObject || !identitySource?.canExecute; }
+function sourceMessage(message) { $('sourceEditStatus').textContent = message; }
+function paintCaptionSource() { if (!$('savedCaptionEditor'))
+    return; if (!identitySource)
+    $('editIdentityName').disabled = true; $('savedCaptionEditor').hidden = !captionObject; $('identitySourceEditor').hidden = !SEL || !identitySource; if (captionObject) {
+    $('selectedSourceFilename').textContent = captionObject.filename;
+    $('editSavedCaption').value = captionObject.caption ?? '';
+    $('editSavedCaption').disabled = !identitySource?.canConfigure;
+    $('appliedCaption').textContent = captionObject.applied_caption ?? captionObject.caption ?? '';
+    $('captionReceipt').textContent = 'Source revision ' + Number(captionObject.caption_revision ?? 0) + ' · applied ' + Number(captionObject.applied_revision ?? 0) + ' · ' + String(captionObject.caption_status ?? 'applied');
+} notifySource(); }
+async function loadIdentitySource(subject) { const generation = ++identityLoad, before = $('editIdentityName')?.value ?? '', old = identitySource; const { ok, j } = await api('/characters/' + encodeURIComponent(subject) + '/editor'); if (generation !== identityLoad || SEL !== subject)
+    return; if (!ok) {
+    identitySource = null;
+    notifySource();
+    return;
+} if (old && old.subject === subject && $('editIdentityName')?.value !== before) {
+    sourceMessage('The identity changed while loading. Your draft remains here.');
+    return;
+} identitySource = j; if ($('editIdentityName')) {
+    $('editIdentityName').value = j.displayName;
+    $('editIdentityName').disabled = !j.canConfigure;
+} $('identitySourceEditor').hidden = false; paintCaptionSource(); }
+async function chooseDatasetObject(id) { try {
+    if (sourceBusy)
+        return;
+    await loraEditor?.flushPending();
+    if (captionDirty() && !confirmDiscardInline('caption:' + id, 'Unsaved caption changes will be discarded.'))
+        return;
+    const row = datasetObjects.find(item => item.id === id);
+    if (!row)
+        return;
+    captionObject = { ...row };
+    if (SEL && STEP !== 'dataset') showStep('dataset');
+    paintCaptionSource();
+    sourceMessage(identitySource?'Editing '+row.filename+'. Saving a caption does not train or change image bytes.':'Read-only dataset evidence. '+sourceUnavailableReason);
+}
+catch (error) {
+    sourceMessage(error.message);
+} }
+async function saveIdentitySource() { await loraEditor?.flushPending(); if (!identitySource?.canConfigure)
+    throw Error('Changing this identity name requires configuration access.'); if (!identityDirty())
+    return; const subject = SEL, previous = identitySource, displayName = $('editIdentityName').value; sourceBusy = true; notifySource(); try {
+    const { ok, j } = await api('/characters/' + encodeURIComponent(subject) + '/editor', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ displayName, baseRevision: previous.revision }) });
+    if (!ok)
+        throw Error(j.error || 'The identity name could not be saved.');
+    if (SEL === subject) {
+        identitySource = { ...previous, ...j };
+        if ($('editIdentityName').value === displayName)
+            $('editIdentityName').value = j.displayName;
+        const character = CHARS.find(row => row.subject === subject);
+        if (character)
+            character.display_name = j.displayName;
+        $('actName').textContent = j.displayName;
+        sourceMessage('Saved identity name revision ' + j.revision + '. Trained weights and identity anchors are unchanged.');
+        await loadChars();
+    }
+}
+finally {
+    sourceBusy = false;
+    notifySource();
+} }
+async function saveCaptionSource(retry = false) { await loraEditor?.flushPending(); if (!captionObject || !identitySource?.canConfigure)
+    throw Error('Select a saved dataset image with configuration access.'); if (retry && captionDirty())
+    throw Error('Save the changed caption before retrying the saved revision.'); const object = { ...captionObject }, subject = SEL, caption = $('editSavedCaption').value; if (!retry && !captionDirty())
+    return; sourceBusy = true; notifySource(); try {
+    const { ok, j } = await api('/dataset/' + encodeURIComponent(object.id) + '/caption' + (retry ? '/retry' : ''), { method: retry ? 'POST' : 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ subject, baseRevision: Number(object.caption_revision ?? 0), ...(retry ? {} : { caption }) }) });
+    if (!ok)
+        throw Error(j.error || 'The caption source could not be saved.');
+    if (SEL === subject && captionObject?.id === object.id) {
+        const liveDraft = $('editSavedCaption').value, newerDraft = liveDraft !== caption;
+        captionObject = { ...object, ...j.image };
+        paintCaptionSource();
+        if (newerDraft)
+            $('editSavedCaption').value = liveDraft;
+        sourceMessage(j.dispatch?.status === 'queued' ? 'Caption source saved. Waiting for the GPU worker to apply this revision.' : j.dispatch?.status === 'permission-required' ? 'Caption source saved; worker synchronization requires execution access.' : 'Caption source saved; worker synchronization failed. Retry this saved revision when a worker is available.');
+        await loadDataset(subject);
+    }
+}
+finally {
+    sourceBusy = false;
+    notifySource();
+} }
+async function prepareLoraSource() { document.activeElement?.blur(); await loraEditor?.flushPending(); if (creationDraft || !SEL)
+    return null; for (let attempt = 0; attempt < 3 && sourceDirty(); attempt++) {
+    if (identityDirty())
+        await saveIdentitySource();
+    if (captionDirty())
+        await saveCaptionSource(false);
+} if (sourceDirty() || !identitySource)
+    throw Error('Finish the current source edit before asking the assistant.'); return { app: 'lora', screen: 'source-editor', surface: 'lora-source', recordId: identitySource.characterId, title: identitySource.displayName, selection: sourceSelection(), digest: 'Owned identity metadata and dataset caption source. Captions must be applied by the signed worker before training; trained weights remain immutable.', can: [], customOps: [], fields: { available: true, readOnly: !identitySource.canConfigure, revision: sourceRevision(), subject: SEL, ...(captionObject ? { imageId: captionObject.id, captionStatus: captionObject.caption_status ?? 'applied' } : {}) } }; }
+async function refreshLoraSource(expected) { if (!SEL || creationDraft || (expected?.recordId && expected.recordId !== identitySource?.characterId))
+    return; if (sourceDirty())
+    throw Error('The assistant changed saved source while you were editing. Your draft remains here.'); const subject = SEL, before = JSON.stringify({ selection: sourceSelection(), revision: sourceRevision() }); const [identity, dataset] = await Promise.all([api('/characters/' + encodeURIComponent(subject) + '/editor'), api('/dataset?subject=' + encodeURIComponent(subject))]); if (SEL !== subject || before !== JSON.stringify({ selection: sourceSelection(), revision: sourceRevision() }) || sourceDirty())
+    throw Error('The source changed while loading. Your draft remains here.'); if (!identity.ok || !dataset.ok)
+    throw Error('The saved source could not be refreshed.'); identitySource = identity.j; $('editIdentityName').value = identity.j.displayName; datasetObjects = dataset.j.images ?? []; if (captionObject)
+    captionObject = datasetObjects.find(row => row.id === captionObject.id) ?? null; paintCaptionSource(); await loadChars(); await loadDataset(subject); }
+function mountSourceControls() { const panel = document.createElement('section'); panel.id = 'sourceEditPanel'; panel.className = 'source-edit-panel'; panel.innerHTML = '<h3>Saved source</h3><div id="identitySourceEditor" hidden><label>Display name<input id="editIdentityName" data-no-glass maxlength="120" disabled></label><button id="saveIdentityName" data-no-glass type="button" disabled>Save identity name</button><p class="hint">Trigger words, hero anchors and trained weights keep their original identity.</p></div><button id="reloadSavedSource" data-no-glass type="button">Reload saved source</button>'; $('stepIdentity').append(panel); const captions = document.createElement('section'); captions.className = 'source-edit-panel'; captions.innerHTML = '<div id="savedCaptionEditor" hidden><h4 id="selectedSourceFilename">Selected dataset image</h4><p id="captionReceipt" class="hint"></p><label>Caption source<textarea id="editSavedCaption" data-no-glass maxlength="2048" rows="5"></textarea></label><div class="bar"><button id="saveSavedCaption" data-no-glass type="button">Save caption</button><button id="retrySavedCaption" data-no-glass type="button">Retry worker sync</button></div><p class="hint">Applied caption on the worker</p><pre id="appliedCaption" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><p class="hint">Saving caption text retains the original image and every trained model. Training waits for the matching worker acknowledgement.</p></div>'; $('stepDataset').append(captions); $('reloadSavedSource').onclick = () => { if (SEL)
+    void select(SEL).catch(error => sourceMessage(error.message)); }; for (const id of ['editIdentityName', 'editSavedCaption'])
+    $(id).addEventListener('input', notifySource); for (const [id, fn] of [['saveIdentityName', saveIdentitySource], ['saveSavedCaption', () => saveCaptionSource(false)], ['retrySavedCaption', () => saveCaptionSource(true)]]) {
+    $(id).onpointerdown = event => { if (document.activeElement?.matches('[data-editor-property]'))
+        event.preventDefault(); };
+    $(id).onclick = () => Promise.resolve().then(fn).catch(error => sourceMessage(error.message));
+} $('datasetRows').addEventListener('click', event => { const button = event.target.closest('[data-dataset-id]'); if (button)
+    void chooseDatasetObject(button.dataset.datasetId); }); window.addEventListener('beforeunload', event => { if (sourceDirty()) {
+    event.preventDefault();
+    event.returnValue = '';
+} }); }
+function loraSourceState() { return { documentId: sourceDocumentId(), revision: sourceRevision(), selection: sourceSelection(), title: SEL ? CHARS.find(row => row.subject === SEL)?.display_name || SEL : 'New character', dirty: sourceDirty(), readOnly: Boolean(SEL && !creationDraft && !identitySource?.canConfigure), busy: sourceBusy || modelDispatchBusy || $('characterFields').disabled, status: creationDraft || !SEL ? 'Character draft · Create character starts no training' : captionObject ? 'Caption source revision ' + sourceRevision() + ' · ' + (captionObject.caption_status ?? 'applied') : 'Saved identity · trained outputs stay immutable' }; }
+
+function characterProperties(){
+  // The New character form is the work area's step 1; Properties shows only a selected character's facts (no duplicate form).
+  if(creationDraft||!SEL)return [];
+  const character=CHARS.find(row=>row.subject===SEL);if(!character)return [];
+  if(captionObject)return[{key:'filename',label:'Dataset image',type:'text',value:captionObject.filename,disabled:true,group:'Selected image'},{key:'savedCaption',label:'Caption source',type:'textarea',value:$('editSavedCaption')?.value??captionObject.caption??'',disabled:!identitySource?.canConfigure,group:'Selected image'}];
+  return [{key:'display_name',label:'Character',type:'text',value:identitySource?$('editIdentityName').value:character.display_name||SEL,disabled:!identitySource?.canConfigure,group:'Saved identity'},
+    {key:'trigger_word',label:'Trigger word',type:'text',value:character.trigger_word||'',disabled:true,group:'Saved identity'},
+    {key:'datasetCaption',label:'Training-pair caption',type:'textarea',value:$('datasetCaption').value,disabled:!identitySource?.canConfigure,group:'Dataset import'}];
+}
+function applyCharacterProperty(key,value,expected){
+  const creating=creationDraft||!SEL,id=sourceDocumentId();
+  if(expected.documentId!==id||expected.revision!==sourceRevision()||JSON.stringify(expected.selection)!==JSON.stringify(sourceSelection()))throw Error('The selected source changed.');
+  const field=creating?$('characterForm').elements.namedItem(key):key==='datasetCaption'?$('datasetCaption'):key==='display_name'?$('editIdentityName'):key==='savedCaption'?$('editSavedCaption'):null;
+  if(!field||field.disabled)throw Error('This source field cannot be edited with your current access.');
+  const previous=field.value;field.value=String(value);if(!field.checkValidity()){field.value=previous;throw Error('Correct the character field before saving.');}
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+}
+function wirePhoneDrawerHistory(root){
+  let pushed=false,closing=false;
+  const open=()=>Boolean(root.dataset.editorPanel||root.dataset.editorSheet);
+  new MutationObserver(()=>{
+    if(open()&&!pushed&&!closing){pushed=true;history.pushState({loraEfLayer:true},'');}
+    else if(!open())pushed=false;
+  }).observe(root,{attributes:true,attributeFilter:['data-editor-panel','data-editor-sheet']});
+  window.addEventListener('popstate',()=>{
+    if(!open()){pushed=false;return;}
+    closing=true;pushed=false;
+    if(root.dataset.editorPanel==='ai')loraAssistant?.element.dispatchEvent(new CustomEvent('editor-concierge:hide',{bubbles:true}));
+    else loraEditor?.showPanel(null);
+    root.removeAttribute('data-editor-sheet');closing=false;
+  });
+}
+async function mountLoraWorkspace(){
+  const[{createEditorFoundation},{createRegisteredEditorAssistant},{registerDocumentSession}]=await Promise.all([
+    import('/shared/ui/js/editor-foundation.js'),
+    import('/shared/ui/js/editor-assistant.js'),
+    import('/shared/ui/js/document-handoff.js'),
+  ]);
+  const root=document.querySelector('.split'),navigation=root.querySelector('.left'),viewport=root.querySelector('.right'),inspector=document.createElement('section');
+  const noFacts=document.createElement('p');noFacts.id='noFacts';noFacts.className='hint';noFacts.textContent='Choose a character to see its facts.';
+  inspector.className='lora-inspector';inspector.append(noFacts,$('actions'));root.append(inspector);mountSourceControls();
+  registerDocumentSession({app:'lora',prepare:prepareLoraSource,refresh:refreshLoraSource});
+  loraAssistant=await createRegisteredEditorAssistant({
+    app:'lora',bot:'lora-director',title:'LoRA Studio AI partner',root,
+    getState:()=>({...loraSourceState(),documentId:creationDraft||!SEL?null:(identitySource?.characterId??SEL)}),
+    getSelection:sourceSelection,
+  });
+  const conciergeHelp=loraAssistant.element.querySelector('.ef-assistant-help');
+  if(conciergeHelp)conciergeHelp.textContent='Ask about your characters, models or open dataset captions. Saved edits sync before each message.';
+  loraEditor=createEditorFoundation({root,ai:loraAssistant.element,navigation,navigationLabel:'Characters',viewport,inspector,header:document.querySelector('.top'),
+    getState:loraSourceState,getSelection:sourceSelection,getProperties:characterProperties,applyProperty:applyCharacterProperty,actions:{save:async()=>{if(creationDraft||!SEL)return saveCharacter({preventDefault(){}});if(identityDirty())await saveIdentitySource();if(captionDirty())await saveCaptionSource(false);}}});
+  loraAssistant.element.dispatchEvent(new CustomEvent('editor-concierge:hide',{bubbles:true}));
+  if(document.activeElement?.closest?.('.ef-panes'))document.activeElement.blur();
+  wirePhoneDrawerHistory(root);
+  root.addEventListener('input',notifySource);root.addEventListener('change',notifySource);root.addEventListener('editor-foundation:draft',notifySource);
+  paintSteps(); // the list may have painted before the shared editor finished mounting the saved-source panel
+  import('/api/lora/ui/photo-upload.mjs').then(({mountPhotoUpload})=>mountPhotoUpload({
+    getSubject:()=>SEL,
+    getDefaultCaption:()=>$('datasetCaption').value.trim()||(CHARS.find(c=>c.subject===SEL)?.trigger_word||''),
+    showStatus:(kind,msg)=>showResult(kind,msg),
+    onUploaded:async(_count,msg)=>{showResult('ok',msg);if(SEL){await loadChars();await loadDataset(SEL);}},
+  })).catch(()=>{});
+  window.addEventListener('pagehide',event=>{if(!event.persisted){loraAssistant?.destroy();loraEditor.destroy();}},{once:true});
+}
+const ARTIFACT_REF = (()=>{
+  try{
+    const locations=[window.location,window.top&&window.top.location];
+    for(const location of locations){
+      const ref=new URLSearchParams(location.search).get('artifact')||'';
+      if(/^art_[A-Za-z0-9_-]{8,64}$/.test(ref)) return ref;
+    }
+  }catch(e){}
+  return '';
+})();
+
+async function api(path, opts){ const r = await fetch('/api/lora'+path, opts); const j = await r.json().catch(()=>({})); return { ok:r.ok, status:r.status, j }; }
+function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fmt(n){ const value=Number(n); return Number.isFinite(value)?value.toFixed(2):'—'; }
+function safeInt(n){ const value=Number(n); return Number.isInteger(value)?value:null; }
+function safeStatus(v){ const value=String(v||'unknown'); return ['queued','training','trained','scored','failed'].includes(value)?value:'unknown'; }
+function safeTrainingState(v){ const value=String(v||'idle'); return ['idle','queued','training','validating','ready','failed'].includes(value)?value:'idle'; }
+function safeDatasetStatus(v){ const value=String(v||'unknown'); return ['queued','ready','failed'].includes(value)?value:'unknown'; }
+function safeImageUrl(v){
+  if(typeof v!=='string'||v.length>2048) return '';
+  try{ const u=new URL(v); return ((u.protocol==='https:'||u.protocol==='http:')&&!u.username&&!u.password)?u.href:''; }catch(e){ return ''; }
+}
+// A cell's image source is DERIVED from values this page already holds — never from a string the
+// GPU box put in the cell. The box reports a filename on its own disk, which no browser can fetch;
+// the controller hosts a bounded copy and serves it only to the owner.
+function hostedCellImageUrl(subject, version, index){
+  const v=safeInt(version), i=safeInt(index);
+  if(typeof subject!=='string'||!subject||v==null||i==null) return '';
+  return '/api/lora/cell-image?subject='+encodeURIComponent(subject)+'&version='+v+'&cell='+i;
+}
+function empty(id,msg){ $(id).innerHTML='<div class="empty">'+esc(msg)+'</div>'; }
+function showResult(kind, msg){ const e=$('result'); e.style.display=''; e.className='result '+kind; e.textContent=String(msg||''); }
+function creationResult(kind, msg){ const e=$('createResult'); e.className='result '+kind; e.textContent=String(msg||''); }
+
+/* The required fields left empty, by the words of their labels. The form is novalidate: the browser's own bubble did
+   not show inside the docked frame, so Save with an empty Hero image did nothing and said nothing. */
+function requiredGaps(form){
+  return Array.from(form.querySelectorAll('[required]')).filter(f=>!String(f.value||'').trim())
+    .map(f=>({field:f,label:String((f.closest('label')&&f.closest('label').firstChild&&f.closest('label').firstChild.textContent)||f.name).trim()}));
+}
+/* Step 1 asks for a Name, not a slug: a blank Subject slug (under Advanced) is made from the Name, or else the trigger word. */
+function deriveSubject(form){
+  const field=form.elements.namedItem('subject');
+  if(!field||String(field.value||'').trim())return;
+  const from=['displayName','triggerWord'].map(name=>String(form.elements.namedItem(name)?.value||'')).find(value=>value.trim())||'';
+  field.value=from.toLowerCase().replace(/[^a-z0-9._-]+/g,'-').replace(/^[^a-z0-9]+/,'').replace(/-+$/,'').slice(0,64);
+}
+async function saveCharacter(event){
+  event.preventDefault();
+  try{await loraEditor?.flushPending();}catch(error){creationResult('err',error.message);return;}
+  if($('characterFields').disabled) return;
+  deriveSubject($('characterForm'));
+  const gaps=requiredGaps($('characterForm'));
+  if(gaps.length){
+    creationResult('err','Fill in '+gaps.map(g=>g.label).join(', ')+' to save the character. Nothing was saved.');
+    gaps[0].field.focus(); return;
+  }
+  const body=Object.fromEntries(new FormData($('characterForm')));
+  for(const [key,value] of Object.entries(body)){
+    if(typeof value!=='string'||value.includes('\0')||new TextEncoder().encode(value).length>2048){
+      creationResult('err',key+' must be text of at most 2048 UTF-8 bytes with no NUL characters.'); return;
+    }
+  }
+  $('characterFields').disabled=true;
+  creationResult('warn','Saving character configuration…');
+  let saved=false;
+  try{
+    const {ok,j}=await api('/characters',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+    if(!ok){ creationResult('err',j.message||j.error||'Could not save the character.'); return; }
+    saved=true;
+    $('characterForm').reset();
+    if(await loadChars()){
+      await select(j.subject);
+      creationResult('ok',j.message||'Character saved. No training was started.');
+      showResult('ok',j.message||'Character saved. No training was started.');
+    }
+    else creationResult('warn','Character saved. No training was started. Refresh to reload the character list.');
+  }catch(error){
+    creationResult('err',saved?'Character saved, but the list could not refresh. Reload to view it.':'Could not confirm the save. Refresh the list before retrying; your draft is still here.');
+  }finally{ $('characterFields').disabled=false; }
+}
+// The studio's controls are wired only for the full page (the gate at the end of this script).
+function bindStudio(){
+  void mountLoraWorkspace().catch(error=>creationResult('err','The shared editor could not open: '+error.message));
+  $('characterForm').addEventListener('submit',saveCharacter);
+  $('cancelCharacter').addEventListener('click',()=>{
+    loraEditor?.discardPending(); $('characterForm').reset(); $('characterAdvanced').open=false; creationDraft=false; HOME=true; loraEditor?.refresh(); $('createResult').className='result'; $('createResult').textContent=''; paintSteps();
+  });
+  for(const id of ['newCharacterBtn','newCharacterFab']) $(id).addEventListener('click',()=>{ void newCharacter(); });
+  document.querySelectorAll('[data-step]').forEach(b=>b.addEventListener('click',()=>showStep(b.dataset.step)));
+  window.matchMedia('(max-width:800px)').addEventListener('change',paintSteps);
+  void readWorker();
+  $('importArtifactBtn').addEventListener('click',importIncomingArtifact);
+  $('refreshDatasetBtn').addEventListener('click',()=>{ if(SEL) void loadDataset(SEL); });
+  $('deleteCharBtn').addEventListener('click',()=>{ void deleteCharacter(); });
+  $('deleteCharCancel').addEventListener('click',resetDeleteCharacter);
+}
+
+/* Steps (UX audit 2026-11-06): 1 Identity and 2 Dataset are the Characters & dataset view, 3 Train and 4 Scorecards the
+   Training & scorecards view, one step's controls at a time. With no character the work area is New character at step 1;
+   on a phone the first screen is the character list with one + New character, and a tap opens the character. */
+const STEPS=['identity','dataset','train','scorecards'];
+function phoneLayout(){ return window.matchMedia('(max-width:800px)').matches; }
+function paintSteps(){
+  if(!SEL) STEP='identity';
+  const phone=phoneLayout(), home=phone&&HOME&&!SEL&&CHARS.length>0;
+  $('phoneHome').hidden=!home; $('loraWork').hidden=home; $('loraSteps').hidden=home;
+  document.querySelectorAll('[data-step]').forEach(b=>{
+    b.setAttribute('aria-current',b.dataset.step===STEP?'step':'false');
+    b.disabled=!SEL&&b.dataset.step!=='identity';
+    b.hidden=phone&&!SEL&&b.dataset.step!=='identity';
+  });
+  document.querySelectorAll('[data-step-panel]').forEach(panel=>{ panel.hidden=panel.dataset.stepPanel!==STEP; });
+  $('characterEditor').hidden=Boolean(SEL); if($('noFacts')) $('noFacts').hidden=Boolean(SEL); if($('sourceEditPanel')) $('sourceEditPanel').hidden=creationDraft||!SEL;
+  $('importArtifactBtn').hidden=!ARTIFACT_REF;
+  paintWorker();
+}
+function showStep(step){
+  if(!STEPS.includes(step)||(!SEL&&step!=='identity')) return;
+  STEP=step; paintSteps();
+  if(step==='scorecards'&&SEL&&!$('gallery').dataset.version) openLatestScorecard(SEL);
+}
+/* Train, Validate, Improve and Overnight run only on a GPU worker: they are withheld (not disabled) unless the one
+   GET /worker read says a worker is registered. A failed read withholds them too; the capability is untouched. */
+function paintWorker(){ $('trainActions').hidden=GPU_WORKER!==true; }
+async function readWorker(){
+  try{ const {ok,j}=await api('/worker'); GPU_WORKER=ok&&j.gpuWorker===true; }catch(error){ GPU_WORKER=false; }
+  paintWorker(); if(SEL&&!currentModels.length&&$('vers').querySelector('.empty')) $('vers').innerHTML='<div class="empty">'+esc(noVersionsText())+'</div>';
+}
+function noVersionsText(){ return GPU_WORKER?'No trained versions yet. Train the first version from the existing dataset to start the loop.':'No trained versions yet.'; }
+function openLatestScorecard(subject){
+  const scored=currentModels.find(m=>m.overall!=null&&safeInt(m.version)!=null);
+  if(scored) void gallery(subject,safeInt(scored.version)); else empty('gallery','No scorecards yet. A version gets one when it is validated.');
+}
+async function newCharacter(){
+  if(sourceBusy) return;
+  if(sourceDirty()&&!confirmDiscardInline('new-character','Unsaved source edits will be discarded.')) return;
+  loraEditor?.discardPending(); ++sourceSelectionEpoch;
+  SEL=null; HOME=false; creationDraft=true; identitySource=null; captionObject=null; datasetObjects=[]; currentModels=[];
+  $('actions').style.display='none'; $('verMeta').textContent=''; $('gallery').innerHTML=''; delete $('gallery').dataset.version;
+  $('result').className='result'; $('result').style.display='none'; $('sourceEditStatus').textContent=''; resetDeleteCharacter();
+  await loadChars(); notifySource(); loraEditor?.showPanel(null); loraEditor?.refresh();
+  $('characterForm').elements.namedItem('displayName').focus({preventScroll:true});
+}
+
+// Deleting a character asks twice in place (no browser dialog, which an embedded page may not show):
+// the first tap says what goes with it, the second deletes it.
+let DELETE_ARMED=null;
+function resetDeleteCharacter(){
+  DELETE_ARMED=null;
+  $('deleteCharBtn').textContent='Delete character';
+  $('deleteCharBtn').disabled=false;
+  $('deleteCharCancel').style.display='none';
+}
+function deleteCharacterWarning(c){
+  const versions=safeInt(c&&c.version_count)??0;
+  return 'Delete '+String(c&&c.display_name||c&&c.subject||'this character')+' and its '+versions+' version'+(versions===1?'':'s')+', scorecards and dataset receipts? Files already on the GPU worker are not removed. Tap "Yes, delete it" to confirm.';
+}
+async function deleteCharacter(){
+  const c=CHARS.find(x=>x.subject===SEL);
+  if(!c) return;
+  if(DELETE_ARMED!==c.subject){
+    DELETE_ARMED=c.subject;
+    $('deleteCharBtn').textContent='Yes, delete it';
+    $('deleteCharCancel').style.display='';
+    showResult('warn',deleteCharacterWarning(c));
+    return;
+  }
+  $('deleteCharBtn').disabled=true;
+  showResult('warn','Deleting '+c.display_name+'…');
+  const {ok,j}=await api('/characters/'+encodeURIComponent(c.subject),{method:'DELETE'});
+  resetDeleteCharacter();
+  if(!ok){ showResult('err',j.message||j.error||'The character could not be deleted.'); return; }
+  SEL=null; HOME=true;
+  $('actions').style.display='none';
+  $('verMeta').textContent='';
+  $('gallery').innerHTML='';
+  empty('vers','Select a character to see its trained versions and scorecards.');
+  await loadChars(); paintSteps();
+  const removed=safeInt(j.removedVersions)??0;
+  const status=$('charsStatus'); status.className='result ok'; status.textContent='Deleted '+c.display_name+' ('+removed+' version'+(removed===1?'':'s')+' removed).';
+}
+
+function showCharacterConfig(c){
+  const fields=[['Trigger',c.trigger_word],['Hero image',c.hero_image],['Identity',c.ident_prompt],
+    ['Negative prompt',c.negative_prompt],['Expected structure',c.identity_structure],
+    ['Structure violation',c.identity_violation],['Base checkpoint',c.base_model]];
+  const destination=c.storage_key?'LORA_BOX_ROOT/'+c.storage_key+'/curated':'Storage destination unavailable; refresh before preparing a dataset.';
+  $('characterConfig').innerHTML='<p class="hint">Curated dataset: <code>'+esc(destination)+'</code>. Only transfer data whose ownership is established. A compatible worker and judged dataset are required before training.</p><dl>'+
+    fields.map(([label,value])=>'<dt>'+esc(label)+'</dt><dd>'+esc(value||'Not configured')+'</dd>').join('')+'</dl>';
+}
+
+function datasetStatusText(status){ return status==='ready'?'ready on worker':status==='failed'?'worker write failed':'queued for worker'; }
+
+async function loadDataset(subject){
+  const generation=++datasetLoad;
+  const {ok,j}=await api('/dataset?subject='+encodeURIComponent(subject));
+  if(generation!==datasetLoad||subject!==SEL)return;
+  if(!ok){ $('datasetRows').textContent=j.error||'Dataset receipts unavailable.'; return; }
+  const rows=Array.isArray(j.images)?j.images:[];datasetObjects=rows;
+  if(captionObject&&!captionDirty()&&!loraEditor?.hasPending()){captionObject=rows.find(row=>row.id===captionObject.id)??null;paintCaptionSource();}
+  $('datasetRows').innerHTML=rows.length?rows.map((row)=>{
+    const status=safeDatasetStatus(row.status);
+    const bytes=Number(row.byte_size);
+    const size=Number.isFinite(bytes)?' · '+Math.round(bytes/1024)+' KiB':'';
+    const thumb=row.has_preview?'<img class="lora-ds-thumb" src="/api/lora/dataset/'+encodeURIComponent(row.id)+'/preview?subject='+encodeURIComponent(subject)+'" alt="" loading="lazy" />':'';
+    return '<div class="card"><div class="lora-ds-item">'+thumb+'<div style="flex:1;min-width:0"><div><button type="button" class="btn ghost sm" data-no-glass data-dataset-id="'+esc(row.id)+'">Edit '+esc(row.filename)+'</button> <span class="badge '+(status==='ready'?'scored':status)+'">'+esc(datasetStatusText(status))+'</span><span class="hint"> caption '+esc(row.caption_status??'applied')+' · r'+Number(row.caption_revision??0)+'</span></div><div class="hint">'+esc(row.caption||'')+esc(size)+'</div></div></div></div>';
+  }).join(''):'<div class="hint">No curated images recorded yet.</div>';
+}
+
+async function importIncomingArtifact(){
+  if(!SEL||!ARTIFACT_REF) return;
+  $('importArtifactBtn').disabled=true;
+  showResult('warn','Queueing the owner-bound image for '+SEL+'…');
+  const caption=$('datasetCaption').value.trim();
+  const {ok,j}=await api('/dataset/import',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({ref:ARTIFACT_REF,subject:SEL,caption})});
+  if(ok){ showResult('ok',j.message||'Image queued for the GPU worker.'); $('datasetCaption').value=''; await loadChars(); await loadDataset(SEL); }
+  else { showResult(j.status===503?'warn':'err',j.message||j.error||'Image import failed.'); $('importArtifactBtn').disabled=false; }
+}
+
+// The list is a pure read (a GET is admitted read-only), so an account with no characters is offered its own copy of
+// the starter character explicitly: POST /characters/starter saves it and answers the list. A viewer may only read,
+// and its refusal is shown in place.
+function renderNoCharacters(){
+  $('chars').innerHTML='<div class="empty">No characters yet.<div class="bar" style="justify-content:center"><button class="btn ghost sm" data-no-glass id="addStarterBtn" type="button">Add the starter character</button></div></div>';
+  $('addStarterBtn').addEventListener('click', addStarterCharacter);
+}
+
+async function addStarterCharacter(){
+  $('addStarterBtn').disabled=true;
+  const { ok, j } = await api('/characters/starter',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});
+  if(!ok){ empty('chars', j.message||j.error||'Could not add the starter character.'); return; }
+  await loadChars();
+}
+
+async function loadChars(){
+  const { ok, j } = await api('/characters');
+  if(!ok){ empty('chars',j.error||'Failed to load'); return false; }
+  CHARS = Array.isArray(j.characters)?j.characters:[];
+  if(!CHARS.length){ renderNoCharacters(); $('phoneChars').innerHTML=''; paintSteps(); return true; }
+  $('chars').innerHTML = CHARS.map((c,index)=>{
+    const dsCount=safeInt(c.datasetCount??c.dataset_count)??0;
+    const tState=safeTrainingState(c.trainingState??c.training_state);
+    return `
+    <div class="card ${SEL===c.subject?'sel':''}" data-char-index="${index}">
+      <div class="ch">
+        <div class="avatar">🧿</div>
+        <div><div class="nm">${esc(c.display_name)}</div><div class="tg">trigger: <b>${esc(c.trigger_word)}</b></div></div>
+        <span class="badge ${tState}" style="margin-left:auto" data-char-state="${tState}">${esc(tState)}</span>
+      </div>
+      <div class="meta">
+        <span><b>${dsCount}</b> ${dsCount===1?'image':'images'}</span>
+        <span><b>${safeInt(c.version_count)??0}</b> versions</span>
+        <span>latest <b>v${safeInt(c.latest_version)??'—'}</b></span>
+        <span>active <b>v${safeInt(c.active_version)??'—'}</b></span>
+        <span>best score <b>${fmt(c.latest_score)}</b></span>
+      </div>
+    </div>`;
+  }).join('');
+  $('chars').querySelectorAll('[data-char-index]').forEach((node)=>{
+    node.addEventListener('click',()=>{ const c=CHARS[Number(node.dataset.charIndex)]; if(c) void select(c.subject); });
+  });
+  $('phoneChars').innerHTML=CHARS.map((c,index)=>{
+    const dsCount=safeInt(c.datasetCount??c.dataset_count)??0;
+    const tState=safeTrainingState(c.trainingState??c.training_state);
+    return '<button type="button" class="lora-row" data-no-glass data-home-index="'+index+'"><span class="avatar" aria-hidden="true">🧿</span><span><span class="nm">'+esc(c.display_name)+'</span><span class="tg">'+(safeInt(c.version_count)??0)+' versions · best score '+esc(fmt(c.latest_score))+' · '+dsCount+' '+(dsCount===1?'image':'images')+' · '+esc(tState)+'</span></span></button>';
+  }).join('');
+  $('phoneChars').querySelectorAll('[data-home-index]').forEach((node)=>{
+    node.addEventListener('click',()=>{ const c=CHARS[Number(node.dataset.homeIndex)]; if(c) void select(c.subject); });
+  });
+  paintSteps();
+  return true;
+}
+
+async function select(subject){
+  if(sourceBusy||!CHARS.some(row=>row.subject===subject))return;
+  if(sourceDirty()&&!confirmDiscardInline('select:'+subject,'Unsaved source edits will be discarded.'))return;
+  const fromNew=!SEL;
+  const generation=++sourceSelectionEpoch,before=JSON.stringify({subject:SEL,name:$('editIdentityName')?.value,caption:$('editSavedCaption')?.value,pending:loraEditor?.hasPending()});
+  const [incomingIdentity,incomingDataset]=await Promise.all([api('/characters/'+encodeURIComponent(subject)+'/editor'),api('/dataset?subject='+encodeURIComponent(subject))]);
+  if(generation!==sourceSelectionEpoch)return;
+  if(!incomingDataset.ok){showResult('err','The saved character data could not open. Your current draft remains here.');return;}
+  if(before!==JSON.stringify({subject:SEL,name:$('editIdentityName')?.value,caption:$('editSavedCaption')?.value,pending:loraEditor?.hasPending()})&&sourceDirty()&&!confirmDiscardInline('select-newer:'+subject,'Newer source edits will be discarded.'))return;
+  loraEditor?.discardPending();captionObject=null;identitySource=incomingIdentity.ok?incomingIdentity.j:null;sourceUnavailableReason=incomingIdentity.ok?'':String(incomingIdentity.j.error||'The saved source editor is unavailable.');datasetObjects=incomingDataset.j.images??[];
+  if($('editIdentityName')){$('editIdentityName').value=identitySource?.displayName??'';$('editIdentityName').disabled=!identitySource?.canConfigure;}
+  if(DELETE_ARMED!==subject) resetDeleteCharacter();
+  DELETE_VER_ARMED=null;
+  creationDraft=false; SEL = subject; HOME=false; if(fromNew&&STEP==='identity') STEP='dataset'; const c = CHARS.find(x=>x.subject===subject);
+  if(!c) return;
+  await loadChars();
+  $('actions').style.display='block';
+  $('actName').textContent = c.display_name;
+  showCharacterConfig(c);
+  $('autoTog').checked = !!c.autonomous;
+  $('artifactHint').textContent=ARTIFACT_REF?'An owner-owned image is ready to import. Confirm the character and caption, then queue it to the GPU worker.':'Upload PNG, JPEG, or WebP reference photos from this device (or drag and drop them here) to crop and caption each training pair, or send an image from Portrait Studio.';
+  $('importArtifactBtn').hidden=!ARTIFACT_REF;
+  $('importArtifactBtn').disabled=!ARTIFACT_REF;
+  $('uploadPhotosBtn').disabled=identitySource?.canConfigure===false;
+  $('result').className='result'; $('result').style.display='none';
+  paintCaptionSource();if(!identitySource)sourceMessage('Read-only saved evidence. '+sourceUnavailableReason);await loadDataset(subject);
+  await loadVersions(subject); paintSteps(); loraEditor?.refresh();
+}
+
+let DELETE_VER_ARMED=null;
+function deleteVersionWarning(subject, version, isActive){
+  return isActive
+    ? 'Warning: v'+version+' is the active version for '+subject+'. Deleting it clears the active version and removes its scorecard and thumbnails while leaving other versions intact. Tap "Yes, delete v'+version+'" to confirm.'
+    : 'Delete v'+version+' of '+subject+' along with its scorecard and thumbnails? Other versions remain intact. Tap "Yes, delete v'+version+'" to confirm.';
+}
+
+function renderVersions(subject){
+  const c = CHARS.find(x=>x.subject===subject);
+  if(!currentModels.length){ $('vers').innerHTML='<div class="empty">'+esc(noVersionsText())+'</div>'; return; }
+  $('vers').innerHTML = currentModels.map((m,index)=>{
+    const version=safeInt(m.version);
+    const active = c && safeInt(c.active_version)===version;
+    const status=safeStatus(m.status);
+    const key=version!=null?subject+':'+version:'';
+    const armed=Boolean(key&&DELETE_VER_ARMED===key);
+    const weak = (Array.isArray(m.weak_cells)?m.weak_cells:[]).slice(0,3).map(w=>`<span>${esc(w&&w.value)}</span>`).join(', ');
+    return `<div class="ver" data-version="${version??''}">
+      <div class="vh">
+        <span class="vn">v${version??'—'}</span>
+        <span class="badge ${status}">${esc(m.status)}</span>
+        ${active?'<span class="badge active">active</span>':''}
+        ${safeInt(m.parent_version)!=null?`<span class="hint">from v${safeInt(m.parent_version)}</span>`:''}
+        <span class="hint" style="margin-left:auto">${safeInt(m.network_dim)?('rank '+safeInt(m.network_dim)+' · '):''}${safeInt(m.epochs)?(safeInt(m.epochs)+' epochs · '):''}${m.final_loss!=null?('loss '+fmt(m.final_loss)):''}</span>
+      </div>
+      ${m.overall!=null?`<div class="scores">
+        <div class="score"><div class="n">${fmt(m.overall)}</div><div class="k">overall</div></div>
+        <div class="score"><div class="n">${fmt(m.identity_mean)}</div><div class="k">identity</div></div>
+        <div class="score"><div class="n">${fmt(m.quality_mean)}</div><div class="k">quality</div></div>
+        <div class="score"><div class="n">${fmt(m.min_cell)}</div><div class="k">worst cell</div></div>
+      </div>`:'<div class="hint" style="margin-top:8px">Not scored yet.</div>'}
+      ${weak?`<div class="weak">weak: ${weak}</div>`:''}
+      <div class="bar">
+        ${m.overall!=null&&version!=null?`<button class="btn ghost sm" data-no-glass data-gallery-index="${index}">View scorecard</button>`:''}
+        ${(status==='scored'&&!active&&version!=null)?`<button class="btn ghost sm" data-no-glass data-active-index="${index}">Keep as active</button>`:''}
+        ${version!=null?`<button class="btn ghost sm" data-no-glass data-delete-version="${version}" data-delete-active="${active?'1':'0'}">${armed?'Yes, delete v'+version:'Delete version'}</button>`:''}
+        ${armed?`<button class="btn ghost sm" data-no-glass data-delete-version-cancel="1">Keep v${version}</button>`:''}
+      </div>
+    </div>`;
+  }).join('');
+  $('vers').querySelectorAll('[data-gallery-index]').forEach((node)=>{
+    node.addEventListener('click',(event)=>{ event.stopPropagation(); const m=currentModels[Number(node.dataset.galleryIndex)]; const v=safeInt(m&&m.version); if(v!=null){ void gallery(subject,v); showStep('scorecards'); } });
+  });
+  $('vers').querySelectorAll('[data-active-index]').forEach((node)=>{
+    node.addEventListener('click',(event)=>{ event.stopPropagation(); const m=currentModels[Number(node.dataset.activeIndex)]; const v=safeInt(m&&m.version); if(v!=null) void keepBest(subject,v); });
+  });
+  $('vers').querySelectorAll('[data-delete-version]').forEach((node)=>{
+    node.addEventListener('click',(event)=>{ event.stopPropagation(); const v=safeInt(node.dataset.deleteVersion); if(v!=null) void deleteVersion(subject,v,node.dataset.deleteActive==='1'); });
+  });
+  $('vers').querySelectorAll('[data-delete-version-cancel]').forEach((node)=>{
+    node.addEventListener('click',(event)=>{ event.stopPropagation(); DELETE_VER_ARMED=null; $('result').className='result'; $('result').style.display='none'; renderVersions(subject); });
+  });
+}
+
+async function deleteVersion(subject, version, isActive){
+  const key=subject+':'+version;
+  if(DELETE_VER_ARMED!==key){
+    DELETE_VER_ARMED=key;
+    renderVersions(subject);
+    showResult('warn', deleteVersionWarning(subject, version, isActive));
+    return;
+  }
+  DELETE_VER_ARMED=null;
+  showResult('warn', 'Deleting v'+version+' of '+subject+'…');
+  const { ok, j } = await api('/models/'+encodeURIComponent(subject)+'/'+version, { method:'DELETE' });
+  if(!ok){ showResult('err', j.message||j.error||'The version could not be deleted.'); renderVersions(subject); return; }
+  if($('gallery').dataset.version===String(version)){ $('gallery').innerHTML=''; delete $('gallery').dataset.version; }
+  await loadChars();
+  await loadVersions(subject);
+  showResult('ok', 'Deleted v'+version+' of '+subject+'.');
+}
+
+async function loadVersions(subject){
+  $('verMeta').textContent = '· '+subject;
+  $('gallery').innerHTML=''; delete $('gallery').dataset.version;
+  DELETE_VER_ARMED=null;
+  const { ok, j } = await api('/models?subject='+encodeURIComponent(subject));
+  if(!ok){ empty('vers',j.error||'Failed'); return; }
+  currentModels = Array.isArray(j.models)?j.models:[];
+  notifySource();
+  renderVersions(subject);
+}
+
+async function gallery(subject, version){
+  $('gallery').dataset.version=String(version);
+  $('gallery').innerHTML='<div class="spin">Loading scorecard…</div>';
+  const { ok, j } = await api('/scorecard?subject='+encodeURIComponent(subject)+'&version='+version);
+  if(!ok){ empty('gallery',j.error||'No scorecard'); return; }
+  const cells = Array.isArray(j.scorecard&&j.scorecard.cells)?j.scorecard.cells:[];
+  const hosted = new Set((Array.isArray(j.hostedCells)?j.hostedCells:[]).map(safeInt).filter(i=>i!=null));
+  $('gallery').innerHTML = `<div class="lbl" style="margin-top:18px">Scorecard · v${version} · ${cells.length} cells</div>
+    <div class="cells">${cells.map((c,index)=>{ const image=hosted.has(index)?hostedCellImageUrl(subject,version,index):''; return `
+      <div class="cell">
+        ${image?`<img src="${esc(image)}" loading="lazy" referrerpolicy="no-referrer" />`:'<div class="cm">no hosted image</div>'}
+        <div class="cs">${fmt(c.score!=null?c.score:(0.6*c.identity+0.4*c.quality))}</div>
+        <div class="cm">${esc(String(c.cell||'').replace(/\|/g,' · '))}</div>
+        <div class="cm">id ${fmt(c.identity)} · q ${fmt(c.quality)}</div>
+      </div>`;}).join('')}</div>`;
+}
+
+async function keepBest(subject, version){
+  const { ok, j } = await api('/characters/'+encodeURIComponent(subject)+'/active', { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({version}) });
+  if(ok){ showResult('ok','Set v'+version+' as the active character version.'); await loadChars(); await loadVersions(subject); }
+  else showResult('err', j.error||'Failed');
+}
+
+async function setAuto(){
+  if(!SEL) return;
+  const enabled = $('autoTog').checked;
+  const { ok, j } = await api('/characters/'+encodeURIComponent(SEL)+'/autonomous', { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({enabled}) });
+  if(ok) showResult('ok', 'Improve-overnight '+(enabled?'enabled':'disabled')+' for this character (runs gated — parks a morning review).');
+  else { showResult('err', j.error||'Failed'); $('autoTog').checked=!enabled; }
+}
+
+async function act(kind){
+  if(!SEL||sourceBusy||modelDispatchBusy)return;
+  if(identitySource?.canExecute===false){showResult('err','Worker execution requires execution access.');return;}
+  if(['train','improve','improve-overnight'].includes(kind)&&captionsPending()){showResult('warn','Apply the saved caption revisions on the worker before training.');return;}
+  modelDispatchBusy=true;notifySource();showResult('warn','Dispatching '+kind+'…');
+  try{const{ok,status,j}=await api('/'+kind,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({subject:SEL})});
+    if(ok){showResult('ok',j.message||(kind+' started.'));await loadVersions(SEL);}
+    else if(status===503&&j.status==='box_required')showResult('warn','⏳ '+j.message);
+    else showResult('err',j.error||(kind+' failed'));
+  }catch(error){showResult('err','The worker request could not be confirmed. Refresh its saved status before retrying.');}
+  finally{modelDispatchBusy=false;notifySource();}
+}
+
+// The full studio only: under an audience view the shared kit paints instead (see the head script) and nothing here
+// starts: no character list, no dataset, version or scorecard read, and no control is wired.
+if (!window.AppView || !AppView.active()) { bindStudio(); loadChars(); }
+</script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+# CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Register truthful isolated recorded-report completion and source admission evidence.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Rename the drifted framework-checkout prerequisites to the Test Lab's own vocabulary so these cases can run: node-test cases declare fixture:core-checkout (the sealed Node profile runs on the oshal image, where /app is the checkout); browser cases declare harness:oshal-core-root and core:dependencies, as create does. A case that imports core's tests/fixtures, which the image does not ship, also declares harness:core-test-fixtures and stays pending with that exact reason instead of an unknown name.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.3.3: the family audience view registered beside the company one (ADR-164 D6); the audience-view case covers both and the browser fixture expects the same card under each.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register review-withheld (UX audit 2026-11-05): the brief form is withheld while no connected action mounts; review-copy now expects no overline.
+# CHANGE LOG: 3 | maintainer@emeraldcoastsystemsgroup.com | 1.3.2: register the audience view contract of the review page (ADR-164 D6): the company view for the Business shell and the all-inclusive shells reads only GET /home-summary on open, never the framework plan for connected-actions offers and never a write, names the week's state, each closed session, the parked tickets and the refused, failed and partly unreadable states for what they are, and leaves the full page's own start ungated only when no audience view renders.
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Read package metadata without collecting reports or contacting providers.
+    level: integration
+    runner: { kind: smoke, smoke: package-readiness }
+    expected: [The installed package readiness marker satisfies the manifest assertions.]
+    prerequisites: []
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: safe-smoke
+  - id: recorded-report-briefings
+    name: Recorded report to registered Jarvis briefing
+    purpose: Exercise the actual compiled collector and core completed-task helper/service with synthetic transactional SQL and loopback HTTP ports.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/completed-report-briefings.core.test.js] }
+    expected:
+      - Only recorded report owners resolved by the current service can receive a completed briefing.
+      - Disabled preferences, missing sources and changed authority fail closed without ordinary-task fallback.
+      - Duplicate and concurrent runs admit one completed row; transaction failure rolls back and later retries succeed.
+      - Reads and admissions remain bounded, and no report generation, trading or outward message is invoked.
+    prerequisites: [runner:node-test, fixture:core-checkout]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/completed-report-briefings.fixture.js]
+      cleanup: Synthetic SQL maps are discarded; loopback connections close; the composed briefing runtime is restored. No live database is used.
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its company (Business shell, and the all-inclusive Studio, Orbit and Commons shells)
+      audience view through the shared kit: kit loaded after the theme bootstrap, boot with this application's own
+      name and exactly its audiences, full-page start gated on the kit's decision, head block parses and reads only
+      this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - On open the company view reads only GET /home-summary; it never reads the framework plan that lists connected-actions offers and never writes.
+      - The stats are the route's own four counts with their tones; the title names the week's state; the sessions table names each closed Eastern trading day as a calendar day with whether and when its recap was recorded; the review list names each parked ticket with its status and wait and says when the backlog is longer than the tickets listed.
+      - Every session recapped, no closed session, a partly unreadable record, a 401, a 403 and a failed read each read as what they are.
+      - Under an audience view the page's module script registers no handoff listener, mounts no connected actions and reads nothing; without the audience it still runs every start step.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: review-copy
+    name: Recap Review says what it is and where sessions come from
+    purpose: >-
+      Run the compiled home summary with a pool that answers no session: the empty line names Intelligent Trades'
+      schedule instead of 'Open the app to begin.' (Recap Review is the only screen), and the page's eyebrow names the
+      recap instead of a creative workspace.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/review-copy.test.cjs
+    expected:
+      - The empty item starts 'No trading session recorded in the last 7 days.' and no item says 'Open the app to begin'.
+      - The page has no overline and no second application heading.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: review-withheld
+    name: A brief with nowhere to go is withheld
+    purpose: >-
+      Run the Recap Review page module's pure rules as shipped (UX audit 2026-11-05): with the cockpit's connected
+      actions turned off (its mount hides its container and offers nothing), a filled brief is withheld and no row offers
+      to fill it; counters show only with data; a week with no session is one empty state with Open Trading.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/review-withheld.test.cjs
+    expected:
+      - With no connected action mounted the brief panel is hidden and no Use this evidence button renders.
+      - Zero counters are left out; a quiet week reads No trading sessions this week with an Open Trading link; the counting rules are a How these are counted disclosure.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never

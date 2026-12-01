@@ -1,0 +1,634 @@
+# 1.8.3 | maintainer@emeraldcoastsystemsgroup.com | Bind Concierge source-edit instructions to the open character and selected caption.
+# 1.8.2 | maintainer@emeraldcoastsystemsgroup.com | Separate source changes from broad configuration and processing authority.
+# 1.8.1 | maintainer@emeraldcoastsystemsgroup.com | Add owned source editing without training or autonomous execution authority.
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Native provisioning: declare migrations/native/001-lora.sql (every LoRA table and index in final shape, with 102's identity columns, 106's issuer columns and 101's model foreign key folded in) and skip 058 and 100-106 natively: 058 seeds a character owned by system:seed:lora, which the native owner-field check refuses, sets NOT NULL by ALTER and installs RLS policies, and 102's comment carries an escaped quote; the declared migrations stayed pending for every person. PostgreSQL still applies 058-106 and the native file is a no-op there.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.7.5: declare lora-director as the chatBot, so a request from Jarvis that asks to make, build, order or plan something reaches it. A workflow application with no chatBot keeps every creation request with the assistant (jarvis_creation_kept), which answered without this application's tools.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.8.0: the director gets read tools lora-characters and lora-models (bound to lora.read in authorization.yaml). Asked from Jarvis what LoRA models were trained, it answered that it could not list trained models, while the studio showed them. Guarded by lora/tests/lora-read-tools.test.cjs.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Remove `theme: indigo`: it is not a theme id (design standard §2.8, DS-34), so the studio wears the person's own theme (light-blue by default) (UX audit 2026-11-06).
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.9.0, UX audit 2026-11-06: the studio opens on New character step 1, one creation form, a 1 Identity to 4 Scorecards stepper, the character list first on a phone, and Train/Validate/Improve/Overnight withheld unless GET /api/lora/worker reports a GPU worker (read-only, bound to lora.read); inline Concierge column retired.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.9.1: + New character carries data-ef-floating (kernel PR #197) so the shell orb rests above it on a phone.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.10.0, RP-LORA-01 & UX sweep: multi-photo Upload photos from this device with crop/framing and per-photo captioning in Step 2 Dataset, owner-scoped dataset previews, and DS-00..DS-45 finish compliance.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.10.1: portable native/PostgreSQL bytea staging (decode($5, 'hex') + migrations/native/008-lora-dataset-staging-bytea.sql) and preview decoding for RP-LORA-01 dataset uploads.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 1.10.2: LORA_CONTROLLER_URL has no default (open-work audit 2026-11-10): the old default named a house LAN address; a dispatch now refuses in words until the installation sets the address its training computer reaches it at.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Release 1.10.3 (concierge audit batch 1, store PR of 2026-11-12): the side-chat bot runs inline and its persona follows Create's create-editor (plain-prose rule, ```tool_call fence, runtime harness claude-code). This entry was missing from that release.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 1.10.4: the routes name lora-director by its own id a0000000-0000-0000-0000-000000000065 (LORA_DIRECTOR_AGENT_ID in bot-lora-routes and lora-train-dispatch). Store PR #47 moved the bot off a0...0049, intelligent-trades' trading-research-analyst, but the routes kept 049 for every lora-train ticket's assignee and the box tasks' fromAgentId (scripts/check-store-bots.mjs PENDING). No route, permission, migration or catalog change.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 1.10.5: LoRA Studio carries its own concierge, the kernel's one Jarvis chat window (createRegisteredEditorAssistant as lora-director), starting closed at every width so Today hides its floating ball and its bar's Concierge (and the phone's bottom bar Concierge) opens LoRA Studio's own window both standalone and inside Create (create-lora). Presentation only: no route, tool, permission, migration or catalog change. Guard: tests/lora-one-chat-window.test.mjs.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 1.10.6 (CREATE-TOOL-LORA-01, -02, -05, -13): fix lora-models to list all owned versions when subject is omitted (or filter by optional subject), return datasetCount/activeModelVersion/trainingState from GET /characters and surface them in the studio, add lora-scorecard and lora-dataset read tools plus approval-held action tools (create character, train, validate, improve, activate model, overnight toggle, delete character, dataset import, delete model) bound with existing permissions only, and add Delete version inline confirmation on the studio surface.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | 1.10.7: Publish the existing registered schedule-route case for native Test Lab admission.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | 1.10.8: Show the required hero image reference in the new character form.
+# -----------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — lora ("LoRA Studio")
+# Carved out of OSHAL core 2026-07-17 (ADR-085 Wave 1 carve #3).
+#
+# Train and iteratively improve a REUSABLE CHARACTER (a "sprite") so it stays
+# consistent across many generated images and short videos for building stories.
+#
+# The lora-director bot reasons over the pipeline (explains scorecards, recommends
+# which weak poses/angles to target next). The actual work runs off the api:
+# dataset generation + validation go over the GPU box's ComfyUI HTTP API (free),
+# and LoRA training (kohya) runs on the GPU box ONLY via the worker node's gated
+# shell.exec (ADR-070 privilege rule), dispatched through the shared remote-client
+# registry. The controller stores version + score metadata (oshal_lora_*); the box
+# keeps the heavy artifacts (.safetensors / datasets / samples).
+#
+# AUTH SHAPE (first package to exercise the D2 split-mountPath pattern): the
+# box→controller callback mounts at /api/lora/ingest with auth: public on the kernel's
+# signed-package-callbacks rail (1.7.0). The rail admits POST only and runs the
+# package's callbackVerifier before any other code: POST /, POST /cell-image and the
+# worker's staged-image download (POST /dataset-download/:id) must carry a
+# per-dispatch callback grant (lora-callback-grants.ts). Every train/validate/improve/
+# overnight/dataset dispatch mints one grant bound to its owner (subject AND issuer),
+# character, ticket and callback kinds, hands it to the worker in the
+# OSHAL_LORA_CALLBACK_GRANT environment variable, and each request is HMAC-signed with a
+# fresh nonce and timestamp. Expired, revoked, replayed, cross-owner, cross-character and
+# wrong-kind requests are refused, and the fleet service secret alone is not accepted.
+# The verifier returns only the grant owner; the kernel refreshes that owner, requires
+# the authorization.yaml permission bound to the route (lora.execute) and runs the
+# handler as that owner. The studio mounts at /api/lora with auth: oidc.
+# The loader forbids mixing modes on ONE mountPath — splitting is the sanctioned
+# carve shape (see swarm-app-loader.ts's own /api/lora comment).
+#
+# Box-side scripts (train-lora.py / validate-lora.py / make-targeted-batch.py /
+# overnight-loop.py) stay in the FRAMEWORK repo's scripts/comfyui-edge/ (a dir
+# shared with Video Studio, deployed to the box's repo clone) — the dispatch
+# references them by name on the box, not by package path.
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: lora
+suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: training-ticket-review
+      unit: training loop ticket
+      tier: T2
+      generation: local
+      degrade: disable
+displayName: LoRA Studio
+description: >-
+  Owned character identity and dataset captions with in-place editing, worker-confirmed
+  synchronization and guarded training.
+version: 1.10.8
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: lora
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/lora/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# Kernel skills only (logger, database bootstrap, authz, remote-client registry via
+# @/app alias) — no app, tool, or connector dependencies.
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+# Kernel skills this app declares (ADR-090 uses: contract, fail-closed at load).
+# `app-dependencies` is the compatibility floor for the tiered dependencies block above: a core
+# that predates required/optional refuses this package instead of installing it without its
+# required dependencies and without its connector allow-list.
+uses:
+  - app-dependencies
+  - test-catalog
+  # The dataset import redeems a Send-to handle through core's handle routes with the caller's own
+  # cookie or PAT; core's authenticated relay then rechecks the exact principal and source rights.
+  # Naming the skill makes a core without that relay refuse this package.
+  - authenticated-artifacts
+  # ADR-149 permissions: authorization.yaml binds every route, the director bot and the worker
+  # callbacks to named permissions. The loader admits a callbackVerifier only with a catalog.
+  - application-authorization
+  # The GPU worker has no browser or PAT identity. Its callbacks are admitted by this package's
+  # verifier (routes/lora-ingest-routes.js) and run as the grant owner the kernel refreshes; a core
+  # without the rail refuses this package instead of refusing every worker request at runtime.
+  - signed-package-callbacks
+  - experience-roles
+
+authorization:
+  version: 1
+  catalog: authorization.yaml
+  roleTemplates:
+    - id: trainer
+      version: 1
+      label: LoRA Trainer
+      members:
+        - { app: lora, role: trainer }
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+# ADR-139 — an image sent from Portrait Studio or another owner-visible source opens LoRA Studio
+# so the operator chooses the named character. Import redeems the handle as that signed-in caller,
+# checks the bytes (PNG/JPEG/WebP, 10 MiB), stages them owner-scoped and expiring, and the GPU
+# worker downloads them with a signed POST to /api/lora/ingest/dataset-download/:id under that
+# import's callback grant.
+artifacts:
+  accepts:
+    - id: dataset-image
+      label: Add to LoRA dataset
+      icon: 🧬
+      types: [image/*]
+      mode: open
+      keywords: [lora, character, dataset, training]
+      useWhen: Choose a character in LoRA Studio, then import this owner-owned image into its curated training set.
+
+# Guests never reach the studio (was hardcoded core Tier-C pre-carve). Declaring it
+# here is a REQUEST (ADR-085 D4) — unapproved default already blocks guest writes.
+guestTier: blocked
+
+# Server-side TTS defers to the swarm default (the studio is text/visual, no narration of its own).
+voice:
+  tts:
+    provider: swarm-default
+
+# The LoRA Studio's bot — reason-only, inline on the api (claude-code), own agent_id
+# (own cost line), registered by the loader from this manifest (zero core-registry edits).
+bots:
+  - agentId: a0000000-0000-0000-0000-000000000065
+    name: lora-director
+    posture: inline
+    persona: personas/lora-director.yaml
+    role: lora/model-trainer
+    capabilities:
+      - lora-training-direction
+      - dataset-curation
+      - validation-analysis
+      - character-consistency
+
+# Compiled-JS routes (built from src-routes/ by `oshal-app build`). Split mounts —
+# see the AUTH SHAPE note in the header.
+tools:
+  - name: lora-characters
+    displayName: My LoRA Characters
+    type: api
+    category: creative
+    description: The person's LoRA characters with their dataset counts, active model version and training state. Read-only.
+    executor: { executorType: api, apiEndpoint: "GET /api/lora/characters" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks about their characters or what is training. Name only characters this returns.
+    tags: [lora, route-backed]
+
+  - name: lora-models
+    displayName: My Trained LoRA Models
+    type: api
+    category: creative
+    description: The person's trained LoRA model versions, newest first, with character, version, score, state, and active flag. Optionally filter by subject. Read-only.
+    executor: { executorType: api, apiEndpoint: "GET /api/lora/models?subject={input.subject}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+    usageInstructions: Call with {} when the person asks what models they have trained across all characters, or pass {"subject":"<slug>"} to filter to one character. An empty list means none are trained yet.
+    tags: [lora, route-backed]
+
+  - name: lora-scorecard
+    displayName: Read LoRA Validation Scorecard
+    type: api
+    category: creative
+    description: Read the saved validation scorecard (overall, identity, quality, per-cell scores, and weak poses) for one trained LoRA model version. Read-only.
+    executor: { executorType: api, apiEndpoint: "GET /api/lora/scorecard?subject={input.subject}&version={input.version}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject, version]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+        version: { type: integer, minimum: 1, maximum: 100000 }
+    usageInstructions: Call with subject and version from lora-models to inspect saved per-cell scores and weak cells before answering about poses or regressions.
+    tags: [lora, route-backed]
+
+  - name: lora-dataset
+    displayName: List LoRA Dataset Images
+    type: api
+    category: creative
+    description: List the signed-in owner's saved dataset images, captions, and worker sync statuses for one LoRA character. Read-only.
+    executor: { executorType: api, apiEndpoint: "GET /api/lora/dataset?subject={input.subject}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+    usageInstructions: Call with {"subject":"<slug>"} to inspect a character's saved dataset images, captions, and worker receipt statuses.
+    tags: [lora, route-backed]
+
+  - name: lora-create-character
+    displayName: Create LoRA Character
+    type: api
+    category: creative
+    description: Create a new owner-scoped LoRA character configuration without starting training or schedules.
+    cardText: Create a new character configuration in LoRA Studio.
+    executor: { executorType: api, apiEndpoint: "POST /api/lora/characters" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject, heroImage, identPrompt]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+        displayName: { type: string, minLength: 1, maxLength: 2048 }
+        triggerWord: { type: string, minLength: 1, maxLength: 2048 }
+        heroImage: { type: string, minLength: 1, maxLength: 2048 }
+        identPrompt: { type: string, minLength: 1, maxLength: 2048 }
+        negativePrompt: { type: string, maxLength: 2048 }
+        identityStructure: { type: string, maxLength: 2048 }
+        identityViolation: { type: string, maxLength: 2048 }
+        baseModel: { type: string, maxLength: 2048 }
+    usageInstructions: Propose when the person asks to create a new character. Provide a unique subject slug, heroImage, and identPrompt (and both identityStructure and identityViolation or neither).
+    tags: [lora, route-backed]
+
+  - name: lora-train
+    displayName: Train LoRA Version
+    type: api
+    category: creative
+    description: Dispatch a new LoRA training run for a character on the owner's GPU worker.
+    cardText: Start training a new LoRA model version on your GPU worker.
+    executor: { executorType: api, apiEndpoint: "POST /api/lora/train" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+    usageInstructions: Propose when the person asks to train a new version of an owned character. Report box_required honestly if no GPU worker is online.
+    tags: [lora, route-backed]
+
+  - name: lora-validate
+    displayName: Validate LoRA Version
+    type: api
+    category: creative
+    description: Dispatch validation of a trained LoRA version (or the latest trained version) on the fixed held-out pose matrix.
+    cardText: Validate a trained LoRA model version on your GPU worker.
+    executor: { executorType: api, apiEndpoint: "POST /api/lora/validate" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+        version: { type: integer, minimum: 1, maximum: 100000 }
+    usageInstructions: Propose when the person asks to validate or score a trained version. Omit version to validate the latest trained version.
+    tags: [lora, route-backed]
+
+  - name: lora-improve
+    displayName: Improve LoRA Character
+    type: api
+    category: creative
+    description: Regenerate training data targeting the latest scorecard's weak cells and retrain a new LoRA version.
+    cardText: Run targeted weak-cell improvement and retrain in LoRA Studio.
+    executor: { executorType: api, apiEndpoint: "POST /api/lora/improve" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+    usageInstructions: Propose when the person asks to improve a character after at least one scored version exists.
+    tags: [lora, route-backed]
+
+  - name: lora-activate-model
+    displayName: Set Active LoRA Version
+    type: api
+    category: creative
+    description: Mark one trained LoRA model version as the active version for its character.
+    cardText: Set the chosen LoRA model version as active for this character.
+    executor: { executorType: api, apiEndpoint: "POST /api/lora/characters/{input.subject}/active" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject, version]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+        version: { type: integer, minimum: 1, maximum: 100000 }
+    usageInstructions: Propose when the person chooses which trained version to keep as active.
+    tags: [lora, route-backed]
+
+  - name: lora-overnight-toggle
+    displayName: Toggle Overnight LoRA Improvement
+    type: api
+    category: creative
+    description: Enable or disable autonomous overnight improvement loops (and optional hour/plateau bounds) for a character.
+    cardText: Update autonomous overnight improvement for this LoRA character.
+    executor: { executorType: api, apiEndpoint: "POST /api/lora/characters/{input.subject}/autonomous" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject, enabled]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+        enabled: { type: boolean }
+        maxHours: { type: number, minimum: 1, maximum: 24 }
+        plateauEpsilon: { type: number, minimum: 0.0001, maximum: 0.5 }
+    usageInstructions: Propose when the person asks to turn overnight autonomous improvement on or off for a character.
+    tags: [lora, route-backed]
+
+  - name: lora-delete-character
+    displayName: Delete LoRA Character
+    type: api
+    category: creative
+    description: Permanently delete an owned LoRA character along with all of its versions, scorecards, hosted thumbnails, and dataset receipts.
+    cardText: Delete this LoRA character and all of its versions and scorecards.
+    executor: { executorType: api, apiEndpoint: "DELETE /api/lora/characters/{input.subject}" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+    usageInstructions: Propose only when the person explicitly asks to delete a character and all of its versions.
+    tags: [lora, route-backed]
+
+  - name: lora-dataset-import
+    displayName: Import Artifact into LoRA Dataset
+    type: api
+    category: creative
+    description: Import an owner-bound artifact handle into a character's curated training dataset with a caption.
+    cardText: Import an image artifact into this character's LoRA dataset.
+    executor: { executorType: api, apiEndpoint: "POST /api/lora/dataset/import" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject, ref]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+        ref: { type: string, minLength: 12, maxLength: 72 }
+        caption: { type: string, maxLength: 2048 }
+    usageInstructions: Propose when importing a real owner-bound art_* artifact handle into a character's dataset. Never invent a ref.
+    tags: [lora, route-backed]
+
+  - name: lora-delete-model
+    displayName: Delete LoRA Model Version
+    type: api
+    category: creative
+    description: Delete one trained LoRA model version along with its scorecard and hosted thumbnails while leaving other versions intact.
+    cardText: Delete this LoRA model version, its scorecard, and its thumbnails.
+    executor: { executorType: api, apiEndpoint: "DELETE /api/lora/models/{input.subject}/{input.version}" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject, version]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+        version: { type: integer, minimum: 1, maximum: 100000 }
+    usageInstructions: Check lora-characters or lora-models first and warn explicitly if this version is currently active before proposing deletion.
+    tags: [lora, route-backed]
+
+
+  - name: lora-editor-contract
+    displayName: LoRA editor contract
+    type: api
+    category: creative
+    description: Read the exact supported caption and cosmetic identity editing contract.
+    executor: {executorType: api, apiEndpoint: "GET /api/lora/editor-contract"}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: {type: object, properties: {}}
+    usageInstructions: Read before editing; trained weights and trigger/hero identity anchors are immutable.
+    tags: [lora, route-backed]
+  - name: lora-editor-character
+    displayName: Read selected LoRA identity metadata
+    type: api
+    category: creative
+    description: Read the saved display name and CAS revision of the actual owned character.
+    executor: {executorType: api, apiEndpoint: "GET /api/lora/characters/{input.subject}/editor"}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: {type: object, required: [subject], properties: {subject: {type: string, maxLength: 128}}}
+    usageInstructions: Use the actual subject from the current document or lora-characters; retain the returned revision.
+    tags: [lora, route-backed]
+  - name: lora-editor-caption
+    displayName: Read selected LoRA caption
+    type: api
+    category: creative
+    description: Read exact desired/applied caption revisions and worker acknowledgement for one saved owned dataset image.
+    executor: {executorType: api, apiEndpoint: "GET /api/lora/dataset/{input.imageId}/caption?subject={input.subject}"}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: {type: object, required: [subject, imageId], properties: {subject: {type: string, maxLength: 128}, imageId: {type: string, format: uuid}}}
+    usageInstructions: Use the actual imageId from the current document; never guess IDs. A desired caption is unapplied until applied_revision matches caption_revision.
+    tags: [lora, route-backed]
+  - name: lora-editor-character-edit
+    displayName: Edit selected LoRA display name
+    type: api
+    category: creative
+    description: Change only the cosmetic display name with the exact saved revision; leave trained identity anchors unchanged.
+    executor: {executorType: api, apiEndpoint: "PATCH /api/lora/characters/{input.subject}/editor"}
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema: {type: object, required: [subject, displayName, baseRevision], properties: {subject: {type: string, maxLength: 128}, displayName: {type: string, minLength: 1, maxLength: 120}, baseRevision: {type: integer, minimum: 0, maximum: 1000000}}}
+    usageInstructions: Read lora-editor-character first; propose the actual display name and returned revision. On conflict reread and retain the person's pending field.
+    tags: [lora, route-backed]
+  - name: lora-editor-caption-edit
+    displayName: Edit selected LoRA dataset caption
+    type: api
+    category: creative
+    description: Save one bounded desired caption under CAS and request an exact signed worker file update. Training stays blocked until the matching worker acknowledgement.
+    executor: {executorType: api, apiEndpoint: "PATCH /api/lora/dataset/{input.imageId}/caption"}
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema: {type: object, required: [subject, imageId, caption, baseRevision], properties: {subject: {type: string, maxLength: 128}, imageId: {type: string, format: uuid}, caption: {type: string, minLength: 1, maxLength: 2048}, baseRevision: {type: integer, minimum: 0, maximum: 1000000}}}
+    usageInstructions: Read the selected saved caption first. Use its actual imageId and caption_revision. Caption must fit 2048 UTF-8 bytes. Never claim GPU files changed until matching applied_revision is returned by a fresh read.
+    tags: [lora, route-backed]
+  - name: lora-editor-caption-retry
+    displayName: Retry saved caption synchronization
+    type: api
+    category: creative
+    description: Retry the exact already-saved pending caption revision without changing its content or trained weights.
+    executor: {executorType: api, apiEndpoint: "POST /api/lora/dataset/{input.imageId}/caption/retry"}
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema: {type: object, required: [subject, imageId, baseRevision], properties: {subject: {type: string, maxLength: 128}, imageId: {type: string, format: uuid}, baseRevision: {type: integer, minimum: 0, maximum: 1000000}}}
+    usageInstructions: Read the exact pending caption first; retry only that saved caption_revision. Wait for a real worker acknowledgement before claiming it is applied.
+    tags: [lora, route-backed]
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/lora/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/lora/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/lora-ingest-routes.js
+    factory: createLoraIngestRoutes
+    callbackVerifier: createLoraCallbackVerifier   # signed-package-callbacks: POST only, grant-signed, runs as the grant owner
+    mountPath: /api/lora/ingest
+    auth: public
+    requiresContext: true
+  - module: routes/bot-lora-routes.js
+    factory: createBotLoraRoutes
+    mountPath: /api/lora
+    auth: oidc
+    requiresContext: true
+
+  - module: routes/bot-lora-routes.js
+    factory: createLoraScheduleRoutes
+    mountPath: /api/lora/schedule
+    auth: service
+    requiresContext: true
+
+schedules:
+  - id: lora-autonomous-overnight
+    cron: "0 2 * * *"
+    description: Run owner-enabled LoRA overnight improvement loops and park morning reviews.
+    target: service-route
+    runsAs: system
+    route: /api/lora/schedule
+    handler: runLoraOvernightSchedule
+    body: {}
+
+ui:
+  static:
+    - toolName: lora-studio
+      label: LoRA Studio
+      icon: codicon codicon-circuit-board
+      iframeUrl: /api/lora/ui
+      section: top
+
+# Trim the ribbon to the studio + the essentials. Hide the generic framework items.
+ribbon:
+  hideFrameworkItems:
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - operations
+  defaultView: lora-studio
+
+# DATABASE MIGRATIONS — applied idempotently on install/activation
+# (app_package_migrations tracks them). The route ALSO carries the identical lazy
+# ensureLoraSchema as belt-and-braces, matching core behavior. Migration 100 upgrades
+# installations that already recorded 058; both enforce mandatory ownership + FORCE RLS.
+# Migration 102 adds the rest of a character identity - its own negative prompt and its own
+# contrastive structural pair - which the box scripts used to carry as constants.
+# Migration 105 adds the per-dispatch callback grants and their single-use nonces. Migration 106
+# records the issuer of each grant's owner (and of the owner who enabled autonomous mode), which
+# the signed-callback verifier returns for the kernel to refresh.
+migrations:
+  - migrations/058-lora-studio.sql
+  - migrations/100-lora-owner-rls.sql
+  - migrations/101-lora-cell-images.sql
+  - migrations/102-lora-character-identity.sql
+  - migrations/103-lora-dataset-images.sql
+  - migrations/104-lora-dataset-staging.sql
+  - migrations/105-lora-callback-grants.sql
+  - migrations/106-lora-callback-identity.sql
+  - migrations/native/001-lora.sql
+  - migrations/107-lora-editor-captions.sql
+  - migrations/native/007-lora-editor-captions.sql
+  - migrations/native/008-lora-dataset-staging-bytea.sql
+# The native kernel applies the native file above in place of 058 and 100-106 (seed owner, backfills, comments and RLS policies are PostgreSQL-only).
+nativeMigrations:
+  - id: migrations/107-lora-editor-captions.sql
+    native: skip
+    reason: "The final native table shape is in native/007; native/001 includes caption-write grants. PostgreSQL RLS and constraint upgrades are not native DDL."
+  - id: migrations/058-lora-studio.sql
+    native: skip
+    reason: "Its tables and indexes are in migrations/native/001-lora.sql; its system:seed:lora sample character has no person to own it in a native scope, and its backfill, SET NOT NULL and RLS policies are PostgreSQL-only; the native per-person scope and its owner-field check keep each person's characters their own."
+  - id: migrations/100-lora-owner-rls.sql
+    native: skip
+    reason: "It repeats 058's owner backfill, SET NOT NULL and owner index (native 001 declares owner_sub NOT NULL and the index from the start) and installs RLS policies, which are PostgreSQL-only."
+  - id: migrations/101-lora-cell-images.sql
+    native: skip
+    reason: "Its table, indexes and model foreign key are in migrations/native/001-lora.sql; its RLS policy is PostgreSQL-only."
+  - id: migrations/102-lora-character-identity.sql
+    native: skip
+    reason: "Its three identity columns are in migrations/native/001-lora.sql; its backfill touches only the PostgreSQL seed character and its comments are documentation."
+  - id: migrations/103-lora-dataset-images.sql
+    native: skip
+    reason: "Its table and index are in migrations/native/001-lora.sql; its RLS policy is PostgreSQL-only."
+  - id: migrations/104-lora-dataset-staging.sql
+    native: skip
+    reason: "Its table and index are in migrations/native/001-lora.sql; its RLS policy is PostgreSQL-only."
+  - id: migrations/105-lora-callback-grants.sql
+    native: skip
+    reason: "Its tables and index are in migrations/native/001-lora.sql; its RLS policies are PostgreSQL-only."
+  - id: migrations/106-lora-callback-identity.sql
+    native: skip
+    reason: "Its two issuer columns are in migrations/native/001-lora.sql."
+
+# WORKFLOW — training tickets of type 'lora-train' route to the director, which authorizes the
+# box-side kohya run via the worker node's gated shell.exec (lora-train-dispatch, vendored).
+# The bot a Jarvis creation request goes to (its own workflow bot).
+chatBot: lora-director
+
+ticketType: lora-train
+workflow:
+  name: LoRA Training Pipeline
+  workerBot: lora-director
+
+summary:
+  path: /api/lora/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

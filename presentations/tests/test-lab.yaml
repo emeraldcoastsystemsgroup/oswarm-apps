@@ -1,0 +1,940 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register all shipped package tests with explicit runner and fixture boundaries; retain readiness smoke identity.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Register the Create brand kit rules: nearest look, byline and brand voice.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Register Chromium Guide-to-artifact acceptance over the shipped AI Office page and owner-scoped local receipt.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register the approval-gated Slack Office adapter contract with injected owner-token upload and refusal proof.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | The audience-view case covers the classroom view beside company: its model as behaviour and the full studio's other start paths off under a view.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | The audience-view case covers the family view (Home shell) beside company and classroom: its model as behaviour over the single /list read, its Open items and its named states.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 2.13.0 brand looks: the brand-look case covers the exact look (asked for on the nearest look, picked when nothing chose one, carried by renders and sends, reopened from a saved file); the new brand-render case drives the compiled route with the framework's own deck engine and reads the brand back out of each generated file.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Run the framework fixture refusal guard beside the Guide artifact contract, which now compiles actual source without a machine-specific or ignored dist dependency.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Register the native-kernel delivery egress case: email through gmail.googleapis.com / graph.microsoft.com and Slack through slack.com plus files.slack.com carry no credential; missing, lapsed or refused connections keep the 409s; outside the kernel the framework sender and Slack client are unchanged.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | record-before-answer: the compiled POST /pptx writes its My decks record before the request answers (the native kernel refuses SQL after the answer), a refused record still answers with the saved file, and the surface shows no date for a missing createdAt.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Register ai-draft-outline (the topic draft fills Title and Outline; sweep 10: an outline cut off at the output budget keeps its complete slides or answers 502 in plain words, and the draft asks for 8192 output tokens) and generate-reenable (sweep 10: a failed generate left every generate button disabled).
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Register create-tools: deck-builder's presentations-create-deck and presentations-create-document are automatic writes onto POST /pptx and /docx whose body renders and saves, and the persona says to call them.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | Register routing-words: deck-builder keeps the words people use for a deck or a Word file, so Jarvis reaches the AI Office tools.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | Register the Word phone proof: the pane bar on screen, an empty first paragraph with a placeholder, typing replaces it.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | 2.18.7: the phone case also proves one app bar row, Insert from More and drawn Navigation items under the finger.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | 2.18.8: register the Word desktop first-click proof (one mouse click focuses a not-yet-selected paragraph and keeps the typing).
+# 17 | maintainer@emeraldcoastsystemsgroup.com | 2.20.0 (RP-OFF-01..07): register unit, OOXML round-trip, multipage PDF/plain-text export, forced-RLS two-person sharing and phone/desktop Chromium browser suites for Highlight, Comments, Suggest changes, Find and replace, PDF/plain-text export, Mobile reflow view and Share.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | 2.20.5: register read-does-not-write proving every Presentations GET route runs read-only under reader SQL admission without SQL mutations, writable transactions, advisory locks, or mirror disk writes.
+# 19 | maintainer@emeraldcoastsystemsgroup.com | The concierge is the kernel's one chat window (kernel 00c62f98; Roger, 2026-11-16): office-design-standard-browser finds the window in the phone's Concierge sheet and the desktop's docked pane, with its composer pinned at the rail's bottom.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | Roger, 2026-11-17 02:22Z (production): register office-concierge-entry-browser, AI Office inside the shipped Today page as its own application and as Create's AI Office screen, where every concierge entry a person sees is pressed for real and must open AI Office's own concierge.
+# 21 | maintainer@emeraldcoastsystemsgroup.com | 2.20.8: office-design-standard-browser also proves AI Office's layout around the one chat window: Generate a draft above the window and writing its starter into the window's message box, the phone's Concierge sheet giving the window all its room, and the window's own Close closing that sheet.
+# 22 | maintainer@emeraldcoastsystemsgroup.com | 2.20.9: existing model and format cases prove bounded paragraph indentation and heading continuity in actual editor, DOCX, PDF and text output.
+# 23 | maintainer@emeraldcoastsystemsgroup.com | Register supplied Word export lifecycle tests and saved-revision RTF format, authority and phone/desktop download coverage.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | 2.20.11: extend transient-export.test.mjs to verify optional paragraph borderBottom, tabRight and native OOXML tab runs across DOCX, PDF and RTF exports.
+# 25 | maintainer@emeraldcoastsystemsgroup.com | 2.20.12 (CREATE-TOOL-PRESENTATIONS-08): register speaker-notes covering on-screen speaker notes under each slide, native PPTX notesSlide export/import, Edit & regenerate / reopen persistence, `page` patch and Guide `update_slide` contracts, and Chromium 1440x900 + 412x915 verification.
+# 26 | maintainer@emeraldcoastsystemsgroup.com | 2.20.13 (CREATE-TOOL-PRESENTATIONS-04, -15, -20): register tool-parity-22013 covering presentations-create-workbook real OOXML .xlsx generation, cover subtitle on screen and in exports/reopen/Guide set_subtitle, and Send to Slack UI + presentations-send-slack explicit confirmation contract.
+# 27 | maintainer@emeraldcoastsystemsgroup.com | Register office-editing-contract, office-list-documents, office-read-model-part, office-export-document, office-list-shares, office-collaborate-document, office-share-document, and office-revoke-share on read-does-not-write and office-rp-01-07.
+# -----------------------------------------------------------------------------
+# 28 | maintainer@emeraldcoastsystemsgroup.com | Register on-demand real-PDF Unicode acceptance; current silent substitution remains an explicit open review failure.
+# 29 | maintainer@emeraldcoastsystemsgroup.com | Strengthen the real PDF Unicode acceptance with embedded subset/pixel evidence, all Office kinds, concurrent isolation and explicit missing-glyph refusal.
+version: 1
+cases:
+  - id: pdf-unicode-export
+    name: Office PDF preserves visible Unicode text
+    purpose: >-
+      Run node presentations/tests/pdf-unicode-acceptance.mjs --execute with pinned
+      Office dependencies on NODE_PATH and Poppler tools available. Independently
+      decode actual Word/PowerPoint/Excel PDFs, embedded subsets and rendered glyph
+      pixels for ASCII, Latin, CJK, astral, Greek/Cyrillic and escaping controls.
+      Cover headers, footers, metadata, the workbook astral truncation boundary,
+      concurrent export isolation and explicit missing-glyph refusal.
+      OSHAL_OFFICE_PDF_ACCEPTANCE_OUTPUT optionally retains unique proof artifacts.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files: [tests/pdf-unicode-acceptance.mjs]
+    expected:
+      - The actual ASCII PDF control decodes exactly, then Latin and CJK/astral text round-trip without silent question-mark substitution.
+      - Covering fonts are actually embedded as subsets and independent glyph rasters contain ink distinct from the question-mark control.
+      - All Office kinds and concurrent outputs retain their own Unicode maps; unknown glyphs refuse instead of silently corrupting text.
+      - A failure reports the input, independently decoded output and artifact hashes; it never skips an assertion or substitutes a renderer.
+    prerequisites: [runner:node, runtime:office-pinned-node-dependencies, runtime:poppler-pdftotext, runtime:poppler-pdffonts, runtime:poppler-pdftoppm, runtime:poppler-pdfinfo]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only the unique temporary directory unless an explicit proof output root retains its new unique child. No account, database or provider is used.
+    limits: {timeoutMs: 60000, maxMemoryMb: 512}
+    installation: never
+  - id: routing-words
+    name: AI Office routing words
+    purpose: Keep the words people use for a PowerPoint deck or a Word document declared on deck-builder, which holds the create tools.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/presentations-routing-words.test.cjs
+    expected:
+      - deck-builder declares powerpoint, power point, slide deck, word document, intelligent office and ai office.
+      - The package still declares presentations-create-deck and presentations-create-document.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify the existing metadata-only readiness probe without provider or user-data access.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed presentations package identity satisfies its manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+  - id: surface-parse
+    name: Office surface syntax and navigation
+    purpose: Parse the packaged classic and module scripts and verify the walkthrough, explorer and bridge contract.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/presentations-surface-parse.test.js
+    expected:
+      - Classic and module scripts parse using Node without running a browser.
+      - Walkthrough, file explorer, purpose controls and surface-bridge targets remain present.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: starters
+    name: Office starter catalog
+    purpose: Exercise the compiled starter catalog and verify the surface uses the owning catalog and deep links.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/presentations-starters.test.js
+    expected:
+      - Document, workbook and deck starters have complete purpose-specific outlines.
+      - Starter groups, surface vocabulary and deep links stay consistent.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: destination
+    name: Storage destination handler
+    purpose: Call the compiled destination handler with synthetic router, preferences and storage seams.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/presentations-destination.test.mjs
+    expected:
+      - Anonymous requests stop before lookup and overrides do not read preferences or write data.
+      - Allowed providers resolve a findable destination; preference failures return an honest error.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: guide
+    name: Deck-builder guide operations
+    purpose: Exercise the signed-in guide route and verify only bounded editor actions reach the surface.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/presentations-guide.test.mjs
+    expected:
+      - Anonymous guide requests stop before bot execution.
+      - Valid deck-builder replies expose only whitelisted editor operations with bounded fields.
+      - >-
+        Image bytes never cross the Guide boundary — a data-URI #image: bullet reaches the prompt and any returned action
+        as the "#image: (attached)" marker, and the prompt teaches the design directives.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: guide-artifact
+    name: Guide-to-artifact acceptance
+    purpose: Drive a signed-in Guide turn through the bounded editor contract into a real PPTX and a disposable owner-scoped local receipt.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/presentations-guide-artifact.test.mjs
+        - tests/presentations-framework-fixture.test.mjs
+    expected:
+      - The Guide response is reduced to the declared editor bridge vocabulary and updates the resulting outline state.
+      - The resulting outline renders as a structurally valid PPTX and returns an owner-scoped OSHAL-local receipt.
+      - The acceptance path performs no email, provider delivery, deletion, or other outward action.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Temporary local artifact directory and synthetic framework/storage seams are removed after the test.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 512
+    installation: never
+  - id: guide-browser-artifact
+    name: Guide drives the AI Office surface
+    purpose: Walk the actual AI Office HTML in Chromium from its Guide entry path through bounded editor actions and a same-origin owner-scoped local receipt.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/presentations-guide-browser.test.mjs
+    expected:
+      - The shipped page accepts a Guide turn and applies only the bounded title/outline actions to the visible editor.
+      - The real Generate control sends the edited outline and renders the owner-scoped local receipt returned by the same-origin endpoint.
+      - The disposable fixture rejects external traffic and proves no email or delete action crosses the path.
+      - A chat turn over a draft with an attached image sends the marker, not the bytes, and an applied update_slide
+        proposal keeps the person's #image:/#caption: lines in the outline.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - harness:oshal-core-root
+      - core:shared-theme-assets
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the Chromium context and loopback server; retain no artifact, provider call, mailbox action or installed record.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: slack-delivery
+    name: Approval-gated Slack Office delivery
+    purpose: Render one Office artifact and hand it to an injected caller-owned Slack upload seam while proving confirmation refusal and no real network.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/presentations-slack-delivery.test.mjs
+    expected:
+      - Missing explicit confirmation returns 428 and performs no upload.
+      - Confirmed delivery uses the authenticated caller's Slack token, bounded channel and rendered Office bytes.
+      - The disposable test makes no Slack, mailbox, recipient or provider request.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Restore module seams; retain no artifact, provider call, mailbox action or installed record.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 512
+    installation: never
+  - id: image-render
+    name: An authored image lands in the real .pptx and .docx
+    purpose: >-
+      The design row's "Add image" writes an inline #image: data URI; this proves the kernel's own deck engine
+      (renderPptx + the content sniffer) embeds those exact bytes as archive media — the control is never draft-only —
+      and that non-image bytes are dropped, not embedded.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/presentations-image-render.core.spec.mjs
+    expected:
+      - The authored image's exact bytes are in ppt/media beyond any theme decor, and every outline slide is a real slide.
+      - A data URI whose payload is not image bytes is dropped by the sniffer and the deck still renders.
+      - >-
+        The same #image: data URI through renderDocx lands the authored bytes in word/media and the directive line never
+        leaks into the document text.
+    prerequisites:
+      - runner:node-test
+      - harness:oshal-core-root
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: In-memory render only; no browser, network, storage or provider use.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: brand-look
+    name: Your brand in AI Office
+    purpose: Run the surface's own brand code against a stubbed session to prove the look, byline and voice rules.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/presentations-brand.test.js
+    expected:
+      - The Create brand kit is read once in the viewer's session with a bounded wait; a refusal changes nothing.
+      - The nearest built-in look follows hue, canvas darkness and fonts, and never replaces a look already chosen.
+      - The exact brand look is asked for on the nearest look's layout, leads the looks and is picked only when nothing chose a look; a refused or unreachable one leaves the nearest look picked.
+      - Renders and sends carry the kit for the brand look and an id for any other; a saved brand look reopens as today's brand look.
+      - The brand name fills only an empty byline and the brand voice rides AI drafts only while switched on.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: In-memory script context only; no browser, network or provider use.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: brand-render
+    name: Files drawn in your brand
+    purpose: Drive the compiled AI Office route with the framework's own deck engine and read a brand kit's colors and faces back out of each generated file.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/brand-look-render.core.spec.mjs
+    expected:
+      - A deck, a document and a workbook generated from the caller's kit carry its colors and faces, and the caller's record names the look brand:<base>.
+      - A built-in look still renders and records by its id.
+      - An invalid kit is refused with the engine's reason before any outline draft, render, save or record.
+      - POST /brand-look builds the look for a signed-in caller only; email and Slack deliver in the brand look and refuse an invalid kit before reading a token or sending.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: In-memory route seams only; no storage, database, model, mailbox or Slack call leaves the process.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its company (Business shell), classroom (Classroom shell) and family (Home shell)
+      audience views through the shared kit: kit loaded after the theme bootstrap, boot with this application's own
+      name and exactly its audiences, full-page start gated on the kit's decision, head block parses and reads only
+      this package's own routes; the classroom and family models run against a stub kit, and every other start path
+      of the full studio off under a view.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - The classroom view offers its five starters in order as studio deep links, lists the learner's work newest first with outside links in a new tab, reads only /list and /starters, and names the no-catalog, empty, signed-out and unreadable states.
+      - The family view reads only /list, lists the household's documents newest first in plain words with an Open badge on exactly the items that open in a new tab, opens the full studio from its one action, and names the empty, signed-out, refused and unreadable states.
+      - Under any audience view the brand-kit read, the starters and brand boot, the surface-bridge attach and the hand-off and connected actions do not run.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: kernel-egress
+    name: Native kernel delivery egress
+    purpose: Drive the compiled email and Slack delivery routes with OSHAL_EGRESS=kernel, the bridge's inert framework stand-ins, a stub renderer, synthetic connection metadata and a recording fetch - no network, credentials or recipients.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/kernel-egress.test.cjs
+    expected:
+      - A confirmed email posts the fenced MIME (CRLF flattened, artifact attached) to gmail.googleapis.com, or Graph sendMail JSON to graph.microsoft.com, with no Authorization and only headers the egress accepts; the inert framework sender is never used.
+      - Gmail is tried first and a kernel "not connected" refusal falls through to Microsoft; no usable mailbox answers 409 no_mail_connection, and a provider refusal is a 502, never a delivered send.
+      - A confirmed Slack delivery runs files.getUploadURLExternal, the raw-byte upload to the pre-signed files.slack.com URL and files.completeUploadExternal with no credential; an upload URL on any other host is refused before the bytes leave.
+      - No, a lapsed or a kernel-refused Slack connection answers 409 no_slack_connection.
+      - Outside the kernel the broker token still reaches the framework sender and Slack client.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: record-before-answer
+    name: A saved Office file is recorded before the request answers
+    purpose: Drive the compiled POST /pptx route against a pool that, like the native kernel, refuses every query once the request has answered, with inert framework stand-ins and a stub renderer and store; run the surface's when() date formatter.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/presentations-record-before-answer.test.cjs
+    expected:
+      - The My decks INSERT lands before the answer, carrying the saved name, slide count and format; no query runs after the answer.
+      - A refused record still answers 200 with the saved file.
+      - The surface shows no date for a deck whose createdAt is missing or invalid, never the 1970 epoch.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: ai-draft-outline
+    name: An AI draft fills the studio, survives a cut-off outline and fails in plain words
+    purpose: Drive the compiled POST /pptx route with a deck-builder double whose reply is whole, cut off late, cut off early or missing; run the surface's fillDrafted() out of the shipped page.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/presentations-ai-draft-outline.test.cjs
+    expected:
+      - A topic draft answers with the title and the outline it drafted; a person's own outline is not echoed back.
+      - The draft asks the deck-builder for 8192 output tokens (the 2048 default cut a six-slide outline off).
+      - An outline cut off after at least half the requested slides keeps its complete slides and says so in note.
+      - An outline cut off earlier, or a reply with no outline, answers 502 with plain words and a code (outline_cut_off / outline_missing), never a parser message, and saves nothing.
+      - fillDrafted writes the outline into empty Title and Outline and never overwrites a typed title.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: generate-reenable
+    name: Every way out of a generate turns the buttons back on
+    purpose: Run the shipped page's generate() against button and fetch doubles for a refused answer, a network error and a saved draft.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/presentations-generate-reenable.test.cjs
+    expected:
+      - After a refused draft all four generate buttons are enabled, the status is cleared and the server's plain refusal is shown.
+      - After a network error and after a success the buttons are enabled too; a cut-off note shows beside the saved file.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+
+  - id: editing-workspace-source
+    name: Slides, sheets and AI proposal workspace
+    purpose: Verify actual draft modules and Chromium interaction with explicitly named shell, catalog and Guide HTTP fixtures.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/office-assets.test.mjs
+        - tests/office-entry-actions.test.mjs
+        - tests/office-assistant.test.mjs
+        - tests/office-workspace-browser.test.mjs
+        - tests/presentations-slide-workspace.test.mjs
+        - tests/presentations-slide-workspace-browser.test.mjs
+        - tests/presentations-sheet-workspace.test.mjs
+        - tests/presentations-sheet-workspace-browser.test.mjs
+    expected:
+      - Editing selected slides and cells preserves other sections and structured source.
+      - AI suggestions require review and cannot overwrite a newer human draft.
+      - The Concierge remains available on desktop and phone.
+      - Generate opens the current editable document Concierge without navigation or an automatic model call; historical file imports and audience views remain available.
+      - >-
+        The design row writes only renderer-honoured directives — a picked layout as `#layout:`, an image file as the
+        inline `#image:` data URI drawn on the canvas with its `#caption:` — and removal or undo restores the outline exactly.
+      - splitDesign separates design directives from prose and mergeDesign keeps the person's design through helper
+        edits (a returned "(attached)" placeholder is never written; a person-given https image URL is).
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close only owned Chromium contexts and loopback HTTP servers; retain no installed records or external deliveries.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: create-tools
+    name: deck-builder makes the deck or document itself
+    purpose: >-
+      The manifest's create tools are automatic route writes onto the compiled POST /pptx and /docx, the body their schema
+      describes renders and saves the file, and the persona tells the bot to call them instead of sending the person to Generate.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/presentations-create-tools.test.cjs
+    expected:
+      - Both tools are declared automatic, both bodies answer ok with the saved path, and the persona names the tools.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: resume-latest
+    name: The studio lands on the latest saved work
+    purpose: With nothing asked of the studio and nothing typed, the shipped page reopens the newest My-files record
+      (title, outline, format) instead of an empty editor; ?kind= narrows to that format and an empty list leaves the
+      studio untouched (Roger, 2026-11-02, on the demo).
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/presentations-resume-latest.test.mjs
+    expected:
+      - The saved deck's title and outline fill the editor; an xlsx studio never resumes a pptx; an empty list changes nothing.
+      - The landing paints no phantom empty "making" bar, the AI-partner box takes the rail's width with Dictate and
+        Send under it, and the slide design row is on the canvas (Roger, 2026-11-03, on the demo).
+      - Document mode shows its own design row (Replace/Remove image, no caption knob — the .docx exporter does not
+        render captions), the section textarea holds prose only, and prose edits keep the design directives.
+      - On a 412x915 phone the header is static and compact (never a sticky translucent wall over the content), nothing
+        scrolls sideways, the command rows are one-line ribbons, and a standalone open with nothing saved wears the
+        app's declared light-blue paper look.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+      - harness:oshal-core-root
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: structured-office-model
+    name: Shared editable Office models and calculations
+    purpose: Validate atomic typed operations, exact rich-text ranges, dependency-aware formulas and immutable manual history used by both UI and AI.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/office/model.test.mjs]
+    expected:
+      - Unsupported operations and invalid models never partially mutate saved documents; calculation cycles and unsupported functions are explicit.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: {mode: none}
+    limits: {timeoutMs: 30000, maxMemoryMb: 256}
+    installation: never
+  - id: structured-office-formats
+    name: Actual PPTX DOCX and XLSX editable formats
+    purpose: Round-trip real OOXML through the pinned existing native libraries and inspect visible XML, workbook formulas, stale embedded sources and refused active content.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/office/formats.test.mjs]
+    expected:
+      - Exported files contain actual editable Office content; an externally changed visible file cannot silently restore stale private model metadata.
+      - Explicit paragraph indentation and keep-with-next preserve actual DOCX and PDF geometry; oversized chains split safely and omitted fields retain default layout.
+      - Word RTF preserves escaped Unicode, native lists, indentation, tables and supported inline pictures; unsupported document kinds and oversized output are refused.
+    prerequisites: [runner:node-test, runtime:office-pinned-node-dependencies, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close owned browser contexts and loopback servers; remove synthetic document output."}
+    limits: {timeoutMs: 120000, maxMemoryMb: 768}
+    installation: never
+  - id: structured-office-persistence-and-editing
+    name: Real isolated Office persistence and browser editing
+    purpose: Exercise the actual server and forced-RLS PostgreSQL with original-owner isolation, immutable revisions and retries, then edit real slides, rich text and workbook ranges in Chromium including mobile properties and saved assistant handoff.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/office/store.test.mjs, tests/office/browser.test.mjs]
+    expected:
+      - Manual changes persist through reopen and actual OOXML export; stale revisions and withdrawn grants refuse writes and exact imported originals survive edits.
+      - Dragging is one undoable geometry edit; focused Word drafts save before assistant reads and valid shared properties recover after rejected mobile drafts.
+      - Phone and desktop Word export menus download genuine RTF from the selected saved revision with unchanged revision state and current original-person export authority.
+    prerequisites: [runner:node-test, runtime:office-pinned-node-dependencies, service:disposable-postgres-35689, browser:chromium, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/office/fixture.mjs]
+      cleanup: Remove only each unique fixture database and role and its own HTTP and browser children; preserve the shared disposable service and unrelated data.
+    limits: {timeoutMs: 180000, maxMemoryMb: 1024}
+    installation: never
+  - id: structured-office-transient-exports
+    name: Supplied Word downloads without saved-document writes
+    purpose: Exercise the actual mounted transient export route and pinned serializers with explicit synthetic actor contexts and held real renders.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/office/transient-export.test.mjs]
+    expected:
+      - DOCX, PDF and RTF return real artifact bytes from the exact supplied Word model without SQL writes or external resources.
+      - Current permission or original-person changes refuse delivery after rendering; canceled and expired requests do not release occupied render slots prematurely.
+      - Closed format, digest, request and output limits are enforced with bounded concurrent renders.
+    prerequisites: [runner:node-test, runtime:office-pinned-node-dependencies]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close each owned loopback server and allow held synthetic render work to settle; no provider, personal document or database writes.
+    limits: {timeoutMs: 120000, maxMemoryMb: 768}
+    installation: never
+  - id: office-phone-browser
+    name: Word on a phone starts on an empty paragraph with the panes on screen
+    purpose: >-
+      At 390x844 with touch, a new Word document shows the shared bottom pane bar on screen and under the finger, an empty first
+      paragraph with a placeholder, and typed text as the paragraph's whole text; Office's own menus still open. Real routes over
+      disposable PostgreSQL, the kernel's shared editor from OSHAL_PLATFORM_ROOT.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/office/phone-browser.test.mjs
+    expected:
+      - Every pane button is inside the screen and hit-testable; the first paragraph is empty with a placeholder; typing gives exactly the typed text.
+      - '2.18.7: one app bar row (title with its save state, Save, More) and content within 74 px of the frame; Insert waits in More and a choice there runs and closes More.'
+      - '2.18.7: every drawn Navigation item is under the finger with Your documents open.'
+      - '2.19.0: the bottom bar is the app''s own and under the finger; the caret is on line 1 and the placeholder shows without it; the app row is Back, the name, Undo, Redo, Save and Export in one row; Insert is a sheet whose choice runs and closes it; Your documents is its own first screen with every card and New under the finger.'
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+      - service:postgres-disposable-35689
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only this run's unique fixture database, role, browser context and temporary paths; preserve the shared disposable PostgreSQL 35689.
+    installation: never
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+  - id: office-connected-brief
+    name: Open a connected research brief while Office starts
+    purpose: The real same-origin shell hands off a synthetic creative brief during the Office permission read.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/office/brief-intake-browser.test.mjs]
+    expected:
+      - The offered brief opens in the editable document workspace after permissions load, including when Office has a saved document.
+      - The transferred title and content are exact. Saving creates a new owned revision and preserves the existing document.
+    prerequisites: [runner:node, runtime:chromium, service:postgres-disposable-35689]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the owned fixture browser and remove its unique PostgreSQL database and role.
+    limits: {timeoutMs: 120000, maxMemoryMb: 768}
+    installation: never
+  - id: office-word-desktop-browser
+    name: Word at 1440x900 takes the first click on a paragraph
+    purpose: >-
+      With a real mouse at 1440x900, one click on a paragraph that is not yet selected (a new document's empty first paragraph,
+      then a second paragraph) puts the caret in it and the typed text lands in the model; the round-2 trial check found the first
+      click lost (2026-11-06), and the same proof is red on 7dd7da1d, before the phone rounds. Real routes over disposable
+      PostgreSQL, the kernel's shared editor from OSHAL_PLATFORM_ROOT.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/office/word-desktop-browser.test.mjs
+    expected:
+      - After one click the focused element is that paragraph, and the typed text is the paragraph's text in the model.
+      - One click on a second paragraph moves the caret there; the first keeps its words and the second receives the typing.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+      - service:postgres-disposable-35689
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only this run's unique fixture database, role, browser context and temporary paths; preserve the shared disposable PostgreSQL 35689.
+    installation: never
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+  - id: office-concierge-entry-browser
+    name: Every concierge entry on AI Office opens AI Office's own concierge
+    purpose: >-
+      Roger, 2026-11-17 02:22Z, in production - the Image editor's concierge button could not be clicked, same with AI Office. Open AI Office
+      inside the shipped Today page (the kernel platform export), as its own application and as Create's AI Office screen, over its real routes
+      on disposable PostgreSQL, and press every concierge entry a person sees, as a person does.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/office/concierge-entry-browser.test.mjs
+    expected:
+      - At 1440x900 with a mouse and 412x915 with touch, each concierge entry a person can see (Today's bar Concierge, the floating ball, AI Office's Concierge tab and its bottom bar's Concierge) is pressed with Playwright's own actionability, never forced and never a script click.
+      - Each press opens exactly one window, the one Jarvis chat window with its message box ready, at /api/jarvis/?concierge=presentations&bot=<deck-builder>, from AI Office's own application and from Create's AI Office screen.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+      - service:postgres-disposable-35689
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only this run's unique fixture databases, roles, browser contexts and temporary paths; preserve the shared disposable PostgreSQL 35689.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1536
+    installation: never
+  - id: office-design-standard-browser
+    name: AI Office to the oshal design standard on a phone and a desktop
+    purpose: >-
+      AI Office 2.19.0 against docs/ux/design-standard.md (§3.1, §3.3, §4.3, §4.4, §4.10, §5.1) and the AI Office checklist of REFP
+      CONVENTIONS §5.1, at 412x743 with real touch and at 1440x900: the contract, a blank Word page with the caret on line 1, one
+      app row, the bottom bar, opaque sheets that Back closes, Format's Text and Paragraph tabs, the inert planned controls,
+      the in-page Delete confirm, Your documents and a document opened to read with one Edit, the docked Format | Concierge pane
+      with Zoom Fit keeping the whole slide in view (the regression), and the selection bar. Real routes over disposable
+      PostgreSQL, the kernel's shared editor from OSHAL_PLATFORM_ROOT (a platform with planned-control.js and design-tokens.css).
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/office/design-standard-browser.test.mjs
+    expected:
+      - Nothing saved opens a Word page with the caret on line 1 and no create-or-open box; typing lands in the document and Export becomes the one primary; Save is secondary.
+      - The bottom bar is Format, Insert, Comment, Concierge and More in one row; Slides comes first for a presentation.
+      - Format, Insert, More, Concierge and Export open as opaque modal sheets from the bottom and the browser's Back closes each inside the editor; Highlight follows Text colour; Concierge renders the kernel's live Summarize prompt chip with no duplicate RP-ALL-01 placeholder.
+      - Delete asks in the page and no native dialog opens; with a document saved the first screen is Your documents with one New at the bottom right; an existing document opens to read with one Edit, and Edit shows the tools.
+      - At 1440x900 the Slides pane is 240px, the Format | Concierge pane is beside the canvas and the whole slide stays in view with Format, with Concierge and with a selected shape (red on 2.18.8, where the inspector floated over the canvas).
+      - A text selection raises Cut, Copy, Paste, Comment and More on the float layer next to it, never over it, and Cut removes the selected words.
+      - The Concierge is the one chat window; the phone's sheet holds its message box with the live Summarize starter above it, where a tap lands on it, and at 1440x900 the docked window's composer stays within 20px of the rail's bottom while its own conversation scrolls, with no outer rail, page or window scrollbar.
+      - Generate a draft is a row above the window, never under it, on a desktop and in the phone's sheet, and pressing it puts its starter sentence in the window's own message box with the focus there; the phone's Concierge sheet (412x915) is as tall as a sheet may be and the window takes the rest of it under that row; the window's own Close closes the sheet and keeps the editor (2.20.8; on 2.20.7 the row sat under the window and the Close did nothing in the sheet).
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+      - service:postgres-disposable-35689
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only this run's unique fixture databases, roles, browser contexts and temporary paths; preserve the shared disposable PostgreSQL 35689.
+    installation: never
+    limits:
+      timeoutMs: 300000
+      maxMemoryMb: 1024
+  - id: office-rp-01-07
+    name: AI Office RP-OFF-01..07 collaboration, export, mobile reflow and sharing
+    purpose: >-
+      Verify RP-OFF-01 through RP-OFF-07 across model/OOXML round-trip, multipage PDF and plain-text export, forced-RLS
+      two-person sharing with access auditing and refusal boundaries, and Chromium browser journeys at 412x743 and 1440x900.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/office/rp-office-features.test.mjs
+        - tests/office/rp-office-browser.test.mjs
+    expected:
+      - Run highlight applies to selected runs, renders on page and round-trips through native and external DOCX and PPTX while refusing invalid colours.
+      - Anchored comments with replies and resolved state round-trip through OOXML word/comments.xml and refuse invalid anchors.
+      - Tracked insertions and deletions record author and timestamp, support per-change and bulk accept/reject, and round-trip through OOXML w:ins and w:del.
+      - Find and replace highlights hits on page, respects Match case, cycles next/previous and undoes Replace all in a single undo step.
+      - Multipage PDF 1.7 and plain-text exports render styled pages, lists, tables and embedded images and open cleanly in PDF Workbench.
+      - Mobile view reflows Word pages to frame width without mutating the document model, supports editing and restores page layout when switched off.
+      - Two-person forced-RLS sharing enforces view, comment and edit roles, blocks cross-tenant access, revokes cleanly and records immutable access audit entries.
+      - Leaving the editor page (pagehide, phone and desktop) runs its cleanup without an error; the concierge, the document session and the editor foundation are released and no page error is reported (2.20.7).
+      - Tool routes for office-collaborate-document, office-list-shares, office-share-document, and office-revoke-share enforce role bounds, owner isolation, and revision checks.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+      - service:postgres-disposable-35689
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only this run's unique fixture databases, roles, browser contexts and temporary paths; preserve the shared disposable PostgreSQL 35689.
+    installation: never
+    limits:
+      timeoutMs: 300000
+      maxMemoryMb: 1024
+  - id: read-does-not-write
+    name: Presentations GET routes never write SQL or mirror files
+    purpose: >-
+      Drive every Presentations GET route (office-list-documents, document read, office-read-model-part,
+      selection-part, office-list-shares, office-export-document, revision content, permissions,
+      office-editing-contract, home-summary, smoke, and legacy section reads) against a reader-admitted
+      SQL harness and mounted OSHAL_PACKAGE_DATA_DIR mirror.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/presentations-read-does-not-write.test.mjs
+    expected:
+      - Every GET route executes under BEGIN READ ONLY with zero INSERT, UPDATE, DELETE, CREATE, ALTER, or advisory lock statements.
+      - Collaborator mirror revisions are overlaid in memory on GET without backfilling SQL or mutating mirror files on disk.
+      - Owner document reads, missing-document 404s, share listings, and txt/pptx exports write zero office_editor_share_audit or office_editor_exports rows.
+      - Read-only tool routes office-editing-contract, office-list-documents, office-read-model-part, office-export-document, and office-list-shares answer cleanly with zero SQL mutations.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Remove temporary OSHAL_PACKAGE_DATA_DIR directories and restore module seams after each test.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: speaker-notes
+    name: Speaker notes on screen, PPTX notes page round-trip and concierge updates
+    purpose: >-
+      Verify per-slide speaker notes (CREATE-TOOL-PRESENTATIONS-08) across the structured Office editor and slide workspace:
+      bounded model and outline serialization, native PPTX notesSlide XML export and external PPTX import, Edit & regenerate
+      and reopen persistence, structured `page` patch and Guide `update_slide` / `add_slide` contracts, and Chromium desktop
+      (1440x900) and phone (412x915) UI flows.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/speaker-notes.test.mjs
+    expected:
+      - Presentation pages accept bounded string speaker notes (up to 4000 chars), clear cleanly with empty string, and reject non-string, oversized or Word-page notes.
+      - Exported PPTX archives carry ppt/notesSlides/notesSlideN.xml with exact typed speaker notes and external PPTX import restores them without placeholder chrome.
+      - Speaker notes survive slide switch, undo/redo, save/reopen, Open a file, and Edit & regenerate; Guide update_slide and structured page patch update on-screen notes and export payloads.
+      - Both desktop (1440x900) and phone (412x915) viewports render Speaker notes below the active slide with zero horizontal overflow, hidden for Word and Excel, and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:office-pinned-node-dependencies
+      - browser:chromium
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close owned Chromium contexts and loopback HTTP servers; retain no installed records or external traffic.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: tool-parity-22013
+    name: Workbook tool, cover subtitle and Slack delivery parity
+    purpose: >-
+      Verify CREATE-TOOL-PRESENTATIONS-04, -15 and -20 across manifest/authorization bindings, compiled routes,
+      real OOXML .xlsx/.pptx/.docx outputs, Guide set_subtitle actions, and Chromium desktop (1440x900) and phone
+      (412x915) studio flows.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/tool-parity-22013.test.mjs
+    expected:
+      - 'presentations-create-workbook and presentations-send-slack are bound in authorization.yaml under [document.view, legacy.access] with zero new permissions or roles.'
+      - 'POST /sections/xlsx renders a valid OOXML .xlsx workbook with cover subtitle and openUrl, and PPTX/DOCX/XLSX persist cover subtitle in GET /list for Edit & regenerate.'
+      - 'Guide set_subtitle and set_title.subtitle update #subtitleInput through proposal review; Send to Slack requires channelId and explicit confirmation and renders status strictly via textContent.'
+      - 'Both 1440x900 desktop and 412x915 phone viewports keep #subtitleInput and #slackRow usable with zero horizontal overflow and zero page errors.'
+    prerequisites:
+      - runner:node-test
+      - runtime:office-pinned-node-dependencies
+      - browser:chromium
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close owned Chromium contexts and loopback HTTP servers; retain no installed records or external traffic.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: meeting-recap
+    name: Meeting Recap 7-stage pipeline, RGB scene detection, privacy crop and owner isolation
+    purpose: >-
+      Verify the Meeting Recap pipeline end to end: real ffmpeg 16 kHz mono WAV extraction, RGB colour-space scene
+      detection catching isoluminant colour-only slide transitions missed by greyscale, privacy camera-strip cropping,
+      local-only chunked VoiceService transcription with zero outbound audio bytes, text-only Stage 6 reasoning boundary,
+      full-duration timeline.md and summary.md coverage, valid image+text review.pptx with zero charts, explicit ADR-108
+      save, two-owner 404 isolation, read-only GET SQL admission, and DELETE cleanup.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/meeting-recap.test.mjs
+    expected:
+      - 'Isoluminant colour-only slide transition yields greyscale luma MAD near zero while RGB colour-space MAD exceeds threshold 6.0 and captures both keyframes.'
+      - 'Privacy crop mode right-strip removes the right 22% camera strip from exported keyframe PNGs.'
+      - 'Audio extraction produces 16 kHz mono WAV and local transcription passes bounded WAV chunks to local-stt with zero outbound network audio bytes.'
+      - 'Stage 6 prompt contains only transcript text and keyframe metadata with zero media bytes, and summary sections cover full duration with verbatim timestamped quotes and keyframes.'
+      - 'Rendered review.pptx is a valid OOXML archive with embedded cropped PNG images and zero ppt/charts/ parts; second owner receives 404 on read/artifact/save/delete; GET routes execute read-only.'
+    prerequisites:
+      - runner:node-test
+      - runtime:office-pinned-node-dependencies
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove temporary OSHAL_PACKAGE_DATA_DIR and ffmpeg fixture directories after each test.
+    limits:
+      timeoutMs: 90000
+      maxMemoryMb: 512
+    installation: never
+  - id: meeting-recap-browser
+    name: Meeting Recap UI desktop and phone responsive flow
+    purpose: >-
+      Exercise /api/presentations/recap/app in headless Chromium at 1440x900 desktop and 412x915 phone viewports:
+      upload synthetic mp4 and vtt transcript, complete 7-stage progress, inspect artifact download cards, cropped keyframe
+      gallery, timeline and summary previews, explicit Save to Files, and in-page delete confirmation.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/meeting-recap-browser.test.mjs
+    expected:
+      - 'Both 1440x900 desktop and 412x915 phone viewports render Meeting Recap with zero page errors and zero horizontal overflow.'
+      - 'Uploading a recording and local transcript drives all 7 progress stages to completed and reveals timeline.md, summary.md, review.pptx cards, cropped keyframe images, and Save to Files.'
+    prerequisites:
+      - runner:node-test
+      - runtime:office-pinned-node-dependencies
+      - browser:chromium
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close owned Chromium contexts, loopback HTTP server, and disposable OSHAL_PACKAGE_DATA_DIR workspace.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never

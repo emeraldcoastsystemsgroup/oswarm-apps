@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OSHAL Spotify</title>
+<!-- CHANGE LOG
+     1 | maintainer@emeraldcoastsystemsgroup.com | spotify 1.1.9 (lane CHATCORE3; Roger, 2026-11-16: every concierge is the core
+       Jarvis chat window, with its model menu): the Music Concierge box under the tracks no longer draws a chat of its own over
+       POST /api/spotify/chat. In the same place it holds the kernel's one chat window as the Music Concierge
+       (spotify-concierge, /shared/ui/js/jarvis-chat-frame.js), with its model menu, New conversation, Recent conversations,
+       Files, Tap to talk and Keep trying. Before each turn the window is told what this screen shows (context.screen_state):
+       what is playing, the tracks shown with their URIs, the tracks picked for a playlist, and the playlists. The concierge
+       finds tracks, reads the listener's tastes and builds a playlist with its tools; a playlist approved on its card
+       reloads Your playlists. A plan-music draft goes into the window's message box. A track's + (pick for a playlist) sits
+       above its artwork: the artwork and its glyph came after it in the card and took every press. -->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Home shell opens this page with ?audience=family: what is playing, the
+     playlists and the saved music taste, from the SAME /api/spotify routes the full page reads, painted by the shared
+     kit in the family grammar. On open it reads /config and /profile; only when the connection answers 'ok' does it
+     read /now-playing and /playlists (no top tracks, search, conversation or concierge, and no write). Not connected,
+     the Development Mode allowlist, a Spotify error, a refusal and a failed read each read as what they are. Spotify
+     links open in a new tab. Any other request runs the full Spotify page below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<style>
+  /* This page's body is a flex column; under an audience view it lays out as a block so the kit's root keeps its full width. */
+  html[data-audience] body { display: block; }
+</style>
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var SPOTIFY = /^https:\/\/open\.spotify\.com\//, NONE = '—';
+  function call(path) {
+    return fetch('/api/spotify' + path, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; } return j; });
+    });
+  }
+  function refused(e) { return !!e && (e.status === 401 || e.status === 403); }
+  // A read that may fail on its own answers null, which the view names; a refusal still refuses the whole view.
+  function soft(e) { if (refused(e)) throw e; return null; }
+  function link(url) { return SPOTIFY.test(String(url || '')) ? url : null; }
+  function taste(profile) {
+    var p = profile || {}, genres = p.favorite_genres || [], artists = p.favorite_artists || [];
+    return { kind: 'list', id: 'taste', title: 'Saved music taste', empty: profile ? 'No saved music taste yet. Tell the Music concierge what you like.' : 'Saved music taste could not be read just now.',
+      items: [genres.length ? { icon: '🎼', title: 'Genres', text: genres.slice(0, 12).join(', ') } : null, artists.length ? { icon: '🎤', title: 'Artists', text: artists.slice(0, 12).join(', ') } : null].filter(Boolean) };
+  }
+  function counts(profile, playlists, playing) {
+    var p = profile || {};
+    return [
+      { id: 'playlists', label: 'Playlists', value: playlists ? playlists.length : NONE },
+      { id: 'playing', label: 'Right now', value: playing },
+      { id: 'genres', label: 'Saved genres', value: profile ? (p.favorite_genres || []).length : NONE },
+      { id: 'artists', label: 'Saved artists', value: profile ? (p.favorite_artists || []).length : NONE }
+    ];
+  }
+  function playlistTile(p) {
+    var href = link(p.url);
+    return { icon: '🎧', title: p.name || 'Untitled playlist', text: (Number(p.trackCount) || 0) + ' tracks', meta: p.owner || null, href: href, target: href ? '_blank' : null };
+  }
+  function ready(cfg, profile, now, lists) {
+    var np = now ? now.nowPlaying : null, track = np && np.track, playlists = lists ? lists.playlists || [] : null, me = cfg.me || {}, open = track ? link(track.url) : null;
+    return {
+      kicker: 'Music',
+      title: !now ? 'Spotify is connected' : track ? (np.isPlaying ? 'Now playing: ' : 'Paused: ') + track.title : 'Nothing playing right now',
+      lede: !now ? 'What is playing could not be read just now.' : track ? [track.artist, track.album].filter(Boolean).join(' · ') : me.displayName ? 'Spotify account: ' + me.displayName : 'Spotify is connected.',
+      actions: open ? [{ label: 'Open in Spotify', href: open, target: '_blank', primary: true }] : [],
+      stats: counts(profile, playlists, !now ? NONE : track ? (np.isPlaying ? 'Playing' : 'Paused') : 'Nothing'),
+      sections: [
+        { kind: 'tiles', id: 'playlists', title: 'Playlists', note: playlists && playlists.length ? 'Tap a playlist to open it in Spotify.' : null,
+          empty: playlists ? 'No playlists yet. Build one in Music.' : 'Playlists could not be read just now.', items: (playlists || []).slice(0, 8).map(playlistTile) },
+        taste(profile)
+      ]
+    };
+  }
+  var GATES = {
+    not_connected: { title: 'Connect Spotify to see what is playing', lede: 'Music shows what is playing and your playlists once Spotify is connected. Saved music taste is below.',
+      action: { label: 'Connect Spotify', primary: true, onClick: function () { A.open('/api/connect/spotify/start'); } } },
+    needs_allowlist: { title: 'Spotify needs this account added', lede: 'Spotify is connected, but its app is in Development Mode and blocks every request until the account you signed in with is on its User Management allowlist.',
+      action: { label: 'Open the Spotify dashboard', href: 'https://developer.spotify.com/dashboard', target: '_blank', primary: true } },
+    error: { title: 'Spotify could not be reached', lede: 'Spotify answered the connection check with an error, so what is playing and the playlists are not shown.' }
+  };
+  function gated(status, profile, ctx) {
+    var g = GATES[status], action = g.action || { label: 'Try again', primary: true, onClick: function () { ctx.refresh(); } };
+    return { kicker: 'Music', title: g.title, lede: g.lede, actions: [action], stats: counts(profile, null, NONE), sections: [taste(profile)] };
+  }
+  function family(ctx) {
+    return Promise.all([call('/config'), call('/profile').catch(soft)]).then(function (r) {
+      var cfg = r[0] || {}, profile = r[1] && r[1].profile ? r[1].profile : null, status = cfg.status || (cfg.connected ? 'ok' : 'not_connected');
+      // Live Spotify reads only once the connection answers 'ok': in the other states they fail (HTTP 500) or answer empty.
+      if (status !== 'ok') return gated(GATES[status] ? status : 'error', profile, ctx);
+      return Promise.all([call('/now-playing').catch(soft), call('/playlists').catch(soft)]).then(function (live) { return ready(cfg, profile, live[0], live[1]); });
+    }).catch(function (e) {
+      if (!refused(e)) throw e && e.status >= 500 ? new Error('Music could not check the Spotify connection (HTTP ' + e.status + ').') : e;
+      return { kicker: 'Music', title: e.status === 401 ? 'Sign in to see your music' : 'This account cannot open Spotify',
+        lede: e.status === 401 ? 'Music shows the Spotify connection of whoever is signed in, and this session is not signed in.' : 'The Spotify routes refused this account (HTTP 403).' };
+    });
+  }
+  // ADR-164 D6: the other shells' audience (company) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'spotify', escapeLabel: 'Open Spotify in the cockpit', audiences: { family: family, company: family } });
+})();
+</script>
+<style>
+  /* Local var names are BRIDGED to the cockpit's themed design-system variables by the
+     script below, so this surface follows the operator's selected swarm theme (midnight,
+     daylight, ocean, …). Values here are only dark-midnight fallbacks before the bridge
+     resolves / when opened standalone. Do NOT hardcode brand colors over the theme. */
+  :root{
+    --bg:var(--bg-primary,#181a20); --bg2:var(--bg-card,rgba(24,26,32,.92)); --card:var(--bg-card,rgba(24,26,32,.92)); --card-hover:var(--bg-card-hover,rgba(36,38,48,.98));
+    --border:var(--border-color,#23262f); --border2:var(--border-color-hover,#353945);
+    --text:var(--text-primary,#f4f4f6); --muted:var(--text-secondary,#b1b5c3); --dim:var(--text-muted,#6e7380);
+    --accent:var(--accent-primary,#5e8fff); --accent2:var(--accent-primary-hover,#3b6eea); --accent-glow:var(--accent-glow,rgba(94,143,255,.25));
+    --warn:var(--status-warning,#ff9f0a); --blur:20px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow-x:hidden}
+  input{font-size:16px} /* >=16px stops iOS auto-zoom on focus */
+  body{
+    font-family:'Inter',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    color:var(--text); background:
+      radial-gradient(1200px 600px at 80% -10%, var(--accent-glow), transparent 60%),
+      var(--bg);
+    display:flex; flex-direction:column; min-height:100%;
+  }
+  a{color:inherit}
+  header{display:flex; align-items:center; gap:14px; padding:18px 22px 4px; max-width:1280px; margin:0 auto; width:100%}
+  .logo{width:34px;height:34px;flex:0 0 auto;display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:50%;
+    box-shadow:0 6px 20px var(--accent-glow);font-size:18px;color:#fff}
+  .brand{font-weight:800;letter-spacing:.3px;font-size:19px}
+  .brand small{display:block;font-weight:500;color:var(--muted);font-size:11px;letter-spacing:.6px;text-transform:uppercase}
+  .pill{margin-left:auto;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:7px;
+    background:color-mix(in srgb,var(--card) 70%,transparent);border:1px solid var(--border);padding:7px 12px;border-radius:999px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
+  .dot.on{background:var(--accent);box-shadow:0 0 10px var(--accent-glow)}
+
+  .col{max-width:1280px;width:100%;margin:0 auto;padding:14px 20px}
+
+  /* Connect gate */
+  .gate{margin:40px auto;max-width:520px;text-align:center;background:var(--bg2);border:1px solid var(--border);
+    border-radius:18px;padding:30px 26px;backdrop-filter:blur(var(--blur))}
+  .gate h2{margin:6px 0 8px;font-size:19px}
+  .gate p{color:var(--muted);font-size:14px;line-height:1.6;margin:0 0 18px}
+
+  /* Now playing */
+  .now{display:flex;align-items:center;gap:14px;background:var(--bg2);border:1px solid var(--border);
+    border-radius:16px;padding:12px 16px;backdrop-filter:blur(var(--blur));margin-bottom:6px}
+  .now .art{width:48px;height:48px;border-radius:10px;object-fit:cover;flex:0 0 auto;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;font-size:22px;color:#fff}
+  .now .ti{flex:1;min-width:0}
+  .now .ti .t{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .now .ti .a{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .now .eq{display:flex;gap:3px;align-items:flex-end;height:18px}
+  .now .eq i{width:3px;background:var(--accent);border-radius:2px;animation:eq 1s ease-in-out infinite}
+  .now .eq i:nth-child(2){animation-delay:.2s}.now .eq i:nth-child(3){animation-delay:.4s}.now .eq i:nth-child(4){animation-delay:.1s}
+  @keyframes eq{0%,100%{height:5px}50%{height:18px}}
+
+  .search{display:flex;gap:10px;margin:14px 0 8px}
+  .search input{flex:1;background:var(--bg2);border:1px solid var(--border);color:var(--text);
+    padding:14px 16px;border-radius:14px;font-size:16px;outline:none;backdrop-filter:blur(var(--blur))}
+  .search input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-glow)}
+  .btn{cursor:pointer;border:none;border-radius:12px;font-weight:700;font-size:14px;padding:13px 18px;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--ds-on-accent,var(--text-on-accent,#fff));transition:.15s;white-space:nowrap}
+  /* A link styled as a button is a button: no underline, and it keeps the accent's own ink (UX audit 2026-11-06). */
+  a.btn{display:inline-block;text-decoration:none}
+  /* The gate's "Already connected?" check: a real, keyboard-reachable tertiary button that says what it found. */
+  .linkbtn{appearance:none;background:none;border:0;padding:10px 6px;min-height:44px;font:inherit;font-weight:700;color:var(--accent);cursor:pointer}
+  .linkbtn:disabled{opacity:.7;cursor:progress}
+  .linkbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .btn:hover{filter:brightness(1.08);transform:translateY(-1px)}
+  .btn.ghost{background:var(--card);color:var(--text);border:1px solid var(--border)}
+  .btn.ghost:hover{background:var(--card-hover)}
+  .btn:disabled{opacity:.5;cursor:default;transform:none;filter:none}
+
+  .secrow{display:flex;align-items:center;gap:10px;margin:8px 0 12px}
+  .secrow h2{font-size:15px;margin:0;font-weight:700;letter-spacing:.2px}
+  .secrow .sub{color:var(--muted);font-size:12px;margin-left:auto}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;overflow:hidden;
+    transition:.16s;backdrop-filter:blur(var(--blur))}
+  .card:hover{transform:translateY(-3px);background:var(--card-hover);border-color:var(--border2);
+    box-shadow:0 16px 40px rgba(0,0,0,.45)}
+  .card.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-glow)}
+  .thumb{position:relative;aspect-ratio:1/1;display:block}
+  .thumb .emoji{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:54px;
+    filter:drop-shadow(0 4px 12px rgba(0,0,0,.4))}
+  .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+  .thumb .tag{position:absolute;right:8px;top:8px;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);
+    border-radius:999px;font-size:10px;font-weight:700;padding:3px 7px;color:#fff}
+  /* Above the artwork and its glyph, which come after it in the card and covered it, so a press reached the picture (1.1.9). */
+  .thumb .pick{position:absolute;left:8px;top:8px;z-index:2;width:26px;height:26px;border-radius:50%;border:none;cursor:pointer;
+    background:rgba(0,0,0,.5);color:#fff;font-size:15px;font-weight:800;display:grid;place-items:center;backdrop-filter:blur(6px)}
+  .thumb .pick.on{background:var(--accent);color:#fff}
+  .meta{padding:10px 12px 12px}
+  .meta .name{font-weight:700;font-size:13px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .meta .artist{color:var(--muted);font-size:12px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .meta .play{margin-top:9px;display:inline-flex;align-items:center;gap:6px;text-decoration:none;
+    color:var(--accent);font-weight:700;font-size:12px}
+  .meta .play:hover{color:var(--accent2)}
+
+  /* Playlist builder bar */
+  .builder{position:sticky;bottom:0;z-index:20;display:none;align-items:center;gap:10px;margin-top:14px;
+    background:var(--bg2);border:1px solid var(--accent);border-radius:16px;padding:12px 14px;
+    backdrop-filter:blur(var(--blur));box-shadow:0 -8px 30px rgba(0,0,0,.4)}
+  .builder.show{display:flex}
+  .builder .count{font-weight:800;font-size:14px;white-space:nowrap}
+  .builder input{flex:1;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:11px 13px;border-radius:11px;outline:none}
+  .builder input:focus{border-color:var(--accent)}
+
+  /* Playlists strip */
+  .plrow{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px}
+  .pl{flex:0 0 150px;background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;text-decoration:none;transition:.16s}
+  .pl:hover{background:var(--card-hover);transform:translateY(-2px)}
+  .pl .pa{aspect-ratio:1/1;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;font-size:38px;color:#fff;position:relative}
+  .pl .pa img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .pl .pm{padding:9px 11px}
+  .pl .pm .pn{font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pl .pm .pc{color:var(--muted);font-size:11px;margin-top:2px}
+
+  /* Assistant */
+  .assist{margin:8px auto 24px;max-width:1280px;width:100%;padding:0 20px}
+  /* 1.1.9: the Music Concierge is the kernel's one chat window, which fills this box (its header carries its name). */
+  .concierge-window{height:min(680px,82vh);background:var(--bg2);border:1px solid var(--border);border-radius:18px;overflow:hidden}
+  .concierge-window .jarvis-chat-frame{width:100%;height:100%;border:0;display:block}
+  .concierge-window.assistant-unavailable{height:auto;padding:16px;color:var(--muted);font-size:14px;line-height:1.45}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.25);border-top-color:var(--accent);border-radius:50%;animation:s .7s linear infinite;vertical-align:-2px}
+  @keyframes s{to{transform:rotate(360deg)}}
+  /* Skeleton loaders — a calm shimmer instead of a bare "Loading…" string. */
+  .skel{position:relative;overflow:hidden;background:var(--card);border:1px solid var(--border);border-radius:16px}
+  .skel::after{content:"";position:absolute;inset:0;transform:translateX(-100%);
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent);animation:sh 1.2s infinite}
+  @keyframes sh{100%{transform:translateX(100%)}}
+  .skel.track{aspect-ratio:1/1;border-radius:16px}
+  .skel.pl{flex:0 0 150px;height:188px}
+  .empty{display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--muted);font-size:13px;text-align:center;padding:30px 12px}
+  .empty .ico{font-size:30px;opacity:.5}
+  @media (prefers-reduced-motion:reduce){.skel::after,.spin,.now .eq i{animation:none}}
+  @media (max-width:640px){
+    .col{padding:10px 12px}
+    .assist{padding:0 12px}
+    header{padding:14px 12px 4px;gap:10px}
+    .pill{font-size:11px;padding:6px 10px}
+    .search{flex-wrap:wrap}
+    .search input{width:100%;min-width:0}
+    .search .btn{width:100%}
+    .grid{grid-template-columns:1fr 1fr;gap:10px}
+    .builder{flex-wrap:wrap;gap:8px}
+    .builder .count{width:100%}
+    .builder input{width:100%;min-width:0;flex:1 1 100%}
+    .builder #buildBtn{flex:1}
+    .builder #clearSel{flex:1}
+    .concierge-window{height:min(640px,80vh)}
+  }
+  .btn:focus-visible,.pick:focus-visible,.search input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--accent2);color:#fff;font-weight:700;
+    padding:11px 18px;border-radius:12px;box-shadow:0 10px 30px var(--accent-glow);opacity:0;transition:.25s;pointer-events:none;z-index:50}
+  .toast.show{opacity:1}
+</style>
+<!-- Theme bridge: inherit the cockpit's selected swarm theme (data-theme on the parent
+     shell) by copying its computed design-system variables into this surface, and re-sync
+     whenever the operator changes the theme. Same pattern as the other framework surfaces. -->
+<script>(function(){
+  const M={'--bg':'--bg-primary','--bg2':'--bg-card','--card':'--bg-card','--card-hover':'--bg-card-hover',
+    '--border':'--border-color','--border2':'--border-color-hover','--text':'--text-primary','--muted':'--text-secondary',
+    '--dim':'--text-muted','--accent':'--accent-primary','--accent2':'--accent-primary-hover',
+    '--accent-glow':'--accent-glow','--warn':'--status-warning'};
+  function sync(){try{
+    const p=(window.parent&&window.parent!==window)?window.parent:null; if(!p)return;
+    const cs=p.getComputedStyle(p.document.documentElement);
+    // Matched set or nothing: a parent that names no --bg-primary (the native cockpit) has no background to
+    // pair with its --text-primary, so copying the text alone painted near-white text on this light page.
+    if(!cs.getPropertyValue('--bg-primary').trim()||!cs.getPropertyValue('--text-primary').trim()){
+      for(const k in M)document.documentElement.style.removeProperty(k); return;}
+    for(const k in M){const v=cs.getPropertyValue(M[k]).trim(); if(v)document.documentElement.style.setProperty(k,v);}
+  }catch(e){}}
+  sync();
+  window.addEventListener('storage',e=>{if(e.key==='cockpit-theme')setTimeout(sync,30);});
+  try{const p=window.parent; if(p&&p!==window) new MutationObserver(sync).observe(p.document.documentElement,{attributes:true,attributeFilter:['data-theme']});}catch(e){}
+  document.addEventListener('DOMContentLoaded',sync);
+})();</script>
+  <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+</head>
+<body>
+<section class="col" id="planningPanel" hidden aria-label="Planning draft"><h2>Plan your music</h2><label for="planningDraft">Review your request</label><textarea id="planningDraft" rows="4" maxlength="6000" style="display:block;box-sizing:border-box;width:100%;margin:10px 0;padding:12px;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:12px;font:inherit"></textarea><button type="button" class="btn" id="usePlanningDraft">Use in concierge</button><p id="planningStatus" role="status">Connect below when needed, then move this draft into the concierge. Sending remains your choice.</p></section>
+<section class="col connected-app-actions" aria-label="Connected application actions" style="display:flex;gap:12px;flex-wrap:wrap"></section>
+
+
+  <!-- Connect gate (shown until Spotify is connected) -->
+  <div class="col" id="gateWrap" style="display:none">
+    <div class="gate">
+      <div class="logo" style="margin:0 auto;width:48px;height:48px;font-size:24px">♫</div>
+      <h2>Connect your Spotify</h2>
+      <p>OSHAL searches your Spotify, shows what's playing, and builds playlists right on your account. Pressing play opens in your own Spotify app — OSHAL never touches your password or payment.</p>
+      <a class="btn" id="connectSpotify" href="/api/connect/spotify/start?return=%2Fcockpit%2F%3Fapp%3Dspotify" target="_top">Connect Spotify</a>
+      <p style="margin-top:14px;font-size:12px">Already connected? <button type="button" class="linkbtn" id="recheck">Refresh</button></p>
+      <p style="font-size:12px;margin:0" id="recheckNote" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <!-- Dev-mode allowlist gate (token valid but Spotify 403s every call until the account is registered) -->
+  <div class="col" id="allowWrap" style="display:none">
+    <div class="gate">
+      <div class="logo" style="margin:0 auto;width:48px;height:48px;font-size:24px">♫</div>
+      <h2>Almost there — add your account on Spotify</h2>
+      <p>You're connected, but your Spotify app is in <b>Development Mode</b>, so Spotify blocks every request (403) until the account you signed in with is on the app's allowlist.</p>
+      <p style="text-align:left">
+        1. Open <a class="play" style="color:var(--accent);font-weight:700" href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> → your app<br>
+        2. Go to <b>User Management</b><br>
+        3. Add your name + the <b>email on your Spotify account</b>, then Save<br>
+        4. Come back and hit Refresh
+      </p>
+      <a class="btn" href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Open Spotify dashboard</a>
+      <p style="margin-top:14px;font-size:12px"><button type="button" class="linkbtn" id="recheck2">Refresh</button> · still stuck? disconnect &amp; reconnect on the <a class="play" style="color:var(--accent)" href="/utilities" target="_top">Connections</a> page</p>
+    </div>
+  </div>
+
+  <!-- Main app (shown when connected) -->
+  <div id="appWrap" style="display:none">
+    <div class="col">
+      <div class="now" id="now" style="display:none">
+        <div class="art" id="nowArt">♫</div>
+        <div class="ti"><div class="t" id="nowT">—</div><div class="a" id="nowA"></div></div>
+        <div class="eq"><i></i><i></i><i></i><i></i></div>
+      </div>
+
+      <div class="search">
+        <input id="q" placeholder="Search a song, artist, or vibe — “lo-fi focus”, “Daft Punk”…" />
+        <button class="btn" id="goBtn">Search</button>
+      </div>
+
+      <div class="secrow"><h2 id="secTitle">Your top tracks</h2><span class="sub" id="secSub"></span></div>
+      <div class="grid" id="grid"></div>
+
+      <div class="builder" id="builder">
+        <span class="count" id="selCount">0 selected</span>
+        <input id="plName" placeholder="Playlist name — “Deep Focus”…" />
+        <button class="btn" id="buildBtn">Create on Spotify →</button>
+        <button class="btn ghost" id="clearSel">Clear</button>
+      </div>
+
+      <div class="secrow" style="margin-top:22px"><h2>Your playlists</h2></div>
+      <div class="plrow" id="playlists"><div class="skel pl"></div><div class="skel pl"></div><div class="skel pl"></div></div>
+    </div>
+
+    <!-- The Music Concierge (1.1.9): the kernel's one chat window, mounted by the module script at the end of the page. -->
+    <section class="assist" aria-label="Music Concierge">
+      <div class="concierge-window" id="spotifyConcierge"></div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+const API='/api/spotify';
+const $=s=>document.querySelector(s);
+const selected=new Map(); // id -> track
+// What each part of the screen last showed, so the concierge window is told it before each turn (spotifyScreen below).
+const shown={title:'Your top tracks',tracks:[],playlists:[],playing:null};
+
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),2100);}
+function esc(s){const d=document.createElement('div');d.textContent=String(s==null?'':s);return d.innerHTML;}
+function skeletons(n,cls){return Array.from({length:n},()=>`<div class="skel ${cls}"></div>`).join('');}
+function emptyState(glyph,msg){return `<div class="empty"><div class="ico">${glyph}</div><div>${esc(msg)}</div></div>`;}
+async function jget(u){const r=await fetch(u);return r.json();}
+async function jpost(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});return r.json();}
+
+// ── Track cards ────────────────────────────────────────────────────────────--
+function trackCard(o){
+  const el=document.createElement('div');el.className='card'+(selected.has(o.id)?' sel':'');
+  const img=o.imageUrl?`<img src="${o.imageUrl}" onerror="this.remove()" alt="${esc(o.title)} album art" loading="lazy">`:'';
+  const exp=o.explicit?`<span class="tag" title="Explicit">E</span>`:'';
+  const picked=selected.has(o.id);
+  el.innerHTML=`<div class="thumb">
+      <button class="pick${picked?' on':''}" aria-pressed="${picked}" aria-label="${picked?'Remove from':'Add to'} playlist selection">${picked?'✓':'+'}</button>
+      <span class="emoji" aria-hidden="true">🎵</span>${img}${exp}</div>
+    <div class="meta"><div class="name" title="${esc(o.title)}">${esc(o.title)}</div><div class="artist" title="${esc(o.artist)}">${esc(o.artist)}</div>
+      <a class="play" href="${o.url}" target="_blank" rel="noopener" aria-label="Open ${esc(o.title)} in Spotify">▶ Open in Spotify</a></div>`;
+  el.querySelector('.pick').onclick=(e)=>{e.stopPropagation();toggleSelect(o,el);};
+  return el;
+}
+function renderTracks(items,title,sub){
+  shown.title=title;shown.tracks=items||[];
+  $('#secTitle').textContent=title;$('#secSub').textContent=sub||'';
+  const grid=$('#grid');grid.innerHTML='';
+  (items||[]).forEach(o=>grid.appendChild(trackCard(o)));
+  if(!(items||[]).length) grid.innerHTML=emptyState('🔍','Nothing found — try another song, artist, or vibe.');
+}
+
+// ── Playlist selection / build ───────────────────────────────────────────────
+function toggleSelect(o,el){
+  if(selected.has(o.id)){selected.delete(o.id);el.classList.remove('sel');el.querySelector('.pick').classList.remove('on');el.querySelector('.pick').textContent='+';}
+  else{selected.set(o.id,o);el.classList.add('sel');el.querySelector('.pick').classList.add('on');el.querySelector('.pick').textContent='✓';}
+  refreshBuilder();
+}
+function refreshBuilder(){
+  const n=selected.size;
+  $('#builder').classList.toggle('show',n>0);
+  $('#selCount').textContent=n+' selected';
+}
+$('#clearSel').onclick=()=>{selected.clear();document.querySelectorAll('.card.sel').forEach(c=>{c.classList.remove('sel');const p=c.querySelector('.pick');p.classList.remove('on');p.textContent='+';});refreshBuilder();};
+$('#buildBtn').onclick=async()=>{
+  const name=$('#plName').value.trim()||'OSHAL Mix';
+  const uris=[...selected.values()].map(t=>t.uri).filter(Boolean);
+  if(!uris.length){toast('Pick a few tracks first');return;}
+  const b=$('#buildBtn');b.disabled=true;b.innerHTML='Creating… <span class="spin"></span>';
+  const d=await jpost(`${API}/playlist`,{name,trackUris:uris});
+  b.disabled=false;b.textContent='Create on Spotify →';
+  if(d.playlist&&d.playlist.url){toast('Playlist created — opening Spotify');window.open(d.playlist.url,'_blank');$('#clearSel').click();$('#plName').value='';loadPlaylists();}
+  else toast(d.error||'Could not create playlist');
+};
+
+// ── Search ───────────────────────────────────────────────────────────────────
+async function search(q){
+  const grid=$('#grid');grid.innerHTML=skeletons(10,'track');
+  $('#secTitle').textContent=q?`Results for “${q}”`:'Your top tracks';$('#secSub').textContent='';
+  const go=$('#goBtn');go.disabled=true;
+  try{
+    const d=q?await jget(`${API}/search?q=${encodeURIComponent(q)}&limit=18`):await jget(`${API}/top-tracks`);
+    if(d&&d.error&&!(d.items||[]).length){grid.innerHTML=emptyState('⚠️',d.error);return;}
+    renderTracks(d.items,q?`Results for “${q}”`:'Your top tracks',(d.items||[]).length?'tap + to add to a playlist':'');
+  }catch(e){grid.innerHTML=emptyState('⚠️','Couldn’t reach Spotify — try again.');}
+  finally{go.disabled=false;}
+}
+$('#goBtn').onclick=()=>search($('#q').value.trim());
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter')search($('#q').value.trim());});
+
+// ── Now playing + playlists ───────────────────────────────────────────────────
+async function loadNow(){
+  try{const d=await jget(`${API}/now-playing`);
+    shown.playing=d.nowPlaying&&d.nowPlaying.track?d.nowPlaying:null;
+    if(d.nowPlaying&&d.nowPlaying.track){const t=d.nowPlaying.track;
+      $('#now').style.display='flex';$('#nowT').textContent=t.title;$('#nowA').textContent=t.artist;
+      $('#nowArt').innerHTML=t.imageUrl?`<img src="${t.imageUrl}" style="width:100%;height:100%;object-fit:cover;border-radius:10px">`:'♫';
+    } else $('#now').style.display='none';
+  }catch(e){$('#now').style.display='none';}
+}
+async function loadPlaylists(){
+  const box=$('#playlists');box.innerHTML=skeletons(5,'pl');
+  try{const d=await jget(`${API}/playlists`);const pls=d.playlists||[];shown.playlists=pls;
+    if(!pls.length){box.innerHTML=emptyState('🎧','No playlists yet — select a few tracks above to build one.');return;}
+    box.innerHTML='';pls.forEach(p=>{
+      const a=document.createElement('a');a.className='pl';a.href=p.url;a.target='_blank';a.rel='noopener';
+      const img=p.imageUrl?`<img src="${p.imageUrl}" onerror="this.remove()" alt="">`:'';
+      a.title=p.name;a.setAttribute('aria-label',`Open playlist ${p.name} (${p.trackCount} tracks) in Spotify`);
+      a.innerHTML=`<div class="pa">${img}🎧</div><div class="pm"><div class="pn">${esc(p.name)}</div><div class="pc">${p.trackCount} tracks</div></div>`;
+      box.appendChild(a);
+    });
+  }catch(e){box.innerHTML=emptyState('⚠️','Could not load your playlists.');}
+}
+
+// ── The Music Concierge: the kernel's one chat window (1.1.9) ─────────────────
+// What the window is told this screen shows, read fresh before each turn (context.screen_state, in the kernel's
+// screen-snapshot shape): what is playing, the tracks shown with the URIs build-playlist takes, the tracks picked for a
+// playlist and the playlists.
+function trackLine(t){return [t.title,t.artist,t.uri?`uri ${t.uri}`:''].filter(Boolean).join(' / ');}
+function spotifyScreen(){
+  const lines=[];
+  if(shown.playing&&shown.playing.track)lines.push(`${shown.playing.isPlaying===false?'Paused':'Now playing'}: ${trackLine(shown.playing.track)}`);
+  lines.push(`[field] Search a song, artist, or vibe: ${$('#q').value.trim()||'(empty)'}`);
+  lines.push(`# ${shown.title} (${shown.tracks.length})`);shown.tracks.forEach(t=>lines.push(trackLine(t)));
+  if(selected.size){lines.push(`# Picked for a playlist (${selected.size})`);selected.forEach(t=>lines.push(trackLine(t)));
+    lines.push(`[field] Playlist name: ${$('#plName').value.trim()||'(empty)'}`);}
+  lines.push(`# Your playlists (${shown.playlists.length})`);shown.playlists.forEach(p=>lines.push(`${p.name} / ${p.trackCount} tracks`));
+  return {title:`Music: ${shown.title}`,tab:'Music',text:lines.join('\n').slice(0,9000)};
+}
+// A playlist the listener approved on the concierge's card is on their Spotify now: Your playlists reads again.
+window.addEventListener('oshal-package-tool-done',e=>{if(e.detail&&e.detail.app==='spotify')loadPlaylists();});
+
+// ── Boot ─────────────────────────────────────────────────────────────────────
+// "Already connected? Refresh" says it is checking, then what it found (it fired a silent read before: UX audit 2026-11-06).
+const RECHECK_RESULT={ok:'Connected. Opening your music…',needs_allowlist:'Connected, but Spotify still blocks this account: add it on the Spotify dashboard.',
+  error:'Spotify answered with an error. Try again in a moment.',not_connected:'Still not connected. Press Connect Spotify to sign in.'};
+async function recheck(btn){
+  btn.disabled=true;const label=btn.textContent;btn.textContent='Checking…';
+  const status=await boot();
+  btn.disabled=false;btn.textContent=label;
+  const note=$('#recheckNote');if(note)note.textContent=RECHECK_RESULT[status]||RECHECK_RESULT.not_connected;
+  return status;
+}
+$('#recheck').onclick=()=>recheck($('#recheck'));
+$('#recheck2').onclick=()=>recheck($('#recheck2'));
+async function boot(){
+  let c={};try{c=await jget(`${API}/config`);}catch(e){}
+  const status=c.status||(c.connected?'ok':'not_connected');
+  const ready=status==='ok';
+  // Three states: not connected → connect gate; connected but Spotify 403s (dev-mode
+  // allowlist) → the allowlist gate with the fix; ok → the full app.
+  $('#gateWrap').style.display=(status==='not_connected'||status==='error')?'block':'none';
+  $('#allowWrap').style.display=status==='needs_allowlist'?'block':'none';
+  $('#appWrap').style.display=ready?'block':'none';
+  if(!ready)return status;
+  search('');loadNow();loadPlaylists();
+  return status;
+}
+// The full page only: under an audience view the shared kit paints instead (see the head script).
+if (!window.AppView || !AppView.active()) boot();
+</script>
+
+<script type="module">
+import {receiveHandoff} from '/cockpit/js/app-handoff.js';
+import {mountConnectedActions} from '/cockpit/js/app-workflows.js';
+// The full page only: under an audience view no handoff listener is added and no connected-actions offer is fetched.
+if (!window.AppView || !AppView.active()) {
+const panel=document.getElementById('planningPanel'),draft=document.getElementById('planningDraft');
+receiveHandoff({"app":"spotify","action":"plan-music","contextType":"planning-brief","version":1,"fields":["title","notes","sourceUrl"]},context=>{draft.value=[context.title,context.notes,context.sourceUrl?'Source: '+context.sourceUrl:''].filter(Boolean).join('\n\n');panel.hidden=false;draft.focus();});
+document.getElementById('usePlanningDraft').onclick=()=>{if(document.getElementById('appWrap').style.display==='none'){document.getElementById('planningStatus').textContent='Your draft is ready. Complete the connection below, refresh its status, then use this draft.';return;}document.getElementById('spotifyConcierge').scrollIntoView({block:'center'});void window.__spotifyChat?.then(chat=>chat?.focus(draft.value.trim()));document.getElementById('planningStatus').textContent='Draft copied to the concierge. Review it and choose Send when ready.';};
+const element=document.querySelector('.connected-app-actions');
+// The offers continue from a request: the concierge and search (inside #appWrap, shown only when connected) or a
+// received planning draft. With neither on screen there is nothing to hand on, so the offers stay hidden instead of
+// answering every tap with "select or enter the work".
+const appWrap=document.getElementById('appWrap');
+const syncOffers=()=>{element.style.display=(appWrap.style.display==='none'&&panel.hidden)?'none':'flex';};
+syncOffers();if(typeof MutationObserver==='function'){new MutationObserver(syncOffers).observe(appWrap,{attributes:true,attributeFilter:['style']});new MutationObserver(syncOffers).observe(panel,{attributes:true,attributeFilter:['hidden']});}
+void mountConnectedActions({app:"spotify",element,contextForOffer:()=>{const notes=(panel.hidden?'':draft.value.trim())||document.getElementById('q').value.trim();return notes?{title:"Plan around my music request",notes:notes.slice(0,2000)}:null;}}).then(()=>element.querySelectorAll('button').forEach(b=>b.classList.add('btn')));
+}
+</script>
+
+<!-- The Music Concierge (1.1.9): the kernel's one chat window as this application's concierge, the same window every
+     concierge is, with its model menu, conversations, Files, Tap to talk and Keep trying. It sits where the page's own
+     chat box was, under the tracks and playlists, and is told this screen before each turn (spotifyScreen above). -->
+<script type="module">
+// The full page only: under an audience view no concierge is offered, so no chat window loads behind it.
+if (!window.AppView || !AppView.active()) {
+  const host=document.getElementById('spotifyConcierge');
+  const PROMPTS=['Make me a 10-song rainy-day playlist','Something like Tame Impala','What am I listening to?'];
+  const HELP='Tell me a mood, an artist or what it is for. I find real tracks on your Spotify, keep your tastes and build a playlist on your account once you approve it.';
+  // A promise of the mounted window: a plan-music draft puts the listener in its message box.
+  window.__spotifyChat=(async()=>{
+    try{
+      const {mountJarvisChat}=await import('/shared/ui/js/jarvis-chat-frame.js');
+      return mountJarvisChat(host,{app:'spotify',bot:'spotify-concierge',title:'Music Concierge',closable:false,lazy:true,
+        prompts:PROMPTS.map(prompt=>({label:prompt,prompt})),help:HELP,chatHost:{prepare:async()=>({screen_state:window.spotifyScreen()})}});
+    }catch(err){
+      host.classList.add('assistant-unavailable');
+      host.textContent='The Music Concierge needs Open Swarm\'s chat window, which this installation does not serve. Search, playlists and Create on Spotify work without it.';
+      console.warn('[spotify] concierge window unavailable',err&&err.message);
+      return null;
+    }
+  })();
+}
+</script>
+</body>
+</html>

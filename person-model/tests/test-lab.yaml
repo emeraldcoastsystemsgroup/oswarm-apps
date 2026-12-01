@@ -1,0 +1,69 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register readiness smoke and Ambient Recall surface empty-state + pre-promotion 404 acceptance suite.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Document Continuous Profile Learning and Eavesdrop Business Cards verification in ambient-recall-surface e2e case.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Set ambient-recall-surface level to browser to satisfy the closed Test Lab level enum.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.2.5: register phone-first-screen (lane mobilesweep1): the page in a stand-in Today at 412x915, 390x844, 360x780 and 1440x900.
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify metadata-only readiness without model spend or user data reads.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed person-model package identity satisfies its manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+  - id: ambient-recall-surface
+    name: Ambient Recall unhidden tile, Continuous Profile Learning, Business Cards, and pre-promotion 404 grace
+    purpose: Verify person-model 1.2.1 manifest unhide, inline concierge contract, Continuous Profile Learning & Eavesdrop Business Cards UI/API, and Chromium rendering of empty states across projection, recall, asks, people, and trends as well as HTTP 404 pre-promotion grace.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/person-model-surface.test.cjs
+    expected:
+      - Manifest declares active Ambient Recall tile at /api/person-model/app, lastingStorage, and route-backed profile/card tools.
+      - Profile & Cards tab renders the owner's continuously learned profile, teaches new facts, and creates/updates Eavesdrop Business Cards.
+      - Recall, Asks, People, Trends, and Projection render clean empty states when transcript arrays are empty.
+      - Pre-promotion HTTP 404 responses on /api/jarvis/ambient/person/* render calm empty-preview notices without page errors.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close ephemeral loopback server, headless browser context, and temporary dataDir.
+    limits:
+      timeoutMs: 45000
+    installation: never
+  - id: phone-first-screen
+    name: Ambient Recall opens on its recall field on a phone
+    purpose: "Guard 1.2.5 (lane mobilesweep1): inside a stand-in for Today at 412x915, 390x844 and 360x780 with touch the recall field starts within the top quarter of the screen (it was 408 px, 45%), the title and paragraph are not drawn, the five tabs are one row whose last tab is in reach, nothing scrolls sideways and nothing to tap sits under the floating Jarvis button at the end; at 1440x900 the desktop keeps its title, paragraph and one tab row."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/person-model-surface.test.cjs
+    expected:
+      - At 412, 390 and 360 px wide the recall field starts within the top quarter of the screen, under one row of tabs.
+      - The page's title and paragraph are not drawn on a phone; the desktop keeps them.
+      - No sideways page scroll, and nothing to tap under the floating Jarvis button at the end of the page.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the loopback server, the headless browser and the temporary dataDir.
+    limits:
+      timeoutMs: 90000
+    installation: never

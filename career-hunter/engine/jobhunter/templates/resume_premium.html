@@ -1,0 +1,104 @@
+<!-- CHANGE LOG
+SEQ | AUTHOR | DESCRIPTION
+1 | maintainer@emeraldcoastsystemsgroup.com | Preserve explicit employer/client hierarchy with independent records, subtle indentation and consistent editor/export identity.
+2 | maintainer@emeraldcoastsystemsgroup.com | 1.68.15: remove blind boldmetrics auto-bolding on numbers in experience bullets for clean ATS executive typography.
+3 | maintainer@emeraldcoastsystemsgroup.com | 1.68.20: render clean single-line candidate name without appended credentials, verbatim tailored headline, and compact 2-line contact header.
+-->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Resume {{ contact.name }}</title>
+<style>
+  /* PREMIUM (full): clean, traditional single-column EXECUTIVE format, the market-leader
+     standard for a 2-page senior résumé. Quiet navy accents, thin rules, serif headings.
+     Full width on every page (no empty sidebar), ATS-safe (real text, one column). */
+  @page { size: Letter; margin: 0.5in; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin:0; font-family:"Calibri","Segoe UI","Arial",sans-serif; color:#23303c;
+         font-size:10pt; line-height:1.3; }
+  .name { font-family:"Georgia","Cambria",serif; font-size:23pt; font-weight:700; color:#16304F; letter-spacing:.3px; }
+  .headline { font-size:10.5pt; color:#16304F; font-weight:700; margin-top:2px; }
+  .contact { font-size:9pt; color:#4a5662; margin-top:5px; }
+  .contact b { color:#16304F; }
+  hr.rule { border:none; border-top:2px solid #16304F; margin:8px 0 0; }
+  h2 { font-family:"Georgia","Cambria",serif; font-size:10.5pt; color:#16304F; text-transform:uppercase;
+       letter-spacing:.7px; margin:13px 0 5px; padding-bottom:2px; border-bottom:1px solid #c9d3df; break-after:avoid; }
+  .summary { color:#2b3946; }
+  .comp { font-size:9.6pt; color:#33414f; }
+  .role-child { margin-left: 0.25in; }
+  .role-child ul { padding-left: 0.175in; }
+  .engagement-label { margin-left: 0.25in; font-weight: bold; break-after: avoid; page-break-after: avoid; }
+  .role-h, .role ul { break-before: avoid; page-break-before: avoid; }
+  .role { margin-bottom:8px; break-inside:avoid; page-break-inside:avoid; }
+  .role-h { display:flex; justify-content:space-between; align-items:baseline; gap:14px; }
+  .rt { font-weight:700; color:#16222e; font-size:10.4pt; }
+  .ro { color:#3d4b5a; font-style:italic; }
+  .rs { color:#6a7787; font-size:9pt; white-space:nowrap; }
+  ul { margin:3px 0 0; padding-left:17px; } li { margin:2px 0; line-height:1.3; }
+  .foot { font-size:9.4pt; color:#33414f; margin-top:1px; }
+  .foot .lbl { color:#16304F; font-weight:700; }
+</style></head>
+<body>
+  <div class="name">{{ contact.name }}</div>
+  {% if r.headline %}<div class="headline">{{ r.headline }}</div>{% endif %}
+  {%- set line1 = [] -%}
+  {%- if contact.location %}{% set _ = line1.append(contact.location) %}{% endif -%}
+  {%- if contact.phone %}{% set _ = line1.append(contact.phone) %}{% endif -%}
+  {%- if contact.email %}{% set _ = line1.append(contact.email) %}{% endif -%}
+  {%- set line2 = [] -%}
+  {%- if contact.linkedin %}{% set _ = line2.append(contact.linkedin) %}{% endif -%}
+  {%- if contact.citizenship %}{% set _ = line2.append(contact.citizenship) %}{% endif -%}
+  {%- if r.clearance or contact.clearance %}{% set _ = line2.append(r.clearance or contact.clearance) %}{% endif -%}
+  {% if line1 %}<div class="contact">{{ line1 | join('  |  ') }}</div>{% endif %}
+  {% if line2 %}<div class="contact">{{ line2 | join('  |  ') }}</div>{% endif %}
+  <hr class="rule">
+
+  <h2>Professional Summary</h2>
+  <div class="summary">{{ r.summary }}</div>
+
+  {% if r.competencies %}<h2>Core Competencies</h2><div class="comp">{{ r.competencies | join('  ·  ') }}</div>{% endif %}
+
+  <h2>Professional Experience</h2>
+  {% for e in r.experience %}
+  {% if e.group_heading %}<div class="engagement-label">{{ e.group_heading }}</div>{% endif %}
+  <div class="role{% if e.parent_role_id %} role-child{% endif %}">
+    <div class="role-h">
+      <div><span class="rt">{{ e.title }}</span><span class="ro">, {{ e.org }}</span></div>
+      <div class="rs">{{ e.span }}</div>
+    </div>
+    <ul>{% for b in e.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
+  </div>
+  {% endfor %}
+
+  {% if r.open_source %}
+  <h2>Open Source &amp; Independent R&amp;D</h2>
+  {% for e in r.open_source %}
+  <div class="role">
+    <div class="role-h">
+      <div><span class="rt">{{ e.title }}</span>{% if e.org %}<span class="ro">, {{ e.org }}</span>{% endif %}</div>
+      <div class="rs">{{ e.span }}</div>
+    </div>
+    <ul>{% for b in e.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
+  </div>
+  {% endfor %}
+  {% endif %}
+  {% if r.additional_experience %}
+  <h2>Additional Experience</h2>
+  {% for e in r.additional_experience %}
+  <div class="role">
+    <div class="role-h">
+      <div><span class="rt">{{ e.title }}</span>{% if e.org %}<span class="ro">, {{ e.org }}</span>{% endif %}</div>
+      <div class="rs">{{ e.span }}</div>
+    </div>
+    <ul>{% for b in e.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  {% if r.skills %}<h2>Technical Skills</h2><div class="foot">{{ r.skills | join('  ·  ') }}</div>{% endif %}
+
+  <h2>Education &amp; Certifications</h2>
+  <div class="foot">
+    {% if r.education %}<span class="lbl">Education:</span> {{ r.education | join('  ·  ') }}{% endif %}
+    {% if r.certifications %}<br><span class="lbl">Certifications:</span> {{ r.certifications | join('  ·  ') }}{% endif %}
+    {% if r.clearance or contact.clearance %}<br><span class="lbl">Clearance:</span> {{ r.clearance or contact.clearance }}{% endif %}
+  </div>
+</body></html>

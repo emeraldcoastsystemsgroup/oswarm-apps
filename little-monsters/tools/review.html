@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Monsters — Review</title>
+<!--
+  CHANGE LOG
+  ---------------------------------------------------------------------------
+  SEQ | AUTHOR                                    | DESCRIPTION
+  ---------------------------------------------------------------------------
+  1   | maintainer@emeraldcoastsystemsgroup.com   | Review surface: home-summary metrics and recorded evidence, a next-brief form, and connected-app actions (app-workflows handoff) that continue the work in the app that owns the next step
+  2   | maintainer@emeraldcoastsystemsgroup.com   | Little Monsters design system: the shared bootstrap now carries the classroom default and the pinned midnight skin, dark color-scheme and page palette variables are gone; package stylesheet and page frame; hero, stat tiles for metrics, two-column layout (recorded work beside the brief), system fields, buttons, list items and empty states; connected-action buttons take system button classes after they mount; unused receiveHandoff import dropped; "—" for a metric without a value, the summary's as-of time and partial flag shown
+  3   | maintainer@emeraldcoastsystemsgroup.com   | UX audit 2026-11-06 (the dead 'Your next brief' form, @ux-career's fix shape): the brief is shown only when mountConnectedActions renders an action (none since kernel 5174083d turned the shared panel off), so it never takes text and loses it; 'Use this evidence' appears only then. Guard: tests/lm-review-brief.test.cjs.
+  ---------------------------------------------------------------------------
+-->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js" data-theme-default="classroom"></script>
+<link rel="stylesheet" href="/api/education/education.css">
+<style>
+  /* app-workflows.js mounts a heading, buttons, notes and a status into this box; lay them out with tokens. */
+  .connected-app-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+  .connected-app-actions > strong { flex-basis: 100%; font-size: 13px; font-weight: 700; color: var(--lm-ink-2); }
+  .connected-app-actions > small { flex-basis: 100%; font-size: 12.5px; color: var(--lm-muted); }
+  .connected-app-actions > p[role="status"] { flex-basis: 100%; margin: 0; min-height: 20px; font-size: 13px; color: var(--lm-ink-2); overflow-wrap: anywhere; }
+  #notes { min-height: 190px; }
+  #status { color: var(--lm-accent); font-weight: 600; overflow-wrap: anywhere; }
+  .lm-item .lm-item-body strong { white-space: normal; }
+</style>
+</head>
+<body>
+<main class="lm-page">
+  <header class="lm-hero">
+    <div>
+      <div class="lm-eyebrow">Learning and recreation</div>
+      <h1 class="lm-display">Little Monsters Review</h1>
+      <p class="lm-lead">Review recorded work and its evidence.</p>
+    </div>
+    <img class="lm-hero-art" src="/api/education/logo-256.png" alt="" width="168" height="162">
+  </header>
+
+  <section class="lm-section" aria-label="Saved work metrics">
+    <div id="metrics" class="lm-grid is-tight" style="--min:150px"></div>
+    <div id="partial" class="lm-callout is-warning lm-mt-md hide">Some sources did not answer, so these numbers may be incomplete.</div>
+  </section>
+
+  <div class="lm-columns">
+    <section class="lm-card" aria-labelledby="recordsTitle">
+      <div class="lm-section-head"><h2 id="recordsTitle">Recorded work</h2><button type="button" id="refresh" class="lm-btn lm-btn-ghost">Refresh evidence</button></div>
+      <div id="records" class="lm-loading">Loading saved evidence…</div>
+      <p class="lm-help lm-mt-md" id="asOf"></p>
+    </section>
+
+    <section class="lm-card" aria-labelledby="briefTitle" id="briefPanel" hidden>
+      <div class="lm-section-head"><h2 id="briefTitle">Your next brief</h2></div>
+      <div class="lm-field"><label for="title">Title</label><input id="title" class="lm-input" maxlength="120" placeholder="What should happen next?" autocomplete="off"></div>
+      <div class="lm-field"><label for="notes">Brief</label><textarea id="notes" class="lm-input" maxlength="2000" placeholder="Select recorded work or write a new brief."></textarea></div>
+      <div class="lm-field"><label for="sourceUrl">Source link</label><input id="sourceUrl" class="lm-input" type="url" maxlength="2000" placeholder="https://…" autocomplete="off"></div>
+      <div class="connected-app-actions"></div>
+      <p id="status" class="lm-status lm-mt-md" role="status" aria-live="polite"></p>
+      <p class="lm-help">Connected actions open editable drafts. Review and approve any publishing or generation in the destination app.</p>
+    </section>
+  </div>
+</main>
+
+<script src="/api/education/mascot.js?v=4"></script>
+<script type="module">
+import { mountConnectedActions } from '/cockpit/js/app-workflows.js';
+const app = "little-monsters", title = document.querySelector('#title'), notes = document.querySelector('#notes'), sourceUrl = document.querySelector('#sourceUrl'), status = document.querySelector('#status');
+const fill = c => { title.value = String(c.title || '').slice(0, 120); notes.value = String(c.notes || '').slice(0, 2000); sourceUrl.value = c.sourceUrl || ''; };
+const actions = document.querySelector('.connected-app-actions');
+try { await mountConnectedActions({ app, element: actions, contextForOffer: () => notes.value.trim() ? { title: title.value.trim(), notes: notes.value.trim(), sourceUrl: sourceUrl.value.trim() } : null }); } catch (_) { /* no connected target: the brief stays hidden */ }
+actions.querySelectorAll('button').forEach(b => b.classList.add('lm-btn', 'lm-btn-soft'));
+/* The brief only exists to hand work to a connected app; with no action it would take text and lose it. */
+const hasActions = Boolean(actions.querySelector('button,a'));
+document.querySelector('#briefPanel').hidden = !hasActions;
+
+function stat(value, label) {
+  const card = document.createElement('div'); card.className = 'lm-stat';
+  const v = document.createElement('div'); v.className = 'lm-stat-value'; v.textContent = value == null || value === '' ? '—' : String(value);
+  const l = document.createElement('div'); l.className = 'lm-stat-label'; l.textContent = label;
+  card.append(v, l); return card;
+}
+function emptyState(icon, headline, detail) {
+  const box = document.createElement('div'); box.className = 'lm-empty';
+  const i = document.createElement('div'); i.className = 'lm-empty-icon'; i.textContent = icon;
+  const h = document.createElement('strong'); h.textContent = headline;
+  box.append(i, h, document.createTextNode(detail)); return box;
+}
+const localInstants=t=>String(t).replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})/g,m=>{const d=new Date(m);return Number.isFinite(d.getTime())?d.toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):m;});
+function record(item) {
+  const el = document.createElement('li'); el.className = 'lm-item';
+  const body = document.createElement('div'); body.className = 'lm-item-body';
+  const heading = document.createElement('strong'); heading.textContent = item.text; body.append(heading);
+  if (item.detail) { const detail = document.createElement('small'); detail.textContent = localInstants(item.detail); body.append(detail); }
+  el.append(body);
+  const context = item.actions?.[0]?.context;
+  if (context && hasActions) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'lm-btn lm-btn-soft'; b.textContent = 'Use this evidence';
+    b.addEventListener('click', () => { fill(context); status.textContent = 'Evidence loaded. Edit the brief before continuing.'; notes.focus(); });
+    el.append(b);
+  }
+  return el;
+}
+async function refresh() {
+  const list = document.querySelector('#records'), metrics = document.querySelector('#metrics'), button = document.querySelector('#refresh'), asOf = document.querySelector('#asOf'), partial = document.querySelector('#partial');
+  button.disabled = true;
+  try {
+    const r = await fetch('/api/' + app + '/home-summary', { cache: 'no-store' }), data = await r.json();
+    if (!r.ok) throw Error('Saved evidence cannot be checked right now.');
+    metrics.replaceChildren(...(data.metrics || []).map(m => stat(m.value, m.label)));
+    const items = data.items || [];
+    list.className = items.length ? 'lm-list' : '';
+    list.replaceChildren(...(items.length ? items.map(record) : [emptyState('📝', 'Nothing recorded yet.', 'Work saved from Little Monsters appears here with its evidence.')]));
+    partial.classList.toggle('hide', !data.partial);
+    asOf.textContent = data.asOf ? 'Checked ' + new Date(data.asOf).toLocaleString() + '.' : '';
+  } catch (e) {
+    list.className = '';
+    list.replaceChildren(emptyState('☁️', e.message, 'Nothing is assumed in its place; try again in a moment.'));
+    metrics.replaceChildren(); partial.classList.add('hide'); asOf.textContent = '';
+  } finally { button.disabled = false; }
+}
+document.querySelector('#refresh').addEventListener('click', refresh);
+await refresh();
+</script>
+</body>
+</html>

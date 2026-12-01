@@ -1,0 +1,242 @@
+<!doctype html><html lang="en" data-ds-category="collection" data-ds-first-action="tap"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Your calendar</title>
+<!--
+  CHANGE LOG
+  -----------------------------------------------------------------------------
+  SEQ | AUTHOR                                  | DESCRIPTION
+  -----------------------------------------------------------------------------
+  1   | maintainer@emeraldcoastsystemsgroup.com | Apply Design Standard v1.2 collection contract and responsive workspace layout.
+  2   | maintainer@emeraldcoastsystemsgroup.com | 1.4.1: the list is headed "Added in Open Swarm" and Remove names "your Open Swarm calendar" (Roger, 2026-11-13: what a person sees names the product Open Swarm).
+  3   | maintainer@emeraldcoastsystemsgroup.com | 1.5.0: the audience views follow the Home summary, which reads Google Calendar live (Roger, 2026-11-15: "I put a calendar event on my Google calendar and its not showing on the landing home ... i would think it would have a combination of calendars"). They read its `google` block instead of a "synced" date in each detail: the stats end with when Google Calendar was read (or the saved copy shown when Google did not answer), each event names the calendar it is on (Google, Google · Family, Open Swarm), and no view says to sync; not connected offers Manage Google connection.
+-->
+
+<link rel="stylesheet" href="/api/calendar/review/calendar-workspace.css">
+<script>if(new URLSearchParams(location.search).get("compact")==="1")document.documentElement.classList.add("calendar-compact");if(new URLSearchParams(location.search).get("view")==="briefs")document.documentElement.classList.add("calendar-briefs-view");</script>
+<script>try{if(window.parent!==window)document.documentElement.setAttribute('data-framed','');}catch(_){document.documentElement.setAttribute('data-framed','');}</script>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience views (ADR-164 D6). The Business shells open this page with ?audience=company and the Jarvis shell with
+     ?audience=family: the signed-in person's OWN calendar (the event counts, the next events with the calendar each is on,
+     the meeting briefs that were delivered) from the SAME /api/calendar routes the full page reads, painted by the shared
+     kit, dense and tabular for company, roomy and in plain words for family ("Coming up"). On open either view reads
+     only GET /home-summary and GET /meeting-briefs, both reads under the caller's session (the summary reads their Google
+     Calendar live and writes nothing). Neither POSTs /sync (the one write on this page, which saves a copy of Google
+     Calendar) nor fetches connected-actions offers; syncing stays on the full page. Any other request runs the full
+     Calendar Preparation page below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var SHOWN = 10, FAMILY_KICKER = 'Your calendar', FAMILY_BRIEFS = 5;
+  function call(path) {
+    return fetch('/api/calendar' + path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, body: j || {} }; });
+    });
+  }
+  function refused(res) { return res.status === 401 || res.status === 403; }
+  function openFull() { window.location.assign(window.location.pathname); }
+  // The route attaches its four planning offers to every event item; the trailing note carries none.
+  function isEvent(item) { return Array.isArray(item.actions) && item.actions.length > 0; }
+  // An event item carries its machine start, allDay, source ('google' or 'oshal') and calendar (calendarEvidence in
+  // routes/home-summary.js); the start is read from the detail only for an item without the fields.
+  function parse(item) {
+    var parts = String((item && item.detail) || '').split(' / ');
+    var start = item && typeof item.start === 'string' ? item.start : parts[0] || '';
+    var allDay = item && typeof item.allDay === 'boolean' ? item.allDay : parts.indexOf('all day') > 0;
+    return { start: start, allDay: allDay };
+  }
+  // Where an event lives, in the words the full page uses: Google, Google · <calendar>, or Open Swarm.
+  function whereOf(item) { return item.source === 'oshal' ? 'Open Swarm' : item.calendar ? 'Google · ' + item.calendar : 'Google'; }
+  function clock(value) {
+    var d = new Date(value); if (isNaN(d.getTime())) return '—';
+    try { return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); } catch (_) { return d.toTimeString().slice(0, 5); }
+  }
+  // What the summary showed of Google Calendar (its `google` block): read just now, the saved copy because Google did not
+  // answer, or nothing and why. The trailing note says it in words.
+  function summaryState(sum) {
+    var g = sum.ok && sum.body.google ? sum.body.google : {}, items = sum.ok ? sum.body.items || [] : [];
+    var note = items.filter(function (i) { return !isEvent(i); })[0], copy = g.state === 'saved-copy';
+    return { shown: g.state === 'live' || copy, copy: copy, at: copy ? g.syncedAt : g.readAt,
+      connect: g.state === 'not-connected' || g.state === 'reconnect' || g.state === 'not-allowed', note: note && note.text ? String(note.text) : '' };
+  }
+  function readStat(s, notRead) {
+    return { id: 'google', label: s.copy ? 'Saved copy' : 'Google Calendar', value: s.shown ? (s.at ? A.when(s.at) : '—') : s.connect ? 'Not connected' : notRead,
+      tone: s.shown && !s.copy ? 'ok' : 'warn', hint: s.connect ? 'Connect Google on the Connections page' : null };
+  }
+  function stats(sum, s) {
+    var tiles = sum.ok ? (sum.body.tiles || sum.body.metrics || []) : [];
+    return tiles.map(function (m) { return { id: m.id, label: m.label, value: m.value, tone: m.value !== '' && isFinite(Number(m.value)) ? null : 'warn' }; })
+      .concat([readStat(s, 'No answer')]);
+  }
+  function eventsSection(sum, s) {
+    var items = sum.ok ? (sum.body.items || []).filter(isEvent) : [];
+    return { kind: 'table', id: 'events', title: 'Next events',
+      note: (s.copy ? 'From your last synced copy of Google Calendar' : 'Your Google calendars read just now') + ' and the events added in Open Swarm: titles and times only. Attendees and descriptions are not shown here.',
+      empty: !sum.ok ? 'Events could not be read (HTTP ' + sum.status + ').' : s.shown ? 'Nothing in the next 30 days.' : s.note,
+      columns: ['Event', 'Day', 'Time', 'Calendar'],
+      // start is Google's raw value: an all-day event is the 'YYYY-MM-DD' day itself, a timed one an RFC3339 instant, so only the
+      // all-day start is a date-only field (A.day); a timed start is formatted as the reader's local date (A.date), never read
+      // as a calendar day, or a midnight-UTC instant would print the UTC day beside a local clock time of the evening before.
+      rows: items.map(function (item) { var p = parse(item); return [item.text || '(untitled)', p.allDay ? A.day(p.start) : A.date(p.start), p.allDay ? 'All day' : clock(p.start), whereOf(item)]; }) };
+  }
+  // Not connected: the full page's own Google link, opened in a new tab through the kit as the full page opens it.
+  function actionsFor(s) {
+    var open = { label: 'Open the full calendar', primary: true, onClick: openFull };
+    return s.connect ? [open, { label: 'Manage Google connection', href: '/utilities', target: '_blank' }] : [open];
+  }
+  function briefItem(b) {
+    var cited = b.hasHistory ? b.citations + ' cited source' + (b.citations === 1 ? '' : 's') : 'No prior context';
+    return { title: b.title || 'Meeting', text: cited + ' · delivered ' + A.when(b.builtAt), meta: A.when(b.startsAt) };
+  }
+  function briefsSection(res) {
+    var briefs = res.ok ? res.body.briefs || [] : [];
+    return { kind: 'list', id: 'briefs', title: 'Meeting briefs',
+      note: (res.ok && res.body.note ? res.body.note + ' ' : '') + 'Read them on the full page.' + (briefs.length > SHOWN ? ' The latest ' + SHOWN + ' of ' + briefs.length + '.' : ''),
+      empty: res.ok ? 'No brief has been delivered yet. Nothing is assembled until you turn the meeting-brief source on in Jarvis briefing settings.' : refused(res) ? 'Sign in to see delivered briefs.' : 'Delivered briefs could not be read (HTTP ' + res.status + ').',
+      items: briefs.slice(0, SHOWN).map(briefItem) };
+  }
+  function company() {
+    return Promise.all([call('/home-summary'), call('/meeting-briefs')]).then(function (r) {
+      var sum = r[0], briefs = r[1];
+      if (refused(sum)) return { kicker: 'Office · Calendar', title: sum.status === 401 ? 'Sign in to see the office calendar' : 'This account cannot open Calendar',
+        lede: sum.status === 401 ? 'This view shows the calendar of whoever is signed in, and this session is not signed in.' : 'The Calendar routes refused this account (HTTP 403).' };
+      if (!sum.ok) throw new Error((sum.body && sum.body.error) || 'Calendar could not be read (HTTP ' + sum.status + ').');
+      var s = summaryState(sum);
+      return { kicker: 'Office · Calendar', title: s.shown ? 'Office calendar' : s.connect ? 'Connect Google Calendar' : 'Google Calendar did not answer',
+        lede: s.note, actions: actionsFor(s), stats: stats(sum, s), sections: [eventsSection(sum, s), briefsSection(briefs)] };
+    });
+  }
+  // The family view (the Jarvis shell): the same two reads as the company view, roomy and in plain words.
+  // An events tile's value is a count as a string, or a state in words ('Not connected'); anything else is unknown (null), never zero.
+  function tileCount(sum, id) {
+    var t = (sum.body.tiles || sum.body.metrics || []).filter(function (m) { return m.id === id; })[0], n = t ? Number(t.value) : NaN;
+    return t && t.value !== '' && isFinite(n) ? n : null;
+  }
+  // An all-day start is Google's 'YYYY-MM-DD' day itself, read as that calendar day (A.day); a timed start is an instant,
+  // shown as the reader's local date and clock (A.date) with a relative phrase (A.when), never read as a calendar day.
+  function familyEvent(item) {
+    var p = parse(item), where = ' · ' + whereOf(item);
+    return p.allDay ? { icon: '📅', title: item.text || '(untitled)', text: A.day(p.start) + where, meta: 'All day' }
+      : { icon: '🕒', title: item.text || '(untitled)', text: A.date(p.start) + ' at ' + clock(p.start) + where, meta: A.when(p.start) };
+  }
+  function familyHead(sum, s, events) {
+    if (!events.length) return s.shown ? { title: 'Nothing coming up', lede: 'Nothing on your calendars in the next 30 days.' } : { title: 'Nothing on the calendar yet', lede: s.note };
+    var soon = tileCount(sum, 'upcoming-5d'), next = events[0], p = parse(next);
+    var from = s.copy ? ' From your last synced copy, ' + A.when(s.at) + '.' : '';
+    return { title: soon === null ? 'Coming up' : soon === 0 ? 'Nothing in the next 5 days' : soon + (soon === 1 ? ' event' : ' events') + ' in the next 5 days',
+      lede: 'Next: ' + (next.text || '(untitled)') + ', ' + (p.allDay ? 'all day ' + A.day(p.start) : A.when(p.start)) + '.' + from };
+  }
+  function familyStats(sum, s) {
+    var tile = function (id, label) { var n = tileCount(sum, id); return { id: id, label: label, value: n === null ? '—' : n }; };
+    return [tile('upcoming-5d', 'Next 5 days'), tile('upcoming-30d', 'Next 30 days'), readStat(s, 'Not now')];
+  }
+  // The home summary carries the next few event items; the thirty-day tile counts every one.
+  function familyEvents(sum, s, events) {
+    var total = tileCount(sum, 'upcoming-30d');
+    return { kind: 'list', id: 'coming-up', title: 'Coming up', items: events.map(familyEvent),
+      note: !events.length ? null : (total !== null && total > events.length ? 'The next ' + events.length + ' of ' + total + ' in the next 30 days. ' : '') + 'Only titles and times are shown here: never who is coming or what the event says.',
+      empty: s.shown ? 'Nothing in the next 30 days.' : s.note };
+  }
+  function familyBrief(b) {
+    var n = Number(b.citations) || 0;
+    return { icon: '📝', title: b.title || 'Meeting', text: (b.hasHistory ? n + (n === 1 ? ' source' : ' sources') + ' cited' : 'Nothing earlier recorded') + ' · sent ' + A.when(b.builtAt), meta: A.when(b.startsAt) };
+  }
+  function familyBriefs(res) {
+    var briefs = res.ok ? res.body.briefs || [] : [];
+    return { kind: 'list', id: 'briefs', title: 'Meeting briefs', items: briefs.slice(0, FAMILY_BRIEFS).map(familyBrief),
+      note: briefs.length ? 'Read the whole brief on the full page.' + (briefs.length > FAMILY_BRIEFS ? ' Showing the latest ' + FAMILY_BRIEFS + '.' : '') : null,
+      empty: res.ok ? 'No meeting brief yet. They start once you turn on "Brief me before the meeting" in Jarvis briefing settings.'
+        : refused(res) ? 'Sign in to see meeting briefs.' : 'Meeting briefs could not be read right now (HTTP ' + res.status + ').' };
+  }
+  function family() {
+    return Promise.all([call('/home-summary'), call('/meeting-briefs')]).then(function (r) {
+      var sum = r[0], briefs = r[1];
+      if (refused(sum)) return { kicker: FAMILY_KICKER, title: sum.status === 401 ? 'Sign in to see your calendar' : 'This account cannot open Calendar',
+        lede: sum.status === 401 ? 'This view shows the calendar of whoever is signed in, and this session is not signed in.' : 'The Calendar routes refused this account (HTTP 403).' };
+      if (!sum.ok) throw new Error((sum.body && sum.body.error) || 'Calendar could not be read (HTTP ' + sum.status + ').');
+      var s = summaryState(sum), events = (sum.body.items || []).filter(isEvent), head = familyHead(sum, s, events);
+      return { kicker: FAMILY_KICKER, title: head.title, lede: head.lede, actions: actionsFor(s), stats: familyStats(sum, s),
+        sections: [familyEvents(sum, s, events), familyBriefs(briefs)] };
+    });
+  }
+  A.boot({ app: 'calendar', escapeLabel: 'Open Calendar in the cockpit', audiences: { company: company, family: family } });
+})();
+</script>
+<!-- The design standard (docs/ux/design-standard.md; UX audit decision calendar--calendar-review): the calendar row and the
+     grid come first, with no eyebrow, title or hint above them, because the Today bar already names the application (DS-03,
+     DS-31); in its own tab a small bar carries All apps and the name instead. "+ New event" is the one primary. Preparation
+     (meeting briefs, events added here, recorded work) follows below the calendar and is reached from More as well.
+     Sync is one item of More. The "Your next brief" form shows only when a connected application can take it. -->
+<style>
+:root{--accent:var(--ds-accent-ink,var(--accent-primary));--ink:var(--ds-ink,var(--text-primary));--muted:var(--ds-ink-2,var(--text-muted));--border:var(--ds-edge,var(--border-color))}
+*{box-sizing:border-box}html,body{overscroll-behavior:contain}body{margin:0;background:var(--ds-page,var(--bg-primary));color:var(--ink);font:400 16px/24px system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:8px 16px 0}
+.calendar-own-tab{display:flex;align-items:center;gap:16px;min-height:56px;margin:0 0 8px}html[data-framed] .calendar-own-tab{display:none}
+.calendar-own-tab h1{margin:0;font:700 18px/24px system-ui,sans-serif}.calendar-own-tab a{display:inline-flex;align-items:center;min-height:44px;color:var(--accent);text-decoration:underline;font-weight:600}
+h2{font:600 18px/24px system-ui,sans-serif;margin:0 0 8px}.hint{color:var(--muted);font-size:14px;line-height:20px;margin:0 0 8px}
+.calendar-preparation{margin:0 0 96px;border-top:1px solid var(--ds-hairline,var(--border-color))}
+.calendar-preparation>h2{margin:0;padding:16px 0 8px}
+#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px;margin:8px 0 16px}
+.metric,.panel{border:1px solid var(--border);border-radius:var(--ds-radius-l,14px);background:var(--ds-surface,var(--bg-card))}
+.metric{padding:16px}.metric strong{display:block;font:700 24px/32px system-ui,sans-serif}.metric span{color:var(--muted);font-size:14px;line-height:20px}
+.layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.panel{padding:16px;min-width:0}
+.record,.brief{border-bottom:1px solid var(--ds-hairline,var(--border));padding:12px 0;overflow-wrap:anywhere}.record:first-child,.brief:first-child{padding-top:0}
+.record p,.brief p{color:var(--muted);margin:4px 0 8px;font-size:14px;line-height:20px}
+.brief pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;font:400 14px/20px ui-monospace,monospace;color:var(--ink)}
+label{display:block;color:var(--ink);font:600 14px/20px system-ui,sans-serif;margin:16px 0 4px}
+input,textarea,select{font:400 16px/24px system-ui,sans-serif;color:var(--ink);background:var(--ds-surface,var(--bg-secondary));border:1px solid var(--ds-line-control,var(--border-color));border-radius:var(--ds-radius-m,10px);width:100%;padding:10px 12px;display:block;margin-top:4px}
+textarea{min-height:160px;resize:vertical}
+main button{font:var(--ds-text-body,400 16px/24px system-ui,sans-serif);font-weight:600;min-height:44px;color:var(--ink);background:var(--ds-surface-2,var(--bg-tertiary));border:1px solid var(--ds-line-control,var(--border-color));border-radius:var(--ds-radius-m,10px);padding:0 16px;cursor:pointer;margin:4px 8px 4px 0}
+main button:hover{background:var(--ds-surface-3,var(--bg-card-hover))}main button:disabled{opacity:1;color:var(--ds-ink-disabled,var(--text-muted));cursor:default}
+main .record button.calendar-destructive{border-color:var(--ds-bad,var(--status-error));color:var(--ds-bad,var(--status-error))}
+a{color:var(--accent);text-decoration:underline}#status,#ownStatus{min-height:0;color:var(--muted);overflow-wrap:anywhere;margin:8px 0 0}
+.connected-app-actions{display:flex;flex-wrap:wrap;margin-top:16px}
+main button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ds-focus,var(--accent-primary));outline-offset:2px}
+@media(max-width:720px){.layout{grid-template-columns:1fr}}
+.calendar-compact main{padding:12px}.calendar-compact main>.calendar-own-tab,.calendar-compact .calendar-preparation{display:none}
+html:not(.calendar-briefs-view) #briefsCard{display:none}
+.calendar-briefs-view #personalCalendar,.calendar-briefs-view #ownCard{display:none}
+.calendar-briefs-view .calendar-preparation{border-top:0;margin-top:0}
+html[data-framed].calendar-briefs-view #preparationHeading{display:none}
+.calendar-briefs-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}
+main button.calendar-primary-btn{background:var(--ds-accent,var(--accent-primary));border-color:var(--ds-accent,var(--accent-primary));color:var(--ds-on-accent,var(--text-on-accent,#fff))}
+</style></head><body><main><header class="calendar-own-tab"><a href="/cockpit/" target="_top">All apps</a><h1 id="ownTabTitle">Calendar</h1></header><section id="personalCalendar" aria-label="Your personal calendar"></section><section class="calendar-preparation" id="preparation" aria-labelledby="preparationHeading"><div class="calendar-briefs-bar" id="briefsBar" hidden><p class="hint" style="margin:0">Delivered pre-meeting briefs from material you recorded.</p><button id="refreshBriefsTop" class="calendar-primary-btn" type="button" data-ds-primary>Refresh</button></div><h2 id="preparationHeading" tabindex="-1">Added events and saved work</h2><div id="metrics" aria-label="Saved work metrics"></div><div class="layout"><section class="panel" id="briefsCard"><h2>Before the meeting</h2><p class="hint">Turn &ldquo;Brief me before the meeting&rdquo; on in Jarvis briefing settings to receive cited briefs.</p><div id="briefs">Loading delivered briefs&hellip;</div></section><section class="panel" id="ownCard" aria-labelledby="ownHeading"><h2 id="ownHeading">Added in Open Swarm</h2><p class="hint">Events you or the concierge added here, in the time zone they were entered in. They are never written to Google Calendar.</p><div id="ownEvents">Loading added events&hellip;</div><p id="ownStatus" role="status" aria-live="polite"></p></section><section class="panel"><h2>Recorded work</h2><div id="records">Loading saved evidence…</div><button id="refresh" type="button">Refresh</button></section><section class="panel" id="briefPanel" hidden><h2>Your next brief</h2><label>Title<input id="title" maxlength="120" placeholder="What should happen next?"></label><label>Brief<textarea id="notes" maxlength="2000" placeholder="Select recorded work or write a new brief."></textarea></label><label>Source link<input id="sourceUrl" type="url" maxlength="2000"></label><div class="connected-app-actions"></div><p id="status" role="status" aria-live="polite"></p><p class="hint">Connected actions open editable drafts. Review and approve any publishing or generation in the destination app.</p></section></div></section></main><script type="module">
+import {receiveHandoff} from '/cockpit/js/app-handoff.js';
+import {mountConnectedActions} from '/cockpit/js/app-workflows.js';
+// The full page only: under an audience view the shared kit paints instead (see the head script), so no connected-actions
+// offer is fetched, no Refresh handler is bound and neither the snapshot nor the briefs are read a second time.
+if (!window.AppView || !AppView.active()) {
+if(new URLSearchParams(window.location?.search||"").get("compact")!=="1") {
+const app="calendar",title=document.querySelector('#title'),notes=document.querySelector('#notes'),sourceUrl=document.querySelector('#sourceUrl'),status=document.querySelector('#status');
+const fill=c=>{title.value=String(c.title||'').slice(0,120);notes.value=String(c.notes||'').slice(0,2000);sourceUrl.value=c.sourceUrl||'';};
+// The brief form is for a connected application (Purchasing, Meals, Travel …): with none to take it, it would take text and
+// lose it, so it stays hidden and no "Use this evidence" button points at it (@ux-career's 2026-11-06 fix shape).
+const actionHost=document.querySelector('.connected-app-actions');
+try{await mountConnectedActions({app,element:actionHost,contextForOffer:()=>notes.value.trim()?{title:title.value.trim(),notes:notes.value.trim(),sourceUrl:sourceUrl.value.trim()}:null});}catch(_){/* no connected application: the form stays hidden */}
+const briefOn=!!actionHost.querySelector('button,a');document.querySelector('#briefPanel').hidden=!briefOn;
+const localInstants=t=>String(t).replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})/g,m=>{const d=new Date(m);return Number.isFinite(d.getTime())?d.toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):m;});
+async function refresh(){const list=document.querySelector('#records'),metrics=document.querySelector('#metrics');try{const r=await fetch('/api/'+app+'/home-summary',{cache:'no-store'}),data=await r.json();if(!r.ok)throw Error('Saved evidence cannot be checked right now.');list.replaceChildren();metrics.replaceChildren();for(const m of data.metrics||[]){const card=document.createElement('div');card.className='metric';const v=document.createElement('strong'),l=document.createElement('span');v.textContent=m.value;l.textContent=m.label;card.append(v,l);metrics.append(card);}for(const item of data.items||[]){const el=document.createElement('div'),heading=document.createElement('strong'),detail=document.createElement('p');el.className='record';heading.textContent=item.text;detail.textContent=localInstants(item.detail||'');el.append(heading,detail);const context=item.actions?.[0]?.context;if(context&&briefOn){const b=document.createElement('button');b.type='button';b.textContent='Use this evidence';b.addEventListener('click',()=>{fill(context);status.textContent='Evidence loaded. Edit the brief before continuing.';});el.append(b);}list.append(el);}}catch(e){list.textContent=e.message;metrics.replaceChildren();}}
+async function refreshBriefs(){const list=document.querySelector('#briefs');try{const r=await fetch('/api/calendar/meeting-briefs',{cache:'no-store'});if(!r.ok)throw Error('Delivered briefs cannot be read right now.');const data=await r.json();list.replaceChildren();if(!(data.briefs||[]).length){const empty=document.createElement('p');empty.className='hint';empty.textContent='No brief has been delivered yet. Nothing is assembled until you turn the meeting-brief source on.';list.append(empty);return;}for(const item of data.briefs){const el=document.createElement('div'),heading=document.createElement('strong'),meta=document.createElement('p'),body=document.createElement('pre');el.className='brief';heading.textContent=item.title;meta.textContent=localInstants(item.startsAt)+' / '+(item.hasHistory?item.citations+' cited source(s)':'no prior context');body.textContent=item.deliveryText;el.append(heading,meta,body);list.append(el);}}catch(e){list.textContent=e.message;}}
+// Events added in OSHAL, each with Remove. Remove asks first, in the page (never window.confirm), naming the event and
+// its time; the route removes only the caller's own event.
+async function refreshOwn(){const list=document.querySelector('#ownEvents');try{const r=await fetch('/api/calendar/events',{cache:'no-store',headers:{Accept:'application/json'}});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||'Your added events cannot be read right now.');list.replaceChildren();const events=data.events||[];if(!events.length){const empty=document.createElement('p');empty.className='hint';empty.textContent='Nothing added here yet. Press + New event, or ask the concierge.';list.append(empty);return;}for(const ev of events)list.append(ownRow(ev));}catch(e){list.textContent=e.message;}}
+function ownRow(ev){const el=document.createElement('div'),heading=document.createElement('strong'),detail=document.createElement('p'),remove=document.createElement('button');el.className='record';heading.textContent=ev.title;detail.textContent=[ev.local||ev.start,ev.location].filter(Boolean).join(' · ');remove.type='button';remove.className='calendar-destructive';remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+ev.title+' from your Open Swarm calendar');remove.addEventListener('click',()=>removeOwn(ev,remove));el.append(heading,detail,remove);return el;}
+async function removeOwn(ev,button){const say=document.querySelector('#ownStatus');const {confirmInPage}=await import('/api/calendar/review/calendar-workspace.mjs');if(!await confirmInPage(document,{title:'Remove "'+ev.title+'"?',text:'Remove "'+ev.title+'" ('+(ev.local||ev.start)+') from your Open Swarm calendar? This cannot be undone.',action:'Remove',destructive:true}))return;button.disabled=true;try{const r=await fetch('/api/calendar/events/'+encodeURIComponent(ev.id),{method:'DELETE',headers:{Accept:'application/json'}});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||('The event was not removed (HTTP '+r.status+').'));say.textContent='Removed "'+ev.title+'".';await refreshOwn();await refresh();window.__calendar?.refresh();}catch(e){say.textContent=e.message;button.disabled=false;}}
+document.querySelector('#refresh').addEventListener('click',()=>{refresh();refreshBriefs();refreshOwn();});
+document.querySelector('#refreshBriefsTop')?.addEventListener('click',()=>{refresh();refreshBriefs();});
+if(document.documentElement?.classList?.contains('calendar-briefs-view')){document.querySelector('#ownTabTitle').textContent='Meeting briefs';document.querySelector('#preparationHeading').textContent='Meeting briefs';document.querySelector('#briefsBar').hidden=false;document.querySelector('#preparation').setAttribute('data-ds-work','');document.querySelector('#refresh').hidden=true;}
+// A save or removal in the calendar, or a sync, changes these lists in the same step (the decision's FIX-BROKEN item:
+// "Added in OSHAL" still said "Nothing added here yet" after a save).
+document.querySelector('#personalCalendar').addEventListener('calendar:changed',()=>{refresh();refreshOwn();});
+await refresh();
+await refreshBriefs();
+await refreshOwn();
+}
+}
+</script><script type="module">
+import {createCalendarWorkspace} from "/api/calendar/review/calendar-workspace.mjs";
+const params=new URLSearchParams(location.search),full=params.get("compact")!=="1",briefsOnly=params.get("view")==="briefs";
+const openBriefs=()=>{window.location.assign('/api/calendar/review?view=briefs');};
+if (!briefsOnly && (!window.AppView || !AppView.active())) window.__calendar=createCalendarWorkspace(document.querySelector("#personalCalendar"),{menu:full?[{label:'Meeting briefs',run:openBriefs}]:[]});
+</script></body></html>

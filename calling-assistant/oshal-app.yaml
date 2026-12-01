@@ -1,0 +1,158 @@
+# CHANGE LOG
+# 1 | maintainer@emeraldcoastsystemsgroup.com | 0.1.7: bind native callback and audio work to original durable authority; register the proof-boundary regression suite.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 0.1.8: authorize declared readiness with the existing caller read grant.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 0.1.9: calling-operator declares routing words (phone call, make a call, calling assistant, phone task, IVR, ...). It declared none, so a request had to name the application to reach it. Guarded by scripts/tool-apps-routing-words.test.mjs.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 0.1.10: the page paints with the portal theme tokens (--bg-primary, --bg-card, --bg-tertiary, --border-color, --text-primary, --text-muted, the accent and --status-error). Its styles read --surface-* aliases nothing defined, so the dark fallbacks always won and the page stayed dark under every light theme; found by the applications sweep under daylight and workspace.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Roger, 2026-11-04: the default look is now Light Blue, "the white background blue highlights"; this package declared midnight, so it now declares light-blue. A person's saved theme still wins.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 0.1.12: UX audit split (calling-assistant--calling-settings): Calls (New call and reports, the no-Twilio empty state, Start call disabled with its reason, answer rows) and Calling settings (connection row, caps, consent, Check recorded audio, the public origin under Advanced).
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 0.1.13: UX audit follow-up: the bars, sheets, menus and dialogs this lane added are opaque (the theme card tone over the page colour; light-blue cards are 62% white, so the phone bar and menus let the page show through).
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Release 0.1.14 (concierge audit batch 2a; Roger, 2026-11-10: "make sure it holds the existing pattern that was designated in Create"): the side-chat bot runs inline and its persona follows Create's create-editor: the plain-prose answer rule, the ```tool_call fence when the package offers route tools, and runtime harness claude-code (metadata; the kernel takes inference from the installation).
+name: calling-assistant
+displayName: Calling Assistant
+description: Configurable phone tasks with a reusable tool, operator bot, workflow, audio tests and call reports.
+version: 0.1.14
+suite: ai-productivity
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: phone-task-operator
+      unit: phone task
+      tier: T2
+      generation: none
+      degrade: disable
+status: active
+scope: person
+chatBot: calling-operator
+uses: [voice, application-authorization, package-tools, signed-package-callbacks, app-dependencies, test-catalog]
+authorization: { version: 1, catalog: authorization.yaml }
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: calling-assistant
+  ref: main
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/calling-assistant/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: [twilio]
+# App installation is deployment-wide; settings and execution authority belong to the task owner.
+# An existing shared connection is selectable only by its current members. No deployment fallback.
+settings:
+  schema:
+    enabled: { type: boolean, default: false, scope: person, label: Enable calling }
+    connectionId: { type: string, scope: person, label: Existing Twilio connection }
+    transferPhone: { type: string, scope: person, label: Human handoff phone }
+    from: { type: string, scope: person, label: Selected voice-capable sender }
+    publicOrigin: { type: string, scope: person, label: Public HTTPS origin }
+    sttProvider: { type: string, default: local-stt, scope: person, label: Existing speech provider }
+    voice: { type: string, default: alice, scope: person, label: Carrier voice }
+    maxMinutes: { type: number, default: 10, scope: person, label: Maximum call minutes }
+    maxTurns: { type: number, default: 40, scope: person, label: Maximum audio turns }
+    chunkSeconds: { type: number, default: 12, scope: person, label: Listen window seconds }
+    maxCostCents: { type: number, default: 300, scope: person, label: Maximum estimated cents }
+    estimatedCentsPerMinute: { type: number, default: 10, scope: person, label: Estimated all-in cents per minute }
+    allowedNumbers: { type: array, default: [], scope: person, label: Approved destinations }
+    introduction: { type: string, default: '', scope: person, label: Opening disclosure }
+    consent: { type: boolean, default: false, scope: person, label: Account-use acknowledgement }
+ticketType: calling-assistant
+workflow:
+  name: Assisted Phone Task
+  pipeline: manifest-worker
+  workerBot: calling-operator
+  autoStart: false
+bots:
+  - agentId: ca116e18-e9b7-4d4d-a1fc-136a8403c0dc
+    name: calling-operator
+    posture: inline
+    persona: personas/calling-operator.yaml
+    role: communications/calling
+    capabilities: [phone-tasks, ivr-navigation, human-handoff]
+    routingKeywords:
+      - phone call
+      - make a call
+      - calling assistant
+      - phone task
+      - hold music
+      - ivr
+    accessRoles: [operator, swarm, jarvis]
+tools:
+  - name: calling_task
+    displayName: Calling task
+    description: Start, inspect or cancel an owner-configured phone task. Uses the selected Twilio connection and returns a durable report.
+    defaultAuthMode: ask
+    requiresApproval: true
+    timeoutMs: 45000
+    routingTags: [phone-call, insurance-claim, ivr, human-handoff]
+    executor: { executorType: builtin, builtinKey: package }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [operation]
+      properties:
+        operation: { type: string, enum: [start, status, cancel] }
+        id: { type: string, format: uuid }
+        to: { type: string, description: Exact approved destination in international format }
+        objective: { type: string, maxLength: 500 }
+        idempotencyKey: { type: string, format: uuid }
+        keywords: { type: array, maxItems: 12, items: { type: string } }
+        responses:
+          type: array
+          maxItems: 12
+          items:
+            type: object
+            additionalProperties: false
+            required: [prompt]
+            properties:
+              prompt: { type: string }
+              say: { type: string }
+              digits: { type: string }
+migrations: [migrations/001-calling.sql]
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/calling-assistant/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+  - module: routes/routes.js
+    factory: createCallingRoutes
+    mountPath: /api/calling-assistant
+    auth: oidc
+  - module: routes/routes.js
+    factory: createCallingCallbackRoutes
+    callbackVerifier: createCallingCallbackVerifier
+    mountPath: /api/calling-callbacks
+    auth: public
+ui:
+  static:
+    - toolName: calling-settings
+      label: Calling
+      icon: codicon codicon-call-outgoing
+      iframeUrl: /api/calling-assistant/app
+      section: top
+ribbon:
+  defaultView: calling-settings
+# ADR-145 home summary: the caller's own GET /tasks (bound to calling.read; side-effect free) also answers tiles and items.
+summary:
+  path: /api/calling-assistant/tasks
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+testing: { version: 1, catalog: tests/test-lab.yaml }
+theme: light-blue

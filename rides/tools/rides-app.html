@@ -1,0 +1,2060 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OSHAL Rides</title>
+<!-- CHANGE LOG
+     1 | maintainer@emeraldcoastsystemsgroup.com | rides 1.5.9 (Roger, 2026-11-16: every concierge is the core Jarvis chat
+       window, with its model menu): the builder panel no longer draws a chat of its own over POST /api/rides/chat. In the
+       same place it holds the kernel's one chat window as the Rides Concierge (rides-concierge, /shared/ui/js/
+       jarvis-chat-frame.js), with its model menu, New conversation, Recent conversations, Files, Tap to talk and Keep
+       trying. Before each turn the window is told what this screen shows (context.screen_state): the pickup and
+       destination fields, both map pins, the distance, the priced ride options with the selected one and the controls.
+       The concierge prices a trip (estimate-ride) and makes the Uber link with an approval card (prepare-ride-booking);
+       an approved card reloads Recent trips. Its replies no longer fill the fields or move the pins: the form, the map
+       and Open Uber handoff price and hand off a trip as before. A plan-ride brief from another application goes into
+       the window's message box. The pickup and destination fields carry their names (aria-label). -->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Home shell opens this page with ?audience=family: the household's planned rides
+     (the newest rides handed to Uber, where they went, the ride type and the estimate saved with each, the places
+     they go most) and the five-day count, from the SAME /api/rides routes the full page reads, painted by the shared
+     kit in the family grammar. On open it reads only /history and /home-summary: no map, no map config, no address
+     lookup, no fare estimate, no concierge, no Uber link and no write. A saved ride opens nothing (its Uber link
+     would start a booking); the one action escapes to Get a Ride in the cockpit. Any other request runs the full
+     map page below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<style>
+  /* This page's body clips its overflow for the full-height map; under an audience view the kit's root scrolls. */
+  html[data-audience] body { overflow: auto; }
+</style>
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var FULL = '/cockpit/?app=rides', CAP = 20, KICKER = 'Getting around';
+  var TYPES = { uberx: 'UberX', comfort: 'Comfort', xl: 'UberXL', black: 'Black' };
+  function call(path) {
+    return fetch('/api/rides' + path, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; } return j; });
+    });
+  }
+  function refused(e) { return !!e && (e.status === 401 || e.status === 403); }
+  // The home summary is its own mount and may fail on its own: the saved rides still show and the count reads as unknown.
+  function summary() { return call('/home-summary').catch(function (e) { if (refused(e)) throw e; return null; }); }
+  function words(value, fallback) { var s = String(value === null || value === undefined ? '' : value).replace(/\s+/g, ' ').trim(); return s || fallback; }
+  function kind(row) { var t = words(row.ride_type, ''); return TYPES[t.toLowerCase()] || t || null; }
+  function given(v) { return v !== null && v !== undefined && v !== '' && isFinite(Number(v)); }
+  function fare(row) { return given(row.est_fare_low) && given(row.est_fare_high) ? 'about ' + A.money(Number(row.est_fare_low)) + '–' + A.money(Number(row.est_fare_high)) : 'no fare estimate saved'; }
+  function line(row) {
+    return { icon: '🚗', title: 'To ' + words(row.dropoff, 'a place not named'), text: ['From ' + words(row.pickup, 'my location'), kind(row), fare(row)].filter(Boolean).join(' · '), meta: 'planned ' + A.when(row.created_at) };
+  }
+  // Destinations by how often they were asked for; the rows arrive newest first, so a tie keeps the most recent place first.
+  function places(rows) {
+    var seen = {}, out = [];
+    rows.forEach(function (row) {
+      var name = words(row.dropoff, ''), key = name.toLowerCase(); if (!name) return;
+      if (!seen[key]) { seen[key] = { name: name, count: 0, last: row.created_at }; out.push(seen[key]); }
+      seen[key].count += 1;
+    });
+    return out.sort(function (a, b) { return b.count - a.count; }).slice(0, 6).map(function (p) {
+      return { icon: '📍', title: p.name, text: p.count === 1 ? '1 ride' : p.count + ' rides', meta: 'last ' + A.when(p.last) };
+    });
+  }
+  function usual(rows) {
+    var counts = {}, best = null;
+    rows.forEach(function (row) { var t = kind(row); if (!t) return; counts[t] = (counts[t] || 0) + 1; if (!best || counts[t] > counts[best]) best = t; });
+    return best;
+  }
+  function fiveDays(sum) { var m = ((sum && sum.metrics) || []).filter(function (x) { return x.id === 'ride-handoffs-5d'; })[0]; return m && given(m.value) ? String(m.value) : null; }
+  function stats(rows, sum) {
+    var five = fiveDays(sum), full = rows.length >= CAP, best = usual(rows);
+    return [
+      { id: 'planned', label: 'Rides planned', value: full ? CAP + '+' : rows.length, hint: full ? 'Showing the newest ' + CAP : null },
+      { id: 'recent', label: 'Last 5 days', value: five === null ? '—' : five, hint: five === null ? 'Could not check' : 'Handed to Uber' },
+      { id: 'last', label: 'Last planned', value: rows[0] ? A.when(rows[0].created_at) : '—' },
+      { id: 'usual', label: 'Usual ride', value: best || '—' }
+    ];
+  }
+  function note(rows, sum) {
+    var parts = [];
+    if (rows.length) parts.push('Each ride was handed to Uber to confirm and pay; this list cannot tell whether the ride happened.');
+    if (sum && sum.partial) parts.push('Some saved ride data could not be checked.');
+    return parts.length ? parts.join(' ') : null;
+  }
+  function model(rows, sum) {
+    var first = rows[0], count = rows.length >= CAP ? CAP + '+' : String(rows.length);
+    return {
+      kicker: KICKER,
+      title: rows.length ? count + (rows.length === 1 ? ' ride planned' : ' rides planned') : 'No rides planned yet',
+      lede: first ? 'Newest: to ' + words(first.dropoff, 'a place not named') + ', planned ' + A.when(first.created_at) + '.' : 'Open Get a Ride to plan one. It shows an estimate and hands the ride to Uber, where you confirm and pay.',
+      actions: [{ label: 'Open Get a Ride', primary: true, onClick: function () { A.open(FULL); } }],
+      stats: stats(rows, sum),
+      sections: [
+        { kind: 'list', id: 'rides', title: 'Recent rides', empty: 'No rides planned yet.', items: rows.slice(0, 10).map(line), note: note(rows, sum) },
+        rows.length ? { kind: 'tiles', id: 'places', title: 'Places we go', items: places(rows) } : null
+      ]
+    };
+  }
+  function family() {
+    return Promise.all([call('/history'), summary()]).then(function (r) {
+      return model(Array.isArray(r[0].trips) ? r[0].trips : [], r[1]);
+    }).catch(function (e) {
+      if (!refused(e)) throw e && e.status >= 500 ? new Error('Get a Ride could not read the saved rides (HTTP ' + e.status + ').') : e;
+      return { kicker: KICKER, title: e.status === 401 ? 'Sign in to see your rides' : 'This account cannot open Get a Ride',
+        lede: e.status === 401 ? 'Get a Ride shows the rides of whoever is signed in, and this session is not signed in.' : 'The Get a Ride routes refused this account (HTTP 403).' };
+    });
+  }
+  // ADR-164 D6: the other shells' audience (company) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'rides', escapeLabel: 'Open Get a Ride in the cockpit', audiences: { family: family, company: family } });
+})();
+</script>
+<!-- Leaflet ships inside this package (tools/vendor/leaflet, BSD-2-Clause). Not a CDN tag: an
+     external host is refused under OSHAL_STRICT_CSP and unreachable on an air-gapped install,
+     and either way the failure mode is a map that silently never draws. -->
+<link rel="stylesheet" href="/api/rides/vendor/leaflet/leaflet.css" />
+<style>
+  :root {
+    --bg: var(--bg-primary, #0d0f14);
+    --panel: var(--bg-card, #171923);
+    --panel-2: var(--bg-card-hover, #202330);
+    --line: var(--border-color, rgba(255, 255, 255, 0.1));
+    --text: var(--text-primary, #f7f7fb);
+    --muted: var(--text-secondary, #a8adbd);
+    --dim: var(--text-muted, #747b8d);
+    --accent: var(--accent-primary, #8b7cf6);
+    --accent-2: var(--accent-primary-hover, #6f5ce8);
+    --ok: var(--status-success, #30c48d);
+    --warn: var(--status-warning, #f4b64a);
+    --bad: var(--status-error, #f06278);
+    /* Ink on the accent fill: the theme names it (dark on a light accent, white on a dark one). */
+    --on-accent: var(--ds-on-accent, var(--text-on-accent, #fff));
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    min-height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  button, input { font: inherit; }
+  button { cursor: pointer; }
+  .app {
+    height: 100vh;
+    display: grid;
+    grid-template-rows: auto 1fr;
+  }
+  .topbar {
+    min-height: 58px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 18px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: var(--on-accent);
+    font-weight: 800;
+  }
+  .brand { font-weight: 800; line-height: 1.05; }
+  .brand small {
+    display: block;
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 650;
+    text-transform: uppercase;
+  }
+  .status-pill {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--dim);
+  }
+  .dot.on { background: var(--ok); }
+  .content {
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(300px, 390px) minmax(520px, 1fr) minmax(300px, 390px);
+    gap: 10px;
+    padding: 10px;
+  }
+  .panel {
+    min-height: 0;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+    overflow: hidden;
+  }
+  .panel-head {
+    padding: 13px 14px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .panel-head h1, .panel-head h2 {
+    margin: 0;
+    font-size: 18px;
+    line-height: 1.1;
+  }
+  .panel-head p {
+    margin: 5px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  .builder,
+  .order {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+  }
+  .search-stack {
+    min-height: 0;
+    overflow: auto;
+    padding: 12px;
+  }
+  .field {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    gap: 9px;
+    align-items: center;
+    padding: 9px 0;
+  }
+  .pin {
+    width: 12px;
+    height: 12px;
+    margin: auto;
+    border-radius: 999px;
+    background: var(--accent);
+  }
+  .pin.drop { background: var(--ok); border-radius: 3px; }
+  .field input {
+    width: 100%;
+    min-height: 42px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--ds-surface, var(--bg));
+    color: var(--text);
+    padding: 0 12px;
+    outline: 0;
+    font-size: 16px;
+  }
+  .field input:focus { border-color: var(--accent); }
+  .field-line {
+    height: 16px;
+    margin-left: 8px;
+    border-left: 2px solid var(--line);
+  }
+  .action-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 10px 0 6px;
+  }
+  .btn {
+    min-height: 38px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel-2);
+    color: var(--text);
+    font-weight: 750;
+  }
+  .btn.primary {
+    border-color: transparent;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: var(--on-accent);
+  }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .section-title {
+    margin: 16px 0 8px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .suggestions {
+    display: grid;
+    gap: 8px;
+  }
+  .suggestion {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    width: 100%;
+    min-height: 52px;
+    padding: 9px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel-2);
+    color: var(--text);
+    text-align: left;
+  }
+  .suggestion:hover { border-color: rgba(139, 124, 246, .55); }
+  .suggestion-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+    color: var(--accent);
+    font-weight: 800;
+  }
+  .suggestion strong {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+  .suggestion span {
+    display: block;
+    margin-top: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .recent-link {
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 800;
+  }
+  .map-panel {
+    position: relative;
+    overflow: hidden;
+    background: var(--ds-surface-2, var(--panel-2));
+  }
+  .google-map {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+  .google-map[hidden] { display: none; }
+  /* The real map fills the panel. Leaflet needs an explicit height on its container or it
+     initialises at zero and renders nothing — inset:0 on a positioned parent gives it one. */
+  .osm-map {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: var(--ds-surface-2, var(--panel-2));
+  }
+  .osm-map[hidden] { display: none; }
+  /* Leaflet's own chrome, themed into the surface instead of its default light look. */
+  .osm-map .leaflet-control-zoom a {
+    background: var(--panel);
+    color: var(--text);
+    border-color: var(--line);
+  }
+  .osm-map .leaflet-control-zoom a:hover { background: var(--panel-2); }
+  .osm-map .leaflet-control-attribution {
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 10px;
+  }
+  .osm-map .leaflet-control-attribution a { color: var(--accent); }
+  .osm-map .leaflet-popup-content-wrapper,
+  .osm-map .leaflet-popup-tip {
+    background: var(--panel);
+    color: var(--text);
+  }
+  /* Raster tiles are lightened rather than left at full brightness so the dark surface chrome
+     and the purple route stay legible on top of them. */
+  .osm-map.dim-tiles .leaflet-tile-pane { filter: brightness(.82) saturate(.9); }
+  .map-legend {
+    position: absolute;
+    left: 14px;
+    bottom: 14px;
+    z-index: 3;
+    display: grid;
+    gap: 6px;
+    max-width: min(390px, calc(100% - 28px));
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--ds-surface, var(--panel));
+    font-size: 12px;
+  }
+  .legend-row {
+    display: grid;
+    grid-template-columns: 14px 62px 1fr;
+    align-items: center;
+    gap: 8px;
+  }
+  .legend-row span:last-child {
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .legend-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 999px;
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--line);
+  }
+  /* Addresses ellipsise (they can be arbitrarily long); the measurement must not — a clipped
+     "15.0 mi…" is exactly the number the rider came to read. */
+  .legend-row.distance span:last-child { white-space: normal; }
+  .legend-dot.dropoff { background: var(--ok); border-radius: 3px; }
+  .legend-dot.measure { background: var(--warn); }
+  .map-chip[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .map-toolbar {
+    position: absolute;
+    left: 14px;
+    top: 14px;
+    display: flex;
+    gap: 8px;
+    z-index: 3;
+  }
+  .map-chip {
+    min-height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 750;
+  }
+  /* Nested in .map-legend — it inherits that panel's background and border. */
+  .map-help {
+    margin-top: 2px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .option-list {
+    min-height: 0;
+    overflow: auto;
+    padding: 12px;
+    display: grid;
+    align-content: start;
+    gap: 10px;
+  }
+  .ride-card {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 11px;
+    align-items: center;
+    min-height: 76px;
+    padding: 11px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel-2);
+    color: var(--text);
+  }
+  .ride-card.is-selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+  .car {
+    width: 48px;
+    height: 48px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+    color: var(--accent);
+    font-weight: 900;
+  }
+  .ride-card h3 { margin: 0; font-size: 15px; }
+  .ride-card p {
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: normal;
+  }
+  .fare {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .fare strong { display: block; font-size: 15px; }
+  .fare span { display: block; margin-top: 2px; color: var(--dim); font-size: 11px; }
+  .empty {
+    color: var(--muted);
+    padding: 22px 10px;
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .order-footer {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .note {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  /* 1.5.9: the Rides Concierge is the kernel's one chat window (jarvis-chat-frame.js); it fills this part of the panel. */
+  .assistant {
+    border-top: 1px solid var(--line);
+    height: clamp(380px, 48vh, 480px);
+    min-height: 0;
+    display: flex;
+  }
+  .assistant .jarvis-chat-frame {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+  }
+  .assistant.assistant-unavailable {
+    height: auto;
+    padding: 12px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 800;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease;
+    z-index: 10;
+  }
+  .toast.show { opacity: 1; }
+  @media (max-width: 1180px) {
+    .content { grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); }
+    .order { grid-column: 1 / -1; min-height: 360px; }
+    .option-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .assistant { height: 300px; }
+  }
+  @media (max-width: 760px) {
+    body { overflow: auto; }
+    .app { min-height: 100vh; height: auto; }
+    .content { display: block; padding: 8px; }
+    .panel { margin-bottom: 8px; }
+    .builder, .order { display: block; }
+    .map-panel { height: 48vh; min-height: 380px; }
+    .option-list { grid-template-columns: 1fr; max-height: none; }
+    .topbar { padding: 9px 12px; }
+    .status-pill { display: none; }
+  }
+
+  /* Theme-aware polish layer. Rides runs inside Cockpit, so the embedded app
+     must follow the parent light/dark tokens instead of the original dark mockup. */
+  :root {
+    --rides-control: color-mix(in srgb, var(--panel-2) 70%, var(--bg));
+    --rides-control-strong: color-mix(in srgb, var(--panel-2) 88%, var(--text) 4%);
+    --rides-surface: color-mix(in srgb, var(--panel) 92%, transparent);
+    --rides-map: color-mix(in srgb, var(--panel) 84%, var(--bg));
+    --rides-map-line: color-mix(in srgb, var(--text) 10%, transparent);
+    --rides-shadow: 0 18px 48px rgba(15, 23, 42, .12);
+    --rides-shadow-strong: 0 22px 70px rgba(15, 23, 42, .18);
+  }
+
+  body {
+    background:
+      radial-gradient(circle at 12% 12%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 34rem),
+      linear-gradient(135deg, var(--bg), color-mix(in srgb, var(--bg) 68%, var(--panel)));
+  }
+
+  .topbar {
+    background: color-mix(in srgb, var(--panel) 86%, transparent);
+    box-shadow: var(--rides-shadow);
+    backdrop-filter: blur(18px) saturate(130%);
+    -webkit-backdrop-filter: blur(18px) saturate(130%);
+  }
+
+  .panel,
+  .suggestion,
+  .ride-card,
+  .map-chip {
+    background: var(--rides-surface);
+    box-shadow: var(--rides-shadow);
+  }
+
+  .panel {
+    border-radius: 14px;
+  }
+
+  .panel-head,
+  .order-footer,
+  .assistant {
+    background: color-mix(in srgb, var(--panel) 70%, transparent);
+  }
+
+  .field input,
+  .btn,
+  .map-chip {
+    border-color: color-mix(in srgb, var(--line) 86%, transparent);
+    background: var(--rides-control);
+    color: var(--text);
+    box-shadow: none;
+  }
+
+  .field input::placeholder {
+    color: color-mix(in srgb, var(--muted) 80%, transparent);
+  }
+
+  .field input:focus,
+  .btn:hover,
+  .map-chip:hover,
+  .suggestion:hover,
+  .ride-card:hover {
+    border-color: color-mix(in srgb, var(--accent) 56%, var(--line));
+    background: var(--rides-control-strong);
+  }
+
+  .btn.primary,
+  .toast {
+    border-color: transparent;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: var(--on-accent);
+  }
+
+  .map-panel {
+    background: var(--rides-map);
+  }
+
+  /* Google, when keyed, replaces the OSM map rather than covering it — the OSM container is
+     hidden outright so Leaflet is not left animating tiles behind an opaque div. */
+  .map-panel.has-google-map .osm-map {
+    display: none;
+  }
+
+  .osm-map {
+    background: var(--rides-map);
+  }
+
+  /* Tile dimming is a DARK-theme correction. Under a light cockpit theme the tiles are already
+     right and dimming them just makes the map muddy, so the class is only applied in dark. */
+  @media (prefers-color-scheme: light) {
+    .osm-map.dim-tiles .leaflet-tile-pane { filter: none; }
+  }
+
+  .osm-map .leaflet-control-zoom a,
+  .osm-map .leaflet-control-attribution,
+  .osm-map .leaflet-popup-content-wrapper,
+  .osm-map .leaflet-popup-tip {
+    background: var(--rides-surface);
+    color: var(--text);
+  }
+
+  .map-legend {
+    background: var(--rides-surface);
+    box-shadow: var(--rides-shadow);
+  }
+
+  .legend-dot {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--text) 20%, transparent);
+  }
+
+  .map-toolbar {
+    z-index: 3;
+  }
+
+  .suggestion-icon,
+  .car {
+    background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+    color: var(--accent);
+  }
+
+  .ride-card {
+    transition: transform .14s ease, border-color .14s ease, box-shadow .14s ease;
+  }
+
+  .ride-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--rides-shadow-strong);
+  }
+
+  .ride-card.is-selected {
+    border-color: color-mix(in srgb, var(--accent) 72%, var(--line));
+    background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  }
+
+  /* 1.5.6 (UX audit 2026-11-06): the Trips screen (?view=history), one view at a time. */
+  .content[hidden], .trips[hidden] { display: none; }
+  /* A legend row is a grid, which beat its hidden attribute: an empty "Distance" row showed before any route. */
+  .legend-row[hidden] { display: none; }
+  .trips { margin: 10px; display: grid; grid-template-rows: auto 1fr; min-height: 0; }
+  .trip-list { min-height: 0; overflow: auto; padding: 8px 14px 14px; display: grid; align-content: start; }
+  .trip-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .trip-row:last-child { border-bottom: 0; }
+  .trip-when { color: var(--muted); font-size: 12px; font-weight: 700; }
+  .trip-route { grid-column: 1; font-size: 14px; font-weight: 750; overflow-wrap: anywhere; }
+  .trip-fare { grid-column: 1; color: var(--muted); font-size: 12px; }
+  .trip-row .btn { grid-column: 2; grid-row: 1 / span 3; min-height: 44px; padding: 0 14px; }
+  .fare-basis { margin: 0; padding: 0 12px 10px; color: var(--muted); font-size: 12px; cursor: help; }
+  .fare-basis:empty { display: none; }
+  .more-places { width: 100%; min-height: 44px; }
+  .phone-where { display: none; }
+  .phone-where input { width: 100%; min-height: 44px; border: 1px solid color-mix(in srgb, var(--line) 82%, transparent); border-radius: 8px; background: var(--rides-control); color: var(--text); padding: 0 12px; font-size: 16px; outline: 0; }
+  .phone-where input:focus { border-color: color-mix(in srgb, var(--accent) 56%, var(--line)); background: var(--rides-control-strong); }
+  .phone-where .btn { min-height: 44px; padding: 0 14px; }
+  .topbar .settings-btn { min-height: 44px; padding: 0 14px; margin-left: 8px; }
+  .rides-settings-dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); width: min(460px, calc(100vw - 24px)); padding: 0; box-shadow: var(--rides-shadow-strong); }
+  .rides-settings-dialog::backdrop { background: rgba(15, 23, 42, .48); }
+  .rides-settings-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .rides-settings-head h2 { margin: 0; font-size: 17px; }
+  .rides-settings-body { display: grid; gap: 12px; padding: 14px; }
+  .rides-settings-body label { display: grid; gap: 6px; font-size: 12px; font-weight: 750; color: var(--muted); }
+  .rides-settings-body input { width: 100%; min-height: 44px; border: 1px solid color-mix(in srgb, var(--line) 82%, transparent); border-radius: 8px; background: var(--rides-control); color: var(--text); padding: 0 12px; font-size: 16px; }
+  .rides-settings-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px 14px; border-top: 1px solid var(--line); }
+  .rides-settings-foot .btn, .rides-settings-head .btn { min-height: 44px; padding: 0 14px; }
+  @media (max-width: 760px) {
+    /* Phone: the map first, then where to, then the ride options. */
+    .content { display: flex; flex-direction: column; }
+    .map-panel { order: -2; height: 45vh; min-height: 300px; }
+    .phone-where { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 10px 12px; order: -1; }
+    .order { order: 0; }
+    .builder { order: 1; }
+    .status-pill { display: none; }
+    .topbar .settings-btn { margin-left: auto; }
+    .trips { margin: 8px; }
+    /* The concierge window under the builder: tall enough to read a conversation above its message box. */
+    .assistant { height: min(600px, 72vh); }
+  }
+
+  /* The assistant rail's cards. Class names are the ones the SHARED surface-bridge client renders
+     (bridge-propose / bridge-confirm / bridge-cancel / bridge-notice); a ride the concierge or the
+     floating assistant proposes lands here and opens nothing until the rider confirms. */
+  .bridge-dock:empty { display: none; }
+  .bridge-dock { display: grid; gap: 8px; }
+  .bridge-propose { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+  .bridge-propose p { margin: 0; font-size: 13px; line-height: 1.4; }
+  .bridge-confirm, .bridge-cancel { min-height: 36px; border-radius: 8px; font-weight: 850; border: 1px solid var(--line); background: var(--rides-control); color: var(--text); }
+  .bridge-confirm { border-color: transparent; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--on-accent); }
+  .bridge-option { display: grid; gap: 2px; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--rides-control); color: var(--text); }
+  .bridge-option-desc { color: var(--muted); font-size: 12px; }
+  .bridge-notices { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: grid; gap: 6px; z-index: 11; width: min(420px, calc(100vw - 20px)); }
+  .bridge-notice { padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); box-shadow: var(--rides-shadow); font-size: 13px; }
+  .bridge-notice-warn, .bridge-notice-error { border-color: var(--warn, #f4b64a); }
+</style>
+<!-- 1.5.6: no parent-token copy. surface-theme.js above sets this page's data-theme from the cockpit (and keeps it live),
+     and the aliases in :root resolve from that theme's own tokens; a copy frozen at load kept Ocean's navy after a switch
+     to Light Blue (white ride-card text on light silver, UX audit 2026-11-06). -->
+  <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="mark">R</div>
+    <div class="brand">OSHAL Rides<small>Map first ride concierge</small></div>
+    <div class="status-pill"><span class="dot" id="connDot"></span><span id="connTxt">Checking Uber mode</span></div>
+    <button class="btn settings-btn" id="ridesSettingsBtn" type="button">Settings</button>
+  </header>
+
+  <div class="content">
+    <div class="panel phone-where" id="phoneWhereBar">
+      <input id="phoneWhereTo" autocomplete="off" aria-label="Where to?" placeholder="Where to?" />
+      <button class="btn primary" id="phoneWhereGo" type="button">Show rides</button>
+    </div>
+    <section class="panel builder">
+      <div class="panel-head">
+        <h1>Where are you going?</h1>
+        <p>Use your current location, search a destination, or tell the concierge what you want.</p>
+      </div>
+      <div class="search-stack">
+        <div class="field">
+          <span class="pin"></span>
+          <input id="pickup" data-bridge-field="pickup" aria-label="Pickup" autocomplete="street-address" placeholder="Pickup: use my current location" />
+        </div>
+        <div class="field-line"></div>
+        <div class="field">
+          <span class="pin drop"></span>
+          <input id="dropoff" data-bridge-field="dropoff" aria-label="Destination" autocomplete="off" placeholder="Search destination" />
+        </div>
+        <div class="action-row">
+          <button class="btn" id="locBtn" type="button">Use location</button>
+          <button class="btn primary" id="estimateBtn" type="button">Show rides</button>
+        </div>
+
+        <div class="section-title">Search</div>
+        <div class="suggestions" id="suggestions"></div>
+
+        <div class="section-title">Recent trips</div>
+        <div class="suggestions" id="recentTrips"></div>
+      </div>
+      <!-- The Rides Concierge (1.5.9): the kernel's one chat window, mounted by the module script at the end of the page. -->
+      <div class="assistant" id="ridesConcierge" aria-label="Rides Concierge"></div>
+    </section>
+
+    <section class="panel map-panel" aria-label="Ride map">
+      <!-- Two real maps, never a drawing of one. #osmMap is the default (keyless OpenStreetMap
+           over the vendored Leaflet build); #googleMap takes over only when the operator has set
+           GOOGLE_MAPS_BROWSER_KEY, which buys road-routed polylines and Places autocomplete. -->
+      <div class="google-map" id="googleMap" hidden></div>
+      <div class="osm-map" id="osmMap"></div>
+      <div class="map-toolbar">
+        <button class="map-chip" id="setPickupBtn" type="button" aria-pressed="false">Set pickup</button>
+        <button class="map-chip" id="setDropoffBtn" type="button" aria-pressed="false">Set dropoff</button>
+        <button class="map-chip" id="centerBtn" type="button">Center route</button>
+        <button class="map-chip" id="swapBtn" type="button">Swap</button>
+      </div>
+      <div class="map-legend">
+        <div class="legend-row"><span class="legend-dot pickup"></span><b>Pickup</b><span id="pickupLabel">Waiting for location</span></div>
+        <div class="legend-row"><span class="legend-dot dropoff"></span><b>Dropoff</b><span id="dropoffLabel">Choose a destination</span></div>
+        <div class="legend-row distance" id="distanceRow" hidden><span class="legend-dot measure"></span><b>Distance</b><span id="distanceLabel"></span></div>
+        <!-- The status line lives INSIDE the legend. As two absolutely-positioned panels they
+             overlapped at common widths and the distance readout was the thing that got covered. -->
+        <div class="map-help" id="mapHelp">Drag a pin or tap the map to set a point.</div>
+      </div>
+    </section>
+
+    <section class="panel order">
+      <div class="panel-head">
+        <h2>Ride options</h2>
+        <p id="orderSubtitle">Search a destination to compare estimates.</p>
+      </div>
+      <div class="option-list" id="options">
+        <div class="empty">No route yet. Search a destination or set the pins on the map to compare estimates.</div>
+      </div>
+      <p class="fare-basis" id="fareBasis" role="note"></p>
+      <div class="order-footer">
+        <div class="bridge-dock" id="bridgeOptions" data-bridge-host="options" aria-live="polite"></div>
+        <button class="btn primary" id="requestBtn" type="button" disabled>Open Uber handoff</button>
+        <div class="note">OSHAL does not request the ride or take payment. The Uber page shows the live price and asks you to confirm.</div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Trips (?view=history, the Trips tile): every ride you priced and opened in Uber, newest first, each with Ride again. -->
+  <section class="panel trips" id="tripsView" aria-label="Trips" hidden>
+    <div class="panel-head"><p>Rides you opened in Uber, newest first. Ride again fills Get a Ride with the same trip and prices it.</p></div>
+    <div class="trip-list" id="tripList"><div class="empty">Loading your trips…</div></div>
+  </section>
+</div>
+<dialog class="rides-settings-dialog" id="ridesSettingsDialog" aria-labelledby="ridesSettingsTitle">
+  <div class="rides-settings-head">
+    <h2 id="ridesSettingsTitle">Saved places</h2>
+    <button class="btn" id="ridesSettingsClose" type="button">Close</button>
+  </div>
+  <div class="rides-settings-body">
+    <label for="savedHomeInput">Home address
+      <input id="savedHomeInput" autocomplete="street-address" placeholder="Street address, city, state" />
+    </label>
+    <label for="savedWorkInput">Work address
+      <input id="savedWorkInput" autocomplete="street-address" placeholder="Office street address, city, state" />
+    </label>
+  </div>
+  <div class="rides-settings-foot">
+    <button class="btn primary" id="ridesSettingsSave" type="button">Save places</button>
+  </div>
+</dialog>
+<div class="toast" id="toast"></div>
+<div class="bridge-notices" data-bridge-host="notices"></div>
+
+<script>
+const API = '/api/rides';
+const $ = (selector) => document.querySelector(selector);
+const state = {
+  pickup: 'my location',
+  dropoff: '',
+  coords: null,
+  options: [],
+  selected: null,
+  trips: [],
+  savedPlaces: { home: '', work: '' },
+  basis: '',
+  proposedAction: null
+};
+const googleMapState = {
+  enabled: false,
+  map: null,
+  directionsService: null,
+  directionsRenderer: null,
+  autocomplete: null
+};
+
+const baseSuggestions = [
+  { label: 'Airport', detail: 'Nearest airport or terminal', value: 'airport', code: 'AIR' },
+  { label: 'Downtown', detail: 'Restaurants, nightlife, hotels', value: 'downtown', code: 'DT' },
+  { label: 'Grocery store', detail: 'Food run or pickup', value: 'grocery store', code: 'GR' },
+  { label: 'Walmart', detail: 'Shopping trip', value: 'Walmart', code: 'WM' },
+  { label: 'Hospital', detail: 'Medical campus or ER', value: 'hospital', code: 'MED' },
+  { label: 'Hotel', detail: 'Hotel, resort, or lobby pickup', value: 'hotel', code: 'HT' }
+];
+
+function suggestionPresets() {
+  const saved = [];
+  if (state.savedPlaces.home) saved.push({ label: 'Home', detail: state.savedPlaces.home, value: 'home', code: 'H' });
+  if (state.savedPlaces.work) saved.push({ label: 'Work', detail: state.savedPlaces.work, value: 'work', code: 'W' });
+  return [baseSuggestions[0], ...saved, ...baseSuggestions.slice(1)];
+}
+
+function toast(message) {
+  const node = $('#toast');
+  node.textContent = message;
+  node.classList.add('show');
+  setTimeout(() => node.classList.remove('show'), 1800);
+}
+
+/** The parsed body, carrying the HTTP status so a refusal is never read as an empty result. */
+async function readBody(response) {
+  const body = await response.json().catch(() => ({}));
+  const value = body && typeof body === 'object' ? body : { value: body };
+  Object.defineProperty(value, 'httpStatus', { value: response.status });
+  return value;
+}
+
+async function getJson(url) {
+  return readBody(await fetch(url, { credentials: 'same-origin' }));
+}
+
+async function postJson(url, body) {
+  return readBody(await fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {})
+  }));
+}
+
+// Address lookup, fares and the Uber hand-off run on the server: the runtime's Uber Rides helper, or, where the
+// installation has no Uber connector, the package's keyless rail (distance and a modelled fare from the pins).
+// A refusal (HTTP 503) is said as one, never as "did not resolve" and never as advice to add a connector.
+const NOT_CONNECTED = 'Unavailable: this installation has no Uber rail (no Uber connector exists here) and the server refused this request. Drop both pins on the map: the distance and a modelled fare are computed from them.';
+/** The pin for one end, only while its field still names it (a typed new address must not price an old pin). */
+function pinFor(kind) {
+  const point = osm.points[kind];
+  const value = (kind === 'pickup' ? $('#pickup').value : $('#dropoff').value).trim();
+  if (!point || !value) return null;
+  const coords = `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`;
+  return (point.label && point.label.trim() === value) || value === coords ? point : null;
+}
+/** The two pins as the routes read them (pickupLat/pickupLon/dropoffLat/dropoffLon); ends without a pin are left out. */
+function pinParams() {
+  const out = {};
+  const pickup = pinFor('pickup');
+  const dropoff = pinFor('dropoff');
+  if (pickup) { out.pickupLat = pickup.lat; out.pickupLon = pickup.lon; }
+  if (dropoff) { out.dropoffLat = dropoff.lat; out.dropoffLon = dropoff.lon; }
+  return out;
+}
+function providerRefused(result) {
+  return Boolean(result && (result.httpStatus === 503 || result.error === 'native_executor_unavailable'));
+}
+
+// ── OpenStreetMap engine (the default) ──────────────────────────────────────────────────────
+// This is a real slippy map: real tiles, real coordinates, drag and click both set real points.
+// It needs no API key and no account, which is why it is the DEFAULT rather than a fallback —
+// a surface whose map only works for operators holding a billing-enabled Google key is a surface
+// whose map does not work.
+const osm = {
+  ready: false,
+  map: null,
+  tiles: null,
+  markers: { pickup: null, dropoff: null },
+  line: null,
+  arm: null,        // 'pickup' | 'dropoff' — which point the next map click sets
+  points: { pickup: null, dropoff: null }
+};
+
+/** Load the Leaflet build vendored INSIDE this package. No CDN — see tools/vendor/README.md. */
+function loadLeaflet() {
+  if (window.L) return Promise.resolve();
+  const existing = document.querySelector('script[data-oshal-leaflet]');
+  if (existing) {
+    return new Promise((resolve, reject) => {
+      existing.addEventListener('load', resolve, { once: true });
+      existing.addEventListener('error', reject, { once: true });
+    });
+  }
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.dataset.oshalLeaflet = 'true';
+    script.src = `${API}/vendor/leaflet/leaflet.js`;
+    script.addEventListener('load', resolve, { once: true });
+    script.addEventListener('error', reject, { once: true });
+    document.head.appendChild(script);
+  });
+}
+
+/** Leaflet resolves its default marker icons against a CSS-derived path; vendored, we set it. */
+function osmIcon(kind) {
+  return window.L.divIcon({
+    className: 'osm-pin',
+    html: `<span style="display:block;width:18px;height:18px;border-radius:${kind === 'dropoff' ? '4px' : '999px'};`
+      + `background:${kind === 'dropoff' ? 'var(--ok)' : 'var(--accent)'};`
+      + 'border:3px solid rgba(255,255,255,.85);box-shadow:0 2px 8px rgba(0,0,0,.5);"></span>',
+    iconSize: [18, 18],
+    iconAnchor: [9, 9]
+  });
+}
+
+async function initOsmMap(mapsConfig) {
+  try {
+    await loadLeaflet();
+    const node = $('#osmMap');
+    if (!node || !window.L) return false;
+    // Centre on the last trip's pins if we have them, else a wide view — never a fake location.
+    // Zoom goes top-RIGHT: the surface's own chip toolbar owns the top-left corner, and
+    // Leaflet's default placement buried the +/- buttons underneath it.
+    osm.map = window.L.map(node, { zoomControl: false, scrollWheelZoom: true, attributionControl: true })
+      .setView([39.5, -98.4], 4);
+    window.L.control.zoom({ position: 'topright' }).addTo(osm.map);
+    osm.tiles = window.L.tileLayer(mapsConfig.tileUrl || 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: mapsConfig.maxZoom || 19,
+      attribution: mapsConfig.tileAttribution || '© OpenStreetMap contributors'
+    }).addTo(osm.map);
+    node.classList.add('dim-tiles');
+    osm.map.on('click', (event) => {
+      const kind = osm.arm || 'dropoff';
+      setPoint(kind, { lat: event.latlng.lat, lon: event.latlng.lng }, { reverse: true });
+      armPoint(null);
+    });
+    // A cockpit iframe is often laid out after this runs; Leaflet caches container size at init
+    // and renders grey tiles forever if that size was zero. Recompute once the frame settles.
+    setTimeout(() => osm.map && osm.map.invalidateSize(), 200);
+    window.addEventListener('resize', () => osm.map && osm.map.invalidateSize());
+    osm.ready = true;
+    $('#mapHelp').textContent = 'Drag a pin or tap the map to set a point.';
+    return true;
+  } catch {
+    $('#mapHelp').textContent = 'The map could not load. Typing a pickup and destination still works — estimates and the Uber handoff do not depend on it.';
+    return false;
+  }
+}
+
+/** Arm which point the next map click sets (null = the default, dropoff). */
+function armPoint(kind) {
+  osm.arm = kind;
+  $('#setPickupBtn').setAttribute('aria-pressed', String(kind === 'pickup'));
+  $('#setDropoffBtn').setAttribute('aria-pressed', String(kind === 'dropoff'));
+}
+
+/**
+ * Place or move one end of the trip. `reverse:true` asks the server what address that point is,
+ * so a dragged pin writes a real address into the field instead of a pair of raw decimals that
+ * Uber's deep link would show the rider as their pickup.
+ */
+async function setPoint(kind, point, opts = {}) {
+  if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lon)) return;
+  // Moving a pin makes the displayed distance and fares describe a trip that is no longer on
+  // screen. Retract them rather than leaving stale numbers next to the new route — that is the
+  // same lie the hashed estimate told, just arrived at a different way.
+  if (!opts.fromEstimate) invalidateEstimate();
+  osm.points[kind] = { lat: point.lat, lon: point.lon, label: opts.label || point.label || '' };
+  if (osm.ready && window.L) {
+    const latlng = [point.lat, point.lon];
+    if (osm.markers[kind]) {
+      osm.markers[kind].setLatLng(latlng);
+    } else {
+      const marker = window.L.marker(latlng, { icon: osmIcon(kind), draggable: true }).addTo(osm.map);
+      marker.on('dragend', () => {
+        const p = marker.getLatLng();
+        setPoint(kind, { lat: p.lat, lon: p.lng }, { reverse: true });
+      });
+      osm.markers[kind] = marker;
+    }
+  }
+  const field = kind === 'pickup' ? '#pickup' : '#dropoff';
+  if (osm.points[kind].label) {
+    $(field).value = osm.points[kind].label;
+  } else if (opts.reverse) {
+    // Show the coordinates immediately, replace them with the address when it comes back — the
+    // pin has already moved, so leaving the field stale would be the lie.
+    $(field).value = `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`;
+    updateLabels();
+    try {
+      const hit = await getJson(`${API}/reverse?lat=${point.lat}&lon=${point.lon}`);
+      if (hit && hit.label) {
+        osm.points[kind].label = hit.label;
+        $(field).value = hit.label;
+      }
+    } catch { /* keep the coordinates — they are still a valid, honest pickup */ }
+  }
+  updateLabels();
+  drawRoute();
+}
+
+/** Withdraw a fare/distance readout that no longer matches the pins on the map. */
+function invalidateEstimate() {
+  if (!state.options.length && $('#distanceRow')?.hidden !== false) return;
+  state.options = [];
+  state.selected = null;
+  const row = $('#distanceRow');
+  if (row) row.hidden = true;
+  const options = $('#options');
+  if (options) options.innerHTML = '<div class="empty">Route changed — press Show rides to price it.</div>';
+  const request = $('#requestBtn');
+  if (request) request.disabled = true;
+}
+
+/** Drop one end of the trip off the map entirely. */
+function clearPin(kind) {
+  if (osm.markers[kind] && osm.map) osm.map.removeLayer(osm.markers[kind]);
+  osm.markers[kind] = null;
+  osm.points[kind] = null;
+}
+
+/** Straight line between the two pins, plus a fit. Labelled as a straight line, because it is. */
+function drawRoute() {
+  if (!osm.ready || !window.L) return;
+  const { pickup, dropoff } = osm.points;
+  if (osm.line) { osm.map.removeLayer(osm.line); osm.line = null; }
+  if (!pickup || !dropoff) return;
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#8b7cf6';
+  osm.line = window.L.polyline([[pickup.lat, pickup.lon], [dropoff.lat, dropoff.lon]], {
+    color: accent, weight: 4, opacity: 0.85, dashArray: '8 8'
+  }).addTo(osm.map);
+  osm.line.bindTooltip('Straight line between your two points — Uber routes the roads.');
+  fitRoute();
+}
+
+function fitRoute() {
+  if (!osm.ready || !window.L) return;
+  const pts = [osm.points.pickup, osm.points.dropoff].filter(Boolean).map((p) => [p.lat, p.lon]);
+  if (!pts.length) return;
+  if (pts.length === 1) osm.map.setView(pts[0], 14);
+  else osm.map.fitBounds(window.L.latLngBounds(pts).pad(0.25));
+}
+
+// Address lookups still in flight, one per field, and the estimate generation they belong to.
+// The blur that starts a lookup fires on the same tap as Show rides, so the lookup and /estimate
+// race: a lookup that answers after the estimate used to move the pin through setPoint, which
+// retracted the fares the estimate had just drawn ("Route changed"), and every first tap failed.
+// estimate() now waits for these lookups (bounded) and sends their pins, then bumps the epoch so
+// one that is still out answers into nothing — the estimate placed the pins from its own answer.
+const geocodes = { pending: { pickup: null, dropoff: null }, epoch: 0, waitMs: 4000 };
+
+/** Resolve whatever is typed in a field into a pin. One request, on demand — never per keystroke:
+ *  Nominatim's usage policy rules out autocomplete-style querying of the public endpoint. */
+async function geocodeField(kind) {
+  const value = (kind === 'pickup' ? $('#pickup').value : $('#dropoff').value).trim();
+  if (!value || /^my location$/i.test(value)) return null;
+  // Already a "lat, lon" pair (a dropped pin we could not reverse) — use it as-is, no lookup.
+  const raw = value.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (raw) {
+    const point = { lat: Number(raw[1]), lon: Number(raw[2]) };
+    await setPoint(kind, point, { label: value });
+    return point;
+  }
+  const lookup = lookupAddress(kind, value, geocodes.epoch);
+  geocodes.pending[kind] = lookup;
+  lookup.then(() => { if (geocodes.pending[kind] === lookup) geocodes.pending[kind] = null; });
+  return lookup;
+}
+
+/** One /geocode request for a field; its pin lands only if no estimate has started since. */
+async function lookupAddress(kind, value, epoch) {
+  try {
+    const hit = await getJson(`${API}/geocode?q=${encodeURIComponent(value)}`);
+    if (hit && Number.isFinite(hit.lat)) {
+      if (epoch === geocodes.epoch) await setPoint(kind, { lat: hit.lat, lon: hit.lon }, { label: value });
+      return hit;
+    }
+  } catch { /* fall through — an unresolvable address is reported by the estimate, honestly */ }
+  return null;
+}
+
+/** Let the field lookups already in flight land their pins (bounded), then supersede the rest. */
+async function settleGeocodes() {
+  const pending = Object.values(geocodes.pending).filter(Boolean);
+  if (pending.length) {
+    await Promise.race([
+      Promise.allSettled(pending),
+      new Promise((resolve) => setTimeout(resolve, geocodes.waitMs))
+    ]);
+  }
+  geocodes.epoch += 1;
+}
+
+function loadGoogleMapsScript(key) {
+  if (window.google && window.google.maps) return Promise.resolve();
+  const existing = document.querySelector('script[data-oshal-google-maps]');
+  if (existing) {
+    return new Promise((resolve, reject) => {
+      existing.addEventListener('load', resolve, { once: true });
+      existing.addEventListener('error', reject, { once: true });
+    });
+  }
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.dataset.oshalGoogleMaps = 'true';
+    script.async = true;
+    script.defer = true;
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&libraries=places&v=weekly`;
+    script.addEventListener('load', resolve, { once: true });
+    script.addEventListener('error', reject, { once: true });
+    document.head.appendChild(script);
+  });
+}
+
+function getGoogleRouteOrigin() {
+  if (state.coords) {
+    return { lat: state.coords.latitude, lng: state.coords.longitude };
+  }
+  const pickup = $('#pickup')?.value.trim();
+  if (pickup && !/^my location$/i.test(pickup)) return pickup;
+  return null;
+}
+
+function refreshGoogleRoute() {
+  if (!googleMapState.enabled || !googleMapState.directionsService || !googleMapState.directionsRenderer) return;
+  const destination = $('#dropoff')?.value.trim();
+  const origin = getGoogleRouteOrigin();
+  if (!destination || !origin || !window.google?.maps) return;
+  googleMapState.directionsService.route({
+    origin,
+    destination,
+    travelMode: window.google.maps.TravelMode.DRIVING
+  }, (result, status) => {
+    if (status === 'OK' && result) {
+      googleMapState.directionsRenderer.setDirections(result);
+      $('#mapHelp').textContent = 'Live map route preview. Uber still opens separately for final price, pickup confirmation, and payment.';
+    }
+  });
+}
+
+/**
+ * The keyed upgrade. Returns true only if a Google map is actually on screen — the caller falls
+ * back to OpenStreetMap on false, so a bad key or a blocked script costs the polyline, not the map.
+ */
+async function enableGoogleMaps(mapsConfig) {
+  const key = mapsConfig?.googleMapsBrowserKey;
+  if (!key) return false;
+  try {
+    await loadGoogleMapsScript(key);
+    const mapNode = $('#googleMap');
+    if (!mapNode || !window.google?.maps) return false;
+    mapNode.hidden = false;
+    document.querySelector('.map-panel')?.classList.add('has-google-map');
+    const center = state.coords
+      ? { lat: state.coords.latitude, lng: state.coords.longitude }
+      : { lat: 30.3935, lng: -86.4958 };
+    googleMapState.map = new window.google.maps.Map(mapNode, {
+      center,
+      zoom: state.coords ? 13 : 12,
+      mapId: mapsConfig.googleMapsMapId || undefined,
+      clickableIcons: false,
+      fullscreenControl: false,
+      mapTypeControl: false,
+      streetViewControl: false
+    });
+    googleMapState.directionsService = new window.google.maps.DirectionsService();
+    googleMapState.directionsRenderer = new window.google.maps.DirectionsRenderer({
+      map: googleMapState.map,
+      suppressMarkers: false,
+      polylineOptions: { strokeColor: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#8b7cf6', strokeWeight: 5 }
+    });
+    if (window.google.maps.places?.Autocomplete) {
+      googleMapState.autocomplete = new window.google.maps.places.Autocomplete($('#dropoff'), {
+        fields: ['formatted_address', 'geometry', 'name']
+      });
+      googleMapState.autocomplete.addListener('place_changed', () => {
+        const place = googleMapState.autocomplete.getPlace();
+        if (place?.formatted_address || place?.name) {
+          $('#dropoff').value = place.formatted_address || place.name;
+          updateLabels();
+        }
+        if (place?.geometry?.viewport) googleMapState.map.fitBounds(place.geometry.viewport);
+        else if (place?.geometry?.location) googleMapState.map.panTo(place.geometry.location);
+        refreshGoogleRoute();
+      });
+    }
+    googleMapState.enabled = true;
+    $('#mapHelp').textContent = 'Google Maps is enabled — road-routed preview and address autocomplete. Uber still opens separately for final price, pickup confirmation, and payment.';
+    refreshGoogleRoute();
+    return true;
+  } catch {
+    // Bad key, referrer restriction, blocked script — all end here, and all end on OSM.
+    googleMapState.enabled = false;
+    $('#mapHelp').textContent = 'Google Maps did not load, so the map is running on OpenStreetMap.';
+    return false;
+  }
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function updateLabels() {
+  state.pickup = $('#pickup').value.trim() || state.pickup || 'my location';
+  state.dropoff = $('#dropoff').value.trim();
+  const phoneWhere = $('#phoneWhereTo');
+  if (phoneWhere && document.activeElement !== phoneWhere) phoneWhere.value = $('#dropoff').value;
+  $('#pickupLabel').textContent = state.pickup || 'Waiting for location';
+  $('#dropoffLabel').textContent = state.dropoff || 'Choose a destination';
+  $('#orderSubtitle').textContent = state.dropoff
+    ? `${state.pickup || 'my location'} to ${state.dropoff}`
+    : 'Search a destination to compare estimates.';
+}
+
+// One row per distinct trip: every Show rides stores another row for the same pickup and destination, and the list showed
+// "Pensacola Beach / Pensacola International Airport" four times (sweep 14). The rows arrive newest first, so the newest
+// copy of a trip is the one kept (its hand-off link included).
+function distinctTrips(trips) {
+  const seen = new Set();
+  return (trips || []).filter((trip) => {
+    const key = [trip.pickup, trip.dropoff].map((v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ')).join('|');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+// The Search list. With nothing typed it holds three places and More places (it held nine rows that pushed the map and
+// the fares below the fold on a phone), and never a trip Recent trips already lists (Pensacola Beach was in both).
+// Typing searches recent destinations and places alike.
+const SEARCH_PREVIEW = 3;
+function renderSuggestions() {
+  const query = $('#dropoff').value.trim().toLowerCase();
+  const recent = query ? distinctTrips(state.trips).map((trip) => ({
+    label: trip.dropoff || 'Recent destination',
+    detail: trip.pickup || 'Recent trip',
+    value: trip.dropoff || '',
+    code: 'RE'
+  })) : [];
+  const matches = [...recent, ...suggestionPresets()]
+    .filter((item) => !query || `${item.label} ${item.detail} ${item.value}`.toLowerCase().includes(query));
+  const items = matches.slice(0, query || state.morePlaces ? 10 : SEARCH_PREVIEW);
+  const more = !query && !state.morePlaces && matches.length > items.length
+    ? '<button class="btn more-places" id="morePlaces" type="button">More places</button>' : '';
+  $('#suggestions').innerHTML = (items.map(renderSuggestion).join('') || '<div class="empty">No matching destinations.</div>') + more;
+  const moreBtn = $('#morePlaces');
+  if (moreBtn) moreBtn.addEventListener('click', () => { state.morePlaces = true; renderSuggestions(); });
+  document.querySelectorAll('[data-suggestion]').forEach((button) => {
+    button.addEventListener('click', () => {
+      $('#dropoff').value = button.dataset.suggestion || '';
+      updateLabels();
+      estimate();
+    });
+  });
+}
+
+function renderRecentTrips() {
+  const trips = distinctTrips(state.trips).slice(0, 5).map((trip) => ({
+    label: trip.dropoff || 'Recent destination',
+    detail: trip.pickup || '',
+    value: trip.dropoff || '',
+    code: 'RE',
+    href: trip.deep_link || ''
+  }));
+  $('#recentTrips').innerHTML = trips.map(renderSuggestion).join('') || '<div class="empty">No recent trips yet.</div>';
+  document.querySelectorAll('[data-suggestion]').forEach((button) => {
+    if (button.dataset.bound) return;
+    button.dataset.bound = 'true';
+    button.addEventListener('click', () => {
+      $('#dropoff').value = button.dataset.suggestion || '';
+      updateLabels();
+      estimate();
+    });
+  });
+}
+
+function renderSuggestion(item) {
+  return `<button class="suggestion" type="button" data-suggestion="${escapeHtml(item.value)}">
+    <span class="suggestion-icon">${escapeHtml(item.code || 'GO')}</span>
+    <span><strong>${escapeHtml(item.label)}</strong><span>${escapeHtml(item.detail)}</span></span>
+    <span class="recent-link">Select</span>
+  </button>`;
+}
+
+function renderOptions(options) {
+  state.options = options || [];
+  state.selected = state.options[0] || null;
+  const target = $('#options');
+  if (!state.options.length) {
+    target.innerHTML = '<div class="empty">No ride estimates came back for this route.</div>';
+    $('#requestBtn').disabled = true;
+    publishContext();
+    return;
+  }
+  target.innerHTML = state.options.map((option, index) => {
+    const selected = index === 0 ? ' is-selected' : '';
+    // A null fare means an address did not geocode, so there is nothing to price. Say that
+    // instead of rendering "$?-?", which reads as a loading state rather than a real answer.
+    const priced = option.fareLow !== null && option.fareLow !== undefined;
+    const trip = option.tripMin ? ` · ~${escapeHtml(option.tripMin)} min trip` : '';
+    const fare = priced
+      ? `<strong>$${escapeHtml(option.fareLow)}-${escapeHtml(option.fareHigh)}</strong><span>estimate</span>`
+      : '<strong>—</strong><span>no estimate</span>';
+    return `<article class="ride-card${selected}" data-ride-index="${index}">
+      <div class="car">${escapeHtml(shortRideName(option.label))}</div>
+      <div>
+        <h3>${escapeHtml(option.label || option.type || 'Ride')}</h3>
+        <p>${escapeHtml(option.seats ?? 4)} seats${trip}</p>
+      </div>
+      <div class="fare">${fare}</div>
+    </article>`;
+  }).join('');
+  document.querySelectorAll('[data-ride-index]').forEach((card) => {
+    card.addEventListener('click', () => {
+      document.querySelectorAll('.ride-card').forEach((node) => node.classList.remove('is-selected'));
+      card.classList.add('is-selected');
+      state.selected = state.options[Number(card.dataset.rideIndex)] || null;
+      $('#requestBtn').disabled = !state.selected;
+      publishContext();
+    });
+  });
+  $('#requestBtn').disabled = !state.selected;
+  publishContext();
+}
+
+function shortRideName(label) {
+  const text = String(label || 'Ride').replace(/^Uber/i, '').trim();
+  if (/comfort/i.test(text)) return 'C';
+  if (/black/i.test(text)) return 'B';
+  if (/xl/i.test(text)) return 'XL';
+  return 'X';
+}
+
+async function requestLocation() {
+  if (!navigator.geolocation) {
+    toast('Browser location is not available');
+    return;
+  }
+  $('#locBtn').disabled = true;
+  $('#locBtn').textContent = 'Locating';
+  navigator.geolocation.getCurrentPosition((position) => {
+    state.coords = position.coords;
+    $('#mapHelp').textContent = 'Location found. Set a destination, then compare ride estimates.';
+    $('#locBtn').disabled = false;
+    $('#locBtn').textContent = 'Use location';
+    if (googleMapState.map) {
+      state.pickup = `Current location (${position.coords.latitude.toFixed(4)}, ${position.coords.longitude.toFixed(4)})`;
+      $('#pickup').value = state.pickup;
+      updateLabels();
+      googleMapState.map.panTo({ lat: position.coords.latitude, lng: position.coords.longitude });
+      googleMapState.map.setZoom(13);
+      refreshGoogleRoute();
+      return;
+    }
+    // On the OSM engine the browser's coordinates become a real, draggable pickup pin, and the
+    // reverse lookup turns them into the street address Uber will show the driver.
+    setPoint('pickup', { lat: position.coords.latitude, lon: position.coords.longitude }, { reverse: true });
+    if (osm.map) osm.map.setView([position.coords.latitude, position.coords.longitude], 14);
+  }, () => {
+    toast('Location permission was not granted');
+    $('#locBtn').disabled = false;
+    $('#locBtn').textContent = 'Use location';
+  }, { enableHighAccuracy: true, timeout: 9000, maximumAge: 60000 });
+}
+
+/** Draw the route on whichever engine is live. */
+function refreshRoute() {
+  if (googleMapState.enabled) refreshGoogleRoute();
+  else drawRoute();
+}
+
+/**
+ * Show what the fare was actually measured from, or say plainly that it could not be.
+ *
+ * The road figure is NOT a driven route unless an operator has plugged a routing engine in
+ * (OSHAL_ROUTING_URL on the server). Keyless — the accepted default — it is the measured
+ * straight line multiplied by a stated detour factor, so the label says "road estimate" and
+ * names the factor rather than letting a bare "by road" read as a routed distance. The server
+ * says which one it did in `basis`: 'routed' = a routing engine measured the streets,
+ * 'geocoded' = straight line × factor, anything else = a pin could not be placed.
+ */
+function renderDistance(result) {
+  const row = $('#distanceRow');
+  if (!row) return;
+  const routed = !!result && result.basis === 'routed';
+  const measured = !!result && (routed || result.basis === 'geocoded');
+  if (measured && Number.isFinite(result.distanceKm)) {
+    const mi = (result.distanceKm * 0.621371).toFixed(1);
+    const road = routed
+      ? `${result.distanceKm} km (${mi} mi) by road, routed`
+      : `~${result.distanceKm} km (${mi} mi) road estimate (straight line × ${result.roadFactor || 1.3})`;
+    $('#distanceLabel').textContent = `${result.straightLineKm} km straight line · ${road}`;
+    row.hidden = false;
+  } else {
+    row.hidden = true;
+  }
+}
+
+/** The one line under the fares that says how they were made; the server's full note is its tooltip. */
+function showFareBasis(result) {
+  const line = $('#fareBasis');
+  if (!line) return;
+  const modelled = result && result.rail === 'keyless' && result.basis !== 'unresolved';
+  line.textContent = !modelled ? '' : result.basis === 'routed' ? 'Estimate from the routed distance' : `Estimate from a straight line × ${result.roadFactor || 1.3}`;
+  line.title = modelled && result.note ? String(result.note) : '';
+}
+
+async function estimate() {
+  updateLabels();
+  if (!state.dropoff) {
+    toast('Search a destination first');
+    return;
+  }
+  const estimating = '<div class="empty">Estimating rides for this route...</div>';
+  $('#options').innerHTML = estimating;
+  $('#requestBtn').disabled = true;
+  // A typed address still being looked up (its blur fired on this same tap) lands its pin first,
+  // so /estimate gets the pins and no late lookup can retract the fares drawn below.
+  await settleGeocodes();
+  $('#options').innerHTML = estimating;
+  $('#requestBtn').disabled = true;
+  try {
+    const query = new URLSearchParams({ pickup: state.pickup || 'my location', dropoff: state.dropoff, ...pinParams() });
+    const result = await getJson(`${API}/estimate?${query.toString()}`);
+    if (providerRefused(result)) {
+      state.options = [];
+      $('#options').innerHTML = `<div class="empty" role="status">${escapeHtml(NOT_CONNECTED)}</div>`;
+      $('#mapHelp').textContent = NOT_CONNECTED;
+      return;
+    }
+    if (result.error) toast(result.error);
+    // The server geocoded both ends to measure the trip — reuse those pins instead of asking
+    // Nominatim the same two questions from the browser.
+    if (result.coords?.pickup) await setPoint('pickup', result.coords.pickup, { label: state.pickup, fromEstimate: true });
+    if (result.coords?.dropoff) await setPoint('dropoff', result.coords.dropoff, { label: state.dropoff, fromEstimate: true });
+    renderDistance(result);
+    state.basis = result.basis || 'unresolved';
+    // The keyless rail says how the fare was made (modelled from the pins; no Uber connector here): one line under the
+    // fares, with the full explanation on hover, instead of a paragraph over the map (UX audit 2026-11-06).
+    showFareBasis(result);
+    if (result.basis === 'unresolved') {
+      $('#mapHelp').textContent = result.note
+        || 'One of these addresses did not resolve to a location, so no fare is shown. Add a street number or a city.';
+    }
+    renderOptions(result.options || []);
+    refreshRoute();
+  } catch {
+    $('#options').innerHTML = '<div class="empty">Could not estimate rides right now.</div>';
+  }
+}
+
+async function requestRide() {
+  updateLabels();
+  const option = state.selected;
+  if (!option || !state.dropoff) return;
+  $('#requestBtn').disabled = true;
+  $('#requestBtn').textContent = 'Opening Uber';
+  const result = await postJson(`${API}/request`, {
+    pickup: state.pickup || 'my location',
+    dropoff: state.dropoff,
+    rideType: option.type,
+    fareLow: option.fareLow,
+    fareHigh: option.fareHigh,
+    ...pinParams()
+  });
+  $('#requestBtn').disabled = false;
+  $('#requestBtn').textContent = 'Open Uber handoff';
+  if (providerRefused(result)) {
+    toast('The Uber hand-off was refused on this installation');
+  } else if (result.rideUrl) {
+    toast('Opening Uber');
+    window.open(result.rideUrl, '_blank');
+    loadTrips();
+  } else {
+    toast(result.error || 'Could not build Uber handoff');
+  }
+}
+
+// ── The Rides Concierge window's view of this screen (1.5.9) ─────────────────
+// The concierge is the kernel's one chat window (the module script at the end of the page mounts it). Before each turn it
+// is told what this screen shows, in the kernel's screen-snapshot shape (context.screen_state: "# heading", "[field] name:
+// value", "[button] words" with " (disabled)", the pieces of one row joined by " / "), so the trip the page's own chat
+// request used to carry (the pickup and destination fields, both map pins, the priced options) reaches it with the rest of
+// the screen: the distance, the selected ride, the places offered and the controls that price and hand a trip off.
+const SCREEN_PANELS = ['.topbar', '.phone-where', '.builder', '.map-panel', '.order'];
+const SCREEN_PARTS = '#connTxt, button, input, .panel-head h1, .panel-head h2, .panel-head p, .section-title, .empty, .legend-row, #mapHelp, .ride-card, #fareBasis, #bridgeOptions p, .order-footer .note';
+
+/** The words an element shows, spaces collapsed (laid-out text, so a fare and its "estimate" stay two words). */
+function shownWords(el) {
+  return String((el && (el.innerText ?? el.textContent)) || '').replace(/\s+/g, ' ').trim();
+}
+
+/** A map legend row, with the pin it names while that end's field still names it (the pins the page sends with an estimate). */
+function legendLine(row) {
+  const kind = row.querySelector('.legend-dot.pickup') ? 'pickup' : row.querySelector('.legend-dot.dropoff') ? 'dropoff' : '';
+  const pin = kind ? pinFor(kind) : null;
+  const words = [...row.children].map(shownWords).filter(Boolean);
+  if (pin) words.push(`pin at ${pin.lat.toFixed(5)}, ${pin.lon.toFixed(5)}`);
+  return words.join(' / ');
+}
+
+/** One element as a line of the screen, or '' for one the rider cannot see. */
+function screenLine(el) {
+  if (!el || el.closest('[hidden]') || !el.getClientRects().length) return '';
+  if (el.matches('h1, h2')) return `# ${shownWords(el)}`;
+  if (el.matches('.section-title')) return `## ${shownWords(el)}`;
+  if (el.matches('input')) return `[field] ${el.getAttribute('aria-label') || el.placeholder || 'Field'}: ${el.value.trim() || '(empty)'}`;
+  if (el.matches('.legend-row')) return legendLine(el);
+  if (el.matches('.ride-card')) {
+    const parts = [el.querySelector('h3'), el.querySelector('p'), el.querySelector('.fare')].map(shownWords).filter(Boolean);
+    return parts.join(' / ') + (el.classList.contains('is-selected') ? ' (selected)' : '');
+  }
+  if (el.matches('.suggestion')) return `[button] ${[el.querySelector('strong'), el.querySelector('strong + span')].map(shownWords).filter(Boolean).join(' / ')}`;
+  if (el.matches('button')) return `[button] ${shownWords(el)}${el.getAttribute('aria-pressed') === 'true' ? ' (on)' : ''}${el.disabled ? ' (disabled)' : ''}`;
+  return shownWords(el);
+}
+
+/**
+ * What the concierge window is told this screen shows, read fresh before each turn: the panels top to bottom as laid out
+ * (on a phone the map comes first), each one's lines in page order.
+ * @returns {{title: string, tab: string, text: string}} The screen_state the window's turn carries.
+ */
+function ridesScreen() {
+  updateLabels();
+  const panels = SCREEN_PANELS.map((selector) => document.querySelector(selector)).filter((el) => el && el.getClientRects().length)
+    .map((el) => ({ el, box: el.getBoundingClientRect() }))
+    .sort((a, b) => (Math.round(a.box.top) - Math.round(b.box.top)) || (a.box.left - b.box.left));
+  const lines = panels.flatMap(({ el }) => [...el.querySelectorAll(SCREEN_PARTS)].map(screenLine)).filter(Boolean);
+  return { title: state.dropoff ? `Ride to ${state.dropoff}`.slice(0, 200) : 'Plan a ride', tab: 'Get a Ride', text: lines.join('\n').slice(0, 9000) };
+}
+
+/** An approved card of the concierge's (the Uber hand-off records the trip): Recent trips and Trips read the history again. */
+function onConciergeCard(event) {
+  if (event && event.detail && event.detail.app === RIDES_APP) loadTrips();
+}
+
+// ── The assistant rail (shared surface bridge) ───────────────────────────────
+// The page publishes what it is showing (`context`) so the floating assistant answers about the
+// trip, the fares and the selected ride on screen, and it takes the assistant's `custom` ops
+// through the same functions the buttons call. A ride the floating assistant proposes is a
+// `propose` card rendered by the shared client; only the rider's Confirm opens Uber. (The Rides
+// Concierge window proposes its hand-off as its own approval card, prepare-ride-booking.)
+const RIDES_APP = 'rides';
+const BRIDGE_CHANNEL = 'oshal-surface-bridge';
+const DIGEST_CAP = 3900;
+const ESTIMATE_DOC = 'Set the trip and price the ride options on the map. data = {"dropoff":"<address or place>","pickup":"<optional; default my location>"}.';
+const SELECT_DOC = 'Select one of the ride options on screen. data = {"rideType":"uberx"|"comfort"|"xl"|"black"}.';
+const REQUEST_DOC = 'Ask the rider to confirm opening the selected ride in Uber. It shows a confirm card; nothing opens until they click it. data = {}.';
+
+/** The page state the digest summarises, read once so the digest itself stays a pure function. */
+function ridesView() {
+  return {
+    pickup: state.pickup || 'my location',
+    dropoff: state.dropoff,
+    basis: state.basis || '',
+    distance: $('#distanceRow').hidden ? '' : $('#distanceLabel').textContent,
+    options: state.options,
+    selected: state.selected,
+    trips: state.trips.length
+  };
+}
+
+// digest-helpers:start
+function ridesDigest(view) {
+  const lines = [`Trip: ${view.pickup} to ${view.dropoff || '(no destination yet)'}`];
+  if (view.distance) lines.push(`Distance: ${view.distance}`);
+  if (view.basis === 'unresolved') lines.push('An address did not resolve to a location, so there are no fares.');
+  if (view.options.length) {
+    lines.push('Options: ' + view.options.map((o) => {
+      const fare = o.fareLow !== null && o.fareLow !== undefined ? `$${o.fareLow}-${o.fareHigh}` : 'no estimate';
+      return `${o.type} ${o.label} ${fare}${o.tripMin ? ` ~${o.tripMin} min` : ''}`;
+    }).join('; '));
+  } else {
+    lines.push('No ride options priced yet.');
+  }
+  if (view.selected) lines.push(`Selected: ${view.selected.type} ${view.selected.label}`);
+  lines.push(`Recent trips: ${view.trips}`);
+  const text = lines.join('\n');
+  return text.length > DIGEST_CAP ? text.slice(0, DIGEST_CAP) + '\n…(truncated)' : text;
+}
+// digest-helpers:end
+
+function publishContext() {
+  if (!window.__bridge) return;
+  const view = ridesView();
+  try {
+    window.__bridge.emitContext({
+      surface: 'rides',
+      title: view.dropoff ? `Ride to ${view.dropoff}`.slice(0, 200) : 'Plan a ride',
+      digest: ridesDigest(view),
+      fields: {
+        pickup: String(view.pickup).slice(0, 200),
+        dropoff: String(view.dropoff || '').slice(0, 200),
+        options: view.options.length,
+        rideType: view.selected ? String(view.selected.type || '') : '',
+        ...(view.selected && view.selected.fareLow != null
+          ? { fareLow: Number(view.selected.fareLow), fareHigh: Number(view.selected.fareHigh) } : {}),
+        basis: String(view.basis || 'unpriced')
+      },
+      can: ['set_field', 'custom', 'propose', 'notify'],
+      customOps: [
+        { name: 'estimate', description: ESTIMATE_DOC },
+        { name: 'select_ride', description: SELECT_DOC },
+        { name: 'request_ride', description: REQUEST_DOC }
+      ]
+    });
+  } catch (err) {
+    console.warn('[rides] context publish failed', err && err.message);
+  }
+}
+
+/** Select the option card for a ride type, the same way a tap on the card does. */
+function selectRide(rideType) {
+  const wanted = String(rideType || '').toLowerCase();
+  const index = state.options.findIndex((o) => String(o.type || '').toLowerCase() === wanted);
+  if (index < 0) return false;
+  document.querySelectorAll('.ride-card').forEach((node) => node.classList.toggle('is-selected', Number(node.dataset.rideIndex) === index));
+  state.selected = state.options[index];
+  $('#requestBtn').disabled = false;
+  publishContext();
+  return true;
+}
+
+/** The confirm card for the selected ride (the fare is the deterministic estimate on screen). */
+function selectedProposal() {
+  const option = state.selected;
+  if (!option || !state.dropoff) return null;
+  const fare = option.fareLow !== null && option.fareLow !== undefined ? `estimated $${option.fareLow}-${option.fareHigh}` : 'no fare estimate for this route';
+  return { summary: `Open Uber for ${option.label || 'a ride'} from ${state.pickup || 'my location'} to ${state.dropoff} (${fare})? You confirm pickup and pay in the Uber app; nothing is requested or charged here.` };
+}
+
+/** Show a ride proposal as the shared client's confirm card; never opens anything itself. */
+function proposeRide(proposal) {
+  const summary = String((proposal && proposal.summary) || '').trim();
+  if (!summary) return;
+  if (window.__bridgeProducer) {
+    window.__bridgeProducer.emitOps([{ op: 'propose', actionId: 'request_ride', summary, confirmLabel: 'Open Uber', cancelLabel: 'Not yet' }]);
+    return;
+  }
+  // No bridge module (an old cockpit or a static preview): say it beside the button, which stays the only way out.
+  $('#bridgeOptions').textContent = `${summary} Use "Open Uber handoff" to continue.`;
+}
+
+/** Remember which action the card on screen proposes (every propose replaces the last card). */
+function trackProposal(evt) {
+  if (evt.origin !== window.location.origin) return;
+  const d = evt.data;
+  if (!d || d.channel !== BRIDGE_CHANNEL || d.v !== 1 || d.app !== RIDES_APP) return;
+  if (d.op === 'propose') {
+    state.proposedAction = String(d.actionId || '');
+    setTimeout(() => $('#bridgeOptions').scrollIntoView({ block: 'nearest' }), 0);
+  } else if (d.op === 'render_options') {
+    state.proposedAction = null;
+  }
+}
+
+/** Capture-phase click on the options host: the rider's Confirm is the ONLY hand-off trigger. */
+function onProposalClick(event) {
+  const button = event.target && event.target.closest ? event.target.closest('button') : null;
+  if (!button) return;
+  const action = state.proposedAction;
+  if (button.classList.contains('bridge-cancel')) { state.proposedAction = null; return; }
+  if (!button.classList.contains('bridge-confirm')) return;
+  state.proposedAction = null;
+  if (action === 'request_ride') requestRide();
+}
+
+/** The assistant's custom ops, applied through the same functions the page's own buttons use. */
+function onBridgeCustom(evt) {
+  const detail = evt.detail || {};
+  const data = detail.data || {};
+  if (detail.name === 'request_context') { publishContext(); return; }
+  if (detail.name === 'estimate') {
+    const dropoff = String(data.dropoff || '').trim().slice(0, 300);
+    if (data.pickup) $('#pickup').value = String(data.pickup).trim().slice(0, 300);
+    if (dropoff) $('#dropoff').value = dropoff;
+    updateLabels();
+    estimate();
+    return;
+  }
+  if (detail.name === 'select_ride') {
+    if (!selectRide(data.rideType)) toast('That ride type is not on screen');
+    return;
+  }
+  if (detail.name === 'request_ride') {
+    const proposal = selectedProposal();
+    if (proposal) proposeRide(proposal); else toast('Price a route and pick a ride first');
+  }
+}
+
+async function loadSavedPlaces() {
+  try {
+    const res = await getJson(`${API}/profile`);
+    const p = res.profile || {};
+    state.savedPlaces = { home: String(p.home_address || '').trim(), work: String(p.work_address || '').trim() };
+    $('#savedHomeInput').value = state.savedPlaces.home;
+    $('#savedWorkInput').value = state.savedPlaces.work;
+    renderSuggestions();
+  } catch {}
+}
+
+async function saveSavedPlaces() {
+  const home = $('#savedHomeInput').value.trim(), work = $('#savedWorkInput').value.trim();
+  const res = await postJson(`${API}/profile`, { homeAddress: home, workAddress: work, onboarded: true });
+  if (res.httpStatus >= 400) { toast(res.error || 'Could not save places'); return; }
+  state.savedPlaces = { home, work };
+  renderSuggestions();
+  const dlg = $('#ridesSettingsDialog');
+  if (dlg && dlg.open) dlg.close();
+  toast('Saved places updated');
+}
+
+function wirePhoneAndSettings() {
+  const dlg = $('#ridesSettingsDialog'), where = $('#phoneWhereTo');
+  $('#ridesSettingsBtn').addEventListener('click', () => { if (dlg && dlg.showModal && !dlg.open) dlg.showModal(); });
+  $('#ridesSettingsClose').addEventListener('click', () => { if (dlg && dlg.open) dlg.close(); });
+  $('#ridesSettingsSave').addEventListener('click', saveSavedPlaces);
+  if (dlg) dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  where.addEventListener('input', () => { $('#dropoff').value = where.value; updateLabels(); renderSuggestions(); });
+  where.addEventListener('keydown', (e) => { if (e.key === 'Enter') { $('#dropoff').value = where.value; updateLabels(); estimate(); } });
+  where.addEventListener('blur', () => { if (!googleMapState.enabled) geocodeField('dropoff'); });
+  $('#phoneWhereGo').addEventListener('click', () => { $('#dropoff').value = where.value; updateLabels(); estimate(); });
+}
+
+async function loadTrips() {
+  try {
+    const result = await getJson(`${API}/history`);
+    state.trips = result.trips || [];
+    state.tripsRead = true;
+  } catch {
+    state.trips = [];
+    state.tripsRead = false;
+  }
+  renderSuggestions();
+  renderRecentTrips();
+  renderTripsView();
+}
+
+/** The view an address asks for: 'history' is the Trips tile (it passed ?view=history, which nothing read until 1.5.6). */
+function requestedView(search) {
+  try { return new URLSearchParams(search || '').get('view') || ''; } catch { return ''; }
+}
+
+/** Show Trips or Get a Ride; the map is re-measured when it comes back into view. */
+function showView(name) {
+  const trips = name === 'history';
+  $('#tripsView').hidden = !trips;
+  document.querySelector('.content').hidden = trips;
+  state.view = trips ? 'history' : 'planner';
+  if (!trips) setTimeout(() => { if (osm.map) { osm.map.invalidateSize(); if (osm.points.pickup || osm.points.dropoff) fitRoute(); } }, 0);
+}
+
+/** When a trip was planned, in the rider's own locale. */
+function tripWhen(value) {
+  const at = new Date(String(value || ''));
+  return Number.isFinite(at.getTime()) ? at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Time not saved';
+}
+
+/** The estimate shown when the trip was planned (ride type and fare range), or that none was kept. */
+function tripFare(trip) {
+  const low = Number(trip.est_fare_low), high = Number(trip.est_fare_high);
+  const type = trip.ride_type ? String(trip.ride_type) : '';
+  const fare = Number.isFinite(low) && Number.isFinite(high) && (trip.est_fare_low ?? '') !== '' && (trip.est_fare_high ?? '') !== ''
+    ? (Math.round(low) === Math.round(high) ? `$${Math.round(low)}` : `$${Math.round(low)}–${Math.round(high)}`) + ' estimate'
+    : 'No estimate kept';
+  return [type, fare].filter(Boolean).join(' · ');
+}
+
+/** The Trips list: one row per trip, newest first (the order /history answers), each with Ride again. */
+function renderTripsView() {
+  const list = $('#tripList');
+  if (!list) return;
+  if (!state.trips.length) {
+    list.innerHTML = state.tripsRead === false
+      ? '<div class="empty" role="status">Your trips could not be read right now.</div>'
+      : '<div class="empty">No trips yet. Plan one in Get a Ride and open it in Uber; it is listed here.</div><button class="btn primary" type="button" id="tripsPlan">Get a ride</button>';
+    const plan = $('#tripsPlan');
+    if (plan) plan.addEventListener('click', () => showView('planner'));
+    return;
+  }
+  list.innerHTML = state.trips.map((trip, i) => `<div class="trip-row">
+      <div class="trip-when">${escapeHtml(tripWhen(trip.created_at))}</div>
+      <div class="trip-route">${escapeHtml(trip.pickup || 'My location')} → ${escapeHtml(trip.dropoff || 'Destination')}</div>
+      <div class="trip-fare">${escapeHtml(tripFare(trip))}</div>
+      <button class="btn primary" type="button" data-ride-again="${i}">Ride again</button>
+    </div>`).join('');
+  list.querySelectorAll('[data-ride-again]').forEach((button) => {
+    button.addEventListener('click', () => rideAgain(state.trips[Number(button.dataset.rideAgain)]));
+  });
+}
+
+/** Ride again: Get a Ride with the same trip filled in and priced. Nothing is requested until the rider opens it. */
+function rideAgain(trip) {
+  if (!trip) return;
+  $('#pickup').value = trip.pickup || 'my location';
+  $('#dropoff').value = trip.dropoff || '';
+  showView('planner');
+  updateLabels();
+  renderSuggestions();
+  estimate();
+}
+
+async function boot() {
+  if (requestedView((window.location || {}).search) === 'history') showView('history');
+  $('#pickup').value = 'my location';
+  updateLabels();
+  $('#locBtn').addEventListener('click', requestLocation);
+  $('#estimateBtn').addEventListener('click', estimate);
+  $('#requestBtn').addEventListener('click', requestRide);
+  $('#centerBtn').addEventListener('click', () => {
+    if (googleMapState.enabled) { refreshGoogleRoute(); toast('Route updated'); return; }
+    if (!osm.points.pickup && !osm.points.dropoff) { toast('Set a point first'); return; }
+    fitRoute();
+    toast('Route centered');
+  });
+  $('#setPickupBtn').addEventListener('click', () => {
+    armPoint(osm.arm === 'pickup' ? null : 'pickup');
+    toast(osm.arm === 'pickup' ? 'Click the map to set pickup' : 'Pickup picker off');
+  });
+  $('#setDropoffBtn').addEventListener('click', () => {
+    armPoint(osm.arm === 'dropoff' ? null : 'dropoff');
+    toast(osm.arm === 'dropoff' ? 'Click the map to set the destination' : 'Destination picker off');
+  });
+  $('#swapBtn').addEventListener('click', () => {
+    const pickup = $('#pickup').value;
+    $('#pickup').value = $('#dropoff').value;
+    $('#dropoff').value = pickup;
+    // Swap the pins too, or the map keeps showing the trip the fields no longer describe.
+    const wasPickup = osm.points.pickup;
+    const wasDropoff = osm.points.dropoff;
+    clearPin('pickup');
+    clearPin('dropoff');
+    if (wasDropoff) setPoint('pickup', wasDropoff, { label: $('#pickup').value });
+    if (wasPickup) setPoint('dropoff', wasPickup, { label: $('#dropoff').value });
+    updateLabels();
+    refreshRoute();
+    // A swapped trip is priced again at once (it said "Route changed — press Show rides" and waited).
+    const ready = (kind) => Boolean(osm.points[kind]) || Boolean(state[kind] && !/^my location$/i.test(state[kind]));
+    if (state.dropoff && ready('pickup') && ready('dropoff')) estimate();
+  });
+  $('#dropoff').addEventListener('input', () => { updateLabels(); renderSuggestions(); });
+  $('#dropoff').addEventListener('keydown', (event) => { if (event.key === 'Enter') estimate(); });
+  // Blur, not keystroke: one geocode per finished address. Nominatim's usage policy rules out
+  // autocomplete-style querying of the public endpoint, and the shared limiter is 1 req/s.
+  $('#dropoff').addEventListener('blur', () => { if (!googleMapState.enabled) geocodeField('dropoff'); });
+  $('#pickup').addEventListener('blur', () => { if (!googleMapState.enabled) geocodeField('pickup'); });
+  $('#pickup').addEventListener('input', updateLabels);
+  window.addEventListener('oshal-package-tool-done', onConciergeCard);
+  $('#pickup').addEventListener('change', publishContext);
+  $('#dropoff').addEventListener('change', publishContext);
+  $('#bridgeOptions').addEventListener('click', onProposalClick, true);
+  window.addEventListener('message', trackProposal);
+  document.addEventListener('surface-bridge:custom', onBridgeCustom);
+  window.addEventListener('bridge-ready', publishContext);
+  wirePhoneAndSettings();
+  renderSuggestions();
+  await Promise.all([loadTrips(), loadSavedPlaces()]);
+  try {
+    const config = await getJson(`${API}/config`);
+    $('#connDot').classList.toggle('on', Boolean(config.uberRidesConnected));
+    // 'keyless': no Uber connector exists on this installation; fares are modelled here from the pins and the
+    // hand-off is Uber's own link. Say that, not "not connected" (which reads as something to go and connect).
+    $('#connTxt').textContent = config.rail === 'keyless' ? 'No Uber connector here · fares modelled from the pins'
+      : config.uberRidesConnected ? 'Uber connected' : 'Uber not connected';
+    if (config.rail === 'keyless' && config.railNote) $('#connTxt').title = config.railNote;
+    const maps = config.maps || {};
+    // Google when the operator has keyed it (road-routed polyline + Places autocomplete);
+    // OpenStreetMap otherwise — and OSM is a real map, so there is no keyless path that
+    // leaves the rider looking at a drawing. If Google is configured but fails to load,
+    // fall through to OSM rather than showing nothing.
+    const google = maps.googleMapsEnabled ? await enableGoogleMaps(maps) : false;
+    if (!google) {
+      $('#googleMap').hidden = true;
+      document.querySelector('.map-panel')?.classList.remove('has-google-map');
+      await initOsmMap(maps);
+    }
+  } catch {
+    $('#connTxt').textContent = 'Connection status unavailable';
+    // A failed /config must not cost the rider the map: OSM needs nothing from that response.
+    await initOsmMap({});
+  }
+}
+
+// The full page only: under an audience view the shared kit paints instead (see the head script), so no map, map
+// config, trip history, geocoding or estimate starts behind it.
+if (!window.AppView || !AppView.active()) boot();
+</script>
+
+<!-- The assistant rail: the shared surface-bridge client renders what the floating assistant sends
+     (set_field / propose / notify / custom) and publishes what this page shows (`context`). The
+     producer in 'self' mode lets a relayed request_ride travel the SAME path as the client's own
+     ops, so it is one confirm card. Degrades silently without the module. -->
+<script type="module">
+// The full page only: under an audience view the rail is not attached, so no op is published or applied behind it.
+if (!window.AppView || !AppView.active()) {
+  try {
+    const { createSurfaceBridgeClient } = await import('/shared/ui/js/surface-bridge-client.js');
+    const { createSurfaceProducer } = await import('/shared/ui/js/surface-bridge-producer.js');
+    const bridge = createSurfaceBridgeClient({ app: 'rides' });
+    bridge.attach();
+    window.__bridge = bridge;
+    window.__bridgeProducer = createSurfaceProducer({ win: window, postTarget: 'self', app: 'rides' });
+    window.dispatchEvent(new Event('bridge-ready'));
+  } catch (err) {
+    console.warn('[rides] assistant rail unavailable', err && err.message);
+  }
+}
+</script>
+
+<!-- The Rides Concierge (1.5.9): the kernel's one chat window as this application's concierge, the same window every
+     concierge is, with its model menu, conversations, Files, Tap to talk and Keep trying. It sits where the page's own
+     chat was (#ridesConcierge in the builder panel) and is told this screen before each turn (ridesScreen above). -->
+<script type="module">
+// The full page only: under an audience view no concierge is offered, so no chat window loads behind it.
+if (!window.AppView || !AppView.active()) {
+  const host = document.getElementById('ridesConcierge');
+  const PROMPTS = ['Take me to the airport', 'Cheapest ride to Walmart', 'Price the trip on my screen'];
+  const HELP = 'Tell me the trip in plain English. I read the pickup, destination and fares on this screen, price the ride types and make the Uber link once you approve it.';
+  // A promise of the mounted window: the plan-ride hand-off below puts its brief in the window's message box.
+  window.__ridesChat = (async () => {
+    try {
+      const { mountJarvisChat } = await import('/shared/ui/js/jarvis-chat-frame.js');
+      return mountJarvisChat(host, { app: 'rides', bot: 'rides-concierge', title: 'Rides Concierge', closable: false, lazy: true,
+        prompts: PROMPTS.map((prompt) => ({ label: prompt, prompt })), help: HELP,
+        chatHost: { prepare: async () => ({ screen_state: window.ridesScreen() }) } });
+    } catch (err) {
+      host.classList.add('assistant-unavailable');
+      host.textContent = 'The Rides Concierge needs Open Swarm\'s chat window, which this installation does not serve. Show rides and Open Uber handoff work without it.';
+      console.warn('[rides] concierge window unavailable', err && err.message);
+      return null;
+    }
+  })();
+}
+</script>
+
+<!-- App-owned context integration: drafts only; existing actions still execute explicitly. -->
+<script type="module">
+import { receiveHandoff } from '/cockpit/js/app-handoff.js';
+import { mountConnectedActions } from '/cockpit/js/app-workflows.js';
+// The full page only: under an audience view no handoff listener is added and no connected-actions offer is fetched.
+if (!window.AppView || !AppView.active()) {
+const clip = value => String(value || '').slice(0,2000);
+const val = id => clip(document.getElementById(id)?.value?.trim());
+const brief = context => [context.title,context.notes,context.sourceUrl ? 'Source: '+context.sourceUrl : ''].filter(Boolean).join('\n\n');
+// A planning brief from another application goes into the concierge window's message box, ready to send.
+receiveHandoff({"app":"rides","action":"plan-ride","contextType":"planning-brief","version":1,"fields":["title","notes","sourceUrl"]}, context => { void window.__ridesChat?.then((chat) => chat?.focus(brief(context))); });
+const element = document.createElement('section'); element.className='connected-app-actions'; element.setAttribute('aria-label','Connected application actions');
+element.style.cssText='margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel,var(--surface));display:flex;gap:8px;align-items:center;flex-wrap:wrap';
+document.querySelector('.search-stack').prepend(element);
+void mountConnectedActions({ app:"rides", element, contextForOffer:()=>{ const destination=val('dropoff'); return destination ? {title:'Plan around my ride destination',notes:clip('Destination: '+destination+'\nPickup: '+val('pickup'))} : null; } }).then(()=>element.querySelectorAll('button').forEach(button=>button.classList.add('btn')));
+}
+</script>
+</body>
+</html>

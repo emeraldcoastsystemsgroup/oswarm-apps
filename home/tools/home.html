@@ -1,0 +1,1006 @@
+<!doctype html>
+<html lang="en" data-theme="midnight" data-ds-category="dashboard" data-ds-first-action="none">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Smart Home</title>
+<!-- Framework theme tokens + the bootstrap that picks the operator's theme (and follows it live).
+     Theme files scope to [data-theme="…"] with NO :root fallback, so the default on <html> above
+     matters — without it the surface would have no colors at all. -->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- CHANGE LOG
+     1 | maintainer@emeraldcoastsystemsgroup.com | Sweep 7: the New schedule fields had no labels (the concierge could only say 'the
+       unlabelled time field' and 'the unlabelled list'). Each field now sits in its own visible label (Action, When,
+       Time, Repeat, Minutes before or after), shown and hidden with its label.
+     2 | maintainer@emeraldcoastsystemsgroup.com | Sweep 12: with no device or scene the Action list was empty and Add schedule only
+       said 'Pick an action' (the concierge told the person to press it). The list says no device or scene exists yet and where
+       to add one, and Add schedule says a schedule runs a device or scene action.
+     3 | maintainer@emeraldcoastsystemsgroup.com | Demo sweep 1: the assistant reply printed markdown asterisks ('Go to the **Hubs tab**')
+       and sat flush on the screen edge at 412 px. **bold** now renders as bold text (text nodes only, nothing becomes markup)
+       and the reply has 16 px side padding. Guard: tests/browser/home-reply-words.test.cjs.
+     4 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-05 (home-dashboard, D): with no hub the page opens on one empty
+       state (No devices yet, one primary Connect a hub that opens the hub rows, each with its status pill); Schedules stay
+       hidden until there is a device or a scene; devices come first, then scenes, then schedules; Refresh shows only once a
+       hub has reported, and a refused refresh (409, not connected) is an alert with the fix, never silence. The inline Ask
+       bar is gone (the shell's concierge button is the one assistant entry), the in-frame 'Smart Home' heading is gone (the
+       shell names the app), and the diagnostic brief is withheld while the cockpit offers no connected action. Guards:
+       tests/browser/home-empty-state.test.cjs.
+     5 | maintainer@emeraldcoastsystemsgroup.com | The split (UX audit 2026-11-05): Schedules are the Automations screen (?view=automations,
+       the home-automations tile): the schedule list and New schedule, or with nothing to run one empty state (No automations
+       yet, Connect a hub). The Smart Home screen keeps devices, scenes and the hubs.
+     6 | maintainer@emeraldcoastsystemsgroup.com | UX audit sweep (home--home-accounts, D1=glass, D2=c): dashboard contract, Prepare a
+       diagnostic brief moved into More as a theme-token sheet withheld when no connected action mounts, in-page schedule
+       confirmation, scale radii/typography, 44px touch targets, and popstate Back dismissal.
+     7 | maintainer@emeraldcoastsystemsgroup.com | 1.3.3: Add Operations Guide & Runbook section (#runbookSection) displaying SmartThings API playbooks, auto-discovered device capabilities (including Samsung Family Hub ViewInside camera), live capability inspection, and persistent runbook note authoring.
+     8 | maintainer@emeraldcoastsystemsgroup.com | 1.3.5: Expand #fridgeCameraSection with Samsung Family Hub 3-bay optical camera snapshot, weekly Sunday 9:00 AM assessment schedule, week-over-week shelf comparison, interactive grocery cart starter, and weekly meal list builder.
+     9 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0: TVs and streaming sticks (#tvSection, tools/home-tvs.js): pick one of your computers, Scan for TVs (it says what it does; nothing is installed or changed), one card per TV with real buttons run on that computer, and the computer's answer in words. A network TV in the device grid no longer has a switch that flipped a saved state with nothing sent; the custom registration form no longer offers TVs (the scan adds them) and its example address is a neutral one.
+     10 | maintainer@emeraldcoastsystemsgroup.com | 1.5.0 (J-6): Read-only SmartThings samsungce.viewInside capability viewer (#fridgeViewInsideGallery and loadFridgeViewInside) rendering per-bay interior camera images (/api/home/view-inside/image/:fileId), focusArea, and updatedTime in the Smart Home dashboard. 
+     11 | maintainer@emeraldcoastsystemsgroup.com | 1.6.0: Home is tiles in groups (kitchen and appliances, TVs and streaming, the switch cards, phones and
+       tablets, computers) with the person's connected devices in it; a tile opens the page for that thing (#fridge, #tvs) and
+       Back returns; Connections and Help and notes are at the foot of Home; every label is in plain words (no provider key, no capability id). The
+       sections keep their ids and their scripts. Guards: tests/browser/home-tiles.test.cjs.
+     12 | maintainer@emeraldcoastsystemsgroup.com | 1.6.1: a refrigerator temperature shows only when the hub reported it
+       (telemetry.measuredAt). The tile and the refrigerator page showed the state's placeholders, 37 and 0, as readings;
+       until a reading exists the page says Temperature not read yet and the tile shows what the hub's device list reports.
+     13 | maintainer@emeraldcoastsystemsgroup.com | 1.6.2: the refrigerator page lists nothing until its inside was read. The shelves, the comparison
+       with last week, the grocery list and the meal ideas each say so; the list's badge reads "Your list" (it is what the
+       person put on it), "Nothing listed yet" when empty; starting an empty list and asking for meal ideas say why nothing
+       happened. Until now the page showed one fixed set of groceries and meals as everyone's refrigerator.
+     14 | maintainer@emeraldcoastsystemsgroup.com | home 1.7.0 (T45 part 4): the Now playing line and the media row
+       (Previous, Pause, Play, Next, What's playing) on an Android or Fire TV's card, every button at least 44 x 44.
+     15 | maintainer@emeraldcoastsystemsgroup.com | Extract the overview and styles; searchable device details use reported state and existing actions, with keyboard scenes and connected-device-aware empty states.
+     16 | maintainer@emeraldcoastsystemsgroup.com | home 1.9.0: the refrigerator page keeps no grocery list of its own. The Grocery list card shows the
+       person's list in Shopping (GET /api/purchasing/cart), adds to it and ticks an item off through Shopping's own routes in their
+       session, and has Open Shopping, where the order is made. Items a person had put on the refrigerator's own list are moved to
+       Shopping when the page opens (one POST to Shopping, then forget-earlier-list here); when Shopping does not answer for this
+       account they are shown where they are and nothing is lost. Start a grocery list is gone.
+-->
+<!-- Audience view (ADR-164 D6). The Home shell opens this page with ?audience=family: the household picture
+     (what is on, scenes to run, what is scheduled) from the SAME routes as the full page, painted by the shared
+     kit in the family grammar. Any other request runs the full Smart Home page below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  function call(path, body) {
+    var opt = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' } : { credentials: 'same-origin' };
+    return fetch('/api/home' + path, opt).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); });
+  }
+  function deviceText(d) {
+    var caps = d.capabilities || [];
+    return [caps.indexOf('switchLevel') >= 0 ? 'Dimmable' : '', caps.indexOf('colorControl') >= 0 ? 'Color' : '', caps.indexOf('thermostat') >= 0 ? 'Thermostat' : '', caps.indexOf('lock') >= 0 ? 'Lock' : ''].filter(Boolean).join(' · ') || (d.hub || '');
+  }
+  // The schedule's trigger is an object ({ kind: 'clock' | 'solar', ... }), never text: these two mirror the full
+  // page's cronToLocalTime + loadSchedules exactly, so both views say the same thing about the same schedule.
+  function cronLocalTime(cron) {
+    var p = String(cron || '').split(' '); if (p.length < 2) return cron || '';
+    var d = new Date(); d.setUTCHours(Number(p[1]), Number(p[0]), 0, 0);
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+  function scheduleText(sc) {
+    var t = sc.trigger || {};
+    return t.kind === 'solar'
+      ? t.event + (t.offsetMin ? (t.offsetMin > 0 ? ' +' + t.offsetMin + 'm' : ' ' + t.offsetMin + 'm') : '')
+      : 'at ' + cronLocalTime(sc.cron) + (t.repeat === 'weekdays' ? ' · weekdays' : '');
+  }
+  function family(ctx) {
+    return Promise.all([call('/devices'), call('/scenes').catch(function () { return { scenes: [] }; }), call('/schedules').catch(function () { return { schedules: [] }; })]).then(function (r) {
+      var devices = r[0].devices || [], hubs = r[0].hubs || [], scenes = r[1].scenes || [], schedules = r[2].schedules || [];
+      var on = devices.filter(function (d) { return d.switch === 'on'; });
+      var busy = false;
+      var act = function (path, body) { if (busy) return; busy = true; call(path, body).then(function () { busy = false; ctx.refresh(); }, function (e) { busy = false; alert(e.message); }); };
+      return {
+        kicker: 'Home',
+        title: !devices.length ? 'No devices yet' : on.length ? on.length + ' of ' + devices.length + ' devices are on' : 'Everything is off',
+        lede: devices.length ? (hubs.length ? 'Hubs: ' + hubs.join(', ') : 'Your connected home') + (r[0].generatedAt ? ' · read ' + A.when(r[0].generatedAt) : '') : 'Connect a hub in Smart Home to see lights, switches and scenes here.',
+        actions: [{ label: 'Refresh from the hubs', onClick: function () { act('/refresh', {}); } }],
+        stats: [
+          { id: 'on', label: 'Devices on', value: on.length, tone: on.length ? 'ok' : null },
+          { id: 'devices', label: 'Devices', value: devices.length },
+          { id: 'scenes', label: 'Scenes', value: scenes.length },
+          { id: 'schedules', label: 'Schedules', value: schedules.length }
+        ],
+        sections: [
+          { kind: 'tiles', id: 'scenes', title: 'Scenes', empty: 'No scenes saved yet. Create one in Smart Home.', items: scenes.map(function (sc) {
+            return { title: sc.name, text: (sc.steps || []).length + ' steps · tap to run', icon: '✨', onClick: function () { if (confirm('Run the scene "' + sc.name + '"?')) act('/scene/run', { name: sc.name, confirm: true }); } };
+          }) },
+          { kind: 'list', id: 'devices', title: 'Lights and switches', note: 'Tap a device to switch it.', empty: 'No devices yet.', items: devices.slice(0, 24).map(function (d) {
+            var isOn = d.switch === 'on';
+            return { title: d.userName || d.name, text: deviceText(d), badge: isOn ? 'On' : 'Off', tone: isOn ? 'ok' : null, onClick: function () { act('/control', { device: d.key, cmd: isOn ? 'off' : 'on', confirm: true }); } };
+          }) },
+          { kind: 'list', id: 'schedules', title: 'Schedules', empty: 'Nothing scheduled.', items: schedules.map(function (sc) {
+            return { title: sc.label || 'Scheduled action', text: scheduleText(sc), meta: sc.nextRunAt ? A.when(sc.nextRunAt) : '', badge: sc.status || null, tone: sc.status === 'error' ? 'bad' : null };
+          }) }
+        ]
+      };
+    });
+  }
+  // ADR-164 D6: the other shells' audience (company) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'home', escapeLabel: 'Open Smart Home in the cockpit', audiences: { family: family, company: family } });
+})();
+</script>
+<!-- Shared framework glass sheet: cards/rails read as one system across apps. Consumed read-only. -->
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<link rel="stylesheet" href="/api/home/ui/home-overview.css" />
+</head>
+<body>
+<div class="wrap" data-ds-work>
+  <header>
+    <span class="count" id="count"></span>
+    <span class="spacer"></span>
+    <button class="btn" id="refresh" onclick="refresh()" hidden>↻ Refresh</button>
+    <details class="more-wrap" id="moreWrap" hidden>
+      <summary aria-label="More" title="More">⋯</summary>
+      <div class="more-menu" data-no-glass>
+        <button type="button" id="openDiagnosticBrief">Prepare a diagnostic brief</button>
+      </div>
+    </details>
+  </header>
+  <div class="alert" id="alert" role="alert" hidden></div>
+
+  <section class="home-empty dash-only" id="emptyState" hidden aria-labelledby="empty-title">
+    <div class="icon" aria-hidden="true">🏠</div>
+    <h2 id="empty-title">No devices yet</h2>
+    <p>Connect your smart-home hub to see your lights, plugs and scenes here and switch them from this screen.</p>
+    <button class="btn solid" id="connectHub" type="button" data-ds-primary>Connect a hub</button>
+  </section>
+
+  <section class="card hubs" id="hubsPanel" hidden aria-labelledby="hubs-title">
+    <div class="nm" id="hubs-title">Connections</div>
+    <p class="dim" id="hubsReporting" role="status">Checking which hubs have reported devices…</p>
+    <div class="hubrow">
+      <span class="hub-meta">Devices on this network <span class="pill ok" id="pill-swarm-local">Ready</span></span>
+      <span class="hub-actions"><button type="button" class="btn" id="btn-swarm-discover" onclick="toggleLocalSwarmPanel()">Find devices on this network</button></span>
+    </div>
+    <div class="hubrow">
+      <span class="hub-meta">Samsung SmartThings <span class="pill" id="pill-smartthings">Not connected</span></span>
+      <span class="hub-actions"><a class="btn" id="btn-smartthings" href="/api/connect/smartthings/start" target="_top">Connect SmartThings</a><button type="button" class="btn" id="btn-st-token" onclick="toggleStTokenBox()">Use a token instead</button></span>
+    </div>
+    <div class="hubrow">
+      <span class="hub-meta">Google Home <span class="pill" id="pill-google-home">Not connected</span></span>
+      <span class="hub-actions"><a class="btn" id="btn-google-home" href="/utilities" target="_top">Set up in Connections</a></span>
+    </div>
+    <div class="subpanel" id="localSwarmPanel" hidden>
+      <div class="crow"><span class="nm">Devices found on this network</span><button type="button" class="btn" onclick="autoRegisterAllLocal()">Add all</button></div>
+      <div class="dim">Bluetooth, Android and network appliances can be added here directly, with no account at their maker.</div>
+      <div id="localCandidatesList" style="display:flex;flex-direction:column;gap:6px"></div>
+      <details>
+        <summary class="lnk" style="min-height:36px">+ Add a device by hand</summary>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+          <label class="schf" for="reg-name"><span>Device name</span><input id="reg-name" class="tin" placeholder="e.g. Samsung Family Hub Refrigerator" /></label>
+          <div class="dim" style="gap:8px;flex-wrap:wrap">
+            <label class="schf" for="reg-category"><span>Type</span>
+              <select id="reg-category" class="sel">
+                <option value="Refrigerator">Refrigerator</option>
+                <option value="Appliance">Appliance</option>
+                <option value="Speaker">Speaker</option>
+                <option value="Light">Light or switch</option>
+                <option value="Sensor">Sensor</option>
+              </select>
+            </label>
+            <label class="schf" for="reg-protocol"><span>How it connects</span>
+              <select id="reg-protocol" class="sel">
+                <option value="bluetooth">Bluetooth</option>
+                <option value="android-adb">Android device</option>
+                <option value="lan-http">This network</option>
+                <option value="swarm-node">One of my connected devices</option>
+              </select>
+            </label>
+          </div>
+          <div class="dim" style="gap:8px;flex-wrap:wrap">
+            <label class="schf" for="reg-address" style="flex:1"><span>Its address (Bluetooth or network)</span><input id="reg-address" class="tin" placeholder="e.g. 00:11:22:33:44:55 or 10.0.0.50" /></label>
+            <label class="schf" for="reg-room"><span>Room</span><input id="reg-room" class="tin" value="Kitchen" placeholder="Kitchen" /></label>
+          </div>
+          <div class="crow"><button type="button" class="btn" onclick="registerCustomLocalDevice()">Add device</button></div>
+        </div>
+      </details>
+    </div>
+    <div class="subpanel" id="stTokenPanel" hidden>
+      <div class="nm">SmartThings token</div>
+      <div class="dim">If Connect SmartThings does not work for you, make a token at <strong>account.smartthings.com/tokens</strong> with Devices, Scenes and Locations ticked, and paste it here.</div>
+      <label class="schf" for="st-token-input"><span>Token</span><input id="st-token-input" type="password" class="tin" placeholder="Paste the token" /></label>
+      <div class="crow"><button type="button" class="btn" onclick="saveDirectSmartThingsToken()">Save and read my devices</button></div>
+    </div>
+    <p class="dim">After connecting or adding a device, press Refresh to read your devices.</p>
+  </section>
+
+  <div class="dash-only">
+  <div id="homeView">
+    <section class="home-intro" id="homeOverviewTop" hidden>
+      <div><p class="home-kicker">Around your home</p><h2>Your home at a glance</h2>
+        <p class="home-description">Check a device, open its controls, or run a scene.</p></div>
+      <div class="home-search"><label for="homeSearch">Find a device</label><div>
+        <input id="homeSearch" type="search" autocomplete="off" placeholder="Name, kind or room" />
+        <button type="button" class="lnk" id="homeSearchClear" aria-label="Clear device search" hidden>Clear</button>
+      </div></div>
+      <p class="home-read-state" id="homeInventoryState" role="status"></p>
+      <p class="home-search-status" id="homeSearchStatus" role="status" aria-label="Device search results" aria-live="polite"></p>
+    </section>
+    <div class="home-workspace" id="homeWorkspace" hidden><div class="home-catalogue" id="homeCatalogue">
+    <div class="tgroup" id="grp-kitchen" hidden><div class="sectitle">Kitchen and appliances</div><div class="tiles" id="tiles-kitchen"></div></div>
+    <div class="tgroup" id="grp-tv" hidden><div class="sectitle">TVs and streaming</div><div class="tiles" id="tiles-tv"></div></div>
+    <section id="devicesSection" hidden>
+    <div class="sectitle">Lights, plugs and more</div>
+    <div class="grid" id="grid"><div class="empty">Loading…</div></div>
+    </section>
+    <div class="tgroup" id="grp-phones" hidden><div class="sectitle">Phones and tablets</div><div class="tiles" id="tiles-phones"></div></div>
+    <div class="tgroup" id="grp-computers" hidden><div class="sectitle">Computers</div><div class="tiles" id="tiles-computers"></div></div>
+    <section class="home-scenes"><div class="sectitle" id="scenes-title" style="display:none">Scenes</div>
+    <div class="scenes" id="scenes"></div></section>
+    </div><aside class="home-selection" id="homeSelection" role="region" aria-label="Selected device" hidden></aside></div>
+    <p class="home-foot" id="homeFoot" hidden>
+      <button type="button" class="lnk" id="openConnections">Connections</button>
+      <button type="button" class="lnk" data-open="help">Help and notes</button>
+    </p>
+  </div>
+
+  <div class="subpage" id="page-fridge" hidden>
+  <div class="pagebar"><button type="button" class="btn" data-page-back>‹ Smart Home</button><h2>Refrigerator</h2></div>
+  <section id="fridgeCameraSection" hidden>
+  <div class="card" style="gap:12px">
+    <div class="crow" style="flex-wrap:wrap">
+      <span class="pill on" id="fridgeTempCooler" hidden></span>
+      <span class="pill on" id="fridgeTempFreezer" hidden></span>
+      <span class="pill" id="fridgeTempNone">Temperature not read yet</span>
+      <span class="pill ok" id="fridgeWeeklySchedBadge">Checked every Sunday 09:00</span>
+    </div>
+    <div class="fridge-actions">
+      <button type="button" class="btn" id="readViewInsideBtn" onclick="loadFridgeViewInside(true)">Look inside</button>
+      <button type="button" class="btn" id="refreshFridgeCamBtn" onclick="refreshFridgeCamera()">Take new photos</button>
+      <button type="button" class="btn" id="runFridgeAssessmentBtn" onclick="runFridgeAssessmentNow()">Check what is inside now</button>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;align-items:start">
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div style="border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--panel2)">
+          <img id="fridgeCamImg" src="/api/home/fridge-image" alt="Inside the refrigerator" style="display:block;width:100%;max-height:520px;object-fit:contain" loading="lazy" />
+        </div>
+        <div style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)">
+          <div class="crow" style="margin-bottom:6px">
+            <span class="nm">Inside photos</span>
+            <span class="pill ok" id="fridgeViewInsideBadge" hidden></span>
+          </div>
+          <div id="fridgeViewInsideGallery" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;font-size:12px;color:var(--muted)"></div>
+        </div>
+        <div style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)">
+          <div class="nm" style="margin-bottom:6px">On the shelves this week</div>
+          <div id="fridgeShelfInventory" style="display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:18px;color:var(--muted)"></div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)">
+          <div class="nm" style="margin-bottom:4px">Compared with last week</div>
+          <div id="fridgeComparisonSummary" class="dim" style="margin-bottom:8px"></div>
+          <div id="fridgeComparisonLists" style="display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:18px"></div>
+        </div>
+        <div style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)" id="fridgeGroceryCard">
+          <div class="crow" style="margin-bottom:6px;flex-wrap:wrap">
+            <span class="nm">Grocery list</span>
+            <span class="pill ok" id="fridgeGroceryBadge">In Shopping</span>
+            <span class="spacer"></span>
+            <a class="btn" id="fridgeGroceryOpen" href="/cockpit/?app=purchasing" target="_top">Open Shopping</a>
+          </div>
+          <div id="fridgeGroceryItems" style="display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:18px"></div>
+          <div id="fridgeGroceryEarlier" class="dim" style="margin-top:6px" hidden></div>
+          <div class="crow" style="margin-top:8px" id="fridgeGroceryAdd">
+            <label class="schf" for="fridge-grocery-add-input" style="flex:1"><span>Add an item</span><input id="fridge-grocery-add-input" class="tin" maxlength="300" placeholder="e.g. eggs" /></label>
+            <button type="button" class="btn" id="fridgeGroceryAddBtn" onclick="addGroceryItem()">Add</button>
+          </div>
+        </div>
+        <div style="padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)">
+          <div class="crow" style="margin-bottom:6px;flex-wrap:wrap">
+            <span class="nm">Meal ideas</span>
+            <span class="spacer"></span>
+            <label class="schf" for="fridge-meal-focus" style="flex-direction:row;align-items:center;gap:6px"><span>Focus</span>
+              <select id="fridge-meal-focus" class="sel" onchange="rebuildFridgeMealList()">
+                <option value="use-first">Use what spoils first</option>
+                <option value="high-protein">High protein</option>
+                <option value="quick-prep">Ready in 10 minutes</option>
+              </select>
+            </label>
+          </div>
+          <div id="fridgeMealPlanList" style="display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:18px"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  </section>
+  </div>
+
+  <div class="subpage" id="page-tvs" hidden>
+  <div class="pagebar"><button type="button" class="btn" data-page-back>‹ Smart Home</button><h2 id="tv-title">TVs and streaming</h2></div>
+  <section id="tvSection" hidden aria-labelledby="tv-title">
+  <div class="card tv-scan">
+    <label class="schf" id="tvComputerLabel" for="tvComputer" hidden><span>Computer that looks for them</span><select id="tvComputer" class="sel"></select></label>
+    <p class="tv-note" id="tvComputerHelp" hidden></p>
+    <a class="lnk" id="tvDevicesLink" href="/devices" target="_top" hidden>Open the Devices page</a>
+    <div class="crow"><button type="button" class="btn" id="tvScan">Scan for TVs</button></div>
+    <p class="tv-note" id="tvScanWhat">Your computer looks for TVs and streaming sticks on its Wi-Fi and reads what they say about themselves. Nothing is installed or changed on them.</p>
+    <p class="tv-note" id="tvStatus" role="status" aria-live="polite"></p>
+  </div>
+  <p class="empty" id="tvEmpty">No TVs saved yet. Press Scan for TVs.</p>
+  <div class="grid" id="tvList"></div>
+  </section>
+  </div>
+
+  <div class="subpage" id="page-help" hidden>
+  <div class="pagebar"><button type="button" class="btn" data-page-back>‹ Smart Home</button><h2>Help and notes</h2></div>
+  <section id="runbookSection" hidden>
+  <div class="card" style="gap:10px">
+    <div class="crow">
+      <span class="nm">How Smart Home works with your devices</span>
+      <button type="button" class="btn" id="inspectAllBtn" onclick="inspectDevicesLive()">Read again what my devices can do</button>
+    </div>
+    <div id="runbookPlaybooks" style="display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:20px;color:var(--muted)"></div>
+    <div id="runbookDiscovered" style="display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:18px;color:var(--muted)"></div>
+    <div id="runbookEntries" style="display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:18px;color:var(--text)"></div>
+    <details style="margin-top:4px">
+      <summary class="lnk" style="min-height:36px">+ Add a note for Jarvis</summary>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+        <label class="schf" for="rb-title"><span>Note title</span><input id="rb-title" class="tin" placeholder="e.g. The refrigerator camera" /></label>
+        <label class="schf" for="rb-device"><span>Device (optional)</span><input id="rb-device" class="tin" placeholder="e.g. refrigerator" /></label>
+        <label class="schf" for="rb-content"><span>Note</span><textarea id="rb-content" class="tin" rows="3" placeholder="What Jarvis should know about this device"></textarea></label>
+        <div class="crow"><button type="button" class="btn" id="saveRunbookNoteBtn" onclick="saveRunbookNote()">Save note</button></div>
+      </div>
+    </details>
+  </div>
+  </section>
+  </div>
+
+  <section id="schedSection" hidden>
+  <div class="sectitle">Schedules <span style="text-transform:none;letter-spacing:0;font-weight:400;color:var(--muted)">— timers (also on the Calendar)</span></div>
+  <div class="scenes" id="schedules"></div>
+  <div class="card" style="max-width:600px;margin-top:8px;gap:8px">
+    <div class="nm">New schedule</div>
+    <label class="schf" for="sch-what"><span>Action</span><select id="sch-what" class="sel"></select></label>
+    <div class="dim" style="gap:8px;flex-wrap:wrap">
+      <label class="schf" for="sch-trig"><span>When</span>
+      <select id="sch-trig" class="sel" onchange="schTrigChange()">
+        <option value="clock">At a time</option>
+        <option value="sunset">At sunset</option>
+        <option value="sunrise">At sunrise</option>
+      </select></label>
+      <label class="schf" id="sch-time-f" for="sch-time"><span>Time</span><input id="sch-time" type="time" value="19:00" class="tin" /></label>
+      <label class="schf" id="sch-repeat-f" for="sch-repeat"><span>Repeat</span><select id="sch-repeat" class="sel"><option value="daily">Every day</option><option value="weekdays">Weekdays</option></select></label>
+      <label class="schf" id="sch-offset-f" for="sch-offset" style="display:none"><span>Minutes before (−) or after (+)</span><input id="sch-offset" type="number" value="0" class="tin" style="width:96px" /></label>
+    </div>
+    <div class="crow"><button class="btn solid" onclick="createSchedule()" data-ds-primary>Add schedule</button></div>
+    <div class="crow" id="schedConfirm" hidden></div>
+  </div>
+
+  </section>
+  </div>
+</div>
+
+<div class="toast" id="toast" data-no-glass></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+let DEVICES = [];
+
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 1800); }
+
+async function api(path, body, method) {
+  const opt = { credentials:'include', headers:{ 'Content-Type':'application/json' } };
+  if (method) opt.method = method;
+  if (body) { opt.method = method || 'POST'; opt.body = JSON.stringify(body); }
+  const r = await fetch('/api/home' + path, opt);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const err = new Error(j.error || ('HTTP ' + r.status)); err.status = r.status; throw err; }
+  return j;
+}
+
+function deviceName(d) { return d.userName || d.name; }
+function isOn(d) { return d.switch === 'on'; }
+function hasDim(d) { return (d.capabilities || []).includes('switchLevel'); }
+function isLocalSwarm(d) { return (d.sources || []).some((s) => s.hub === 'swarm-local'); }
+/** A TV on the network is pressed through the person's computer under TVs and streaming sticks, never by a saved switch. */
+function isNetworkTvDevice(d) { return isLocalSwarm(d) && (d.protocol === 'lan-tv' || /(^|[^a-z])(tv|television|display|roku|streaming|chromecast|fire ?stick)([^a-z]|$)/i.test(String(d.category || ''))); }
+function cardHtml(d) {
+  const on = isOn(d);
+  const localBadge = isLocalSwarm(d) ? ' <span class="pill ok">On this network</span>' : '';
+  const tempBadge = d.temperatureF != null ? ` <span class="pill">${esc(d.temperatureF)}°F</span>` : '';
+  const level = reportedLevel(d);
+  const dim = hasDim(d) ? level === null ? '<p class="dim">Brightness not reported</p>' : `<div class="dim"><input type="range" min="0" max="100" value="${level}" aria-label="Brightness for ${esc(deviceName(d))}"
+      onchange="setLevel(${esc(JSON.stringify(d.key))}, this.value)" /><span class="lvl" id="lvl-${esc(d.key)}">${level}%</span></div>` : '';
+  const canSwitch = switchSupported(d) && switchKnown(d);
+  return `<div class="card ${on?'on':''}" id="card-${esc(d.key)}">
+    <div class="crow"><span class="nm">${esc(deviceName(d))}${localBadge}${tempBadge}</span>
+      <span class="pill ${on?'on':''}">${deviceState(d)}</span></div>
+    <div class="crow">
+      ${canSwitch ? `<button type="button" class="sw ${on?'on':''}" role="switch" aria-checked="${on?'true':'false'}" aria-label="Switch ${esc(deviceName(d))}" onclick="toggle(${esc(JSON.stringify(d.key))}, ${on?0:1})"><span class="sw-track"><span class="knob"></span></span></button>` : '<span class="dim">No switch state available</span>'}
+      <span class="spacer"></span></div>
+    ${dim}<button type="button" class="home-details-btn" data-home-detail="${esc(`hub:${d.key}`)}" aria-label="Details for ${esc(deviceName(d))}">Details</button>
+  </div>`;
+}
+
+async function loadDevices() {
+  const data = await api('/devices');
+  DEVICES = data.devices || []; DEVICES_LOADED = true;
+  HOME_READ_AT = data.generatedAt || null;
+  $('count').textContent = DEVICES.length ? `${DEVICES.length} home device${DEVICES.length === 1 ? '' : 's'}` : '';
+  renderTiles();
+  buildWhatOptions();
+  renderHubsReporting(data.hubs || [], DEVICES.length, data.generatedAt);
+  layout();
+}
+
+function isFridgeDevice(d) {
+  return /refrigerat|fridge|family\s*hub/i.test(deviceName(d)) || (d.capabilities || []).some((c) => /viewInside|refrigeration|fridgeMode/i.test(c));
+}
+function hasFridgeDevice() { return DEVICES.some(isFridgeDevice); }
+/** A device shown as a switch card: everything that has no tile and page of its own. */
+function isPlainDevice(d) { return !isFridgeDevice(d) && !isNetworkTvDevice(d); }
+function renderFridgeComparisonAndShelves(a) {
+  // A temperature is shown only when the hub reported it to a run (telemetry.measuredAt); until then the two numbers in
+  // the state are placeholders, and the page used to show them as readings (1.6.1).
+  const read = Boolean(a && a.telemetry && a.telemetry.measuredAt);
+  FRIDGE_TELEMETRY = read ? a.telemetry : null; renderTiles();
+  if ($('fridgeTempCooler')) { $('fridgeTempCooler').hidden = !read; $('fridgeTempCooler').textContent = read ? `Fridge ${a.telemetry.coolerTempF}°F` : ''; }
+  if ($('fridgeTempFreezer')) { $('fridgeTempFreezer').hidden = !read; $('fridgeTempFreezer').textContent = read ? `Freezer ${a.telemetry.freezerTempF}°F` : ''; }
+  if ($('fridgeTempNone')) $('fridgeTempNone').hidden = read;
+  if ($('fridgeWeeklySchedBadge') && a.weeklySchedule) {
+    $('fridgeWeeklySchedBadge').textContent = a.weeklySchedule.enabled ? `Checked every ${a.weeklySchedule.dayOfWeek} ${a.weeklySchedule.time}` : 'Weekly check is paused';
+  }
+  const items = (a.currentSnapshot && a.currentSnapshot.items) || [];
+  // Nothing is listed until the inside has really been read (1.6.2): the page used to show one fixed list as everyone's refrigerator.
+  const wasRead = Boolean(a.reading && a.reading.read);
+  if ($('fridgeShelfInventory')) {
+    $('fridgeShelfInventory').innerHTML = !items.length ? '<div class="dim" data-fridge-empty="shelves">Nothing has been read from this refrigerator yet.</div>' : items.map((i) => {
+      const badgeCls = i.status === 'use-first' ? 'pill on' : (i.status === 'running-low' ? 'pill' : 'pill ok');
+      return `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+        <span><strong style="color:var(--text)">${esc(i.name)}</strong> <span class="dim">(${esc(i.shelf)} · ${esc(i.quantity)})</span></span>
+        <span class="${badgeCls}">${esc(i.status)}</span>
+      </div>`;
+    }).join('');
+  }
+  const cmp = a.comparison || {};
+  if ($('fridgeComparisonSummary')) $('fridgeComparisonSummary').textContent = cmp.summaryText || '';
+  if ($('fridgeComparisonLists') && !wasRead) $('fridgeComparisonLists').innerHTML = '';
+  else if ($('fridgeComparisonLists')) {
+    const useFirst = (cmp.useFirst || []).map((u) => esc(u.name)).join(', ') || 'None';
+    const depleted = (cmp.depletedFromLastWeek || []).map((d) => esc(d.name)).join(', ') || 'None';
+    const low = (cmp.runningLow || []).map((r) => `${esc(r.name)} (${esc(r.quantity)})`).join(', ') || 'None';
+    $('fridgeComparisonLists').innerHTML =
+      `<div><strong style="color:var(--text)">Eat First (48–72h):</strong> ${useFirst}</div>` +
+      `<div><strong style="color:var(--text)">Depleted Since Last Week:</strong> ${depleted}</div>` +
+      `<div><strong style="color:var(--text)">Running Low on Shelf:</strong> ${low}</div>`;
+  }
+}
+function renderFridgeAssessment(a) {
+  if (!a || !a.comparison) return;
+  renderFridgeComparisonAndShelves(a);
+  // 1.9.0: the grocery list is Shopping's; this card shows it.
+  if (a.groceryList) loadGroceryList(a.groceryList);
+  const meals = (a.mealPlan && a.mealPlan.entries) || [];
+  if ($('fridgeMealPlanList')) {
+    $('fridgeMealPlanList').innerHTML = !meals.length ? '<div class="dim" data-fridge-empty="meals">Meal ideas come from a reading of what is inside. None has been read yet.</div>' : meals.map((m) =>
+      `<div style="padding:8px 10px;border:1px solid var(--line);border-radius:10px">
+        <div class="crow"><strong style="color:var(--text)">${esc(m.day)}: ${esc(m.title)}</strong><span class="pill">${esc(m.prepTimeMin)} min</span></div>
+        <div class="dim" style="margin-top:2px"><strong>From Fridge:</strong> ${esc((m.usesFromFridge || []).join(', '))}</div>
+        ${(m.usesFromOrdersOrCart || []).length ? `<div class="dim"><strong>From Orders / Cart:</strong> ${esc(m.usesFromOrdersOrCart.join(', '))}</div>` : ''}
+        <div class="dim" style="margin-top:2px">${esc(m.notes)}</div>
+      </div>`
+    ).join('');
+  }
+}
+async function loadFridgeViewInside(notify) {
+  const b = $('readViewInsideBtn');
+  if (b && notify) { b.disabled = true; b.textContent = 'Looking…'; }
+  try {
+    const v = await api('/view-inside?device=refrigerator');
+    const gallery = $('fridgeViewInsideGallery');
+    if ($('fridgeViewInsideBadge') && v.lastUpdatedTime) {
+      $('fridgeViewInsideBadge').textContent = `${v.imageCount || (v.images || []).length} photos`; $('fridgeViewInsideBadge').hidden = false;
+    }
+    if (gallery && Array.isArray(v.images)) {
+      gallery.innerHTML = v.images.map((img) =>
+        `<div style="border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg)">
+          <img src="${esc(img.imageUrl)}" alt="${esc(img.bay || img.fileId)}" style="display:block;width:100%;height:110px;object-fit:cover" loading="lazy" />
+          <div style="padding:6px 8px">
+            <div style="font-weight:600;color:var(--text)">${esc(img.bay || img.focusArea || img.fileId)}</div>
+            <div class="dim">fileId: ${esc(img.fileId)} · focus: ${esc(img.focusArea || 'main')}</div>
+          </div>
+        </div>`
+      ).join('');
+    }
+    if (notify) toast('Photos loaded');
+  } catch (e) {
+    if (notify) toast('The photos could not be read: ' + e.message);
+  } finally {
+    if (b && notify) { b.disabled = false; b.textContent = 'Look inside'; }
+  }
+}
+async function loadFridgeAssessment() {
+  try {
+    const a = await api('/fridge-assessment');
+    renderFridgeAssessment(a);
+  } catch (e) { /* optional in synthetic fixtures */ }
+  loadFridgeViewInside(false);
+}
+async function runFridgeAssessmentNow() {
+  const b = $('runFridgeAssessmentBtn');
+  if (b) { b.disabled = true; b.textContent = 'Checking…'; }
+  try {
+    const focus = ($('fridge-meal-focus') && $('fridge-meal-focus').value) || 'use-first';
+    const a = await api('/fridge-assessment', { focus }, 'POST');
+    renderFridgeAssessment(a);
+    toast('The list and meal ideas are up to date');
+  } catch (e) {
+    toast('The check failed: ' + e.message);
+  } finally {
+    if (b) { b.disabled = false; b.textContent = 'Check what is inside now'; }
+  }
+}
+// ── The grocery list (home 1.9.0) ────────────────────────────────────────────
+// Shopping keeps the person's one grocery list and makes the order from it. This card reads it and changes it through
+// Shopping's own routes, in the person's session; Smart Home keeps nothing.
+const GROCERY = { listId: null, earlier: [] };
+async function shopping(path, body, method) {
+  try {
+    const r = await fetch('/api/purchasing' + path, { method: method || (body ? 'POST' : 'GET'), credentials: 'same-origin',
+      headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, body: await r.json().catch(() => ({})) };
+  } catch (_) { return { status: 0, body: {} }; }
+}
+/** Items a person had on the refrigerator's own list go to Shopping once; what Shopping refuses stays where it is. */
+async function moveEarlierGroceries() {
+  const batch = GROCERY.earlier.slice(0, 30);
+  const titled = (item) => item.name + (item.quantity && !/^1( item)?$/.test(String(item.quantity)) ? ' (' + item.quantity + ')' : '');
+  const r = await shopping('/lists/default/items', { items: batch.map((item) => ({ title: titled(item).slice(0, 300) })) });
+  if (r.status !== 200) return false;
+  try { await api('/fridge-meal-plan', { action: 'forget-earlier-list', ids: batch.map((item) => item.id) }, 'POST'); } catch (_) { /* they move again next time, and Shopping does not add an item twice by hand */ }
+  GROCERY.earlier = GROCERY.earlier.slice(batch.length);
+  toast('Moved ' + batch.length + ' item' + (batch.length === 1 ? '' : 's') + ' to your grocery list in Shopping');
+  return true;
+}
+function groceryRow(item) {
+  const row = document.createElement('label');
+  row.style.cssText = 'display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer;border-bottom:1px solid var(--line)';
+  const box = document.createElement('input'); box.type = 'checkbox'; box.setAttribute('aria-label', 'Got ' + (item.title || 'it'));
+  box.addEventListener('change', () => tickGroceryItem(item));
+  const words = document.createElement('strong'); words.style.color = 'var(--text)';
+  words.textContent = (item.title || '') + (Number(item.quantity) > 1 ? ' ×' + item.quantity : '');
+  row.append(box, words);
+  return row;
+}
+async function loadGroceryList(pointer) {
+  if (pointer) GROCERY.earlier = (pointer.earlier || []).slice();
+  if (GROCERY.earlier.length) await moveEarlierGroceries();
+  const r = await shopping('/cart'), box = $('fridgeGroceryItems');
+  if (!box) return;
+  const empty = (words) => { const note = document.createElement('div'); note.className = 'dim'; note.dataset.fridgeEmpty = 'list'; note.textContent = words; box.replaceChildren(note); };
+  const earlier = $('fridgeGroceryEarlier');
+  earlier.hidden = !GROCERY.earlier.length;
+  earlier.textContent = GROCERY.earlier.length ? 'Still on the refrigerator\'s earlier list: ' + GROCERY.earlier.map((item) => item.name).join(', ') + '.' : '';
+  if (r.status !== 200) {
+    $('fridgeGroceryBadge').textContent = 'In Shopping';
+    $('fridgeGroceryAdd').style.display = 'none';
+    empty('Your grocery list is kept by Shopping, which this account cannot open here.');
+    return;
+  }
+  GROCERY.listId = r.body.listId || null;
+  const items = r.body.items || [];
+  $('fridgeGroceryAdd').style.display = '';
+  $('fridgeGroceryBadge').textContent = items.length ? 'In Shopping · ' + items.length + ' to buy' : 'In Shopping';
+  if (!items.length) empty('Nothing is on your grocery list. Add an item below.');
+  else box.replaceChildren(...items.map(groceryRow));
+}
+async function addGroceryItem() {
+  const inp = $('fridge-grocery-add-input');
+  const title = (inp && inp.value || '').replace(/\s+/g, ' ').trim();
+  if (!title) { toast('Enter an item name to add'); return; }
+  const r = await shopping('/lists/default/items', { title, quantity: 1 });
+  if (r.status !== 200) { toast('“' + title + '” was not added: ' + (r.body.error || 'HTTP ' + r.status)); return; }
+  inp.value = '';
+  await loadGroceryList();
+  toast('Added ' + title + ' to your grocery list');
+}
+async function tickGroceryItem(item) {
+  const r = GROCERY.listId ? await shopping('/lists/' + encodeURIComponent(GROCERY.listId) + '/items/' + encodeURIComponent(item.item_id), { checked: true }) : { status: 0, body: {} };
+  if (r.status !== 200) toast('“' + (item.title || 'That item') + '” could not be ticked off: ' + (r.body.error || 'HTTP ' + r.status));
+  await loadGroceryList();
+}
+async function rebuildFridgeMealList() {
+  const focus = ($('fridge-meal-focus') && $('fridge-meal-focus').value) || 'use-first';
+  try {
+    const a = await api('/fridge-meal-plan', { action: 'build-meal-list', focus }, 'POST');
+    renderFridgeAssessment(a);
+    toast(((a.mealPlan && a.mealPlan.entries) || []).length ? 'Meal ideas updated' : 'No meal ideas yet: they come from a reading of what is inside');
+  } catch (e) {
+    toast('Failed: ' + e.message);
+  }
+}
+async function refreshFridgeCamera() {
+  const b = $('refreshFridgeCamBtn');
+  if (b) { b.disabled = true; b.textContent = 'Taking photos…'; }
+  try {
+    const r = await api('/fridge-refresh', {});
+    const img = $('fridgeCamImg');
+    if (img && r.imageUrl) img.src = r.imageUrl;
+    await loadFridgeAssessment();
+    toast('New photos taken');
+  } catch (e) {
+    toast('New photos could not be taken: ' + e.message);
+  } finally {
+    if (b) { b.disabled = false; b.textContent = 'Take new photos'; }
+  }
+}
+/** What the dashboard shows, by what exists: no device and no scene is one empty state; Schedules need something to run. */
+function layout() {
+  const scenes = (window.__scenes || []).length, devices = DEVICES.length, actionable = devices > 0 || scenes > 0;
+  const any = actionable || !AUTOMATIONS_VIEW && hasConnectedDevices();
+  const showFridge = !AUTOMATIONS_VIEW && hasFridgeDevice();
+  if ($('fridgeCameraSection')) {
+    const wasHidden = $('fridgeCameraSection').hidden;
+    $('fridgeCameraSection').hidden = !showFridge;
+    if (showFridge && wasHidden) loadFridgeAssessment();
+  }
+  $('devicesSection').hidden = AUTOMATIONS_VIEW || !DEVICES.some(d => isPlainDevice(d) && homeMatches({ name: deviceName(d), kind: 'Home device', room: d.room }));
+  $('schedSection').hidden = !AUTOMATIONS_VIEW || !actionable;
+  $('runbookSection').hidden = AUTOMATIONS_VIEW || (!any && !RUNBOOK_VIEW);
+  $('emptyState').hidden = any || RUNBOOK_VIEW || !DEVICES_LOADED || !AUTOMATIONS_VIEW && !HUBS_VIEW && (!CONNECTED_DONE || CONNECTED_READ_FAILED);
+  $('refresh').hidden = !HUBS_SEEN;
+  if ($('homeFoot')) $('homeFoot').hidden = !DEVICES_LOADED;
+  updateHomeOverview();
+}
+let HUBS_SEEN = false, DEVICES_LOADED = false;
+const RUNBOOK_VIEW = new URLSearchParams(location.search).get('view') === 'runbook';
+/** Show the hub rows (the empty state's Connect a hub, a refused refresh). */
+function showHubs() { $('connectHub').hidden = true; $('hubsPanel').hidden = false; $('hubsPanel').scrollIntoView({ block: 'nearest' }); }
+$('connectHub').onclick = showHubs;
+if ($('openConnections')) $('openConnections').onclick = showHubs;
+/** A refused or failed read, said where the work is, with the fix when there is one. */
+function showAlert(text, withConnect) {
+  const box = $('alert');
+  box.replaceChildren(document.createTextNode(text));
+  if (withConnect) { const b = document.createElement('button'); b.className = 'btn solid'; b.type = 'button'; b.textContent = 'Connect a hub'; b.onclick = showHubs; box.append(b); }
+  box.hidden = false;
+}
+
+/** The Hubs tab opens this page with ?view=hubs: the hub connections, not the whole catalog of connectors. */
+const HUBS_VIEW = new URLSearchParams(location.search).get('view') === 'hubs';
+if (HUBS_VIEW) { document.body.classList.add('view-hubs'); $('hubsPanel').hidden = false; }
+/** The Automations tab opens this page with ?view=automations: the schedules, which need a device or a scene to run. */
+const AUTOMATIONS_VIEW = new URLSearchParams(location.search).get('view') === 'automations';
+if (AUTOMATIONS_VIEW) {
+  document.body.classList.add('view-automations');
+  $('empty-title').textContent = 'No automations yet';
+  $('emptyState').querySelector('p').textContent = 'An automation switches a light, a plug or a scene at a time you choose or at sunset. Connect your hub first.';
+}
+/** The name a person knows a hub by. */
+function hubName(hub) {
+  return ({ smartthings: 'SmartThings', 'google-home': 'Google Home', 'swarm-local': 'this network' })[String(hub).toLowerCase()] || String(hub);
+}
+function renderHubsReporting(hubs, deviceCount, readAt) {
+  $('hubsReporting').textContent = hubs.length
+    ? deviceCount + ' device' + (deviceCount === 1 ? '' : 's') + ' from ' + hubs.map(hubName).join(' and ') + '.'
+    : 'No hub has reported devices yet.';
+  HUBS_SEEN = hubs.length > 0 || deviceCount > 0;
+  const when = readAt ? ' · read ' + new Date(readAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  for (const [id, re] of [['pill-smartthings', /smartthings/i], ['pill-google-home', /google/i]]) {
+    const on = hubs.some((h) => re.test(String(h)));
+    $(id).textContent = on ? 'Connected' + when : 'Not connected';
+    $(id).className = on ? 'pill ok' : 'pill';
+  }
+  const swarmEl = $('pill-swarm-local');
+  if (swarmEl) {
+    const hasLocal = hubs.some((h) => /swarm-local/i.test(String(h)));
+    swarmEl.textContent = hasLocal ? 'Connected' + when : 'Ready';
+    swarmEl.className = 'pill ok';
+  }
+}
+
+async function loadLocalDiscovery() {
+  const listEl = $('localCandidatesList');
+  if (!listEl) return;
+  try {
+    const res = await api('/local-discover');
+    const candidates = res.candidates || [];
+    listEl.innerHTML = candidates.map((c) => {
+      const done = c.registered === true;
+      return `<div class="hubrow" style="padding:8px 10px">
+        <span class="hub-meta">${esc(c.name)} <span class="pill">${esc(c.address)}</span></span>
+        <span class="hub-actions">${done ? '<span class="pill ok">Added</span>' : `<button type="button" class="btn" onclick="registerCandidateById('${esc(c.id)}')">Add</button>`}</span>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    listEl.innerHTML = `<div class="dim">This network could not be searched: ${esc(e.message)}</div>`;
+  }
+}
+
+function toggleLocalSwarmPanel() {
+  const p = $('localSwarmPanel');
+  if (!p) return;
+  p.hidden = !p.hidden;
+  if (!p.hidden) loadLocalDiscovery();
+}
+
+async function registerCandidateById(id) {
+  try {
+    await api('/local-discover', { registerIds: [id] }, 'POST');
+    await loadDevices();
+    await loadLocalDiscovery();
+    await loadOperationsGuide();
+    toast('Added');
+  } catch (e) {
+    toast('Failed: ' + e.message);
+  }
+}
+
+async function autoRegisterAllLocal() {
+  try {
+    const r = await api('/local-discover', { autoRegister: true }, 'POST');
+    await loadDevices();
+    await loadLocalDiscovery();
+    await loadOperationsGuide();
+    toast(`Registered ${r.addedCount || 0} local Swarm devices`);
+  } catch (e) {
+    toast('Failed: ' + e.message);
+  }
+}
+
+async function registerCustomLocalDevice() {
+  const name = ($('reg-name') && $('reg-name').value || '').trim();
+  const category = ($('reg-category') && $('reg-category').value || 'Appliance').trim();
+  const protocol = ($('reg-protocol') && $('reg-protocol').value || 'bluetooth').trim();
+  const address = ($('reg-address') && $('reg-address').value || '').trim();
+  const room = ($('reg-room') && $('reg-room').value || 'Kitchen').trim();
+  if (!name) { toast('Enter a device name'); return; }
+  try {
+    await api('/devices/register', { name, category, protocol, address: address || name, room }, 'POST');
+    if ($('reg-name')) $('reg-name').value = '';
+    if ($('reg-address')) $('reg-address').value = '';
+    await loadDevices();
+    await loadLocalDiscovery();
+    await loadOperationsGuide();
+    toast('Added ' + name);
+  } catch (e) {
+    toast('Failed: ' + e.message);
+  }
+}
+
+function toggleStTokenBox() {
+  const p = $('stTokenPanel');
+  if (p) p.hidden = !p.hidden;
+}
+
+async function saveDirectSmartThingsToken() {
+  const token = ($('st-token-input') && $('st-token-input').value || '').trim();
+  if (token.length < 8) { toast('Paste a valid SmartThings token'); return; }
+  try {
+    await fetch('/api/connectors/marketplace/smartthings/enable-for-me', { method: 'POST', credentials: 'include' }).catch(() => {});
+    await fetch('/connectors/smartthings/connect', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+    }).catch(() => {});
+    await api('/connect-token', { token }, 'POST');
+    if ($('st-token-input')) $('st-token-input').value = '';
+    if ($('stTokenPanel')) $('stTokenPanel').hidden = true;
+    await loadDevices();
+    await loadOperationsGuide();
+    toast('Token saved; your devices are read');
+  } catch (e) {
+    toast('Failed: ' + e.message);
+  }
+}
+
+async function loadScenes() {
+  try {
+    const data = await api('/scenes');
+    const scenes = data.scenes || [];
+    window.__scenes = scenes;
+    $('scenes-title').style.display = scenes.length ? '' : 'none';
+    layout();
+    $('scenes').innerHTML = scenes.map((s) =>
+      `<button type="button" class="scene" onclick="runScene(${esc(JSON.stringify(s.name))})">
+        <span class="nm">${esc(s.name)}</span><span class="st">${(s.steps||[]).length} steps · run</span></button>`).join('');
+    buildWhatOptions();
+  } catch (e) { /* scenes are optional */ }
+}
+
+// ── Schedules ────────────────────────────────────────────────────────────────
+/** Why a schedule cannot be added yet: it runs a device or scene action, and there is none. */
+const NO_SCHEDULE_ACTION = 'No device or scene yet: connect a hub on the Hubs tab or save a scene first';
+function buildWhatOptions() {
+  const sel = $('sch-what'); if (!sel) return;
+  const opts = [];
+  (window.__scenes || []).forEach((s) => opts.push({ l: 'Run scene: ' + s.name, a: { kind:'scene', name:s.name } }));
+  DEVICES.forEach((d) => { const nm = deviceName(d);
+    opts.push({ l: 'Turn ON: ' + nm, a: { kind:'device', name:nm, cmd:'on' } });
+    opts.push({ l: 'Turn OFF: ' + nm, a: { kind:'device', name:nm, cmd:'off' } }); });
+  window.__schedOpts = opts;
+  // Sweep 12: with no device or scene the Action list was empty and Add schedule only said 'Pick an action'.
+  sel.innerHTML = opts.length ? opts.map((o, i) => `<option value="${i}">${esc(o.l)}</option>`).join('')
+    : `<option value="" selected disabled>${esc(NO_SCHEDULE_ACTION)}</option>`;
+}
+function cronToLocalTime(cron) {
+  const p = String(cron || '').split(' '); if (p.length < 2) return cron || '';
+  const d = new Date(); d.setUTCHours(Number(p[1]), Number(p[0]), 0, 0);
+  return d.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+}
+async function loadSchedules() {
+  try {
+    const d = await api('/schedules'); const list = d.schedules || [];
+    $('schedules').innerHTML = list.length ? list.map((s) => {
+      const t = s.trigger || {};
+      const when = t.kind === 'solar'
+        ? (t.event + (t.offsetMin ? (t.offsetMin > 0 ? ` +${t.offsetMin}m` : ` ${t.offsetMin}m`) : ''))
+        : ('at ' + cronToLocalTime(s.cron) + (t.repeat === 'weekdays' ? ' · weekdays' : ''));
+      return `<div class="scene"><div class="nm">${esc(s.label || 'action')}</div>
+        <div class="st">${esc(when)} · <button type="button" class="lnk" onclick="delSchedule('${s.id}')">delete</button></div></div>`;
+    }).join('') : '<div class="empty" style="padding:8px 2px">No schedules yet.</div>';
+  } catch (e) { /* optional */ }
+}
+function schTrigChange() {
+  const clock = $('sch-trig').value === 'clock';
+  // Each field is shown or hidden with its own label (the fields carried no label before).
+  $('sch-time-f').style.display = clock ? '' : 'none';
+  $('sch-repeat-f').style.display = clock ? '' : 'none';
+  $('sch-offset-f').style.display = clock ? 'none' : '';
+}
+function createSchedule() {
+  const opts = window.__schedOpts || []; const action = opts[+$('sch-what').value] && opts[+$('sch-what').value].a;
+  if (!action) { toast(opts.length ? 'Pick an action' : 'A schedule runs a device or scene action. Connect a hub on the Hubs tab or save a scene first.'); return; }
+  const t = $('sch-trig').value;
+  if (t === 'clock') {
+    const [h, m] = $('sch-time').value.split(':').map(Number);
+    sendSchedule(action, { kind:'clock', hour:h, minute:m, repeat:$('sch-repeat').value, tzOffsetMin:new Date().getTimezoneOffset() });
+  } else {
+    const off = Number($('sch-offset').value || 0);
+    if (!navigator.geolocation) { toast('Location unavailable for sunrise/sunset'); return; }
+    toast('Getting your location…');
+    navigator.geolocation.getCurrentPosition(
+      (p) => sendSchedule(action, { kind:'solar', event:t, offsetMin:off, lat:p.coords.latitude, lng:p.coords.longitude }),
+      () => toast('Allow location to use sunrise/sunset'));
+  }
+}
+async function sendSchedule(action, trigger, confirmed) {
+  const bar = $('schedConfirm');
+  if (!confirmed) {
+    bar.replaceChildren();
+    const msg = document.createElement('span'); msg.className = 'dim'; msg.textContent = 'Create this smart-home schedule?';
+    const yes = document.createElement('button'); yes.type = 'button'; yes.className = 'btn solid'; yes.textContent = 'Confirm schedule';
+    yes.onclick = () => { bar.hidden = true; sendSchedule(action, trigger, true); };
+    const no = document.createElement('button'); no.type = 'button'; no.className = 'btn'; no.textContent = 'Cancel';
+    no.onclick = () => { bar.hidden = true; };
+    bar.append(msg, yes, no); bar.hidden = false;
+    return;
+  }
+  try { await api('/schedule', { action, trigger, confirm: true }); toast('Schedule added'); loadSchedules(); }
+  catch (e) { toast('Failed: ' + e.message); }
+}
+async function delSchedule(id) {
+  try { await api('/schedule/' + id, null, 'DELETE'); loadSchedules(); }
+  catch (e) { toast('Failed: ' + e.message); }
+}
+
+async function toggle(key, on) {
+  try { await api('/control', { device:key, cmd: on ? 'on' : 'off', confirm: true }); await loadDevices(); }
+  catch (e) { toast('Failed: ' + e.message); }
+}
+async function setLevel(key, val) {
+  const previous = reportedLevel(DEVICES.find(d => d.key === key) || {});
+  const input = $('card-' + key)?.querySelector('input[type="range"]');
+  if (input) input.disabled = true;
+  try {
+    await api('/control', { device:key, cmd:'set', capability:'switchLevel', command:'setLevel', arg:Number(val), confirm: true });
+    await loadDevices();
+  } catch (e) {
+    if (input && previous !== null) input.value = String(previous);
+    toast('Brightness could not be verified: ' + e.message);
+  } finally { if (input?.isConnected) input.disabled = false; }
+}
+async function runScene(name) {
+  try { const r = await api('/scene/run', { name, confirm: true }); toast('Ran ' + r.ran); await loadDevices(); }
+  catch (e) { toast('Failed: ' + e.message); }
+}
+async function refresh() {
+  const b = $('refresh'); b.disabled = true; b.textContent = '↻ Refreshing…'; $('alert').hidden = true;
+  try { await api('/refresh', {}); await loadDevices(); await loadScenes(); await loadOperationsGuide(); toast('Refreshed'); }
+  catch (e) {
+    if (e.status === 409) showAlert("SmartThings isn't connected yet. Connect it above.", true);
+    else showAlert('Your hubs could not be read just now: ' + e.message, false);
+  }
+  finally { b.disabled = false; b.textContent = '↻ Refresh'; }
+}
+
+function renderOperationsGuide(g) {
+  const playbooks = (g && g.playbooks) || [];
+  const discovered = (g && g.discoveredDevices) || [];
+  const entries = (g && g.entries) || [];
+  $('runbookPlaybooks').innerHTML = playbooks.map((p) =>
+    `<div style="padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)"><strong style="color:var(--text)">${esc(p.title)}</strong><div>${esc(p.summary)}</div></div>`
+  ).join('');
+  $('runbookDiscovered').innerHTML = discovered.length
+    ? `<div style="padding:8px 10px;border:1px solid var(--line);border-radius:10px"><strong style="color:var(--text)">What your devices say they can do (${discovered.length}):</strong> ` +
+      discovered.map((d) => `${esc(d.name)} <span class="pill">${esc((d.capabilities || []).slice(0, 6).join(', ') || 'indexed')}</span>`).join(' · ') + `</div>`
+    : '';
+  $('runbookEntries').innerHTML = entries.map((e) =>
+    `<div style="padding:8px 10px;border:1px solid var(--line);border-radius:10px"><strong>${esc(e.title)}</strong>${e.device ? ` <span class="pill">${esc(e.device)}</span>` : ''}<div style="color:var(--muted);margin-top:2px">${esc(e.content)}</div></div>`
+  ).join('');
+}
+
+async function loadOperationsGuide() {
+  try {
+    const g = await api('/operations-guide');
+    renderOperationsGuide(g);
+  } catch (e) { /* optional in synthetic fixtures */ }
+}
+
+async function inspectDevicesLive() {
+  const b = $('inspectAllBtn');
+  if (b) { b.disabled = true; b.textContent = 'Reading…'; }
+  try {
+    await api('/device-inspect?device=all');
+    await loadOperationsGuide();
+    toast('Read again');
+  } catch (e) {
+    toast('Your devices could not be read: ' + e.message);
+  } finally {
+    if (b) { b.disabled = false; b.textContent = 'Read again what my devices can do'; }
+  }
+}
+
+async function saveRunbookNote() {
+  const title = ($('rb-title') && $('rb-title').value || '').trim();
+  const device = ($('rb-device') && $('rb-device').value || '').trim();
+  const content = ($('rb-content') && $('rb-content').value || '').trim();
+  if (!content) { toast('Enter a note to save'); return; }
+  try {
+    const r = await api('/operations-guide', { title: title || 'Operational note', device: device || undefined, content }, 'POST');
+    if ($('rb-title')) $('rb-title').value = '';
+    if ($('rb-device')) $('rb-device').value = '';
+    if ($('rb-content')) $('rb-content').value = '';
+    if (r && r.guide) renderOperationsGuide(r.guide);
+    else await loadOperationsGuide();
+    toast('Note saved');
+  } catch (e) {
+    toast('Failed: ' + e.message);
+  }
+}
+
+</script>
+<script src="/api/home/ui/home-overview.js"></script>
+<script>
+// The full page only: under an audience view the shared kit paints instead (see the head script).
+if (!window.AppView || !AppView.active()) { applyPage(); watchSavedTvs(); loadDevices().catch((e) => showAlert('Your devices could not be read just now: ' + e.message, false)); loadScenes(); loadSchedules(); loadOperationsGuide(); loadConnected(); }
+</script>
+<!-- TVs and streaming sticks (1.4.0): the section's own module; it mounts only on the Smart Home screen, not on Hubs or Automations. -->
+<script type="module" src="/api/home/ui/home-tvs.js"></script>
+
+
+
+<div id="evidenceScrim" class="sheet-scrim" hidden>
+ <div id="evidenceReview" class="brief-sheet" role="dialog" aria-modal="true" aria-labelledby="evidenceTitle" data-ds-sheet data-no-glass>
+  <div class="crow"><h2 id="evidenceTitle">Prepare a diagnostic brief</h2><span class="spacer"></span><button type="button" class="btn" id="closeDiagnosticBrief">Close</button></div>
+  <p id="evidenceState" class="dim" role="status">Choose recorded evidence, then review what to share.</p>
+  <label><span>Saved evidence</span><select id="evidenceChoice" class="sel"></select></label>
+  <label><span>Brief</span><textarea id="evidenceNotes" rows="5"></textarea></label>
+  <div id="evidenceActions"></div>
+ </div>
+</div>
+<script>
+(async()=>{
+const {mountConnectedActions}=await import('/cockpit/js/app-workflows.js');
+const scrim=document.getElementById('evidenceScrim'),moreWrap=document.getElementById('moreWrap'),openBtn=document.getElementById('openDiagnosticBrief'),closeBtn=document.getElementById('closeDiagnosticBrief'),pick=document.getElementById('evidenceChoice'),notes=document.getElementById('evidenceNotes'),state=document.getElementById('evidenceState');let records=[],loaded=false,sheetHistory=false;
+const actions=document.getElementById('evidenceActions');
+await mountConnectedActions({element:actions,app:"home",contextForOffer:()=>({title:records[pick.selectedIndex]?.text||'Diagnostic review',notes:notes.value})});
+const hasOffer=Boolean(actions&&!actions.hidden&&actions.style.display!=='none'&&actions.children.length);
+moreWrap.hidden=!hasOffer;
+function closeSheet(fromPop){scrim.hidden=true;if(sheetHistory&&!fromPop){sheetHistory=false;try{history.back();}catch{}}else sheetHistory=false;}
+async function openSheet(){moreWrap.open=false;scrim.hidden=false;try{history.pushState({homeSheet:1},'');sheetHistory=true;}catch{}if(loaded)return;try{const response=await fetch("/api/home/home-summary",{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw Error();const body=await response.json();records=(body.items||[]).filter(i=>i.actions?.some(a=>a.integration==='prepare-document'));pick.replaceChildren(...records.map(i=>{const option=document.createElement('option');option.textContent=i.text;return option;}));pick.dispatchEvent(new Event('change'));state.textContent=body.partial?'Some evidence is unavailable. Review the saved details.':records.length?'Edit the brief before opening Office.':'No recorded evidence yet. You can write a review brief.';loaded=true;}catch{state.textContent='Saved evidence is unavailable. You can write a review brief.';}}
+openBtn.addEventListener('click',openSheet);
+closeBtn.addEventListener('click',()=>closeSheet(false));
+scrim.addEventListener('click',(e)=>{if(e.target===scrim)closeSheet(false);});
+window.addEventListener('popstate',()=>{if(!scrim.hidden)closeSheet(true);if(moreWrap.open)moreWrap.open=false;});
+pick.addEventListener('change',()=>{notes.value=records[pick.selectedIndex]?.actions?.find(a=>a.integration==='prepare-document')?.context?.notes||'';});
+})().catch(()=>{document.getElementById('evidenceState').textContent='Connected actions are unavailable.';});
+</script>
+
+</body>
+</html>

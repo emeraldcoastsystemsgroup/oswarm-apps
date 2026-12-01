@@ -1,0 +1,515 @@
+/** CHANGE LOG
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | An employer's automatic confirmation was recorded as a rejection and its job set to rejected (production, 2026-11-26: "Thank you for applying to <employer>!" three seconds after the application, and "Hello from <employer>! We have your application." five seconds before Career's own record of it). The reader now takes a confirmation as an acknowledgement, a rejection only from a statement, and nothing dated within five minutes of applied_at as a rejection of that application; the next read relabels a stored wrong event and puts its job back. Real SQLite with the engine's schema, the real state files, a scripted mailbox; the employers and the person are made up.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.77.5 (production, 2026-11-27: six applications, all six employers confirmed within two seconds, two confirmations linked to nothing): a Workday-hosted confirmation whose words did not read as one, and a SmartRecruiters-hosted one that named the employer and no job. Both shapes link to the one application at that employer from that hour; two applications there leave the confirmation for review; a confirmation three hours later, and a rejection, interview or offer that names only the employer, link to nothing; the receipt words never turn a rejection into an acknowledgement; and the first check after the change reads again, once, the newest fifty messages it had linked to nothing, in the room its own reading leaves. The mailbox answers 404 for a message it does not hold, as Gmail does for a deleted one, and a fixture message may carry a From header (the reader does not read it).
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.80.2 (production, 2026-11-28: an employer's Greenhouse-hosted receipt, "your application has been received!" followed by a "What to Expect" section about the hiring stages, moved its job from applied to interview). Made-up person, employer and role, with the receipt's subject and opening in the words it had and its stages written for this test; receipts in the wording patterns of Lever, Ashby, Workday and SmartRecruiters with stages of their own; real invitations (an invitation to interview, a request to choose a time or share availability, a scheduling link, a calendar invitation with its .ics part, a next step named outside a receipt); a receipt read through the real check and then an invitation two days later. A fixture message may carry other parts whole.
+ */
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+const require=createRequire(import.meta.url),mail=require('../lib/career-email-updates'),board=require('../lib/career-board-state');
+const engine=readFileSync(new URL('../engine/jobhunter/db.py',import.meta.url),'utf8');
+const MINUTE=60000,HOUR=3600000,DAY=86400000;
+/** The two applications of 2026-11-26, with made-up employers: the first confirmation came three seconds after, the second five seconds before. */
+const LANTERN={id:11,company:'Lanternworks',title:'Platform Engineer',status:'applied',applied_at:'2026-11-26T06:10:00.000Z'};
+const QUILL={id:12,company:'Quillstone Inc',title:'Staff Software Engineer',status:'applied',applied_at:'2026-11-26 11:02:33'};
+const applied=job=>mail.timestamp(job.applied_at);
+const b64=text=>Buffer.from(text,'utf8').toString('base64url');
+/** One mailbox message as the mail API returns it: a subject, a snippet, plain or HTML parts, and any other parts given whole (a calendar invitation, an attachment). */
+function message(id,subject,at,{text='',html='',snippet='',from='',parts:more=[]}={}){
+  const parts=[text&&{mimeType:'text/plain',body:{data:b64(text)}},html&&{mimeType:'text/html',body:{data:b64(html)}},...more].filter(Boolean);
+  const headers=[{name:'Subject',value:subject},...(from?[{name:'From',value:from}]:[])];
+  return {id,threadId:'t-'+id,internalDate:String(at),snippet,payload:{mimeType:'multipart/alternative',headers,parts}};
+}
+/** The same sentence as a mail program writes it in HTML: source lines broken inside it, two words emphasised, a link. */
+const CONDITION_IN_HTML='<div>\n<p>Hi there,</p>\n\n<p>We have received your application for the <b>Platform Engineer</b> role at Lanternworks. If you are\n\n  <strong>not selected</strong>\n\n  for this position, continue to keep an eye on our <a href="https://careers.example.test">careers page</a>.</p>\n</div>';
+/** The first confirmation: its subject, and the sentence that read as a rejection. The HTML part emphasises two of its words and the snippet carries an apostrophe as the mailbox writes it. */
+const lanternConfirmation=at=>message('lantern-confirmation','Thank you for applying to Lanternworks!',at,{
+  snippet:'Hi there, We&#39;ve received your application for the Platform Engineer role at Lanternworks. If you&#39;re not selected for this position, continue to keep',
+  text:'Hi there,\n\nWe have received your application for the Platform Engineer role at Lanternworks and our team is\nreviewing it. If you are not selected for this position, continue to keep an eye on our careers page.\n\nThe Lanternworks recruiting team',
+  html:CONDITION_IN_HTML});
+/** The second confirmation: its subject. The body is written for this test with the wording such notices use for people who are not chosen. */
+const quillConfirmation=at=>message('quill-confirmation','Hello from Quillstone! We have your application.',at,{
+  text:'We have your application for the Staff Software Engineer role at Quillstone Inc. We read every application, and because of the number we receive we will not be able to answer each one. Your application is considered alongside other candidates. Candidates who are not selected will hear from us by email. Should we decide not to move forward, you can apply again in six months.'});
+const rejectionAfterThanks=at=>message('lantern-rejection','Thank you for applying to Lanternworks',at,{
+  text:'Thank you for applying to Lanternworks and for the time you put into the Platform Engineer application.\n\nAfter careful consideration, we have decided not to move forward with your application at this time, but if another role fits we would be glad to hear from you.'});
+/** A message about the first application whose whole text is the given sentences. */
+const about=(text,at=applied(LANTERN)+3*DAY,subject='Lanternworks: Platform Engineer')=>message('m',subject,at,{text});
+/** Two of the six applications of 2026-11-27, made up: each employer's automatic confirmation came within two seconds and named the employer and no job. */
+const HARBOR={id:21,company:'Harborline Inc',title:'Senior Data Engineer',status:'applied',applied_at:'2026-11-27T14:05:10.000Z'};
+const BRIGHT={id:22,company:'Brightwater Analytics',title:'Solutions Architect',status:'applied',applied_at:'2026-11-27 14:31:47'};
+/** The Workday-hosted confirmation's paragraphs, as it was written. */
+const HARBOR_TEXT=['Dear Avery,','Thank you for taking the time to submit an application! We just wanted to confirm that we have received it along with your resume and any supporting materials you\u2019ve shared.',
+  'We will be reviewing your submission as the next step in the process and get back to you if we are able to move forward.',
+  'Thanks again for taking the time to consider us in your job search. We really appreciate it!','Regards,\nHarborline Talent Acquisition'];
+/** It came from the employer's Workday address, in plain text and in the HTML a Workday message carries. */
+const harborConfirmation=(at,id='harbor-confirmation')=>message(id,'Thank you for your job application with us!',at,{from:'harborline@myworkday.com',text:HARBOR_TEXT.join('\n\n'),
+  html:'<html><body>'+HARBOR_TEXT.map(paragraph=>'<p>'+paragraph.replace('\u2019','&#39;').replace('\n','<br>')+'</p>').join('\n')+'</body></html>'});
+/** The SmartRecruiters-hosted confirmation: the employer's name several times, no job. */
+const brightConfirmation=(at,id='bright-confirmation')=>message(id,'Thank you for applying to Brightwater Analytics',at,{from:'Brightwater Analytics <notification@brightwater.example>',
+  text:'Hi Avery,\n\nThank you for your interest in Brightwater Analytics. We have received your application and will evaluate your resume against the requirements of the role. If your experience is a good match, a member of the Brightwater Analytics recruiting team will contact you.\n\nWe appreciate your interest in Brightwater Analytics.\n\nBrightwater Analytics Talent Acquisition'});
+
+test('an employer confirmation that says what happens to people who are not selected is an acknowledgement',()=>{
+  // As they arrived: seconds from the application. And two days later, where only the words decide.
+  for(const at of [applied(LANTERN)+3000,applied(LANTERN)+2*DAY]){
+    const event=mail.match(lanternConfirmation(at),[LANTERN,QUILL]);
+    assert.equal(event.kind,'acknowledged');assert.equal(event.postingId,11);assert.equal(event.needsReview,false);
+    assert.equal(event.subject,'Thank you for applying to Lanternworks!');
+  }
+  for(const at of [applied(QUILL)-5000,applied(QUILL)+2*DAY]){
+    const event=mail.match(quillConfirmation(at),[LANTERN,QUILL]);
+    assert.equal(event.kind,'acknowledged');assert.equal(event.postingId,12);
+  }
+  for(const words of ['We have your application.','We’ve received your application.','Your application has been received.','Application submitted!','Thank you for applying.','Thanks for applying!',
+    'Thank you for your application to Lanternworks!','Thanks for your application.','Thank you for submitting your application.'])
+    assert.equal(mail.match(about(words+' If you are not selected for this position, continue to keep an eye on our careers page.'),[LANTERN]).kind,'acknowledged',words);
+});
+
+test('a subject that thanks him for his application is a confirmation the repair can see',()=>{
+  assert.equal(mail.reading('Thank you for your application to Lanternworks!','').kind,'acknowledged');
+  assert.equal(mail.reading('Thank you for your application to Lanternworks!','Unfortunately we have decided not to move forward with your application.').kind,'rejected','a decision still rejects');
+});
+
+test('a rejection is a statement, also when the message opens with thanks',()=>{
+  assert.equal(mail.match(rejectionAfterThanks(applied(LANTERN)+3*DAY),[LANTERN]).kind,'rejected');
+  for(const text of ['Thank you for applying. We have decided not to move forward with your application.',
+    'Thank you for applying. We will not be proceeding.',
+    'Thanks for applying! Unfortunately, we have chosen to go ahead with other candidates whose experience is closer to the role.',
+    'We have received your application and reviewed it. We regret to inform you that we cannot offer you this role.',
+    'Thank you for applying. We won’t be moving forward with your candidacy.',
+    'Thank you for applying. You have not been selected for this role.',
+    'Thank you for applying. The position has been filled.',
+    'Thank you for applying. Your application was unsuccessful on this occasion.',
+    'We are not moving forward with your application.','We will not be extending an invitation this time.'])
+    assert.equal(mail.match(about(text),[LANTERN]).kind,'rejected',text);
+});
+
+test('rejection words inside a condition or about people in general do not count',()=>{
+  for(const text of ['If you are not selected for this position, continue to keep an eye on our careers page.',
+    'Should we decide not to move forward, we will let you know by email.',
+    'In the event that you are not selected, we will keep your details for six months.',
+    'Whether or not you are selected, you will hear from us.',
+    'Candidates who are not selected will not be contacted.',
+    'Unsuccessful applicants will not receive individual feedback.',
+    'We keep reading applications until the position has been filled.',
+    'You will hear from us when the position has been filled.',
+    'Please take it that you were unsuccessful if you have not heard from us in 14 days.',
+    'If you have not heard from us in 14 days, please take it that you have not been selected.']){
+    assert.equal(mail.match(about(text),[LANTERN]),null,text);
+    assert.equal(mail.match(about('Thank you for applying. '+text),[LANTERN]).kind,'acknowledged',text);
+  }
+  // The condition holds across the source lines and the emphasis of an HTML part, and across a character reference, whose semicolon ends no sentence.
+  assert.equal(mail.match(message('m','Lanternworks: Platform Engineer',applied(LANTERN)+3*DAY,{html:CONDITION_IN_HTML.replace('We have received your application for','About')}),[LANTERN]),null);
+  assert.equal(mail.match(message('m','Lanternworks: Platform Engineer',applied(LANTERN)+3*DAY,{snippet:'If your application to the Research &amp; Design group isn&#39;t the one, or is not selected, we keep it on file.'}),[LANTERN]),null);
+  // A confirmation is not a rejection for words it uses outside any decision.
+  assert.equal(mail.match(about('We have your application. It is reviewed alongside other candidates, and we will not be able to answer everyone.'),[LANTERN]).kind,'acknowledged');
+  // A sentence after the condition is still read, and so is a clause before it.
+  assert.equal(mail.match(about('If you have questions, reply to this message. Unfortunately, we will not be moving forward with your application.'),[LANTERN]).kind,'rejected');
+  assert.equal(mail.match(about('Thank you for applying. We will not be moving forward with your application, and we hope you apply again if another role fits.'),[LANTERN]).kind,'rejected');
+  assert.equal(mail.match(about('Thank you for applying. We have decided not to proceed but if a role opens we will write.'),[LANTERN]).kind,'rejected');
+});
+
+test('a message dated before five minutes after applied_at is not a rejection of that application',()=>{
+  // The same real rejection: an acknowledgement for its thanks while it is that early, a rejection from five minutes on.
+  for(const [offset,kind] of [[-5000,'acknowledged'],[3000,'acknowledged'],[5*MINUTE-1,'acknowledged'],[5*MINUTE,'rejected'],[3*DAY,'rejected']])
+    assert.equal(mail.match(rejectionAfterThanks(applied(LANTERN)+offset),[LANTERN]).kind,kind,String(offset));
+  // With no confirmation in it, that early it is no update at all.
+  assert.equal(mail.match(about('We will not be proceeding.',applied(LANTERN)+2*MINUTE),[LANTERN]),null);
+  assert.equal(mail.match(about('We will not be proceeding.',applied(LANTERN)+6*MINUTE),[LANTERN]).kind,'rejected');
+  // Applied to the same job twice: a rejection seconds after the second application is the first one's.
+  const first={...LANTERN,id:9,applied_at:'2026-11-01T00:00:00Z'},event=mail.match(rejectionAfterThanks(applied(LANTERN)+3000),[LANTERN,first]);
+  assert.equal(event.kind,'rejected');assert.equal(event.postingId,9);assert.deepEqual(event.candidateIds,[9]);
+  // Before the application by more than the same five minutes: not this application's mail, as before.
+  assert.equal(mail.match(lanternConfirmation(applied(LANTERN)-5*MINUTE-1),[LANTERN]),null);
+});
+
+test('a Workday-hosted confirmation that names the employer and no job is linked to the one application there from that hour',()=>{
+  const jobs=[LANTERN,QUILL,HARBOR,BRIGHT];
+  // As it arrived: two seconds after the application.
+  const harbor=mail.match(harborConfirmation(applied(HARBOR)+2000),jobs);
+  assert.equal(harbor?.kind,'acknowledged');assert.equal(harbor.postingId,21);assert.equal(harbor.needsReview,false);assert.deepEqual(harbor.candidateIds,[21]);
+  assert.equal(harbor.subject,'Thank you for your job application with us!');
+  // Its words confirm receipt in the subject alone, the reading the repair makes, and in the body alone.
+  assert.equal(mail.reading('Thank you for your job application with us!','').kind,'acknowledged');
+  assert.equal(mail.reading('',HARBOR_TEXT.join('\n\n')).kind,'acknowledged');
+  // From five minutes before applied_at to an hour after it, and no further: three hours later it is linked to nothing.
+  for(const [offset,linked] of [[-5*MINUTE,true],[-5*MINUTE-1,false],[60*MINUTE,true],[60*MINUTE+1,false],[3*60*MINUTE,false]])
+    assert.equal(mail.match(harborConfirmation(applied(HARBOR)+offset),jobs)?.postingId??null,linked?21:null,String(offset));
+  // An earlier application at the same employer, outside that hour, is not a candidate.
+  const earlier={...HARBOR,id:23,title:'Data Engineer II',applied_at:'2026-11-20T09:00:00.000Z'};
+  assert.deepEqual(mail.match(harborConfirmation(applied(HARBOR)+2000),[earlier,HARBOR]).candidateIds,[21]);
+  // A message that names the job is that job's, as before, whenever it came; the Workday words now say what it is.
+  const named=mail.match(message('m','Thank you for your job application with us!',applied(HARBOR)+2*DAY,{text:'Harborline Inc: Senior Data Engineer. Regards, Harborline Talent Acquisition'}),[earlier,HARBOR]);
+  assert.equal(named.kind,'acknowledged');assert.equal(named.postingId,21);
+});
+
+test('a SmartRecruiters-hosted confirmation that names the employer and no job is linked to the one application there from that hour',()=>{
+  const jobs=[LANTERN,QUILL,HARBOR,BRIGHT];
+  // As it arrived: within a second of the application, on either side of Career's record of it.
+  for(const offset of [-900,900]){
+    const bright=mail.match(brightConfirmation(applied(BRIGHT)+offset),jobs);
+    assert.equal(bright?.kind,'acknowledged',String(offset));assert.equal(bright.postingId,22);assert.equal(bright.needsReview,false);assert.deepEqual(bright.candidateIds,[22]);
+  }
+  for(const [offset,linked] of [[-5*MINUTE,true],[-5*MINUTE-1,false],[60*MINUTE,true],[60*MINUTE+1,false],[3*60*MINUTE,false]])
+    assert.equal(mail.match(brightConfirmation(applied(BRIGHT)+offset),jobs)?.postingId??null,linked?22:null,String(offset));
+});
+
+test('two applications at that employer in that hour leave its confirmation for review',()=>{
+  const second={...HARBOR,id:24,title:'Analytics Engineer',applied_at:new Date(applied(HARBOR)+10*MINUTE).toISOString()};
+  const event=mail.match(harborConfirmation(applied(second)+2000),[LANTERN,HARBOR,second,BRIGHT]);
+  assert.equal(event.kind,'acknowledged');assert.equal(event.postingId,null);assert.equal(event.needsReview,true);assert.deepEqual([...event.candidateIds].sort(),[21,24]);
+  // An hour and a minute after the first, only the second is in its hour.
+  assert.equal(mail.match(harborConfirmation(applied(HARBOR)+61*MINUTE),[HARBOR,second]).postingId,24);
+});
+
+test('a rejection, an interview or an offer that names only the employer is linked to nothing',()=>{
+  const jobs=[HARBOR,BRIGHT],only=(subject,text,at)=>mail.match(message('m',subject,at,{text,from:'harborline@myworkday.com'}),jobs);
+  for(const at of [applied(HARBOR)+2000,applied(HARBOR)+30*MINUTE,applied(HARBOR)+3*DAY]){
+    assert.equal(only('Thank you for your job application with us!','Dear Avery, thank you for applying to Harborline. Unfortunately, we have decided not to move forward with your application.\n\nRegards, Harborline Talent Acquisition',at),null,'rejection '+at);
+    assert.equal(only('Your application to Harborline','We just wanted to confirm that we have received it. Other candidates were a closer match for this role.\n\nHarborline Talent Acquisition',at),null,'rejection words '+at);
+    assert.equal(only('Harborline: next steps','Thank you for applying to Harborline. We would like to schedule an interview with you.',at),null,'interview '+at);
+    assert.equal(only('Harborline','We are pleased to offer you the role at Harborline.',at),null,'offer '+at);
+  }
+  // The receipt words never set rejection words aside: what read as a rejection before reads as one still.
+  for(const words of ['Thank you for your job application with us!','We just wanted to confirm that we have received it.','Thank you for taking the time to submit an application!'])
+    for(const text of ['Other candidates were a closer match for this role.','The position has been filled.','We will not be extending an invitation this time.','Unfortunately, we have decided not to move forward with your application.']){
+      assert.equal(mail.reading(words,text).kind,'rejected',words+' '+text);
+      assert.equal(mail.match(about(words+' '+text),[LANTERN]).kind,'rejected',words+' '+text);
+    }
+});
+
+test('an offer and an interview invitation read as before',()=>{
+  const at=applied(LANTERN)+3*DAY;
+  assert.equal(mail.match(about('Thank you for applying. We are pleased to offer you the role; your offer letter is attached.',at),[LANTERN]).kind,'offer');
+  assert.equal(mail.match(about('Thank you for applying. We would like to schedule an interview with you next week.',at),[LANTERN]).kind,'interview');
+  assert.equal(mail.match(about('Interview invitation',at),[LANTERN]).kind,'interview');
+  assert.equal(mail.match(about('Your offer of employment',applied(LANTERN)+MINUTE),[LANTERN]).kind,'offer');
+  assert.equal(mail.match(about('Our monthly newsletter',at),[LANTERN]),null);
+});
+
+/** A made-up person's store: the engine's own schema, the applications (the two of 2026-11-26 unless others are given), and the submission mailbox on the résumé. */
+function store(applications=[LANTERN,QUILL]){
+  const dir=mkdtempSync(join(tmpdir(),'career-mail-updates-')),db=new DatabaseSync(':memory:');
+  db.exec("ATTACH DATABASE ':memory:' AS corpus");
+  for(const name of ['CORPUS_SCHEMA','USER_SCHEMA'])db.exec(engine.match(new RegExp(name+'\\s*=\\s*"""([\\s\\S]*?)"""'))[1]);
+  for(const job of applications){
+    db.prepare('INSERT INTO corpus.companies(id,name)VALUES(?,?)').run(job.id,job.company);
+    db.prepare("INSERT INTO corpus.postings_corpus(id,company_id,ats_job_id,title,description,active,target_role,remote,state,posted_date)VALUES(?,?,?,?,'',1,0,1,'','2026-11-20')").run(job.id,job.id,'req-'+job.id,job.title);
+    db.prepare("INSERT INTO user_signals(posting_id,status,applied_at,application_source)VALUES(?,?,?,'verified-submission')").run(job.id,job.status,job.applied_at);
+  }
+  writeFileSync(join(dir,'career_db.json'),JSON.stringify({profile:{email:'applicant@example.test'}}));
+  const status=id=>db.prepare('SELECT status FROM user_signals WHERE posting_id=?').get(id).status;
+  return {dir,db,status,close(){db.close();rmSync(dir,{recursive:true});}};
+}
+/** A scripted mailbox: its address, one page of message ids, each message whole, and 404 for a message it does not hold, as the mail API answers for a deleted one. It records every call. */
+function mailbox(messages,calls=[]){
+  return async(url,options)=>{
+    calls.push([url,options]);let data;
+    if(url.endsWith('/profile'))data={emailAddress:'applicant@example.test'};
+    else if(url.includes('/messages/')){
+      data=messages.find(m=>m.id===decodeURIComponent(url.split('/messages/')[1].split('?')[0]));
+      if(!data)return {ok:false,status:404,json:async()=>({error:{code:404}})};
+    }else data={messages:messages.map(m=>({id:m.id}))};
+    return {ok:true,status:200,json:async()=>data};
+  };
+}
+/** An event as the reader stored it before this change: the confirmation's subject and date under the kind "rejected". */
+const stored=(job,subject,offset,more={})=>({messageId:'old-'+job.id+'-'+offset,threadId:'t',subject,date:new Date(applied(job)+offset).toISOString(),kind:'rejected',
+  postingId:job.id,candidateIds:[job.id],needsReview:false,mailbox:'applicant@example.test',...more});
+const NOW=Date.parse('2026-11-26T12:00:00Z');
+/** Reads until the mailbox has nothing pending (two messages are read per call). */
+async function readAll(person,fetcher,from=NOW){let result,at=from;do{result=await mail.check(person.dir,person.db,fetcher,at);at+=15*MINUTE;}while(result.pending);return result;}
+
+test('the reader keeps both confirmed applications applied, and a later real rejection still closes one',async()=>{
+  const person=store(),calls=[];
+  try{
+    const result=await readAll(person,mailbox([quillConfirmation(applied(QUILL)-5000),lanternConfirmation(applied(LANTERN)+3000)],calls));
+    assert.equal(result.status,'connected');
+    assert.deepEqual(result.events.map(e=>[e.postingId,e.kind]).sort(),[[11,'acknowledged'],[12,'acknowledged']]);
+    assert.equal(person.status(11),'applied');assert.equal(person.status(12),'applied');
+    assert.equal(mail.decorate(mail.read(person.dir),{id:11}).emailUpdates[0].kind,'acknowledged');
+    await readAll(person,mailbox([rejectionAfterThanks(applied(LANTERN)+3*DAY)],calls),NOW+4*DAY);
+    assert.equal(person.status(11),'rejected');assert.equal(person.status(12),'applied');
+    assert.deepEqual(mail.decorate(mail.read(person.dir),{id:11}).emailUpdates.map(e=>e.kind),['acknowledged','rejected']);
+    assert.ok(calls.every(([,options])=>options.method==='GET'),'the mailbox is only read');
+  }finally{person.close();}
+});
+
+test('the next read relabels a stored wrong rejection and puts its job back to applied',async()=>{
+  const person=store(),calls=[];
+  try{
+    person.db.exec("UPDATE user_signals SET status='rejected'");
+    mail.write(person.dir,{version:1,seen:['old'],events:[stored(LANTERN,'Thank you for applying to Lanternworks!',3000),stored(QUILL,'Hello from Quillstone! We have your application.',-5000)]});
+    const result=await mail.check(person.dir,person.db,mailbox([],calls),NOW);
+    assert.deepEqual(result.events.map(e=>e.kind),['acknowledged','acknowledged']);
+    assert.equal(person.status(11),'applied');assert.equal(person.status(12),'applied');
+    const kept=mail.read(person.dir).events;
+    assert.deepEqual(kept.map(e=>[e.messageId,e.subject,e.date,e.postingId]),[stored(LANTERN,'Thank you for applying to Lanternworks!',3000),stored(QUILL,'Hello from Quillstone! We have your application.',-5000)].map(e=>[e.messageId,e.subject,e.date,e.postingId]),'only the kind changes');
+    assert.equal(mail.decorate(mail.read(person.dir),{id:12}).emailUpdates[0].kind,'acknowledged');
+    // Read again: nothing left to put right, and a rejection the person records afterwards is theirs.
+    person.db.exec("UPDATE user_signals SET status='rejected' WHERE posting_id=11");
+    board.updateBoardState(person.dir,11,{manualTracking:{status:'rejected',recordedAt:new Date(NOW).toISOString()}});
+    await mail.check(person.dir,person.db,mailbox([],calls),NOW+15*MINUTE);
+    assert.equal(person.status(11),'rejected');assert.equal(person.status(12),'applied');
+  }finally{person.close();}
+});
+
+test('the repair runs when the mailbox cannot be read',async()=>{
+  const person=store();
+  try{
+    person.db.exec("UPDATE user_signals SET status='rejected' WHERE posting_id=11");
+    mail.write(person.dir,{version:1,seen:[],events:[stored(LANTERN,'Thank you for applying to Lanternworks!',3000)]});
+    const result=await mail.check(person.dir,person.db,async()=>({ok:false,status:401,json:async()=>({})}),NOW);
+    assert.equal(result.status,'unavailable');assert.equal(result.events[0].kind,'acknowledged');assert.equal(person.status(11),'applied');
+  }finally{person.close();}
+});
+
+test('the repair leaves alone what it cannot show to be the wrong reading',async()=>{
+  const person=store();
+  try{
+    person.db.exec("UPDATE user_signals SET status='rejected'");
+    // The person recorded this rejection: the status route writes manualTracking beside the status. The event is still a confirmation.
+    board.updateBoardState(person.dir,11,{manualTracking:{status:'rejected',recordedAt:'2026-11-26T09:00:00.000Z'}});
+    // A real rejection is stored for this one as well.
+    const real=stored(QUILL,'An update on your Quillstone application',9*DAY,{messageId:'real'});
+    mail.write(person.dir,{version:1,seen:[],events:[stored(LANTERN,'Thank you for applying to Lanternworks!',3000),stored(QUILL,'Hello from Quillstone! We have your application.',-5000),real]});
+    await mail.check(person.dir,person.db,mailbox([]),NOW);
+    assert.deepEqual(mail.read(person.dir).events.map(e=>e.kind),['acknowledged','acknowledged','rejected']);
+    assert.equal(person.status(11),'rejected','the person set it');assert.equal(person.status(12),'rejected','a real rejection is stored');
+    // Not a wrong reading by what is stored: a confirmation subject days later, a subject that is no confirmation, and one that states a rejection.
+    const untouched=[stored(LANTERN,'Thank you for applying to Lanternworks!',2*DAY),stored(LANTERN,'Lanternworks: Platform Engineer',3000),
+      stored(LANTERN,'Thank you for applying: we will not be moving forward',3000),stored(LANTERN,'Thank you for applying to Lanternworks!',5*MINUTE)];
+    board.updateBoardState(person.dir,11,{manualTracking:null});
+    mail.write(person.dir,{version:1,seen:[],events:untouched});
+    await mail.check(person.dir,person.db,mailbox([]),NOW+15*MINUTE);
+    assert.deepEqual(mail.read(person.dir).events,untouched);assert.equal(person.status(11),'rejected');
+    // A stored acknowledgement, interview or offer is never relabelled, and a job that is not rejected keeps its status.
+    person.db.exec("UPDATE user_signals SET status='interview' WHERE posting_id=12");
+    const others=['acknowledged','interview','offer'].map((kind,index)=>stored(QUILL,'Hello from Quillstone! We have your application.',1000+index,{kind}));
+    mail.write(person.dir,{version:1,seen:[],events:[...others,stored(QUILL,'Hello from Quillstone! We have your application.',-5000)]});
+    await mail.check(person.dir,person.db,mailbox([]),NOW+30*MINUTE);
+    assert.deepEqual(mail.read(person.dir).events.map(e=>e.kind),['acknowledged','interview','offer','acknowledged']);assert.equal(person.status(12),'interview');
+  }finally{person.close();}
+});
+
+test('a job the wrong reading closed goes back to the interview already on record',async()=>{
+  const person=store();
+  try{
+    person.db.exec("UPDATE user_signals SET status='rejected'");
+    // The person recorded an interview by hand before the confirmation was read; a later invitation is stored for the other job.
+    board.updateBoardState(person.dir,11,{manualTracking:{status:'interview',recordedAt:'2026-11-26T07:00:00.000Z',interviewAt:null}});
+    mail.write(person.dir,{version:1,seen:[],events:[stored(LANTERN,'Thank you for applying to Lanternworks!',3000),stored(QUILL,'Hello from Quillstone! We have your application.',-5000),
+      stored(QUILL,'Interview invitation from Quillstone',2*DAY,{kind:'interview',messageId:'invite'})]});
+    await mail.check(person.dir,person.db,mailbox([]),NOW+3*DAY);
+    assert.equal(person.status(11),'interview');assert.equal(person.status(12),'interview');
+  }finally{person.close();}
+});
+
+test('an event matched to more than one application is relabelled and changes no status',async()=>{
+  const person=store();
+  try{
+    person.db.exec("UPDATE user_signals SET status='rejected' WHERE posting_id=11");
+    mail.write(person.dir,{version:1,seen:[],events:[stored(LANTERN,'Thank you for applying!',3000,{postingId:null,candidateIds:[11,12],needsReview:true}),
+      stored(QUILL,'Thank you for applying!',3000,{postingId:null,candidateIds:[12,999],needsReview:true,messageId:'unknown-job'})]});
+    await mail.check(person.dir,person.db,mailbox([]),NOW);
+    // 06:10:03 is before both applications' five minutes; the second event names a job the person has no record of.
+    assert.deepEqual(mail.read(person.dir).events.map(e=>e.kind),['acknowledged','rejected']);assert.equal(person.status(11),'rejected');
+  }finally{person.close();}
+});
+
+/** Message ids the check fetched whole, in order. */
+const fetched=calls=>calls.map(([url])=>url).filter(url=>url.includes('/messages/')).map(url=>decodeURIComponent(url.split('/messages/')[1].split('?')[0]));
+/** The state the earlier rules wrote after the six applications: the confirmations they linked, and what they read and linked to nothing. */
+function earlierState(seen,events,more={}){return {version:1,mailbox:'applicant@example.test',expectedMailbox:'applicant@example.test',status:'connected',
+  startedAt:'2026-11-20T00:00:00.000Z',lastSuccessAt:'2026-11-27T14:45:00.000Z',seen,events,...more};}
+const LATER=Date.parse('2026-11-27T15:07:00Z');
+
+test('the first check after this change reads again, once, what the earlier rules linked to nothing',async()=>{
+  const person=store([LANTERN,QUILL,HARBOR,BRIGHT]),calls=[];
+  try{
+    const lantern=lanternConfirmation(applied(LANTERN)+3000),harbor=harborConfirmation(applied(HARBOR)+2000),bright=brightConfirmation(applied(BRIGHT)+900);
+    const alert=message('job-alert','New jobs for you',applied(HARBOR)-DAY,{text:'Ten new roles match your application profile.'});
+    // An interview invitation for the first application, dated after both confirmations, is already stored: what is read again goes in date order before it.
+    const invite={...mail.match(about('We would like to schedule an interview with you.',Date.parse('2026-11-27T14:50:00Z')),[LANTERN]),messageId:'invite',mailbox:'applicant@example.test'};
+    const linked=[{...mail.match(lantern,[LANTERN]),mailbox:'applicant@example.test'},invite];
+    mail.write(person.dir,earlierState(['job-alert','lantern-confirmation','deleted-since','harbor-confirmation','bright-confirmation','invite'],linked));
+    const box=[alert,lantern,harbor,bright];
+    // The very next check: its own reading finds only what it has read, which leaves it room for the two newest.
+    let result=await mail.check(person.dir,person.db,mailbox(box,calls),LATER);
+    assert.equal(result.status,'connected');
+    assert.deepEqual(fetched(calls),['bright-confirmation','harbor-confirmation']);
+    let state=mail.read(person.dir);
+    assert.deepEqual(state.events.filter(e=>e.kind==='acknowledged').map(e=>[e.messageId,e.postingId,e.needsReview]),
+      [['lantern-confirmation',11,false],['harbor-confirmation',21,false],['bright-confirmation',22,false]]);
+    assert.deepEqual(state.events.map(e=>e.date),[...state.events.map(e=>e.date)].sort(),'read again in date order among the stored events');
+    assert.equal(state.events.at(-1).messageId,'invite');
+    assert.equal(mail.decorate(state,{id:21}).emailUpdates[0].kind,'acknowledged');assert.equal(mail.decorate(state,{id:22}).emailUpdates[0].subject,'Thank you for applying to Brightwater Analytics');
+    // Then the rest, a message deleted since is passed over, and never again.
+    for(let frame=1;frame<6;frame++)result=await mail.check(person.dir,person.db,mailbox(box,calls),LATER+frame*15*MINUTE);
+    assert.equal(result.status,'connected');
+    assert.deepEqual(fetched(calls),['bright-confirmation','harbor-confirmation','deleted-since','job-alert']);
+    state=mail.read(person.dir);
+    assert.equal(state.readAgain,undefined);assert.equal(state.events.length,4);
+    for(const id of [11,12,21,22])assert.equal(person.status(id),'applied');
+    // New mail is read as before: an interview invitation for the Workday application moves it on.
+    const next=message('harbor-invite','Harborline: Senior Data Engineer interview',LATER+3*60*MINUTE,{text:'We would like to schedule an interview with you.'});
+    await readAll(person,mailbox([...box,next],calls),LATER+4*60*MINUTE);
+    assert.deepEqual(fetched(calls).slice(4),['harbor-invite']);assert.equal(person.status(21),'interview');
+    assert.ok(calls.every(([,options])=>options.method==='GET'),'the mailbox is only read');
+  }finally{person.close();}
+});
+
+test('reading again is bounded, takes only the room the check leaves, and records only an acknowledgement',async()=>{
+  const person=store([LANTERN,QUILL,HARBOR,BRIGHT]),calls=[];
+  try{
+    // A rejection of the Workday application, named in full, that the earlier reading linked to nothing (here: the job was recorded after the message was read). Reading it again records nothing and changes no status.
+    const rejection=message('harbor-rejection','Harborline: Senior Data Engineer',applied(HARBOR)+3*60*MINUTE,{text:'Unfortunately, we have decided not to move forward with your application.'});
+    const old=Array.from({length:58},(_,index)=>'old-'+index);
+    mail.write(person.dir,earlierState([...old,'harbor-confirmation','harbor-rejection'],[]));
+    // Two new messages wait: the check reads them first and has no room left to read again.
+    const fresh=[brightConfirmation(applied(BRIGHT)+900,'fresh-1'),message('fresh-2','Your weekly digest',LATER-MINUTE,{text:'Application tips.'})];
+    const box=[...fresh,harborConfirmation(applied(HARBOR)+2000),rejection];
+    await mail.check(person.dir,person.db,mailbox(box,calls),LATER);
+    assert.deepEqual(fetched(calls),['fresh-1','fresh-2']);
+    assert.equal(mail.read(person.dir).readAgain.length,50,'the newest fifty it linked to nothing');
+    assert.deepEqual(mail.read(person.dir).events.map(e=>[e.messageId,e.postingId]),[['fresh-1',22]]);
+    for(let frame=1;frame<40&&mail.read(person.dir).readAgain;frame++)await mail.check(person.dir,person.db,mailbox(box,calls),LATER+frame*15*MINUTE);
+    const again=fetched(calls).slice(2);
+    assert.deepEqual(again,['harbor-rejection','harbor-confirmation',...old.slice(-48).reverse()],'newest first, fifty in all, each once');
+    const state=mail.read(person.dir);
+    assert.deepEqual(state.events.map(e=>[e.messageId,e.kind,e.postingId]),[['harbor-confirmation','acknowledged',21],['fresh-1','acknowledged',22]]);
+    assert.equal(person.status(21),'applied');
+    // A state this reader starts has nothing to read again.
+    const fresher=store([HARBOR]),none=[];
+    try{await mail.check(fresher.dir,fresher.db,mailbox([],none),LATER);assert.equal(mail.read(fresher.dir).readAgain,undefined);assert.deepEqual(fetched(none),[]);}finally{fresher.close();}
+  }finally{person.close();}
+});
+
+test('the person\'s own status change still records itself, which is how the repair knows a rejection is theirs',()=>{
+  const route=readFileSync(new URL('../routes/career-board-routes.js',import.meta.url),'utf8');
+  assert.match(route,/\['interview', 'offer', 'rejected'\]\.includes\(status\)\)\s*patch\.manualTracking = \{ status, recordedAt:/);
+  const writers=['lib','routes'].flatMap(folder=>require('node:fs').readdirSync(new URL('../'+folder+'/',import.meta.url)).filter(name=>name.endsWith('.js')).map(name=>folder+'/'+name))
+    .filter(file=>/UPDATE user_signals SET status=(?:\?|@status)/.test(readFileSync(new URL('../'+file,import.meta.url),'utf8')));
+  assert.deepEqual(writers.sort(),['lib/career-email-updates.js','lib/career-manual-submission.js','routes/career-board-routes.js'],'another file now writes a job status of its caller\'s choosing: if it can write "rejected", repair() in lib/career-email-updates.js must be able to tell that write from the mail reader\'s own');
+});
+
+/** 1.80.2: the application of 2026-11-28, made up. The employer's Greenhouse-hosted receipt came seconds after it. */
+const LARK={id:31,company:'Larkmoor Robotics',title:'Platform Engineer',status:'applied',applied_at:'2026-11-28T09:05:57.000Z'};
+/** The receipt's opening in the words it had, for a made-up person, employer and role. */
+const LARK_OPENING='Thank you for your interest in the Platform Engineer role at Larkmoor Robotics - your application has been received! ✅';
+/** Its "What to Expect" section, written for this test in the words such a section uses about the hiring stages. */
+const LARK_STAGES=['At Larkmoor Robotics, we take great care in hiring the best people, and we want you to know what comes next.',
+  'Application review: our recruiting team reads every application we receive. This can take up to two weeks.',
+  'Recruiter screen: if your experience aligns with the role, a recruiter will reach out to schedule a 30-minute phone interview.',
+  'Hiring manager interview: you will interview with the hiring manager to talk through your experience.',
+  'Technical interview: next step, interview with two engineers from the team about systems you have built.',
+  'Final interviews: we will invite you to a virtual onsite, where you will meet the team and interview with cross-functional partners.',
+  'Throughout the process our recruiting coordinator sends a calendar invitation for each interview.'];
+/** The receipt as Greenhouse sends it, in plain text and HTML with the snippet the mailbox gives; `stages` replaces its "What to Expect" section. */
+function larkReceipt(at,{id='lark-receipt',stages=LARK_STAGES}={}){
+  return message(id,'Thank you for applying to Larkmoor Robotics - Platform Engineer!',at,{from:'Larkmoor Robotics <no-reply@us.greenhouse-mail.io>',
+    snippet:'Hi Avery, '+LARK_OPENING+' What to Expect At Larkmoor Robotics, we take great care in hiring the…',
+    text:['Hi Avery,',LARK_OPENING,'What to Expect',...stages,'The Larkmoor Robotics Recruiting Team'].join('\n\n'),
+    html:'<div><p>Hi Avery,</p><p>'+LARK_OPENING+'</p><h3>What to Expect</h3><ul>'+stages.map(stage=>'<li>'+stage.replace(/^([^:]+):/,'<strong>$1:</strong>')+'</li>').join('')
+      +'</ul><p>The Larkmoor Robotics Recruiting Team</p></div>'});
+}
+/** Receipts in the wording other engines use, each with a paragraph about its own stages. */
+const OTHER_RECEIPTS=[
+  ['Lever','Thanks for applying to Larkmoor Robotics','Hi Avery,\n\nThank you for your application to Larkmoor Robotics for the Platform Engineer position. We’ve received your application and our team will review it shortly.\n\nWhat happens next? If there is a fit, our talent team will reach out to set up an interview. Our interview process usually includes a recruiter call, a technical interview with two engineers and a final interview with the hiring manager.'],
+  ['Ashby','Thank you for your application to Larkmoor Robotics','Hi Avery,\n\nThanks for applying to the Platform Engineer role at Larkmoor Robotics! We have received your application.\n\nHere is what to expect. Our team reviews every application. Next step: interview with a member of our recruiting team, followed by a technical interview with the team.'],
+  ['Workday','Thank you for your job application with us!','Dear Avery,\n\nThank you for taking the time to submit an application for Platform Engineer at Larkmoor Robotics! We just wanted to confirm that we have received it.\n\nNext steps: our recruiting team will review your qualifications. Selected candidates will be invited to schedule an interview with the hiring team.'],
+  ['SmartRecruiters','Thank you for applying to Larkmoor Robotics','Hi Avery,\n\nThank you for your interest in Larkmoor Robotics. We have received your application for Platform Engineer. If your experience is a good match, a member of our recruiting team will contact you to schedule an interview. Interviews are held by video with the hiring team.'],
+  ['the opening alone','Larkmoor Robotics - Platform Engineer','Hi Avery,\n\nYour application was submitted.\n\n'+LARK_STAGES.join('\n\n')]];
+/** Sentences a receipt's stages section may hold that use the interview and offer words about later stages. */
+const STAGE_WORDS=['Shortlisted candidates are invited to interview within two weeks.','You’ll be invited to interview if selected.',
+  'When you are invited to interview, you’ll receive a calendar invite.','Once you have been selected for an interview, our coordinator will reach out.',
+  'Please be patient as we schedule interviews over the coming weeks.','We aim to schedule interviews within two weeks of the posting closing.',
+  'Should your profile match, we would like to invite you to interview.','Step 3: Schedule your technical interview.',
+  'In the meantime, use the link below to view your application status.','Final step: an offer letter and a background check.',
+  'Larkmoor Robotics never asks for payment and never extends a job offer without an interview.','Any offer of employment depends on a background check.'];
+/** A calendar invitation as Google Calendar sends it for the named event: its own text, the text/calendar part and the invite.ics attachment, and no interview words. */
+const larkCalendarInvitation=(at,event='Larkmoor Robotics | Platform Engineer - Recruiter Screen')=>message('lark-calendar','Invitation: '+event+' @ Tue Dec 1, 2026 10am - 10:30am (CST)',at,{
+  text:'You have been invited by recruiting@larkmoor.example to the following event: '+event+'.',
+  parts:[{mimeType:'text/calendar',body:{data:b64('BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nSUMMARY:'+event+'\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n')}},
+    {mimeType:'application/ics',filename:'invite.ics',body:{attachmentId:'invite-ics',size:612}}]});
+/** Real invitations in the wording patterns of the engines: an invitation to interview, a next step named outside a receipt, a request to choose a time or share availability, a scheduling link, a calendar invitation. */
+const INVITATIONS=[
+  ['Greenhouse',()=>message('i','Interview invitation: Platform Engineer at Larkmoor Robotics',0,{text:'Hi Avery,\n\nWe’d like to invite you to interview for the Platform Engineer role at Larkmoor Robotics. Please use the link below to select a time that works for you.'})],
+  ['an invitation that opens with thanks',()=>message('i','Larkmoor Robotics - Platform Engineer',0,{text:'Hi Avery,\n\nThank you for applying for the Platform Engineer role at Larkmoor Robotics. We have reviewed your application and we would like to invite you to interview with our team.'})],
+  ['Lever',()=>message('i','Next steps with Larkmoor Robotics',0,{text:'Hi Avery,\n\nNext step: interview with Priya, our engineering manager, for the Platform Engineer role at Larkmoor Robotics.'})],
+  ['Lever, after thanks',()=>message('i','Next steps with Larkmoor Robotics',0,{text:'Hi Avery,\n\nThank you for applying for the Platform Engineer position at Larkmoor Robotics. Next step: interview with Priya, our engineering manager. Please share your availability for next week.'})],
+  ['Ashby, a scheduling link',()=>message('i','Larkmoor Robotics - Platform Engineer',0,{text:'Hi Avery,\n\nThanks for your time so far. The team would love to meet you: https://calendly.com/larkmoor-recruiting/30min'})],
+  ['a scheduling link in HTML',()=>message('i','Larkmoor Robotics: Platform Engineer',0,{html:'<p>Hi Avery,</p><p>The team is ready for the next conversation. Find a slot <a href="https://larkmoor.goodtime.io/booking/7f3a?tz=America%2FChicago&amp;src=email">here</a>.</p>'})],
+  ['a calendar invitation',()=>larkCalendarInvitation(0)],
+  ['Workday',()=>message('i','Larkmoor Robotics: Platform Engineer',0,{text:'Dear Avery,\n\nThank you for your job application with us! Please share your availability for a 30-minute call with the hiring manager next week.'})],
+  ['SmartRecruiters',()=>message('i','Larkmoor Robotics - Platform Engineer',0,{text:'Hi Avery,\n\nGood news: you have been selected for a phone screen with our recruiting team. Please reply with a few times that work for you.'})]];
+/** The same message, dated. */
+const dated=(make,at)=>({...make(),internalDate:String(at)});
+
+test('an employer\'s receipt whose "What to Expect" section describes its interviews keeps the job applied',()=>{
+  // As it arrived (09:06 UTC, seconds after the application), and two days later, where only the words decide.
+  for(const at of [applied(LARK)+3000,applied(LARK)+2*DAY]){
+    const event=mail.match(larkReceipt(at),[LANTERN,LARK]);
+    assert.equal(event?.kind,'acknowledged',String(at));assert.equal(event.postingId,31);assert.equal(event.needsReview,false);
+    assert.equal(event.subject,'Thank you for applying to Larkmoor Robotics - Platform Engineer!');
+  }
+  // Its subject alone and its opening alone each say it is a receipt.
+  assert.equal(mail.reading('Thank you for applying to Larkmoor Robotics - Platform Engineer!','').kind,'acknowledged');
+  assert.equal(mail.reading('Larkmoor Robotics',['Hi Avery,',LARK_OPENING,'What to Expect',...LARK_STAGES].join('\n\n')).kind,'acknowledged');
+  // However much its stages section says about interviews and the offer, in the words such sections use.
+  for(const line of STAGE_WORDS)
+    assert.equal(mail.match(larkReceipt(applied(LARK)+3000,{stages:[...LARK_STAGES,line]}),[LARK])?.kind,'acknowledged',line);
+  // The other engines' receipts, each with a paragraph about its own stages.
+  for(const [engine,subject,text] of OTHER_RECEIPTS)
+    assert.equal(mail.match(message('r',subject,applied(LARK)+2000,{text}),[LARK])?.kind,'acknowledged',engine);
+  // A receipt is still a rejection when it states a decision.
+  assert.equal(mail.match(larkReceipt(applied(LARK)+2*DAY,{stages:['After careful consideration, we have decided not to move forward with your application.']}),[LARK]).kind,'rejected');
+});
+
+test('a real interview invitation still moves the job to interview',async()=>{
+  const at=applied(LARK)+2*DAY;
+  for(const [engine,make] of INVITATIONS){
+    const event=mail.match(dated(make,at),[LANTERN,LARK]);
+    assert.equal(event?.kind,'interview',engine);assert.equal(event.postingId,31,engine);
+  }
+  // In a receipt the subject's own words still count, and a receipt that asks to interview is an invitation.
+  assert.equal(mail.match(message('i','Interview invitation: Platform Engineer at Larkmoor Robotics',at,{text:'Hi Avery,\n\nThank you for applying! The team enjoyed reading about your work.'}),[LARK]).kind,'interview');
+  assert.equal(mail.match(larkReceipt(at,{stages:['We would like to schedule an interview with you next week. Please use the link below to choose a time.']}),[LARK]).kind,'interview');
+  // Receipt words after the opening do not make a message a receipt: its interview words count as before.
+  assert.equal(mail.match(message('i','Larkmoor Robotics - Platform Engineer',at,{text:'Hi Avery,\n\nNext step: interview with Priya, our engineering manager. '+'She leads the platform team and has been at Larkmoor Robotics for six years. '.repeat(6)+'We received your application on November 20.'}),[LARK]).kind,'interview');
+  // A link that is no scheduling page, and an invitation that names only the employer, move nothing.
+  assert.equal(mail.match(message('i','Larkmoor Robotics - Platform Engineer',at,{text:'Hi Avery, read about our teams: https://larkmoor.example/careers/interview-schedule-tips'}),[LARK]),null);
+  assert.equal(mail.match(larkCalendarInvitation(at,'Larkmoor Robotics Recruiter Screen'),[LARK]),null);
+  // Through the real check: the job moves to interview.
+  const person=store([LARK]);
+  try{await readAll(person,mailbox([larkCalendarInvitation(at)]),at+HOUR);assert.equal(person.status(31),'interview');}finally{person.close();}
+});
+
+test('a receipt followed later by an invitation moves the job to interview only on the invitation',async()=>{
+  const person=store([LARK]),calls=[];
+  try{
+    const receipt=larkReceipt(applied(LARK)+3000);
+    let result=await readAll(person,mailbox([receipt],calls),applied(LARK)+10*MINUTE);
+    assert.equal(result.status,'connected');
+    assert.equal(person.status(31),'applied','the receipt keeps the job applied');
+    assert.deepEqual(result.events.map(e=>[e.messageId,e.kind,e.postingId]),[['lark-receipt','acknowledged',31]]);
+    // Two days later the employer asks Avery to interview; the mailbox lists it first, beside the receipt it already read.
+    const invitation=message('lark-invitation','Interview invitation: Platform Engineer at Larkmoor Robotics',applied(LARK)+2*DAY,{
+      text:'Hi Avery,\n\nWe’d like to invite you to interview for the Platform Engineer role at Larkmoor Robotics. Please use the link below to select a time that works for you.'});
+    result=await readAll(person,mailbox([invitation,receipt],calls),applied(LARK)+2*DAY+HOUR);
+    assert.equal(person.status(31),'interview','the invitation moves it');
+    assert.deepEqual(mail.decorate(mail.read(person.dir),{id:31}).emailUpdates.map(e=>[e.messageId,e.kind]),[['lark-receipt','acknowledged'],['lark-invitation','interview']]);
+    assert.deepEqual(fetched(calls),['lark-receipt','lark-invitation'],'each message is read once');
+    assert.ok(calls.every(([,options])=>options.method==='GET'),'the mailbox is only read');
+  }finally{person.close();}
+});
+
+test('an offer made to the person is an offer, in a receipt too; an interview offered and thanks offered are not',()=>{
+  assert.equal(mail.match(about('Thank you for applying. We are delighted to extend you a formal offer for the Platform Engineer role.'),[LANTERN]).kind,'offer');
+  assert.equal(mail.match(about('We would like to offer you the Platform Engineer position, starting in January.'),[LANTERN]).kind,'offer');
+  assert.equal(mail.match(about('Thank you for applying. We are pleased to offer you an interview; please select a time below.'),[LANTERN]).kind,'interview');
+  assert.equal(mail.match(about('Thank you for applying. We would like to offer you our sincere thanks for your time. Unfortunately, we have decided to move forward with other candidates.'),[LANTERN]).kind,'rejected');
+});

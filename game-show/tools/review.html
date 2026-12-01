@@ -1,0 +1,146 @@
+<!doctype html>
+<!--
+  CHANGE LOG
+  -----------------------------------------------------------------------------
+  SEQ | AUTHOR | DESCRIPTION
+  -----------------------------------------------------------------------------
+  1 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (@ux-career's fix shape): this page left the Game Show menu (its route still answers hand-offs). "Your next brief" is shown only when mountConnectedActions renders at least one action (with no connected target it rendered none and the typed brief was lost), "Use this evidence" appears only then, and the route's long contract note is one plain line. Guard: tests/review-page.test.js.
+  2 | maintainer@emeraldcoastsystemsgroup.com | Buttons on the design standard's scale (docs/ux/design-standard.md §4.1; Roger F14, 2026-11-06): body-size labels at 600 (15px on a desktop with a fine pointer), 44px, 16px sides, radius m, a solid secondary fill with the control edge, one line; the audience kit's .av-btn keeps the kit's own height, spacing and wrapping.
+-->
+<html lang="en" data-theme="midnight"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Game Show Review</title><link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Home shell (Jarvis) opens this page with ?audience=family: the signed-in
+     account's game nights in plain words, painted by the shared kit in the family grammar. The rooms it hosts
+     (waiting in the lobby, marked live, ended in the last 5 days) and its three newest rooms with their state and
+     last update come from the SAME GET /api/game-show/home-summary the full page reads (owner-scoped SELECTs); the
+     hall of fame comes from GET /api/game-show/leaderboard (a caller-scoped SELECT over the end-of-game score
+     snapshots, the lobby's own read) and the show names from GET /api/game-show/shows (the static show catalog).
+     Those three plain GETs under the caller's session are all it reads on open. It never reads /rooms (listing
+     rooms runs the ended-room retention DELETE), a room's state, sync, cost, QR or camera stills; it never opens,
+     joins or starts a room, never calls the host bot, a voice or a model, never fetches connected-actions offers
+     and writes nothing. Any other request runs the full Game Show Review page below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var FULL = '/cockpit/?app=game-show', KICKER = 'Game night';
+  var STATUS = { lobby: 'Waiting in the lobby', live: 'Marked live', ended: 'Ended' };
+  var ICON = { lobby: '🚪', live: '🎤', ended: '🏁' };
+  // The route's three counts (routes/home-summary.js metric ids) with the family view's stat id and plain label.
+  var COUNTS = [['hosted-lobbies', 'lobby', 'Waiting in the lobby'], ['hosted-live', 'live', 'Marked live'], ['ended-updated-5d', 'ended', 'Ended, last 5 days']];
+  function call(path) {
+    return fetch('/api/game-show' + path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; } return j || {}; });
+    });
+  }
+  function refused(e) { return !!e && (e.status === 401 || e.status === 403); }
+  // The scores and the show names are their own reads and may fail on their own: the saved rooms still show.
+  function optional(path) { return call(path).catch(function (e) { if (refused(e)) throw e; return null; }); }
+  // Data keys (a room name, a status, a show id) are looked up as own keys only, so 'constructor' stays a word.
+  function own(map, key) { return typeof key === 'string' && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null; }
+  function showNames(catalog) {
+    var names = {};
+    ((catalog && catalog.shows) || []).forEach(function (s) { if (s && typeof s.id === 'string') names[s.id] = String(s.title || s.id); });
+    return names;
+  }
+  // The route sends each count as digits in a string, or the word 'Unavailable' when that source failed.
+  function count(body, id) {
+    var m = (body.metrics || body.tiles || []).filter(function (x) { return x && x.id === id; })[0];
+    return m && typeof m.value === 'string' && /^\d+$/.test(m.value.trim()) ? Number(m.value) : null;
+  }
+  function isPartial(body) { return body.partial === true || COUNTS.some(function (c) { return count(body, c[0]) === null; }); }
+  // A room item carries the route's two planning offers; the partial, no-work and bounds notes carry none.
+  function isRoom(item) { return !!item && Array.isArray(item.actions) && item.actions.length > 0; }
+  // A room item's detail is '<status> / updated <ISO instant, or the route's own 'date unavailable'>'.
+  function parse(detail) {
+    var s = String(detail || ''), at = s.lastIndexOf(' / updated ');
+    return at < 0 ? { status: s, updated: '' } : { status: s.slice(0, at), updated: s.slice(at + 11) };
+  }
+  // An unnamed room carries its show id as its text: the catalog names it.
+  function room(item, names) {
+    var p = parse(item.detail), name = String(item.text || '');
+    return { icon: own(ICON, p.status) || '🎲', title: own(names, name) || name || 'Saved room', text: own(STATUS, p.status) || 'Saved room',
+      meta: /^\d{4}-\d{2}-\d{2}T/.test(p.updated) ? 'updated ' + A.when(p.updated) : null };
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function title(body, rooms, partial) {
+    var live = count(body, 'hosted-live'), lobby = count(body, 'hosted-lobbies'), ended = count(body, 'ended-updated-5d');
+    if (partial) return 'Some saved games cannot be checked';
+    if (live > 0) return plural(live, 'game', 'games') + ' marked live';
+    if (lobby > 0) return plural(lobby, 'room', 'rooms') + ' waiting to start';
+    if (ended > 0) return plural(ended, 'game', 'games') + ' ended in the last 5 days';
+    return rooms.length ? 'No game open right now' : 'No game nights yet';
+  }
+  function lede(rooms, names, partial) {
+    if (!rooms.length) return partial ? 'Your saved rooms could not be checked right now.' : 'Host a room in Game Show and everyone joins from their phone. Rooms you host show up here.';
+    var r = room(rooms[0], names), status = own(STATUS, parse(rooms[0].detail).status);
+    return 'Newest: ' + [r.title, status ? status.toLowerCase() : null, r.meta].filter(Boolean).join(', ') + '.';
+  }
+  function stats(body, board) {
+    var top = board && Array.isArray(board.entries) ? board.entries[0] : null;
+    return COUNTS.map(function (c) {
+      var n = count(body, c[0]);
+      return { id: c[1], label: c[2], value: n === null ? '—' : n, tone: n === null ? 'warn' : null, hint: n === null ? 'Could not check' : null };
+    }).concat([{ id: 'top', label: 'Top score', value: top ? String(Number(top.score) || 0) : '—', hint: !board ? 'Could not check' : top ? String(top.name || 'Player') : 'No scores yet' }]);
+  }
+  function roomsSection(rooms, names, partial) {
+    return { kind: 'tiles', id: 'rooms', title: 'Your recent rooms', empty: partial ? 'Some saved rooms could not be checked.' : 'No rooms yet. Rooms you host show up here.',
+      items: rooms.map(function (item) { return room(item, names); }),
+      note: 'Rooms you host, newest first. Marked live means a game was started and not ended; it does not mean anyone is playing right now.' };
+  }
+  function fameItem(entry, index, names) {
+    var show = own(names, entry.showId) || (typeof entry.showId === 'string' ? entry.showId : null);
+    return { icon: index === 0 ? '🏆' : '⭐', title: String(entry.name || 'Player'), text: [show, entry.team ? 'Team ' + entry.team : null].filter(Boolean).join(' · ') || null, badge: String(Number(entry.score) || 0) };
+  }
+  function fameSection(board, names) {
+    var entries = board && Array.isArray(board.entries) ? board.entries.slice(0, 5) : [];
+    return { kind: 'list', id: 'fame', title: 'Hall of fame', empty: board ? 'No scores yet. Best scores from ended games show up here.' : 'The scores could not be checked right now.',
+      items: entries.map(function (e, i) { return fameItem(e, i, names); }),
+      note: entries.length ? 'The best scores from ended games you hosted or played in.' : null };
+  }
+  function model(body, board, names) {
+    var rooms = (body.items || []).filter(isRoom), partial = isPartial(body);
+    return { kicker: KICKER, title: title(body, rooms, partial), lede: lede(rooms, names, partial),
+      actions: [{ label: 'Open Game Show', primary: true, onClick: function () { A.open(FULL); } }],
+      stats: stats(body, board), sections: [roomsSection(rooms, names, partial), fameSection(board, names)] };
+  }
+  function refusal(e) {
+    return { kicker: KICKER, title: e.status === 401 ? 'Sign in to see your game nights' : 'This account cannot open Game Show',
+      lede: e.status === 401 ? 'Game Show shows the rooms and scores of whoever is signed in, and this session is not signed in.' : 'The Game Show routes refused this account (HTTP 403).' };
+  }
+  function family() {
+    return Promise.all([call('/home-summary'), optional('/leaderboard'), optional('/shows')]).then(function (r) {
+      return model(r[0], r[1], showNames(r[2]));
+    }, function (e) {
+      if (refused(e)) return refusal(e);
+      throw new Error('Game Show could not read your saved games' + (e && e.status ? ' (HTTP ' + e.status + ')' : '') + '.');
+    });
+  }
+  // ADR-164 D6: the other shells' audience (company) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'game-show', escapeLabel: 'Open Game Show in the cockpit', audiences: { family: family, company: family } });
+})();
+</script>
+<style>
+:root{--accent:var(--accent-primary,#b0b8ff);--ink:var(--text-primary,#edf0fa);--muted:var(--text-muted,#a2adc5);--border:var(--border-color,#ffffff1c)}*{box-sizing:border-box}body{margin:0;background:var(--bg-primary,#10131e);color:var(--ink);font:15px/1.55 system-ui}main{max-width:1180px;margin:auto;padding:40px 24px}header{margin-bottom:30px}h1{font-size:clamp(28px,5vw,44px);letter-spacing:-.035em;margin:8px 0}h2{font-size:19px;margin:0 0 18px}.eyebrow{color:var(--accent);text-transform:uppercase;font-size:11px;letter-spacing:.16em}.hint{color:var(--muted);font-size:13px}#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:24px}.metric,.panel{border:1px solid var(--border);border-radius:18px;background:var(--bg-card,linear-gradient(135deg,#202638,#171b28))}.metric{padding:18px}.metric strong{display:block;font-size:27px;font-weight:650}.metric span{color:var(--muted);font-size:12px}.layout{display:grid;grid-template-columns:1.05fr 1fr;gap:22px}.panel{padding:24px;min-width:0}.record{border-bottom:1px solid var(--border);padding:16px 0;overflow-wrap:anywhere}.record:first-child{padding-top:0}.record p{color:var(--muted);margin:5px 0 12px;font-size:13px}label{display:block;color:var(--muted);font-size:12px;margin:15px 0 6px}input,textarea,select{font:inherit;color:var(--ink);background:var(--bg-secondary,#0e1320);border:1px solid var(--border-color,#ffffff26);border-radius:10px;width:100%;padding:11px;display:block;margin-top:7px}textarea{min-height:190px;resize:vertical}button,a{font:inherit}button{font:var(--ds-text-body,400 16px/24px system-ui,sans-serif);font-weight:600;color:var(--ds-ink,var(--ink));background:var(--ds-surface-2,var(--bg-tertiary,#ffffff0c));border:1px solid var(--ds-line-control,var(--border-color,#ffffff25));border-radius:var(--ds-radius-m,10px);padding:0 16px;cursor:pointer}button:where(:not(.av-btn)){min-height:44px;margin:4px 8px 4px 0;white-space:nowrap}button:hover{background:var(--ds-surface-3,var(--bg-card-hover,#ffffff1c))}button:disabled{opacity:1;color:var(--ds-ink-disabled,var(--muted));background:var(--ds-surface-2,var(--bg-tertiary,#ffffff0c));cursor:wait}.primary{background:var(--ds-accent,var(--accent-primary,#b7beff));border-color:var(--ds-accent,var(--accent-primary,#b7beff));color:var(--ds-on-accent,var(--text-on-accent,#151b34));font-weight:600}.primary:hover{background:var(--ds-accent,var(--accent-primary,#b7beff));box-shadow:inset 0 0 0 1px var(--ds-on-accent,#fff)}a{color:var(--accent)}#status{min-height:24px;color:var(--accent);overflow-wrap:anywhere}.connected-app-actions{display:flex;flex-wrap:wrap;margin-top:16px}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}@media(max-width:720px){main{padding:22px 16px}.layout{grid-template-columns:1fr}.panel{padding:18px}}
+.table-scroll{overflow:auto}.records{width:100%;border-collapse:collapse;font-size:14px}.records th{text-align:left;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}.records td{padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top}.records strong.item{display:inline;font-size:inherit;font-weight:600}.records td:last-child{white-space:nowrap}#records>p.hint{margin:10px 0 0;line-height:1.5}.records th .ks-sort{all:unset;display:inline-flex;align-items:center;gap:5px;cursor:pointer;font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit}.records th .ks-sort::after{content:'';border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:5px solid currentColor;opacity:.28}.records th[aria-sort] .ks-sort::after{opacity:1;color:var(--accent)}.records th[aria-sort=descending] .ks-sort::after{transform:rotate(180deg)}
+</style><script src="/ui/kernel/table.js" defer></script></head><body><main><header><div class="eyebrow">Learning and recreation</div><h1>Game Show Review</h1><p class="hint">Your saved games, newest first.</p></header><div id="metrics" aria-label="Saved work metrics"></div><div class="layout"><section class="panel"><h2>Recorded work</h2><div id="records">Loading saved evidence…</div><button id="refresh">Refresh evidence</button></section><section class="panel" id="briefPanel" hidden><h2>Your next brief</h2><label>Title<input id="title" maxlength="120" placeholder="What should happen next?"></label><label>Brief<textarea id="notes" maxlength="2000" placeholder="Select recorded work or write a new brief."></textarea></label><label>Source link<input id="sourceUrl" type="url" maxlength="2000"></label><div class="connected-app-actions"></div><p id="status" role="status" aria-live="polite"></p><p class="hint">Connected actions open editable drafts. Review and approve any publishing or generation in the destination app.</p></section></div></main><script type="module">
+import {receiveHandoff} from '/cockpit/js/app-handoff.js';
+import {mountConnectedActions} from '/cockpit/js/app-workflows.js';
+// The full page only: under an audience view the shared kit paints instead (see the head script), so no
+// connected-actions offer is fetched, no Refresh handler is bound and the saved evidence is not read a second time.
+if (!window.AppView || !AppView.active()) {
+const app="game-show",title=document.querySelector('#title'),notes=document.querySelector('#notes'),sourceUrl=document.querySelector('#sourceUrl'),status=document.querySelector('#status');
+const fill=c=>{title.value=String(c.title||'').slice(0,120);notes.value=String(c.notes||'').slice(0,2000);sourceUrl.value=c.sourceUrl||'';};
+const actionHost=document.querySelector('.connected-app-actions');
+try{await mountConnectedActions({app,element:actionHost,contextForOffer:()=>notes.value.trim()?{title:title.value.trim(),notes:notes.value.trim(),sourceUrl:sourceUrl.value.trim()}:null});}catch(_){/* no connected target: the brief stays hidden */}
+/* The brief only exists to hand work to a connected app; with no action it would take text and lose it. */
+const hasActions=Boolean(actionHost.querySelector('button,a'));
+document.querySelector('#briefPanel').hidden=!hasActions;
+const CONTRACT=/^Counts caller-hosted rooms by persisted/;
+const localInstants=t=>String(t).replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})/g,m=>{const d=new Date(m);return Number.isFinite(d.getTime())?d.toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):m;});
+async function refresh(){const list=document.querySelector('#records'),metrics=document.querySelector('#metrics');try{const r=await fetch('/api/'+app+'/home-summary',{cache:'no-store'}),data=await r.json();if(!r.ok)throw Error('Saved evidence cannot be checked right now.');list.replaceChildren();metrics.replaceChildren();for(const m of data.metrics||[]){const card=document.createElement('div');card.className='metric';const v=document.createElement('strong'),l=document.createElement('span');v.textContent=m.value;l.textContent=m.label;card.append(v,l);metrics.append(card);}const rows=[],notes=[];for(const item of data.items||[]){if(CONTRACT.test(String(item.text||''))){notes.push('Counts are the rooms you host; marked live means a game was started and not ended.');continue;}const context=item.actions?.[0]?.context;if(!item.detail&&!context){notes.push(item.text);continue;}rows.push({item,context});}if(rows.length){const wrap=document.createElement('div');wrap.className='table-scroll';const table=document.createElement('table');table.className='records';table.setAttribute('data-sortable','');const hr=table.createTHead().insertRow();for(const h of ['Item','Detail','']){const th=document.createElement('th');th.textContent=h;if(!h)th.setAttribute('data-sortable','false');hr.append(th);}const tbody=table.createTBody();for(const {item,context} of rows){const tr=tbody.insertRow(),c1=tr.insertCell(),detail=tr.insertCell(),c3=tr.insertCell();const name=document.createElement('strong');name.className='item';name.textContent=item.text;c1.append(name);detail.textContent=localInstants(item.detail||'');if(context&&hasActions){const b=document.createElement('button');b.textContent='Use this evidence';b.addEventListener('click',()=>{fill(context);status.textContent='Evidence loaded. Edit the brief before continuing.';});c3.append(b);}}wrap.append(table);list.append(wrap);}for(const text of notes){const p=document.createElement('p');p.className='hint';p.textContent=text;list.append(p);}}catch(e){list.textContent=e.message;metrics.replaceChildren();}}
+document.querySelector('#refresh').addEventListener('click',refresh);
+await refresh();
+}
+</script></body></html>

@@ -1,0 +1,777 @@
+<!doctype html>
+<!--
+  CHANGE LOG
+  UX audit 2026-11-06 (grade D): the Mobile tile left the menu (a screen size, not a task; this route stays). Until its
+  swipe deck becomes the Job Board's phone layout: Ready and Status read the caller's own submission records
+  (GET /api/career-hunter/submission-queue, as Submission activity does) instead of /api/apply-operator/queue, which the
+  native kernel does not serve, and a failed read shows "Couldn't load your submission queue" with Retry (role=alert)
+  instead of "Nothing here yet"; an empty deck says "No matches yet" with one Find jobs and hides the four swipe
+  buttons; the zoom lock (maximum-scale=1) is gone. Author maintainer@emeraldcoastsystemsgroup.com. Guard: tests/career-mobile-screen.test.mjs.
+
+  12 | maintainer@emeraldcoastsystemsgroup.com | 1.69.0: no route serves this page. GET /mobile answers a hand-off page to the Job Board's New matches stage, whose phone layout is the swipe deck (tools/career-match-deck.js); Ready and Status here are the board's Getting ready and Applied stages. The file stays until the suites that read it are moved (BACKLOG.md, "Remove the Mobile page that no route serves").
+
+  Intelligent Career — Mobile
+  A phone-first surface over the EXISTING career-hunter + apply pipeline. Three views:
+
+    1. Discover  — Tinder-style swipe deck of top-scored, not-yet-decided roles.
+                   swipe right  = approve  (queues a tailored resume + cover draft)   POST /applications/:id/approve
+                   swipe left   = deny                                                POST /applications/:id/deny
+                   (deck source = GET /applications rows at status 'approval_required',
+                    topped up via POST /enqueue-drafts; cards enriched via GET /jobs/:id)
+
+    2. Ready     — the drafted, packet-ready queue (GET /jobs?status=generated). Tap a
+                   role to REVIEW its posting + resume + cover, then "Auto-apply on my
+                   desktop" -> POST /api/apply-operator/submit {postingId}. That click grants a
+                   one-task capability to fill and click the employer's final Submit button.
+
+    3. Status    — the auto-apply board, four lanes:
+                     Ready       GET /jobs?status=generated
+                     Queued      GET /api/apply-operator/queue      (owner-scoped durable truth)
+                     Failed      GET /api/apply-operator/queue      (stopped or review-required)
+                     Needs you   GET /jobs?status=deferred          (blocked -> apply on web, links + resume)
+                     Application records  GET /jobs?status=applied
+
+  No new data endpoints — this is a view over what already exists. Self-contained (works when
+  opened directly on a phone at /api/career-hunter/mobile); follows the operator's cockpit theme.
+
+  CHANGE LOG
+  11 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, change 1: every card carried a switch named "+OSHAL", after the vendor's own project. It reads Include my other experience and is on a card only while Additional experience lists the independent work saved with the person's résumé (GET /experience-bank, the saved-portfolio entry, unarchived), which is the one thing the approve route can add; the request is unchanged. A status the person set themselves says so instead of naming an operator, and the lane for jobs waiting on the person reads Needs your answer, the name the Job Board's stage has. Guard: tests/career-mobile-screen.test.mjs.
+  10 | maintainer@emeraldcoastsystemsgroup.com | The swipe works from anywhere on the card (Roger, 2026-11-10: "super wonky on my phone"). Measured with real touch input: a swipe that began on the card's body, about four fifths of the card, was taken by the phone as a scroll and cancelled, so only the strip with the company and title could be swiped. Every part of the card now lets a sideways drag through while the body still scrolls up and down; the card decides sideways or scroll in the first 8px, stays level under the finger, acts on a drag past 95px or a quick flick, settles on anything else, and is not redrawn while it is held. Guard: tests/browser/career-swipe-deck-proof.mjs.
+  9 | maintainer@emeraldcoastsystemsgroup.com | UX Design Standard sweep: primary ink var(--text-on-accent), overscroll containment, opaque disabled controls, and DS-00..DS-45 contract attributes.
+  8 | maintainer@emeraldcoastsystemsgroup.com | Distinguish AI assessments from keyword matches and show saved assessment dates in the swipe deck, ready list and job review.
+  -----------------------------------------------------------------------------
+  SEQ                 | AUTHOR                                      | DESCRIPTION
+  -----------------------------------------------------------------------------
+  1 | maintainer@emeraldcoastsystemsgroup.com | Render explicit, redacted application provenance and stop presenting every recorded outcome as confirmation-backed.
+  2 | maintainer@emeraldcoastsystemsgroup.com | Require an explicit pull-more action before enqueueing drafts, render owner-scoped durable apply state, and state final-submit consent accurately.
+  3 | maintainer@emeraldcoastsystemsgroup.com | Join the canonical surface theme rail (surface-themes.css + surface-theme.js) and derive every palette alias from framework tokens. The surface hardcoded a dark palette plus a prefers-color-scheme override, so it ignored the operator's chosen cockpit theme and rendered near-black on a light theme.
+  4 | maintainer@emeraldcoastsystemsgroup.com | Paint the swipe deck's cards on the document's opaque ground. --card/--card2 are glass tokens and the deck stacks the next role under the lead one at the same inset, so the operator could read the next opportunity straight through the card they were about to swipe.
+  5 | maintainer@emeraldcoastsystemsgroup.com | Follow the shared portal palette and scoped Career branding without changing screen workflows or document paper.
+  6 | maintainer@emeraldcoastsystemsgroup.com | Preserve an explicit zero AI fit on swipe cards, the ready queue and selected review instead of substituting the keyword score or hiding it.
+  7 | maintainer@emeraldcoastsystemsgroup.com | Display salary amounts with their explicit units and currencies, including per-course and unknown periods.
+-->
+<html lang="en" data-theme="midnight" data-career-surface="mobile" data-ds-category="collection" data-ds-first-action="tap">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<title>Intelligent Career — Mobile</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<style>
+/* Every palette alias DERIVES from a framework token carried by surface-themes.css above, so all
+   supported cockpit themes follow. The old prefers-color-scheme block is gone on purpose: the OS
+   setting is not the operator's choice — the cockpit theme is, and surface-theme.js applies it. */
+:root{
+  --bg:var(--bg-primary); --bg2:var(--bg-secondary); --card:var(--bg-card); --card2:var(--bg-card-hover);
+  --ink:var(--text-primary); --muted:var(--text-muted); --line:var(--border-color);
+  --teal:var(--accent-primary);
+  --teal-ink:var(--text-on-accent, #fff);
+  --green:var(--status-success); --red:var(--status-error);
+  --amber:var(--status-warning); --blue:var(--status-active);
+  --shadow:var(--panel-shadow);
+  --radius:20px;
+  --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overscroll-behavior:contain}
+/* --bg2 is a GLASS token — translucent in every theme — and the body gradient uses it, so the page
+   needs an opaque ground underneath or the top of the gradient composites over the browser's white
+   canvas and washes out in the dark themes. */
+html{background:var(--bg)}
+body{
+  background:radial-gradient(120% 90% at 50% -10%, var(--bg2), var(--bg) 60%);
+  color:var(--ink);
+  font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  overscroll-behavior:contain;
+}
+.app{display:flex;flex-direction:column;height:100dvh;max-width:520px;margin:0 auto;position:relative}
+header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 18px 10px;flex:0 0 auto;
+}
+header .brand{font-weight:800;letter-spacing:-.01em;font-size:1.05rem}
+header .brand small{display:block;color:var(--muted);font-weight:600;font-size:.68rem;letter-spacing:.06em;text-transform:uppercase}
+.pill{font-size:.7rem;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--card)}
+/* Tinted borders are mixed FROM the status token so they track the theme instead of pinning a
+   status colour that no longer matches the palette. */
+.pill.busy{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 40%,transparent)}
+
+main{flex:1 1 auto;position:relative;overflow:hidden}
+.view{position:absolute;inset:0;display:none;flex-direction:column}
+.view.active{display:flex}
+
+/* ---------- Discover / swipe deck ---------- */
+#deck{flex:1 1 auto;position:relative;margin:6px 16px}
+/* The deck stacks the next role UNDERNEATH the lead one at the same inset:0 box, and --card /
+   --card2 are GLASS tokens (0.55-0.62 alpha in every theme). A card painted with those alone
+   therefore composites over the card behind it, and the operator reads the next opportunity
+   straight through the one they are about to swipe. The glass gradient stays — it is what makes
+   the card look like the rest of the cockpit — but it is now painted ON an opaque ground: the
+   SAME token the document uses for its own ground (see `html{background:var(--bg)}` above), so
+   a card is exactly as opaque as the page in all supported themes and no theme can regress it. */
+.jobcard{
+  position:absolute;inset:0;
+  background:linear-gradient(160deg,var(--card),var(--card2)),var(--bg);
+  border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);
+  padding:20px 20px 16px;display:flex;flex-direction:column;
+  will-change:transform;touch-action:pan-y;
+}
+.jobcard :is(div,h2,span,label,em,strong,p){touch-action:pan-y}
+.jobcard.dragging{transition:none}
+.jobcard.settle{transition:transform .28s cubic-bezier(.2,.7,.3,1),opacity .28s}
+.jobcard .co{color:var(--muted);font-weight:700;font-size:.82rem;letter-spacing:.02em}
+.jobcard h2{margin:4px 0 10px;font-size:1.5rem;line-height:1.15;font-weight:850;letter-spacing:-.01em}
+.jc-meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip{font-size:.72rem;font-weight:700;padding:4px 9px;border-radius:999px;background:var(--bg2);border:1px solid var(--line);color:var(--muted)}
+.chip.pay{color:var(--green);border-color:color-mix(in srgb,var(--green) 35%,transparent)}
+.chip.remote{color:var(--teal);border-color:color-mix(in srgb,var(--teal) 35%,transparent)}
+.fit{display:flex;align-items:center;gap:12px;margin:2px 0 14px}
+.fit .ring{--v:0;width:56px;height:56px;border-radius:50%;flex:0 0 auto;
+  background:conic-gradient(var(--teal) calc(var(--v)*1%), var(--line) 0);
+  display:grid;place-items:center}
+.fit .ring i{width:44px;height:44px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-style:normal;font-weight:850;font-size:.95rem}
+.fit .lbl{font-size:.74rem;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.jc-body{overflow:auto;flex:1 1 auto;-webkit-overflow-scrolling:touch;color:var(--muted);font-size:.92rem}
+.jc-body strong{color:var(--ink)}
+.jc-foot{display:flex;align-items:center;gap:10px;padding-top:12px}
+.oshal-toggle{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:.74rem;color:var(--muted);font-weight:700;user-select:none;cursor:pointer}
+.oshal-toggle input{appearance:none;width:36px;height:20px;border-radius:999px;background:var(--line);position:relative;transition:.15s;flex:0 0 auto}
+.oshal-toggle input:checked{background:var(--teal)}
+.oshal-toggle input::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.15s}
+.oshal-toggle input:checked::after{transform:translateX(16px)}
+.stamp{position:absolute;top:22px;font-size:1.5rem;font-weight:900;letter-spacing:.06em;padding:6px 14px;border-radius:12px;border:3px solid;opacity:0;transform:rotate(-12deg);pointer-events:none}
+.stamp.like{left:20px;color:var(--green);border-color:var(--green)}
+.stamp.nope{right:20px;color:var(--red);border-color:var(--red);transform:rotate(12deg)}
+
+.deck-actions{flex:0 0 auto;display:flex;justify-content:center;align-items:center;gap:26px;padding:14px 0 6px}.deck-actions[hidden]{display:none}
+.round{width:62px;height:62px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);
+  display:grid;place-items:center;font-size:1.5rem;box-shadow:var(--shadow);cursor:pointer;transition:transform .1s}
+.round:active{transform:scale(.92)}
+.round.pass{color:var(--red)} .round.queue{color:var(--green)}
+.round.small{width:48px;height:48px;font-size:1.1rem;box-shadow:none}
+
+/* ---------- Ready list + review ---------- */
+.scroll{flex:1 1 auto;overflow:auto;-webkit-overflow-scrolling:touch;padding:6px 16px 20px}
+.row{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.row .rmeta{min-width:0;flex:1 1 auto}
+.row .rt{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .rc{color:var(--muted);font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .rfit{flex:0 0 auto;font-weight:850;font-size:.82rem;color:var(--teal);min-width:34px;text-align:right}
+.row .rfit small{display:block;font-size:.62rem;font-weight:500;color:var(--muted)}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 14px;font:inherit;font-weight:700;min-height:44px;cursor:pointer}
+.btn.primary{background:var(--teal);color:var(--teal-ink);border-color:transparent}
+.btn.ghost{background:transparent}
+.btn.block{width:100%;padding:14px;font-size:16px}
+.btn:disabled{opacity:1;color:var(--ds-ink-disabled,var(--muted));cursor:not-allowed}
+.btn.small{padding:7px 11px;font-size:14px;border-radius:10px}
+
+/* ---------- Review overlay ---------- */
+.sheet{position:absolute;inset:0;background:var(--bg);display:none;flex-direction:column;z-index:20}
+.sheet.open{display:flex}
+.sheet-top{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.sheet-top .st-title{min-width:0;flex:1 1 auto}
+.sheet-top .st-title b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet-top .st-title span{color:var(--muted);font-size:.8rem}
+.tabs{display:flex;gap:6px;padding:10px 14px 4px}
+.tab{flex:1;text-align:center;padding:9px;border-radius:10px;font-weight:800;font-size:.82rem;color:var(--muted);background:var(--card2);cursor:pointer}
+.tab.active{color:var(--ink);background:var(--card);border:1px solid var(--line)}
+.tabpane{flex:1 1 auto;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px}
+/* Packet panes are a column: the document fills the pane and scrolls inside its own frame, with
+   the "open the real PDF" action pinned under it. min-height:0 is load-bearing — without it the
+   flex item refuses to shrink and the link is pushed off the bottom of the sheet.
+   The frame stays WHITE in every theme on purpose: it holds the printed résumé/cover page, so it
+   is a simulated sheet of paper rather than surface chrome. */
+.tabpane.pdf{padding:0;display:flex;flex-direction:column;overflow:hidden}
+.packet-frame{flex:1 1 auto;min-height:0;background:#fff}
+.tabpane iframe{width:100%;height:100%;border:0;background:#fff;display:block}
+.packet-pdf{flex:0 0 auto;margin:10px 12px calc(10px + var(--safe-b));text-decoration:none;text-align:center}
+.kchips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.kchips .ok{color:var(--green);border-color:color-mix(in srgb,var(--green) 35%,transparent)}
+.kchips .gap{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 35%,transparent)}
+.sheet-foot{flex:0 0 auto;padding:12px 14px calc(12px + var(--safe-b));border-top:1px solid var(--line);background:var(--card)}
+.hint{color:var(--muted);font-size:.78rem;margin:0 0 9px;text-align:center}
+.offline{border:1px solid color-mix(in srgb,var(--amber) 40%,transparent);background:color-mix(in srgb,var(--amber) 8%,transparent);border-radius:12px;padding:12px;margin-bottom:10px}
+.offline b{color:var(--amber)}
+.offline .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.offline a.btn{display:block;text-align:center;text-decoration:none}
+
+/* ---------- Status lanes ---------- */
+.lane{margin-bottom:16px}
+.lane h3{display:flex;align-items:center;gap:8px;font-size:.82rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 8px}
+.lane h3 .n{color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:1px 8px;font-size:.72rem}
+.lane .dot{width:9px;height:9px;border-radius:50%}
+.lane.ready .dot{background:var(--blue)} .lane.queued .dot{background:var(--amber)}
+.lane.failed .dot{background:var(--red)}
+.lane.needs .dot{background:var(--red)} .lane.applied .dot{background:var(--muted)}
+.blk{color:var(--red);font-size:.8rem;margin-top:6px}
+.tsub{color:var(--muted);font-size:.76rem}
+.application-proof{margin-top:7px;padding:6px 8px;border:1px solid var(--line);border-radius:9px;
+  color:var(--muted);font-size:.74rem;line-height:1.35;white-space:normal}
+.application-proof b{display:block;color:var(--ink)}
+.application-proof.proof-manual{border-color:color-mix(in srgb,var(--blue) 42%,transparent)}
+.application-proof.proof-worker{border-color:color-mix(in srgb,var(--amber) 48%,transparent)}
+.application-proof.proof-confirmation{border-color:color-mix(in srgb,var(--green) 52%,transparent)}
+.application-proof.proof-unverified{border-color:color-mix(in srgb,var(--red) 42%,transparent)}
+
+/* ---------- Bottom nav ---------- */
+nav{flex:0 0 auto;display:flex;border-top:1px solid var(--line);background:var(--card);
+  padding-bottom:var(--safe-b)}
+nav button{flex:1;background:none;border:0;color:var(--muted);font:inherit;font-weight:700;font-size:.72rem;
+  padding:9px 0 8px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;position:relative}
+nav button .ic{font-size:1.25rem;line-height:1}
+nav button.active{color:var(--teal)}
+nav button .badge{position:absolute;top:4px;left:calc(50% + 8px);min-width:16px;height:16px;border-radius:999px;
+  background:var(--red);color:var(--bg-primary);font-size:.62rem;font-weight:800;display:grid;place-items:center;padding:0 4px}
+
+.empty{text-align:center;color:var(--muted);padding:44px 20px}
+.empty .big{font-size:2.4rem;margin-bottom:8px}
+.spin{display:inline-block;width:15px;height:15px;border:2px solid var(--line);border-top-color:var(--teal);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
+/* NOTE: surface-glass.css (linked below) styles .toast with `background: var(--oshal-glass-bg)
+   !important` + backdrop blur, so it paints the toast when present. The background here is
+   only the standalone fallback for when that stylesheet fails to load. */
+.toast{position:fixed;left:50%;bottom:calc(78px + var(--safe-b));transform:translateX(-50%) translateY(20px);
+  background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:11px 16px;border-radius:12px;font-weight:700;font-size:.86rem;
+  opacity:0;pointer-events:none;transition:.2s;max-width:88%;text-align:center;z-index:50}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<link rel="stylesheet" href="/api/career-hunter/static/career-theme.css">
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">Intelligent Career<small>Swipe · Review · Auto-apply</small></div>
+    <div class="pill" id="statePill">—</div>
+  </header>
+
+  <main data-ds-work>
+    <!-- ===== Discover ===== -->
+    <section class="view active" id="v-discover">
+      <div id="deck"></div>
+      <div class="deck-actions">
+        <button class="round small" id="btnUndo" title="Bring the last card back">↺</button>
+        <button class="round pass" id="btnPass" title="Pass">✕</button>
+        <button class="round queue" id="btnQueue" title="Queue + draft résumé">♥</button>
+        <button class="round small" id="btnMore" title="Pull more roles">⤓</button>
+      </div>
+    </section>
+
+    <!-- ===== Ready ===== -->
+    <section class="view" id="v-ready">
+      <div class="scroll" id="readyList"></div>
+    </section>
+
+    <!-- ===== Status ===== -->
+    <section class="view" id="v-status">
+      <div class="scroll" id="statusBoard"></div>
+    </section>
+
+    <!-- ===== Review sheet (over Ready) ===== -->
+    <div class="sheet" id="reviewSheet">
+      <div class="sheet-top">
+        <button class="btn small ghost" id="revBack">‹ Back</button>
+        <div class="st-title"><b id="revTitle">—</b><span id="revCompany"></span></div>
+      </div>
+      <div class="tabs">
+        <div class="tab active" data-pane="posting">Posting</div>
+        <div class="tab" data-pane="resume">Résumé</div>
+        <div class="tab" data-pane="cover">Cover</div>
+      </div>
+      <div class="tabpane" id="pane-posting"></div>
+      <div class="tabpane pdf" id="pane-resume" style="display:none"></div>
+      <div class="tabpane pdf" id="pane-cover" style="display:none"></div>
+      <div class="sheet-foot" id="revFoot"></div>
+    </div>
+  </main>
+
+  <nav>
+    <button class="active" data-view="discover"><span class="ic">🔥</span>Discover</button>
+    <button data-view="ready"><span class="ic">📋</span>Ready<span class="badge" id="badgeReady" style="display:none">0</span></button>
+    <button data-view="status"><span class="ic">📡</span>Status<span class="badge" id="badgeNeeds" style="display:none">0</span></button>
+  </nav>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="/api/career-hunter/static/career-job-actions.js"></script>
+<script src="/api/career-hunter/static/career-submit.js"></script>
+<script>
+const CH='/api/career-hunter', AP='/api/apply-operator';
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>[...r.querySelectorAll(s)];
+// APPLICATION_PROVENANCE_START
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const APPLICATION_PROVENANCE=Object.freeze({
+  'manual-mark':{tone:'manual',label:'Marked applied manually',detail:'You marked this as applied yourself. Career has no confirmation that it was sent.'},
+  'worker-reported':{tone:'worker',label:'Worker reported submitted',detail:'A worker reported completion; employer receipt is not confirmed.'},
+  'verified-submission':{tone:'confirmation',label:'Confirmation file present',detail:'A retained confirmation artifact exists; this does not prove employer acceptance.'},
+  unverified:{tone:'unverified',label:'Historical applied — unverified',detail:'No source and retained confirmation jointly establish this historical status.'},
+});
+/** Reduce a worker task id to a non-sensitive diagnostic suffix, never the full identifier. */
+function applicationTaskReference(value){
+  if(typeof value!=='string') return '';
+  const raw=value.trim(); if(!raw) return '';
+  if(raw.length<=8) return 'Worker task recorded';
+  const tail=raw.replace(/[^A-Za-z0-9]/g,'').slice(-6);
+  return tail.length===6?`Worker task …${tail}`:'Worker task recorded';
+}
+/** Resolve the exact allowlisted source; missing and future values deliberately fail closed. */
+function applicationProvenance(record){
+  const raw=record&&typeof record.application_source==='string'?record.application_source:'';
+  let source=Object.prototype.hasOwnProperty.call(APPLICATION_PROVENANCE,raw)?raw:'unverified';
+  const hasConfirmation=record&&typeof record.confirmation_path==='string'&&record.confirmation_path.trim();
+  if(source==='verified-submission'&&!hasConfirmation) source='unverified';
+  const base=APPLICATION_PROVENANCE[source]; let detail=base.detail;
+  if(source==='worker-reported'){
+    const ref=applicationTaskReference(record.application_task_id); detail=(ref?ref+'. ':'')+detail;
+  }
+  return {source,tone:base.tone,label:base.label,detail};
+}
+/** Render only escaped summary text; raw task ids and confirmation paths never enter the DOM. */
+function applicationProofHtml(record){
+  const summarized=record&&typeof record.tone==='string'&&typeof record.label==='string';
+  if(!record||(!summarized&&record.status!=='applied')) return '';
+  const proof=summarized?record:applicationProvenance(record);
+  return `<div class="application-proof proof-${esc(proof.tone)}"><b>${esc(proof.label)}</b><span>${esc(proof.detail)}</span></div>`;
+}
+// APPLICATION_PROVENANCE_END
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2600);}
+/* The native kernel serves no /api/apply-operator/queue: the queue is the caller's own submission records. */
+async function nativeQueue(){
+  const {items=[]}=await jget(CH+'/submission-queue');
+  const lane=s=>({queued:'queued',claimed:'submitting',reviewing:'submitting',submitting:'submitting',needs_you:'needs_you',failed:'failed',unknown:'needs_you'})[s]||'done';
+  return {items:items.map(a=>({postingId:a.postingId,title:a.title,company:a.company,lane:lane(a.status),
+    executionState:['claimed','reviewing','submitting'].includes(a.status)?'working':'settled',executionDetail:a.reason||String(a.status||'').replace(/_/g,' '),assignedClientId:a.nativeNodeId}))};
+}
+/* DS-41: a read that failed is told, with Retry, never shown as an empty list. */
+function queueAlert(retry){
+  return `<div class="ck-alert" role="alert"><h2>Couldn\u2019t load your submission queue</h2><p>Your applications are not lost. Try again in a moment.</p><button class="btn" type="button" data-reload="${retry}">Retry</button></div>`;
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-reload]');if(!b)return;if(b.dataset.reload==='ready')loadReady();else loadStatus();});
+async function jget(u){const r=await fetch(u,{headers:{Accept:'application/json'}});if(!r.ok)throw Object.assign(new Error('HTTP '+r.status),{status:r.status});return r.json();}
+async function jpost(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});let j={};try{j=await r.json();}catch{}return{status:r.status,ok:r.ok,body:j};}
+function salary(j){
+  const a=j.salary_max||j.salary_min; if(!a) return '';
+  const suffix=({year:' /yr',hour:' /hr',month:' /month',course:' /course'})[j.salary_period]||' · period unknown';
+  const currency=j.salary_currency==='USD'?'$':j.salary_currency?j.salary_currency+' ':'';
+  const amount=n=>currency+(j.salary_period==='year'&&n>=10000?Math.round(n/1000)+'k':Number(n).toLocaleString('en-US',{maximumFractionDigits:2}));
+  return ((j.salary_min&&j.salary_max&&j.salary_min!==j.salary_max)?`${amount(j.salary_min)}–${amount(j.salary_max)}`:amount(a))+suffix+(currency?'':' · currency unknown');
+}
+const jobCache=new Map();               // posting_id -> {title, company} (title enrichment for lanes/inflight)
+
+/* ============================ view switching ============================ */
+function show(view){
+  $$('.view').forEach(v=>v.classList.toggle('active',v.id==='v-'+view));
+  $$('nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
+  if(view==='ready'){ loadReady(); } else { stopReadyPoll(); }
+  if(view==='status'){loadStatus();startStatusPoll();}else stopStatusPoll();
+}
+$$('nav button').forEach(b=>b.onclick=()=>show(b.dataset.view));
+
+/* ============================ Discover deck ============================ */
+let deck=[];            // {posting_id, company, title, detail?}
+let history=[];         // {card, action} for undo
+let drafting=0;         // in-flight approve drafts
+const draftQ=[];        // sequential draft queue {postingId, oshal}
+let deckLoading=false;
+/* The approve route can add one thing to the résumé it writes: the independent work saved with the person's résumé,
+   which Additional experience lists as its saved-portfolio entry. The switch is on a card only while that entry is
+   listed and not archived; without the read no card carries it and a right swipe sends what it always sent. */
+let otherExperience=false;
+fetch(CH+'/experience-bank',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(bank=>{
+  otherExperience=Boolean(bank&&(bank.entries||[]).some(e=>e&&e.id==='saved-portfolio'&&!e.archived));
+  if(otherExperience&&deck.length) renderDeck();
+}).catch(()=>{});
+
+async function loadDeck(topUp){
+  if(deckLoading)return; deckLoading=true; setPill();
+  try{
+    let apps=(await jget(CH+'/applications').catch(()=>({applications:[]}))).applications||[];
+    let pending=apps.filter(a=>a.status==='approval_required');
+    if(topUp===true){
+      await jpost(CH+'/enqueue-drafts',{limit:20});
+      apps=(await jget(CH+'/applications').catch(()=>({applications:[]}))).applications||[];
+      pending=apps.filter(a=>a.status==='approval_required');
+    }
+    const have=new Set(deck.map(d=>d.posting_id));
+    for(const a of pending){ if(!have.has(a.posting_id)){ deck.push({posting_id:a.posting_id,company:a.company,title:a.title}); have.add(a.posting_id);} }
+    renderDeck(); ensureDetail(0); ensureDetail(1);
+  }catch(e){ renderDeck(); }
+  deckLoading=false; setPill();
+}
+
+async function ensureDetail(i){
+  const c=deck[i]; if(!c||c.detail)return;
+  try{ const {job}=await jget(CH+'/jobs/'+c.posting_id); c.detail=job||{}; jobCache.set(c.posting_id,{title:job.title,company:job.company});
+       if(i<=1)renderDeck(); }catch{ c.detail={}; }
+}
+
+function fitEvidence(job){
+  const ai=typeof job.ai_fit_score==='number'&&Number.isFinite(job.ai_fit_score)&&job.ai_fit_score>=0&&job.ai_fit_score<=100;
+  const value=ai?job.ai_fit_score:job.fit_score;
+  const score=typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=100?Math.round(value):null;
+  const at=ai?job.fit_assessment?.assessedAt:null;
+  return{score,label:ai?'AI fit':'Keyword fit',date:ai?(at?'Assessed '+new Date(at).toLocaleDateString():'Assessment date unknown'):'Not AI assessed'};
+}
+function cardHTML(c,top){
+  const d=c.detail||{};
+  const evidence=fitEvidence(d),fit=evidence.score;
+  const pay=salary(d);
+  const loc=d.location||(d.remote?'Remote':'');
+  const why=d.ai_fit_rationale||'';
+  return `<article class="jobcard settle" data-id="${c.posting_id}" style="z-index:${top?2:1};${top?'':'transform:scale(.96) translateY(10px);opacity:.85'}">
+    <div class="stamp like">QUEUE</div><div class="stamp nope">PASS</div>
+    <div class="co">${esc(c.company||d.company||'')}</div>
+    <h2>${esc(c.title||d.title||'Role')}</h2>
+    ${fit!=null?`<div class="fit"><div class="ring" style="--v:${fit}"><i>${fit}</i></div><div class="lbl">${esc(evidence.label)}<br>${esc(evidence.date)}</div></div>`:''}
+    <div class="jc-meta">
+      ${loc?`<span class="chip">${esc(loc)}</span>`:''}
+      ${d.remote?`<span class="chip remote">Remote</span>`:''}
+      ${pay?`<span class="chip pay">${esc(pay)}</span>`:''}
+      ${d.job_type?`<span class="chip">${esc(d.job_type)}</span>`:''}
+    </div>
+    <div class="jc-body">${why?esc(why):(c.detail?'<em>No fit rationale on file.</em>':'<span class="spin"></span> loading…')}</div>
+    ${otherExperience?`<div class="jc-foot">
+      <label class="oshal-toggle" title="Adds the independent work saved with your résumé as its own section">
+        <input type="checkbox" class="oshalChk"> Include my other experience
+      </label>
+    </div>`:''}
+  </article>`;
+}
+
+function renderDeck(){
+  if(cardHeld){ redrawWaiting=true; return; }
+  const el=$('#deck');
+  const actions=document.querySelector('.deck-actions');
+  if(!deck.length){
+    el.innerHTML=`<div class="empty"><div class="big">🔍</div><b>No matches yet</b><div class="tsub" style="margin-top:6px">Matches you have not decided on appear here.</div><br><a class="btn primary" id="deckFind" href="/api/career-hunter/search-ui">Find jobs</a></div>`;
+    if(actions) actions.hidden=true;
+    const find=$('#deckFind'); if(find) find.onclick=e=>{ if(window.parent===window) return; e.preventDefault(); CareerJobActions.navigate('career-search', find.href); };
+    setPill(); return;
+  }
+  if(actions) actions.hidden=false;
+  const top=deck[0], next=deck[1];
+  el.innerHTML=(next?cardHTML(next,false):'')+cardHTML(top,true);
+  bindDrag($('.jobcard[style*="z-index:2"]')||el.lastElementChild);
+  setPill();
+}
+
+/* Swipe on the top card. A sideways drag from anywhere on it moves the card (the body below the title still scrolls
+   up and down); past 95px, or on a quick flick, it flies off and acts; anything else, or a touch the phone takes back,
+   settles. The deck is not redrawn while a card is held. */
+var cardHeld=false,redrawWaiting=false; // var: renderDeck above reads them and may run before this line
+function bindDrag(card){
+  if(!card)return;
+  let pointer=null,sx=0,sy=0,dx=0,began=0,mode='';
+  const like=$('.stamp.like',card),nope=$('.stamp.nope',card);
+  const release=()=>{ cardHeld=false; if(redrawWaiting){ redrawWaiting=false; renderDeck(); } };
+  card.onpointerdown=e=>{ if(e.button||pointer!==null||e.target.closest('.oshal-toggle'))return;
+    pointer=e.pointerId;sx=e.clientX;sy=e.clientY;dx=0;began=e.timeStamp;mode=''; };
+  card.onpointermove=e=>{ if(e.pointerId!==pointer)return; dx=e.clientX-sx; const dy=e.clientY-sy;
+    if(!mode){ if(Math.abs(dx)<8&&Math.abs(dy)<8)return; mode=Math.abs(dx)>Math.abs(dy)?'swipe':'scroll';
+      if(mode==='swipe'){ cardHeld=true;card.setPointerCapture(pointer);card.classList.add('dragging');card.classList.remove('settle'); } }
+    if(mode!=='swipe')return;
+    card.style.transform=`translate(${dx}px,0) rotate(${dx/18}deg)`;
+    like.style.opacity=Math.max(0,Math.min(1,dx/90)); nope.style.opacity=Math.max(0,Math.min(1,-dx/90)); };
+  const end=(e,cancelled)=>{ if(e.pointerId!==pointer)return; pointer=null; if(mode!=='swipe'){ mode='';return; } mode='';
+    const speed=Math.abs(dx)/Math.max(1,e.timeStamp-began);
+    card.classList.remove('dragging');card.classList.add('settle');
+    if(!cancelled&&(Math.abs(dx)>95||(Math.abs(dx)>40&&speed>0.45))){ cardHeld=false;redrawWaiting=false;fling(card,dx>0?1:-1); }
+    else{ card.style.transform='';like.style.opacity=nope.style.opacity=0;release(); } };
+  card.onpointerup=e=>end(e,false); card.onpointercancel=e=>end(e,true);
+}
+function fling(card,dir){
+  card.style.transform=`translate(${dir*140}%,${0}px) rotate(${dir*20}deg)`;card.style.opacity='0';
+  setTimeout(()=>commit(dir>0?'queue':'pass'),210);
+}
+
+function commit(action){
+  const c=deck.shift(); if(!c)return;
+  history.push({card:c,action});
+  if(action==='queue'){
+    const oshal=!!$('.oshalChk')?.checked;
+    draftQ.push({postingId:c.posting_id,oshal}); pumpDrafts();
+  }else{
+    jpost(CH+'/applications/'+c.posting_id+'/deny',{}).catch(()=>{});
+  }
+  renderDeck(); ensureDetail(0); ensureDetail(1);
+  if(deck.length<3&&!deckLoading) loadDeck(false);
+}
+
+/* sequential drafting so a burst of right-swipes never fires N concurrent LLM drafts */
+async function pumpDrafts(){
+  if(pumpDrafts.running||!draftQ.length)return; pumpDrafts.running=true;
+  while(draftQ.length){
+    const j=draftQ.shift(); drafting++; setPill();
+    try{ const r=await jpost(CH+'/applications/'+j.postingId+'/approve',{oshal:j.oshal});
+         if(!r.ok) toast('Draft failed for #'+j.postingId); }
+    catch{ toast('Draft error for #'+j.postingId); }
+    drafting--; setPill(); refreshBadges();
+  }
+  pumpDrafts.running=false;
+}
+
+$('#btnPass').onclick=()=>{const card=$('.jobcard[style*="z-index:2"]')||$('#deck').lastElementChild; if(card&&deck.length)fling(card,-1);};
+$('#btnQueue').onclick=()=>{const card=$('.jobcard[style*="z-index:2"]')||$('#deck').lastElementChild; if(card&&deck.length)fling(card,1);};
+$('#btnMore').onclick=()=>loadDeck(true);
+$('#btnUndo').onclick=()=>{
+  const h=history.pop(); if(!h){toast('Nothing to undo');return;}
+  deck.unshift(h.card);
+  if(h.action==='queue'){ const i=draftQ.findIndex(x=>x.postingId===h.card.posting_id); if(i>=0)draftQ.splice(i,1); toast('Un-queued'); }
+  else toast('Brought back');
+  renderDeck();
+};
+
+function setPill(){
+  const p=$('#statePill');
+  if(drafting>0){p.className='pill busy';p.textContent='Drafting '+drafting+'…';}
+  else if(deckLoading){p.className='pill busy';p.innerHTML='<span class="spin"></span> loading';}
+  else{p.className='pill';p.textContent=deck.length+' to review';}
+}
+
+/* ============================ Ready + review ============================ */
+let readyTimer=null;
+function stopReadyPoll(){ if(readyTimer){clearTimeout(readyTimer);readyTimer=null;} }
+/** true while the swipe-deck's sequential draft queue still has work in this tab. */
+function draftInFlight(){ return drafting>0 || draftQ.length>0 || !!pumpDrafts.running; }
+
+async function loadReady(){
+  const el=$('#readyList');
+  if(!el.dataset.loaded) el.innerHTML='<div class="empty"><span class="spin"></span> loading…</div>';
+  try{
+    // Three sources: the ticketed approval table (drafting/error transient states after a swipe),
+    // the generated packet-ready list (what you review), and the durable apply queue (to exclude
+    // jobs already queued or assigned so they do not look re-submittable here).
+    const [appsR,jobsR,queueR]=await Promise.all([
+      jget(CH+'/applications').catch(()=>({applications:[]})),
+      jget(CH+'/jobs?status=generated&sort=generated&per=100&lane=all').catch(()=>({jobs:[]})),
+      nativeQueue().catch(()=>({items:[],failed:true})),
+    ]);
+    const apps=appsR.applications||[];
+    const draftingRows=apps.filter(a=>a.status==='drafting');
+    const erroredRows =apps.filter(a=>a.status==='error');
+    const flying=new Set((queueR.items||[])
+      .filter(item=>item.lane==='queued'||item.lane==='submitting')
+      .map(item=>Number(item.postingId)));
+    const ready=(jobsR.jobs||[]).filter(j=>!flying.has(Number(j.id)));
+    ready.forEach(j=>jobCache.set(j.id,{title:j.title,company:j.company}));
+
+    let html='';
+    if(draftingRows.length) html+=section('✍️ Drafting your résumé…',draftingRows.map(a=>
+      `<div class="row"><div class="rmeta"><div class="rt">${esc(a.title)}</div><div class="rc">${esc(a.company)}</div></div>
+       <div class="rfit" style="color:var(--amber)"><span class="spin"></span></div></div>`).join(''));
+    if(erroredRows.length) html+=section('⚠ Couldn’t prepare — review the failure before retrying',erroredRows.map(a=>
+      `<div class="row"><div class="rmeta"><div class="rt">${esc(a.title)}</div><div class="rc">${esc(a.company)}</div></div>
+       <button class="btn small" data-retry="${a.posting_id}">Retry</button></div>`).join(''));
+    if(ready.length) html+=section('📋 Ready to review + apply',ready.map(j=>{
+      const evidence=fitEvidence(j),fit=evidence.score;
+      return `<div class="row" data-id="${j.id}" role="button">
+        <div class="rmeta"><div class="rt">${esc(j.title)}</div><div class="rc">${esc(j.company)}${j.location?' · '+esc(j.location):''}${j.has_resume?'':' · <span style="color:var(--amber)">no packet</span>'}</div></div>
+        <div class="rfit">${fit??'—'}${fit!=null?`<small>${esc(evidence.label)}</small>`:''}</div>
+        <button class="btn small primary" data-open="${j.id}">Review</button></div>`;
+    }).join(''));
+    if(!html) html=`<div class="empty"><div class="big">📋</div><b>Nothing here yet</b><div class="tsub" style="margin-top:6px">Swipe right in Discover to queue résumés; they draft in the background and land here to review + apply.</div></div>`;
+
+    if(queueR.failed) html=queueAlert('ready')+html;
+    el.innerHTML=html; el.dataset.loaded='1';
+    $$('[data-open]',el).forEach(b=>b.onclick=e=>{e.stopPropagation();openReview(Number(b.dataset.open));});
+    $$('.row[data-id]',el).forEach(r=>r.onclick=()=>openReview(Number(r.dataset.id)));
+    $$('[data-retry]',el).forEach(b=>b.onclick=async()=>{ b.disabled=true; b.innerHTML='<span class="spin"></span>';
+      await jpost(CH+'/applications/'+b.dataset.retry+'/approve',{oshal:false}); loadReady(); });
+    const br=$('#badgeReady'); br.style.display=ready.length?'grid':'none'; br.textContent=ready.length;
+
+    // Keep refreshing while drafts are in flight so freshly-drafted roles appear without a manual reload.
+    stopReadyPoll();
+    if(draftingRows.length||draftInFlight()) readyTimer=setTimeout(loadReady,7000);
+  }catch(e){ el.innerHTML='<div class="empty">Could not load. '+esc(e.message)+'</div>'; }
+}
+function section(title,rows){ return `<div class="lane"><h3 style="border:0;text-transform:none;letter-spacing:0">${title}</h3>${rows}</div>`; }
+
+let reviewId=null;
+async function openReview(id){
+  reviewId=id;
+  $('#reviewSheet').classList.add('open'); selectTab('posting');
+  $('#pane-posting').innerHTML='<div class="empty"><span class="spin"></span> loading…</div>';
+  $('#pane-resume').innerHTML=''; $('#pane-cover').innerHTML=''; $('#revFoot').innerHTML='';
+  try{
+    const {job}=await jget(CH+'/jobs/'+id);
+    jobCache.set(id,{title:job.title,company:job.company});
+    $('#revTitle').textContent=job.title||'Role'; $('#revCompany').textContent=job.company||'';
+    const evidence=fitEvidence(job),fit=evidence.score;
+    const matched=(job.matched||[]).slice(0,8), gaps=(job.gaps||[]).slice(0,6);
+    $('#pane-posting').innerHTML=`
+      <div class="jc-meta">
+        ${fit!=null?`<span class="chip remote">${esc(evidence.label)} ${fit}</span>`:''}
+        ${job.location?`<span class="chip">${esc(job.location)}</span>`:''}
+        ${job.remote?`<span class="chip remote">Remote</span>`:''}
+        ${salary(job)?`<span class="chip pay">${esc(salary(job))}</span>`:''}
+      </div>
+      ${fit!=null?`<p class="tsub">${esc(evidence.date)}. Saved fit is not a hiring probability; changes to your résumé or this job need a new assessment.</p>`:''}
+      ${job.ai_fit_rationale?`<p style="color:var(--muted)">${esc(job.ai_fit_rationale)}</p>`:''}
+      ${matched.length?`<div class="kchips">${matched.map(m=>`<span class="chip ok">✓ ${esc(m)}</span>`).join('')}</div>`:''}
+      ${gaps.length?`<div class="kchips">${gaps.map(m=>`<span class="chip gap">△ ${esc(m)}</span>`).join('')}</div>`:''}
+      ${job.url?`<a class="btn block ghost" style="margin-top:12px;text-decoration:none;text-align:center" href="${esc(job.url)}" target="_blank" rel="noopener">Open posting ↗</a>`:''}
+      ${job.description?`<div style="margin-top:14px;color:var(--muted);white-space:pre-wrap;font-size:.86rem">${esc(String(job.description).slice(0,4000))}</div>`:''}`;
+    // Packet panes render the generated HTML the PDF was printed from — never the PDF itself.
+    // A PDF in an iframe does not render in ANY mobile browser (iOS has no in-page PDF renderer;
+    // Android hands off to a download), so the pane used to be a full-height blank white sheet.
+    renderPacketPane('resume', id, job.has_resume);
+    renderPacketPane('cover', id, job.has_cover);
+    renderReviewFoot(job);
+  }catch(e){ $('#pane-posting').innerHTML='<div class="empty">Could not load. '+esc(e.message)+'</div>'; }
+}
+
+function renderReviewFoot(job){
+  $('#revFoot').innerHTML=`
+    <p class="hint disclaimer"><b>How auto-apply works.</b> Auto-apply is an outward action on a connected <b>desktop worker node</b>. Clicking below authorizes this one exact task to fill the employer form and click its final Submit button. Every application requires review of its exact documents and facts. Watch the target machine: CAPTCHA or two-factor prompts pause for you. Your résumé and cover letter are AI-assisted from the profile you provided — review them before applying.</p>
+    <button class="btn primary block" id="doApply">⚡ Auto-apply on a desktop worker</button>`;
+  $('#doApply').onclick=()=>doApply(job);
+}
+
+async function doApply(job){
+  const btn=$('#doApply'); btn.disabled=true; btn.innerHTML='<span class="spin"></span> Queuing…';
+  // Durable path: file a job-apply TICKET (one per résumé). The swarm queue dispatches it to your
+  // desktop worker one at a time and it SURVIVES a restart — unlike the old fire-and-forget submit.
+  // If the desktop is momentarily offline the ticket just waits its turn instead of hard-failing.
+  let r;try{const result=await CareerSubmit.reviewAndSubmit(reviewId);r=result?{status:201,body:{ok:true}}:{status:409,body:{error:'Submission review cancelled.'}};}catch(error){r={status:503,body:{error:error.message}};}
+  if(r.status===201||r.status===200){
+    toast(r.status===200?'Already queued for submission':'Queued — your desktop will submit it'); closeReview(); show('status');
+  }else{
+    btn.disabled=false; btn.innerHTML='⚡ Auto-apply on a desktop worker';
+    // Couldn't file the ticket (bad posting, not signed in, …) — offer the manual web-apply fallback.
+    $('#revFoot').insertAdjacentHTML('afterbegin',`
+      <div class="offline">
+        <b>Couldn't queue this one.</b>
+        <div class="tsub" style="margin-top:4px">${esc((r.body&&r.body.error)||'Try again, or apply on the web now with your packet:')}</div>
+        <div class="grid">
+          ${job.url?`<a class="btn small" href="${esc(job.url)}" target="_blank" rel="noopener">Open posting ↗</a>`:''}
+          ${job.has_resume?`<a class="btn small" href="${CH}/resume?id=${reviewId}" target="_blank">Résumé ↓</a>`:''}
+          ${job.has_cover?`<a class="btn small" href="${CH}/resume?id=${reviewId}&kind=cover" target="_blank">Cover ↓</a>`:''}
+          <button class="btn small primary" id="markApplied">I applied it manually ✓</button>
+        </div>
+      </div>`);
+    $('#markApplied').onclick=async()=>{ await jpost(CH+'/jobs/'+reviewId+'/status',{status:'applied'}); toast('Marked applied manually'); closeReview(); loadReady(); refreshBadges(); };
+  }
+}
+
+/**
+ * Fill a packet pane with the generated HTML of the résumé/cover, plus a link to the real PDF.
+ *
+ * The HTML is FETCHED and handed to a sandboxed iframe via srcdoc rather than set as `src`,
+ * because an iframe fires `load` even for a 404 — a src-based pane cannot tell a rendered
+ * document from an error page, which is how the blank pane went unnoticed. `sandbox=""` gives the
+ * document an opaque origin with no scripting; the résumé markup needs nothing.
+ */
+async function renderPacketPane(kind, id, has){
+  const pane=$('#pane-'+kind);
+  const label = kind==='cover' ? 'cover letter' : 'résumé';
+  if(!has){ pane.innerHTML=`<div class="empty">No ${label} on file for this role.</div>`; return; }
+  const pdfUrl = `${CH}/resume?id=${id}${kind==='cover'?'&kind=cover':''}`;
+  // Opening the PDF is a TOP-LEVEL navigation — the one PDF path iOS and Android both handle.
+  const pdfLink = `<a class="btn block ghost packet-pdf" href="${esc(pdfUrl)}" target="_blank"
+     rel="noopener">Open the exact PDF ↗</a>`;
+  pane.innerHTML = `<div class="empty">Loading ${label}…</div>`;
+  try {
+    const r = await fetch(pdfUrl + '&as=html');
+    if(!r.ok) throw new Error('no preview');
+    const html = await r.text();
+    pane.innerHTML = `<div class="packet-frame"></div>${pdfLink}`;
+    const f=document.createElement('iframe');
+    f.title = kind==='cover' ? 'Cover letter' : 'Résumé';
+    f.setAttribute('sandbox','');
+    f.setAttribute('referrerpolicy','no-referrer');
+    f.srcdoc = html;
+    pane.querySelector('.packet-frame').appendChild(f);
+  } catch(e){
+    pane.innerHTML = `<div class="empty">No inline preview for this ${label}.</div>${pdfLink}`;
+  }
+}
+
+function selectTab(name){
+  $$('.tab').forEach(t=>t.classList.toggle('active',t.dataset.pane===name));
+  ['posting','resume','cover'].forEach(p=>$('#pane-'+p).style.display=(p===name?'':'none'));
+}
+$$('.tab').forEach(t=>t.onclick=()=>selectTab(t.dataset.pane));
+function closeReview(){ $('#reviewSheet').classList.remove('open'); reviewId=null; }
+$('#revBack').onclick=closeReview;
+
+/* ============================ Status board ============================ */
+let statusTimer=null;
+function startStatusPoll(){ stopStatusPoll(); statusTimer=setInterval(loadStatus,15000); }
+function stopStatusPoll(){ if(statusTimer){clearInterval(statusTimer);statusTimer=null;} }
+
+async function loadStatus(){
+  const el=$('#statusBoard');
+  try{
+    const [ready,deferred,applied,queue]=await Promise.all([
+      jget(CH+'/jobs?status=generated&sort=generated&per=100&lane=all').catch(()=>({jobs:[]})),
+      jget(CH+'/jobs?status=deferred&per=100&lane=all').catch(()=>({jobs:[]})),
+      jget(CH+'/jobs?status=applied&sort=applied&per=100&lane=all').catch(()=>({jobs:[]})),
+      nativeQueue().catch(()=>({items:[],failed:true})),
+    ]);
+    [ready.jobs,deferred.jobs,applied.jobs].forEach(a=>(a||[]).forEach(j=>jobCache.set(j.id,{title:j.title,company:j.company})));
+    const queueItems=queue.items||[];
+    const queued=queueItems.filter(q=>q.lane==='queued'||q.lane==='submitting');
+    const failed=queueItems.filter(q=>q.lane==='failed'||q.lane==='needs_you');
+    const queuedIds=new Set(queued.map(q=>Number(q.postingId)));
+    const reviewIds=new Set(failed.map(q=>Number(q.postingId)));
+    const readyJobs=(ready.jobs||[]).filter(j=>!queuedIds.has(Number(j.id)));
+    const deferredJobs=(deferred.jobs||[]).filter(j=>!reviewIds.has(Number(j.id)));
+    el.innerHTML=(queue.failed?queueAlert('status'):'')+
+      lane('ready','Ready to auto-apply',readyJobs,j=>lineJob(j,'Review','open'))+
+      lane('queued','Queued / running',queued,q=>lineApplyQueue(q))+
+      lane('failed','Stopped / review required',failed,q=>lineApplyQueue(q))+
+      lane('needs','Needs your answer — apply on web',deferredJobs,j=>lineNeeds(j))+
+      lane('applied','Application records',applied.jobs,j=>lineApplied(j));
+    $$('[data-open]',el).forEach(b=>b.onclick=()=>{show('ready');setTimeout(()=>openReview(Number(b.dataset.open)),60);});
+    $$('[data-applied]',el).forEach(b=>b.onclick=async()=>{await jpost(CH+'/jobs/'+b.dataset.applied+'/status',{status:'applied'});toast('Marked applied manually');loadStatus();refreshBadges();});
+    refreshBadges(readyJobs.length,deferredJobs.length+failed.length);
+  }catch(e){ el.innerHTML='<div class="empty">Could not load status. '+esc(e.message)+'</div>'; }
+}
+function lane(k,label,items,row){
+  return `<div class="lane ${k}"><h3><span class="dot"></span>${label}<span class="n">${items.length}</span></h3>
+    ${items.length?items.map(row).join(''):'<div class="tsub" style="padding:2px 2px 4px">—</div>'}</div>`;
+}
+function lineJob(j,btn,act){
+  return `<div class="row"><div class="rmeta"><div class="rt">${esc(j.title)}</div><div class="rc">${esc(j.company)}</div></div>
+    <button class="btn small primary" data-${act}="${j.id}">${btn}</button></div>`;
+}
+function lineApplyQueue(q){
+  const live=q.executionState==='working';
+  const worker=q.assignedHostname||q.assignedClientId||q.targetHostname||q.targetClientId||'';
+  const workerText=worker?` · ${q.assignedClientId?'assigned':'target'} ${worker}`:'';
+  return `<div class="row"><div class="rmeta"><div class="rt">${esc(q.title||('Posting #'+q.postingId))}</div>
+    <div class="rc">${esc(q.company||'')}${live?' · <span class="spin"></span>':''} · ${esc(q.executionDetail||q.executionState||'Status unavailable')}${esc(workerText)}</div></div></div>`;
+}
+function lineNeeds(j){
+  return `<div class="row" style="flex-wrap:wrap"><div class="rmeta"><div class="rt">${esc(j.title)}</div><div class="rc">${esc(j.company)}</div>
+      ${j.notes?`<div class="blk">⚠ ${esc(j.notes)}</div>`:''}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;width:100%;margin-top:4px">
+      ${j.url?`<a class="btn small" href="${esc(j.url)}" target="_blank" rel="noopener">Open posting ↗</a>`:''}
+      ${j.has_resume?`<a class="btn small" href="${CH}/resume?id=${j.id}" target="_blank">Résumé ↓</a>`:''}
+      <button class="btn small primary" data-applied="${j.id}">I applied it manually ✓</button>
+    </div></div>`;
+}
+function lineApplied(j){
+  const when=j.applied_at?String(j.applied_at).slice(0,10):'';
+  return `<div class="row"><div class="rmeta"><div class="rt">${esc(j.title)}</div><div class="rc">${esc(j.company)}${when?' · '+esc(when):''}</div>
+    ${applicationProofHtml(j)}</div></div>`;
+}
+
+/* ============================ badges ============================ */
+async function refreshBadges(readyN,needsN){
+  try{
+    if(readyN==null){ const r=await jget(CH+'/jobs?status=generated&per=100&lane=all').catch(()=>({jobs:[]})); readyN=(r.jobs||[]).length; }
+    if(needsN==null){ const d=await jget(CH+'/jobs?status=deferred&per=100&lane=all').catch(()=>({jobs:[]})); needsN=(d.jobs||[]).length; }
+  }catch{ return; }
+  const br=$('#badgeReady'); br.style.display=readyN?'grid':'none'; br.textContent=readyN;
+  const bn=$('#badgeNeeds'); bn.style.display=needsN?'grid':'none'; bn.textContent=needsN;
+}
+
+/* ============================ boot ============================ */
+loadDeck(false); refreshBadges();
+</script>
+</body>
+</html>

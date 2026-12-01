@@ -1,0 +1,103 @@
+<!doctype html>
+<!--
+  CHANGE LOG
+  -----------------------------------------------------------------------------
+  SEQ | AUTHOR | DESCRIPTION
+  -----------------------------------------------------------------------------
+  1 | maintainer@emeraldcoastsystemsgroup.com | Follow the shared portal palette and scoped Career branding without changing screen workflows or document paper.
+  3 | maintainer@emeraldcoastsystemsgroup.com | The scores tile opens the Job Board's New matches stage (?view=matches), the list those scores rank.
+  2 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (grade D): Career's first screen offered no working next step. "Your next brief" is shown only when mountConnectedActions renders at least one action (with no connected Office or Social target it rendered none, so whatever was typed was lost). An account with nothing recorded gets one empty state, "No career activity yet", whose one primary Find jobs opens Search Jobs. With data, only tiles that hold a value are shown, with one score window (24 hours), and each tile opens the Job Board stage it counts. The 49-word system paragraph and the "Open the app to begin" line moved into Help; the eyebrow and title are gone (the shell names the screen). Guard: tests/career-review-screen.test.mjs.
+  4 | maintainer@emeraldcoastsystemsgroup.com | Buttons on the design standard's scale (docs/ux/design-standard.md §4.1; Roger F14, 2026-11-06): body-size labels at 600 (15px on a desktop with a fine pointer), 44px, 16px sides, radius m, a solid secondary fill with the control edge, one line; the audience kit's .av-btn keeps the kit's own height, spacing and wrapping.
+  5 | maintainer@emeraldcoastsystemsgroup.com | UX Design Standard sweep: declare DS-00 contract attributes, contain overscroll, and align card radii and typography to the design standard scale.
+  6 | maintainer@emeraldcoastsystemsgroup.com | Career opens as its own application: load the page frame (career-frame.js and its stylesheet), which draws Career's top bar and takes the whole window when the page is the top window or the cockpit frames it.
+  7 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, changes 4, 12, 13 and 14: one name for each page. The empty line says My jobs (was the Job Board). Guard: tests/career-page-names.test.mjs.
+  8 | maintainer@emeraldcoastsystemsgroup.com | Review of 1.55.0, item 9: the tile Application approvals is Career's picks (the summary's label), and its number is the picks My jobs will show, read the way the board reads them (career-stages.js picks()). It counted every record still waiting, including picks the person had already prepared or removed, so it could say more than the list it opens. No tile when none are left.
+  9 | maintainer@emeraldcoastsystemsgroup.com | Recognize actual saved and application activity, share actionable match counts, and keep dated score updates and unavailable counts distinct.
+-->
+<html lang="en" data-theme="midnight" data-career-surface="review" data-ds-category="dashboard" data-ds-first-action="tap"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Career Review</title><link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js"></script><script src="/api/career-hunter/static/career-stages.js"></script>
+<style>
+*{box-sizing:border-box}html,body{overscroll-behavior:contain}body{margin:0;background:var(--bg-primary);color:var(--ink);font:15px/1.55 system-ui}main{max-width:1180px;margin:auto;padding:32px 24px}header{margin-bottom:24px}h1{font-size:24px;letter-spacing:-.02em;margin:8px 0}h2{font-size:18px;margin:0 0 16px}.eyebrow{color:var(--accent);text-transform:uppercase;font-size:12px;letter-spacing:.12em}.hint{color:var(--muted);font-size:14px}#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:24px}.metric,.panel{border:1px solid var(--border);border-radius:14px;background:var(--bg-card)}.metric{padding:18px}.metric strong{display:block;font-size:24px;font-weight:650}.metric span{color:var(--muted);font-size:12px}.layout{display:grid;grid-template-columns:1.05fr 1fr;gap:22px}.panel{padding:24px;min-width:0}.record{border-bottom:1px solid var(--border);padding:16px 0;overflow-wrap:anywhere}.record:first-child{padding-top:0}.record p{color:var(--muted);margin:5px 0 12px;font-size:14px}label{display:block;color:var(--muted);font-size:12px;margin:15px 0 6px}input,textarea,select{font:inherit;color:var(--ink);background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:10px;width:100%;padding:11px;display:block;margin-top:7px}textarea{min-height:190px;resize:vertical}button,a{font:inherit}button{font:var(--ds-text-body,400 16px/24px system-ui,sans-serif);font-weight:600;color:var(--ds-ink,var(--ink));background:var(--ds-surface-2,var(--bg-tertiary,#ffffff0c));border:1px solid var(--ds-line-control,var(--border-color,#ffffff25));border-radius:var(--ds-radius-m,10px);padding:0 16px;cursor:pointer}button:where(:not(.av-btn)){min-height:44px;margin:4px 8px 4px 0;white-space:nowrap}button:hover{background:var(--ds-surface-3,var(--bg-card-hover,#ffffff1c))}button:disabled{opacity:1;color:var(--ds-ink-disabled,var(--muted));background:var(--ds-surface-2,var(--bg-tertiary,#ffffff0c));cursor:wait}.primary{background:var(--ds-accent,var(--accent-primary,#b7beff));border-color:var(--ds-accent,var(--accent-primary,#b7beff));color:var(--ds-on-accent,var(--text-on-accent,#151b34));font-weight:600}.primary:hover{background:var(--ds-accent,var(--accent-primary,#b7beff));box-shadow:inset 0 0 0 1px var(--ds-on-accent,#fff)}a{color:var(--accent)}#status{min-height:24px;color:var(--accent);overflow-wrap:anywhere}.connected-app-actions{display:flex;flex-wrap:wrap;margin-top:16px}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}@media(max-width:720px){main{padding:18px 16px}.layout{grid-template-columns:1fr}.panel{padding:18px}}
+.table-scroll{overflow:auto}.records{width:100%;border-collapse:collapse;font-size:14px}.records th{text-align:left;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}.records td{padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top}.records strong.item{display:inline;font-size:inherit;font-weight:600}.records td:last-child{white-space:nowrap}#records>p.hint{margin:10px 0 0;line-height:1.5}.records th .ks-sort{all:unset;display:inline-flex;align-items:center;gap:5px;cursor:pointer;font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit}.records th .ks-sort::after{content:'';border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:5px solid currentColor;opacity:.28}.records th[aria-sort] .ks-sort::after{opacity:1;color:var(--accent)}.records th[aria-sort=descending] .ks-sort::after{transform:rotate(180deg)}
+a.metric{display:block;text-decoration:none;color:inherit;min-height:44px}a.metric:hover{border-color:var(--ds-accent)}.layout.solo{grid-template-columns:1fr}details.help{margin-top:18px;color:var(--ds-ink-2);font-size:14px}details.help>summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+</style><link rel="stylesheet" href="/api/career-hunter/static/career-theme.css">
+<script src="/ui/kernel/table.js" defer></script><link rel="stylesheet" href="/api/career-hunter/static/career-frame.css"><script src="/api/career-hunter/static/career-frame.js"></script></head><body><main data-ds-work><div id="metrics" aria-label="Saved work metrics"></div><section id="empty" class="ck-empty" hidden><div class="ck-empty-icon" aria-hidden="true">💼</div><h2>No career activity yet</h2><p>Search open roles and save the ones you want to My jobs.</p><a class="ck-primary" id="findJobs" data-career-tool="career-search" href="/api/career-hunter/search-ui">Find jobs</a></section><div class="layout" id="layout"><section class="panel" id="recordedPanel"><h2>Recorded work</h2><div id="records">Loading saved evidence…</div><button id="refresh">Refresh evidence</button></section><section class="panel" id="briefPanel" hidden><h2>Your next brief</h2><label>Title<input id="title" maxlength="120" placeholder="What should happen next?"></label><label>Brief<textarea id="notes" maxlength="2000" placeholder="Select recorded work or write a new brief."></textarea></label><label>Source link<input id="sourceUrl" type="url" maxlength="2000"></label><div class="connected-app-actions"></div><p id="status" role="status" aria-live="polite"></p><p class="hint">Connected actions open editable drafts. Review and approve any publishing or generation in the destination app.</p></section></div><details class="help" id="help" hidden><summary>Help</summary><div id="helpText"></div></details></main><script src="/api/career-hunter/static/career-job-actions.js"></script><script src="/api/career-hunter/static/career-navigation.js"></script><script type="module">
+import {receiveHandoff} from '/cockpit/js/app-handoff.js';
+import {mountConnectedActions} from '/cockpit/js/app-workflows.js';
+const app="career-hunter",title=document.querySelector('#title'),notes=document.querySelector('#notes'),sourceUrl=document.querySelector('#sourceUrl'),status=document.querySelector('#status');
+const fill=c=>{title.value=String(c.title||'').slice(0,120);notes.value=String(c.notes||'').slice(0,2000);sourceUrl.value=c.sourceUrl||'';};
+receiveHandoff({app,action:'prepare-brief',version:1,contextType:'research-brief',fields:['title','notes','sourceUrl']},fill);
+const actionHost=document.querySelector('.connected-app-actions');
+try{await mountConnectedActions({app,element:actionHost,contextForOffer:()=>notes.value.trim()?{title:title.value.trim(),notes:notes.value.trim(),sourceUrl:sourceUrl.value.trim()}:null});}catch(_){/* no connected target: the brief stays hidden */}
+/* The brief only exists to hand work to a connected app; with no action it would take text and lose it. */
+const hasActions=()=>Boolean(actionHost.querySelector('button,a'));
+document.querySelector('#briefPanel').hidden=!hasActions();
+/* Actionable sets open their own views; dated activity never links as if it were the same set. */
+const TILE_TARGETS={'approval-review':['career-board','/api/career-hunter/board-native?view=approve'],'new-matches':['career-board','/api/career-hunter/board-native?view=matches&page=1'],'saved-jobs':['career-board','/api/career-hunter/board-native?view=saved'],'preparing-applications':['career-board','/api/career-hunter/board-native?view=queue'],'pipeline-applications':['career-board','/api/career-hunter/board-native?view=status'],'earlier-preparation':['career-board','/api/career-hunter/board-native?view=queue&earlier=1&page=1']};
+const HELP_ONLY=/^(No saved work yet\. Open the app to begin\.|Separates pending application approvals)/;
+const hasValue=m=>m&&m.id!=='scored-5d'&&/^\d+$/.test(String(m.value))&&Number(m.value)>0;
+const isCount=value=>Number.isSafeInteger(value)&&value>=0;
+const localInstants=t=>String(t).replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})/g,m=>{const d=new Date(m);return Number.isFinite(d.getTime())?d.toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):m;});
+/** @description Read actual owner activity without turning an unavailable answer into zero. @returns {Promise<object|null>} Stats or unknown. */
+async function readStats(){try{const response=await fetch('/api/'+app+'/jobs/stats',{cache:'no-store'});return response.ok?await response.json():null;}catch{return null;}}
+/** @description Keep saved and application pipeline sets distinct from scoring history. @param {object|null} stats @returns {object[]} Metrics. */
+function activityMetrics(stats){
+  return [['new-matches','New matches',stats?.matches],['saved-jobs','Saved jobs',stats?.saved],['preparing-applications','Getting ready',stats?.queued],['pipeline-applications','Applications',stats?.tracked],['earlier-preparation','Earlier preparation',stats?.earlierPreparation]]
+    .filter(([, ,value])=>isCount(value)).map(([id,label,value])=>({id,label,value:String(value)}));
+}
+/** @description Explain unavailable sets instead of declaring an empty career. @param {object|null} stats @returns {string} Warning or empty. */
+function countWarning(stats){
+  if(!stats||!['saved','queued','tracked'].every(key=>isCount(stats[key])))return 'Saved jobs and applications could not be checked.';
+  return isCount(stats.matches)?'':'New matches could not be checked.';
+}
+/** @description Render only real nonzero metrics; historical activity stays an unlinked fact. @param {object[]} rows @returns {void} */
+function drawMetrics(rows){
+  const host=document.querySelector('#metrics');host.replaceChildren();
+  for(const m of rows.filter(hasValue)){
+    const target=TILE_TARGETS[m.id],card=document.createElement(target?'a':'div');card.className='metric';
+    if(target){card.href=target[1];card.dataset.careerTool=target[0];}
+    const value=document.createElement('strong'),label=document.createElement('span');value.textContent=m.value;label.textContent=m.label;card.append(value,label);host.append(card);
+  }
+}
+/** @description Separate saved evidence, plain notes and help without inventing personal activity. @param {object[]} items @returns {object} Sections. */
+function evidenceParts(items){
+  const rows=[],notes=[],help=[];
+  for(const item of items){const context=item.actions?.[0]?.context;if(HELP_ONLY.test(String(item.text||'')))help.push(item.text);else if(!item.detail&&!context)notes.push(item.text);else rows.push({item,context});}
+  return {rows,notes,help};
+}
+/** @description Draw actual recorded evidence and available next actions, keeping employer text inert. @param {object[]} rows @param {string[]} notes @returns {void} */
+function drawEvidence(rows,notes){
+  const list=document.querySelector('#records');list.replaceChildren();
+  if(rows.length){
+    const wrap=document.createElement('div'),table=document.createElement('table');wrap.className='table-scroll';table.className='records';table.setAttribute('data-sortable','');
+    const header=table.createTHead().insertRow();for(const h of ['Item','Detail','']){const th=document.createElement('th');th.textContent=h;if(!h)th.setAttribute('data-sortable','false');header.append(th);}
+    const body=table.createTBody();
+    for(const {item,context} of rows){
+      const row=body.insertRow(),nameCell=row.insertCell(),detail=row.insertCell(),action=row.insertCell(),name=document.createElement('strong');name.className='item';name.textContent=item.text;nameCell.append(name);detail.textContent=localInstants(item.detail||'');
+      if(context&&hasActions()){const button=document.createElement('button');button.textContent='Use this evidence';button.addEventListener('click',()=>{fill(context);status.textContent='Evidence loaded. Edit the brief before continuing.';});action.append(button);}
+    }
+    wrap.append(table);list.append(wrap);
+  }
+  for(const text of notes){const note=document.createElement('p');note.className='hint';note.textContent=text;list.append(note);}
+}
+/** @description Keep the empty state honest after all saved/pipeline sources have been checked. @param {boolean} empty @param {string[]} help @returns {void} */
+function drawState(empty,help){
+  document.querySelector('#empty').hidden=!empty;document.querySelector('#recordedPanel').hidden=empty;document.querySelector('#layout').classList.toggle('solo',document.querySelector('#briefPanel').hidden||empty);
+  document.querySelector('#helpText').replaceChildren(...help.filter(text=>!/^No saved work yet/.test(text)).map(text=>{const note=document.createElement('p');note.textContent=text;return note;}));
+  document.querySelector('#help').hidden=!document.querySelector('#helpText').children.length;
+}
+/** @description Refresh saved sets and dated evidence, preserving known activity even if another source fails. @returns {Promise<void>} */
+async function refresh(){
+  const stats=await readStats(),activity=activityMetrics(stats);drawMetrics(activity);
+  try{
+    const response=await fetch('/api/'+app+'/home-summary',{cache:'no-store'}),data=await response.json();if(!response.ok)throw Error('Saved evidence cannot be checked right now.');
+    const waiting=(data.metrics||[]).find(m=>m&&m.id==='approval-review'&&Number(m.value)>0);
+    const picked=waiting&&window.CareerStages?await CareerStages.picks().then(rows=>rows.length).catch(()=>null):null;
+    const shown=(data.metrics||[]).filter(m=>m&&m.id!=='tracked-applications').map(m=>m.id==='approval-review'&&picked!==null?{...m,value:String(picked)}:m);
+    drawMetrics([...activity,...shown]);const {rows,notes,help}=evidenceParts(data.items||[]),warning=countWarning(stats);if(warning)notes.push(warning);
+    drawEvidence(rows,notes);drawState(!rows.length&&!notes.length&&!document.querySelector('#metrics').children.length,help);
+  }catch(error){drawEvidence([],[error.message,...(countWarning(stats)?[countWarning(stats)]:[])]);drawState(false,[]);}
+}
+document.querySelector('#refresh').addEventListener('click',refresh);
+await refresh();
+</script></body></html>

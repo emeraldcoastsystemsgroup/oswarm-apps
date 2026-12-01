@@ -1,0 +1,960 @@
+# 0.4.0 | maintainer@emeraldcoastsystemsgroup.com | Implement RP-PDF-01..10 and RP-ALL-01 end to end: select-text markup (/Highlight, /Underline, /StrikeOut with /QuadPoints), ink pen and stroke eraser, per-caller drawn/image signatures with forced RLS, vector check/cross marks, blank-page insertion, multi-photo PDF creation, PDF stream/image compression, standards-compliant .docx/.xlsx/.pptx export, single/two-page reading layout and night reading mode.
+# 0.3.0 | maintainer@emeraldcoastsystemsgroup.com | The oshal design standard (docs/ux/design-standard.md §5.1; Acrobat and PDFgear, REFP CONVENTIONS §5.2): with no PDFs the editor opens on a blank Letter page where a tap types, with PDFs on their thumbnails and one New; one app row (document menu, Search, Undo, Redo, one primary, More); editing by mode (Annotate, Edit, Sign, Pages, Concierge) with one strip each and Done; Highlight and Note placed by drag or tap; opaque top-layer menus and sheets the phone's Back closes; in-page confirms; the functions both references have that oshal lacks shown greyed as Not available yet (RP-PDF-01..10, RP-ALL-01). No route, permission or binding change.
+# 0.2.4 | maintainer@emeraldcoastsystemsgroup.com | Phones, the trial check (2026-11-06): one app bar row (title, Save, More); the Document menu and Download PDF wait in More.
+# 0.2.3 | maintainer@emeraldcoastsystemsgroup.com | Phones (Roger, trial.oswarm.ai, 2026-11-06, F5): Upload a PDF opens a document in one step and Blank page opens a blank Letter page from the empty state; the Document menu opens as an opaque sheet and lists only what the seat can do now; Export, Undo and Redo move into More.
+# CHANGE LOG: request-key | maintainer@emeraldcoastsystemsgroup.com | 0.2.2: issue fresh contract request keys and reject edit keys outside the existing backend UUID contract.
+# 0.2.1 | maintainer@emeraldcoastsystemsgroup.com | Give the live document concierge exact native content-edit and real approval-card guidance.
+# CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Declare exact original PDF contracts using supported native tool schema nodes.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 0.1.1: await actual automatic PDF saves before concierge reads and refresh the same document on return.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 0.1.3: bounded field lookup uses optional query on the existing canonical read-tool path.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 0.1.4: expose actual crop coordinates and valid native text placement; reject invalid annotations before queueing.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 0.1.5: the workbench page follows the portal theme contract and the kernel screen layout (one type scale, aligned labelled fields, glass cards, a document table, phone layout).
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 0.1.6: the workbench page is an editor layout: a top bar with the document actions, a left rail with documents and sources, the pages in the middle and a right inspector with the tools, each pane scrolling on its own.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Release 0.4.1 (concierge audit batch 1, store PR of 2026-11-12): the side-chat bot runs inline and its persona follows Create's create-editor (plain-prose rule, ```tool_call fence, runtime harness claude-code). This entry was missing from that release.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Release 0.4.2 (tool parity batch 1: CREATE-TOOL-PDF-WORKBENCH-08, -05, -03): add pdf-export, pdf-delete-source and pdf-go-to-page concierge tools, surface custom ops, annotation list edit/move/delete UI and reader zoom/fit-width/page-jump/text-copy/print controls.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 0.4.3: keep the registered approval browser case focused through the real chat message field and preserve owner revalidation.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 0.4.4: Register independent opening and decoded text/image acceptance for actual PDF-converted Office artifacts.
+# 0.4.5 | maintainer@emeraldcoastsystemsgroup.com | Make the original-owner PDF contract discoverable for ordinary edit requests.
+name: pdf-workbench
+suite: ai-creative
+displayName: PDF Workbench
+description: >-
+  Select and edit actual PDF text, images and shapes in a shared document workspace. Owned
+  source assets, page organization, forms, annotations, history and native PDF exports.
+version: 0.4.5
+runtime: process
+lastingStorage: true
+status: active
+scope: public
+uses:
+  - application-authorization
+  - test-catalog
+  - app-dependencies
+  - experience-roles
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+authorization:
+  version: 1
+  catalog: authorization.yaml
+  roleTemplates:
+    - id: administrator
+      version: 1
+      label: PDF Workbench Administrator
+      members:
+        - { app: pdf-workbench, role: administrator }
+    - id: editor
+      version: 1
+      label: PDF Editor
+      members:
+        - { app: pdf-workbench, role: creator }
+        - { app: pdf-workbench, role: editor }
+        - { app: pdf-workbench, role: exporter }
+        - { app: pdf-workbench, role: ocr }
+chatBot: pdf-editor
+rating:
+  memoryMb: { low: 32, high: 768, basis: declared }
+  features:
+    - id: pdf-editing-command
+      unit: editing command
+      tier: T1
+      generation: none
+      degrade: disable
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: pdf-workbench
+  ref: main
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/pdf-workbench/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+  - module: routes/application.mjs
+    factory: createPdfRoutes
+    mountPath: /api/pdf-workbench
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/pdf-workbench/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+migrations:
+  - migrations/001-pdf-workbench.sql
+  - migrations/native/001-pdf-workbench.sql
+  - migrations/002-image-assets.sql
+  - migrations/native/002-image-assets.sql
+  - migrations/003-signatures-and-preferences.sql
+  - migrations/native/003-signatures-and-preferences.sql
+nativeMigrations:
+  - id: migrations/001-pdf-workbench.sql
+    native: skip
+    reason: >-
+      Native final schema retains original-person physical scope and immutable triggers; PostgreSQL
+      additionally applies forced original-owner RLS policies.
+  - id: migrations/002-image-assets.sql
+    native: skip
+    reason: Native image assets use the matching physical-namespace migration; PostgreSQL additionally forces owner policies.
+  - id: migrations/003-signatures-and-preferences.sql
+    native: skip
+    reason: Native signatures and view preferences use the matching physical-namespace migration; PostgreSQL additionally forces two-arm owner policies.
+summary:
+  path: /api/pdf-workbench/home-summary
+  tilesPointer: /metrics
+  itemsPointer: /items
+ui:
+  static:
+    - toolName: pdf-workbench
+      label: PDF workbench
+      icon: codicon codicon-file-pdf
+      iframeUrl: /api/pdf-workbench/app
+      section: top
+ribbon:
+  defaultView: pdf-workbench
+  hideChatPanel: true
+surface:
+  ops: [context, custom, notify]
+bots:
+  - agentId: b28df8cb-1a16-40a4-9b3e-3da4d8f1c129
+    name: pdf-editor
+    persona: personas/pdf-editor.yaml
+    posture: inline
+    role: creative/pdf-editor
+    capabilities:
+      - pdf-revision-inspection
+      - pdf-page-organization
+      - pdf-form-filling
+      - pdf-annotations
+    selectorDescriptor: >-
+      Choose for actual bounded PDF text/image/shape editing, owned page organization, supported
+      forms, annotations and explicit English OCR. Do not claim text reflow, redaction or signing.
+    routingKeywords:
+      - PDF
+      - page reorder
+      - fill PDF form
+      - PDF annotation
+tools:
+  - name: pdf-editing-contract
+    displayName: PDF editing contract
+    type: api
+    category: creative
+    description: >-
+      Read the saved PDF editing contract for a sticky note, annotation, text, form field or page change.
+      It returns the current operation rules and fresh request key before proposing an owned edit.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/pdf-workbench/editing-contract
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties: {}
+      required: []
+    usageInstructions: >-
+      Read the closed operation schemas, coordinate system, bounds and unsupported formats before
+      editing.
+    routingTags:
+      - pdf
+      - document
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-list-sources
+    displayName: List owned PDF originals
+    type: api
+    category: creative
+    description: List owned PDF originals under current original-owner permission.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/pdf-workbench/sources?receipt=1
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties: {}
+      required: []
+    usageInstructions: Choose returned owner-scoped original source UUIDs; do not invent paths or owners.
+    routingTags:
+      - pdf
+      - document
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-list-documents
+    displayName: List owned PDFs
+    type: api
+    category: creative
+    description: List owned PDFs under current original-owner permission.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/pdf-workbench/documents
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties: {}
+      required: []
+    usageInstructions: Choose an actual owned document and current saved revision.
+    routingTags:
+      - pdf
+      - document
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-read-document
+    displayName: Read PDF revision receipt
+    type: api
+    category: creative
+    description: Read PDF revision receipt with actual page cropBox bounds and optional textAnnotationRect under current original-owner permission.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/pdf-workbench/documents/{input.id}?revision={input.revision}&receipt=1
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        revision:
+          type: integer
+          minimum: 1
+          maximum: 100
+      required:
+        - id
+        - revision
+    usageInstructions: >-
+      Pin this exact revision. This receipt includes saved page IDs, actual cropBox bounds and
+      optional textAnnotationRect. Use that placement for text when unspecified; never assume paper size. For a
+      requested form value use pdf-read-model-part with part form-fields and the optional query name fragment instead
+      of enumerating fields one at a time.
+      Additive annotations preserve untouched objects. Inspect only parts needed for the change
+      and reserve a tool step for its actual approval card; a receipt is not the full model.
+    routingTags:
+      - pdf
+      - document
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-read-model-part
+    displayName: Read PDF model part
+    type: api
+    category: creative
+    description: >-
+      Read a saved native model part under current original-owner permission. For a requested form
+      value, set part to form-fields, query to the literal case-insensitive name fragment
+      (for example name), and offset to 0. This bounded lookup returns up to eight exact saved values
+      within 8192 bytes and explicit nextOffset. Use receipt page IDs for additive edits and reserve
+      a tool step for the real approval card; do not enumerate unrelated fields or annotations.
+    executor:
+      executorType: api
+      apiEndpoint: >-
+        GET
+        /api/pdf-workbench/documents/{input.id}/model/{input.part}/{input.offset}?revision={input.revision}&query={input.query}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        revision:
+          type: integer
+          minimum: 1
+          maximum: 100
+        part:
+          type: string
+          enum:
+            - pages
+            - annotations
+            - fields
+            - form-fields
+            - objects
+            - object-text
+            - image-assets
+        query:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Optional literal case-insensitive name fragment for bounded form-fields lookup; omit for legacy single-item reads.
+        offset:
+          type: integer
+          minimum: 0
+          maximum: 4095
+      required:
+        - id
+        - revision
+        - part
+        - offset
+    usageInstructions: >-
+      Offset zero starts a saved part. The legacy pages/annotations/fields/form-fields selectors
+      return one value when query is omitted; form-fields with query returns bounded matching values.
+      Follow nextOffset only when more requested matches are needed; never mix revisions. Use
+      receipt page IDs directly, preserve untouched objects with native additive operations and
+      reserve the real approval step instead of enumerating unrelated parts.
+    routingTags:
+      - pdf
+      - document
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-read-page-text
+    displayName: Read selectable PDF text
+    type: api
+    category: creative
+    description: Read selectable PDF text under current original-owner permission.
+    executor:
+      executorType: api
+      apiEndpoint: >-
+        GET
+        /api/pdf-workbench/documents/{input.id}/text/{input.page}/{input.offset}?revision={input.revision}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        revision:
+          type: integer
+          minimum: 1
+          maximum: 100
+        page:
+          type: integer
+          minimum: 0
+          maximum: 31
+        offset:
+          type: integer
+          minimum: 0
+          maximum: 1048576
+      required:
+        - id
+        - revision
+        - page
+        - offset
+    usageInstructions: Concatenate exact UTF-16 chunks at nextOffset; a scanned page may have no selectable text.
+    routingTags:
+      - pdf
+      - document
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-import-artifact
+    displayName: Import owned PDF artifact
+    type: api
+    category: creative
+    description: Import owned PDF artifact under current original-owner permission.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/pdf-workbench/sources/import-artifact
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        ref:
+          type: string
+          minLength: 68
+          maxLength: 68
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        requestKey:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - ref
+        - title
+        - requestKey
+    usageInstructions: >-
+      Use a real owned native artifact handle; ordinary PDFs only, at most4MiB. Capture original
+      bytes; do not call the legacy builtin extraction relay.
+    routingTags:
+      - pdf
+      - document
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-create-document
+    displayName: Create PDF derivative
+    type: api
+    category: creative
+    description: Create PDF derivative under current original-owner permission.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/pdf-workbench/documents
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        source:
+          type: string
+          minLength: 36
+          maxLength: 36
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        requestKey:
+          type: string
+          minLength: 36
+          maxLength: 36
+        indices:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            type: integer
+            minimum: 0
+            maximum: 31
+      required:
+        - source
+        - title
+        - requestKey
+    usageInstructions: >-
+      Create a new owned derivative from the returned original source. Optional indices select
+      source pages, zero based. Original remains immutable.
+    routingTags:
+      - pdf
+      - document
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-apply-operations
+    displayName: Save PDF operations
+    type: api
+    category: creative
+    description: |
+      INVOKE THIS TOOL to propose a real PDF edit. Only its returned native proposal creates the controller's approval card.
+      Markdown, a text description headed "approval card", or a promise to edit is NOT a card and does NOT edit anything.
+      First read pdf-editing-contract and only the needed current saved objects through pdf-read-model-part.
+      Send {id,baseRevision,requestKey,operations}; operations is an ARRAY, not operationsJson or code.
+      Copy requestKey unchanged from the just-read pdf-editing-contract response for a new intended edit, and real page/object IDs from the owned saved read.
+      To change an existing editable text run, copy its real page and stable object fields, and set ONLY properties.text:
+      TEXT_OBJECT_OPERATION_JSON
+      {"op":"update-object","page":"actual-page-instance-uuid","object":"actual-selected-object-id","properties":{"text":"New native text"}}
+      END_TEXT_OBJECT_OPERATION_JSON
+      Text must be printable Latin-1 and the read must declare textEditable:true. Preserve font, size, geometry and paint by omitting them.
+      If text is locked, respect its font/encoding findings; never silently choose another font or expose hidden text.
+      Other operations must follow the actual closed editing contract; annotation rectangles must fit the read cropBox.
+      After reading, CALL pdf-apply-operations with the requested typed operation. Then explain the returned real proposal.
+      Do not fabricate a card in your reply. Wait for the person's controller approval before reporting any mutation.
+      A released202 means queued, not saved; read pdf-job-status until ready before naming the saved revision.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/pdf-workbench/documents/{input.id}/revisions
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 100
+        requestKey:
+          description: Copy requestKey unchanged from the just-read editing contract response for this new edit; never invent it. Read a fresh contract for each new intent; retry an uncertain result with the identical key and body.
+          type: string
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+          minLength: 36
+          maxLength: 36
+        operations:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              op:
+                type: string
+                enum: [reorder, rotate, remove, extract, merge, insert-blank, annotate, remove-annotation, update-annotation, update-object, delete-object, add-object, fill]
+              pageIds:
+                type: array
+                minItems: 1
+                maxItems: 32
+                uniqueItems: true
+                items: { type: string, minLength: 36, maxLength: 36 }
+              page: { type: string, minLength: 36, maxLength: 36 }
+              degrees: { type: integer, enum: [90, 180, 270] }
+              source: { type: string, minLength: 36, maxLength: 36 }
+              position: { type: integer, minimum: 0, maximum: 32 }
+              indices:
+                type: array
+                minItems: 1
+                maxItems: 32
+                items: { type: integer, minimum: 0, maximum: 31 }
+              object: { type: string, minLength: 2, maxLength: 36 }
+              properties:
+                type: object
+                additionalProperties: false
+                properties:
+                  rect: { type: array, minItems: 4, maxItems: 4, items: { type: number } }
+                  text: { type: string, minLength: 1, maxLength: 4000 }
+                  font: { type: string, maxLength: 64 }
+                  fontSize: { type: number, minimum: 1, maximum: 256 }
+                  fill: { type: string, minLength: 6, maxLength: 6 }
+                  stroke: { type: string, minLength: 6, maxLength: 6 }
+                  strokeWidth: { type: number, minimum: 0, maximum: 40 }
+                  opacity: { type: number, minimum: 0, maximum: 1 }
+                  color: { type: string, minLength: 6, maxLength: 6 }
+                  page: { type: string, minLength: 36, maxLength: 36 }
+                  quadPoints:
+                    type: array
+                    minItems: 1
+                    maxItems: 64
+                    items: { type: array, minItems: 8, maxItems: 8, items: { type: number } }
+                  points:
+                    type: array
+                    minItems: 2
+                    maxItems: 256
+                    items: { type: array, minItems: 2, maxItems: 2, items: { type: number } }
+              item:
+                type: object
+                additionalProperties: false
+                properties:
+                  id: { type: string, minLength: 36, maxLength: 36 }
+                  kind: { type: string, enum: [text, rectangle, ellipse, image, check, cross] }
+                  rect: { type: array, minItems: 4, maxItems: 4, items: { type: number } }
+                  asset: { type: string, minLength: 36, maxLength: 36 }
+                  text: { type: string, minLength: 1, maxLength: 4000 }
+                  font: { type: string, maxLength: 64 }
+                  fontSize: { type: number, minimum: 1, maximum: 256 }
+                  fill: { type: string, minLength: 6, maxLength: 6 }
+                  stroke: { type: string, minLength: 6, maxLength: 6 }
+                  strokeWidth: { type: number, minimum: 0, maximum: 40 }
+                  opacity: { type: number, minimum: 0, maximum: 1 }
+                required: [id, kind, rect]
+              annotation:
+                type: object
+                additionalProperties: false
+                properties:
+                  id: { type: string, minLength: 36, maxLength: 36 }
+                  page: { type: string, minLength: 36, maxLength: 36 }
+                  kind: { type: string, enum: [text, highlight, underline, strikethrough, ink] }
+                  rect: { type: array, minItems: 4, maxItems: 4, items: { type: number } }
+                  text: { type: string, maxLength: 2000 }
+                  strokeWidth: { type: number, minimum: 0.5, maximum: 24 }
+                  quadPoints:
+                    type: array
+                    minItems: 1
+                    maxItems: 64
+                    items: { type: array, minItems: 8, maxItems: 8, items: { type: number } }
+                  points:
+                    type: array
+                    minItems: 2
+                    maxItems: 256
+                    items: { type: array, minItems: 2, maxItems: 2, items: { type: number } }
+                  color: { type: string }
+                required: [id, page, kind, rect]
+              id: { type: string, minLength: 36, maxLength: 36 }
+              name: { type: string, maxLength: 512 }
+              value: { type: string, maxLength: 4096 }
+            required: [op]
+      required:
+        - id
+        - baseRevision
+        - requestKey
+        - operations
+    usageInstructions: >-
+      Explain exact edits and hold approval. Read actual page cropBox bounds from pdf-read-document.
+      For content edits, read objects model part for actual stable object and page IDs. Use update-object
+      with closed typed properties or add-object with item. Preserve untouched content; no text reflow
+      or certified redaction is offered. Text uses printable Latin-1 and supported standard fonts.
+      For unspecified text placement use its textAnnotationRect; every rect must fit that page.
+      Read objects with query equal to the exact selected page/object identity; use object-text
+      with the same query for bounded complete text chunks. Read image-assets with a literal name
+      fragment to insert an actual owned image asset by UUID. Supply closed operations and latest baseRevision.202 is
+      queued, not saved. Poll the returned job; only ready proves a new revision.
+    routingTags:
+      - pdf
+      - document
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-restore-revision
+    displayName: Restore PDF history
+    type: api
+    category: creative
+    description: Restore PDF history under current original-owner permission.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/pdf-workbench/documents/{input.id}/revisions
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 100
+        restoreRevision:
+          type: integer
+          minimum: 1
+          maximum: 100
+        requestKey:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+        - baseRevision
+        - restoreRevision
+        - requestKey
+    usageInstructions: Restore appends a new derivative revision; never overwrite prior history. Poll job to ready.
+    routingTags:
+      - pdf
+      - document
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-start-ocr
+    displayName: OCR selected PDF pages
+    type: api
+    category: creative
+    description: OCR selected PDF pages under current original-owner permission.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/pdf-workbench/documents/{input.id}/ocr
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        revision:
+          type: integer
+          minimum: 1
+          maximum: 100
+        pageIds:
+          type: array
+          minItems: 1
+          maxItems: 32
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 36
+            maxLength: 36
+        language:
+          const: eng
+          type: string
+        requestKey:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+        - revision
+        - pageIds
+        - language
+        - requestKey
+    usageInstructions: >-
+      Select at most10 actual page instance UUIDs from saved revision. Explicit English OCR returns
+      confidence/uncertainty; never silently replace original PDF or assert perfect extraction.
+    routingTags:
+      - pdf
+      - document
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-job-status
+    displayName: Read PDF job receipt
+    type: api
+    category: creative
+    description: Read PDF job receipt under current original-owner permission.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/pdf-workbench/jobs/{input.id}?receipt=1
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+    usageInstructions: >-
+      queued/rendering remain incomplete. ready revision receipt is committed; OCR text is
+      separately paged. Failed/cancelled identical intents need a fresh requestKey for an explicit
+      retry.
+    routingTags:
+      - pdf
+      - document
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-read-ocr-text
+    displayName: Read OCR result text
+    type: api
+    category: creative
+    description: Read OCR result text under current original-owner permission.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/pdf-workbench/jobs/{input.id}/ocr/{input.page}/{input.offset}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        page:
+          type: integer
+          minimum: 0
+          maximum: 9
+        offset:
+          type: integer
+          minimum: 0
+          maximum: 1048576
+      required:
+        - id
+        - page
+        - offset
+    usageInstructions: >-
+      Follow nextOffset while preserving the job and returned original pageId. Report
+      language/confidence/quality/uncertainty.
+    routingTags:
+      - pdf
+      - document
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-cancel-job
+    displayName: Cancel PDF job
+    type: api
+    category: creative
+    description: Cancel PDF job under current original-owner permission.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/pdf-workbench/jobs/{input.id}/cancel
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+    usageInstructions: Cancel an active owned job only when requested. Completed revisions remain saved.
+    routingTags:
+      - pdf
+      - document
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-delete-document
+    displayName: Delete PDF derivative history
+    type: api
+    category: creative
+    description: Delete PDF derivative history under current original-owner permission.
+    executor:
+      executorType: api
+      apiEndpoint: DELETE /api/pdf-workbench/documents/{input.id}
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+    usageInstructions: >-
+      Delete all derivative history only when explicitly requested. Original sources remain retained
+      and require separate unused-source deletion.
+    routingTags:
+      - pdf
+      - document
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-delete-source
+    displayName: Delete unused PDF original
+    type: api
+    category: creative
+    description: >-
+      Delete an unused owned original PDF source under current original-owner delete permission.
+      Refuses deletion if any saved document revision references the source.
+    executor:
+      executorType: api
+      apiEndpoint: DELETE /api/pdf-workbench/sources/{input.source}
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Delete this unused original PDF source. Refuses if any saved document revision still references it.
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        source:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - source
+    usageInstructions: >-
+      Delete an original source only when explicitly requested. Refuses with
+      pdf_source_retained_by_history when any saved revision still uses it.
+    routingTags:
+      - pdf
+      - document
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-export
+    displayName: Export PDF download link
+    type: api
+    category: creative
+    description: >-
+      Return a guarded download link for a saved PDF revision under current original-owner export
+      permission.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/pdf-workbench/documents/{input.id}/export
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Prepare a guarded download link for this saved PDF revision.
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        revision:
+          type: integer
+          minimum: 1
+          maximum: 100
+      required:
+        - id
+    usageInstructions: >-
+      Invoke after explicit export request. Requires approval and fresh export permission; share the
+      returned guarded downloadUrl directly with the person.
+    routingTags:
+      - pdf
+      - document
+      - export
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-go-to-page
+    displayName: Go to PDF page
+    type: api
+    category: creative
+    description: >-
+      Jump the PDF reader view to a 1-based page number of an owned document and return its guarded
+      openUrl and surface navigation operation.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/pdf-workbench/documents/{input.id}/navigate?page={input.page}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        page:
+          type: integer
+          minimum: 1
+          maximum: 32
+      required:
+        - id
+        - page
+    usageInstructions: >-
+      Use a 1-based page number within the document's page count. Returns openUrl with ?document and
+      ?page plus the pdf:go-to-page surfaceOp for the live reader view.
+    routingTags:
+      - pdf
+      - document
+      - navigation
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed

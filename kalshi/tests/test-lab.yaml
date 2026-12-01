@@ -1,0 +1,458 @@
+# CHANGE LOG
+# 1 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (layout only): register home-layout (the account line, one stale chip, the title once, 50 rows then Show more, the phone bottom bar with More).
+# 2 | maintainer@emeraldcoastsystemsgroup.com | The catalog parses again: the market-explainer, markets-routes and quant-contract purposes were plain scalars with a second colon ("Pin the pure explainer: browse rows", "over a stored snapshot: GET /markets", "page agree: chatBot is"), which YAML reads as a mapping and the kernel refuses as the whole package; all three are folded blocks now. The audience-view expectation names the markets load the 1.7.0 Markets tab added to the page's start.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Register grading (1.8.0): the grader on a real PostgreSQL against a stand-in Kalshi over HTTP, and the Scorecard tab grading in Chromium at phone width.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register calibration-rebuild (1.9.0): the walk of Kalshi's settled-market tape in short turns on a real PostgreSQL against a stand-in Kalshi over HTTP, compared with a straight run of the retired study.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Register create-concierge (1.9.1, concierge audit batch 2b): the side-chat quant follows Create's create-editor and still reads only.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Register phone-design (1.10.0, lane kalshiux1): the Markets tab at 412x915, 390x844, 360x780 and 1440x900 in Chromium inside a stand-in for Today's shell; home-layout's expectations follow the 1.10.0 page.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Register scan-refresh-browser and plain-words (1.10.2, lane kalshiux1, after @lane-qa1): Scan now and a newly landed scan refresh the Markets list; no person-facing string says hand, playable, monster or fold. The market-explainer case names the walkthrough's new lead words.
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify the existing metadata-only package smoke without user data or provider calls.
+    level: integration
+    runner: { kind: smoke, smoke: package-readiness }
+    expected: [The installed kalshi readiness marker satisfies the manifest assertions.]
+    prerequisites: []
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: safe-smoke
+  - id: briefing-delivery
+    name: Registered briefing enqueue behavior
+    purpose: Exercise the compiled public scan producer using real alert decisions and isolated task-writer ports.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-briefing-delivery.test.js] }
+    expected:
+      - Declined or failed enqueues never complete missing tasks or mark Jarvis delivery.
+      - Accepted enqueues retain the exact recipient and registered producer session.
+      - Existing package opt-out and separate outward opt-in retain their behavior.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Each case loads a fresh compiled module and uses only in-memory dependency fixtures. }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+  - id: scan-config-alert-rules
+    name: Scan configuration and alert decisions
+    purpose: Run the existing compiled-module configuration, scope, freshness, deduplication and alert-rule tests.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-scan-config.test.js] }
+    expected:
+      - Configuration layers, authority scopes and value bounds retain the declared defaults.
+      - Alert floors, first-seen rules, daily budgets and settlement summaries stay correct.
+      - GET /scan serves only hands whose market is still open and counts the ones that closed after the snapshot was taken.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+  - id: trends
+    name: Saved market trend calculations
+    purpose: Run the existing compiled-module trend calculations without framework services or provider calls.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-trends.test.js] }
+    expected:
+      - Daily cumulative values and rolling settlement windows preserve their mathematics.
+      - Strategy grouping and days-to-verdict projections remain read-only.
+      - Sized paper fills return profit and loss over the ask plus the taker fee, and a total loss is exactly minus one.
+      - A zero-stake pre-registered pick leaves the paper bankroll unchanged and a ruinous run stops at zero.
+      - The paper book compounds every strategy together in grading order and ignores the selected display window.
+      - The starting paper bankroll comes from deployment configuration with the shipped fallback.
+      - The compiled route and surface carry the paper bankroll and label it as paper money.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+  - id: pops
+    name: Price since announced for open alerts
+    purpose: Run the compiled price-move module against an in-memory candle transport and clock, with no provider calls.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-pops.test.js] }
+    expected:
+      - A pick is priced on its own side, and an announced price outside the contract range yields nothing.
+      - Candle prices prefer the book middle, then the last trade, then the period mean, walking back past empty candles.
+      - Reads stay capped per request, spaced under the shared public request limit, and served from the cache inside its window.
+      - One failing or empty market is counted as unavailable and reported to the caller logger, never thrown.
+      - One shared cache serves every caller, so each caller keeps its own announced price and side off a single market read.
+      - The announced-hand read stays scoped to the caller and excludes settled markets.
+      - The compiled route and surface carry the column through the framework candle client.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+  - id: settings-alerts-browser
+    name: Settings and alerts in Chromium
+    purpose: Run the existing Node browser harness over the shipped route and surface using synthetic signed sessions.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-settings-alerts-browser.test.js] }
+    expected:
+      - Caller settings persist within the caller scope and deployment settings require an operator.
+      - Cross-user, anonymous and forged requests fail closed while saved alert results render correctly.
+      - Every Settings label reads its manifest label and allowed range, never a configuration key (sweep 14).
+    prerequisites: [runner:node-test, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: The harness closes Chromium and its loopback HTTP server; settings and accounts exist only in fixture memory. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its company (Business shell) and family (Home shell) audience views through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - On open the company view reads only GET /scan (the saved snapshot), GET /alerts (the ledger and its paper record) and GET /home-summary; it never reads /status, /portfolio or /alerts/pops, which ask Kalshi live, never /trends or /settings, and never writes.
+      - The stats are the count of markets with an edge, the snapshot's age with its freshness, the paper alert record and the recorded alerts over five days; the table of markets with an edge names the rating in words, side, market, ask, net edge, stake, close and risk flags as the snapshot ranks them, capped at ten; the alerts list names each alert's rating in words, side, edge, delivery and settlement outcome, newest first, capped at eight, under the record line.
+      - Waiting for the first scan, a running first scan, the scan switched off, a folded scan, a stale or failed snapshot, an open staking gate, a 401, a 403, a failed snapshot read, a failed or refused alerts read (which never hides the hands), a failed, unavailable or partial home summary and no alerts at all each read as what they are.
+      - Under an audience view the page's own start (the snapshot, markets, alert, settings and trend loads, the pollers, the account read) and its connected-actions mount do not run; without the audience, and without the kit, they run as before.
+      - The card says the ratings in the full page's words (1.10.1). Its rating table is the full page's own EDGE_WORDS (Big edge, Good edge, Small edge, No edge, No estimate), the hands table's Rating column and every alert use it, and nothing the card shows says monster, fold, playable or verdict.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: native-reads
+    name: Scan reads and the portfolio read on the native kernel
+    purpose: Load the compiled scan engine and router with recording ports under OSHAL_EGRESS=kernel and off it - no database, network or Kalshi key.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-native-reads.test.js] }
+    expected:
+      - Under OSHAL_EGRESS=kernel ensureScanSchema sends no SQL, so a read issues no ALTER or index declaration the kernel refuses.
+      - Off the kernel the scan tables are still declared, the alert table with batch_id as migration 076 has it.
+      - GET /portfolio, POST /orders and DELETE /orders/:orderId without a Kalshi connection answer 409 connected:false, never a 404 the kernel serves as a missing asset.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: exchange-state
+    name: Exchange status header
+    purpose: >-
+      The header says trading halted only when a scan read a halted exchange; otherwise the status is unknown.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/kalshi-exchange-state.test.js
+    expected:
+      - No scan yet or a null status reads as unknown.
+      - A scanned halted or active exchange reads as such.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: scan-schedule-and-calibration
+    name: Where the scan runs, and the calibration table it ranks against
+    purpose: >-
+      Load the compiled routes with the native runtime's prediction-markets shape and recording ports - no database,
+      network or Kalshi key - and read the package's own calibration table.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-scan-schedule.test.js] }
+    expected:
+      - Loading the package and building its router starts no timer; the background-scan schedule is a person-activated POST to the mounted /scan/tick.
+      - With no market reader the tick and Scan now answer 503 naming the missing reader, before any SQL.
+      - The package ships data/kalshi-calibration.json (generated 2026-07-13, horizons 24/6/1, a provenance block), and with a reader a scan may run against it.
+      - Before the first scan GET /scan carries the table's generatedAt; a missing table's gate reason is words with no file path.
+      - The page says whether the background scan will run and how old the calibration table is.
+      - On the native kernel a due tick scans and writes the snapshot without asking swarm_applications (the kernel is the authority that an installed, active application is being ticked); off the kernel zero registry rows still mean not installed.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: kalshi-phone-layout
+    name: Kalshi tables on a phone
+    purpose: Render a synthetic scan, scorecard and alert history with the page's own code in Chromium at 412 x 915 and in the 392 x 641 cockpit frame.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/browser/kalshi-phone-layout.test.cjs] }
+    expected:
+      - Scan, Scorecard and Alerts never make the page wider than the screen.
+      - The 12-column scan table keeps every column and scrolls sideways in its own box.
+      - Opening the page and switching tabs writes nothing.
+    prerequisites: [runner:node-test, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: none, cleanup: Each case closes its browser context; pages and answers are synthetic and served inside the browser with no network or server. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: market-title
+    name: Market titles show no markdown markers
+    purpose: Run the shipped marketTitle() out of the surface and read where titles print (sweep 8 showed 'Will average **gas prices** be above...').
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-market-title.test.js] }
+    expected:
+      - A markdown-bold title renders its words in strong with no asterisk; a stray marker is dropped; markup in a title stays escaped.
+      - The scan row and the order dialog print titles through marketTitle.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: market-explainer
+    name: Market walkthrough words and numbers
+    purpose: >-
+      Pin the pure explainer: browse rows, the reasons a market is skipped, fold and playable walkthroughs,
+      the quant's question, open-market filtering.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-market-explainer.test.js] }
+    expected:
+      - A skipped market says why in the evaluator's own terms and is never evaluated.
+      - No edge is explained in cents and percentages with a zero stake; a market with an edge says its stake and paper-only under a closed gate; the headline leads with the rating in the page's words.
+      - Markets that closed since the scan are dropped and counted.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: markets-routes
+    name: Browse and walkthrough routes
+    purpose: >-
+      Run the compiled routes over a stored snapshot: GET /markets filters, sorts and bounds; GET /markets/:ticker answers
+      from the snapshot, else live, with 404/503 refusals; GET /scan ships no browse rows; runScan stores one row per walked market.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-markets-routes.test.js] }
+    expected:
+      - Every open walked market is listed with a verdict headline; closed ones are counted, not listed.
+      - A market outside the last scan is read live and priced against the shipped table; an unknown ticker is 404; no market reader is 503.
+      - Anonymous callers are refused on every route.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Fresh module graphs with in-memory pool and feed fixtures. }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+  - id: quant-contract
+    name: Quant concierge contract
+    purpose: >-
+      Prove the manifest, persona, tools, rating and page agree: chatBot is the declared quant, every tool is an authorized read of a mounted route,
+      the rating names the hosted feature, the Markets tab leads the page.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-quant-contract.test.js] }
+    expected:
+      - The persona authorizes each declared tool and never trades.
+      - Each api tool reads a route the package mounts, read-only and without approval.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: home-layout
+    name: Kalshi home tells the account truth and fits a phone
+    purpose: Run the shipped onceTitle, accountLine, renderFreshLine and the card words from tools/kalshi.html in a VM and read its markup - no browser, server, exchange or order.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/kalshi-home-layout.test.js
+    expected:
+      - A market title shows once when its subtitle repeats it.
+      - A 409 portfolio read says Paper trading with the link that connects an account; a connected account names its environment.
+      - One line says the scan's and the model's age, an old one in amber; Scan now stays on the Scan tab.
+      - A phone gets five equal tabs, Markets, Scan, Account, Scorecard and More; the list shows 50 cards then Show more; Why is a sheet dated by its scan; search and the ticker lookup are one field.
+      - Ratings, prices, close times and the estimate read in plain words.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: prediction-grading
+    name: Predictions past their close are graded from Kalshi's public results
+    purpose: Run the compiled grader on a disposable PostgreSQL carrying this package's migrations, against a stand-in Kalshi over HTTP - no exchange, account or order.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/kalshi-grade.test.js
+    expected:
+      - A closed market's predictions get the outcome, our Brier, the market's Brier and one contract at the recorded ask.
+      - An open market, a market with no result and a market Kalshi does not return stay ungraded; nothing is graded twice.
+      - A long list is asked forty markets a lookup and a run out of time is carried on by the next.
+      - POST /grade grades for the signed-in person only; a tick of the background job that does not scan grades.
+    prerequisites:
+      - runner:node-test
+      - service:postgres-disposable-35689
+      - fixture:store-toolchain
+      - fixture:loopback-http
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Each case creates its own database on the disposable test PostgreSQL and drops it.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: calibration-rebuild
+    name: The calibration table is rebuilt from Kalshi's settled markets in short turns
+    purpose: Run the package's calibration walk on a disposable PostgreSQL carrying this package's migrations, against a stand-in Kalshi over HTTP, and compare its table with a straight run of the retired study over the same tape - no exchange, account or order.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/kalshi-calibration-walk.test.js
+        - tests/kalshi-calibration-build.test.js
+    expected:
+      - Many short turns give exactly the table a straight run of the retired study gives, fifteen-minute series and unusable markets left out, 60 a series and 400 a category.
+      - A turn cut short carries on where it stopped; a failed series list stops a turn and the next finishes the walk.
+      - A table under thirty days old is kept, an older one is rebuilt, and only the newest walk is kept.
+      - The background tick takes a turn with the time it has left, and the pages then read the rebuilt table and say so.
+      - No statement sorts, merges on conflict or picks distinct rows in the database.
+    prerequisites:
+      - runner:node-test
+      - service:postgres-disposable-35689
+      - fixture:store-toolchain
+      - fixture:loopback-http
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Each case creates its own database on the disposable test PostgreSQL and drops it.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 256
+    installation: never
+  - id: scorecard-grading-browser
+    name: The Scorecard grades what is waiting, on a phone
+    purpose: Open tools/kalshi.html in Chromium at 412 px against a scripted API and drive the Scorecard tab - no server, exchange or order.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/browser/kalshi-scorecard-grading.test.cjs
+    expected:
+      - Opening the tab walks POST /grade until the list is done and the table shows the new counts.
+      - What Kalshi has no result for is said in words with Grade now left to press.
+      - An unreachable Kalshi is said in words; with nothing waiting no call is made.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: create-concierge
+    name: Kalshi's side chat follows the Create concierge pattern
+    purpose: >-
+      Prove (concierge audit batch 2b, 1.9.1) that kalshi-quant, the chatBot and the package's only bot, runs inline
+      explicitly and that its persona follows Create's create-editor - the plain-prose answer rule, the tool_call fence
+      the kernel parses, runtime harness claude-code - while every tool stays a GET of one market, the market list or the
+      last scan, so the quant reaches no order, portfolio or write.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-create-concierge.test.js] }
+    expected:
+      - The manifest's chatBot is kalshi-quant, its only bot, with posture inline and no container or node requirement.
+      - The persona carries the plain-prose rule, the tool_call fence with tool and arguments, the tools-only line and runtime harness claude-code, and still never places an order.
+      - The three tools are GET reads of /markets/{ticker}, /markets and /scan, each authorized auto for the quant.
+      - The persona is listed in the store's CONCIERGES in scripts/check-store-bots.mjs.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: phone-design
+    name: The Markets tab on a phone, shaped like the category leaders
+    purpose: >-
+      Open tools/kalshi.html in Chromium inside a stand-in for Today's shell (header, the application's bar with Reload in
+      the shell's box style, the frame, the floating Jarvis button where the shell puts it) with synthetic markets the
+      package's own explainer builds, at 412x915, 390x844, 360x780 and 1440x900 - no server, exchange, account or order.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-phone-design-browser.test.js] }
+    expected:
+      - The first market card's top edge sits within the top 30% of the screen at every size.
+      - One app bar - the shell's, carrying this page's search and help icons, Reload a small icon with no box; by itself the page draws the same bar.
+      - The status line says Paper trading with the link that connects an account, and one whole line says the scan's and the model's age.
+      - The categories are one chip row that scrolls sideways; nothing makes the page scroll sideways.
+      - Cards say Buy Yes and No at the asks, the rating, our estimate with the edge, and when the market closes; no monster, fold, playable or verdict.
+      - A tap on a card opens Why as a sheet; the phone's Back closes it and stays on Kalshi; the floating Jarvis button steps aside while it is open.
+      - At the end of the list the floating Jarvis button covers nothing.
+      - Five equal bottom tabs edge to edge with no unexplained dot, and every view opens from the bar or More.
+      - The bar's search icon opens one field - words filter the list, a ticker and Enter opens its Why - and the Filter sheet and a chip each change the list's query.
+    prerequisites: [runner:node-test, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation:
+      mode: none
+      cleanup: Each case closes its browser context; the page, the shell and the answers are synthetic and served inside the browser with no network or server.
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+  - id: scan-refresh-browser
+    name: Scan now and a newly landed scan refresh the Markets list
+    purpose: >-
+      Open tools/kalshi.html in Chromium at 412 x 915 with nothing scanned, the synthetic markets of
+      tests/browser/phone-design-fixture.cjs and Playwright's clock, and land a scan by Scan now and by the background
+      job - no server, exchange, account or order (the fixture answers the one Scan now itself).
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-scan-refresh-browser.test.js] }
+    expected:
+      - After Scan now the Markets tab lists the scan's markets and the "Nothing has been scanned yet" note is gone.
+      - A scan the background job lands fills the Markets list at the page's next 30-second read of the scan.
+      - Two 30-second reads of an unchanged scan read the market list no more.
+    prerequisites: [runner:node-test, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation:
+      mode: none
+      cleanup: Each case closes its browser context; the page and the answers are synthetic and served inside the browser with no network or server.
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: plain-words
+    name: No person-facing string says hand, playable, monster or fold
+    purpose: >-
+      Read every string a person reads in the package - the page, the route sources and their compiled twins, the
+      manifest's person-facing fields, the catalog entry, the quant's role, the user guide and the Home note - and run
+      the Jarvis alert, the Why walkthrough and the Home card's note for every rating.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-plain-words.test.js] }
+    expected:
+      - No markup text, attribute or worded string literal of the page, the routes or the library says hand, playable, monster or fold.
+      - The manifest's settings labels, briefing, schedule words, description and labels, the catalog entry, the quant's role and the guides say none of them.
+      - The Jarvis alert says markets with an edge and each rating as Big edge, Good edge or Small edge, for one market or several.
+      - The Why headline leads with the rating in words and no reason or question to the quant says an old word, for every rating.
+      - The Home card names a recorded alert's rating in words.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: approvals-readonly-guard
+    name: Confirm-gated orders surface read-only in cross-application Approvals
+    purpose: >-
+      Verify Kalshi's manifest approvals probe declares zero action templates and GET /api/kalshi/approvals-queue emits
+      caller-owned waiting kalshi_orders strictly read-only with Open in Kalshi and zero approve or decline fields.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-approvals-readonly.test.js] }
+    expected:
+      - oshal-app.yaml declares /api/kalshi/approvals-queue with no approve or decline templates.
+      - Blocked kalshi_orders rows render readOnly with Open in Kalshi and zero action descriptors; live resting, pending, open, settled or canceled rows are omitted.
+      - Anonymous callers receive 401 before any SQL runs, authenticated queries scope by user_sub and blocked status, and rejected queries log at ERROR and answer 503.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never

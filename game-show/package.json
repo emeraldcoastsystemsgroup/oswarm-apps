@@ -1,0 +1,16 @@
+{
+  "name": "oshal-app-game-show",
+  "version": "0.10.0",
+  "private": true,
+  "description": "AI game show — one show-agnostic engine, games as plug-in modules (ADR-112)",
+  "scripts": {
+    "test": "node tests/game-show-engine.test.js && node tests/npc.test.js && node tests/jeopardy.test.js && node tests/host-guards.test.js && node tests/timers.test.js && node tests/overrides.test.js && node tests/fast-money.test.js && node tests/speaker-lease.test.js && node tests/wheel.test.js && node tests/whammy.test.js && node tests/whammy-set.test.js && node tests/leaderboard.test.js && node tests/cutaways.test.js && node tests/native-reads.test.js && node tests/native-writes.test.js && node tests/end-game-status.test.js && node tests/home-summary-dates.test.js && node tests/solo-night-engine.test.js && node tests/review-page.test.js",
+    "test:browser": "npm run test:browser:feud && npm run test:browser:jeopardy && npm run test:browser:wheel && npm run test:browser:whammy && npm run test:browser:solo",
+    "test:browser:feud": "node tests/browser-playthrough.test.js",
+    "test:browser:jeopardy": "node tests/browser-jeopardy.test.js",
+    "test:browser:wheel": "node tests/browser-wheel.test.js",
+    "test:browser:whammy": "node tests/browser-whammy.test.js",
+    "test:browser:solo": "node tests/browser-solo-night.test.js",
+    "test:shots": "node tests/browser-set-shots.js"
+  }
+}

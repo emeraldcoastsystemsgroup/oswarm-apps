@@ -1,0 +1,2073 @@
+<!doctype html>
+<!-- Office is a LIGHT product by default (Word/Excel/PowerPoint are paper): the manifest declares
+     theme light-blue (the cockpit wears it for the app when the person never saved a theme), and
+     standalone opens default to the same look below. A person's saved theme still wins. -->
+<html lang="en" data-theme="light-blue">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI Office — OSHAL</title>
+<!-- 2.10.0: starters are served per kind by GET /starters and grouped by purpose; ?kind=&starter=&theme=&topic= deep links (the Create front door). -->
+<!-- 2.11.1: the making bar uses the starter's own article (a Budget, an Invoice), not the kind's. -->
+<!-- 2.12.0: your brand from Create's brand kit: the nearest built-in look is badged (and picked when nothing else chose one), the brand name fills an empty cover byline, and AI drafts can use the brand voice. -->
+<!-- 2.13.0: "Your brand" is a real look: the server builds it from the kit (its exact colors and faces on the nearest look's layout), it leads both galleries and is picked when nothing else chose a look, and every render and send carries the kit so the file is drawn in it. -->
+<!-- unreleased | maintainer@emeraldcoastsystemsgroup.com | The studio lands on the latest saved work when nothing was asked of it and nothing is typed (resumeLatest: the file explorer reopen, run for the person; ?kind= narrows to that format), instead of an empty editor (Roger, 2026-11-02, on the demo). -->
+<!-- unreleased | maintainer@emeraldcoastsystemsgroup.com | Sweep 10: a failed generate left every generate button disabled until a reload (the error path returned before the re-enable); the buttons now come back on every way out, and a draft whose outline was cut off says so beside the saved file. -->
+<!-- 2.15.0 | maintainer@emeraldcoastsystemsgroup.com | The slide canvas gets a real design row (Roger, 2026-11-03, on the demo: "no controls... can't add an image"): a layout picker, an image file with its caption, all over the renderer's own #layout:/#image:/#caption: directives, drawn in the draft and the My-files quick look. The AI-partner box takes the rail's width and grows as you type, with Dictate and Send under it. The phantom empty "making" bar is gone (.making's display:flex defeated the hidden attribute). Where Create is installed, the studio names its suite (✦ Create suite). -->
+<!-- 2.20.12 | maintainer@emeraldcoastsystemsgroup.com | Speaker notes on screen (CREATE-TOOL-PRESENTATIONS-08): preserve bounded per-slide `notes` across the slide workspace, outline serialization, `.pptx` export/import, Edit & regenerate, reopen, and Guide `update_slide`/`add_slide`/`set_outline` actions. -->
+<!-- 2.20.13 | maintainer@emeraldcoastsystemsgroup.com | Cover subtitle field (#subtitleInput) with save/reopen and Guide set_subtitle parity (CREATE-TOOL-PRESENTATIONS-15) and explicit-confirmation Send to Slack studio delivery controls (CREATE-TOOL-PRESENTATIONS-20). -->
+<!-- 2.20.14 | maintainer@emeraldcoastsystemsgroup.com | Add "Recap a meeting" front-door and studio header link opening /api/presentations/recap/app. -->
+<!-- 2.11.0: the studio speaks the purpose — a starter folds the setup away behind one "making" bar, every label uses the kind's words (sections / sheets / slides), the AI-draft prompt is the purpose's own. -->
+<!-- Framework theme tokens + the bootstrap that picks the operator's theme (and follows it live).
+     Theme files scope to [data-theme="…"] with NO :root fallback, so the default on <html> above
+     matters — without it the surface would have no colors at all. -->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js" data-theme-default="light-blue"></script>
+<!-- Audience views (ADR-164 D6). The Business shell opens this page with ?audience=company: what is on file and
+     three ways to start. The Classroom shell opens it with ?audience=classroom: five friendly starters and the
+     learner's own work. Both read the same routes as the full studio and are painted by the shared kit; their only
+     actions are deep links into the full studio (nothing is generated or saved from a view). Any other request runs
+     the full AI Office below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  function call(path, body) {
+    var opt = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' } : { credentials: 'same-origin', headers: { Accept: 'application/json' } };
+    return fetch('/api/presentations/sections' + path, opt).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.message || j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; } return j; }); });
+  }
+  function openFull(query) { window.location.assign(window.location.pathname + (query || '')); }
+  var KINDS = [{ id: 'pptx', icon: '\uD83D\uDCCA', name: 'Deck', text: 'A themed presentation with real slide masters.' }, { id: 'docx', icon: '\uD83D\uDCC4', name: 'Document', text: 'A themed report with heading styles and tables.' }, { id: 'xlsx', icon: '\uD83D\uDCC8', name: 'Spreadsheet', text: 'A live workbook with typed cells and formulas.' }];
+  var NAMES = { pptx: 'Deck', docx: 'Document', xlsx: 'Spreadsheet' };
+  function within(d, hours) { var t = new Date(d.createdAt || 0).getTime(); return t && Date.now() - t <= hours * 36e5; }
+  function company(ctx) {
+    return call('/list').then(function (r) {
+      var decks = (r.decks || []).slice().sort(function (a, b) { return new Date(b.createdAt || 0) - new Date(a.createdAt || 0); });
+      var count = function (f) { return decks.filter(function (d) { return d.format === f; }).length; };
+      var open = function (d) { var u = d.url || d.downloadUrl; if (u) window.open(u, '_blank', 'noopener'); };
+      return {
+        kicker: 'AI Office', title: decks.length ? 'Documents on file' : 'Nothing saved yet',
+        lede: decks.length ? decks.length + ' saved documents \u00b7 last saved ' + A.when(decks[0].createdAt) : 'Start a deck, a document or a spreadsheet; what you save appears here.',
+        actions: KINDS.map(function (k, i) { return { label: 'New ' + k.name.toLowerCase(), primary: i === 0, onClick: function () { openFull('?kind=' + k.id); } }; }),
+        stats: [
+          { id: 'saved-24h', label: 'Saved / 24h', value: decks.filter(function (d) { return within(d, 24); }).length },
+          { id: 'saved-5d', label: 'Saved / 5 days', value: decks.filter(function (d) { return within(d, 120); }).length },
+          { id: 'decks', label: 'Decks', value: count('pptx') },
+          { id: 'documents', label: 'Documents', value: count('docx') },
+          { id: 'sheets', label: 'Spreadsheets', value: count('xlsx') }
+        ],
+        sections: [
+          { kind: 'tiles', id: 'start', title: 'Start something', items: KINDS.map(function (k) { return { title: k.name, text: k.text, icon: k.icon, onClick: function () { openFull('?kind=' + k.id); } }; }) },
+          { kind: 'table', id: 'documents', title: 'Recent documents', wide: true, empty: 'No documents saved yet.', columns: ['When', 'Title', 'Kind', { label: 'Slides', align: 'right' }, 'Saved to'],
+            rows: decks.slice(0, 12).map(function (d) { return { cells: [A.date(d.createdAt), d.title || d.fileName || 'Untitled', NAMES[d.format] || d.format || '', { text: d.slides ? String(d.slides) : '' }, d.provider || ''], onClick: function () { open(d); } }; }) }
+        ]
+      };
+    });
+  }
+  // Classroom: the starters a class uses (by id, from the studio's own catalog; an id the catalog no longer serves
+  // drops out) in plain words, and the learner's saved work, newest first, each opening in a new tab.
+  var CLASS_KINDS = { pptx: { icon: '📊', name: 'Slide show' }, docx: { icon: '📄', name: 'Paper' }, xlsx: { icon: '📈', name: 'Sheet' } };
+  var CLASS_STARTERS = [
+    { id: 'teach', title: 'Teach a topic', text: 'Slides that explain one thing: what it is, why it matters and an example.' },
+    { id: 'newsletter', title: 'Class newsletter', text: 'News, updates and what is coming up next.' },
+    { id: 'flyer', title: 'Poster or flyer', text: 'One page with a big headline and the details.' },
+    { id: 'schedule', title: 'Weekly schedule', text: 'Days across the top, times down the side.' },
+    { id: 'tracker', title: 'To-do tracker', text: 'Jobs to do, who is doing them and what is done.' }
+  ];
+  function safeHref(u) { return typeof u === 'string' && (/^https?:\/\//i.test(u) || /^\/(?!\/)/.test(u)) ? u : null; }
+  function starterTiles(catalog) {
+    var byId = {};
+    ((catalog && catalog.starters) || []).forEach(function (s) { if (s && CLASS_KINDS[s.kind]) byId[s.id] = s; });
+    return CLASS_STARTERS.filter(function (c) { return byId[c.id]; }).map(function (c) {
+      var s = byId[c.id];
+      return { title: c.title, text: c.text, icon: s.icon, meta: CLASS_KINDS[s.kind].name, onClick: function () { openFull('?kind=' + s.kind + '&starter=' + c.id); } };
+    });
+  }
+  function workItem(d) {
+    var k = CLASS_KINDS[d.format] || CLASS_KINDS.pptx, href = safeHref(d.url) || safeHref(d.downloadUrl);
+    var item = { icon: k.icon, title: d.title || d.fileName || 'Untitled', text: k.name + (d.format === 'pptx' && d.slides ? ' · ' + d.slides + ' slides' : ''), meta: d.createdAt ? A.when(d.createdAt) : '' };
+    if (href) { item.href = href; item.target = '_blank'; }
+    return item;
+  }
+  function classroomError(e) {
+    var err = new Error(e && e.status === 401 ? 'You are signed out. Sign in again to see your work.' : 'Your saved work could not be read just now.');
+    err.status = e && e.status; return err;
+  }
+  function classroom(ctx) {
+    return Promise.all([call('/list'), call('/starters').catch(function () { return null; })]).then(function (res) {
+      var decks = (res[0].decks || []).slice().sort(function (a, b) { return new Date(b.createdAt || 0) - new Date(a.createdAt || 0); });
+      var count = function (f) { return decks.filter(function (d) { return d.format === f; }).length; };
+      var tiles = starterTiles(res[1]), last = decks[0] && decks[0].createdAt ? ' · last one ' + A.when(decks[0].createdAt) : '';
+      return {
+        kicker: 'AI Office', title: decks.length ? 'Your slides and papers' : 'Make something to share',
+        lede: decks.length ? decks.length + (decks.length === 1 ? ' thing saved' : ' things saved') + last : 'Pick a starter and make your first slides.',
+        actions: [{ label: 'Make slides', primary: true, onClick: function () { openFull('?kind=pptx&starter=teach'); } }, { label: 'Write a paper', onClick: function () { openFull('?kind=docx'); } }],
+        stats: [
+          { id: 'made-7d', label: 'Made in the last 7 days', value: decks.filter(function (d) { return within(d, 168); }).length },
+          { id: 'slides', label: 'Slide shows', value: count('pptx') },
+          { id: 'papers', label: 'Papers', value: count('docx') },
+          { id: 'sheets', label: 'Sheets', value: count('xlsx') }
+        ],
+        sections: [
+          tiles.length ? { kind: 'tiles', id: 'starters', title: 'Start with a starter', note: 'Each one opens AI Office with the starter ready to fill in.', items: tiles } : null,
+          { kind: 'list', id: 'work', title: 'My work', wide: true, empty: 'Nothing saved yet — your slides will show up here.', items: decks.slice(0, 6).map(workItem) }
+        ]
+      };
+    }, function (e) { throw classroomError(e); });
+  }
+  // Family: the household's recent documents in plain words — the same single read as the company view (/list) and
+  // the classroom's safe links, each opening in a new tab. The view makes, saves and sends nothing.
+  var FAMILY_KINDS = { pptx: 'Slide deck', docx: 'Document', xlsx: 'Spreadsheet' };
+  function familyItem(d) {
+    var item = workItem(d), kind = FAMILY_KINDS[d.format] || FAMILY_KINDS.pptx;
+    item.text = kind + (d.format === 'pptx' && d.slides ? ' · ' + d.slides + ' slides' : '');
+    item.meta = d.createdAt ? 'Saved ' + A.when(d.createdAt) : '';
+    if (item.href) item.badge = 'Open';
+    return item;
+  }
+  function familyRefused(e) {
+    if (!e || (e.status !== 401 && e.status !== 403)) throw classroomError(e);
+    var out = e.status === 401;
+    return { kicker: 'Our documents', title: out ? 'Sign in to see your documents' : 'This account cannot open AI Office',
+      lede: out ? 'AI Office shows the documents of whoever is signed in, and this session is not signed in.' : 'The AI Office routes refused this account (HTTP 403).' };
+  }
+  function family(ctx) {
+    return call('/list').then(function (r) {
+      var decks = (r.decks || []).slice().sort(function (a, b) { return new Date(b.createdAt || 0) - new Date(a.createdAt || 0); });
+      var count = function (f) { return decks.filter(function (d) { return d.format === f; }).length; };
+      var items = decks.slice(0, 8).map(familyItem), last = decks[0] && decks[0].createdAt ? ' · last one saved ' + A.when(decks[0].createdAt) : '';
+      return {
+        kicker: 'Our documents', title: decks.length ? 'Recent documents' : 'Nothing saved yet',
+        lede: decks.length ? decks.length + (decks.length === 1 ? ' document saved' : ' documents saved') + last : 'Open AI Office to make a slide deck, a document or a spreadsheet. What you save shows up here.',
+        actions: [{ label: 'Make something new', primary: true, onClick: function () { openFull(); } }],
+        stats: [
+          { id: 'saved-7d', label: 'Saved in the last 7 days', value: decks.filter(function (d) { return within(d, 168); }).length },
+          { id: 'decks', label: 'Slide decks', value: count('pptx') },
+          { id: 'documents', label: 'Documents', value: count('docx') },
+          { id: 'sheets', label: 'Spreadsheets', value: count('xlsx') }
+        ],
+        sections: [
+          { kind: 'list', id: 'documents', title: 'Saved lately', wide: true, empty: 'Nothing saved yet — documents you make show up here.', items: items,
+            note: items.some(function (i) { return i.href; }) ? 'Tap Open to see a document in a new tab.' : null }
+        ]
+      };
+    }, familyRefused);
+  }
+  A.boot({ app: 'presentations', escapeLabel: 'Open AI Office in the cockpit', audiences: { company: company, classroom: classroom, family: family } });
+})();
+</script>
+<script src="/api/artifacts/send-to.js" defer></script>
+<style>
+  /* This surface keeps its own short alias names, but DERIVES them from the framework theme rather
+     than hardcoding hex — so all eleven themes work, not just the dark ones. The palette used to be
+     literal (#0e0e16 …), which is why it only ever looked right in midnight. The colored accents
+     keep the old hex as a fallback after the comma so the surface stays legible if a theme omits one.
+     NOTE: these are the COCKPIT's theme tokens (the chrome around the studio) — entirely separate
+     from the DECK themes below, which style the generated .pptx and come from /themes. */
+  :root {
+    --bg: var(--bg-primary);
+    --panel: var(--bg-secondary);
+    --panel2: var(--bg-tertiary);
+    --line: var(--border-color);
+    --text: var(--text-primary);
+    --muted: var(--text-secondary);
+    --accent: var(--accent-primary, #7c6cff);
+    --accent2: var(--status-success, #00d3a7);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
+  .top { padding:16px 22px 12px; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:14px; }
+  .top h1 { font-size:19px; margin:0 0 2px; } .top .sub { color:var(--muted); font-size:12.5px; }
+  .top .btn { flex:0 0 auto; }
+  .split { display:flex; height:calc(100vh - 64px); }
+  .pane { overflow-y:auto; padding:18px 20px; }
+  .left { flex:1; border-right:1px solid var(--line); }
+  .right { flex:0 0 34%; }
+  .lbl { font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:0 0 10px; display:flex; align-items:center; gap:8px; }
+  .lbl .ref { margin-left:auto; cursor:pointer; color:var(--accent); font-size:11px; text-transform:none; letter-spacing:0; }
+
+  /* ── Artifact type cards (what are you making?) ────────────────────────── */
+  .kinds { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:18px; }
+  .kind { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:13px 14px; cursor:pointer; transition:border-color .12s, transform .12s; }
+  .kind:hover { border-color:var(--accent); transform:translateY(-1px); }
+  .kind.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; background:var(--panel2); }
+  .kind .ki { font-size:22px; }
+  .kind .kn { font-weight:700; font-size:13.5px; margin-top:4px; }
+  .kind .kd { color:var(--muted); font-size:11px; margin-top:2px; line-height:1.4; }
+  @media (max-width:640px){ .kinds { grid-template-columns:1fr; } }
+
+  /* ── Deck theme picker ─────────────────────────────────────────────────── */
+  .themes { display:grid; grid-template-columns:repeat(auto-fill,minmax(168px,1fr)); gap:10px; margin-bottom:8px; }
+  .th { background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:7px; cursor:pointer; transition:border-color .12s, transform .12s; }
+  .th:hover { border-color:var(--accent); transform:translateY(-1px); }
+  .th.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; background:var(--panel2); }
+  .th svg { display:block; width:100%; height:auto; border-radius:6px; }
+  .th .tn { font-weight:700; font-size:12.5px; margin:7px 2px 1px; display:flex; align-items:center; gap:5px; }
+  .th .tn .dot { width:7px; height:7px; border-radius:50%; flex:0 0 auto; }
+  .th .tm { color:var(--muted); font-size:10.5px; margin:0 2px 3px; line-height:1.35; }
+  .brandTag { display:inline-block; margin:3px 2px 2px; padding:1px 8px; border-radius:999px; font-size:10.5px; font-weight:700; color:var(--accent); border:1px solid var(--accent); background:var(--panel2); }
+  .brandVoice[hidden] { display:none; }
+  .brandVoice { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); margin:8px 0 2px; min-width:0; }
+  .brandVoice input { width:auto; margin:0; } .brandVoice span { font-style:italic; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+  .themeNote { color:var(--muted); font-size:11.5px; margin:0 0 18px; }
+
+  /* ── Starter outlines ──────────────────────────────────────────────────── */
+  .tpls { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+  .tpl { background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:7px 11px; cursor:pointer; font-size:12.5px; transition:border-color .12s; }
+  .tpl:hover { border-color:var(--accent); }
+  .tpl.sel { border-color:var(--accent); background:var(--panel2); }
+  .tpl b { font-weight:600; }
+  .tpl .d { color:var(--muted); font-size:11px; margin-left:5px; }
+
+  label { display:block; font-size:12px; color:var(--muted); margin:12px 0 5px; }
+  input, textarea, select { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:14px; font-family:inherit; }
+  textarea { min-height:230px; resize:vertical; line-height:1.5; font-size:13.5px; font-family:ui-monospace,Consolas,monospace; }
+  .aibar { display:flex; gap:9px; align-items:flex-end; background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:12px 13px; margin-bottom:14px; }
+  .aibar .grow { flex:1; } .aibar .grow label { margin-top:0; }
+  .btn { border:none; border-radius:9px; padding:11px 18px; font-size:14px; font-weight:600; cursor:pointer; background:var(--accent); color:#fff; }
+  .btn.ghost { background:var(--panel2); border:1px solid var(--line); color:var(--text); }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .bar { display:flex; align-items:center; gap:12px; margin-top:14px; flex-wrap:wrap; }
+  .hint { color:var(--muted); font-size:12px; }
+  .opts { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  /* ADR-043 item A: a status-like button showing the resolved destination before rendering.
+     Clicking it opens the existing destination control, keeping visibility and choice together. */
+  .destchip {
+    display:inline-flex; align-items:center; gap:6px; cursor:pointer;
+    font-size:12px; color:var(--muted); background:transparent;
+    border:1px solid var(--border-color, rgba(255,255,255,.16)); border-radius:999px;
+    padding:4px 10px; line-height:1.4; max-width:100%;
+  }
+  .destchip:hover { color:var(--text, inherit); border-color:var(--border-color-hover, rgba(255,255,255,.3)); }
+  .destchip[data-state="over"] { border-style:dashed; }
+  .destchip[data-state="err"] { border-color:#c4553f; color:#c4553f; }
+  .destchip b { font-weight:600; color:var(--text, inherit); }
+  .opts label { display:flex; align-items:center; gap:6px; margin:0; font-size:12px; cursor:pointer; }
+  .opts input[type=checkbox] { width:auto; }
+  .opts .in { width:190px; }
+
+  /* ── Syntax / layout reference ─────────────────────────────────────────── */
+  details.syn { margin-top:10px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 13px; }
+  details.syn summary { cursor:pointer; font-size:12.5px; font-weight:600; color:var(--accent); }
+  details.syn .grid { display:grid; grid-template-columns:auto 1fr; gap:5px 12px; margin-top:10px; font-size:12px; }
+  details.syn code { font-family:ui-monospace,Consolas,monospace; background:var(--panel2); border:1px solid var(--line); border-radius:5px; padding:1px 6px; white-space:nowrap; color:var(--text); }
+  details.syn .g { color:var(--muted); line-height:1.5; }
+  /* Progressive disclosure for the optional steps (theme, options) so the default view stays
+     focused on: pick type → topic/outline → generate. Collapsed by default; open to customize. */
+  details.fold { margin:0 0 18px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 13px; }
+  details.fold > summary { cursor:pointer; font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); font-weight:600; list-style:none; }
+  details.fold > summary::-webkit-details-marker { display:none; }
+  details.fold[open] > summary { margin-bottom:14px; }
+  .lay { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:7px; margin-top:12px; }
+  .lay .l { border:1px solid var(--line); border-radius:8px; padding:7px 9px; background:var(--bg); }
+  .lay .l .n { font-size:11.5px; font-weight:700; }
+  .lay .l .n code { font-size:10px; margin-left:5px; }
+  .lay .l .b { color:var(--muted); font-size:10.5px; line-height:1.4; margin-top:2px; }
+
+  /* ── Live preview pane (a themed approximation rendered from the outline model) ── */
+  .pvSlide { border:1px solid var(--line); border-radius:10px; margin:0 2px 12px; overflow:hidden; }
+  .pvSlide .body { padding:14px 16px 16px; }
+  .pvSlide .ttl { font-weight:800; font-size:15px; margin:0 0 8px; }
+  .pvSlide .kick { font-size:9px; letter-spacing:1.2px; text-transform:uppercase; font-weight:700; display:inline-block; padding:2px 8px; border-radius:9px; margin-bottom:8px; }
+  .pvSlide ul { margin:0; padding-left:18px; } .pvSlide li { font-size:12px; line-height:1.55; margin:3px 0; }
+  .pvSlide .pvImg { margin:10px 0 0; } .pvSlide .pvImg img { display:block; max-width:100%; max-height:190px; border-radius:6px; object-fit:cover; }
+  .pvSlide .pvImg figcaption { font-size:11px; opacity:.75; margin-top:4px; }
+  .pvSlide table { border-collapse:collapse; width:100%; font-size:11.5px; margin:6px 0; }
+  .pvSlide th, .pvSlide td { border:1px solid; padding:4px 8px; text-align:left; }
+  .pvSlide .q { font-size:14px; font-style:italic; line-height:1.5; margin:8px 0 4px; }
+  .pvSlide .qa { font-size:10px; letter-spacing:1px; text-transform:uppercase; opacity:.7; }
+  .pvSlide .kpis { display:flex; gap:8px; flex-wrap:wrap; margin:6px 0; }
+  .pvSlide .kpi { border-radius:8px; padding:8px 12px; min-width:84px; }
+  .pvSlide .kpi .v { font-weight:800; font-size:17px; } .pvSlide .kpi .c { font-size:10px; opacity:.75; margin-top:2px; }
+  .pvSlide .barrow { display:flex; align-items:center; gap:8px; font-size:11px; margin:3px 0; }
+  .pvSlide .barrow .bl { flex:0 0 84px; text-align:right; opacity:.8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pvSlide .barrow .bar { height:12px; border-radius:3px; }
+  .pvSlide .cols { display:flex; gap:12px; } .pvSlide .col { flex:1; }
+  .pvSlide .colh { font-weight:700; font-size:11.5px; margin-bottom:4px; }
+  .pvNote { color:var(--muted); font-size:11px; margin:2px 2px 10px; }
+
+  .result { margin-top:14px; padding:12px 14px; border-radius:10px; font-size:13.5px; display:none; }
+  .result.ok { background:rgba(0,211,167,.1); border:1px solid var(--accent2); color:var(--accent2); display:block; }
+  .result.err { background:rgba(255,90,90,.1); border:1px solid #ff5a5a; color:#ff9a9a; display:block; }
+  .result a { color:inherit; font-weight:700; }
+  /* My files — an Explorer, not a card wall (operator: "think about how Windows works").
+     Rows of real file names; click = the file view: big Download (kernel /api/files/download
+     proxy) / Open-in-provider / Edit & regenerate / Delete + themed quick-look thumbnails.
+     The invention budget stays on inline generation; file management stays familiar. */
+  .fRow { display:flex; align-items:center; gap:10px; width:100%; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:11px 13px; margin-bottom:7px; cursor:pointer; color:var(--text); font-family:inherit; font-size:13px; text-align:left; transition:border-color .12s; }
+  .fRow:hover { border-color:var(--accent); }
+  .fRow .fIc { font-size:17px; flex:0 0 auto; }
+  .fRow .fName { flex:1; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .fRow .dot { width:8px; height:8px; border-radius:50%; flex:0 0 auto; }
+  .fRow .fMeta { color:var(--muted); font-size:11px; flex:0 0 auto; }
+  .fBackRow { margin-bottom:8px; }
+  .fHead { display:flex; gap:12px; align-items:center; margin:2px 0 12px; }
+  .fHead .fBig { font-size:34px; }
+  .fHead .fTitle { font-weight:800; font-size:15px; word-break:break-word; }
+  .fHead .fSub { color:var(--muted); font-size:11.5px; margin-top:2px; }
+  .fActions { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 14px; }
+  .fActions .btn, .result .btn { text-decoration:none; display:inline-flex; align-items:center; gap:6px; font-size:13px; padding:10px 14px; }
+  .result .btn { margin:8px 8px 0 0; }
+  .fLookH { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.6px; margin:0 0 8px; }
+  .fGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:8px; }
+  .fGrid .pvSlide { margin:0; }
+  .fGrid .pvSlide .body { padding:10px 12px 12px; }
+  .fGrid .pvSlide .ttl { font-size:12px; }
+  .fGrid .pvSlide li { font-size:10.5px; }
+  .empty { background:var(--panel); border:1px dashed var(--line); border-radius:12px; padding:22px; text-align:center; color:var(--muted); font-size:13px; }
+  .spin { color:var(--muted); font-size:13px; }
+  .pane.right { overflow:hidden; display:flex; flex-direction:column; }
+  .tabs { display:flex; gap:8px; margin-bottom:14px; flex:0 0 auto; }
+  .tab { flex:1; background:var(--panel); border:1px solid var(--line); color:var(--muted); border-radius:9px; padding:8px; font-size:12.5px; font-weight:600; cursor:pointer; }
+  .tab.sel { color:var(--text); border-color:var(--accent); background:var(--panel2); }
+  #paneGuide { flex:1; min-height:0; flex-direction:column; }
+  #paneDecks { flex:1; min-height:0; overflow-y:auto; }
+  .chat { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:9px; padding-right:4px; }
+  .msg { padding:9px 12px; border-radius:11px; font-size:13px; line-height:1.45; max-width:90%; word-break:break-word; white-space:pre-wrap; }
+  .msg.bot { background:var(--panel); border:1px solid var(--line); align-self:flex-start; border-bottom-left-radius:3px; }
+  .msg.you { background:var(--accent); color:#fff; align-self:flex-end; border-bottom-right-radius:3px; }
+  .msg.note { background:rgba(0,211,167,.1); border:1px solid var(--accent2); color:var(--accent2); align-self:center; font-size:11.5px; max-width:100%; text-align:center; padding:6px 10px; }
+  /* The message box gets the full rail width and grows as you type; Dictate and Send sit under it
+     (side by side they left a sliver of textarea beside a large mic — Roger, 2026-11-03, on the demo). */
+  .chatbar { display:flex; flex-direction:column; gap:8px; align-items:stretch; margin-top:12px; flex:0 0 auto; }
+  .chatbar textarea { min-height:0; height:64px; max-height:180px; resize:none; font-family:inherit; width:100%; box-sizing:border-box; }
+  .chatActions { display:flex; gap:8px; justify-content:flex-end; align-items:center; }
+  .chatActions .micBtn { padding:8px 12px; font-size:14px; border-radius:9px; }
+  ::-webkit-scrollbar{width:10px;height:10px} ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:var(--scrollbar-thumb,rgba(255,255,255,.14));border-radius:6px}
+  ::-webkit-scrollbar-thumb:hover{background:var(--muted,rgba(255,255,255,.28))}
+  html{scrollbar-width:thin;scrollbar-color:var(--scrollbar-thumb,rgba(255,255,255,.14)) transparent}
+  @media (max-width: 640px) {
+    .split { flex-direction: column; height: auto; }
+    .left { border-right: none; border-bottom: 1px solid var(--line); }
+    .right { flex: none; width: 100%; }
+    .pane.right { overflow: visible; }
+    #paneGuide { min-height: 380px; }
+    .chat { max-height: 260px; }
+    .themes { grid-template-columns: 1fr 1fr; }
+    .lay { grid-template-columns: 1fr; }
+    .aibar { flex-direction: column; align-items: stretch; }
+    .aibar .btn { width: 100%; }
+    .bar { flex-wrap: wrap; }
+    .opts .in { width: 100%; }
+    input, textarea, .chatbar textarea { font-size: 16px; }
+    .btn { padding: 13px 16px; }
+    .top { padding: 12px 14px 10px; }
+  }
+
+  /* ══ Front door — the full-screen visual walkthrough (operator: template selection and options
+     UP FRONT; click-click / talk / upload — the studio below is the behind-the-scenes fine-tune
+     screen you land in AFTER). The wizard owns NO duplicate state: it drives the studio's own
+     pickers (pickKind / pickTheme / pickTemplate) and then gets out of the way. ══ */
+  #wiz { position:fixed; inset:0; z-index:50; display:none; flex-direction:column; background:var(--bg); }
+  #wiz.on { display:flex; }
+  .wzBg { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+  .wzBg i { position:absolute; border-radius:50%; filter:blur(90px); opacity:.20; }
+  .wzBg .b1 { width:48vw; height:48vw; left:-14vw; top:-16vw; background:var(--accent); animation:wzFloat 17s ease-in-out infinite; }
+  .wzBg .b2 { width:40vw; height:40vw; right:-12vw; bottom:-14vw; background:var(--accent2); animation:wzFloat 21s ease-in-out infinite reverse; }
+  .wzBg .b3 { width:24vw; height:24vw; right:16vw; top:-10vw; background:var(--accent); opacity:.10; animation:wzFloat 25s ease-in-out infinite; }
+  @keyframes wzFloat { 0%,100% { transform:translate(0,0) scale(1); } 50% { transform:translate(3vw,2vw) scale(1.07); } }
+  .wzTop { display:flex; align-items:center; gap:18px; padding:18px 28px; position:relative; z-index:1; }
+  .wzBrand { font-size:15px; font-weight:800; letter-spacing:.2px; }
+  .wzDots { display:flex; gap:7px; margin:0 auto; }
+  .wzDots .d { width:26px; height:5px; border-radius:3px; background:var(--panel2); border:1px solid var(--line); transition:background .2s, border-color .2s; }
+  .wzDots .d.on { background:var(--accent); border-color:var(--accent); }
+  .wzSkip { background:none; border:none; color:var(--muted); font-size:12.5px; cursor:pointer; padding:6px 2px; font-family:inherit; }
+  .wzSkip:hover { color:var(--accent); }
+  .wzStep { display:none; position:relative; z-index:1; flex:1; min-height:0; overflow-y:auto; flex-direction:column; align-items:center; padding:1vh 26px 5vh; }
+  .wzStep.on { display:flex; animation:wzIn .35s ease; }
+  @keyframes wzIn { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:none; } }
+  .wzH { font-size:clamp(26px,4.6vw,42px); font-weight:800; letter-spacing:-.5px; margin:3.5vh 0 10px; text-align:center; }
+  .wzH em { font-style:normal; background:linear-gradient(100deg,var(--accent),var(--accent2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .wzSub { color:var(--muted); font-size:14.5px; max-width:640px; text-align:center; line-height:1.55; margin:0 0 3.5vh; }
+  .wzBackRow { align-self:flex-start; }
+  .wzBack { background:none; border:none; color:var(--muted); font-size:13px; cursor:pointer; padding:4px 0; font-family:inherit; }
+  .wzBack:hover { color:var(--accent); }
+  .wzChips { display:flex; gap:8px; margin:0 0 2.5vh; flex-wrap:wrap; justify-content:center; }
+  .wzChip { display:inline-flex; align-items:center; gap:7px; border:1px solid var(--line); background:var(--panel); border-radius:20px; padding:5px 13px; font-size:12.5px; font-weight:600; }
+  .wzChip .dot { width:8px; height:8px; border-radius:50%; }
+
+  /* Step 1 — the three big artifact cards */
+  .wzKinds { display:grid; grid-template-columns:repeat(3,minmax(0,280px)); gap:18px; width:100%; max-width:960px; justify-content:center; }
+  .wzKind { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:0 0 16px; cursor:pointer; text-align:center; overflow:hidden; transition:transform .16s, border-color .16s, box-shadow .16s; }
+  .wzKind:hover, .wzKind:focus-visible { transform:translateY(-4px); border-color:var(--accent); box-shadow:0 14px 40px -18px var(--accent); outline:none; }
+  .wzArt { padding:20px 20px 6px; }
+  .wzArt svg { width:100%; height:auto; display:block; border-radius:10px; }
+  .wzKn { font-size:17px; font-weight:800; margin:8px 0 3px; }
+  .wzKd { color:var(--muted); font-size:12.5px; line-height:1.5; padding:0 20px; }
+  .wzKo { color:var(--muted); opacity:.75; font-size:10.5px; letter-spacing:.6px; text-transform:uppercase; margin-top:9px; }
+  .wzAlt { display:flex; gap:12px; margin-top:4vh; flex-wrap:wrap; justify-content:center; }
+  .wzAltBtn { background:var(--panel); border:1px solid var(--line); color:var(--text); border-radius:24px; padding:11px 20px; font-size:13.5px; font-weight:600; cursor:pointer; font-family:inherit; transition:border-color .15s, transform .15s; }
+  .wzAltBtn:hover { border-color:var(--accent); transform:translateY(-1px); }
+
+  /* Step 2 — the look gallery (cover flips to a content slide on hover) */
+  .wzThemes { display:grid; grid-template-columns:repeat(auto-fill,minmax(215px,1fr)); gap:14px; width:100%; max-width:1060px; }
+  .wzTh { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:9px; cursor:pointer; transition:transform .16s, border-color .16s, box-shadow .16s; }
+  .wzTh:hover, .wzTh:focus-visible { transform:translateY(-4px); border-color:var(--accent); box-shadow:0 14px 40px -18px var(--accent); outline:none; }
+  .wzTh .flip { position:relative; }
+  .wzTh .flip svg { display:block; width:100%; height:auto; border-radius:8px; }
+  .wzTh .flip .alt { position:absolute; inset:0; opacity:0; transition:opacity .22s; }
+  .wzTh:hover .flip .alt, .wzTh:focus-visible .flip .alt { opacity:1; }
+  .wzTh .tn { font-weight:700; font-size:13.5px; margin:9px 3px 2px; display:flex; align-items:center; gap:6px; }
+  .wzTh .tn .dot { width:8px; height:8px; border-radius:50%; flex:0 0 auto; }
+  .wzTh .tm { color:var(--muted); font-size:11px; margin:0 3px 2px; line-height:1.4; }
+
+  /* Step 3 — starting shapes + the one-line topic lane */
+  .wzTpls { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:14px; width:100%; max-width:1060px; }
+  .wzTpl { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 15px; cursor:pointer; transition:transform .16s, border-color .16s, box-shadow .16s; }
+  .wzTpl:hover, .wzTpl:focus-visible { transform:translateY(-4px); border-color:var(--accent); box-shadow:0 14px 40px -18px var(--accent); outline:none; }
+  .wzTpl .n { font-weight:800; font-size:14px; }
+  .wzTpl .d { color:var(--muted); font-size:11.5px; margin:3px 0 10px; line-height:1.45; }
+  .wzStrip { display:flex; flex-direction:column; gap:4px; }
+  .wzSl { display:flex; align-items:center; gap:7px; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:4px 8px; font-size:10.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .wzSl span { flex:0 0 14px; height:14px; border-radius:4px; background:var(--panel2); color:var(--muted); font-size:9px; text-align:center; line-height:14px; }
+  .wzGroup { grid-column:1 / -1; font-size:11px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); margin:6px 2px -4px; font-weight:700; }
+  .wzGroup:first-child { margin-top:0; }
+  .wzKu { color:var(--text); font-size:12px; margin:6px 14px 2px; line-height:1.4; min-height:1.4em; }
+  .tplGroup { flex-basis:100%; font-size:10.5px; letter-spacing:1px; text-transform:uppercase; color:var(--muted); margin:4px 0 -2px; font-weight:700; }
+  .making { display:flex; align-items:center; gap:12px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin-bottom:12px; }
+  .making[hidden] { display:none; } /* display:flex would defeat the hidden attribute: the demo showed an empty bar with one Change button */
+  .making .mk { flex:1; font-size:13.5px; } .making .mk b { color:var(--text); }
+  .btn.sm { padding:7px 12px; font-size:12.5px; }
+  details.setup > summary { cursor:pointer; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.6px; margin:0 0 10px; list-style:none; }
+  details.setup > summary::-webkit-details-marker { display:none; }
+  details.setup[open] > summary { display:none; }
+  body.focused details.setup:not([open]) > summary { display:block; }
+  .wzOr { color:var(--muted); font-size:11px; letter-spacing:1.4px; text-transform:uppercase; margin:3.5vh 0 2vh; display:flex; align-items:center; gap:14px; width:100%; max-width:640px; }
+  .wzOr::before, .wzOr::after { content:""; flex:1; height:1px; background:var(--line); }
+  .wzTopicRow { display:flex; gap:10px; width:100%; max-width:640px; }
+  .wzTopicRow input { flex:1; background:var(--panel); border:1px solid var(--line); border-radius:26px; padding:14px 20px; font-size:14.5px; }
+  .wzTopicRow input:focus { border-color:var(--accent); outline:none; }
+  .wzGo { border:none; border-radius:26px; padding:14px 22px; font-size:14px; font-weight:700; cursor:pointer; color:#fff; background:linear-gradient(100deg,var(--accent),var(--accent2)); white-space:nowrap; font-family:inherit; }
+  .wzGo:disabled { opacity:.5; cursor:default; }
+  @media (max-width:760px) {
+    .wzKinds { grid-template-columns:1fr; max-width:340px; }
+    .wzTop { padding:14px 16px; }
+    .wzStep { padding:1vh 14px 4vh; }
+    .wzTopicRow { flex-direction:column; }
+    .wzSkip { font-size:11.5px; }
+  }
+  /* Jump back in — the most recent files as one-tap resumes on step 1. Their outline is
+     stored with the record server-side, so resume needs no download — phone-friendly. */
+  .wzRecent { display:none; flex-direction:column; gap:7px; width:100%; max-width:640px; margin-top:3.5vh; }
+  .wzRecent.on { display:flex; }
+  .wzRecH { color:var(--muted); font-size:11px; letter-spacing:1.4px; text-transform:uppercase; text-align:center; margin-bottom:2px; }
+  .wzRe { display:flex; align-items:center; gap:9px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 15px; font-size:13.5px; font-weight:600; color:var(--text); cursor:pointer; font-family:inherit; text-align:left; transition:border-color .15s; }
+  .wzRe:hover { border-color:var(--accent); }
+  .wzRe .t { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .wzRe em { font-style:normal; color:var(--muted); font-size:11px; flex:0 0 auto; }
+
+  /* Mic dictation — say it, don't type it. Hidden where the browser has no speech API. */
+  .micBtn { flex:0 0 auto; background:var(--panel); border:1px solid var(--line); color:var(--text); border-radius:26px; padding:14px 16px; font-size:15px; cursor:pointer; font-family:inherit; transition:border-color .15s; }
+  .micBtn:hover { border-color:var(--accent); }
+  .rec, .micBtn.rec { border-color:#ff5a5a !important; color:#ff5a5a !important; animation:micPulse 1.2s ease-in-out infinite; }
+  @keyframes micPulse { 0%,100% { box-shadow:0 0 0 0 rgba(255,90,90,.45); } 50% { box-shadow:0 0 0 9px rgba(255,90,90,0); } }
+
+  /* Guide quick chips — the common asks as one tap instead of composing on glass. */
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; flex:0 0 auto; }
+  .chip { background:var(--panel); border:1px solid var(--line); color:var(--text); border-radius:16px; padding:7px 13px; font-size:12px; cursor:pointer; font-family:inherit; transition:border-color .15s; }
+  .chip:hover { border-color:var(--accent); }
+
+  /* No hover on touch — the theme cards auto-peek their content slide instead. */
+  @media (hover: none) {
+    .wzTh .flip .alt { animation:wzPeek 7s ease-in-out infinite; }
+  }
+  @keyframes wzPeek { 0%,52%,100% { opacity:0; } 62%,90% { opacity:1; } }
+
+  @media (max-width:760px) {
+    .wzAlt { flex-direction:column; width:100%; max-width:340px; }
+    .wzAltBtn { width:100%; padding:13px 20px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .wzBg i { animation:none; }
+    .wzStep.on { animation:none; }
+    .wzKind, .wzTh, .wzTpl, .wzAltBtn { transition:none; }
+    .wzTh .flip .alt { animation:none; }
+    .rec, .micBtn.rec { animation:none; }
+  }
+</style>
+  <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<link rel="stylesheet" href="/api/presentations/sections/assets/office-workspace.css" />
+<link rel="stylesheet" href="/api/presentations/sections/assets/slide-workspace.css" />
+<link rel="stylesheet" href="/api/presentations/sections/assets/sheet-workspace.css" />
+</head>
+<body>
+  <!-- ══ The front door: a three-step visual walkthrough. Every path the operator asked for is a
+       first-class entry: CLICK (artifact → look → shape), TALK (the Guide), UPLOAD (open a file),
+       or one typed line AI drafts end-to-end. Esc / Skip drops to the studio; ✨ Walkthrough in
+       the studio header brings it back. ══ -->
+  <div id="wiz" role="dialog" aria-modal="true" aria-label="AI Office guided start">
+    <div class="wzBg" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>
+    <div class="wzTop">
+      <div class="wzBrand">🏢 AI Office</div>
+      <div class="wzDots" aria-hidden="true"><span class="d on"></span><span class="d"></span><span class="d"></span></div>
+      <button class="wzSkip" id="wzSkip" title="Skip straight to the full studio">Skip the tour — open the studio →</button>
+    </div>
+
+    <section class="wzStep on" id="wzS1" aria-label="Step 1 of 3: what are we making">
+      <h2 class="wzH">What are we <em>making</em>?</h2>
+      <p class="wzSub">Pick one and I'll walk you through it — a look, a starting shape, done. Everything opens right in PowerPoint, Word, Excel, Google Workspace or LibreOffice.</p>
+      <div class="wzKinds" id="wzKinds">
+        <div class="wzKind" data-kind="pptx" role="button" tabindex="0" aria-label="Make a presentation deck">
+          <div class="wzArt"><svg viewBox="0 0 160 90" aria-hidden="true">
+            <rect width="160" height="90" rx="6" fill="var(--panel2)"/>
+            <rect x="14" y="14" width="64" height="7" rx="3.5" fill="var(--accent)"/>
+            <rect x="14" y="27" width="42" height="4" rx="2" fill="var(--muted)" opacity=".5"/>
+            <rect x="16" y="66" width="12" height="10" rx="2" fill="var(--accent)" opacity=".55"/>
+            <rect x="32" y="58" width="12" height="18" rx="2" fill="var(--accent)" opacity=".75"/>
+            <rect x="48" y="48" width="12" height="28" rx="2" fill="var(--accent)"/>
+            <rect x="64" y="40" width="12" height="36" rx="2" fill="var(--accent2)"/>
+            <circle cx="124" cy="52" r="22" fill="none" stroke="var(--accent2)" stroke-width="7" stroke-dasharray="96 42" transform="rotate(-90 124 52)"/>
+          </svg></div>
+          <div class="wzKn">📊 A deck</div>
+          <div class="wzKd">A themed presentation — real slide masters, native charts, twenty smart layouts.</div>
+          <div class="wzKu" data-kind-uses="pptx"></div>
+          <div class="wzKo">PowerPoint · Slides · Impress</div>
+        </div>
+        <div class="wzKind" data-kind="docx" role="button" tabindex="0" aria-label="Make a document">
+          <div class="wzArt"><svg viewBox="0 0 160 90" aria-hidden="true">
+            <rect width="160" height="90" rx="6" fill="var(--panel2)"/>
+            <rect x="48" y="8" width="64" height="82" rx="3" fill="var(--bg)" stroke="var(--line)"/>
+            <rect x="56" y="18" width="34" height="5" rx="2.5" fill="var(--accent)"/>
+            <rect x="56" y="28" width="48" height="2.6" rx="1.3" fill="var(--muted)" opacity=".55"/>
+            <rect x="56" y="34" width="48" height="2.6" rx="1.3" fill="var(--muted)" opacity=".45"/>
+            <rect x="56" y="40" width="40" height="2.6" rx="1.3" fill="var(--muted)" opacity=".45"/>
+            <rect x="56" y="50" width="22" height="4" rx="2" fill="var(--accent2)"/>
+            <rect x="56" y="58" width="48" height="2.6" rx="1.3" fill="var(--muted)" opacity=".45"/>
+            <rect x="56" y="64" width="44" height="2.6" rx="1.3" fill="var(--muted)" opacity=".45"/>
+            <rect x="56" y="70" width="47" height="2.6" rx="1.3" fill="var(--muted)" opacity=".4"/>
+            <rect x="56" y="76" width="30" height="2.6" rx="1.3" fill="var(--muted)" opacity=".4"/>
+          </svg></div>
+          <div class="wzKn">📄 A document</div>
+          <div class="wzKd">A themed report — real heading styles, tables, page numbers, the works.</div>
+          <div class="wzKu" data-kind-uses="docx"></div>
+          <div class="wzKo">Word · Docs · Writer</div>
+        </div>
+        <div class="wzKind" data-kind="xlsx" role="button" tabindex="0" aria-label="Make a spreadsheet">
+          <div class="wzArt"><svg viewBox="0 0 160 90" aria-hidden="true">
+            <rect width="160" height="90" rx="6" fill="var(--panel2)"/>
+            <rect x="14" y="12" width="132" height="12" rx="2" fill="var(--accent)" opacity=".85"/>
+            <g fill="var(--bg)" stroke="var(--line)">
+              <rect x="14" y="26" width="30" height="12" rx="2"/><rect x="48" y="26" width="30" height="12" rx="2"/><rect x="82" y="26" width="30" height="12" rx="2"/><rect x="116" y="26" width="30" height="12" rx="2"/>
+              <rect x="14" y="40" width="30" height="12" rx="2"/><rect x="48" y="40" width="30" height="12" rx="2"/><rect x="82" y="40" width="30" height="12" rx="2"/><rect x="116" y="40" width="30" height="12" rx="2"/>
+              <rect x="14" y="54" width="30" height="12" rx="2"/><rect x="48" y="54" width="30" height="12" rx="2"/><rect x="82" y="54" width="30" height="12" rx="2"/><rect x="116" y="54" width="30" height="12" rx="2"/>
+              <rect x="14" y="68" width="30" height="12" rx="2"/><rect x="48" y="68" width="30" height="12" rx="2"/><rect x="82" y="68" width="30" height="12" rx="2"/>
+            </g>
+            <rect x="116" y="68" width="30" height="12" rx="2" fill="var(--accent2)" opacity=".9"/>
+            <text x="131" y="77" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">Σ</text>
+          </svg></div>
+          <div class="wzKn">📈 A spreadsheet</div>
+          <div class="wzKd">A live workbook — typed cells, real formulas, frozen headers.</div>
+          <div class="wzKu" data-kind-uses="xlsx"></div>
+          <div class="wzKo">Excel · Sheets · Calc</div>
+        </div>
+      </div>
+      <div class="wzAlt">
+        <button class="wzAltBtn" id="wzTalk">💬 Just talk — build it with my Guide</button>
+        <button class="wzAltBtn" id="wzUpload">📂 I have a file — open &amp; remix it</button>
+        <a class="wzAltBtn" id="wzRecap" href="/api/presentations/recap/app" style="text-decoration:none">🎥 Recap a meeting</a>
+      </div>
+      <div class="wzRecent" id="wzRecent"></div>
+    </section>
+
+    <section class="wzStep" id="wzS2" aria-label="Step 2 of 3: pick a look">
+      <div class="wzBackRow"><button class="wzBack" data-back="1">← Back</button></div>
+      <h2 class="wzH">Now — pick a <em>look</em></h2>
+      <p class="wzSub">Ten designer themes drawn live from the real render engine — what you pick is exactly what generates. Hover any card to peek at a content slide.</p>
+      <div class="wzChips" id="wzChips2"></div>
+      <div class="wzThemes" id="wzThemes"><span class="spin">Loading the looks…</span></div>
+      <div class="wzAlt"><button class="wzAltBtn" id="wzAutoTheme">✨ Can't decide — pick one for me</button></div>
+    </section>
+
+    <section class="wzStep" id="wzS3" aria-label="Step 3 of 3: pick a starting point">
+      <div class="wzBackRow"><button class="wzBack" data-back="2">← Back</button></div>
+      <h2 class="wzH">Last one — <em>start</em> from…</h2>
+      <p class="wzSub">A proven shape you fill in, or one line AI drafts end-to-end — you'll fine-tune either in the studio with a live themed preview.</p>
+      <div class="wzChips" id="wzChips3"></div>
+      <div class="wzTpls" id="wzTpls"></div>
+      <div class="wzOr">or one line, fully drafted</div>
+      <div class="wzTopicRow">
+        <input id="wzTopic" placeholder="e.g. Q3 board update for a fintech startup" aria-label="Topic for an AI-drafted outline" />
+        <button class="micBtn" id="wzMicTopic" title="Dictate it" aria-label="Dictate the topic">🎤</button>
+        <button class="wzGo" id="wzDraft">✨ Draft &amp; generate</button>
+      </div>
+      <div class="wzAlt">
+        <button class="wzAltBtn" id="wzGuide3">💬 Build it live with the Guide</button>
+        <button class="wzAltBtn" id="wzBlank">▢ Blank canvas — straight to the studio</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="top">
+    <div>
+      <h1>🏢 AI Office</h1>
+      <div class="sub">Edit your slides, document or workbook with an AI partner. Export to Office, Google Workspace or LibreOffice.</div>
+    </div>
+    <div class="office-top-actions"><label class="office-format-label">Format <select id="officeFormat" aria-label="Office format"><option value="pptx">Presentation</option><option value="docx">Document</option><option value="xlsx">Spreadsheet</option></select></label><button class="btn ghost" id="officeSetup" type="button">Look &amp; setup</button>
+    <button class="btn ghost" id="openBtn" type="button">Open file</button>
+    <button class="btn ghost" id="officePartner" type="button" aria-controls="officePartnerPane" aria-expanded="false">AI partner</button>
+    <button class="btn ghost" id="wzReopen" title="Restart the guided walkthrough">✨ Walkthrough</button>
+    <a class="btn ghost" id="createSuiteLink" href="/cockpit/?app=create" target="_top" hidden title="AI Office is one studio of the Create suite — posters, images, video, 3D and more">✦ Create suite</a></div>
+  </div>
+  <div class="split">
+    <div class="pane left">
+      <!-- Focus mode (a starter applied): what you are making, in its own words, with one way back. -->
+      <div class="making" id="makingBar" hidden>
+        <span class="mk" id="makingText"></span>
+        <button class="btn ghost sm" id="makingChange" type="button">Change ▸</button>
+      </div>
+      <details class="fold setup" id="setupFold">
+      <summary id="setupSummary">Setup — what you are making, the look, the shape ▸</summary>
+      <div class="lbl">1 · What are you making?</div>
+      <div class="kinds" id="kinds"></div>
+
+      <details class="fold">
+        <summary>2 · Choose a look — a theme is auto-picked; open to change it ▸</summary>
+        <div class="themes" id="themes"><span class="spin">Loading themes…</span></div>
+        <div class="themeNote" id="themeNote"></div>
+      </details>
+
+      <div class="lbl">3 · Start from a shape <span class="ref" id="clearTpl">clear</span></div>
+      <div class="tpls" id="tpls"></div>
+
+      <div class="aibar">
+        <div class="grow"><label>…or start from a topic (AI drafts the whole outline)</label>
+          <input id="topic" placeholder="e.g. Our 2026 go-to-market for agentic automation" /></div>
+        <button class="btn ghost" id="aiBtn">✨ AI draft</button>
+        <input type="file" id="openFile" accept=".docx,.pptx,.xlsx" style="display:none" />
+      </div>
+      <label class="brandVoice" id="brandVoiceRow" hidden><input type="checkbox" id="useBrandVoice" checked> AI drafts in your brand voice <span id="brandVoiceText"></span></label>
+      </details>
+
+      <div class="bar office-file-actions" aria-label="File actions">
+        <button class="btn" id="genBtn">Generate .pptx ▸</button>
+        <span class="hint" id="altHint">also as</span>
+        <button class="btn ghost" id="genAlt1"></button>
+        <button class="btn ghost" id="genAlt2"></button>
+        <button class="btn ghost" id="emailBtn" title="Email the current outline as a rendered attachment — sent from your own mailbox, only when you click Send">✉ Email</button>
+        <button class="btn ghost" id="slackBtn" type="button" title="Upload the current file to a Slack channel using your own connected Slack account, only after explicit confirmation">💬 Send to Slack</button>
+        <a class="btn ghost" id="recapMeetingLink" href="/api/presentations/recap/app" style="text-decoration:none" title="Turn a meeting recording into a timeline, summary with cropped screenshots, and review PowerPoint deck">🎥 Recap a meeting</a>
+        <button class="destchip" type="button" id="destChip" title="Where this file will be saved — click to change">📁 <span id="destText">Checking where this saves…</span></button>
+        <span class="hint" id="status"></span>
+      </div>
+      <div class="lbl" id="outlineStep">Presentation title</div>
+      <div class="office-title-row">
+        <input id="title" data-bridge-field="title" placeholder="Deck title (e.g. Q3 Strategy Review)" aria-label="Title" />
+        <input id="subtitleInput" data-bridge-field="subtitle" maxlength="200" placeholder="Cover subtitle (optional)" aria-label="Cover subtitle" />
+      </div>
+      <div id="slideWorkspace" class="office-workspace"></div>
+      <div id="sheetWorkspace" class="office-workspace" hidden></div>
+      <div id="documentWorkspace" class="office-workspace" hidden></div>
+      <details class="office-source" id="officeSource"><summary>Outline and advanced content</summary>
+      <label id="outlineLabel">Slides — one block each: first line = slide title, following lines = the body, blank line between slides</label>
+      <textarea id="outline" data-bridge-region="outline" placeholder="Pick a shape above, or write your own…"></textarea>
+
+      </details>
+      <details class="syn">
+        <summary id="synSummary">Slide syntax + the 20 layouts ▸</summary>
+        <div class="grid">
+          <code>plain lines</code><span class="g">Bullets — the default.</span>
+          <code>## Heading</code><span class="g">A column heading; lines under it are its bullets. Two groups → comparison, four → quadrant.</span>
+          <code>| A | B |</code><span class="g">A table row (first row is the header). Renders as a real, editable PowerPoint table.</span>
+          <code>&gt; quoted line</code><span class="g">A pull quote. Follow it with <code>— Attribution</code>.</span>
+          <code>94% :: uptime</code><span class="g">A value + caption pair. One → big number, two to four → KPI tiles.</span>
+          <code>Q1 2026 :: Beta</code><span class="g">Date-like labels make a timeline.</span>
+          <code>Q3: 240</code><span class="g">Numbers make a real chart. Time labels → line, a share/mix → pie, otherwise bar.</span>
+          <code>#layout: kpi-grid</code><span class="g">Force a specific layout by id.</span>
+          <code>#image: https://…</code><span class="g">Attach an image (full-bleed, or beside the text).</span>
+        </div>
+        <div class="lay" id="lay"></div>
+      </details>
+
+      <details class="fold">
+        <summary>Options — cover byline, save location, layouts ▸</summary>
+        <div class="opts">
+          <input class="in" id="byline" placeholder="Cover byline (optional)" />
+          <label>Save to
+            <select id="saveTo" style="width:auto;padding:7px 10px;">
+              <option value="">My default</option>
+              <option value="google-drive">Google Drive</option>
+              <option value="dropbox">Dropbox</option>
+              <option value="onedrive">OneDrive (Microsoft 365)</option>
+              <option value="oshal-local">OSHAL local</option>
+            </select>
+          </label>
+          <label><input type="checkbox" id="autoLayout" checked /> Auto-pick layouts</label>
+          <label><input type="checkbox" id="slideNumbers" checked /> Slide numbers</label>
+        </div>
+      </details>
+
+      <div class="bar" id="emailRow" style="display:none">
+        <input id="emailTo" type="email" placeholder="recipient@example.com" style="flex:1;min-width:180px" />
+        <input id="emailNote" type="text" placeholder="Optional message…" style="flex:2;min-width:200px" />
+        <button class="btn" id="emailSend">Send .pptx ✉</button>
+        <button class="btn ghost" id="emailCancel">Cancel</button>
+      </div>
+      <div class="bar" id="slackRow" style="display:none" role="region" aria-label="Send to Slack">
+        <span class="hint" id="slackTargetNote" hidden></span>
+        <input id="slackChannel" type="text" maxlength="64" placeholder="Slack channel ID (e.g. C0123456789)" aria-label="Slack channel ID" style="flex:1;min-width:180px" />
+        <input id="slackComment" type="text" maxlength="4000" placeholder="Optional Slack message…" aria-label="Slack comment" style="flex:2;min-width:200px" />
+        <label class="office-slack-confirm"><input id="slackConfirm" type="checkbox" /> Confirm upload to Slack</label>
+        <button class="btn" id="slackSend" type="button">Send .pptx to Slack</button>
+        <button class="btn ghost" id="slackCancel" type="button">Cancel</button>
+      </div>
+      <div class="result" id="result"></div>
+    </div>
+    <div class="pane right" id="officePartnerPane">
+      <button class="btn ghost" id="officePartnerClose" type="button">Back to editor</button>
+      <div class="tabs">
+        <button class="tab sel" id="tabGuide" data-t="guide">💬 Guide</button>
+        <button class="tab" id="tabPreview" data-t="preview">✏ Draft</button>
+        <button class="tab" id="tabDecks" data-t="decks">📁 My files</button>
+      </div>
+
+      <div class="tabpane" id="panePreview" style="display:none; flex:1; min-height:0; overflow-y:auto;">
+        <div id="pvHost"></div>
+      </div>
+
+      <div class="office-assistant-heading">AI partner</div>
+      <div id="officeSelection" aria-live="polite">Whole draft</div>
+      <div class="tabpane" id="paneGuide">
+        <div id="chat" class="chat"><div class="msg bot">Select a slide, section or cell and tell me what to change. I can help write, organize and explain your work. Review my suggestions before applying them.</div></div>
+        <div id="guideProposal" hidden aria-live="polite"></div>
+        <div class="chips" id="chatChips"></div>
+        <div class="chatbar">
+          <textarea id="chatIn" rows="2" placeholder="Ask about your selected slide, section or cell…"></textarea>
+          <div class="chatActions">
+            <button class="btn ghost micBtn" id="micChat" title="Dictate" aria-label="Dictate a message">🎤</button>
+            <button class="btn" id="chatSend">Send</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="tabpane" id="paneDecks" style="display:none">
+        <div class="lbl">📁 My files <span class="ref" id="refreshDecks">↻ refresh</span></div>
+        <div id="decks"><span class="spin">Loading…</span></div>
+      </div>
+    </div>
+  </div>
+<script>
+const $ = (id) => document.getElementById(id);
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+// A deck with no recorded save time shows no date (new Date(null) is the 1970 epoch, which read as 'Dec 31').
+function when(iso){ if (!iso) return ''; try { const d = new Date(iso); return isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined,{month:'short',day:'numeric'}); } catch(e){ return ''; } }
+
+// ── Artifact kinds (the "what are you making?" choice) ─────────────────────
+const KINDS = [
+  { id:'pptx', icon:'📊', name:'Deck', desc:'A themed presentation — real slide masters, native charts. PowerPoint / Slides / Impress.' },
+  { id:'docx', icon:'📄', name:'Document', desc:'A themed report — real heading styles, tables, page numbers. Word / Docs / Writer.' },
+  { id:'xlsx', icon:'📈', name:'Spreadsheet', desc:'A live workbook — typed cells, real formulas, frozen headers. Excel / Sheets / Calc.' },
+];
+let KIND = 'pptx';
+function renderKinds(){
+  $('kinds').innerHTML = KINDS.map(k =>
+    `<div class="kind${KIND===k.id?' sel':''}" data-id="${k.id}" role="button" tabindex="0" aria-pressed="${KIND===k.id}">
+       <span class="ki">${k.icon}</span><div class="kn">${esc(k.name)} <code style="font-size:10px;color:var(--muted)">.${k.id}</code></div>
+       <div class="kd">${esc(k.desc)}</div></div>`).join('');
+  $('kinds').querySelectorAll('.kind').forEach(el => {
+    el.onclick = () => pickKind(el.dataset.id);
+    el.onkeydown = (e) => { if (e.key==='Enter'||e.key===' '){ e.preventDefault(); pickKind(el.dataset.id); } };
+  });
+  const others = KINDS.filter(k => k.id !== KIND);
+  $('genBtn').textContent = 'Generate .' + KIND + ' ▸';
+  $('genAlt1').textContent = others[0].icon + ' .' + others[0].id; $('genAlt1').dataset.fmt = others[0].id;
+  $('genAlt2').textContent = others[1].icon + ' .' + others[1].id; $('genAlt2').dataset.fmt = others[1].id;
+  $('emailSend').textContent = 'Send .' + KIND + ' ✉';
+  if ($('slackSend') && !slackTarget) $('slackSend').textContent = 'Send .' + KIND + ' to Slack';
+}
+function pickKind(id){ if(window.officeFlushDraft && !window.officeFlushDraft()){$('officeFormat').value=KIND;return;} KIND = id; renderChatChips(); renderKinds(); if (SEL && SEL !== 'blank' && !templatesFor(KIND).some(t => t.id === SEL)) SEL = null; renderTemplates(); applyKindVocabulary(); pvKick(); }
+
+// ── The kind's own words. A resume is a document with SECTIONS, a budget is a workbook with SHEETS,
+// a pitch is a deck with SLIDES — the studio must never talk slides to someone writing a resume.
+const VOCAB = {
+  pptx: { thing:'deck', unit:'Slides', step:'Presentation title', label:'Slides — one block each: first line = slide title, following lines = the body, blank line between slides', syntax:'Slide syntax + the 20 layouts ▸', title:'Deck title (e.g. Q3 Strategy Review)', empty:'Pick a shape above, or write your own…', prompt:'e.g. Our 2026 go-to-market for agentic automation', article:'a' },
+  docx: { thing:'Word document', unit:'Sections', step:'Document title', label:'Sections — one block each: first line = the heading, following lines = the text, blank line between sections', syntax:'Document syntax ▸', title:'Document title (e.g. Resume)', empty:'Pick a shape above, or write the sections yourself…', prompt:'e.g. a resume for a senior architect moving into AI platform work', article:'a' },
+  xlsx: { thing:'Excel workbook', unit:'Sheets', step:'Workbook title', label:'Sheets — one block each: first line = the sheet name, then its rows — | a | b | for a table, Label: 120 for a value with a live total — blank line between sheets', syntax:'Workbook syntax ▸', title:'Workbook title (e.g. Monthly Budget)', empty:'Pick a shape above, or write the sheets yourself…', prompt:'e.g. a monthly household budget for a family of four', article:'an' },
+};
+function applyKindVocabulary(){
+  const v = VOCAB[KIND] || VOCAB.pptx;
+  $('officeFormat').value=KIND;
+  $('outlineStep').textContent = v.step; $('outlineLabel').textContent = v.label; $('synSummary').textContent = v.syntax;
+  $('title').placeholder = v.title; $('outline').placeholder = v.empty;
+  const st = SEL && SEL !== 'blank' ? allTemplates().find(t => t.id === SEL) : null;
+  $('topic').placeholder = (st && st.prompt) ? st.prompt : v.prompt;
+}
+/** Focus on what is being made: fold the setup away, say it in one line, keep one way back. */
+function enterFocus(starter){
+  const v = VOCAB[starter.kind] || VOCAB.pptx;
+  const t = THEMES.find(x => x.id === THEME);
+  const an = /^[aeiou]/i.test(starter.name) ? 'an' : 'a';   // the starter's own article: a Budget, an Invoice
+  $('makingText').innerHTML = 'Making ' + an + ' <b>' + esc(starter.name) + '</b> — ' + esc(v.article === 'an' ? 'an ' : 'a ') + esc(v.thing) + (t ? ' in the <b>' + esc(t.name) + '</b> look' : '') + '. Edit the ' + v.unit.toLowerCase() + ' below or ask your AI partner.';
+  $('makingBar').hidden = false; $('setupFold').open = false; $('setupSummary').hidden = false;
+  document.body.classList.add('focused');
+  applyKindVocabulary();
+}
+function leaveFocus(){ $('makingBar').hidden = true; $('setupFold').open = true; document.body.classList.remove('focused'); }
+$('officeFormat').onchange=()=>pickKind($('officeFormat').value);
+$('officeSetup').onclick=()=>{ $('setupFold').open=true;$('setupFold').scrollIntoView({behavior:'smooth',block:'start'}); };
+function closeOfficePartner(){ document.body.classList.remove('office-chat-open');$('officePartner').setAttribute('aria-expanded','false');$('officePartner').focus(); }
+$('officePartner').onclick=()=>{ showTab('guide'); document.body.classList.add('office-chat-open');$('officePartner').setAttribute('aria-expanded','true');$('chatIn').focus(); };
+$('officePartnerClose').onclick=closeOfficePartner;
+document.addEventListener('keydown',event=>{ if(event.key==='Escape' && document.body.classList.contains('office-chat-open'))closeOfficePartner(); });
+$('makingChange').onclick = () => { leaveFocus(); openWiz(); };
+$('setupSummary').onclick = () => { setTimeout(() => { if ($('setupFold').open) $('makingBar').hidden = true; }, 0); };
+
+// ── Deck themes ────────────────────────────────────────────────────────────
+// Served by GET /themes — the SAME catalog the renderer uses, so a theme added server-side
+// shows up here with no front-end change. Never hardcode the list.
+let THEMES = [], LAYOUTS = [], THEME = null;
+/** Resolves once loadThemes has settled (loaded or failed) — the deep link validates a look against it. */
+let themesLoaded; const themesReady = new Promise(r => { themesLoaded = r; });
+
+/** Scale from deck inches (13.333 x 7.5) to the thumbnail's viewBox. */
+const TW = 160, TH = 90, SC = TW / 13.333;
+const hx = (c) => '#' + c;
+
+/** The theme's cover-style chrome, drawn to match `featureDecor`/`paintWash` in the renderer. */
+function coverChrome(t){
+  const c = t.colors;
+  switch (t.cover) {
+    case 'wash': return `<ellipse cx="${-2.2*SC+4.8*SC}" cy="${-2.6*SC+4.1*SC}" rx="${4.8*SC}" ry="${4.1*SC}" fill="${hx(c.accent)}" opacity=".24"/>
+      <ellipse cx="${6.4*SC+4.7*SC}" cy="${2.4*SC+4*SC}" rx="${4.7*SC}" ry="${4*SC}" fill="${hx(c.accent2)}" opacity=".18"/>`;
+    case 'block': return `<rect x="0" y="0" width="${0.46*SC}" height="${TH}" fill="${hx(c.accent)}"/>`;
+    case 'rule': return `<rect x="${0.72*SC}" y="${2.42*SC}" width="${2.1*SC}" height="${Math.max(1,0.045*SC)}" fill="${hx(c.accent)}"/>`;
+    case 'band': return `<rect x="0" y="${2.72*SC}" width="${TW}" height="${Math.max(1.5,0.09*SC)}" fill="${hx(c.accent)}"/>`;
+    case 'split': return `<rect x="0" y="0" width="${4.5*SC}" height="${TH}" fill="${hx(c.accent)}" opacity=".16"/>
+      <rect x="${4.5*SC}" y="0" width="1" height="${TH}" fill="${hx(c.accent)}"/>`;
+    case 'grid': return gridSvg(c.accent, .12) + `<rect x="${0.72*SC}" y="${2.5*SC}" width="${1.5*SC}" height="1" fill="${hx(c.accent)}"/>`;
+    default: return '';
+  }
+}
+/** The blueprint rule grid. */
+function gridSvg(color, op){
+  let s = '';
+  for (let x = 0.5*SC; x < TW; x += 0.5*SC) s += `<rect x="${x.toFixed(1)}" y="0" width=".4" height="${TH}" fill="${hx(color)}" opacity="${op}"/>`;
+  for (let y = 0.5*SC; y < TH; y += 0.5*SC) s += `<rect x="0" y="${y.toFixed(1)}" width="${TW}" height=".4" fill="${hx(color)}" opacity="${op}"/>`;
+  return s;
+}
+/** The theme's content-slide chrome, drawn to match `contentDecor` in the renderer. */
+function contentChrome(t){
+  const c = t.colors;
+  const tx = 0.72*SC + (t.decor === 'sidebar' ? 0.28*SC : 0) + (t.decor === 'chip' ? 0.36*SC : 0);
+  const uy = (0.58 + 0.92 + 0.1) * SC;
+  switch (t.decor) {
+    case 'sidebar': return `<rect x="0" y="0" width="${0.22*SC}" height="${TH}" fill="${hx(c.accent)}"/>`;
+    case 'bar': return `<rect x="${tx}" y="${uy}" width="${1.1*SC}" height="${Math.max(1,0.075*SC)}" fill="${hx(c.accent)}"/>`;
+    case 'rule': return `<rect x="${0.72*SC}" y="${uy}" width="${12.09*SC}" height=".5" fill="${hx(c.line)}"/>`;
+    case 'chip': return `<rect x="${0.72*SC}" y="${(0.58+0.16)*SC}" width="${0.18*SC}" height="${0.6*SC}" rx="1" fill="${hx(c.accent)}"/>`;
+    case 'grid': return gridSvg(c.accent, .1);
+    default: return '';
+  }
+}
+
+/**
+ * A faithful mini of what the theme actually renders. It reads the same catalog fields the
+ * renderer does (cover style, decor, palette), so what you pick is what you get — the point is
+ * that nobody should have to generate a deck to find out what a theme looks like.
+ */
+function thumb(t, kind){
+  const c = t.colors;
+  const band = t.cover === 'split' ? 5.0 : 0.72;
+  if (kind === 'cover') {
+    return `<svg viewBox="0 0 ${TW} ${TH}" preserveAspectRatio="none" role="img" aria-label="${esc(t.name)} cover">
+      <rect width="${TW}" height="${TH}" fill="${hx(c.deep)}"/>
+      ${coverChrome(t)}
+      ${t.cover === 'wash' ? `<rect x="${band*SC}" y="${2.36*SC}" width="${1.6*SC}" height="1" fill="${hx(c.accent)}"/>` : ''}
+      <rect x="${band*SC}" y="${2.72*SC}" width="${5.2*SC}" height="${0.42*SC}" rx="1" fill="${hx(c.deepInk)}"/>
+      <rect x="${band*SC}" y="${3.42*SC}" width="${3.1*SC}" height="${0.3*SC}" rx="1" fill="${hx(c.deepInk)}" opacity=".55"/>
+      <rect x="${band*SC}" y="${4.32*SC}" width="${4.4*SC}" height="${0.16*SC}" rx="1" fill="${hx(c.deepInkSoft)}"/>
+    </svg>`;
+  }
+  const tx = 0.72 + (t.decor === 'sidebar' ? 0.28 : 0) + (t.decor === 'chip' ? 0.36 : 0);
+  let rows = '';
+  for (let i = 0; i < 4; i++) {
+    rows += `<rect x="${tx*SC}" y="${(1.9 + i*0.62)*SC}" width="${(9.4 - i*0.9)*SC}" height="${0.16*SC}" rx="1" fill="${hx(c.inkSoft)}"/>`;
+  }
+  return `<svg viewBox="0 0 ${TW} ${TH}" preserveAspectRatio="none" role="img" aria-label="${esc(t.name)} content">
+    <rect width="${TW}" height="${TH}" fill="${hx(c.canvas)}"/>
+    ${contentChrome(t)}
+    <rect x="${tx*SC}" y="${0.72*SC}" width="${4.6*SC}" height="${0.38*SC}" rx="1" fill="${hx(c.ink)}"/>
+    ${rows}
+  </svg>`;
+}
+
+function renderThemes(){
+  $('themes').innerHTML = THEMES.map(t => `
+    <div class="th${THEME===t.id?' sel':''}" data-id="${t.id}" role="button" tabindex="0" aria-pressed="${THEME===t.id}">
+      ${thumb(t,'cover')}
+      <div class="tn"><span class="dot" style="background:${hx(t.colors.accent)}"></span>${esc(t.name)}</div>
+      <div class="tm">${esc(t.blurb)}</div>${BRAND.look === t.id ? '<div class="brandTag">Closest to your brand</div>' : ''}
+    </div>`).join('');
+  $('themes').querySelectorAll('.th').forEach(el => {
+    el.onclick = () => pickTheme(el.dataset.id);
+    el.onkeydown = (e) => { if (e.key==='Enter'||e.key===' '){ e.preventDefault(); pickTheme(el.dataset.id); } };
+  });
+  const t = THEMES.find(x => x.id === THEME);
+  $('themeNote').innerHTML = t ? `<b>${esc(t.name)}</b> — ${esc(t.mood)} · ${esc(t.fonts.heading)} / ${esc(t.fonts.body)} · six editable slide masters${BRAND.look === t.id ? ' · closest to your brand' : ''}` : '';
+}
+function pickTheme(id){ THEME = id; themeChosen = true; renderThemes(); pvKick(); }
+
+// ── Your brand: Create's brand kit, read in the viewer's own session ─────────────────────────
+// A person without Create access (or without a kit) gets a refusal and AI Office behaves exactly
+// as before. The kit's name fills an empty cover byline, its voice rides the AI draft's topic,
+// and the built-in look nearest its colors and fonts is badged. The server then builds the exact
+// brand look (the kit's colors and faces on that nearest look's layout); it leads both galleries
+// and is picked only when nothing else (a deep link, a starter or a click) chose a look. A render
+// in it sends the kit itself, which the server rebuilds and validates; a refused or unreachable
+// brand look leaves the nearest built-in look picked.
+const BRAND = { kit: null, look: null, theme: null, input: null };
+let themeChosen = false;
+// The full studio only: under an audience view (the head script) nothing outside the view's own reads runs, so the
+// kit is never asked for. globalThis rather than window: the brand test runs this block in a bare script context.
+const brandReady = globalThis.AppView && AppView.active() ? Promise.resolve() : fetch('/api/create/brand-kit', { credentials: 'same-origin', cache: 'no-store',
+  signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(4000) : undefined })
+  .then(r => { const link = $('createSuiteLink'); if (r.ok && link) link.hidden = false; return r.ok ? r.json() : null; }) // Create answered: this installation has the suite, so the door to it shows
+  .then(j => { if (j && j.kit) BRAND.kit = j.kit; })
+  .catch(() => { /* No Create access or no kit: the studio keeps its own looks. */ });
+function hslOf(hex){
+  const n = parseInt(String(hex).replace('#', ''), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min, s = l > .5 ? d / (2 - max - min) : d / (max + min);
+  return [(max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60, s, l];
+}
+/** Hue distance (a neutral against a color counts as far apart) plus a lightness term. */
+function colorGap(a, b){
+  const [ha, sa, la] = hslOf(a), [hb, sb, lb] = hslOf(b), na = sa < .15, nb = sb < .15;
+  const hue = na || nb ? (na && nb ? 0 : 90) : Math.min(Math.abs(ha - hb), 360 - Math.abs(ha - hb));
+  return hue + 60 * Math.abs(la - lb);
+}
+function lookScore(kit, t){
+  let score = colorGap(kit.colors.primary, t.colors.accent) + .6 * colorGap(kit.colors.secondary, t.colors.accent2);
+  if (t.darkCanvas !== (hslOf(kit.colors.light)[2] < .35)) score += 90;
+  if (t.fonts.heading === kit.fonts.heading) score -= 20;
+  if (t.fonts.body === kit.fonts.body) score -= 10;
+  return score;
+}
+/** The built-in look nearest a brand kit, or null without looks. */
+function brandLook(kit, themes){ return themes.reduce((best, t) => (!best || lookScore(kit, t) < lookScore(kit, best) ? t : best), null); }
+function applyBrand(){
+  const kit = BRAND.kit; if (!kit) return;
+  const builtIn = THEMES.filter(t => !isBrandId(t.id));
+  const look = builtIn.length ? brandLook(kit, builtIn) : null;
+  BRAND.look = look ? look.id : null;
+  if (look && !themeChosen) THEME = look.id;
+  renderThemes(); renderWizThemes(); renderWizChips(); pvKick();
+  if (kit.name && !$('byline').value.trim()) $('byline').value = kit.name;
+  const voice = String(kit.voice || '').trim();
+  $('brandVoiceRow').hidden = !voice; $('brandVoiceText').textContent = voice ? '“' + voice + '”' : '';
+  BRAND.ready = look ? drawBrandLook(kit, look.id) : Promise.resolve();
+}
+/** A look id the server built from a brand kit (`brand:<base>`), never one of the ten. */
+function isBrandId(id){ return String(id || '').startsWith('brand:'); }
+/** Ask the server for the exact brand look on `base`'s layout; offer it first and pick it unless a look was chosen. */
+function drawBrandLook(kit, base){
+  const input = { base, colors: kit.colors, fonts: kit.fonts };
+  return fetch('/api/presentations/sections/brand-look', { method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+    signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(4000) : undefined })
+    .then(r => (r.ok ? r.json() : null))
+    .then(j => {
+      if (!j || !j.look || !isBrandId(j.look.id)) return;
+      BRAND.theme = j.look; BRAND.input = input;
+      THEMES = [j.look].concat(THEMES.filter(t => !isBrandId(t.id)));
+      if (!themeChosen) THEME = j.look.id;
+      renderThemes(); renderWizThemes(); renderWizChips(); pvKick();
+    })
+    .catch(() => { /* No brand look: the nearest built-in look stays picked. */ });
+}
+/** The look a render or a send carries: the brand look as the kit (the server rebuilds it), any other as its id. */
+function lookOpts(){ return BRAND.theme && THEME === BRAND.theme.id ? { brand: BRAND.input } : { theme: THEME || undefined }; }
+/** A saved file's look as the studio can draw it now: a brand look reopens as today's brand look, or not at all. */
+function savedLook(id){ return isBrandId(id) ? (BRAND.theme ? BRAND.theme.id : null) : id; }
+/** An AI draft's topic, with the brand's name and voice while "AI drafts in your brand voice" is on. */
+function brandTopic(topic){
+  const kit = BRAND.kit, voice = kit ? String(kit.voice || '').trim() : '';
+  if (!voice || !$('useBrandVoice').checked) return topic;
+  return topic + ' (written' + (kit.name ? ' for ' + kit.name : '') + ', in this voice: ' + voice + ')';
+}
+
+function renderLayouts(){
+  $('lay').innerHTML = LAYOUTS.map(l =>
+    `<div class="l"><div class="n">${esc(l.name)}<code>${esc(l.id)}</code></div><div class="b">${esc(l.needs)}</div></div>`).join('');
+}
+
+async function loadThemes(){
+  try {
+    const r = await fetch('/api/presentations/sections/themes');
+    const j = await r.json();
+    THEMES = j.themes || []; LAYOUTS = j.layouts || []; THEME = THEME || j.defaultTheme || (THEMES[0]||{}).id;
+    renderThemes(); renderLayouts(); renderWizThemes(); renderWizChips();
+  } catch(e){
+    $('themes').innerHTML = '<div class="empty">Couldn’t load themes.</div>';
+    $('wzThemes').innerHTML = '<div class="empty">Couldn’t load the looks — a default is picked for you, keep going.</div>';
+  }
+  if (themesLoaded) themesLoaded();
+}
+
+// ── Starter outlines (the SHAPE of the thing — distinct from its look) ────────
+// Served by GET /starters, per KIND and grouped by purpose (the same catalog the Create front
+// door renders): a document is a resume, a flyer, a letter, a report; a spreadsheet is a budget,
+// a plan, a tracker; a deck tells a story, explains, runs a meeting or sells. Never hardcode it.
+let STARTER_KINDS = [], STARTERS = [];
+const BLANK = { id:'blank', icon:'▢', name:'Blank', desc:'start empty', title:'', outline:'', kind:'*', group:'' };
+function templatesFor(kind){ return STARTERS.filter(t => t.kind === kind).concat([BLANK]); }
+function allTemplates(){ return STARTERS.concat([BLANK]); }
+function kindGroups(kind){ const k = STARTER_KINDS.find(x => x.id === kind); return k ? k.groups : []; }
+function groupLabel(kind, id){ const g = kindGroups(kind).find(x => x.id === id); return g ? g.label : ''; }
+/** Kind cards say what they MAKE, from the catalog, so the list can never drift from the shapes offered. */
+function renderKindUses(){
+  document.querySelectorAll('[data-kind-uses]').forEach(el => {
+    const names = STARTERS.filter(t => t.kind === el.dataset.kindUses).map(t => t.name);
+    el.textContent = names.length ? 'Make a ' + names.slice(0, 5).map(n => n.toLowerCase()).join(', a ') + (names.length > 5 ? ', and more' : '') : '';
+  });
+}
+async function loadStarters(){
+  try {
+    const r = await fetch('/api/presentations/sections/starters');
+    const j = await r.json();
+    STARTER_KINDS = j.kinds || []; STARTERS = (j.starters || []).filter(t => t && /^[a-z0-9-]+$/.test(String(t.id)));
+  } catch(e){
+    STARTER_KINDS = []; STARTERS = [];
+    $('tpls').innerHTML = '<div class="empty">Couldn’t load the starters — type your outline or ask the Guide.</div>';
+  }
+  renderTemplates(); renderKindUses();
+  if ($('wzS3').classList.contains('on')) renderWizTpls();
+}
+let SEL = null;
+
+function renderTemplates(){
+  if (!STARTERS.length){ $('tpls').innerHTML = '<div class="empty">Loading starters…</div>'; return; }
+  const groups = kindGroups(KIND);
+  const card = t => `<div class="tpl${SEL===t.id?' sel':''}" data-id="${t.id}" title="${esc(t.desc)}"><b>${t.icon} ${esc(t.name)}</b><span class="d">${esc(t.desc)}</span></div>`;
+  $('tpls').innerHTML = groups.map(g => {
+    const own = templatesFor(KIND).filter(t => t.group === g.id);
+    return own.length ? `<div class="tplGroup">${esc(g.label)}</div>` + own.map(card).join('') : '';
+  }).join('') + card(BLANK);
+  $('tpls').querySelectorAll('.tpl').forEach(el => el.onclick = () => pickTemplate(el.dataset.id));
+}
+/** Load a starter's shape into the editor. `applyTheme` = also take its suggested look (deep links
+ *  and the Create front door do; the walkthrough does not — the person already picked a look). */
+function pickTemplate(id, applyTheme){
+  if(window.officeFlushDraft && !window.officeFlushDraft())return;
+  const t = allTemplates().find(x => x.id === id); if (!t) return;
+  if (t.kind !== '*' && t.kind !== KIND) pickKind(t.kind);
+  SEL = id; renderTemplates();
+  $('outline').value = t.outline;
+  if (!$('title').value.trim() && t.title) $('title').value = t.title;
+  if (applyTheme && t.theme) pickTheme(t.theme);
+  $('outline').focus();
+}
+$('clearTpl').onclick = () => { SEL = null; renderTemplates(); $('outline').value = ''; };
+
+/** Parse the outline textarea into [{title, content, notes?}]. */
+function parseOutline(text){
+  text = String(text || '');
+  // This is local UI source, not a layout directive sent to an Office renderer.
+  if (text.trimStart().startsWith('{')) {
+    let stored;
+    try { stored = JSON.parse(text); } catch (_) {}
+    if ((typeof stored?.format === 'string' && stored.format.startsWith('oshal-office-outline/')) || text.includes('"oshal-office-outline/')) {
+      const valid = stored && text.length <= 1048576 && Object.keys(stored).length === 2 &&
+        stored.format === 'oshal-office-outline/1' && Array.isArray(stored.sections) && stored.sections.length <= 100 &&
+        stored.sections.every(section => section && typeof section === 'object' && !Array.isArray(section) &&
+          Object.keys(section).every(k => k === 'title' || k === 'content' || k === 'notes') &&
+          typeof section.title === 'string' && section.title.trim() &&
+          section.title.length <= 200 && !/[\r\n]/.test(section.title) &&
+          typeof section.content === 'string' && section.content.length <= 262144 &&
+          (section.notes === undefined || (typeof section.notes === 'string' && section.notes.length <= 4000)));
+      if (typeof document !== 'undefined') document.getElementById('outline')?.setCustomValidity(valid ? '' : 'The structured document source is invalid. Restore its format, title and content fields before exporting.');
+      return valid ? stored.sections.map(section => section.notes ? ({title:section.title,content:section.content,notes:section.notes}) : ({title:section.title,content:section.content})) : [];
+    }
+  }
+  if (typeof document !== 'undefined') document.getElementById('outline')?.setCustomValidity('');
+  return text.split(/\n\s*\n/).map(block => {
+    const lines = block.split('\n').filter(l => l.trim());
+    if (!lines.length) return null;
+    return { title: lines[0].trim(), content: lines.slice(1).join('\n') };
+  }).filter(Boolean);
+}
+/** One serializer: retain ordinary outline text when it round-trips exactly; preserve speaker notes via structured JSON. */
+function serializeOfficeSections(sections){
+  const normalized = sections.map(section => section.notes ? ({title:section.title,content:section.content,notes:section.notes}) : ({title:section.title,content:section.content}));
+  if (!normalized.some(section => section.notes)) {
+    const plain = normalized.map(section => section.title + (section.content ? '\n' + section.content : '')).join('\n\n');
+    if (JSON.stringify(parseOutline(plain)) === JSON.stringify(normalized)) return plain;
+  }
+  const stored = JSON.stringify({format:'oshal-office-outline/1',sections:normalized});
+  if (JSON.stringify(parseOutline(stored)) !== JSON.stringify(normalized)) throw new Error('This draft exceeds the supported document source bounds (100 sections, 200-character headings, 256 KiB per section, 4000-character notes, 1 MiB total).');
+  return stored;
+}
+
+// ADR-043 item A: "My default" must not be a black box. Resolve it before Generate and
+// re-resolve after every one-off override change so the chip always describes the next save.
+function paintDest(destination){
+  const chip = $('destChip'), text = $('destText');
+  if (!chip || !text) return;
+  if (!destination){
+    chip.dataset.state = 'err';
+    text.textContent = 'Save location unavailable — check Storage settings';
+    chip.title = 'OSHAL could not resolve where your files save. Open Storage settings to pick a target.';
+    return;
+  }
+  const name = PROV_NAME[destination.provider] || destination.provider;
+  // GitHub targets need both repository and optional folder to be findable; document stores use
+  // only folder. Filter empty roots so local/default targets stay compact.
+  const where = [name, destination.repo, destination.folder].filter(Boolean).join(' / ');
+  chip.dataset.state = destination.isDefault ? 'def' : 'over';
+  text.innerHTML = 'Saving to <b>' + esc(where) + '</b>' + (destination.isDefault ? '' : ' (just this one)');
+  chip.title = (destination.isDefault ? 'Your default file target' : 'A one-off override for this generate')
+    + ' — files land under ' + (destination.subfolder || 'your files') + '. Click to change.';
+}
+
+async function refreshDest(){
+  const override = $('saveTo') ? $('saveTo').value : '';
+  try {
+    const url = '/api/presentations/sections/destination' + (override ? '?provider=' + encodeURIComponent(override) : '');
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    paintDest(await response.json());
+  } catch (_err){ paintDest(null); }
+}
+
+/** Deck-level options shared by both generate paths. */
+function deckOpts(){
+  const dest = $('saveTo').value;
+  return {
+    ...lookOpts(),
+    subtitle: ($('subtitleInput')?.value || '').trim().slice(0, 200) || undefined,
+    byline: $('byline').value.trim() || undefined,
+    autoLayout: $('autoLayout').checked,
+    slideNumbers: $('slideNumbers').checked,
+    // Only send an override when the user picked one — otherwise the server's resolved
+    // Files target (their Storage settings default) applies. ADR-043 phase A + ADR-108.
+    saveTo: dest ? { provider: dest } : undefined,
+  };
+}
+
+async function generate(body, label, fmt){
+  fmt = fmt || 'pptx';
+  ['genBtn','genAlt1','genAlt2','aiBtn'].forEach(id => $(id).disabled = true);
+  $('status').textContent = label;
+  res('', null);
+  try {
+    const r = await fetch('/api/presentations/sections/' + fmt, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ ...body, ...deckOpts() }) });
+    const j = await r.json().catch(()=>null);
+    if (!r.ok || (j && j.error)){ res('Failed: '+esc((j&&j.error)||('HTTP '+r.status)), false); return; }  // the finally below turns the buttons back on
+    if (j && j.ok){
+      // The result is a FILE CARD, not a thin status line — the fat Download button is the
+      // whole point of clicking Generate (operator: "I click generate xlsx… I can't see it").
+      const where = PROV_NAME[j.provider] || j.provider || 'your store';
+      const th = THEMES.find(t => t.id === j.theme);
+      const what = fmt === 'docx' ? 'document' : fmt === 'xlsx' ? 'workbook' : (j.slides||'') + '-slide deck';
+      const dl = j.downloadUrl ? `<a class="btn" href="${esc(j.downloadUrl)}" target="_top">⬇ Download .${fmt}</a>` : '';
+      const op = j.url ? `<a class="btn ghost" href="${esc(j.url)}" target="_blank" rel="noopener">↗ Open in ${esc(where)}</a>` : '';
+      fillDrafted(j);
+      const note = j.note ? '<br>'+esc(j.note) : '';
+      res('✓ Your '+what+(th?' in <b>'+esc(th.name)+'</b>':'')+' is saved to '+esc(where)+'.'+note+'<br>'+dl+op, true);
+      showTab('decks'); loadDecks();
+    } else { res('Generated, but unexpected response.', false); }
+  } catch(e){ res('Error: '+e.message, false); }
+  finally {
+    // Every way out of a generate turns the buttons back on: a failed draft left them disabled until a reload (sweep 10).
+    ['genBtn','genAlt1','genAlt2','aiBtn'].forEach(id => $(id).disabled = false);
+    $('status').textContent = '';
+  }
+}
+
+/**
+ * After an AI draft, show the Title and Outline the file was built from (the server returns the outline it drafted).
+ * Without this both stayed empty, so the studio could not edit the draft and every connected action answered
+ * "select or enter the work first". Only fills what is empty: a person's own title is never overwritten.
+ * @param {object} j - The /sections answer.
+ */
+function fillDrafted(j){
+  if (!j || !Array.isArray(j.outline) || !j.outline.length) return;
+  const set = (id, value) => { const el = $(id); if (el && !el.value.trim()) { el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); } };
+  set('title', String(j.title || ''));
+  set('outline', serializeOfficeSections(j.outline.map(sl => ({title:String(sl.title || '').trim(),content:String(sl.content || ''),...(typeof sl.notes === 'string' && sl.notes ? {notes:sl.notes.slice(0,4000)} : {})}))));
+}
+
+/** Shared click path for the format buttons — same outline, different projection. */
+function genAs(fmt){
+  if(window.officeFlushDraft && !window.officeFlushDraft())return;
+  const title = $('title').value.trim() || 'Presentation';
+  const sections = parseOutline($('outline').value || '');
+  if (!$('outline').checkValidity()){ res(esc($('outline').validationMessage), false); return; }
+  const topic = $('topic').value.trim();
+  if (!sections.length && !topic){ res('Pick a shape, write an outline, or enter a topic.', false); return; }
+  const label = 'Rendering .' + fmt + '…';
+  if (sections.length) generate({ title, sections }, label, fmt);
+  else generate({ title, topic: brandTopic(topic), slideCount: 8 }, 'AI drafting + rendering… (~30s)', fmt);
+}
+$('genAlt1').onclick = () => genAs($('genAlt1').dataset.fmt);
+$('genAlt2').onclick = () => genAs($('genAlt2').dataset.fmt);
+
+$('aiBtn').onclick = () => {
+  const topic = $('topic').value.trim(); if (!topic){ $('topic').focus(); return; }
+  generate({ title: $('title').value.trim() || topic, topic: brandTopic(topic), slideCount: 8 }, 'AI drafting + rendering… (~30s)', KIND);
+};
+$('genBtn').onclick = () => genAs(KIND);
+
+// ── ✉ Email it (ADR-108's comms leg). Approval-gated twice: the user types the recipient and
+// clicks Send here, AND the server requires confirm:true (428 without it). Never auto-sends;
+// sends from the user's OWN connected mailbox (Gmail, else Microsoft 365).
+$('emailBtn').onclick = () => {
+  const row = $('emailRow'); const opening = row.style.display === 'none';
+  row.style.display = opening ? 'flex' : 'none';
+  if (opening) $('emailTo').focus();
+};
+$('emailCancel').onclick = () => { $('emailRow').style.display = 'none'; };
+$('emailSend').onclick = async () => {
+  const to = $('emailTo').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)){ $('emailTo').focus(); res('Enter a valid recipient address.', false); return; }
+  const title = $('title').value.trim() || 'Document';
+  const sections = parseOutline($('outline').value || '');
+  if (!sections.length){ res('Write or open an outline first — Email sends what’s in the editor.', false); return; }
+  $('emailSend').disabled = true; $('status').textContent = 'Rendering + sending…';
+  try {
+    const r = await fetch('/api/presentations/sections/email', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        confirm: true, to, note: $('emailNote').value.trim() || undefined, title, sections, format: KIND,
+        ...lookOpts(), byline: $('byline').value.trim() || undefined,
+        subtitle: ($('subtitleInput')?.value || '').trim().slice(0, 200) || undefined,
+        autoLayout: $('autoLayout').checked, slideNumbers: $('slideNumbers').checked,
+      }),
+    });
+    const j = await r.json().catch(()=>null);
+    if (!r.ok || !j || j.error){ res('Send failed: ' + esc((j&&(j.message||j.error))||('HTTP '+r.status)), false); }
+    else { res('✉ Sent <b>' + esc(j.fileName) + '</b> to ' + esc(j.to) + ' via ' + esc(j.via) + '.', true); $('emailRow').style.display = 'none'; }
+  } catch(e){ res('Error: ' + e.message, false); }
+  $('emailSend').disabled = false; $('status').textContent = '';
+};
+
+// ── Send to Slack (CREATE-TOOL-PRESENTATIONS-20): explicit channel + checkbox confirmation before
+// posting to POST /api/presentations/sections/slack. Status text is always rendered via textContent.
+let slackTarget = null;
+function openSlackPanel(savedDeck){
+  slackTarget = savedDeck || null;
+  const row = $('slackRow');
+  const note = $('slackTargetNote');
+  const fmt = slackTarget && KINDS.some(k => k.id === slackTarget.format) ? slackTarget.format : KIND;
+  $('slackConfirm').checked = false;
+  $('slackSend').textContent = 'Send .' + fmt + ' to Slack';
+  if (note){
+    if (slackTarget){ note.textContent = 'Sending saved file: ' + (slackTarget.fileName || slackTarget.title || 'Untitled'); note.hidden = false; }
+    else { note.textContent = ''; note.hidden = true; }
+  }
+  row.style.display = 'flex';
+  $('slackChannel').focus();
+}
+$('slackBtn').onclick = () => {
+  const row = $('slackRow');
+  if (row.style.display !== 'none' && !slackTarget){ row.style.display = 'none'; return; }
+  openSlackPanel(null);
+};
+$('slackCancel').onclick = () => { slackTarget = null; $('slackRow').style.display = 'none'; $('slackConfirm').checked = false; };
+$('slackSend').onclick = async () => {
+  const channelId = $('slackChannel').value.trim();
+  if (!channelId){ $('slackChannel').focus(); resText('Enter a Slack channel ID (for example C0123456789).', false); return; }
+  if (!$('slackConfirm').checked){ $('slackConfirm').focus(); resText('Explicit confirmation is required: check "Confirm upload to Slack" before sending.', false); return; }
+  const target = slackTarget;
+  const fmt = target && KINDS.some(k => k.id === target.format) ? target.format : KIND;
+  const title = target ? (String(target.title || 'Document').trim() || 'Document') : ($('title').value.trim() || 'Document');
+  const sections = target
+    ? (Array.isArray(target.outline) ? target.outline.map(s => ({ title: s.title || '', content: (s.bullets || []).join('\n'), ...(typeof s.notes === 'string' && s.notes ? { notes: s.notes } : {}) })) : [])
+    : parseOutline($('outline').value || '');
+  if (!sections.length){ resText('Write or open an outline first — Send to Slack uploads what is in the editor.', false); return; }
+  const subtitle = target
+    ? (deckSubtitle(target) || undefined)
+    : (($('subtitleInput')?.value || '').trim().slice(0, 200) || undefined);
+  $('slackSend').disabled = true; $('status').textContent = 'Rendering + uploading to Slack…';
+  try {
+    const r = await fetch('/api/presentations/sections/slack', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        confirm: true, channelId, comment: $('slackComment').value.trim() || undefined,
+        title, subtitle, sections, format: fmt,
+        ...(target && target.theme && !isBrandId(target.theme) ? { theme: target.theme } : lookOpts()),
+        byline: $('byline').value.trim() || undefined,
+        autoLayout: $('autoLayout').checked, slideNumbers: $('slideNumbers').checked,
+      }),
+    });
+    const j = await r.json().catch(()=>null);
+    if (!r.ok || !j || j.error){ resText('Slack send failed: ' + String((j && (j.message || j.error)) || ('HTTP ' + r.status)), false); }
+    else {
+      resText('Sent ' + String(j.fileName || (title + '.' + fmt)) + ' to Slack channel ' + String(j.channelId || channelId) + '.', true);
+      slackTarget = null; $('slackRow').style.display = 'none'; $('slackConfirm').checked = false;
+    }
+  } catch(e){ resText('Slack send error: ' + String(e && e.message || e), false); }
+  $('slackSend').disabled = false; $('status').textContent = '';
+};
+
+// ── My files: an Explorer, not a card wall. Rows of real file NAMES; click a row for the
+// file view — big Download / Open / Edit / Delete + a themed quick look. Windows solved
+// this pattern; the invention stays in the inline generation.
+let FILES = [];
+const PROV_NAME = { dropbox:'Dropbox', 'google-drive':'Google Drive', onedrive:'OneDrive', github:'GitHub', 'oshal-local':'OSHAL local' };
+function fmtIcon(f){ return f === 'docx' ? '📄' : f === 'xlsx' ? '📈' : '📊'; }
+
+async function loadDecks(){
+  $('decks').innerHTML = '<span class="spin">Loading…</span>';
+  let r; try { r = await fetch('/api/presentations/sections/list'); } catch { $('decks').innerHTML='<div class="empty">Couldn’t load.</div>'; return; }
+  const j = await r.json().catch(()=>({}));
+  if (!r.ok){ $('decks').innerHTML = '<div class="empty">Sign in to see your files.</div>'; return; }
+  FILES = j.decks || [];
+  renderWizRecent(FILES);
+  renderFileList();
+}
+
+function renderFileList(){
+  if (!FILES.length){ $('decks').innerHTML = '<div class="empty">Nothing yet — generate a deck, document or spreadsheet and it’ll show here.</div>'; return; }
+  $('decks').innerHTML = FILES.map((d, i) => {
+    const t = THEMES.find(x => x.id === d.theme);
+    const dot = t ? `<span class="dot" style="background:${hx(t.colors.accent)}"></span>` : '';
+    // ADR-139 standard tag: every real file row is a sendable artifact (chip + right-click
+    // injected by the shared component; presentation decided centrally in send-to.js).
+    const OOXML = { pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation', docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+    const tag = d.downloadUrl && String(d.downloadUrl).startsWith('/api/')
+      ? ` data-artifact-source="${esc(d.downloadUrl)}" data-artifact-type="${esc(OOXML[d.format] || 'application/octet-stream')}" data-artifact-name="${esc(d.fileName || d.title)}"`
+      : '';
+    return `<button class="fRow" data-i="${i}" title="${esc(d.fileName || d.title)}"${tag}>
+      <span class="fIc">${fmtIcon(d.format)}</span>
+      <span class="fName">${esc(d.fileName || d.title)}</span>${dot}
+      <span class="fMeta">${when(d.createdAt)}</span>
+    </button>`;
+  }).join('');
+  $('decks').querySelectorAll('.fRow').forEach(el => el.onclick = () => openFileView(FILES[parseInt(el.dataset.i, 10)]));
+}
+
+/** The file view: what clicking a file in any file manager should do. Download rides the
+ *  kernel /api/files/download proxy (auth-gated, per-user); Open shows the REAL file in the
+ *  provider's viewer; the quick look is the themed draft, labelled as such. */
+function openFileView(d){
+  const t = THEMES.find(x => x.id === d.theme);
+  const prov = PROV_NAME[d.provider] || d.provider || 'your store';
+  const kindName = { pptx:'slide', docx:'section', xlsx:'sheet' }[d.format] || 'slide';
+  const dl = d.downloadUrl ? `<a class="btn" href="${esc(d.downloadUrl)}" target="_top">⬇ Download</a>` : '';
+  const op = d.url ? `<a class="btn ghost" href="${esc(d.url)}" target="_blank" rel="noopener">↗ Open in ${esc(prov)}</a>` : '';
+  const blocks = Array.isArray(d.outline) ? d.outline.map(s => ({ title: s.title || '', content: (s.bullets || []).join('\n') })) : [];
+  const look = blocks.length
+    ? `<div class="fLookH">Quick look — themed draft; Download / Open is the real file</div><div class="fGrid">${slideCards(blocks, t || pvTheme(), kindName)}</div>`
+    : '<div class="empty">No quick look for this file — Download or Open to view it.</div>';
+  $('decks').innerHTML = `
+    <div class="fBackRow"><button class="wzBack" id="fBack">← All files</button></div>
+    <div class="fHead"><div class="fBig">${fmtIcon(d.format)}</div><div>
+      <div class="fTitle">${esc(d.fileName || d.title)}</div>
+      <div class="fSub">${[t ? t.name : null, prov, d.slides ? d.slides + ' ' + kindName + 's' : null, when(d.createdAt)].filter(Boolean).join(' · ')}</div>
+    </div></div>
+    <div class="fActions">${dl}${op}
+      ${blocks.length && d.outlineComplete ? '<button class="btn ghost" id="fEdit">✎ Edit &amp; regenerate</button><button class="btn ghost" id="fSlack" type="button">💬 Send to Slack</button>' : '<span class="hint">Full editable source is unavailable for this older record. Download the file and use Open a file.</span>'}
+      ${d.fileName ? '<button class="btn ghost" id="fDel" style="color:#e06c6c">🗑 Delete</button>' : ''}
+    </div>${look}`;
+  $('fBack').onclick = renderFileList;
+  const fs = $('fSlack');
+  if (fs) fs.onclick = () => { openSlackPanel(d); $('slackRow').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
+  const fe = $('fEdit');
+  if (fe) fe.onclick = () => {
+    if(window.officeFlushDraft && !window.officeFlushDraft())return;
+    if (d.format && KINDS.some(k => k.id === d.format)) pickKind(d.format);
+    const saved = savedLook(d.theme); if (saved) pickTheme(saved);
+    $('title').value = d.title || '';
+    if ($('subtitleInput')) $('subtitleInput').value = deckSubtitle(d);
+    writeOutline((d.outline || []).map(s => ({ title: s.title, bullets: s.bullets || [], ...(typeof s.notes === 'string' && s.notes ? { notes: s.notes } : {}) })));
+    SEL = null; renderTemplates(); showTab('preview'); landOnPreview();
+    res('✓ Loaded <b>' + esc(d.title || d.fileName) + '</b> into the editor — tweak, then regenerate in any format.', true);
+  };
+  const fd = $('fDel');
+  // Delete = the user's explicit click + a confirm; the store copy goes to the provider's
+  // trash/recycle bin (server: deleteStoredFile), the record goes with it.
+  if (fd) fd.onclick = async () => {
+    if (!confirm('Delete "' + (d.fileName || d.title) + '"? The store copy goes to the provider’s trash / recycle bin.')) return;
+    fd.disabled = true; fd.textContent = '…';
+    try {
+      const r = await fetch('/api/presentations/sections/file?name=' + encodeURIComponent(d.fileName), { method:'DELETE' });
+      const j = await r.json().catch(()=>null);
+      if (!r.ok || !j || !j.ok){ res('Delete failed: ' + esc((j&&j.error)||('HTTP '+r.status)), false); fd.disabled = false; fd.textContent = '🗑 Delete'; return; }
+      if (j.storeRemoved === false) res('Removed from the list — the copy on ' + esc(j.provider||'your store') + ' stayed (' + esc(j.reason||'couldn’t reach it') + ').', true);
+      loadDecks();
+    } catch(e){ res('Error: ' + e.message, false); fd.disabled = false; fd.textContent = '🗑 Delete'; }
+  };
+}
+function deckSubtitle(d){
+  if (!d) return '';
+  if (typeof d.subtitle === 'string') return d.subtitle.slice(0, 200);
+  const first = Array.isArray(d.outline) ? d.outline[0] : null;
+  return first && typeof first.coverSubtitle === 'string' ? first.coverSubtitle.slice(0, 200) : '';
+}
+function res(msg, ok){ const r=$('result'); if(ok===null){ r.className='result'; r.innerHTML=''; return; } r.className='result '+(ok?'ok':'err'); r.innerHTML=msg; }
+function resText(msg, ok){ const r=$('result'); if(ok===null){ r.className='result'; r.textContent=''; return; } r.className='result '+(ok?'ok':'err'); r.textContent=String(msg==null?'':msg); }
+
+$('refreshDecks').onclick = loadDecks;
+
+// ── Guide chat (ADR-043 phase C): the deck-builder bot drives the editor ──────────
+const CHAT = [];
+function showTab(t){
+  for (const [tab, pane] of [['tabGuide','paneGuide'],['tabPreview','panePreview'],['tabDecks','paneDecks']]){
+    const on = { tabGuide:'guide', tabPreview:'preview', tabDecks:'decks' }[tab] === t;
+    $(tab).classList.toggle('sel', on);
+    $(pane).style.display = pane === 'paneGuide' ? 'flex' : (on ? 'block' : 'none');
+  }
+  if (t === 'decks') loadDecks();
+  if (t === 'preview') renderPreview();
+  if (t === 'guide') renderChatChips();
+}
+$('tabGuide').onclick = () => showTab('guide');
+$('tabPreview').onclick = () => showTab('preview');
+$('tabDecks').onclick = () => showTab('decks');
+
+// ── Live preview: a themed approximation rendered from the outline model ───────
+// Faithful to the CONTENT semantics (tables, KPIs, series-as-bars, quotes, columns) and to the
+// theme's palette/casing — deliberately not a pixel render of the OOXML. It answers "is my
+// content shaped right, in this look?" while the user or the guide edits; the real file is one
+// Generate away, and Drive/Office give the true view after that.
+function pvTheme(){ return THEMES.find(t => t.id === THEME) || THEMES[0]; }
+function pvLines(content){ return String(content||'').split('\n').map(l => l.trim()).filter(l => l && !/^#(?!#)/.test(l)); }
+function pvBlock(lines, t){
+  const c = t.colors, acc = hx(c.accent);
+  const out = { rows:[], kpis:[], bars:[], quote:null, cols:[], bullets:[] };
+  let col = null;
+  for (const l of lines){
+    if (/^##\s+/.test(l)) { col = { h:l.replace(/^##\s+/,''), items:[] }; out.cols.push(col); continue; }
+    if (col) { col.items.push(l); continue; }
+    if (/^\|.*\|?$/.test(l) && l.includes('|')) { if (!/^\|[\s:|-]+\|?$/.test(l)) out.rows.push(l.replace(/^\||\|$/g,'').split('|').map(x=>x.trim())); continue; }
+    if (/^>\s?/.test(l)) { out.quote = out.quote || { q:'', a:'' }; out.quote.q += (out.quote.q?' ':'') + l.replace(/^>\s?/,''); continue; }
+    if (/^(—|--|–)\s*/.test(l) && out.quote) { out.quote.a = l.replace(/^(—|--|–)\s*/,''); continue; }
+    const pair = l.split('::');
+    if (pair.length === 2 && pair[0].trim()) { out.kpis.push({ v:pair[0].trim(), c:pair[1].trim() }); continue; }
+    const m = /^(.{1,60}?)\s*:\s*([\d,.$%xkmbt\s-]+)$/i.exec(l);
+    if (m && /\d/.test(m[2])) { out.bars.push({ l:m[1].trim(), raw:m[2].trim(), n:parseFloat(m[2].replace(/[^\d.-]/g,''))||0 }); continue; }
+    out.bullets.push(l);
+  }
+  const max = Math.max(1, ...out.bars.map(b => Math.abs(b.n)));
+  let h = '';
+  if (out.kpis.length) h += `<div class="kpis">${out.kpis.slice(0,4).map(k=>`<div class="kpi" style="background:${hx(c.canvasAlt)}"><div class="v" style="color:${acc}">${esc(k.v)}</div><div class="c">${esc(k.c)}</div></div>`).join('')}</div>`;
+  if (out.bars.length) h += out.bars.slice(0,8).map(b=>`<div class="barrow"><span class="bl">${esc(b.l)}</span><span class="bar" style="background:${acc};width:${Math.max(4,Math.round(Math.abs(b.n)/max*60))}%"></span><span>${esc(b.raw)}</span></div>`).join('');
+  if (out.rows.length){ const [hd,...rs]=out.rows; h += `<table><tr>${hd.map(x=>`<th style="border-color:${hx(c.line)};background:${hx(c.canvasAlt)};color:${acc}">${esc(x)}</th>`).join('')}</tr>${rs.slice(0,8).map(r=>`<tr>${r.map(x=>`<td style="border-color:${hx(c.line)}">${esc(x)}</td>`).join('')}</tr>`).join('')}</table>`; }
+  if (out.quote) h += `<div class="q" style="border-left:3px solid ${acc};padding-left:10px">“${esc(out.quote.q)}”</div>${out.quote.a?`<div class="qa">— ${esc(out.quote.a)}</div>`:''}`;
+  if (out.cols.length) h += `<div class="cols">${out.cols.slice(0,4).map(g=>`<div class="col"><div class="colh" style="color:${acc}">${esc(g.h)}</div><ul>${g.items.slice(0,6).map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}</div>`;
+  if (out.bullets.length) h += `<ul>${out.bullets.slice(0,9).map(b=>`<li>${esc(b)}</li>`).join('')}</ul>`;
+  return h;
+}
+/** The slide's #image: (with its #caption:) as a draft figure — only the sources the renderer
+ *  itself accepts (an inline data image or an http(s) URL), so the draft never invents a surface. */
+function pvImage(content){
+  const read = name => { for (const raw of String(content||'').split('\n')){ const m = new RegExp('^#\\s*'+name+'\\s*:\\s*(.+)$','i').exec(raw.trim()); if (m) return m[1].trim(); } return ''; };
+  const src = read('image'), caption = read('caption');
+  if (!/^(data:image\/|https:\/\/|http:\/\/)/i.test(src)) return '';
+  return `<figure class="pvImg"><img src="${esc(src)}" alt="${esc(caption||'Slide image')}" loading="lazy">${caption?`<figcaption>${esc(caption)}</figcaption>`:''}</figure>`;
+}
+/** Themed cards from outline blocks [{title, content}] — the ONE renderer behind both the
+ *  Draft tab (live, from the editor) and the My-files quick look (from the stored record). */
+function slideCards(blocks, t, kindName){
+  const c = t.colors;
+  return blocks.map((b,i) => `
+    <div class="pvSlide" style="background:${hx(c.canvas)};color:${hx(c.ink)}">
+      <div class="body">
+        <span class="kick" style="background:${hx(c.accent)};color:${lum(c.accent)>0.45?'#111':'#fff'}">${kindName} ${i+1}</span>
+        <div class="ttl" style="color:${hx(c.ink)}">${esc(t.headingCase==='upper'?String(b.title||'').toUpperCase():String(b.title||''))}</div>
+        ${pvBlock(pvLines(b.content), t)}
+        ${pvImage(b.content)}
+      </div>
+    </div>`).join('');
+}
+function renderPreview(){
+  if (!THEMES.length){ $('pvHost').innerHTML = '<div class="empty">Loading themes…</div>'; return; }
+  const t = pvTheme();
+  const blocks = parseOutline($('outline').value || '');
+  const kindName = { pptx:'slide', docx:'section', xlsx:'sheet' }[KIND];
+  if (!blocks.length){ $('pvHost').innerHTML = '<div class="empty">Write or open an outline — a themed draft of every '+kindName+' renders here as you type.</div>'; return; }
+  $('pvHost').innerHTML = `<div class="pvNote">Draft look in <b>${esc(t.name)}</b> — updates as you type. Generate makes the real file; grab it in <b>My files</b>.</div>` + slideCards(blocks, t, kindName);
+}
+function lum(hex){ const p=[0,2,4].map(i=>{const s=parseInt(hex.slice(i,i+2),16)/255; return s<=0.03928?s/12.92:Math.pow((s+0.055)/1.055,2.4);}); return 0.2126*p[0]+0.7152*p[1]+0.0722*p[2]; }
+let pvTimer = null;
+function pvKick(){ window.officeRefresh?.(); if ($('panePreview').style.display !== 'none'){ clearTimeout(pvTimer); pvTimer = setTimeout(renderPreview, 250); } }
+$('outline').addEventListener('input', pvKick);
+$('title').addEventListener('input', pvKick);
+$('subtitleInput')?.addEventListener('input', pvKick);
+
+// ── Open a file: parse an existing .docx/.pptx/.xlsx into the editor ───────────
+$('openBtn').onclick = () => $('openFile').click();
+$('openFile').addEventListener('change', async () => {
+  const f = $('openFile').files[0]; if (!f) return;
+  await importOfficeBlob(f, f.name);
+  $('openFile').value = '';
+});
+async function importOfficeBlob(blob, name){
+  if(window.officeFlushDraft && !window.officeFlushDraft())return;
+  $('openBtn').disabled = true; $('status').textContent = 'Reading ' + name + '…';
+  try {
+    const r = await fetch('/api/presentations/sections/import?name=' + encodeURIComponent(name), {
+      method:'POST', headers:{'Content-Type':'application/octet-stream'}, body: blob,
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error){ res('Couldn’t open it: ' + esc(j.error || ('HTTP ' + r.status)), false); }
+    else {
+      if (j.title) $('title').value = j.title;
+      if ($('subtitleInput')) $('subtitleInput').value = typeof j.subtitle === 'string' ? j.subtitle.slice(0, 200) : '';
+      writeOutline((j.sections||[]).map(s => ({ title: s.title, bullets: String(s.content||'').split('\n'), ...(typeof s.notes === 'string' && s.notes ? { notes: s.notes } : {}) })));
+      if (j.format && KINDS.some(k => k.id === j.format)) pickKind(j.format);
+      SEL = null; renderTemplates();
+      res('✓ Opened <b>' + esc(name) + '</b> — ' + (j.sections||[]).length + ' sections loaded. Edit here or ask the Guide, preview it, then Generate in any format.', true);
+      showTab('preview'); landOnPreview();
+    }
+  } catch(e){ res('Error: ' + e.message, false); }
+  $('openBtn').disabled = false; $('status').textContent = '';
+}
+// ADR-139 receive: a "Send to… → Open in AI Office" dispatch lands with a one-shot handle ref
+// in OUR url (the cockpit forwards it); resolve it into the same import lane the file picker
+// uses. An expired/foreign ref 404s and the studio simply renders its normal state.
+(function(){
+  const ref = new URLSearchParams(location.search).get('artifact');
+  if (!ref || !/^art_[A-Za-z0-9_-]{8,64}$/.test(ref)) return;
+  fetch('/api/artifacts/handles/' + encodeURIComponent(ref))
+    .then(r => { if (!r.ok) throw 0; return r.json(); })
+    .then(meta => fetch('/api/artifacts/handles/' + encodeURIComponent(ref) + '/content')
+      .then(r => { if (!r.ok) throw 0; return r.blob(); })
+      .then(blob => importOfficeBlob(blob, meta.name || 'document')))
+    .catch(() => { /* expired — normal empty state */ });
+})();
+
+function addMsg(role, text, skipHistory){
+  const d = document.createElement('div'); d.className = 'msg ' + role; d.textContent = text;
+  $('chat').appendChild(d); $('chat').scrollTop = $('chat').scrollHeight;
+  if (!skipHistory && (role === 'you' || role === 'bot')) CHAT.push({ role: role === 'you' ? 'you' : 'guide', text });
+  return d;
+}
+
+/** Read the outline editor into [{title, bullets[], notes?}] — the live state we send the bot. */
+function readEditorSlides(){
+  return parseOutline($('outline').value || '').map(b => ({
+    title: b.title, bullets: String(b.content || '').split('\n'), ...(b.notes ? { notes: b.notes } : {}),
+  }));
+}
+/** What the AI partner may see of the draft: never image bytes, only that an image is attached. */
+function guideSlides(){
+  return readEditorSlides().map(s => ({ ...s, bullets: s.bullets.map(b => /^#\s*image\s*:\s*data:/i.test(String(b).trim()) ? '#image: (attached)' : b) }));
+}
+/** Write [{title, bullets[], notes?}] back into the outline editor's block format. */
+function writeOutline(slides){
+  $('outline').value = serializeSlides(slides);
+  pvKick();
+}
+/** Translate one legacy Guide action into surface-bridge contract events (the framework's
+ *  oshal-surface-bridge vocabulary): set_field/set_content are the generic superset of the old
+ *  set_title/set_theme/set_outline, and the slide-structure ops ride the contract's namespaced
+ *  `custom` op. Already-contract-shaped actions pass straight through, so a bot emitting the
+ *  generic vocabulary needs no translation at all. */
+function toBridgeEvents(a){
+  if (!a || typeof a.op !== 'string') return [];
+  if (a.op === 'set_title')    return [{ op: 'set_field', field: 'title', value: String(a.title ?? '') }, ...(typeof a.subtitle === 'string' ? [{ op: 'set_field', field: 'subtitle', value: a.subtitle }] : [])];
+  if (a.op === 'set_subtitle') return [{ op: 'set_field', field: 'subtitle', value: String(a.subtitle ?? '') }];
+  if (a.op === 'set_theme')    return [{ op: 'set_field', field: 'theme', value: String(a.theme ?? '') }];
+  if (a.op === 'set_outline')  return [{ op: 'set_content', region: 'outline', content: serializeHelperSlides(a.slides) }];
+  if (a.op === 'update_cell') return [{op:'custom',name:'update_cell',data:{index:a.index,cell:a.cell,value:a.value}}];
+  if (a.op === 'add_slide')    return [{ op: 'custom', name: 'add_slide', data: { title: a.title, bullets: a.bullets || [], ...(a.notes !== undefined ? { notes: a.notes } : {}) } }];
+  if (a.op === 'update_slide') return [{ op: 'custom', name: 'update_slide', data: { index: a.index, title: a.title, bullets: a.bullets, ...(a.notes !== undefined ? { notes: a.notes } : {}) } }];
+  if (a.op === 'set_field' || a.op === 'set_content' || a.op === 'custom') return [a];
+  return [];
+}
+/** The module exposes the shared design helpers once loaded; before that, keep the raw lines. */
+function mergeSectionLines(oldContent, lines){
+  return window.officeDesign ? window.officeDesign.mergeDesign(oldContent, lines) : (lines || []).join('\n');
+}
+/** Serialize [{title,bullets[],notes?}] into the outline editor's block format (writeOutline's text).
+ *  Internal writes (reopening a saved file above all) keep every line verbatim — stored data-URI
+ *  images included. Helper proposals go through serializeHelperSlides instead. */
+function serializeSlides(slides){
+  return serializeOfficeSections((slides || []).map(s => ({title:s.title || '',content:(s.bullets || []).join('\n'),...(typeof s.notes === 'string' && s.notes ? {notes:s.notes.slice(0,4000)} : {})})));
+}
+/** A full-outline proposal from the AI partner: each section merges onto the matching existing
+ *  section, so the person's design directives (the attached image above all) and speaker notes survive the rewrite —
+ *  the helper never sees image bytes and must not silently delete them (mergeDesign rules). */
+function serializeHelperSlides(slides){
+  const current = readEditorSlides();
+  return serializeOfficeSections((slides || []).map((s, i) => {
+    const notes = typeof s.notes === 'string' ? s.notes.slice(0, 4000) : (current[i]?.notes || '');
+    return {title:s.title || '',content: mergeSectionLines(current[i] ? current[i].bullets.join('\n') : '', s.bullets || []),...(notes ? {notes} : {})};
+  }));
+}
+/** Apply ONE contract event to the editor; return a short note of what changed, or null. */
+function applyBridgeEvent(ev){
+  if (ev.op === 'set_field' && ev.field === 'title'){ $('title').value = String(ev.value ?? ''); return 'set the title'; }
+  if (ev.op === 'set_field' && ev.field === 'subtitle'){ const v = String(ev.value ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200); if ($('subtitleInput')) $('subtitleInput').value = v; return v ? 'set the cover subtitle' : 'cleared the cover subtitle'; }
+  if (ev.op === 'set_field' && ev.field === 'theme'){
+    const id = String(ev.value ?? ''); pickTheme(id);
+    const t = THEMES.find(x => x.id === id); return 'switched to ' + ((t && t.name) || id);
+  }
+  if (ev.op === 'set_content' && ev.region === 'outline'){
+    $('outline').value = String(ev.content ?? '');
+    return 'wrote ' + parseOutline($('outline').value).length + ' slides';
+  }
+  if (ev.op === 'custom' && ev.name === 'update_cell') return window.officeCellEdit?.(ev.data || {}) || null;
+  if (ev.op === 'custom' && ev.name === 'add_slide'){
+    const d = ev.data || {}; const s = readEditorSlides();
+    if (d.notes !== undefined && (typeof d.notes !== 'string' || d.notes.length > 4000)) return null;
+    s.push({ title: d.title, bullets: mergeSectionLines('', d.bullets || []).split('\n').filter(l => l.trim()), ...(typeof d.notes === 'string' && d.notes ? { notes: d.notes } : {}) }); writeOutline(s); return 'added a slide';
+  }
+  if (ev.op === 'custom' && ev.name === 'update_slide'){
+    const d = ev.data || {}; const s = readEditorSlides(); const i = (d.index | 0) - 1;
+    if (i < 0 || !s[i]) return null;
+    if (d.notes !== undefined && (typeof d.notes !== 'string' || d.notes.length > 4000)) return null;
+    if (d.title != null) s[i].title = d.title;
+    if (d.bullets) s[i].bullets = mergeSectionLines(s[i].bullets.join('\n'), d.bullets).split('\n').filter(l => l.trim());
+    if (typeof d.notes === 'string') { if (d.notes) s[i].notes = d.notes; else delete s[i].notes; }
+    writeOutline(s); return 'updated slide ' + d.index;
+  }
+  if (ev.op === 'custom' && ev.name === 'set_theme'){
+    return applyBridgeEvent({ op: 'set_field', field: 'theme', value: (ev.data || {}).theme });
+  }
+  return null;
+}
+/** Apply the bot's surface actions to the editor; return a short note of what changed.
+ *  Actions travel the surface-bridge contract shape INTERNALLY now (legacy Guide ops are
+ *  translated first), so the SAME applier serves the in-surface Guide and the cockpit relay. */
+function applyActions(actions){
+  if (!Array.isArray(actions) || !actions.length) return null;
+  const notes = [];
+  for (const a of actions){
+    for (const ev of toBridgeEvents(a)){
+      const note = applyBridgeEvent(ev);
+      if (note) notes.push(note);
+    }
+  }
+  SEL = null; renderTemplates(); pvKick();
+  return notes.length ? '✓ ' + notes.join(' · ') + ' — see the editor ◂' : null;
+}
+// Cockpit relay hookup: the shared surface-bridge client (attached in the module script below)
+// applies set_field/set_content to the data-bridge-* marks natively and re-dispatches `custom`
+// ops as DOM events — route those through the SAME applier as the Guide's actions.
+document.addEventListener('surface-bridge:custom', (e) => {
+  const d = (e && e.detail) || {};
+  const note = applyBridgeEvent({ op: 'custom', name: d.name, data: d.data || {} });
+  if (note){ SEL = null; renderTemplates(); pvKick(); }
+});
+
+async function sendChat(){
+  if(window.officeFlushDraft && !window.officeFlushDraft())return;
+  const text = $('chatIn').value.trim(); if (!text || $('chatSend').disabled) return;
+  if (!window.officeProposalReview){ addMsg('bot', 'The editor is still loading. Please try again shortly.'); return; }
+  const baseline = window.officeDraftSnapshot();
+  const hist = CHAT.slice(-6);
+  $('chatIn').value = ''; addMsg('you', text);
+  $('chatSend').disabled = true;
+  const typing = addMsg('bot', '…', true);
+  try {
+    const r = await fetch('/api/presentations/sections/guide', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ message: text, title: $('title').value.trim(), subtitle: ($('subtitleInput')?.value || '').trim(), slides: guideSlides(), theme: THEME, kind: KIND, selection: window.officeSelection?.(), history: hist }) });
+    const j = await r.json().catch(() => ({}));
+    typing.remove();
+    if (!r.ok || j.error){ addMsg('bot', '⚠ ' + ((j && j.error) || ('HTTP ' + r.status))); }
+    else { addMsg('bot', j.reply || '(no reply)'); window.officeProposalReview.propose(j.actions, baseline); }
+  } catch(e){ typing.remove(); addMsg('bot', '⚠ ' + e.message); }
+  $('chatSend').disabled = false; $('chatIn').focus();
+  renderChatChips();
+}
+$('chatSend').onclick = sendChat;
+$('chatIn').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); sendChat(); } });
+// The box grows with the message instead of scrolling a 44px sliver (its CSS caps the height).
+$('chatIn').addEventListener('input', () => { const t = $('chatIn'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 180) + 'px'; });
+
+$('saveTo').addEventListener('change', refreshDest);
+$('destChip').onclick = () => {
+  const fold = $('saveTo').closest('details');
+  if (fold) fold.open = true;
+  $('saveTo').focus();
+};
+
+// The full studio only: under an audience view the shared kit paints instead (see the head script), and the
+// starters, the deep link and the brand wait for the full studio too, so a view reads nothing but its own routes.
+if (!window.AppView || !AppView.active()) {
+  renderKinds(); renderTemplates(); loadThemes(); loadDecks(); refreshDest(); applyKindVocabulary();
+  // The starters and the deep link ride the same boot: once the looks AND the shapes are known.
+  Promise.all([themesReady, loadStarters()]).then(applyDeepLink).then(resumeLatest);
+  // Your brand settles beside the deep link; whichever runs second, a chosen look is never overridden.
+  Promise.all([themesReady, brandReady]).then(applyBrand);
+}
+
+// ── The front-door walkthrough ─────────────────────────────────────────────
+// Drives the studio's own pickers, owns no duplicate state. Session-scoped skip: dismissing it
+// stays dismissed for this tab; ✨ Walkthrough in the studio header always brings it back.
+const WIZ_SKIP_KEY = 'aioffice.wizSkip';
+function kindNoun(){ return KIND === 'docx' ? 'document' : KIND === 'xlsx' ? 'spreadsheet' : 'deck'; }
+function bindCards(root, sel, fn){
+  root.querySelectorAll(sel).forEach(el => {
+    el.onclick = () => fn(el);
+    el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); fn(el); } };
+  });
+}
+function wzStepGo(n){
+  [1,2,3].forEach(i => $('wzS'+i).classList.toggle('on', i === n));
+  document.querySelectorAll('.wzDots .d').forEach((d,i) => d.classList.toggle('on', i < n));
+  if (n === 3) renderWizTpls();
+  renderWizChips();
+  $('wzS'+n).scrollTop = 0;
+}
+function renderWizChips(){
+  const k = KINDS.find(x => x.id === KIND);
+  const t = THEMES.find(x => x.id === THEME);
+  const kc = k ? `<span class="wzChip">${k.icon} ${esc(k.name)}</span>` : '';
+  const tc = t ? `<span class="wzChip"><span class="dot" style="background:${hx(t.colors.accent)}"></span>${esc(t.name)}</span>` : '';
+  if ($('wzChips2')) $('wzChips2').innerHTML = kc;
+  if ($('wzChips3')) $('wzChips3').innerHTML = kc + tc;
+}
+function renderWizThemes(){
+  if (!THEMES.length) return;
+  $('wzThemes').innerHTML = THEMES.map(t => `
+    <div class="wzTh" data-id="${t.id}" role="button" tabindex="0" aria-label="Use the ${esc(t.name)} look">
+      <div class="flip">${thumb(t,'cover')}<div class="alt">${thumb(t,'content')}</div></div>
+      <div class="tn"><span class="dot" style="background:${hx(t.colors.accent)}"></span>${esc(t.name)}</div>
+      <div class="tm">${esc(t.blurb)}</div>${BRAND.look === t.id ? '<div class="brandTag">Closest to your brand</div>' : ''}
+    </div>`).join('');
+  bindCards($('wzThemes'), '.wzTh', el => { pickTheme(el.dataset.id); wzStepGo(3); });
+}
+/** The literal shape of a starter, as a mini strip of its slide titles — show, don't describe. */
+function wzStrip(t){
+  const titles = (t.outline || '').split(/\n\s*\n/).map(b => (b.split('\n')[0] || '').trim()).filter(Boolean);
+  if (!titles.length) return '';
+  return `<div class="wzStrip">${titles.slice(0,5).map((s,i) => `<div class="wzSl"><span>${i+1}</span>${esc(s)}</div>`).join('')}</div>`;
+}
+function renderWizTpls(){
+  if (!STARTERS.length){ $('wzTpls').innerHTML = '<div class="empty">Loading starters…</div>'; return; }
+  const own = templatesFor(KIND).filter(t => t.id !== 'blank');
+  const card = t => `
+    <div class="wzTpl" data-id="${t.id}" role="button" tabindex="0" aria-label="Start from the ${esc(t.name)} shape">
+      <div class="n">${t.icon} ${esc(t.name)}</div>
+      <div class="d">${esc(t.desc)}</div>
+      ${wzStrip(t)}
+    </div>`;
+  $('wzTpls').innerHTML = kindGroups(KIND).map(g => {
+    const mine = own.filter(t => t.group === g.id);
+    return mine.length ? `<div class="wzGroup">${esc(g.label)}</div>` + mine.map(card).join('') : '';
+  }).join('');
+  bindCards($('wzTpls'), '.wzTpl', el => {
+    const t = allTemplates().find(x => x.id === el.dataset.id);
+    pickTemplate(el.dataset.id);
+    closeWiz(true);
+    if (t) enterFocus(t);
+    showTab('preview');
+    landOnPreview();
+    res('✓ Loaded the <b>' + esc(t ? t.name : '') + '</b> shape — fill in the outline, watch the themed preview update live, then hit Generate.', true);
+  });
+}
+/** On a stacked phone layout the preview lives BELOW the editor — landing focused in the
+ *  textarea pops the keyboard and shows the config screen first, the exact feeling the front
+ *  door exists to kill. Land on the themed preview instead; desktop keeps the editor focus. */
+function landOnPreview(){
+  if (!window.matchMedia('(max-width: 640px)').matches) return;
+  $('outline').blur();
+  $(KIND === 'xlsx' ? 'sheetWorkspace' : KIND === 'docx' ? 'documentWorkspace' : 'slideWorkspace').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function closeWiz(remember){
+  $('wiz').classList.remove('on');
+  if (remember) try { sessionStorage.setItem(WIZ_SKIP_KEY, '1'); } catch(e){}
+  pvKick();
+}
+function openWiz(){
+  try { sessionStorage.removeItem(WIZ_SKIP_KEY); } catch(e){}
+  $('wiz').classList.add('on');
+  wzStepGo(1);
+}
+$('wzSkip').onclick = () => closeWiz(true);
+$('wzReopen').onclick = openWiz;
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('wiz').classList.contains('on')) closeWiz(true); });
+bindCards($('wzKinds'), '.wzKind', el => { pickKind(el.dataset.kind); wzStepGo(2); });
+document.querySelectorAll('.wzBack').forEach(b => b.onclick = () => wzStepGo(parseInt(b.dataset.back, 10)));
+$('wzAutoTheme').onclick = () => wzStepGo(3); // the server default stays — auto IS the default
+$('wzTalk').onclick = () => {
+  closeWiz(true); showTab('guide');
+  $('chatIn').value = 'Help me build a ' + kindNoun() + ' — ask me what you need to know.';
+  $('chatIn').focus(); $('chatIn').select();
+};
+$('wzGuide3').onclick = () => {
+  closeWiz(true); showTab('guide');
+  const t = THEMES.find(x => x.id === THEME);
+  $('chatIn').value = 'I’m making a ' + kindNoun() + (t ? ' in the ' + t.name + ' look' : '') + ' about ';
+  $('chatIn').focus();
+};
+$('wzUpload').onclick = () => { closeWiz(true); $('openBtn').click(); };
+$('wzBlank').onclick = () => { closeWiz(true); $('outline').focus(); };
+$('wzDraft').onclick = () => {
+  const topic = $('wzTopic').value.trim();
+  if (!topic){ $('wzTopic').focus(); return; }
+  $('topic').value = topic;
+  closeWiz(true);
+  $('aiBtn').click(); // the studio shows the drafting status, result link and My files
+};
+$('wzTopic').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); $('wzDraft').onclick(); } });
+// ── Deep link (the Create front door, or any link): ?kind=docx&starter=resume&theme=paper&topic=…
+// A starter opens the studio on that shape (and its suggested look unless the link chose one);
+// a kind alone lands on the walkthrough's purpose step for that kind. Every value is validated
+// against the catalogs — an unknown id is simply ignored, and nothing here ever generates.
+function applyDeepLink(){
+  let p; try { p = new URLSearchParams(location.search); } catch(e){ return; }
+  const opening = p.get('open');
+  if (opening && /\.(pptx|docx|xlsx)$/i.test(opening)) { openFromLink(opening); return; }
+  const kind = p.get('kind'), starter = p.get('starter'), theme = p.get('theme'), topic = p.get('topic');
+  const kindOk = KINDS.some(k => k.id === kind);
+  const starterT = starter && /^[a-z0-9-]+$/.test(starter) ? STARTERS.find(t => t.id === starter) : null;
+  const themeOk = theme && THEMES.some(t => t.id === theme);
+  if (!kindOk && !starterT && !themeOk && !topic) return;
+  if (kindOk) pickKind(kind);
+  if (themeOk) pickTheme(theme);
+  if (topic && typeof topic === 'string') $('topic').value = topic.slice(0, 240);
+  if (starterT){
+    pickTemplate(starterT.id, !themeOk);
+    closeWiz(true); enterFocus(starterT); showTab('preview'); landOnPreview();
+    res('✓ Started a <b>' + esc(starterT.name) + '</b> — fill in the outline, watch the themed preview, then Generate .' + esc(starterT.kind) + '.', true);
+    return;
+  }
+  if (p.get('workspace') === '1' && kindOk){ closeWiz(true); window.officeRefresh?.(); return; }
+  if (kindOk && $('wiz').classList.contains('on')) wzStepGo(themeOk ? 3 : 2);
+}
+// With nothing asked of the studio and nothing typed, land on the latest saved work instead of an
+// empty editor (Roger, 2026-11-02, on the demo): the file explorer's reopen, run for the person. A
+// deep link that landed something, or a single keystroke, wins; ?kind= narrows to that format.
+async function resumeLatest(){
+  try {
+    if ($('title').value.trim() || $('outline').value.trim()) return;
+    const p = new URLSearchParams(location.search);
+    if (p.get('open') || p.get('starter') || p.get('topic')) return;
+    const wantKind = KINDS.some(k => k.id === p.get('kind')) ? p.get('kind') : null;
+    let list = FILES;
+    if (!list.length){
+      const r = await fetch('/api/presentations/sections/list'); if (!r.ok) return;
+      list = (await r.json()).decks || [];
+    }
+    if ($('title').value.trim() || $('outline').value.trim()) return; // typed while the list loaded
+    const d = list.filter(x => x.outlineComplete && Array.isArray(x.outline) && x.outline.length && (!wantKind || x.format === wantKind))
+      .sort((x, y) => String(y.createdAt || '').localeCompare(String(x.createdAt || '')))[0]; // the list is not recency-ordered
+    if (d) reopenDeck(d);
+  } catch(e){ /* an empty studio is the fallback, never an error */ }
+}
+// Reopen a saved file into the editor from its list record (its outline rides the record; no download).
+function reopenDeck(d){
+  if (d.format && KINDS.some(k => k.id === d.format)) pickKind(d.format);
+  const saved = savedLook(d.theme); if (saved) pickTheme(saved);
+  $('title').value = d.title || '';
+  if ($('subtitleInput')) $('subtitleInput').value = deckSubtitle(d);
+  writeOutline((d.outline || []).map(s => ({ title: s.title, bullets: s.bullets || [], ...(typeof s.notes === 'string' && s.notes ? { notes: s.notes } : {}) })));
+  SEL = null; renderTemplates();
+  closeWiz(true); showTab('preview'); landOnPreview();
+  res('✓ Reopened <b>' + esc(d.title || 'your file') + '</b> — tweak anything, then regenerate in any format.', true);
+}
+// open=<file name>: the file Jarvis just made, opened from the person's own saved list.
+async function openFromLink(name){
+  try {
+    const r = await fetch('/api/presentations/sections/list'); if (!r.ok) throw new Error('list ' + r.status);
+    const decks = (await r.json()).decks || [];
+    const d = decks.find(x => String(x.fileName || '').toLowerCase() === String(name).toLowerCase());
+    if (d && Array.isArray(d.outline) && d.outline.length) { reopenDeck(d); return; }
+    res('That file is not in My files yet, so it could not be opened here.', false);
+  } catch (e) { console.error(JSON.stringify({ module: 'presentations', event: 'open_link_failed', error: { message: e.message, stack: e.stack } })); }
+}
+// ── Jump back in: the most recent files as one-tap resumes on the front door. Their outline
+// rides the list record (server-side), so resume loads the editor with NO file download.
+function renderWizRecent(decks){
+  const host = $('wzRecent'); if (!host) return;
+  const recent = (decks || []).filter(d => d.outlineComplete && Array.isArray(d.outline) && d.outline.length).slice(0, 3);
+  if (!recent.length){ host.classList.remove('on'); host.innerHTML = ''; return; }
+  host.innerHTML = '<div class="wzRecH">Jump back in</div>' + recent.map((d, i) => {
+    const icon = d.format === 'docx' ? '📄' : d.format === 'xlsx' ? '📈' : '📊';
+    return `<button class="wzRe" data-i="${i}">${icon} <span class="t">${esc(d.title || 'Untitled')}</span><em>${when(d.createdAt)}</em></button>`;
+  }).join('');
+  host.classList.add('on');
+  host.querySelectorAll('.wzRe').forEach(el => {
+    el.onclick = () => reopenDeck(recent[parseInt(el.dataset.i, 10)]);
+  });
+}
+
+// ── Mic dictation (Web Speech API). Client-side and free; the button hides itself where the
+// browser has no speech engine. Nothing listens until the user taps the mic; tapping again
+// stops it, and the transcript lands in the field for review — it never auto-sends.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function attachMic(btnId, fieldId){
+  const btn = $(btnId); if (!btn) return;
+  if (!SR){ btn.style.display = 'none'; return; }
+  let rec = null;
+  btn.onclick = () => {
+    if (rec){ rec.stop(); return; }
+    rec = new SR();
+    rec.lang = navigator.language || 'en-US';
+    rec.interimResults = true;
+    const base = $(fieldId).value.trim();
+    rec.onresult = (e) => {
+      let t = '';
+      for (const r of e.results) t += r[0].transcript;
+      $(fieldId).value = (base ? base + ' ' : '') + t.trim();
+    };
+    rec.onend = () => { btn.classList.remove('rec'); rec = null; $(fieldId).focus(); };
+    rec.onerror = () => { btn.classList.remove('rec'); };
+    btn.classList.add('rec');
+    try { rec.start(); } catch(err){ btn.classList.remove('rec'); rec = null; }
+  };
+}
+attachMic('wzMicTopic', 'wzTopic');
+attachMic('micChat', 'chatIn');
+
+// ── Guide quick chips: the common asks as one tap. Context-aware — an empty editor offers
+// starts, a filled one offers edits. A tap sends the message (the user's explicit action).
+function renderChatChips(){
+  const host = $('chatChips'); if (!host) return;
+  const has = readEditorSlides().length > 0;
+  const chips = KIND === 'xlsx'
+    ? (has ? ['Explain this cell', 'Suggest column headings', 'Add a summary sheet', 'Help structure this sheet'] : ['Draft a monthly budget', 'Build a project tracker', 'Interview me — one question at a time'])
+    : KIND === 'docx'
+    ? (has ? ['Tighten this section', 'Suggest a better heading', 'Add a conclusion', 'Review the tone'] : ['Draft a project report', 'Help write a proposal', 'Interview me — one question at a time'])
+    : has
+    ? ['Punch up the wording', 'Tighten it to 5 slides', 'Add a timeline slide', 'Suggest a better look']
+    : ['Draft a 6-slide pitch for my business', 'Build a project update', 'Interview me — one question at a time'];
+  host.innerHTML = chips.map(c => `<button class="chip">${esc(c)}</button>`).join('');
+  host.querySelectorAll('.chip').forEach(b => b.onclick = () => {
+    if ($('chatSend').disabled) return; // one message in flight at a time
+    $('chatIn').value = b.textContent;
+    sendChat();
+  });
+}
+renderChatChips();
+
+// First paint: dismissed earlier this session → straight to the studio.
+try { if (sessionStorage.getItem(WIZ_SKIP_KEY)) $('wiz').classList.remove('on'); } catch(e){}
+renderWizChips();
+</script>
+<script type="module">
+// Surface-bridge client (framework-served): lets the cockpit relay drive this surface through
+// the generic contract — set_field lands on [data-bridge-field], set_content on
+// [data-bridge-region], custom ops re-dispatch as the surface-bridge:custom DOM event handled
+// above. Manifest declares surface.ops: [set_field, set_content, custom] (fail-closed).
+// Best-effort: the surface stays fully functional standalone if the module is unavailable.
+// The full studio only: an audience view publishes nothing to the relay and takes no ops.
+if (!window.AppView || !AppView.active()) {
+  try {
+    const { createSurfaceBridgeClient } = await import('/shared/ui/js/surface-bridge-client.js');
+    createSurfaceBridgeClient({ app: 'presentations' }).attach();
+  } catch (e) {
+    console.warn('[presentations] surface-bridge client unavailable (standalone mode)', e?.message || e);
+  }
+}
+</script>
+
+<!-- App-owned context integration: drafts only; existing actions still execute explicitly. -->
+<script type="module">
+import { receiveHandoff } from '/cockpit/js/app-handoff.js';
+import { mountConnectedActions } from '/cockpit/js/app-workflows.js';
+const clip = value => String(value || '').slice(0,2000);
+const val = id => clip(document.getElementById(id)?.value?.trim());
+const set = (id,value) => { const el=document.getElementById(id); el.value = el.tagName === 'INPUT' ? String(value || '').replace(/\s*\n+\s*/g, ' · ') : value || ''; };
+const brief = context => [context.title,context.notes,context.sourceUrl ? 'Source: '+context.sourceUrl : ''].filter(Boolean).join('\n\n');
+// The full studio only: an audience view takes no hand-off and offers no connected actions (their plan read included).
+if (!window.AppView || !AppView.active()) {
+receiveHandoff({"app":"presentations","action":"prepare-brief","contextType":"research-brief","version":1,"fields":["title","notes","sourceUrl"]}, context => { document.getElementById('wiz').classList.remove('on'); set('title', context.title); set('outline', [context.title, context.notes, context.sourceUrl ? 'Source: '+context.sourceUrl : ''].filter(Boolean).join('\n\n')); document.getElementById('outline').dispatchEvent(new Event('input',{bubbles:true})); document.getElementById('outline').focus(); });
+const element = document.createElement('section'); element.className='connected-app-actions'; element.setAttribute('aria-label','Connected application actions'); element.style.cssText='margin:16px auto;padding:16px;max-width:1200px;border:1px solid currentColor;border-radius:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap';
+document.body.append(element);
+void mountConnectedActions({ app:"presentations", element, contextForOffer:()=>{ const title=val('title'), notes=val('outline'); return title && notes ? {title,notes} : null; } });
+}
+</script>
+<script type="module">
+import {createSlideWorkspace, splitDesign, mergeDesign, readDirective, writeDirective, readImageFile} from '/api/presentations/sections/assets/slide-workspace.mjs';
+window.officeDesign = { splitDesign, mergeDesign, readDirective, writeDirective, readImageFile };
+import {createSheetWorkspace,editSheetCell,readSheet} from '/api/presentations/sections/assets/sheet-workspace.mjs';
+import {createProposalReview,draftSnapshot} from '/api/presentations/sections/assets/office-assistant.mjs';
+if (!window.AppView || !AppView.active()) {
+const readSections = () => parseOutline($('outline').value || '');
+const writeSections = sections => { $('outline').value = serializeOfficeSections(sections); pvKick(); };
+const readDraft = () => ({kind:KIND,title:$('title').value,subtitle:$('subtitleInput')?.value || '',outline:$('outline').value,theme:THEME});
+const selectionChanged = () => {
+  const s = window.officeSelection();
+  $('officeSelection').textContent = s ? `${KIND === 'xlsx' ? 'Sheet' : KIND === 'docx' ? 'Section' : 'Slide'} ${s.index}: ${s.title}${s.cell ? ' · '+s.cell : ''}` : 'Whole draft';
+};
+const slides = createSlideWorkspace({host:$('slideWorkspace'),readSections,writeSections,getTheme:pvTheme,renderDraft:(section,index)=>slideCards([section],pvTheme(),'slide'),getLayouts:()=>LAYOUTS,onChange:selectionChanged});
+const sheets = createSheetWorkspace({host:$('sheetWorkspace'),readSections,writeSections,onChange:selectionChanged});
+let documentIndex = 0;
+let documentStamp = '';
+let documentWriting = false;
+const documentUndo = [], documentRedo = [];
+function documentPublish(sections, nextIndex, remember = true){
+  const before = {sections:readSections(),index:documentIndex};
+  documentWriting = true;
+  try { writeSections(sections); } finally { documentWriting = false; }
+  if (remember) { documentUndo.push(before); if(documentUndo.length>100)documentUndo.shift(); documentRedo.length=0; }
+  documentIndex = nextIndex; documentStamp = JSON.stringify(readSections());
+  const undo=$('documentUndo'),redo=$('documentRedo');if(undo)undo.disabled=!documentUndo.length;if(redo)redo.disabled=!documentRedo.length;
+  selectionChanged();
+}
+function documentHistory(forward){
+  const from=forward?documentRedo:documentUndo,to=forward?documentUndo:documentRedo;
+  const target=from.at(-1);if(!target)return;
+  const current={sections:readSections(),index:documentIndex};
+  documentPublish(target.sections,target.index,false);from.pop();to.push(current);
+  documentStamp='';refreshDocument();selectionChanged();
+}
+/** The document design row — only what the .docx renderer honours: the #image: data URI it embeds
+ *  fitted to the page width. No caption control here: the document exporter does not render
+ *  #caption: (a deck-layout feature), and a knob the file ignores would be a fake control. */
+function documentDesignRow(section){
+  const row=document.createElement('div');row.className='office-slide-design';row.setAttribute('role','group');row.setAttribute('aria-label','Section design');
+  const uri=readDirective(section.content,'image');
+  const pick=document.createElement('button');pick.type='button';pick.className='office-slide-button';pick.textContent=uri?'Replace image':'Add image';
+  const file=document.createElement('input');file.type='file';file.accept='image/png,image/jpeg,image/gif,image/webp';file.hidden=true;file.setAttribute('aria-label','Section image file');
+  pick.onclick=()=>file.click();
+  file.onchange=async()=>{const chosen=file.files&&file.files[0];file.value='';if(!chosen)return;try{const image=await readImageFile(chosen);const current=readSections();current[documentIndex]={...current[documentIndex],content:writeDirective(current[documentIndex].content,'image',image)};documentPublish(current,documentIndex);documentStamp='';refreshDocument();selectionChanged();}catch(error){addMsg('note',error.message,true);}};
+  row.append(pick,file);
+  if(uri){
+    const remove=document.createElement('button');remove.type='button';remove.className='office-slide-button';remove.textContent='Remove image';
+    remove.onclick=()=>{const current=readSections();current[documentIndex]={...current[documentIndex],content:writeDirective(writeDirective(current[documentIndex].content,'caption',''),'image','')};documentPublish(current,documentIndex);documentStamp='';refreshDocument();selectionChanged();};
+    row.append(remove);
+  }
+  return row;
+}
+/** The embedded image as the export will carry it (data URIs only — exactly what the renderer embeds). */
+function documentImageFigure(section){
+  const uri=readDirective(section.content,'image');
+  if(!uri||!/^data:image\//i.test(uri))return null;
+  const figure=document.createElement('figure');figure.className='pvImg office-doc-image';
+  const img=document.createElement('img');img.src=uri;img.alt='Section image';figure.append(img);
+  return figure;
+}
+function refreshDocument(){
+  if(documentWriting)return;
+  const sections = readSections(); documentIndex = Math.max(0,Math.min(documentIndex,sections.length-1));
+  const stamp = JSON.stringify(sections); if (stamp === documentStamp) return; documentStamp = stamp;
+  const host=$('documentWorkspace'); host.replaceChildren();
+  const nav=document.createElement('div'); nav.className='bar';
+  sections.forEach((section,index)=>{const b=document.createElement('button');b.type='button';b.className='btn ghost';b.textContent=section.title || `Section ${index+1}`;b.setAttribute('aria-pressed',String(index===documentIndex));b.onclick=()=>{if(window.officeFlushDraft && !window.officeFlushDraft())return;documentIndex=index;documentStamp='';refreshDocument();selectionChanged();};nav.append(b);});
+  const add=document.createElement('button');add.type='button';add.className='btn ghost';add.textContent='Add section';add.onclick=()=>{if(window.officeFlushDraft && !window.officeFlushDraft())return;documentPublish([...readSections(),{title:'New section',content:''}],sections.length);documentStamp='';refreshDocument();};nav.append(add);
+  for(const [id,label,forward] of [['documentUndo','Undo',false],['documentRedo','Redo',true]]){const b=document.createElement('button');b.id=id;b.type='button';b.className='btn ghost';b.textContent=label;b.disabled=!(forward?documentRedo:documentUndo).length;b.onclick=()=>documentHistory(forward);nav.append(b);}
+  host.append(nav);
+  const section=sections[documentIndex];if(!section){const note=document.createElement('p');note.textContent='Add a section to start writing, open an existing file, or ask your AI partner.';host.append(note);return;}
+  const page=document.createElement('div');page.className='office-page';
+  const title=document.createElement('input');title.setAttribute('aria-label','Section heading');title.value=section.title;
+  // The textarea holds the prose only; the section's design directives (#image:/#caption:, and any
+  // #layout: carried over from a deck) stay in the model and are edited through the design row.
+  const text=document.createElement('textarea');text.setAttribute('aria-label','Section content');text.value=splitDesign(section.content).body;
+  const change=()=>{title.setCustomValidity(title.value.trim() && title.value.length<=200 ? '' : 'Give this section a heading of at most 200 characters.');if(!title.checkValidity())return;const current=readSections();const design=splitDesign(current[documentIndex].content).design;current[documentIndex]={title:title.value.replace(/[\r\n]/g,' '),content:[...design,text.value].join('\n').replace(/^\n+|\n+$/g,'')};if(JSON.stringify(current)===documentStamp)return;try{documentPublish(current,documentIndex);text.setCustomValidity('');}catch(error){text.setCustomValidity(error.message);}};
+  title.oninput=change;text.oninput=change;
+  page.append(title,documentDesignRow(section));const figure=documentImageFigure(section);if(figure)page.append(figure);page.append(text);host.append(page);
+  page.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='z'){event.preventDefault();documentHistory(event.shiftKey);}});
+  const note=document.createElement('p');note.className='office-page-note';note.textContent='Write paragraphs normally. Export creates the paginated document.';host.append(note);
+}
+window.officeFlushDraft=()=>{
+  if(KIND==='xlsx')return sheets.commitPending();
+  if(KIND==='docx'){const invalid=$('documentWorkspace').querySelector('input:invalid,textarea:invalid');if(invalid){invalid.reportValidity();invalid.focus();return false;}}
+  return true;
+};
+window.officeCellEdit=({index,cell,value})=>{
+  if(KIND!=='xlsx'||!Number.isInteger(index)||!/^([A-Z]{1,2})([1-9][0-9]{0,2})$/.test(cell)||typeof value!=='string'||value.length>1000)return null;
+  const sections=readSections();if(!sections[index-1])return null;const [,letters,number]=cell.match(/^([A-Z]{1,2})([1-9][0-9]{0,2})$/);let column=0;for(const letter of letters)column=column*26+letter.charCodeAt(0)-64;
+  try{sections[index-1]=editSheetCell(sections[index-1],Number(number)-1,column-1,value);writeSections(sections);return `updated sheet ${index}, cell ${cell}`;}catch(error){addMsg('note',error.message,true);return null;}
+};
+window.officeSelection=()=>KIND==='pptx'?slides.getSelection():KIND==='xlsx'?(()=>{const selected=sheets.getSelection();if(!selected)return null;const [,letters,number]=selected.cell.match(/^([A-Z]+)([0-9]+)$/);let column=0;for(const letter of letters)column=column*26+letter.charCodeAt(0)-64;const parsed=readSheet(readSections()[selected.index-1]);return {...selected,value:parsed.rows[Number(number)-1]?.[column-1] || ''};})():readSections()[documentIndex]?{kind:'docx',index:documentIndex+1,title:readSections()[documentIndex].title}:null;
+window.officeDraftSnapshot=()=>draftSnapshot(readDraft());
+window.officeProposalReview=createProposalReview({host:$('guideProposal'),readDraft,applyActions,onMessage:text=>addMsg('note',text,true)});
+window.officeRefresh=()=>{
+  $('slideWorkspace').hidden=KIND!=='pptx';$('sheetWorkspace').hidden=KIND!=='xlsx';$('documentWorkspace').hidden=KIND!=='docx';
+  if(KIND==='pptx')slides.refresh();else if(KIND==='xlsx')sheets.refresh();else refreshDocument();selectionChanged();
+};
+window.officeRefresh();
+}
+</script>
+
+</body>
+</html>

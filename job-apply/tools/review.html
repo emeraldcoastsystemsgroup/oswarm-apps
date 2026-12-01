@@ -1,0 +1,230 @@
+<!doctype html>
+<!--
+  CHANGE LOG
+  -----------------------------------------------------------------------------
+  SEQ | AUTHOR | DESCRIPTION
+  -----------------------------------------------------------------------------
+  1 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (grade F): the app's only screen was a dead-end stub whose brief form went nowhere. The form and its hand-off receiver are gone, the ledger-contract paragraph and "Open the app to begin" are no longer shown, and the one primary is Open in Career, where submissions are prepared and followed. The tile left the Apps menu; this route stays for hand-offs. Guard: tests/review-page.test.cjs.
+  2 | maintainer@emeraldcoastsystemsgroup.com | Buttons on the design standard's scale (docs/ux/design-standard.md §4.1; Roger F14, 2026-11-06): body-size labels at 600 (15px on a desktop with a fine pointer), 44px, 16px sides, radius m, a solid secondary fill with the control edge, one line; the audience kit's .av-btn keeps the kit's own height, spacing and wrapping.
+  3 | maintainer@emeraldcoastsystemsgroup.com | 1.1.9: UX design-standard sweep (D1=glass, D2=c, job-apply--job-apply-review): DS-00 collection contract, surface-glass.css, scale radii ({10,14}) and font sizes ({12,14,15,18,24}), 44px primary link and sortable table headers, hidden duplicate H1 when framed, and withheld zero counters when empty.
+  4 | maintainer@emeraldcoastsystemsgroup.com | 1.2.0: Replace ticket/run stub with the single Job Apply connected-device setting screen (GET/PUT /api/apply-operator/workers). Shows "None connected" with step-by-step Open Swarm Orbit setup instructions when 0 devices are enrolled, and radio device cards + Save device when 1+ devices exist, while keeping the company/family AppView head block and Open in Career link intact.
+-->
+<html lang="en" data-theme="light-blue" data-ds-category="settings" data-ds-first-action="tap"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Job Apply</title><link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var KICKER = 'Knowledge · Job Apply';
+  var LEDE = 'Submission runs for the signed-in account, read from the authoritative Apply run ledger rather than workflow completion. This view never retries a submission; review in Career first.';
+  function read() {
+    return fetch('/api/job-apply/home-summary', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, body: j || {} }; });
+    });
+  }
+  function refused(res) { return res.status === 401 || res.status === 403; }
+  function openFull() { window.location.assign(window.location.pathname); }
+  function isRun(item) { return Array.isArray(item.actions) && item.actions.length > 0; }
+  function parse(detail) {
+    var parts = String(detail || '').split(' / ');
+    if (parts.length < 3) return { company: parts.join(' / '), state: '', updated: '' };
+    return { company: parts.slice(0, -2).join(' / '), state: parts[parts.length - 2], updated: parts[parts.length - 1] };
+  }
+  function count(value) { return typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : null; }
+  function metrics(body) { return body.metrics || body.tiles || []; }
+  function value(body, id) { var m = metrics(body).filter(function (x) { return x.id === id; })[0]; return m ? count(m.value) : null; }
+  function isPartial(body) { return body.partial === true || metrics(body).some(function (m) { return count(m.value) === null; }); }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function title(body, runs, partial) {
+    var review = value(body, 'runs-review'), active = value(body, 'runs-active'), five = value(body, 'verified-5d');
+    if (partial) return 'Some saved sources cannot be checked';
+    if (review > 0) return plural(review, 'failed or unknown run', 'failed or unknown runs') + ' to review';
+    if (active > 0) return plural(active, 'submission run', 'submission runs') + ' active';
+    if (five > 0) return plural(five, 'verified submission', 'verified submissions') + ' in 5 days';
+    return runs.length ? 'No submission runs active' : 'No submission runs yet';
+  }
+  function tone(id, n) {
+    if (n === null) return 'warn';
+    if (n === 0) return null;
+    return id === 'runs-review' ? 'warn' : /^verified-/.test(id) ? 'ok' : null;
+  }
+  function stats(body) {
+    return metrics(body).map(function (m) { var n = count(m.value); return { id: m.id, label: m.label, value: m.value, tone: tone(m.id, n), hint: n === null ? 'Could not be checked' : null }; });
+  }
+  function when(updated) { return /^\d{4}-\d{2}-\d{2}T/.test(updated) ? A.when(updated) : (updated || '—'); }
+  function row(item) {
+    var p = parse(item.detail), state = p.state.replace(/_/g, ' ');
+    return [item.text || 'Application', p.company || '—', { text: state || '—', tone: item.tone === 'warn' ? 'warn' : p.state === 'submitted_verified' ? 'ok' : null }, when(p.updated)];
+  }
+  function runsSection(runs, partial) {
+    return { kind: 'table', id: 'runs', title: 'Newest submission runs',
+      note: 'The newest three runs from the Apply run ledger, failed and unknown outcomes first. Only submitted_verified has retained confirmation evidence; a manual mark or a completed workflow is not a verified submission. Review in Career before retrying or contacting anyone.',
+      empty: partial ? 'Some saved sources cannot be checked.' : 'No submission runs recorded yet. Runs appear here once a job-apply ticket has been pushed.',
+      columns: ['Application', 'Company', 'State', 'Updated'], rows: runs.map(row) };
+  }
+  function notesSection(items) {
+    return { kind: 'list', id: 'notes', title: 'What these numbers mean', empty: 'The ledger note could not be read.',
+      items: items.filter(function (i) { return !isRun(i) && i.text; }).map(function (i) { return { title: String(i.text), tone: i.tone === 'warn' ? 'warn' : null }; }) };
+  }
+  function company() {
+    return read().then(function (res) {
+      if (refused(res)) return { kicker: KICKER, title: res.status === 401 ? 'Sign in to see submission runs' : 'This account cannot open Job Apply',
+        lede: res.status === 401 ? 'This view shows the submission runs of whoever is signed in, and this session is not signed in.' : 'The Job Apply routes refused this account (HTTP 403).' };
+      if (!res.ok) throw new Error(typeof res.body.error === 'string' && res.body.error ? res.body.error : 'Saved evidence cannot be checked right now (HTTP ' + res.status + ').');
+      var items = res.body.items || [], runs = items.filter(isRun), partial = isPartial(res.body), review = value(res.body, 'runs-review');
+      return { kicker: KICKER, title: title(res.body, runs, partial), lede: LEDE,
+        actions: [{ label: review > 0 ? 'Review the failed runs' : 'Open Submission Review', primary: true, onClick: openFull }],
+        stats: stats(res.body), sections: [runsSection(runs, partial), notesSection(items)] };
+    });
+  }
+  A.boot({ app: 'job-apply', escapeLabel: 'Open Job Apply in the cockpit', audiences: { company: company, family: company } });
+})();
+</script>
+<style>
+:root{--accent:var(--ds-accent,var(--accent-primary,#2563eb));--ink:var(--ds-ink,var(--text-primary,#142034));--muted:var(--ds-ink-2,var(--text-muted,#52627a));--border:var(--ds-line,var(--border-color,#d4deec));--surface:var(--ds-surface,var(--bg-card,#ffffff));--surface-2:var(--ds-surface-2,var(--bg-tertiary,#eef3fa))}*{box-sizing:border-box}html,body{margin:0;overscroll-behavior:contain;overflow-x:hidden}body{background:var(--bg-primary,#f6f8fc);color:var(--ink);font:15px/1.5 system-ui,sans-serif}main{max-width:760px;min-height:100dvh;margin:auto;padding:24px 16px}html.in-shell header h1{display:none}header{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:20px}header .heading-copy{flex:1 1 260px;min-width:0}h1{font-size:24px;line-height:1.25;letter-spacing:-.02em;margin:0 0 6px}h2{font-size:18px;line-height:1.3;margin:0 0 8px}.hint{color:var(--muted);font-size:14px;margin:0}[hidden]{display:none!important}.panel{border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:20px;min-width:0}button,a.btn,a.primary{font:var(--ds-text-body,400 15px/22px system-ui,sans-serif);font-weight:600;color:var(--ds-ink,var(--ink));background:var(--ds-surface-2,var(--surface-2));border:1px solid var(--ds-line-control,var(--border-color,#b8c7dc));border-radius:var(--ds-radius-m,10px);padding:0 16px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;white-space:nowrap}button:hover,a.btn:hover{background:var(--ds-surface-3,var(--bg-card-hover,#e2eaf5))}button:disabled{color:var(--ds-ink-disabled,var(--muted));background:var(--ds-surface-2,var(--surface-2));cursor:not-allowed}button.primary,a.primary{background:var(--accent);border-color:var(--accent);color:var(--ds-on-accent,var(--text-on-accent,#ffffff))}button:focus-visible,a:focus-visible,.device-card:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.device-list{display:grid;gap:10px;margin:16px 0;border:0;padding:0}.device-card{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface);cursor:pointer}.device-card[data-checked="true"]{border-color:var(--accent);background:var(--surface-2)}.device-main{display:flex;align-items:center;gap:12px;min-width:0;flex:1}.device-main input{width:20px;height:20px;margin:0;flex:0 0 auto;accent-color:var(--accent)}.device-text{min-width:0}.device-name{display:block;font-weight:600;overflow-wrap:anywhere}.device-meta{display:block;font-size:13px;color:var(--muted)}.badge{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid var(--border);white-space:nowrap}.badge[data-ready="true"]{color:#0f5132;background:#e6f4ea;border-color:#b7dfb9}.badge[data-ready="false"]{color:#7a4f01;background:#fff4db;border-color:#f0d493}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.steps{margin:12px 0 16px;padding-left:20px;font-size:14px;color:var(--ink)}.steps li{margin-bottom:6px}.status-banner{margin-top:14px;padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);font-size:14px}.status-banner[data-error="true"]{border-color:#dc2626;color:#991b1b;background:#fef2f2}@media(max-width:600px){main{padding:14px 12px}.panel{padding:16px}.actions button,.actions a{flex:1 1 auto}}
+</style></head><body><main>
+  <header>
+    <div class="heading-copy">
+      <h1>Job Apply</h1>
+      <p class="hint">Choose which connected device Career and Jarvis use when applying to jobs.</p>
+    </div>
+    <a class="btn" id="openCareer" href="/cockpit/?app=career-hunter&amp;screen=career-submission-activity" target="_top">Open in Career</a>
+  </header>
+  <section class="panel" id="deviceSettingCard" data-ds-work data-no-glass>
+    <h2>Connected device that applies to jobs</h2>
+    <p class="hint" id="settingLead">Applications you approve in Career or ask Jarvis to submit run on the connected computer you choose here.</p>
+    <div id="loadingState" class="hint" role="status">Checking your connected devices…</div>
+    <div id="noneConnected" hidden>
+      <h2 style="margin-top:14px">None connected</h2>
+      <p class="hint">No computer or browser worker is connected to your account yet. Connect one to let Career and Jarvis fill and submit approved applications from your own browser:</p>
+      <ol class="steps">
+        <li>Open <strong>Devices</strong> and install <strong>Open Swarm Orbit</strong> on the computer you want to apply from.</li>
+        <li>Sign in with your account and turn on <strong>Let Jarvis control this computer</strong> in Open Swarm Orbit.</li>
+        <li>Return here and choose that computer as your Job Apply device.</li>
+      </ol>
+      <div class="actions">
+        <a class="primary" id="connectDeviceLink" href="/cockpit/tools/devices.html" target="_top">Connect a device</a>
+        <button type="button" id="refreshEmpty">Check again</button>
+      </div>
+    </div>
+    <div id="deviceControls" hidden>
+      <fieldset class="device-list" id="deviceList" aria-label="Connected devices"></fieldset>
+      <div class="actions">
+        <button type="button" class="primary" id="saveDevice">Save device</button>
+        <button type="button" id="clearDevice" hidden>Clear choice</button>
+        <button type="button" id="refreshDevices">Check again</button>
+      </div>
+    </div>
+    <p id="deviceStatus" class="status-banner" role="status" hidden></p>
+  </section>
+</main><script type="module">
+if (!window.AppView || !AppView.active()) {
+  const framed = (() => { try { return window.self !== window.top; } catch (_) { return true; } })();
+  if (framed) document.documentElement.classList.add('in-shell');
+  const el = id => document.querySelector('#' + id);
+  const localInstants=t=>String(t).replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})/g,m=>{const d=new Date(m);return Number.isFinite(d.getTime())?d.toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):m;});
+  let state = { workers: [], selectedDeviceId: null, selectedDeviceName: null, selectionConfigured: false, draftId: '' };
+
+  function describeWorker(w) {
+    const kind = w.kind === 'orbit' ? 'Open Swarm Orbit computer' : 'Browser worker';
+    const plat = w.platform ? ' · ' + w.platform : '';
+    const seen = w.lastSeenAt ? ' · seen ' + w.lastSeenAt : '';
+    const badge = w.available ? 'Connected' : (w.connected && w.canControl === false ? 'Control off' : 'Offline');
+    return { name: w.hostname || w.id || 'Connected computer', detail: kind + plat + seen, badge };
+  }
+
+  function showBanner(text, isError = false) {
+    const box = el('deviceStatus');
+    box.hidden = !text;
+    box.textContent = text || '';
+    box.setAttribute('data-error', isError ? 'true' : 'false');
+  }
+
+  function buildDeviceCard(w) {
+    const id = String(w.id || w.clientId || ''), item = describeWorker(w);
+    const label = document.createElement('label');
+    label.className = 'device-card';
+    label.setAttribute('data-checked', String(state.draftId === id));
+    const main = document.createElement('span'), radio = document.createElement('input'), copy = document.createElement('span');
+    main.className = 'device-main';
+    radio.type = 'radio'; radio.name = 'applyDevice'; radio.value = id; radio.checked = state.draftId === id;
+    radio.addEventListener('change', () => { state.draftId = id; renderDevices(); });
+    copy.className = 'device-text';
+    const name = document.createElement('span'), detail = document.createElement('span'), badge = document.createElement('span');
+    name.className = 'device-name'; name.textContent = item.name;
+    detail.className = 'device-meta'; detail.textContent = localInstants(item.detail || '');
+    badge.className = 'badge'; badge.setAttribute('data-ready', String(Boolean(w.available))); badge.textContent = item.badge;
+    copy.append(name, detail); main.append(radio, copy); label.append(main, badge);
+    return label;
+  }
+
+  function renderDevices() {
+    el('loadingState').hidden = true;
+    const list = state.workers || [];
+    el('noneConnected').hidden = list.length > 0;
+    el('deviceControls').hidden = list.length === 0;
+    el('clearDevice').hidden = !state.selectionConfigured;
+    const host = el('deviceList');
+    host.replaceChildren();
+    if (!list.length) { showBanner('', false); return; }
+    for (const w of list) host.append(buildDeviceCard(w));
+    el('saveDevice').disabled = !state.draftId;
+  }
+
+  function applyPayload(data, savedNow = false) {
+    const workers = Array.isArray(data.workers) ? data.workers : [];
+    const configured = Boolean(data.selectionConfigured && data.selectedDeviceId);
+    const initial = configured ? data.selectedDeviceId : (workers.find(w => w.available)?.id || workers[0]?.id || '');
+    state = { workers, selectedDeviceId: data.selectedDeviceId || null, selectedDeviceName: data.selectedDeviceName || null,
+      selectionConfigured: configured, draftId: String(initial || '') };
+    renderDevices();
+    if (!workers.length) return;
+    if (configured) {
+      const chosen = workers.find(w => String(w.id || w.clientId) === String(data.selectedDeviceId));
+      const name = data.selectedDeviceName || chosen?.hostname || data.selectedDeviceId;
+      if (chosen && !chosen.available) showBanner(`Chosen device (${name}) is offline or has control turned off right now. Applications pause until it reconnects or you choose another device.`, true);
+      else showBanner(`${savedNow ? 'Saved. ' : ''}Career and Jarvis will apply to jobs using ${name}.`, false);
+    } else {
+      showBanner('Select a connected device and press Save device so Career and Jarvis use it when applying.', false);
+    }
+  }
+
+  async function loadDevices() {
+    try {
+      const res = await fetch('/api/apply-operator/workers', { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || data.detail || 'Connected devices could not be checked right now.');
+      applyPayload(data, false);
+    } catch (err) {
+      el('loadingState').hidden = true;
+      showBanner(err.message, true);
+    }
+  }
+
+  async function saveChoice(deviceId) {
+    el('saveDevice').disabled = true;
+    try {
+      const res = await fetch('/api/apply-operator/workers', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || data.error || 'Could not save your Job Apply device.');
+      applyPayload(data, Boolean(deviceId));
+    } catch (err) {
+      el('saveDevice').disabled = !state.draftId;
+      showBanner(err.message, true);
+    }
+  }
+
+  el('saveDevice').addEventListener('click', () => { if (state.draftId) void saveChoice(state.draftId); });
+  el('clearDevice').addEventListener('click', () => { void saveChoice(''); });
+  el('refreshEmpty').addEventListener('click', () => { void loadDevices(); });
+  el('refreshDevices').addEventListener('click', () => { void loadDevices(); });
+  await loadDevices();
+}
+</script></body></html>

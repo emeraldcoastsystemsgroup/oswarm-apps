@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Compose — Switchboard</title>
+<!-- ONE link gives this standalone surface every OSHAL theme; the active one is chosen by the
+     data-theme on <html> above (and kept in sync live by surface-theme.js). Every colour below is
+     DERIVED from a framework token with a hardcoded fallback, so the surface is native to all 11
+     themes in-cockpit AND still renders if opened on its own (fallbacks = the midnight palette,
+     with a light-scheme set under @media so a bare open respects the OS theme too). -->
+<!-- CHANGE LOG
+     1 | maintainer@emeraldcoastsystemsgroup.com | A variant the comms bot declined (failed:'bot_declined') draws an empty
+       editor with the bot's words as a warning, and Regenerate keeps the editor when the redraft is declined: the bot's
+       refusals were written into the editable post text before.
+     2 | maintainer@emeraldcoastsystemsgroup.com | UX audit batch 7 (switchboard--switchboard-stage merge): fold Stage into Compose
+       with a 44px Same text everywhere switch and a confirmed Send to all chosen networks fan-out bar posting to
+       /api/switchboard/stage/broadcast.
+     3 | maintainer@emeraldcoastsystemsgroup.com | 0.7.0: a generated image can be attached to the posts. "Attach to posts"
+       under the preview puts it in an Attached image bar (thumbnail, Remove) above the variants; each X card says it posts
+       with the image and Publish, Schedule and Send to all carry it as mediaRef, so the route uploads it to X with the post.
+       A network that posts text only here says "Posts without the image" on its card. The route answered 501 for any
+       media before, so the image could only be downloaded.
+     4 | maintainer@emeraldcoastsystemsgroup.com | 0.7.2 (NAV-02): render the platform selector strip (.plats) as a single-row
+       horizontal scrollable strip on phone viewports (<=760px) with 44px nowrap touch targets and zero document overflow. -->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<style>
+  /* ── standalone fallback palette (only applies when framework tokens are absent) ──────────── */
+  :root {
+    --sb-bg:#0a0a12; --sb-surface:#12121e; --sb-card:rgba(28,28,48,.55); --sb-card-hover:rgba(40,40,68,.66);
+    --sb-line:rgba(255,255,255,.09); --sb-text:#eeeef5; --sb-text2:#c8c8da; --sb-muted:#8a8aa0;
+    --sb-accent:#7c7cff; --sb-ok:#00d3a7; --sb-warn:#f5b342; --sb-err:#ff6f5e; --sb-active:#4aa3ff;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --sb-bg:#eef1f5; --sb-surface:#f6f8fb; --sb-card:#ffffff; --sb-card-hover:#fbfcfe;
+      --sb-line:rgba(22,26,34,.10); --sb-text:#191c22; --sb-text2:#3a4048; --sb-muted:#5a606b;
+      --sb-accent:#5a5af0; --sb-ok:#1f9d74; --sb-warn:#b3762e; --sb-err:#d94f3d; --sb-active:#2f77c9;
+    }
+  }
+
+  /* ── aliases: framework token first, standalone fallback second ───────────────────────────── */
+  :root {
+    --bg:      var(--bg-primary,      var(--sb-bg));
+    --surface: var(--bg-secondary,    var(--sb-surface));
+    --card:    var(--bg-card,         var(--sb-card));
+    --cardh:   var(--bg-card-hover,   var(--sb-card-hover));
+    --line:    var(--border-color,    var(--sb-line));
+    --lineh:   var(--border-color-hover, var(--sb-line));
+    --text:    var(--text-primary,    var(--sb-text));
+    --text2:   var(--text-secondary,  var(--sb-text2));
+    --muted:   var(--text-muted,      var(--sb-muted));
+    --accent:  var(--accent-primary,  var(--sb-accent));
+    /* Solid accent, no gradient or glow (UX audit 2026-11-06; the themes' --accent-gradient is still a gradient). */
+    --accent-grad: var(--ds-accent, var(--accent));
+    --on-accent: var(--ds-on-accent, var(--text-on-accent, #fff));
+    --ok:      var(--status-success,  var(--sb-ok));
+    --warn:    var(--status-warning,  var(--sb-warn));
+    --err:     var(--status-error,    var(--sb-err));
+    --active:  var(--status-active,   var(--sb-active));
+
+    /* platform brand marks (fixed — like the today + social surfaces) */
+    --gmail:#d64b3f; --li:#0a66c2; --x:#e9eaec; --fb:#1877f2; --ig:#d6297a; --threads:#e9eaec;
+    --sms:#2aa87d; --cal:#7857c9; --voice:#3f9e5a;
+
+    --r-sm:10px; --r-md:16px; --r-lg:22px; --pill:999px;
+    --ease:cubic-bezier(.32,.72,.24,1);
+  }
+  /* keep X's / Threads' chip readable on light themes */
+  @media (prefers-color-scheme: light) { :root { --x:#16181c; --threads:#16181c; } }
+  :root[data-theme="daylight"], :root[data-theme="gray"], :root[data-theme="light-blue"],
+  :root[data-theme="sakura"], :root[data-theme="amber"] { --x:#16181c; --threads:#16181c; }
+
+  * { box-sizing:border-box; }
+  html,body { height:100%; }
+  body {
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:var(--ds-font, system-ui, sans-serif);
+    -webkit-font-smoothing:antialiased; font-size:14px; line-height:1.45;
+  }
+  .tnum { font-variant-numeric:tabular-nums; }
+  a { color:var(--accent); text-decoration:none; }
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:var(--line);border-radius:6px}
+  ::-webkit-scrollbar-thumb:hover{background:var(--muted)}
+
+  .wrap { max-width:1040px; margin:0 auto; padding:30px 30px 90px; }
+
+  /* ── header ───────────────────────────────────────────────────────────────────────────────── */
+  .head { display:flex; align-items:flex-start; gap:16px; margin-bottom:22px; flex-wrap:wrap; }
+  .head .h-main { flex:1; min-width:220px; }
+  .greet { font-size:28px; font-weight:680; letter-spacing:-.025em; margin:0 0 6px; text-wrap:balance; }
+  .subline { color:var(--muted); font-size:15px; margin:0; }
+  .subline b { color:var(--text); font-weight:600; }
+
+  /* "posting as workspace" selector */
+  .as { display:flex; align-items:center; gap:9px; padding-top:4px; }
+  .as .lbl { color:var(--muted); font-size:12.5px; white-space:nowrap; }
+  .wsel {
+    appearance:none; border:1px solid var(--line); background:var(--card); color:var(--text);
+    font:inherit; font-size:13px; font-weight:560; padding:8px 32px 8px 14px; border-radius:var(--pill);
+    cursor:pointer; background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8aa0' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+    background-repeat:no-repeat; background-position:right 12px center; transition:border-color var(--ease) .15s;
+  }
+  .wsel:hover { border-color:var(--accent); }
+
+  /* preview ribbon */
+  .previewpill {
+    display:none; align-items:center; gap:7px; font-size:12px; color:var(--warn);
+    background:color-mix(in srgb, var(--warn) 12%, transparent); border:1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+    padding:5px 12px; border-radius:var(--pill); margin-bottom:18px; width:fit-content;
+  }
+  .previewpill.show { display:inline-flex; }
+  .previewpill svg { width:13px; height:13px; }
+
+  /* ── cards + layout ───────────────────────────────────────────────────────────────────────── */
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:var(--r-lg); padding:20px; margin-bottom:16px; }
+  .panel .phead { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+  .panel .phead .ic { width:30px; height:30px; border-radius:9px; display:grid; place-items:center; background:color-mix(in srgb,var(--accent) 15%,transparent); color:var(--accent); }
+  .panel .phead .ic svg { width:16px; height:16px; }
+  .panel .phead h2 { font-size:15.5px; font-weight:640; letter-spacing:-.01em; margin:0; }
+  .panel .phead .sub { color:var(--muted); font-size:12.5px; margin-left:auto; }
+
+  textarea.src {
+    width:100%; min-height:132px; resize:vertical; border:1px solid var(--line); background:var(--surface);
+    color:var(--text); font:inherit; font-size:15px; line-height:1.55; border-radius:var(--r-md); padding:15px 16px;
+    transition:border-color var(--ease) .15s;
+  }
+  textarea.src:focus { outline:none; border-color:var(--accent); }
+  .srcfoot { display:flex; align-items:center; gap:12px; margin-top:10px; color:var(--muted); font-size:12px; }
+  .srcfoot .cc { margin-left:auto; }
+
+  /* platform selector */
+  .plats { display:flex; gap:9px; flex-wrap:wrap; margin-top:14px; }
+  .plat {
+    appearance:none; border:1px solid var(--line); background:var(--surface); color:var(--text2);
+    font:inherit; font-size:13px; font-weight:560; padding:8px 14px 8px 11px; border-radius:var(--pill);
+    cursor:pointer; display:inline-flex; align-items:center; gap:8px; transition:all var(--ease) .15s; position:relative;
+  }
+  .plat .sw { width:9px; height:9px; border-radius:3px; }
+  .plat .dot { width:6px; height:6px; border-radius:50%; background:var(--muted); opacity:.5; }
+  /* Selected is an inverted fill, not a thin outline (§4.1 Selected). */
+  .plat.on { border-color:transparent; color:var(--on-accent); background:var(--accent); }
+  .plat.on .dot { background:var(--on-accent); opacity:1; }
+  .plat.on .nc { color:var(--on-accent); opacity:.85; }
+  .plat.off { opacity:.55; }
+  .plat:hover { border-color:var(--lineh); }
+  .plat .nc { font-size:10.5px; color:var(--muted); font-weight:600; }
+
+  /* actions */
+  .actions { display:flex; gap:11px; align-items:center; flex-wrap:wrap; margin-top:18px; }
+  .btn {
+    appearance:none; border:1px solid var(--line); background:var(--surface); color:var(--text2);
+    font:inherit; font-size:14px; font-weight:600; padding:11px 20px; border-radius:var(--pill);
+    cursor:pointer; display:inline-flex; align-items:center; gap:9px; transition:all var(--ease) .15s;
+  }
+  .btn svg { width:16px; height:16px; }
+  .btn:hover { border-color:var(--accent); color:var(--accent); }
+  .btn:disabled { opacity:1; background:var(--ds-surface-2, var(--surface)); color:var(--ds-ink-disabled, var(--muted)); cursor:not-allowed; }
+  .btn.primary { background:var(--accent-grad); border-color:transparent; color:var(--on-accent); }
+  .btn.primary:hover { filter:brightness(1.07); color:var(--on-accent); }
+  /* Disabled stays solid and says why beside it (design standard §4.1). */
+  .btn.primary:disabled { opacity:1; background:color-mix(in srgb,var(--accent) 35%,var(--surface)); color:var(--text2); }
+  .genhint { font-size:12.5px; color:var(--muted); }
+  .switchrow {
+    appearance:none; border:1px solid var(--line); background:var(--surface); color:var(--text);
+    font:inherit; font-size:13.5px; font-weight:560; min-height:44px; padding:8px 14px; border-radius:var(--r-sm);
+    cursor:pointer; display:inline-flex; align-items:center; gap:12px; margin-top:14px;
+  }
+  .switchrow:hover { border-color:var(--lineh); }
+  .switchtrack {
+    width:36px; height:20px; border-radius:var(--pill); background:var(--line); position:relative;
+    display:inline-block; flex-shrink:0; transition:background var(--ease) .15s;
+  }
+  .switchthumb {
+    width:16px; height:16px; border-radius:50%; background:var(--text); position:absolute; top:2px; left:2px;
+    transition:transform var(--ease) .15s;
+  }
+  .switchrow[aria-checked="true"] { border-color:var(--accent); }
+  .switchrow[aria-checked="true"] .switchtrack { background:var(--accent); }
+  .switchrow[aria-checked="true"] .switchthumb { background:var(--on-accent); transform:translateX(16px); }
+  .broadcastbar {
+    display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:18px;
+    background:var(--card); border:1px solid var(--line); border-radius:var(--r-lg); padding:16px 20px;
+  }
+  .broadcastbar[hidden] { display:none; }
+  .broadcastbar .note { color:var(--muted); font-size:12.5px; flex:1; min-width:200px; }
+  .broadcastbar .sendbtn { min-height:44px; }
+  .broadcastbar .sendbtn.hide { display:none; }
+  .sumline { font-size:12.5px; margin-top:12px; color:var(--muted); }
+  .sumline[hidden] { display:none; }
+  .sumline b.okc { color:var(--ok); } .sumline b.errc { color:var(--err); }
+  .btn.sm { font-size:12.5px; padding:8px 14px; }
+  .btn .spin { animation:spin 1s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  /* image panel */
+  .imgrow { display:flex; gap:14px; align-items:flex-start; flex-wrap:wrap; }
+  .imgrow .fld { flex:1; min-width:240px; }
+  input.prompt, .imgrow textarea {
+    width:100%; border:1px solid var(--line); background:var(--surface); color:var(--text); font:inherit;
+    font-size:14px; border-radius:var(--r-md); padding:12px 14px; transition:border-color var(--ease) .15s;
+  }
+  .imgrow textarea { min-height:80px; resize:vertical; line-height:1.5; }
+  input.prompt:focus, .imgrow textarea:focus { outline:none; border-color:var(--accent); }
+  .preview { margin-top:14px; display:none; }
+  .preview.show { display:block; }
+  .preview .frame { position:relative; border:1px solid var(--line); border-radius:var(--r-md); overflow:hidden; background:var(--surface); max-width:360px; }
+  .preview img { display:block; width:100%; height:auto; }
+  .preview .pmeta { display:flex; align-items:center; gap:12px; margin-top:9px; color:var(--muted); font-size:12px; }
+  .preview .pmeta a { margin-left:auto; }
+  .imgnote { display:none; margin-top:12px; padding:11px 14px; border-radius:var(--r-sm); font-size:12.5px;
+    background:color-mix(in srgb,var(--warn) 10%,transparent); border:1px solid color-mix(in srgb,var(--warn) 34%,transparent); color:var(--warn); }
+  .imgnote.show { display:block; }
+  /* the attached image (0.7.0): one bar above the variants, the thumbnail and Remove */
+  .attachbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:18px 0 0; padding:10px 12px; border:1px solid var(--line);
+    border-radius:var(--r-md); background:var(--card); }
+  .attachbar[hidden] { display:none; }
+  .attachbar img { width:64px; height:64px; object-fit:cover; border-radius:var(--r-sm); border:1px solid var(--line); flex:none; }
+  .attachbar .awords { flex:1; min-width:160px; font-size:13px; line-height:1.4; color:var(--text); }
+  .attachbar .awords small { display:block; color:var(--muted); font-size:12px; }
+  .vcard .medianote { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:7px; }
+  .vcard .medianote[hidden] { display:none; }
+  .vcard .medianote img { width:28px; height:28px; object-fit:cover; border-radius:6px; border:1px solid var(--line); }
+
+  /* variant cards */
+  .grouplbl { font-size:11px; font-weight:650; text-transform:uppercase; letter-spacing:.09em; color:var(--muted); margin:26px 2px 12px; }
+  .vgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:14px; }
+  .vcard {
+    background:var(--card); border:1px solid var(--line); border-radius:var(--r-md); padding:16px 17px;
+    display:flex; flex-direction:column; gap:11px; animation:rise .4s var(--ease) backwards;
+  }
+  @keyframes rise { from { opacity:0; transform:translateY(9px); } to { opacity:1; transform:none; } }
+  .vcard .vhead { display:flex; align-items:center; gap:9px; }
+  .vcard .mark { width:26px; height:26px; border-radius:8px; display:grid; place-items:center; color:#fff; }
+  .vcard .mark svg { width:15px; height:15px; }
+  .vcard .vname { font-weight:640; font-size:14px; }
+  .vcard .vmeter { margin-left:auto; font-size:11.5px; font-weight:600; color:var(--muted); }
+  .vcard .vmeter.over { color:var(--err); }
+  .vcard textarea {
+    width:100%; min-height:118px; resize:vertical; border:1px solid var(--line); background:var(--surface);
+    color:var(--text); font:inherit; font-size:13.5px; line-height:1.5; border-radius:var(--r-sm); padding:12px 13px;
+    transition:border-color var(--ease) .15s;
+  }
+  .vcard textarea:focus { outline:none; border-color:var(--accent); }
+  .vcard .vbar { display:flex; gap:8px; align-items:center; }
+  .vcard .vbar .grow { flex:1; }
+  .vcard .res { font-size:12px; padding:8px 11px; border-radius:var(--r-sm); display:none; align-items:center; gap:7px; }
+  .vcard .res.show { display:flex; }
+  .vcard .res svg { width:14px; height:14px; flex-shrink:0; }
+  .vcard .res.ok { background:color-mix(in srgb,var(--ok) 12%,transparent); color:var(--ok); border:1px solid color-mix(in srgb,var(--ok) 32%,transparent); }
+  .vcard .res.err { background:color-mix(in srgb,var(--err) 12%,transparent); color:var(--err); border:1px solid color-mix(in srgb,var(--err) 32%,transparent); }
+  .vcard.notpub { opacity:.82; }
+  .vcard .pubwrap { display:flex; gap:7px; }
+  .confirmwrap { display:none; gap:7px; align-items:center; }
+  .confirmwrap.show { display:flex; }
+  .pubbtn.hide { display:none; }
+  .vcard .warnpub { font-size:11.5px; color:var(--muted); }
+
+  /* states */
+  .hero { text-align:center; padding:52px 32px; background:var(--card); border:1px solid var(--line); border-radius:var(--r-lg); margin-top:8px; }
+  .hero .badge { width:64px; height:64px; border-radius:19px; background:var(--accent-grad); display:grid; place-items:center; margin:0 auto 18px; }
+  .hero .badge svg { width:32px; height:32px; color:var(--on-accent); }
+  .hero h2 { font-size:22px; font-weight:680; letter-spacing:-.02em; margin:0 0 8px; }
+  .hero p { color:var(--muted); font-size:14.5px; max-width:46ch; margin:0 auto 22px; line-height:1.55; }
+  .cta { appearance:none; border:0; cursor:pointer; font:inherit; font-size:14.5px; font-weight:620; background:var(--accent-grad); color:var(--on-accent); padding:12px 26px; border-radius:var(--pill); display:inline-flex; align-items:center; gap:9px; }
+  .cta:hover { filter:brightness(1.06); }
+  .cta svg { width:16px; height:16px; }
+  .emptyv { text-align:center; padding:34px 20px; color:var(--muted); font-size:13.5px; }
+
+  .footnote { margin-top:30px; padding-top:16px; border-top:1px solid var(--line); font-size:11.5px; color:var(--muted); display:flex; align-items:center; gap:8px; }
+  .footnote svg { width:13px; height:13px; color:var(--accent); }
+
+  /* A grid track and a flex row both size to their content by default: the Regenerate / date / Schedule / Publish
+     row made a 587px card on a 412px phone and put Publish off-screen. Cards may shrink and the row wraps. */
+  .vgrid > * { min-width:0; }
+  .vcard .vbar, .vcard .pubwrap { flex-wrap:wrap; }
+  .vcard .pubwrap { min-width:0; max-width:100%; }
+  @media (max-width:760px) {
+    .plats {
+      flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden;
+      overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch;
+      scrollbar-width:none; max-width:100%; padding-bottom:2px;
+    }
+    .plats::-webkit-scrollbar { display:none; }
+    .plat { flex:0 0 auto; white-space:nowrap; min-height:44px; }
+  }
+  @media (max-width:640px) {
+    .wrap { padding:20px 15px 70px; }
+    .greet { font-size:23px; }
+    .vgrid { grid-template-columns:1fr; }
+    .as { width:100%; }
+  }
+  @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+
+<!-- icon sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-pen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="m6.3 6.3 2.4 2.4M15.3 15.3l2.4 2.4M17.7 6.3l-2.4 2.4M8.7 15.3l-2.4 2.4"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></symbol>
+  <symbol id="i-dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M9 14h.01M15 14h.01"/><path d="M2 13v2M22 13v2"/></symbol>
+  <symbol id="i-at" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.9 7.9"/></symbol>
+  <symbol id="i-dm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-9 8 8.5 8.5 0 0 1-3.9-.9L3 20l1.4-4.1A8.38 8.38 0 0 1 12 3.5a8.5 8.5 0 0 1 9 8Z"/></symbol>
+</defs></svg>
+
+<div class="wrap">
+  <div class="previewpill" id="previewpill"><svg><use href="#i-eye"/></svg> Preview — connect your accounts to compose and publish for real</div>
+
+  <header class="head">
+    <div class="h-main">
+      <h1 class="greet">Compose</h1>
+      <p class="subline" id="subline">Write once. Switchboard tailors it for every network — and posts nothing without your say-so.</p>
+    </div>
+    <div class="as">
+      <span class="lbl">Posting as</span>
+      <select class="wsel" id="wsel" aria-label="Workspace"><option value="">All accounts</option></select>
+    </div>
+  </header>
+
+  <!-- source editor -->
+  <section class="panel">
+    <div class="phead">
+      <span class="ic"><svg><use href="#i-pen"/></svg></span>
+      <h2>Your message</h2>
+      <span class="sub">One idea — we adapt it per network</span>
+    </div>
+    <textarea class="src" id="src" placeholder="What do you want to say? Write it once, in your own words…"></textarea>
+    <div class="srcfoot">
+      <span>Tailored on the communications bot, with cost captured per user.</span>
+      <span class="cc tnum" id="srccc">0 characters</span>
+    </div>
+
+    <div class="plats" id="plats"><!-- platform chips injected --></div>
+
+    <div>
+      <button type="button" class="switchrow" id="sameTextSwitch" role="switch" aria-checked="false">
+        <span class="switchlbl">Same text everywhere</span>
+        <span class="switchtrack" aria-hidden="true"><span class="switchthumb"></span></span>
+      </button>
+    </div>
+
+    <div class="actions">
+      <button class="btn primary" id="genBtn" aria-describedby="genHint"><svg><use href="#i-spark"/></svg> Write variants</button>
+      <span class="genhint" id="genHint" role="status"></span>
+      <button class="btn" id="imgToggle"><svg><use href="#i-image"/></svg> Add an image</button>
+    </div>
+  </section>
+
+  <!-- image panel (hidden until toggled) -->
+  <section class="panel" id="imgPanel" hidden>
+    <div class="phead">
+      <span class="ic"><svg><use href="#i-image"/></svg></span>
+      <h2>Generate an image</h2>
+      <span class="sub">A visual to pair with your post</span>
+    </div>
+    <div class="imgrow">
+      <div class="fld">
+        <textarea id="imgPrompt" placeholder="Describe the image — e.g. “a clean isometric illustration of a switchboard routing glowing lines onto one board, soft gradient, no text”"></textarea>
+      </div>
+      <button class="btn" id="imgBtn"><svg><use href="#i-spark"/></svg> Generate</button>
+    </div>
+    <div class="imgnote" id="imgNote"></div>
+    <div class="preview" id="imgPreview">
+      <div class="frame"><img id="imgOut" alt="Generated preview" /></div>
+      <div class="pmeta">
+        <span id="imgModel"></span>
+        <button type="button" class="btn sm" id="imgAttach"><svg><use href="#i-check"/></svg> Attach to posts</button>
+        <a id="imgDl" download="switchboard-image.png"><svg style="width:13px;height:13px;vertical-align:-2px"><use href="#i-dl"/></svg> Download</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- the attached image: goes with the posts that can carry it (X) -->
+  <div class="attachbar" id="attachBar" role="group" aria-label="Attached image" hidden>
+    <img id="attachThumb" alt="Attached image" />
+    <span class="awords">Attached image<small id="attachWords">Goes with your X post when you publish, schedule or send it.</small></span>
+    <button type="button" class="btn sm" id="attachRemove"><svg><use href="#i-x"/></svg> Remove</button>
+  </div>
+
+  <!-- variants -->
+  <div id="variantsWrap"></div>
+
+  <!-- confirmed multi-network fan-out (Stage merged into Compose) -->
+  <div class="broadcastbar" id="broadcastBar" hidden>
+    <span class="note" id="broadcastNote">Review each network's text above — sends only to connected networks.</span>
+    <button type="button" class="btn sendbtn" id="broadcastBtn"><svg><use href="#i-send"/></svg> Send to all chosen networks</button>
+    <div class="confirmwrap" id="broadcastConfirm">
+      <span class="warnpub" id="broadcastConfirmLbl">Post to 0 networks now?</span>
+      <button type="button" class="btn sm primary" id="doBroadcastConfirm"><svg><use href="#i-check"/></svg> Confirm</button>
+      <button type="button" class="btn sm" id="cancelBroadcastConfirm" aria-label="Cancel"><svg><use href="#i-x"/></svg> Cancel</button>
+    </div>
+  </div>
+  <div class="sumline" id="broadcastSummary" role="status" hidden></div>
+
+  <div class="footnote"><svg><use href="#i-bot"/></svg> Publishing sends the exact text you approve, and never without a confirm.</div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var API = "/api/switchboard/compose";
+  // brand metadata for the platform chips + variant marks
+  var BRAND = {
+    x:        { label:"X",         v:"--x",       icon:"#i-at" },
+    linkedin: { label:"LinkedIn",  v:"--li",      icon:"#i-dm" },
+    facebook: { label:"Facebook",  v:"--fb",      icon:"#i-dm" },
+    instagram:{ label:"Instagram", v:"--ig",      icon:"#i-image" },
+    threads:  { label:"Threads",   v:"--threads", icon:"#i-at" }
+  };
+
+  var state = { workspace:"", targets:[], selected:{}, preview:false, sameText:false, sending:false, media:null };
+
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ var d=document.createElement("div"); d.textContent=s==null?"":String(s); return d.innerHTML; }
+  function cssv(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim()||"#888"; }
+  function api(path, opts){ return fetch(API+path, Object.assign({ headers:{ "Content-Type":"application/json", Accept:"application/json" } }, opts||{})); }
+
+  // ── source char count ──────────────────────────────────────────────────────
+  $("src").addEventListener("input", function(){
+    var n=$("src").value.length; $("srccc").textContent=n+" character"+(n===1?"":"s");
+    if(state.sameText && $("src").value.trim() && selectedList().length){ renderAsIsVariants(selectedList()); }
+  });
+
+  // ── platform chips ───────────────────────────────────────────────────────────
+  function renderPlats(){
+    var host=$("plats"); host.innerHTML="";
+    state.targets.forEach(function(t){
+      var b=BRAND[t.platform]||{label:t.platform,v:"--muted"};
+      var on = state.selected[t.platform];
+      var el=document.createElement("button");
+      el.type="button";
+      el.className="plat"+(on?" on":"")+(t.connected?"":" off");
+      var nc = t.publishable ? (t.connected ? "" : "not connected") : "variant only";
+      el.innerHTML='<span class="sw" style="background:var('+b.v+')"></span>'
+        + '<span class="dot"></span>'+esc(b.label)
+        + (nc?'<span class="nc">· '+nc+'</span>':'');
+      el.title = t.connected ? "" : (t.publishable ? "Connect "+b.label+" in Connections to publish" : "Draft a variant (publishing "+b.label+" is not wired yet)");
+      el.setAttribute("aria-pressed", on?"true":"false");
+      el.addEventListener("click", function(){
+        state.selected[t.platform]=!state.selected[t.platform];
+        renderPlats();
+        if(state.sameText && $("src").value.trim() && selectedList().length){ renderAsIsVariants(selectedList()); }
+      });
+      host.appendChild(el);
+    });
+    syncGenerate();
+  }
+  // Write variants waits for a network, and says so beside the button rather than below the fold.
+  function syncGenerate(){
+    var none=!selectedList().length, btn=$("genBtn"), hint=$("genHint");
+    if(btn && !btn.dataset.busy) btn.disabled=none;
+    if(hint) hint.textContent=none?"Pick a network to write variants for.":"";
+  }
+  function selectedList(){ return state.targets.map(function(t){return t.platform;}).filter(function(p){return state.selected[p];}); }
+
+  // ── workspace selector ───────────────────────────────────────────────────────
+  function loadWorkspaces(){
+    return fetch("/api/switchboard/workspaces",{headers:{Accept:"application/json"}})
+      .then(function(r){ return r.ok? r.json():{workspaces:[]}; })
+      .then(function(d){
+        var sel=$("wsel");
+        (d.workspaces||[]).forEach(function(w){
+          var o=document.createElement("option"); o.value=w.workspaceId; o.textContent=w.name; sel.appendChild(o);
+        });
+        // adopt the portal-wide workspace scope (shared 'switchboard.ws') as the "posting as" desk
+        try{ var sv=localStorage.getItem("switchboard.ws")||""; if(sv){ sel.value=sv; state.workspace=sv; } }catch(e){}
+      })
+      .catch(function(){ /* selector stays "All accounts" only */ });
+  }
+
+  // ── targets (connected + workspace-scoped) ─────────────────────────────────────
+  function loadTargets(){
+    return api("/targets?workspace="+encodeURIComponent(state.workspace),{})
+      .then(function(r){ return r.ok? r.json():Promise.reject(r.status); })
+      .then(function(d){
+        state.preview=false; $("previewpill").classList.remove("show");
+        state.targets=(d.targets||[]).filter(function(t){ return t.inWorkspace; });
+        // default-select connected + publishable platforms in scope
+        state.selected={};
+        state.targets.forEach(function(t){ if(t.connected && t.publishable) state.selected[t.platform]=true; });
+        renderPlats();
+      })
+      .catch(function(){ loadSample(); });
+  }
+
+  // ── labelled sample (API unreachable / opened standalone) ─────────────────────
+  function loadSample(){
+    state.preview=true; $("previewpill").classList.add("show");
+    state.targets=[
+      { platform:"x", label:"X", limit:280, publishable:true, connected:true, inWorkspace:true },
+      { platform:"linkedin", label:"LinkedIn", limit:3000, publishable:true, connected:true, inWorkspace:true },
+      { platform:"facebook", label:"Facebook", limit:63206, publishable:true, connected:false, inWorkspace:true },
+      { platform:"instagram", label:"Instagram", limit:2200, publishable:false, connected:true, inWorkspace:true }
+    ];
+    state.selected={ x:true, linkedin:true };
+    renderPlats();
+    if(!$("src").value){
+      $("src").value="Just shipped Switchboard — every line from every platform onto one board. Write once, and it tailors the post for each network.";
+      $("srccc").textContent=$("src").value.length+" characters";
+    }
+  }
+
+  // ── variants ─────────────────────────────────────────────────────────────────
+  function meterOf(len, limit){
+    var over = len>limit;
+    return { text:len+" / "+limit, over:over };
+  }
+  function variantCard(v){
+    var b=BRAND[v.platform]||{label:v.platform,v:"--muted",icon:"#i-at"};
+    var card=document.createElement("article");
+    // A network this installation cannot post to (variant only, or not connected) gets Copy, never Publish or Schedule.
+    var tgt=(state.targets.filter(function(x){ return x.platform===v.platform; })[0])||null;
+    var canPost=!!v.publishable && (!tgt || tgt.connected!==false);
+    card.className="vcard"+(canPost?"":" notpub");
+    card.dataset.platform=v.platform; card.dataset.limit=v.limit;
+    var m=meterOf((v.text||"").length, v.limit);
+    // A declined variant has no post text: the editor starts empty and the bot's words show as a warning.
+    var declined = v.failed==="bot_declined";
+    card.innerHTML=''
+      + '<div class="vhead">'
+      +   '<span class="mark" style="background:var('+b.v+')"><svg><use href="'+b.icon+'"/></svg></span>'
+      +   '<span class="vname">'+esc(b.label)+'</span>'
+      +   '<span class="vmeter tnum'+(m.over?" over":"")+'">'+m.text+'</span>'
+      + '</div>'
+      + '<textarea>'+esc(v.text||"")+'</textarea>'
+      + (canPost ? '<div class="medianote" hidden></div>' : '')
+      + '<div class="res"></div>'
+      + '<div class="vbar">'
+      +   '<button class="btn sm regen"><svg><use href="#i-refresh"/></svg> Regenerate</button>'
+      +   '<span class="grow"></span>'
+      +   (canPost
+            ? '<div class="pubwrap">'
+              + '<input type="datetime-local" class="schedat" title="Schedule for later" style="background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--text);font:inherit;font-size:11px;padding:5px 7px;max-width:158px;" />'
+              + '<button class="btn sm schedbtn"><svg><use href="#i-clock"/></svg> Schedule</button>'
+              + '<button class="btn sm primary pubbtn"><svg><use href="#i-send"/></svg> Publish</button>'
+              + '<div class="confirmwrap"><span class="warnpub">Post now?</span>'
+              + '<button class="btn sm primary doconfirm"><svg><use href="#i-check"/></svg> Confirm</button>'
+              + '<button class="btn sm cancelconfirm"><svg><use href="#i-x"/></svg></button></div>'
+              + '</div>'
+            : '<span class="warnpub">'+esc(b.label)+(v.publishable?' is not connected':' posts by hand')+'</span><button class="btn sm copybtn"><svg><use href="#i-check"/></svg> Copy</button>')
+      + '</div>';
+    wireCard(card, v.platform, v.limit);
+    if(declined) showRes(card, false, declinedMessage(b.label, v.notice));
+    syncCardMedia(card);
+    return card;
+  }
+  // ── the attached image ────────────────────────────────────────────────────────
+  // X uploads the image with the post; the other networks post text only here, and their cards say so.
+  function carriesMedia(platform){ return platform==="x"||platform==="twitter"; }
+  function mediaFor(platform){ return state.media && carriesMedia(platform) ? state.media : null; }
+  function syncCardMedia(card){
+    var note=card.querySelector(".medianote"); if(!note) return;
+    var platform=card.dataset.platform, label=(BRAND[platform]||{label:platform}).label;
+    note.hidden=!state.media;
+    note.innerHTML = !state.media ? "" : carriesMedia(platform)
+      ? '<img alt="" src="'+esc(state.media)+'"><span>Posts with the attached image</span>'
+      : '<span>Posts without the image: '+esc(label)+' takes text only here</span>';
+    var ask=card.querySelector(".confirmwrap .warnpub");
+    if(ask) ask.textContent = mediaFor(platform) ? "Post now with the image?" : "Post now?";
+  }
+  function setMedia(dataUrl){
+    state.media = dataUrl || null;
+    var bar=$("attachBar"); bar.hidden=!state.media;
+    if(state.media) $("attachThumb").src=state.media; else $("attachThumb").removeAttribute("src");
+    $("imgAttach").innerHTML = state.media ? '<svg><use href="#i-check"/></svg> Attached' : '<svg><use href="#i-check"/></svg> Attach to posts';
+    $("imgAttach").disabled = !!state.media && $("imgOut").src===state.media;
+    Array.prototype.forEach.call(document.querySelectorAll("#variantsWrap .vcard"), syncCardMedia);
+  }
+  function declinedMessage(label, notice){
+    return "The bot did not write the "+label+" post"+(notice ? ": "+notice : ".")+" Write it yourself or Regenerate.";
+  }
+  function wireCard(card, platform, limit){
+    var ta=card.querySelector("textarea");
+    var meter=card.querySelector(".vmeter");
+    ta.addEventListener("input", function(){
+      var m=meterOf(ta.value.length, limit); meter.textContent=m.text; meter.classList.toggle("over", m.over);
+    });
+    var regen=card.querySelector(".regen");
+    if(regen) regen.addEventListener("click", function(){ regenOne(card, platform); });
+    var pub=card.querySelector(".pubbtn"), cw=card.querySelector(".confirmwrap");
+    if(pub){
+      pub.addEventListener("click", function(){ pub.classList.add("hide"); cw.classList.add("show"); });
+      card.querySelector(".cancelconfirm").addEventListener("click", function(){ pub.classList.remove("hide"); cw.classList.remove("show"); });
+      card.querySelector(".doconfirm").addEventListener("click", function(){ doPublish(card, platform); });
+    }
+    var sched=card.querySelector(".schedbtn");
+    if(sched) sched.addEventListener("click", function(){ scheduleOne(card, platform); });
+    var copy=card.querySelector(".copybtn");
+    if(copy) copy.addEventListener("click", function(){ copyVariant(card, ta); });
+  }
+  function copyVariant(card, ta){
+    var text=ta.value;
+    var done=function(){ showRes(card,true,"Copied. Paste it into the network to post."); };
+    try{ if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(done,function(){ ta.select(); showRes(card,false,"Copy was refused here: the text is selected, press Ctrl+C."); }); return; } }catch(e){}
+    ta.select(); showRes(card,false,"Copy is not available here: the text is selected, press Ctrl+C.");
+  }
+  function showRes(card, ok, msg){
+    var r=card.querySelector(".res"); r.className="res show "+(ok?"ok":"err");
+    r.innerHTML='<svg><use href="'+(ok?"#i-check":"#i-warn")+'"/></svg><span>'+esc(msg)+'</span>';
+  }
+
+  // Schedule → drop this variant onto the Content Calendar as a 'scheduled' post (ADR-113). The
+  // calendar executor (opt-in) publishes it at its time; nothing posts now.
+  function scheduleOne(card, platform){
+    var text=card.querySelector("textarea").value.trim();
+    if(!text){ showRes(card,false,"Nothing to schedule"); return; }
+    var dt=card.querySelector(".schedat").value;
+    if(!dt){ showRes(card,false,"Pick a date & time first"); return; }
+    if(state.preview){ showRes(card,true,"Preview — would schedule for "+new Date(dt).toLocaleString()); return; }
+    var iso=new Date(dt).toISOString();
+    fetch("/api/switchboard/calendar/posts",{ method:"POST", headers:{ "Content-Type":"application/json", Accept:"application/json" },
+      body:JSON.stringify({ platform:platform, body:text, scheduledAt:iso, status:"scheduled", workspaceId:state.workspace||null, mediaRef:mediaFor(platform) }) })
+      .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, j:j }; }); })
+      .then(function(x){ showRes(card, x.ok, x.ok ? ("Scheduled for "+new Date(iso).toLocaleString()+" — see Calendar") : (x.j.message||x.j.error||"Schedule failed")); })
+      .catch(function(){ showRes(card,false,"Schedule failed"); });
+  }
+
+  function requestVariants(platforms){
+    return api("/variants",{ method:"POST", body:JSON.stringify({ text:$("src").value.trim(), platforms:platforms, workspaceId:state.workspace }) })
+      .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, j:j }; }); });
+  }
+
+  function generate(){
+    var text=$("src").value.trim();
+    // Both refusals say why instead of a button that silently does nothing.
+    if(!text){ renderVariantsError("Write your message above first — the variants are tailored from it."); $("src").focus(); return; }
+    var platforms=selectedList();
+    if(!platforms.length){ renderVariantsError("Pick at least one network above — tap a network chip to include it."); return; }
+    if(state.sameText){ renderAsIsVariants(platforms); return; }
+    if(state.preview){ renderPreviewVariants(platforms); return; }
+    var btn=$("genBtn"); btn.disabled=true; btn.dataset.busy="1"; btn.innerHTML='<svg class="spin"><use href="#i-refresh"/></svg> Writing…';
+    requestVariants(platforms).then(function(res){
+      if(!res.ok){ renderVariantsError(res.j&&res.j.error||"Could not draft variants"); return; }
+      renderVariants(res.j.variants||[]);
+    }).catch(function(){ renderVariantsError("The composer is offline right now."); })
+    .finally(function(){ delete btn.dataset.busy; btn.innerHTML='<svg><use href="#i-spark"/></svg> Write variants'; syncGenerate(); });
+  }
+
+  function renderAsIsVariants(platforms){
+    var src=$("src").value.trim();
+    var list=platforms.map(function(p){
+      var t=(state.targets.filter(function(x){return x.platform===p;})[0])||{limit:280,publishable:true,label:p};
+      return { platform:p, label:t.label, limit:t.limit, publishable:t.publishable, text:src };
+    });
+    renderVariants(list);
+  }
+
+  function renderVariants(list){
+    var wrap=$("variantsWrap"); wrap.innerHTML='<div class="grouplbl">Per-network variants</div>';
+    if(!list.length){ wrap.innerHTML+='<div class="emptyv">No variants came back — try again.</div>'; refreshBroadcastBar(); return; }
+    var grid=document.createElement("div"); grid.className="vgrid";
+    list.forEach(function(v,i){ var c=variantCard(v); c.style.animationDelay=(i*45)+"ms"; grid.appendChild(c); });
+    wrap.appendChild(grid);
+    var sum=$("broadcastSummary"); if(sum) sum.hidden=true;
+    refreshBroadcastBar();
+  }
+  function renderVariantsError(msg){
+    $("variantsWrap").innerHTML='<div class="grouplbl">Per-network variants</div><div class="emptyv"><svg style="width:20px;height:20px;color:var(--err);vertical-align:-4px"><use href="#i-warn"/></svg> '+esc(msg)+'</div>';
+    refreshBroadcastBar();
+  }
+  function renderPreviewVariants(platforms){
+    var src=$("src").value.trim();
+    var list=platforms.map(function(p){
+      var t=(state.targets.filter(function(x){return x.platform===p;})[0])||{limit:280,publishable:true,label:p};
+      var text = p==="x"||p==="twitter"
+        ? src.slice(0,220)+" 🚀 #build"
+        : src+"\n\nWritten once, tailored for "+ (BRAND[p]?BRAND[p].label:p) +".";
+      return { platform:p, label:t.label, limit:t.limit, publishable:t.publishable, text:text };
+    });
+    renderVariants(list);
+  }
+
+  function regenOne(card, platform){
+    if(state.preview){ return; }
+    var btn=card.querySelector(".regen"); btn.disabled=true; btn.innerHTML='<svg class="spin"><use href="#i-refresh"/></svg>';
+    requestVariants([platform]).then(function(res){
+      var v=res.ok && res.j.variants && res.j.variants[0];
+      if(v && v.failed==="bot_declined"){
+        showRes(card,false, declinedMessage((BRAND[platform]||{label:platform}).label, v.notice));
+      } else if(v){
+        card.querySelector(".res").className="res";
+        var ta=card.querySelector("textarea"); ta.value=res.j.variants[0].text||""; ta.dispatchEvent(new Event("input"));
+      } else { showRes(card,false, (res.j&&res.j.error)||"Could not redraft"); }
+    }).catch(function(){ showRes(card,false,"Offline"); })
+    .finally(function(){ btn.disabled=false; btn.innerHTML='<svg><use href="#i-refresh"/></svg> Regenerate'; });
+  }
+
+  function doPublish(card, platform){
+    var text=card.querySelector("textarea").value.trim();
+    if(!text){ showRes(card,false,"Nothing to publish"); return; }
+    if(state.preview){ showRes(card,false,"Preview only — connect the account to publish"); return; }
+    var doc=card.querySelector(".doconfirm"); doc.disabled=true; doc.innerHTML='<svg class="spin"><use href="#i-refresh"/></svg> Posting…';
+    var media=mediaFor(platform);
+    api("/publish",{ method:"POST", body:JSON.stringify(media ? { platform:platform, text:text, workspaceId:state.workspace, mediaRef:media, confirm:true } : { platform:platform, text:text, workspaceId:state.workspace, confirm:true }) })
+      .then(function(r){ return r.json().then(function(j){ return { status:r.status, j:j }; }); })
+      .then(function(res){
+        card.querySelector(".confirmwrap").classList.remove("show");
+        card.querySelector(".pubbtn").classList.remove("hide");
+        if(res.j && res.j.ok){ showRes(card,true,"Published to "+(BRAND[platform]?BRAND[platform].label:platform)+(res.j.mediaId?" with the image":"")+(res.j.tweetId?" · "+res.j.tweetId:"")); }
+        else { showRes(card,false, (res.j&&(res.j.message||res.j.error))||("Publish failed ("+res.status+")")); }
+      })
+      .catch(function(){ showRes(card,false,"Publish request failed"); })
+      .finally(function(){ doc.disabled=false; doc.innerHTML='<svg><use href="#i-check"/></svg> Confirm'; });
+  }
+
+  // ── image generation ───────────────────────────────────────────────────────────
+  $("imgToggle").addEventListener("click", function(){ var p=$("imgPanel"); p.hidden=!p.hidden; if(!p.hidden) $("imgPrompt").focus(); });
+  $("imgBtn").addEventListener("click", function(){
+    var prompt=$("imgPrompt").value.trim();
+    if(!prompt){ $("imgPrompt").focus(); return; }
+    $("imgNote").classList.remove("show");
+    if(state.preview){ $("imgNote").textContent="Image generation runs against the live provider — connect and open Switchboard in the cockpit to generate."; $("imgNote").classList.add("show"); return; }
+    var btn=$("imgBtn"); btn.disabled=true; btn.innerHTML='<svg class="spin"><use href="#i-refresh"/></svg> Generating…';
+    api("/image",{ method:"POST", body:JSON.stringify({ prompt:prompt }) })
+      .then(function(r){ return r.json().then(function(j){ return { status:r.status, j:j }; }); })
+      .then(function(res){
+        if(res.j && res.j.image){
+          $("imgOut").src=res.j.image; $("imgDl").href=res.j.image;
+          $("imgAttach").disabled=false; $("imgAttach").innerHTML='<svg><use href="#i-check"/></svg> '+(state.media?"Attach this one instead":"Attach to posts");
+          $("imgModel").textContent = res.j.provider ? ("via "+res.j.provider+(res.j.model?" · "+res.j.model:"")) : "";
+          $("imgPreview").classList.add("show");
+        } else {
+          $("imgNote").textContent = (res.j&&res.j.message) || (res.status===503 ? "Image generation isn't set up on this deployment yet." : "Image generation failed.");
+          $("imgNote").classList.add("show");
+        }
+      })
+      .catch(function(){ $("imgNote").textContent="Image request failed."; $("imgNote").classList.add("show"); })
+      .finally(function(){ btn.disabled=false; btn.innerHTML='<svg><use href="#i-spark"/></svg> Generate'; });
+  });
+
+  $("imgAttach").addEventListener("click", function(){ var src=$("imgOut").getAttribute("src"); if(src) setMedia(src); });
+  $("attachRemove").addEventListener("click", function(){ setMedia(null); });
+
+  // ── confirmed multi-network fan-out (merged from Stage) ─────────────────────
+  function publishableCards(){
+    return Array.prototype.slice.call(document.querySelectorAll("#variantsWrap .vcard:not(.notpub)"));
+  }
+  function hideBroadcastConfirm(){
+    var cw=$("broadcastConfirm"), btn=$("broadcastBtn");
+    if(cw) cw.classList.remove("show");
+    if(btn) btn.classList.remove("hide");
+  }
+  function refreshBroadcastBar(){
+    var bar=$("broadcastBar"), lbl=$("broadcastConfirmLbl");
+    var n=publishableCards().length;
+    hideBroadcastConfirm();
+    if(bar) bar.hidden = n===0;
+    if(lbl) lbl.textContent = "Post to "+n+" network"+(n===1?"":"s")+" now?";
+  }
+  function doBroadcast(){
+    if(state.sending) return;
+    var cs=publishableCards();
+    var posts=cs.map(function(c){ var p={ platform:c.dataset.platform, text:c.querySelector("textarea").value.trim() }, m=mediaFor(p.platform); if(m) p.mediaRef=m; return p; })
+      .filter(function(p){ return !!p.text; });
+    var sum=$("broadcastSummary");
+    if(!posts.length){
+      if(sum){ sum.hidden=false; sum.textContent="Write text in at least one connected network card before sending."; }
+      hideBroadcastConfirm(); return;
+    }
+    if(state.preview){
+      cs.forEach(function(c){ showRes(c, true, "Preview — would send to "+(BRAND[c.dataset.platform]?BRAND[c.dataset.platform].label:c.dataset.platform)); });
+      hideBroadcastConfirm(); return;
+    }
+    state.sending=true;
+    var doc=$("doBroadcastConfirm"); doc.disabled=true; doc.innerHTML='<svg class="spin"><use href="#i-refresh"/></svg> Sending…';
+    fetch("/api/switchboard/stage/broadcast",{ method:"POST", headers:{ "Content-Type":"application/json", Accept:"application/json" },
+      body:JSON.stringify({ posts:posts, workspaceId:state.workspace||null, confirm:true }) })
+      .then(function(r){ return r.json().then(function(j){ return { status:r.status, j:j }; }); })
+      .then(function(res){
+        var results=(res.j&&res.j.results)||[], byP={};
+        results.forEach(function(x){ byP[x.platform]=x; });
+        cs.forEach(function(c){
+          var p=c.dataset.platform, x=byP[p]||byP[p==="twitter"?"x":p];
+          if(x){ showRes(c, !!x.ok, x.ok ? "Sent" : (x.message||x.error||"Failed")); }
+          else if(res.j&&res.j.error){ showRes(c, false, res.j.message||res.j.error); }
+        });
+        var s=res.j&&res.j.summary;
+        if(s && sum){
+          sum.hidden=false;
+          sum.innerHTML='Broadcast finished — <b class="okc">'+s.sent+' sent</b>'+(s.failed?' · <b class="errc">'+s.failed+' failed</b> (the rest went out anyway)':'')+' of '+s.total+'.';
+        }
+      })
+      .catch(function(){ cs.forEach(function(c){ showRes(c,false,"Broadcast request failed"); }); })
+      .finally(function(){ state.sending=false; doc.disabled=false; doc.innerHTML='<svg><use href="#i-check"/></svg> Confirm'; hideBroadcastConfirm(); });
+  }
+
+  // ── wiring ─────────────────────────────────────────────────────────────────────
+  $("sameTextSwitch").addEventListener("click", function(){
+    state.sameText=!state.sameText;
+    $("sameTextSwitch").setAttribute("aria-checked", state.sameText?"true":"false");
+    if(state.sameText && $("src").value.trim() && selectedList().length){ renderAsIsVariants(selectedList()); }
+  });
+  $("broadcastBtn").addEventListener("click", function(){
+    var n=publishableCards().length; if(!n) return;
+    $("broadcastConfirmLbl").textContent="Post to "+n+" network"+(n===1?"":"s")+" now?";
+    $("broadcastBtn").classList.add("hide"); $("broadcastConfirm").classList.add("show");
+  });
+  $("cancelBroadcastConfirm").addEventListener("click", hideBroadcastConfirm);
+  $("doBroadcastConfirm").addEventListener("click", doBroadcast);
+  $("genBtn").addEventListener("click", generate);
+  $("wsel").addEventListener("change", function(){ state.workspace=$("wsel").value; try{ localStorage.setItem("switchboard.ws",state.workspace||""); }catch(e){} loadTargets(); });
+
+  loadWorkspaces().then(loadTargets);
+})();
+</script>
+
+<script type="module">
+import { receiveHandoff } from '/cockpit/js/app-handoff.js';
+import { mountConnectedActions } from '/cockpit/js/app-workflows.js';
+const input=document.getElementById('src');
+receiveHandoff({"app":"switchboard","action":"prepare-post","contextType":"communication-brief","version":1,"fields":["title","notes","sourceUrl"]}, context=>{
+ input.value=[context.title,context.notes,context.sourceUrl?'Source: '+context.sourceUrl:''].filter(Boolean).join('\n\n');
+ input.dispatchEvent(new Event('input',{bubbles:true})); input.focus();
+});
+const element=document.createElement('section');element.className='connected-app-actions';element.setAttribute('aria-label','Connected application actions');element.style.cssText='margin:16px auto;padding:16px;max-width:1200px;border:1px solid currentColor;border-radius:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap';document.body.append(element);
+void mountConnectedActions({app:'switchboard',element,contextForOffer:()=>{const notes=input.value.trim().slice(0,2000);return notes?{title:'Review my communication draft',notes}:null;}});
+</script>
+</body>
+</html>

@@ -1,0 +1,168 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL named authorization catalog — phone-control ("Phone & Device Control")
+# Strict role-based access control and personal owner isolation
+# CHANGE LOG
+# 1 | maintainer@emeraldcoastsystemsgroup.com | phone-control 1.0.0 as delivered on 2026-11-05.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.1.0: bindings for the routes and tools that remain; the drawn screen, frame ingest, operations batch, concierge, screenshot import, control contract, blobs, artifacts, enrol and every pair-* and verify route are gone with their bindings. New: history.write (what the page sent and what the computer answered), bridge.read (the bridge files the page installs on the person's own computer), the device update and the computer reports.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.2.0, device features are for the administrator only (Roger, 2026-11-06: "this has to be an admin only me role and saved to the profile who is configuring it"): every permission but the two page views needs the admin tier; viewer, reader, operator and editor open the page only, which says the features are not available on their account. Every record stays the configuring person's own (scope own).
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0: bind /sessions routes and concierge session tools (preferences, chat, whiteboard, saved captures, and transfers) to the existing admin-tier own-scope permissions so operator-phone-control-admin authority remains unchanged.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.4.2: bind POST /provision and phone-provision tool to [configuration.view, configuration.pair].
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.4.2: bind POST /devices/:id/execute, grant configuration.pair to device-concierge, and bind phone-control-register-device, phone-control-update-device, and phone-control-execute-device tools.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.7.0 (T45 part 3; Roger, 2026-11-11: "deep links that open the actual film on the TV"): bind POST /devices/:id/open-link and the phone-control-open-link tool to execution.view and execution.operate, as execute is bound.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.11.0 (T80): bind POST /devices/:id/play and phone-control-play-show to [execution.view, execution.operate], as Open a Link on a TV.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 1.12.0 (T79): bind POST /devices/:id/apps and phone-control-tv-apps to [execution.view, execution.operate], as Open a Link on a TV.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 1.13.0 (T79): bind POST /devices/:id/apps/record and phone-control-tv-apps-record to [execution.view, execution.operate], as What a TV can play; no permission or grant changed.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 1.14.0 (T83; Roger, 2026-11-12: "we also have a sas model that needs to be accommodated"): every person pairs, manages and operates their own devices on their own computers. The eight permissions 1.2.0 raised to the admin tier are back at the tier their effect needs (reading at viewer; pairing, managing, removing, operating, writing history and reading the bridge files at editor), and the operator and editor roles grant them again, own scope, as they did until 1.1.2. Nothing here is installation-wide or another person's: both resources have the own scope only, every route answers for the kernel's caller alone (lib/security.js), and a command runs on a computer only through the kernel's /api/computers/<id>/run, which answers for the caller's own computers. So no permission stays at the admin tier; viewer and reader still open the page only; the admin role grants what it granted. Every binding is unchanged.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Bind closed native relay reads and Open Orbit to existing own-scope execution permissions, without changing roles or grants.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | Bind the nonexecuting remote-app guide to existing Own read; preserve all roles, permissions and grants.
+# ─────────────────────────────────────────────────────────────────────────────
+
+version: 1
+resources:
+  execution:
+    scopes: [own]
+  configuration:
+    scopes: [own]
+
+permissions:
+  execution.view: { resource: execution, effect: read, minimumTier: viewer }
+  execution.read: { resource: execution, effect: read, minimumTier: viewer }
+  execution.operate: { resource: execution, effect: execute, minimumTier: editor }
+  history.write: { resource: execution, effect: write, minimumTier: editor }
+  configuration.view: { resource: configuration, effect: read, minimumTier: viewer }
+  configuration.read: { resource: configuration, effect: read, minimumTier: viewer }
+  configuration.pair: { resource: configuration, effect: write, minimumTier: editor }
+  configuration.manage: { resource: configuration, effect: write, minimumTier: editor }
+  configuration.revoke: { resource: configuration, effect: write, minimumTier: editor }
+  bridge.read: { resource: configuration, effect: read, minimumTier: editor }
+
+roles:
+  viewer:
+    tier: viewer
+    grants:
+      - { permission: execution.view, scope: own }
+      - { permission: configuration.view, scope: own }
+  reader:
+    tier: viewer
+    grants:
+      - { permission: execution.view, scope: own }
+      - { permission: configuration.view, scope: own }
+  operator:
+    tier: editor
+    grants:
+      - { permission: execution.view, scope: own }
+      - { permission: execution.read, scope: own }
+      - { permission: execution.operate, scope: own }
+      - { permission: history.write, scope: own }
+      - { permission: configuration.view, scope: own }
+      - { permission: configuration.read, scope: own }
+      - { permission: configuration.pair, scope: own }
+      - { permission: configuration.manage, scope: own }
+      - { permission: configuration.revoke, scope: own }
+      - { permission: bridge.read, scope: own }
+  editor:
+    tier: editor
+    grants:
+      - { permission: execution.view, scope: own }
+      - { permission: execution.read, scope: own }
+      - { permission: execution.operate, scope: own }
+      - { permission: history.write, scope: own }
+      - { permission: configuration.view, scope: own }
+      - { permission: configuration.read, scope: own }
+      - { permission: configuration.pair, scope: own }
+      - { permission: configuration.manage, scope: own }
+      - { permission: configuration.revoke, scope: own }
+      - { permission: bridge.read, scope: own }
+  admin:
+    tier: admin
+    grants:
+      - { permission: execution.view, scope: own }
+      - { permission: execution.read, scope: own }
+      - { permission: execution.operate, scope: own }
+      - { permission: history.write, scope: own }
+      - { permission: configuration.view, scope: own }
+      - { permission: configuration.read, scope: own }
+      - { permission: configuration.pair, scope: own }
+      - { permission: configuration.manage, scope: own }
+      - { permission: configuration.revoke, scope: own }
+      - { permission: bridge.read, scope: own }
+
+bindings:
+  http:
+    - { id: fire-tv-guide, method: GET, path: /remote-apps/fire-tv/guide, allOf: [execution.view, execution.read] }
+    - { id: native-relay-bindings, method: GET, path: /relay-bindings, allOf: [execution.view, execution.read] }
+    - { id: native-relay-open-orbit, method: POST, path: '/relay-bindings/:binding/open-orbit', allOf: [execution.view, execution.operate] }
+    - { id: smoke, method: GET, path: /_smoke, allOf: [execution.view] }
+    - { id: home-summary, method: GET, path: /home-summary, allOf: [execution.view, execution.read] }
+    - { id: cockpit-open, method: GET, path: /cockpit, allOf: [execution.view] }
+    - { id: execution-ui, method: GET, path: /ui, allOf: [execution.view] }
+    - { id: execution-ui-asset, method: GET, path: '/ui/:asset', allOf: [execution.view] }
+    - { id: config-ui, method: GET, path: /config/ui, allOf: [configuration.view] }
+    - { id: devices-list, method: GET, path: /devices, allOf: [execution.view, execution.read] }
+    - { id: devices-create, method: POST, path: /devices, allOf: [configuration.view, configuration.pair] }
+    - { id: device-get, method: GET, path: '/devices/:id', allOf: [execution.view, execution.read] }
+    - { id: device-command-plan, method: POST, path: '/devices/:id/command-plan', allOf: [execution.view, execution.operate] }
+    - { id: device-execute, method: POST, path: '/devices/:id/execute', allOf: [execution.view, execution.operate] }
+    - { id: device-open-link, method: POST, path: '/devices/:id/open-link', allOf: [execution.view, execution.operate] }
+    - { id: device-play-show, method: POST, path: '/devices/:id/play', allOf: [execution.view, execution.operate] }
+    - { id: device-tv-apps, method: POST, path: '/devices/:id/apps', allOf: [execution.view, execution.operate] }
+    - { id: device-tv-apps-record, method: POST, path: '/devices/:id/apps/record', allOf: [execution.view, execution.operate] }
+    - { id: rdp-command-plan, method: POST, path: /rdp/command-plan, allOf: [execution.view, execution.operate] }
+    - { id: device-provision, method: POST, path: /provision, allOf: [configuration.view, configuration.pair] }
+    - { id: device-update, method: POST, path: '/devices/:id', allOf: [configuration.view, configuration.manage] }
+    - { id: device-delete, method: DELETE, path: '/devices/:id', allOf: [configuration.view, configuration.revoke] }
+    - { id: history-list, method: GET, path: /history, allOf: [execution.view, execution.read] }
+    - { id: history-write, method: POST, path: /history, allOf: [execution.view, history.write] }
+    - { id: computer-reports, method: GET, path: /computers/reports, allOf: [configuration.view, configuration.read] }
+    - { id: computer-report-write, method: POST, path: '/computers/:node/report', allOf: [configuration.view, configuration.manage] }
+    - { id: bridge-manifest, method: GET, path: /bridge/manifest.json, allOf: [configuration.view, bridge.read] }
+    - { id: bridge-file, method: GET, path: '/bridge/files/:file', allOf: [configuration.view, bridge.read] }
+    - { id: session-preferences-list, method: GET, path: /sessions/preferences, allOf: [configuration.view, configuration.read] }
+    - { id: session-preferences-save, method: POST, path: /sessions/preferences, allOf: [configuration.view, configuration.manage] }
+    - { id: session-chat-list, method: GET, path: /sessions/chat, allOf: [execution.view, execution.read] }
+    - { id: session-chat-send, method: POST, path: /sessions/chat, allOf: [execution.view, execution.operate] }
+    - { id: session-chat-clear, method: DELETE, path: /sessions/chat, allOf: [execution.view, execution.operate] }
+    - { id: session-whiteboard-list, method: GET, path: /sessions/whiteboard, allOf: [execution.view, execution.read] }
+    - { id: session-whiteboard-add, method: POST, path: /sessions/whiteboard, allOf: [execution.view, execution.operate] }
+    - { id: session-whiteboard-clear, method: DELETE, path: /sessions/whiteboard, allOf: [execution.view, execution.operate] }
+    - { id: session-captures-list, method: GET, path: /sessions/captures, allOf: [execution.view, execution.read] }
+    - { id: session-captures-save, method: POST, path: /sessions/captures, allOf: [execution.view, execution.operate] }
+    - { id: session-capture-read, method: GET, path: '/sessions/captures/:id', allOf: [execution.view, execution.read] }
+    - { id: session-capture-delete, method: DELETE, path: '/sessions/captures/:id', allOf: [configuration.view, configuration.revoke] }
+    - { id: session-transfers-list, method: GET, path: /sessions/transfers, allOf: [execution.view, execution.read] }
+    - { id: session-transfers-save, method: POST, path: /sessions/transfers, allOf: [execution.view, execution.operate] }
+    - { id: session-transfer-read, method: GET, path: '/sessions/transfers/:id', allOf: [execution.view, execution.read] }
+    - { id: session-transfer-delete, method: DELETE, path: '/sessions/transfers/:id', allOf: [configuration.view, configuration.revoke] }
+    - { id: concierge-turn, method: POST, path: /concierge/turn, allOf: [execution.view, execution.operate] }
+
+  bots:
+    - { id: f518c3e9-92a4-47d6-85c1-d827a93c1058, allOf: [execution.view, execution.read, execution.operate, configuration.view, configuration.read, configuration.pair, configuration.manage] }
+
+  tools:
+    - { id: phone-control-fire-tv-guide, allOf: [execution.view, execution.read] }
+    - { id: phone-control-relay-bindings, allOf: [execution.view, execution.read] }
+    - { id: phone-control-relay-open-orbit, allOf: [execution.view, execution.operate] }
+    - { id: phone-control-list-devices, allOf: [execution.view, execution.read] }
+    - { id: phone-control-read-device, allOf: [execution.view, execution.read] }
+    - { id: phone-control-hardware-status, allOf: [configuration.view, configuration.read] }
+    - { id: phone-control-history, allOf: [execution.view, execution.read] }
+    - { id: phone-control-session-preferences, allOf: [configuration.view, configuration.read] }
+    - { id: phone-control-update-preferences, allOf: [configuration.view, configuration.manage] }
+    - { id: phone-control-list-chat, allOf: [execution.view, execution.read] }
+    - { id: phone-control-send-chat, allOf: [execution.view, execution.operate] }
+    - { id: phone-control-list-whiteboard, allOf: [execution.view, execution.read] }
+    - { id: phone-control-add-whiteboard, allOf: [execution.view, execution.operate] }
+    - { id: phone-control-clear-whiteboard, allOf: [execution.view, execution.operate] }
+    - { id: phone-control-list-captures, allOf: [execution.view, execution.read] }
+    - { id: phone-control-list-transfers, allOf: [execution.view, execution.read] }
+    - { id: phone-control-stage-transfer, allOf: [execution.view, execution.operate] }
+    - { id: phone-control-plan-command, allOf: [execution.view, execution.operate] }
+    - { id: phone-control-rdp-command, allOf: [execution.view, execution.operate] }
+    - { id: phone-provision, allOf: [configuration.view, configuration.pair] }
+    - { id: phone-control-register-device, allOf: [configuration.view, configuration.pair] }
+    - { id: phone-control-update-device, allOf: [configuration.view, configuration.manage] }
+    - { id: phone-control-execute-device, allOf: [execution.view, execution.operate] }
+    - { id: phone-control-open-link, allOf: [execution.view, execution.operate] }
+    - { id: phone-control-play-show, allOf: [execution.view, execution.operate] }
+    - { id: phone-control-tv-apps, allOf: [execution.view, execution.operate] }
+    - { id: phone-control-tv-apps-record, allOf: [execution.view, execution.operate] }

@@ -1,0 +1,225 @@
+<!doctype html>
+<!-- CHANGE LOG
+1 | maintainer@emeraldcoastsystemsgroup.com | Add the themed layered image workspace, owned projects and explicit export controls.
+2 | maintainer@emeraldcoastsystemsgroup.com | Add an accessible catalog of real editable image templates inside the existing workspace.
+3 | maintainer@emeraldcoastsystemsgroup.com | Add the Your brand panel (swatches, logo, kit link), brand and Office fonts, and the gallery's Show in my brand switch.
+4 | maintainer@emeraldcoastsystemsgroup.com | Add simple image filters to the selected image layer: a named look plus saturation, grayscale, sepia and blur sliders.
+5 | maintainer@emeraldcoastsystemsgroup.com | Add region selection controls (Select region, Whole image, Clear) and a live region status beside the canvas.
+6 | maintainer@emeraldcoastsystemsgroup.com | Add the Change a region panel (what is sent and what it costs, instruction, regenerate, cancel) and the side-by-side compare dialog with explicit accept and reject.
+7 | maintainer@emeraldcoastsystemsgroup.com | Offer reviewed PSD import and separately guarded immutable original/report controls.
+8 | maintainer@emeraldcoastsystemsgroup.com | Load shared editor styles and retain opaque disclosures above the canvas.
+9 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (create--create-editor, grade D): one app row (the image's document menu with New, Open, My projects, Save a copy, Export, autosave and Delete last; Undo, Redo, a Saved caption and one primary Add that opens the Insert tools); the save footer goes; the Insert tools (Image, Text, Rectangle, Ellipse, Draw, Vector pen, Adjustment layer, OSHAL files, Templates) are one group that is a sheet on a phone and a tool rail on a desktop; the pen's Closed path, Finish and Cancel and the Select tool's shape, Whole image and Clear appear in the canvas bar only while their tool is on; the duplicate Selected layer form is deleted (the shared Format inspector edits those fields); Canvas settings move into Format when nothing is selected; the brand swatches sit with the other Format tools.
+10 | maintainer@emeraldcoastsystemsgroup.com | 1.20.3: add accessible Flip horizontal and Flip vertical toggle controls in the Format inspector.
+11 | maintainer@emeraldcoastsystemsgroup.com | 1.20.4: add inline canvas text editor overlay for double-click in-place text typing.
+12 | maintainer@emeraldcoastsystemsgroup.com | 1.20.5: add Left/Center/Right text alignment buttons (#textAlignLeft, #textAlignCenter, #textAlignRight) in Format inspector and Apply my brand button (#applyBrandBtn) in Your brand panel.
+-->
+<html lang="en" data-theme="create">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Image editor · Create</title>
+  <link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+  <script src="/shared/ui/js/surface-theme.js"></script>
+  <link rel="stylesheet" href="/api/create/theme/create.css">
+  <link rel="stylesheet" href="/api/create/editor/editor.css">
+  <link rel="stylesheet" href="/shared/ui/css/editor-foundation.css">
+</head>
+<body>
+  <header class="editor-header" data-no-glass>
+    <div class="identity" data-ef-phone="brand"><span class="eyebrow">CREATE STUDIO</span><h1>Image editor</h1></div>
+    <details id="documentMenu" class="document-menu"><summary aria-label="Image menu"><span id="documentTitle" class="document-title">Untitled image</span></summary><div class="popover menu-list" data-no-glass>
+      <button id="newProject" type="button" disabled>New</button>
+      <details id="openMenu" class="submenu"><summary>Open…</summary><div class="menu-list">
+        <button id="importProject" type="button" data-edit disabled>Editable project file</button>
+        <button id="importVectorSvg" type="button" disabled>Vector SVG file</button><input id="vectorSvgFile" type="file" accept=".svg,image/svg+xml" hidden>
+        <button id="importPsd" type="button" disabled>PSD file</button><input id="psdFile" type="file" accept=".psd,image/vnd.adobe.photoshop,image/x-photoshop" hidden>
+        <button id="choosePsdArtifact" type="button" disabled>PSD from OSHAL files</button>
+      </div></details>
+      <input id="projectFile" type="file" accept="application/json,.json" hidden>
+      <button id="openProjects" type="button" disabled>My projects</button>
+      <button id="saveCopy" type="button" disabled>Save a copy</button>
+      <button id="exportFromMenu" type="button" disabled>Export…</button>
+      <label class="project-title">Image name<input id="projectName" maxlength="160" value="Untitled image" autocomplete="off" disabled></label>
+      <button id="psdSource" type="button" disabled>PSD original and report</button>
+      <label class="check menu-check"><input id="autosave" type="checkbox" checked> Save automatically</label>
+      <button id="deleteProject" type="button" class="danger" disabled>Delete image…</button>
+    </div></details>
+    <div class="app-row" role="toolbar" aria-label="Image actions">
+      <button id="undo" type="button" class="icon-button" aria-label="Undo" title="Undo" disabled><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5 3 9l4 4"/><path d="M3 9h9a5 5 0 0 1 0 10h-2"/></svg></button>
+      <button id="redo" type="button" class="icon-button" aria-label="Redo" title="Redo" disabled><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m13 5 4 4-4 4"/><path d="M17 9H8a5 5 0 0 0 0 10h2"/></svg></button>
+      <span id="saveStatus" class="save-caption" role="status" aria-live="polite">Checking your access…</span>
+      <button id="saveProject" type="button" hidden disabled>Save</button>
+      <details id="exportMenu" class="export-menu"><summary>Export</summary><div class="popover menu-list" data-no-glass>
+        <button id="exportPng" type="button" disabled>PNG image</button><button id="exportJpeg" type="button" disabled>JPEG image</button>
+        <button id="exportSvg" type="button" disabled>Vector SVG</button><button id="exportJson" type="button" disabled>Editable project</button>
+        <p class="hint">PNG keeps transparency. JPEG uses a white background.</p>
+      </div></details>
+      <button id="addPrimary" type="button" class="primary" aria-haspopup="dialog" disabled>Add</button>
+    </div>
+  </header>
+  <p id="editorError" class="notice" role="alert" hidden></p>
+  <main class="editor-workspace">
+    <aside class="tool-panel" aria-label="Layers and insert tools">
+      <details id="insertMenu" class="insert-tools" data-ef-menu open><summary>Add</summary>
+        <div class="tool-grid" role="group" aria-label="Insert">
+          <button id="uploadImage" type="button" data-edit disabled title="Image"><span class="tool-icon" aria-hidden="true">＋</span><span class="tool-label">Image</span></button>
+          <button id="addText" type="button" data-edit disabled title="Text"><span class="tool-icon" aria-hidden="true">T</span><span class="tool-label">Text</span></button>
+          <button id="addRectangle" type="button" data-edit disabled title="Rectangle"><span class="tool-icon" aria-hidden="true">□</span><span class="tool-label">Rectangle</span></button>
+          <button id="addEllipse" type="button" data-edit disabled title="Ellipse"><span class="tool-icon" aria-hidden="true">○</span><span class="tool-label">Ellipse</span></button>
+          <button id="drawMode" type="button" data-edit aria-pressed="false" disabled title="Draw"><span class="tool-icon" aria-hidden="true">✎</span><span class="tool-label">Draw</span></button>
+          <button id="vectorPen" type="button" data-edit disabled aria-pressed="false" title="Vector pen"><span class="tool-icon" aria-hidden="true">✒</span><span class="tool-label">Vector pen</span></button>
+          <button id="addAdjustment" type="button" data-edit disabled title="Adjustment layer"><span class="tool-icon" aria-hidden="true">◐</span><span class="tool-label">Adjustment layer</span></button>
+          <button id="chooseArtifact" type="button" data-edit disabled title="OSHAL files"><span class="tool-icon" aria-hidden="true">▧</span><span class="tool-label">OSHAL files</span></button>
+          <button id="openTemplates" type="button" disabled title="Templates"><span class="tool-icon" aria-hidden="true">▦</span><span class="tool-label">Templates</span></button>
+        </div>
+      </details>
+      <input id="imageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+    </aside>
+    <section class="canvas-panel" aria-label="Image canvas">
+      <div class="canvas-toolbar" role="toolbar" aria-label="Canvas tools">
+        <div class="region-tools" role="group" aria-label="Select"><button id="regionMode" type="button" aria-pressed="false" disabled title="Select part of an image">Select</button>
+          <span id="regionOptions" class="tool-options" hidden><label>Shape<select id="regionShape"><option value="lasso">Lasso</option><option value="box">Rectangle</option><option value="ellipse">Ellipse</option></select></label><button id="selectWholeImage" type="button" disabled>Whole image</button><button id="clearRegion" type="button" disabled>Clear region</button></span></div>
+        <div id="vectorBar" class="tool-options" role="group" aria-label="Vector pen" hidden><label class="check"><input id="vectorClosed" type="checkbox" checked>Closed path</label><button id="finishVector" type="button" disabled>Finish vector</button><button id="cancelVector" type="button">Cancel vector</button><span id="vectorDraftStatus" class="hint" role="status"><span id="vectorNodeCount"></span><span class="vector-help"></span></span></div>
+        <label class="zoom">Zoom <select id="zoom"><option value="fit">Fit</option><option value="0.25">25%</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option></select></label>
+      </div>
+      <div id="canvasViewport" class="canvas-viewport"><div id="canvasFrame" class="canvas-frame">
+        <canvas id="artboard" width="1200" height="800" aria-label="Editable image canvas" tabindex="0"></canvas>
+        <canvas id="selection" width="1200" height="800" aria-hidden="true"></canvas>
+        <textarea id="inlineTextEditor" class="inline-text-editor" aria-label="Edit text on canvas" spellcheck="false" hidden></textarea>
+      </div></div>
+      <footer class="canvas-footer"><span id="canvasDimensions">1200 × 800</span><span id="regionStatus" role="status" aria-live="polite"></span><span id="selectionHint">Select a layer to move or resize it.</span></footer>
+    </section>
+    <aside class="inspector-panel" aria-label="Layers and properties">
+      <section><h2>Layers <span id="layerCount" class="count">0</span></h2>
+        <div id="layers" class="layers" role="list" aria-label="Layer stack"><p class="hint">Your layers will appear here.</p></div>
+        <div class="layer-actions" role="toolbar" aria-label="Selected layer actions">
+          <details id="layerArrange"><summary>Arrange</summary><div class="layer-arrange-menu" data-no-glass>
+            <div class="layer-order"><button id="raiseLayer" data-selected disabled aria-label="Move selected layer up">Bring forward</button><button id="lowerLayer" data-selected disabled aria-label="Move selected layer down">Send backward</button></div>
+            <button id="groupBelow" data-selected disabled>Group with layer below</button><button id="ungroupLayer" data-selected disabled>Ungroup</button>
+            <label>Align checked layers<select id="arrangeMode"><option value="left">Align left</option><option value="center">Align horizontal center</option><option value="right">Align right</option><option value="top">Align top</option><option value="middle">Align vertical center</option><option value="bottom">Align bottom</option><option value="distribute-x">Distribute horizontal centers</option><option value="distribute-y">Distribute vertical centers</option></select></label><button id="arrangeLayers" data-edit disabled>Apply alignment</button>
+            <label class="check"><input id="snapGrid" type="checkbox">Snap movement to grid</label><label>Grid spacing<input id="snapSpacing" type="number" min="1" max="100" value="10"></label>
+          </div></details>
+          <button id="duplicateLayer" data-selected disabled aria-label="Duplicate selected layer" title="Duplicate selected layer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6" y="6" width="11" height="11" rx="1.5"/><path d="M13 6V3H3v10h3"/></svg></button>
+          <button id="deleteLayer" data-selected disabled aria-label="Delete selected layer" title="Delete selected layer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 5h14M7 5V2h6v3M5 5l1 12h8l1-12M8 8v6m4-6v6"/></svg></button>
+        </div>
+      </section>
+      <div id="flipControls" class="flip-controls" role="group" aria-label="Flip layer">
+        <button id="flipHorizontal" type="button" aria-pressed="false" disabled>Flip horizontal</button>
+        <button id="flipVertical" type="button" aria-pressed="false" disabled>Flip vertical</button>
+      </div>
+      <div id="textAlignControls" class="text-align-controls" role="group" aria-label="Text alignment" hidden>
+        <button id="textAlignLeft" type="button" data-text-align="left" aria-pressed="false" disabled>Left</button>
+        <button id="textAlignCenter" type="button" data-text-align="center" aria-pressed="false" disabled>Center</button>
+        <button id="textAlignRight" type="button" data-text-align="right" aria-pressed="false" disabled>Right</button>
+      </div>
+      <section id="brandPanel" class="brand-panel" aria-labelledby="brandPanelTitle" hidden>
+        <h2 id="brandPanelTitle">Your brand <button id="editBrand" type="button">Edit kit</button></h2>
+        <div id="brandSetup" hidden><p class="hint">Save your colors, fonts and logo once and they appear here.</p><button id="setupBrand" type="button" class="wide">Set up your brand kit</button></div>
+        <div id="brandTools" hidden>
+          <div id="brandSwatches" class="brand-swatches" role="group" aria-label="Brand colors"></div>
+          <p class="hint">Select a layer, then a color. With nothing selected, a color fills the canvas.</p>
+          <button id="applyBrandBtn" type="button" class="wide primary">Apply my brand</button>
+          <button id="addLogo" type="button" class="wide" hidden>Add logo</button>
+        </div>
+      </section>
+      <section id="generateImagePanel" class="region-edit-panel" aria-labelledby="generateImageTitle" hidden>
+        <h2 id="generateImageTitle">Generate an image</h2>
+        <label>What should it show?<textarea id="generatePrompt" maxlength="1000" rows="3" placeholder="For example: a cartoon rocket ship over a night sky"></textarea></label>
+        <div class="region-edit-actions"><button id="generateSend" type="button" class="primary">Generate image</button></div>
+        <p id="generateStatus" class="hint" role="status" aria-live="polite"></p>
+      </section>
+      <section id="regionEditPanel" class="region-edit-panel" aria-labelledby="regionEditTitle" hidden>
+        <h2 id="regionEditTitle">Change a region</h2>
+        <p id="regionSummary" class="hint"></p>
+        <p id="regionCost" class="hint"></p>
+        <label>What should change?<textarea id="regionInstruction" maxlength="1000" rows="3" placeholder="For example: replace the cup with a small potted plant"></textarea></label>
+        <div class="region-edit-actions"><button id="regionSend" type="button" class="primary" disabled>Regenerate region</button>
+          <button id="regionCancel" type="button" hidden>Cancel</button><button id="regionCompare" type="button" hidden>Compare and decide</button></div>
+        <p id="regionEditStatus" class="hint" role="status" aria-live="polite"></p>
+      </section>
+      <fieldset id="properties" disabled><legend class="sr-only">Tools for the selected layer</legend>
+        <div id="propertyFields" hidden>
+          <div id="vectorProperties" hidden>
+            <h3>Vector path</h3>
+            <label>Fill rule<select data-property="fillRule"><option value="nonzero">Nonzero</option><option value="evenodd">Even-odd</option></select></label>
+            <label>Stroke cap<select data-property="cap"><option>butt</option><option>round</option><option>square</option></select></label>
+            <label>Stroke join<select data-property="join"><option>miter</option><option>round</option><option>bevel</option></select></label>
+            <label>Dash lengths<input id="vectorDash" placeholder="8,4"></label><button id="applyVectorDash">Apply dash</button>
+            <label>Contour<select id="vectorContour"></select></label><label>Node<select id="vectorNode"></select></label>
+            <div class="pair"><label>Node X<input id="vectorNodeX" type="number" step="0.1"></label><label>Node Y<input id="vectorNodeY" type="number" step="0.1"></label></div>
+            <div class="pair"><label>Incoming X<input id="vectorInX" type="number" step="0.1"></label><label>Incoming Y<input id="vectorInY" type="number" step="0.1"></label></div>
+            <div class="pair"><label>Outgoing X<input id="vectorOutX" type="number" step="0.1"></label><label>Outgoing Y<input id="vectorOutY" type="number" step="0.1"></label></div>
+            <button id="applyVectorNode">Apply node</button><button id="smoothVectorNode">Smooth node</button><button id="cornerVectorNode">Corner node</button>
+            <button id="insertVectorNode">Insert node after</button><button id="deleteVectorNode">Delete node</button>
+            <label>Other path<select id="vectorOperand"></select></label><label>Combine<select id="vectorBoolean"><option value="union">Union</option><option value="difference">Subtract</option><option value="intersection">Intersect</option><option value="xor">Exclude</option></select></label><button id="applyVectorBoolean">Combine paths</button><button id="cancelVectorBoolean" disabled>Cancel combination</button>
+            <label>Gradient start<input id="gradientStart" type="color" value="#7c3aed"></label><label>Gradient end<input id="gradientEnd" type="color" value="#ffffff"></label><button id="applyVectorGradient">Apply linear gradient</button><button id="removeVectorGradient">Remove gradient</button>
+            <div class="pair"><label>Clip left<input id="clipLeft" type="number" min="0" max="1" step="0.01" value="0"></label><label>Clip top<input id="clipTop" type="number" min="0" max="1" step="0.01" value="0"></label></div>
+            <div class="pair"><label>Clip right<input id="clipRight" type="number" min="0" max="1" step="0.01" value="1"></label><label>Clip bottom<input id="clipBottom" type="number" min="0" max="1" step="0.01" value="1"></label></div><button id="applyVectorClip">Apply clip</button><button id="removeVectorClip">Remove clip</button>
+          </div>
+          <div id="adjustmentProperties" hidden>
+            <h3>Adjustment</h3>
+            <label>Scope<select id="adjustmentScope"><option value="stack">Whole stack below</option><option value="layer">Selected lower layer</option></select></label>
+            <label>Lower layer<select id="adjustmentTarget"></select></label>
+            <label>Exposure (stops)<input data-property="exposure" type="number" min="-8" max="8" step="0.1"></label>
+            <label>Black level<input data-property="black" type="number" min="0" max="254"></label>
+            <label>White level<input data-property="white" type="number" min="1" max="255"></label>
+            <label>Gamma<input data-property="gamma" type="number" min="0.1" max="10" step="0.1"></label>
+            <label>Saturation<input data-property="saturation" type="range" min="0" max="300"></label>
+            <label>Curve points (input:output, 0–1)<input id="adjustmentCurve" value="0:0, 1:1" maxlength="1000"></label>
+            <button id="applyAdjustmentCurve" type="button">Apply curve</button>
+          </div>
+          <div id="imageProperties" hidden>
+          <section aria-label="Image mask">
+            <h3>Image mask</h3><p id="maskStatus" class="hint" role="status"></p>
+            <button id="maskFromRegion" type="button">Mask from selected region</button>
+            <label>Combine selected region<select id="maskCombine"><option value="add">Add</option><option value="subtract">Subtract</option><option value="intersect">Intersect</option></select></label>
+            <button id="combineMaskRegion" type="button">Apply region to mask</button>
+            <label>Mask brush<select id="maskBrush"><option value="">Off</option><option value="add">Reveal</option><option value="subtract">Erase</option></select></label>
+            <label>Brush size (source pixels)<input id="maskBrushSize" type="number" min="1" max="512" value="20"></label>
+            <label>Brush strength<input id="maskBrushOpacity" type="range" min="0.01" max="1" step="0.01" value="1"></label>
+            <button id="invertMask" type="button" aria-pressed="false">Invert mask</button>
+            <button id="toggleMask" type="button">Disable mask</button>
+            <button id="removeMask" type="button">Remove mask</button>
+            <label>Feather (source pixels)<input id="maskFeather" type="number" min="0" max="64" step="1" value="0"></label>
+            <p class="hint">A mask hides pixels without changing the original. Crop and transforms keep it attached to the source.</p>
+          </section>
+            <label>Brightness<input id="brightness" data-property="brightness" type="range" min="0" max="300"></label><label>Contrast<input id="contrast" data-property="contrast" type="range" min="0" max="300"></label>
+            <label>Filter look<select id="filterLook"><option value="">Choose a look…</option></select></label>
+            <label>Saturation<input id="saturation" data-property="saturation" data-neutral="100" type="range" min="0" max="300"></label><label>Grayscale<input id="grayscale" data-property="grayscale" data-neutral="0" type="range" min="0" max="100"></label>
+            <label>Sepia<input id="sepia" data-property="sepia" data-neutral="0" type="range" min="0" max="100"></label><label>Blur<input id="blur" data-property="blur" data-neutral="0" type="range" min="0" max="64" step="0.5"></label>
+            <p class="hint">Crop source image (%)</p><div class="pair"><label>Left<input id="cropX" type="number" min="0" max="99.9" step="0.1" value="0"></label><label>Top<input id="cropY" type="number" min="0" max="99.9" step="0.1" value="0"></label></div>
+            <div class="pair"><label>Width<input id="cropW" type="number" min="0.1" max="100" step="0.1" value="100"></label><label>Height<input id="cropH" type="number" min="0.1" max="100" step="0.1" value="100"></label></div>
+            <button id="applyCrop" type="button">Apply crop</button><button id="resetCrop" type="button">Reset crop</button>
+          </div>
+        </div>
+      </fieldset>
+    </aside>
+  </main>
+  <dialog data-no-glass id="projectDialog" aria-labelledby="projectsTitle"><header><h2 id="projectsTitle">My image projects</h2><button id="closeProjects" aria-label="Close projects">Close</button></header>
+    <p class="hint">Open a saved canvas or a previous revision. Restoring a revision becomes a new edit.</p>
+    <button id="cleanupUploads" disabled>Clean unused uploads</button><p id="cleanupResult" class="hint" role="status"></p>
+    <div id="projectList" class="project-list"></div>
+  </dialog>
+  <dialog data-no-glass id="regionCompareDialog" aria-labelledby="regionCompareTitle" aria-describedby="regionCompareIntro">
+    <header><h2 id="regionCompareTitle">Compare the regenerated region</h2><button id="closeRegionCompare" type="button">Decide later</button></header>
+    <p id="regionCompareIntro" class="hint">Only the selected region differs. Accepting adds a new revision you can undo; rejecting keeps your project as it is.</p>
+    <p class="hint">Instruction: <span id="regionCompareInstruction"></span></p>
+    <div class="region-compare"><figure><img id="regionBefore" alt="The image before the region was regenerated"><figcaption>Before</figcaption></figure>
+      <figure><img id="regionAfter" alt="The image with the regenerated region"><figcaption>After</figcaption></figure></div>
+    <div class="region-edit-actions"><button id="regionAccept" type="button" class="primary">Accept as a new revision</button><button id="regionReject" type="button">Reject</button></div>
+  </dialog>
+  <dialog data-no-glass id="templateDialog" aria-labelledby="templatesTitle" aria-describedby="templateIntro">
+    <header><div><span class="eyebrow">MAKE IT YOURS</span><h2 id="templatesTitle">Start with a design</h2></div><button id="closeTemplates" type="button" aria-label="Close templates">Close</button></header>
+    <p id="templateIntro" class="hint">Choose a starting point, then change every title, shape and color. Your saved projects stay in My projects.</p>
+    <div class="template-filters"><label>Find a design<input id="templateSearch" type="search" placeholder="Try announcement, quote or event" maxlength="160" autocomplete="off"></label>
+      <label>Category<select id="templateCategory"><option value="">All designs</option></select></label></div>
+    <label id="brandTemplateToggle" class="brand-template-toggle" hidden><input id="brandTemplates" type="checkbox" checked> Show in my brand: colors, fonts, name and logo</label>
+    <p id="templatePermission" class="hint" hidden>Your current role allows browsing. Creating a design requires project create access.</p>
+    <p id="templateCount" class="hint" role="status" aria-live="polite"></p>
+    <div id="templateGrid" class="template-grid"></div>
+    <p id="templateEmpty" class="hint" hidden>No matching designs. Try another search or category.</p>
+  </dialog>
+  <script src="/api/artifacts/picker.js"></script>
+  <script type="module" src="/api/create/editor/editor.mjs"></script>
+</body>
+</html>

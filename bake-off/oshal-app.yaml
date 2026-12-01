@@ -1,0 +1,264 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | 1.1.1: register every shipped test and preserve the existing readiness smoke for versioned Test Lab discovery.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.1.3: the company audience view (ADR-164 D6) on the first surface, tools/review.html, which the Business shells open with ?audience=company: saved runs and saved benchmarks from GET /home-summary and GET /jobs, painted by the shared kit; the page's module script runs only when no view renders. Never a run, a verdict or a write from the view. No route, schema or manifest key change beyond the version.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Native provisioning: declare migrations/native/001-bake-off.sql (the three tables and indexes) and skip 001 natively, whose owner-or-operator RLS DO loop the native kernel refuses (FOR ... IN SELECT unnest is not its grammar); the declared migrations stayed pending for every person. PostgreSQL still applies 001 and the native file is a no-op there.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.1.6: the review page no longer forces color-scheme: dark, so its native form controls follow the portal theme like the rest of the page.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Roger, 2026-11-04: the default look is now Light Blue, "the white background blue highlights"; this package declared midnight, so it now declares light-blue. A person's saved theme still wins.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.1.8: the review page's buttons are on the design standard's scale (docs/ux/design-standard.md §4.1; Roger F14, 2026-11-06: "not following the general sizing of objects"): body-size labels at 600 (15px on a desktop with a fine pointer), 44px tall with 16px sides, radius m, a solid secondary fill with the control edge, and the label on one line, so a button hugs its label instead of wrapping into a two-line bubble.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.1.9: UX design-standard sweep (D1=glass, D2=c, bake-off--bake-off-review): drop manifest theme override so the user's saved theme governs unless Application colors is enabled; place AI Bake-Off first in ui.static; withhold 'Your next brief' on Review when no connected action mounts, replace the 58-word scoping paragraph with column tooltips, and show 'No benchmarks yet' with 'Create a benchmark'.
+# -----------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — bake-off ("AI Bake-Off")
+#
+# The prospective half of the platform's own thesis. Token Chase (core, ADR-046) works
+# BACKWARDS: it replays captured model-call frames to prove a cheaper path would have
+# worked. This app works FORWARDS: describe a recurring job once, and it races that job
+# across every lane the deployment already has, grades every output on the shared LLM
+# judge against your rubric, and reports cost x quality with one recommendation — the
+# cheapest lane that still clears your quality bar, and what switching saves per month.
+#
+# A "lane" is a bot x harness x provider pairing. Mix-mode swarms are what make lanes
+# real (ADR-033): claude-code/claude-code and codex-cli/openai-codex are genuinely
+# different lanes on the same box. A single-vendor stack cannot run this app at all —
+# its optimizer is captive to its own models. That is the moat, made spendable.
+#
+# NO NEW CREDENTIALS. It uses whatever lanes are already registered and heartbeating,
+# on the swarm's existing BYOK logins (the mounted ~/.claude / ~/.codex / ~/.gemini
+# OAuth). Local Ollama/LM Studio lanes work the same way and are the interesting case:
+# a free local lane that clears the bar is the biggest number this app can print.
+#
+# Framework: OSHAL (see docs/adr/085-remote-app-packages-and-registries.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: bake-off
+suite: ai-engineering   # ADR-097: one primary catalog shelf. It serves whoever owns the LLM bill.
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: model-race
+      unit: bake-off run
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: lane-grading
+      unit: lane grade
+      tier: T2
+      generation: none
+      degrade: template
+    - id: bake-off-verdict
+      unit: verdict narration
+      tier: T2
+      generation: none
+      degrade: template
+displayName: AI Bake-Off
+description: >-
+  Race one job across every AI lane you already have — each bot x harness x provider pairing —
+  grade every output on the shared quality judge against your own rubric, and get one
+  recommendation: the cheapest lane that still clears your quality bar, and what switching saves
+  per month. Refuses to recommend anything it cannot honestly measure.
+version: 1.1.9
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+scope: person
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: bake-off
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/bake-off/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# ─────────────────────────────────────────────────────────────────────────────
+# KERNEL SKILLS this package IMPORTS (ADR-085 §2 / ADR-090 D8). Declared because an
+# undeclared import is invisible to the prune guard: the first carve that drops the
+# skill would break this app at MOUNT time, not at compile time.
+#
+# `tool-registry` — the harness/LLM layer IS the subject of this app. Lanes are the
+#   harnessType x apiType pairings the kernel's provider/harness framework exposes, and
+#   they are reached through the framework's own bot-execution chokepoint.
+# `notifications` — a multi-lane race takes minutes, so the owner is told when it lands
+#   (through the kernel notification router + their own preference-center routing).
+#
+# NOT declared, and honestly so: this package also imports @/features/quality-judge
+# (JudgeService) and @/app/extensions/swarm/swarm-bot-registry (getActiveRegistry). Neither
+# is a DECLARED kernel skill, so neither can appear in `uses:` — the loader validates that
+# list fail-closed against src/shared/kernel-skills/registry.ts. Both are anchored in dist
+# by permanent app-layer importers (judge-routes.ts mounts /api/judge; the registry is core
+# boot), which is the same footing on which shipped packages import @/features/trading and
+# @/features/prediction-markets. If the shared judge is ever promoted to a kernel skill,
+# add it here.
+# ─────────────────────────────────────────────────────────────────────────────
+uses:
+  - test-catalog
+  - tool-registry
+  - notifications
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+
+# No connectors: nothing here talks to a third party. The lanes are the deployment's own bots.
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BOTS — one analyst. It does NOT run the race and it does NOT grade: candidate output
+# runs on each candidate lane's own bot, and grading runs on the kernel's quality-judge
+# concierge, so every model call is attributed to an accountable node (ADR-036) and lands
+# in chat_tasks under that node's agent_id. The analyst's only job is to narrate the
+# already-computed table, and it is invoked ONLY on an explicit click
+# (POST /jobs/:id/verdict) because narration spends money.
+#
+# No container is declared, so it resolves inline on the api (a concierge node,
+# docs/building-a-bot.md Form B) — the right shape for a reason-only bot with no
+# shell-out and no store of its own.
+# ─────────────────────────────────────────────────────────────────────────────
+bots:
+  - agentId: b0be0000-0000-0000-0000-000000000001
+    name: bake-off-analyst
+    persona: personas/bake-off-analyst.yaml
+    role: engineering/bake-off-analyst
+    capabilities:
+      - cost-quality-analysis
+      - model-selection-advice
+      - evidence-summarization
+    routingKeywords:
+      - which model should i use
+      - cheaper model
+      - cut llm cost
+      - cost per run
+      - model comparison
+      - bake off
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ROUTES — the packaged router, mounted /api/bake-off on activation.
+#
+# requiresAuth: true is load-bearing, not decoration. Every endpoint either exposes the
+# caller's own prompts, model outputs and spend, or spends their money on an LLM. The
+# handlers ALSO self-gate on callerSub and scope every query to it, with owner-or-operator
+# RLS underneath as the backstop.
+# ─────────────────────────────────────────────────────────────────────────────
+routes:
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/bake-off/review
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/bake-off/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/bake-off/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/bake-off-routes.js
+    factory: createBakeOffRoutes
+    mountPath: /api/bake-off
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+
+# DATABASE MIGRATIONS — owned by this package. bake-off-store also self-heals them, so the
+# app works whether or not APP_PACKAGE_MIGRATIONS is on.
+migrations:
+  - migrations/001-bake-off.sql
+  - migrations/native/001-bake-off.sql
+# The native kernel applies the native file above in place of 001, whose RLS DO loop is PostgreSQL-only.
+nativeMigrations:
+  - id: migrations/001-bake-off.sql
+    native: skip
+    reason: "Its tables and indexes are in migrations/native/001-bake-off.sql; its owner-or-operator RLS DO loop is PostgreSQL-only, and the native per-person scope with its owner-field check keeps each person's rows their own."
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COCKPIT UI SURFACE — one ribbon icon opens the bake-off console (lane roster, job
+# editor, the cost/quality table, the recommendation, and the per-lane output drawer).
+# ─────────────────────────────────────────────────────────────────────────────
+ui:
+  static:
+    - toolName: bake-off-home
+      label: AI Bake-Off
+      icon: codicon codicon-dashboard
+      iframeUrl: /api/bake-off/
+      section: top
+    - toolName: bake-off-review
+      label: AI Bake-Off Review
+      icon: codicon codicon-notebook
+      iframeUrl: /api/bake-off/review
+      section: top
+
+# ─────────────────────────────────────────────────────────────────────────────
+# WORKFLOW — tickets of type 'bake-off' route to the analyst, so a scheduled or
+# swarm-initiated re-baseline ("models changed; is my lane still the right one?") files a
+# real ticket on the kernel queue instead of borrowing another app's type.
+# ─────────────────────────────────────────────────────────────────────────────
+ticketType: bake-off
+workflow:
+  name: AI Bake-Off Pipeline
+  pipeline: bake-off
+  workerBot: bake-off-analyst
+  phases:
+    - intake     # identify the job and the lanes in scope
+    - measure    # read the persisted run: per-lane cost, tokens, judge score and mode
+    - decide     # state the winner, the baseline, and the saving — or the block, unsoftened
+    - deliver    # the verdict, with the one caveat that would most change it
+
+chatBot: bake-off-analyst
+
+# NO `schedules:` — deliberately. A recurring race is N paid model calls plus N paid grades,
+# so an app that shipped with a cron enabled would start spending on install. Re-baselining on
+# a cadence is a real want; it belongs behind an explicit per-user opt-in, and it is listed in
+# this package's README as the next increment rather than pre-wired here.
+
+ribbon:
+  hideFrameworkItems:
+    - addressbook
+    - calendar
+  defaultView: bake-off-home
+
+summary:
+  path: /api/bake-off/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

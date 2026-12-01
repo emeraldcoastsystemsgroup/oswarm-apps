@@ -1,0 +1,460 @@
+# 0.10.0 | maintainer@emeraldcoastsystemsgroup.com | Reference-product functionality (RP-SCN-01 to -06): interactive 3D bounding-box crop with Undo/Reset, build-plate rotation / lay-flat leveling with Z=0 snap, point-to-point 3D surface measurement, binary glTF 2.0 (.glb) and Apple USDZ (.usdz) exports, revocable forced-RLS shareable read-only viewer links, and View in AR (iOS Quick Look, Android Scene Viewer, desktop QR handoff).
+# 0.9.0 | maintainer@emeraldcoastsystemsgroup.com | The design standard (kernel docs/ux/design-standard.md; Roger, 2026-11-06, F2, F3, F12; Polycam and KIRI Engine, CONVENTIONS.md §5.8): the page declares its contract (studio, file:image, its work marked); one primary (Take a photo; New object, Printers…, Export… and Delete object are the Object ▾ menu, ⋯ More on a phone); no native prompt or confirm anywhere (in-page questions, the Bambu slice settings are fields); 1 Capture · 2 Scale · 3 Model · 4 Print and a Photos · Video · LiDAR file choice; Printers is a sheet; the viewer has Export and Print and its own Export sheet; the camera has X, a round shutter, Auto and Flip in the reference places; the reference functions Scan to Print lacks are greyed Not available yet controls (RP-SCN-01 to -06). No route, authorization or migration change.
+# 0.8.7 | maintainer@emeraldcoastsystemsgroup.com | Phones, the trial check (2026-11-06): a 2 · Measure width field sits directly above Make 3D model, which waits for it, and the 422 'knownDimensions' refusal reads as that step; a reload reopens the object open in that tab; choosing an object closes the Objects sheet; removing a photo asks first; the app bar names the open object instead of repeating Scan to Print.
+# 0.8.6 | maintainer@emeraldcoastsystemsgroup.com | A narrow scanner role in authorization.yaml (photos, Make 3D model, video, .ply and depth; no printer registration and no print), held by the trial's visitor seats so a visitor's photos end in a model.
+# 0.8.5 | maintainer@emeraldcoastsystemsgroup.com | Phones (Roger, trial.oswarm.ai, 2026-11-06, F2/F3): one primary Take photos that starts the object and opens the camera, a Front/Top/Right checklist with thumbnails above the fold, then Make 3D model and Download STL; video, .ply and silhouettes under a closed Advanced; the calibration projection carries canReconstruct (scan.edit) so a seat without it is not offered model building; the camera never scrolls the Today page.
+# 0.8.3 | maintainer@emeraldcoastsystemsgroup.com | Separate source changes from broad configuration and processing authority.
+# 0.8.2 | maintainer@emeraldcoastsystemsgroup.com | Add owned scan editing without printer registration or print release authority.
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | 0.7.1: a printer access code sealed by the earlier platform is reported as "re-enter it on the Scan to Print screen" instead of a refusal Jarvis read as insufficient permissions. Guarded by scan-to-print/tests/print-tools-reentry.test.js.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Use route-backed native held approval for the new calibration read/update tools; preserve strict source CAS and original-owner HTTP authority.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 0.10.0: add 004-share-links.sql + native/004-share-links.sql for caller-scoped revocable read-only 3D share links, GLB/USDZ exports, 3D crop/rotate/measure tools, and AR preview.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 0.8.0: expose original-owned saved calibration read/update tools and additive provenance migrations without reconstruct or print side effects.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Release 0.10.1 (concierge audit batch 1, store PR of 2026-11-12): the side-chat bot runs inline and its persona follows Create's create-editor (plain-prose rule, ```tool_call fence, runtime harness claude-code). This entry was missing from that release.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 0.10.2: declare artifacts.provides (GET /api/scan-to-print/artifacts for STL/SVG/OBJ picker exchange, B4), expose printable orientation-cube markers (GET /markers + UI download, B9), depth-map upload UI for POST /jobs/:id/depth (B1), symmetry completion option (B11), and nozzle/layer-height/perimeter print-check settings (B13).
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 0.10.3: print progress read-back across OctoPrint, Moonraker, PrusaLink, and Bambu attached to latest submissions on read and rendered as `printing 43 %` (B5), bed-contact band base sealing and LiDAR tab exposure for one-sided point-cloud scans (B7), and automatic square-on video frame suggestions on video ingest with one-click confirmation (B12).
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 0.10.4 (BACKLOG B3): deterministic high-contrast square fiducial detector (zero ML model), per-view fiducial scale anchor in joint log-space registration emitting `fiducial` in `dimensionSources`, optional `fiducialMm` setting and `#fiducial-mm` UI input, and `engine-fiducial` test suite.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 0.10.5 (BACKLOG B6): wire tests/routes.core.test.js into the store-ci scan-to-print job and pre-push gate via the pinned store toolchain (express, multer, sharp) and verify discovery + fail-closed red propagation in scripts/security/run-framework-coupled-tests.mjs.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 0.10.6 (BACKLOG B16 Option C): add generic STL-to-G-code verb (`slice_gcode`) to `engine/slicer_worker.py` reusing container OrcaSlicer with Custom Marlin/Klipper profiles, wire `engine.exchange` G-code slicing fallback and `slicerBackend` capability reporting without touching `authorization.yaml`, and add Python, Node, and HTTP route tests.
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — scan-to-print ("Scan to Print")
+#
+# Photos (or a short video, or a LiDAR point cloud) of an object → an
+# engineering drawing (third-angle, six views, overall dimensions) → a
+# watertight 3D model (STL/OBJ) → a job on the person's own 3D printer.
+#
+# THE ENGINE IS BUNDLED AND DETERMINISTIC — src-routes/engine/ compiled to
+# routes/engine/. There is no model in the geometry path: a silhouette is a
+# threshold the photo's own histogram chooses (Otsu), the solid is the visual
+# hull carved from the outlines on a voxel grid, the mesh is surface nets over
+# that grid, the drawing is the grid re-projected. Same photos, same ruler
+# number, same bytes. The ONE concierge briefs and guides; it never computes
+# geometry, and it sends a print only through print-to-3d-printer, which asks the
+# person first (ask by default).
+#
+# THE DESCRIPTION OPENS WITH "3D printers only" (sweep 14 / demo sweep 2): asked to print a packing list on a
+# home inkjet, Jarvis offered this app as "printing to your home printer (inkjet, laser, etc.)" because the
+# catalog line it reads said "a one-click job on your own ... printer". The first sentence fits the Jarvis
+# catalog's 80-character short form and says it cannot print paper documents.
+#
+# THE PRINT SERVICE (0.6.0, operator decision 2026-10-06: "build it into the
+# app as a service", the way agents call the RAG service): any agent, persona
+# script or app prints through /api/scan-to-print/service — a scan job or a
+# posted model. Bambu Lab printers are reached directly on the LAN (FTPS upload
+# + MQTT; the printer is pinned by its certificate when it is added), and a model is
+# sliced for THAT printer by the package's own OrcaSlicer engine container (engine/,
+# BUILDING-EXTENSIONS §7). What the service ENFORCES for every caller is the OWNER's
+# per-printer auto-start: off when the printer is added, turned on only by the owner
+# (OIDC-only route, with confirmation), and re-read at the moment a start would be
+# sent. With it off the service uploads and says so. The OPERATOR's per-agent grant
+# on print-to-3d-printer (ships ask) additionally governs agents that call through
+# that tool; a direct caller holding the service secret is not subject to it. On a
+# box running core application authorization in enforce mode, a bare service-secret
+# call has no verified identity and core refuses it before this package runs.
+#
+# AGENT TOOLS ARE PACKAGE TOOLS (0.7.0, operator decision 2026-10-06: "agents can use
+# tools that they are assigned to and there should be a bot that can call the
+# printer"; BACKLOG B18). The five print-service tools run in-process (executor
+# builtin/package) under the caller's verified actor, so an agent, Jarvis or this
+# app's operator bot can use them on an enforce box. That needs an ADR-149 catalog
+# (authorization.yaml): one `maker` role carries the whole app, as @app-admin did.
+# Adopting it is a breaking catalog change: the install refuses with
+# authorization_catalog_migration_required until an administrator approves the
+# review, and a person then needs the maker role — docs/PRINTERS.md §6.
+#
+# WHY THIS IS A BUILDING BLOCK (docs/ARCHITECTURE.md): every input lane ends in
+# the same OCCUPANCY GRID. Silhouettes carry "nothing along this ray"; a depth
+# map / LiDAR return carries "nothing along this ray UNTIL this range"; a point
+# cloud carries the surface itself. The grid accepts all three, in any order,
+# and the mesh / drawing / print tail never learns which sensor spoke. The
+# depth carver and the point-cloud lane ship here, exercised end to end with a
+# simulated sensor and a real .ply parser — a LiDAR export is a file on the
+# same path, not a future rewrite.
+#
+# Framework: OSHAL (see docs/adr/085-remote-app-packages-and-registries.md,
+# docs/adr/036-bot-owned-application-architecture.md, docs/adr/140-local-device-access.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# 0.8.0: a stored access code this installation cannot read is named, and a printer's code can be entered again in place; the engine hash is not checked natively because the sandbox hides its Dockerfile.
+# 0.7.2: on the native kernel the slicer engine is reached through engine.exchange and the Bambu upload runs in the engine container, because a native package has no network. No catalog change.
+# 0.10.7 | maintainer@emeraldcoastsystemsgroup.com | Open the CAD part by its returned model ID from the report.
+# 0.10.8 | maintainer@emeraldcoastsystemsgroup.com | Give slow and unconfirmed CAD handoffs a safe way to check the part list.
+# 0.10.9 | maintainer@emeraldcoastsystemsgroup.com | Open the cold photo chooser immediately and create only after a file selection.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 0.10.10: Attach first photos before refreshing the saved-object list.
+name: scan-to-print
+suite: ai-engineering   # ADR-097: primary catalog shelf — exactly one
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  # 0.6.0: + the slicer engine container (idle ~17 MiB; mem_limit 3g while OrcaSlicer slices), the
+  # cad-studio convention of package range + engine ceiling. Slicing is not a model: features stay T0.
+  memoryMb: { low: 64, high: 3200, basis: declared }
+  features: []   # no model in the loop (T0)
+displayName: Scan to Print
+description: >-
+  Scans and 3D-prints objects. 3D printers only; it cannot print paper documents.
+  Photograph an object from its six sides (or film it, or import a LiDAR point
+  cloud), enter one ruler measurement, and get a third-angle engineering drawing
+  with overall dimensions, a watertight STL/OBJ you can rotate in the browser,
+  and a one-click job on your own OctoPrint, Klipper/Moonraker, PrusaLink or
+  Bambu Lab printer (sliced for that printer by a bundled OrcaSlicer engine and
+  sent over your home network). The same printers are a swarm print service any
+  agent or app can call, starting a print on its own only on printers where you
+  turned auto-start on. The geometry is deterministic — silhouettes carve a voxel
+  grid, the grid becomes the mesh and the drawing — and the same occupancy grid
+  accepts depth and LiDAR input, so it is the building block a scanner plugs into.
+version: 0.10.10
+status: active
+scope: person
+
+# The installer fingerprints and registers these recipes; execution retains each prerequisite.
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: scan-to-print
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/scan-to-print/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# ADR-139 — "Send to…" destination and artifact-picker source (B4): images arrive here to start a
+# scan, and reconstructed STL/SVG/OBJ outputs are offered to other apps through the picker.
+artifacts:
+  provides:
+    - label: Scan to Print
+      types: [model/stl, image/svg+xml, model/obj]
+      list: /api/scan-to-print/artifacts
+  accepts:
+    - id: photo
+      label: Scan in Scan to Print
+      icon: 🧊
+      types: [image/*]
+      mode: open
+
+# No connector allow-list: the inputs are the person's own photos / files and their own printer
+# host (a URL + API key they enter here, held as owner-key ciphertext), not per-user OAuth.
+# ── Cross-package prerequisites: what this package actually reaches ─────────
+# OPTIONAL, NOT REQUIRED: tools/scan-to-print.js:378 POSTs the reconstructed contours to
+# /api/cad-studio/models. The code already treats an absent CAD Studio as a normal outcome —
+# a 404/401/403 becomes "CAD Studio is not installed on this swarm" and the job, its drawing,
+# its STL and its printer hand-off are untouched. Capture and print never need CAD Studio.
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [cad-studio]   # the Open in CAD Studio hand-off POSTs to it; absent, that button reports and nothing else changes
+    tools: []
+    connectors: []
+
+# Kernel skills this app CALLS (ADR-090 uses: contract, fail-closed at load), derived from the
+# actual imports: @/features/personal-data (owner-key field encryption for printer API keys).
+uses:
+  - memory
+  - test-catalog
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - application-authorization   # ADR-149: the authorization.yaml catalog below
+  - package-tools               # the five print-service tools run in-process (src-routes/print-tools.ts)
+  - experience-roles
+authorization:
+  version: 1
+  catalog: authorization.yaml
+  roleTemplates:
+    - id: maker
+      version: 1
+      label: Scan to Print Maker
+      members:
+        - { app: scan-to-print, role: maker }
+        - { app: cad-studio, role: '@app-admin' }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BOTS — one INLINE concierge (no container: reasoning rides the caller's hosted/BYO brain
+# through the framework's accounted path). It briefs jobs and drafts capture guidance; the
+# geometry is the engine's, and printing is the person's confirmed click or the print service's
+# tool (ask by default; a machine starts only under the printer owner's auto-start). selectorDescriptor and
+# routingKeywords are declared HERE, not in the persona: the loader reads persona routing
+# fields from a server-cwd path a store package never lives at (ADR-083).
+# ─────────────────────────────────────────────────────────────────────────────
+bots:
+  - agentId: b4039c9b-a918-48b1-a98f-c66ecc70c4b4
+    name: scan-to-print-operator
+    posture: inline
+    persona: personas/scan-to-print-operator.yaml
+    role: reconstruction/scan-to-print
+    capabilities:
+      - scan-job-briefing
+      - capture-guidance
+      - reconstruction-explainer
+      - print-readiness
+      - print-service
+    selectorDescriptor: >-
+      Select for the Scan to Print app ONLY: briefing an object-scan job (which views are
+      assigned, the ruler measurement, the reconstruction report), explaining why a visual
+      hull filled a cavity or why a mesh is not printable, drafting photo-capture guidance
+      (background, framing, the six views, scale), or explaining how a job reaches the
+      person's own 3D printer (OctoPrint, Moonraker, PrusaLink, Bambu Lab) and the print
+      service's auto-start rules. Do NOT select for room-scale scanning (spaces-operator),
+      camera devices, drones, or anything that is not this app.
+    routingKeywords:
+      - 3d print
+      - scan to print
+      - engineering drawing
+      - stl
+      - visual hull
+      - silhouette
+      - point cloud
+      - octoprint
+      - prusalink
+      - moonraker
+      - bambu
+      - print service
+      - six views
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TOOLS — in-process package tools (0.7.0). Each runs in the api under the caller's verified
+# actor, never an input, and calls the same functions the print service routes call
+# (src-routes/print-tools.ts); each is bound in authorization.yaml. A bot that calls them gets the
+# caller's own rows and the printer's own answers, never an opinion. print-to-3d-printer ships ASK
+# (the operator flips an agent's grant to auto in the cockpit), and even an auto grant only UPLOADS
+# unless the printer's owner turned that printer's auto-start on. Inputs are closed server-side.
+# ─────────────────────────────────────────────────────────────────────────────
+tools:
+  - name: scan-read-calibration
+    displayName: Read saved scan calibration
+    category: engineering
+    description: Read the actual original-owned scan calibration, source SHA, measured dimensions and bounded reconstruction settings. No reconstruction or printing.
+    executor: { executorType: api, apiEndpoint: 'GET /api/scan-to-print/jobs/{input.jobId}/calibration' }
+    authGroup: scan-to-print
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        jobId: { type: string, format: uuid }
+      required: [jobId]
+    tags: [scan-to-print, calibration-source]
+  - name: scan-update-calibration
+    displayName: Update saved scan calibration
+    category: engineering
+    description: Save complete measured calibration using the current source SHA. Retires stale geometry without reconstructing, slicing or printing. Never guess a ruler measurement.
+    executor: { executorType: api, apiEndpoint: 'PATCH /api/scan-to-print/jobs/{input.jobId}/calibration' }
+    authGroup: scan-to-print
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        jobId: { type: string, format: uuid }
+        expectedSourceSha: { type: string, minLength: 64, maxLength: 64 }
+        knownDimensionsJson: { type: string, maxLength: 2048, description: 'Complete JSON array of zero to three distinct {axis:x|y|z,mm:number} measurements, positive and at most 100000 mm.' }
+        settingsJson: { type: string, maxLength: 1024, description: 'Complete JSON object with resolution and smoothIterations from the actual capabilities bounds.' }
+      required: [jobId, expectedSourceSha, knownDimensionsJson, settingsJson]
+    tags: [scan-to-print, calibration-source]
+  - name: scan-to-print-capabilities
+    displayName: Scan to Print Capabilities
+    category: engineering
+    description: Report the six canonical views, the reconstruction bounds (resolution, smoothing), upload ceilings, supported printer hosts, whether a slicer and frame extraction are configured, and the slicer engine for Bambu Lab printers.
+    executor: { executorType: builtin, builtinKey: package }
+    authGroup: scan-to-print
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: >-
+      Read-only. The bounds returned are the SAME numbers the reconstruct route enforces, so
+      quote them rather than guessing.
+    routingTags: [scan, print, capabilities]
+    tags: [scan-to-print, package-tool]
+
+  - name: print-service-jobs
+    displayName: Scan Jobs (print service)
+    category: engineering
+    description: The person's scan jobs as the print service sees them — id, title, state, source, whether the current model is printable, last change. Use the jobId with print-to-3d-printer.
+    executor: { executorType: builtin, builtinKey: package }
+    authGroup: scan-to-print
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: >-
+      Read-only and owner-scoped. Only a job whose printable is true can be printed; never offer
+      one that is not.
+    routingTags: [scan, jobs, print]
+    tags: [scan-to-print, package-tool, print-service]
+
+  - name: print-service-printers
+    displayName: 3D Printers (print service)
+    category: engineering
+    description: The person's printers as the print service sees them — id, label, kind (octoprint, moonraker, prusalink, bambu-lan), model, whether auto-start is on, and the slice profile (nozzle, filament, plate). Never a key or access code.
+    executor: { executorType: builtin, builtinKey: package }
+    authGroup: scan-to-print
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: >-
+      Read-only. Use it to pick a printerId and to tell the person whether a print will start by
+      itself (autoStart true) or wait for them on the printer (autoStart false).
+    routingTags: [printer, 3d-print, bambu]
+    tags: [scan-to-print, package-tool, print-service]
+
+  - name: print-service-printer-status
+    displayName: 3D Printer Status
+    category: engineering
+    description: One printer's live state — idle, preparing, printing, paused, finished, failed or offline — with progress, layers, minutes left and, for a Bambu Lab printer, whether it accepts start commands from oshal (Developer Mode) and any health codes.
+    executor: { executorType: builtin, builtinKey: package }
+    authGroup: scan-to-print
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        printerId: { type: string, description: "From print-service-printers." }
+      required: [printerId]
+    usageInstructions: >-
+      Read-only. Quote the state the printer reports; never infer that a print finished or
+      succeeded from anything else.
+    routingTags: [printer, status, 3d-print]
+    tags: [scan-to-print, package-tool, print-service]
+
+  - name: print-to-3d-printer
+    displayName: Print to 3D Printer
+    category: engineering
+    description: Send a scan job's current model to one of the person's 3D printers through the print service. A Bambu Lab printer gets it sliced for that printer and uploaded over the home network; the print STARTS only when the owner turned auto-start on for that printer and the printer accepts it — otherwise the file waits on the printer for a person to start it.
+    executor: { executorType: builtin, builtinKey: package }
+    authGroup: scan-to-print
+    defaultAuthMode: ask
+    requiresApproval: true
+    timeoutMs: 600000
+    inputSchema:
+      type: object
+      properties:
+        jobId: { type: string, description: "A printable scan job from print-service-jobs." }
+        printerId: { type: string, description: "Optional when the person has exactly one printer." }
+      required: [jobId]
+    usageInstructions: >-
+      Physical action. Before calling, ask the person to confirm the build plate is clear.
+      Report exactly what the reply says: ok false means nothing was sent and error/message say
+      why; outcome.started true means the printer began; false means the file is on the printer
+      and outcome.message says why it did not start (auto-start off for that printer, the printer
+      requires its vendor's signed commands, it is busy, or no loaded AMS slot holds the sliced
+      material). Never tell the person a print started unless outcome.started is true, and never
+      call this to retry a refused start.
+    routingTags: [print, 3d-print, bambu, printer]
+    tags: [scan-to-print, package-tool, print-service, approval-required]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COCKPIT UI SURFACE — one ribbon tile opens the app, self-served by this package's route from
+# tools/scan-to-print.html (ctx.appPackageDir). iframeUrl matches the serve route (GET /app).
+# ─────────────────────────────────────────────────────────────────────────────
+ui:
+  static:
+    - toolName: scan-to-print
+      label: Scan to Print
+      icon: codicon codicon-package
+      iframeUrl: /api/scan-to-print/app
+      section: top
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ROUTES — compiled JS bundled in this package, mounted in-process. The person's routes are OIDC
+# only: every input is the person's own, and the print step leaves the controller for a host they
+# registered. The print service is the one service-or-oidc mount (a bot node's service secret plus
+# the user it acts for, narrowed to that user before any query); it cannot change printer settings.
+# The mounter runs the most specific mount first, so /service is reached before the OIDC catch-all.
+# ─────────────────────────────────────────────────────────────────────────────
+routes:
+  - module: routes/scan-to-print-routes.js
+    factory: createScanToPrintServiceRoutes
+    mountPath: /api/scan-to-print/service
+    auth: service-or-oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/scan-to-print/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/scan-to-print/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/scan-to-print-routes.js
+    factory: createScanToPrintRoutes
+    mountPath: /api/scan-to-print
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+# The app's own schema (jobs, images, printers, submissions) with owner RLS, applied on install;
+# 002 adds Bambu Lab printers, the per-printer auto-start opt-in and service submissions.
+migrations:
+  - migrations/001-scan-to-print.sql
+  - migrations/002-bambu-lan-printers.sql
+  - migrations/003-calibration-editor.sql
+  - migrations/native/003-calibration-editor.sql
+  - migrations/004-share-links.sql
+  - migrations/native/004-share-links.sql
+
+nativeMigrations:
+  - id: migrations/003-calibration-editor.sql
+    native: skip
+    reason: Original-person native scopes use native/003 for the same provenance table; PostgreSQL RLS and session policies are not native DDL.
+  - id: migrations/004-share-links.sql
+    native: skip
+    reason: Native personal scopes use native/004 for the share-link table; PostgreSQL RLS and session policies are not native DDL.
+
+# The right-rail chat agent when this app is focused.
+chatBot: scan-to-print-operator
+
+# RIBBON VISIBILITY — focus mode for /cockpit?app=scan-to-print (chat panel stays: the
+# concierge is the app's guide).
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  defaultView: scan-to-print
+
+summary:
+  path: /api/scan-to-print/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a build sheet
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

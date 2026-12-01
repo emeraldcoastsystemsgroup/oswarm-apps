@@ -1,0 +1,417 @@
+# 0.5.0 | maintainer@emeraldcoastsystemsgroup.com | Reference-product parity (RP-CAD-01 to -05): live point/edge/face/bounds Measure tool in mm or in, interactive 3D View Cube with Top/Bottom/Front/Back/Left/Right/Iso and Fit to view, Wavefront OBJ + MTL and 3MF OPC ZIP exports, iOS USDZ Quick Look + Android GLB Scene Viewer + QR View in AR, and honest Send to printer handoff (Scan to Print, OctoPrint, Moonraker, PrusaLink, or local slicer 3MF/STL) with zero planned-control placeholders remaining.
+# 0.4.0 | maintainer@emeraldcoastsystemsgroup.com | The design standard (kernel docs/ux/design-standard.md; Roger, 2026-11-06, F9, F10, F12; Shapr3D, Onshape and Tinkercad, CONVENTIONS.md §5.9): the studio declares its contract (studio, tap, its work marked); the empty canvas opens on New part, which opens a ready Untitled part on a 60 x 40 x 30 mm box with no prompt; the part is renamed in place, deleted and restored through in-page questions; the app row is the Part ▾ menu and Export (its own sheet of the part's files); a tool strip under the canvas; the reference functions CAD Studio lacks are greyed Not available yet controls (RP-CAD-01 to -05). No route, migration or engine change.
+# 0.3.2 | maintainer@emeraldcoastsystemsgroup.com | Phones (F9 and the trial check, 2026-11-06): the Project menu and Rebuild wait in More and the app's name is not repeated, so the app bar is one row.
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — cad-studio ("CAD Studio")
+#
+# A real CAD kernel (Open CASCADE Technology through CadQuery) that the swarm can
+# DRIVE: a part is a base (a box, a cylinder, a sketch, the outlines of a Scan to
+# Print job, or an uploaded mesh) plus an ordered feature list (holes, bosses,
+# pockets, sketch extrusions, revolves, sweeps, lofts, fillets, chamfers,
+# shells, cut planes, scale / mirror / rotate / translate). Every change replays the list on the kernel and
+# re-exports STEP, STL, four hidden-line drawing views and a report, so the
+# person, the concierge and any MCP client iterate on the SAME model — the
+# feature list is the parametric history, a revision is one successful rebuild,
+# and restoring a revision is undo.
+#
+# THE KERNEL RUNS IN THE PACKAGE'S OWN CONTAINER (engine/, installed by
+# engine/install-engine.sh — the aero-lab shape): the api's client verifies the
+# container's engine build hash before the first request, so a stale container
+# answers "install me" instead of a wrong model. The concierge never computes
+# geometry: it calls the route-backed tools below, which validate every
+# parameter against the published contract and then run the kernel. Printing
+# stays in Scan to Print behind its explicit confirm; this package exports files.
+#
+# Framework: OSHAL (see docs/adr/085-remote-app-packages-and-registries.md,
+# docs/adr/036-bot-owned-application-architecture.md, docs/adr/150-…scan-to-print.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# CHANGE LOG
+# 2026-11-05 | maintainer@emeraldcoastsystemsgroup.com | Explicit app first use requests native engine preparation and shows truthful download progress; passive catalog reads remain unchanged.
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Activate the packaged Test Lab catalog with its declared execution prerequisites.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Retain current editor selection and manual feature drafts across delayed responses; register the actual-page lifecycle suite.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 0.2.0: revolve, sweep and loft feature types (BACKLOG B1). The engine tree changed, so the engine build hash changes: re-run engine/install-engine.sh after updating.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 0.2.0: per-feature time budget (settings.featureBudgetMs, refusal code budget_exceeded) and POST /models/{id}/cancel with Stop rebuild in the studio (BACKLOG B5); register the stubbed-kernel worker suite.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 0.2.1: declare the Scan to Print prerequisite the contour intake already had (optional — the studio works without it).
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 0.2.4: the engine builds on arm64 (DGX Spark): CadQuery 2.5.2 -> 2.8.0 and cadquery-ocp 7.7.2 -> 7.9.3.1.1, the first kernel with linux/aarch64 wheels. The engine tree changed, so the engine build hash changes: re-run engine/install-engine.sh after updating.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 0.2.5: on the native kernel the engine link counts as connected until a request through it fails. Status read "engine not connected" before the first drawing, so Jarvis refused every CAD request.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 0.2.6: the open part saves its unsaved feature form and density before Jarvis or the concierge reads it, and redraws the saved part when their change returns (shared document handoff), keeping a field the person is still typing.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 0.3.0: shared direct editor with selectable native content, typed properties, compact commands and verified saved outputs.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 0.5.0: live CAD Measure (mm/in), 3D View Cube + Fit to view, OBJ/MTL + 3MF + GLB + USDZ exports, View in AR, and confirmed printer handoff (RP-CAD-01..05).
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Release 0.5.1 (concierge audit batch 1, store PR of 2026-11-12): the side-chat bot runs inline and its persona follows Create's create-editor (plain-prose rule, ```tool_call fence, runtime harness claude-code). This entry was missing from that release.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 0.5.2 (BACKLOG B3 + bot-tool contract): declare artifacts.provides (GET /api/cad-studio/artifacts for STL/3MF/OBJ/STEP), add revision-row "Print in Scan to Print" + confirmed Scan to Print multipart 'model' handoff, and add explicit object inputSchema on cad-capabilities and cad-list-models.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 0.5.3 (BACKLOG B5): complete per-feature timing budget and cancellation — tagged in-flight cancellation on native engine.exchange (preserving last good revision and freeing active slots), structured budgetExceeded build telemetry, UI per-feature timing (ms) and featureBudgetMs input, real cad_engine_bridge.py SIGKILL kill-on-close test, and real-kernel FeatureBudget verification (28/28 in oshal-cad-studio-engine:local).
+# 14 | maintainer@emeraldcoastsystemsgroup.com | 0.5.4 (BACKLOG B1): complete real-kernel verification of revolve, sweep, and loft analytic-volume and refusal tests (28/28 pass in oshal-cad-studio-engine:local, 65/65 Node contract/bridge/worker-logic pass) and close B1 in BACKLOG.md.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | 0.5.5 (BACKLOG B4): add ISO 68-1 metric `thread` (external boss / internal hole) and embossed/debossed `text` (bundled OFL-1.1 LiberationSans-Regular.ttf font + LICENSE.txt), include bundled font in engine build hash, verify 34/34 real-kernel tests in oshal-cad-studio-engine:local and Scan to Print validateMesh (euler=2, watertight, 0 open/degenerate) on a threaded boss STL.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | 0.5.6: release the already-quoted Test Lab catalog so installed cases are visible in production.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | 0.5.7: register actual STEP reader round-trip geometry and malformed-control acceptance; no engine or application runtime change.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | 0.5.9: bind part actions before readiness and serialize background model refresh.
+# 19 | maintainer@emeraldcoastsystemsgroup.com | 0.5.10: Load engineering drawings on demand for the selected revision.
+name: cad-studio
+suite: ai-engineering   # ADR-097: primary catalog shelf — exactly one
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 800, high: 3200, basis: declared }
+  features:
+    - id: cad-designer-chat
+      unit: designer chat turn
+      tier: T4
+      generation: none
+      degrade: disable
+displayName: CAD Studio
+description: "Build parametric CAD parts with selectable base and feature properties, native geometry rebuilds and STEP exports."
+version: 0.5.10
+status: active
+scope: person
+
+uses: [test-catalog, app-dependencies]
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: cad-studio
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/cad-studio/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# No connector allow-list: the inputs are the person's own numbers, outlines and files; the
+# engine is a container on the stack network that nothing outside the box can reach.
+# ── Cross-package prerequisites: what this package actually reaches ─────────
+# OPTIONAL, NOT REQUIRED: tools/cad-studio.js:411 fetches /api/scan-to-print/jobs/<id>/artifacts/contours
+# to open a finished scan as a B-rep part. The studio is fully usable without Scan to Print —
+# that one intake path reports "Scan to Print did not provide outlines for this job" and every
+# other base kind (box, cylinder, sketch, uploaded mesh) is unaffected.
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [scan-to-print]   # owns the scan outlines this studio imports; absent, that one intake button reports it
+    tools: []
+    connectors: []
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BOTS — one INLINE concierge (no container: reasoning rides the caller's hosted/BYO brain
+# through the framework's accounted path). It turns "make the hole 8 mm and round the top
+# edges" into tool calls against the feature list; the kernel does the geometry.
+# ─────────────────────────────────────────────────────────────────────────────
+bots:
+  - agentId: 7d0c2f4e-5b1a-4c8e-9f3d-2a6b8e1c4d70
+    name: cad-studio-designer
+    posture: inline
+    persona: personas/cad-studio-designer.yaml
+    role: engineering/cad-designer
+    capabilities:
+      - parametric-cad-editing
+      - feature-list-authoring
+      - design-review
+      - export-guidance
+    selectorDescriptor: >-
+      Select for the CAD Studio app ONLY: editing a parametric part by adding, changing,
+      reordering or removing features (holes, bosses, pockets, sketch extrusions, revolves,
+      sweeps, lofts, fillets, chamfers, shells, cut planes, scale/mirror/rotate/translate,
+      ISO metric threads, embossed/debossed text), creating a part from
+      numbers or from a Scan to Print job's outlines, explaining why the kernel refused a
+      feature, reading a part's extents / volume / mass, or explaining STEP vs STL exports.
+      Do NOT select for photographing or printing objects (scan-to-print-operator) or for
+      anything that is not this app.
+    routingKeywords:
+      - cad
+      - parametric
+      - step file
+      - fillet
+      - chamfer
+      - boss
+      - pocket
+      - hole
+      - thread
+      - emboss
+      - feature list
+      - cad studio
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TOOLS — route-backed. Reads are free; writes edit ONLY the caller's own feature list
+# and every write is reversible (a revision is one rebuild; restore is undo), so the
+# concierge iterates without a click per edit. Nothing here leaves the box.
+# ─────────────────────────────────────────────────────────────────────────────
+tools:
+  - name: cad-capabilities
+    displayName: CAD Studio Capabilities
+    type: api
+    category: engineering
+    description: The exact feature contract the server enforces — base kinds, every feature type with its parameter names, units (mm) and ranges, edge/face selectors, the world frame — plus admitted native preparation progress or legacy engine connection status.
+    executor: { executorType: api, apiEndpoint: "GET /api/cad-studio/capabilities" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
+    usageInstructions: >-
+      Read this FIRST before adding or changing a feature: parameter names and units come from
+      here, never from memory. Opening native capabilities asks this application's engine to prepare.
+      If engine.lifecycle.state is not-prepared or preparing, report automatic preparation and
+      progress, then read capabilities again before building. ready, running or pinned permits normal
+      work (pinned uses the installation's existing engine);
+      connected false alone means no verified transport contact yet, not that setup is required.
+      failed or none is unavailable: report the failure without claiming a result. A failed write
+      must never be repeated blindly; keep any returned model or design ID for its supported retry.
+      If lifecycle is absent, the legacy engine connection and installHint still describe setup.
+    routingTags: [cad, capabilities, contract]
+    tags: [cad-studio, route-backed]
+
+  - name: cad-list-models
+    displayName: List Parts
+    type: api
+    category: engineering
+    description: The caller's parts with state, revision, base kind, feature count, extents, volume and mass.
+    executor: { executorType: api, apiEndpoint: "GET /api/cad-studio/models" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
+    usageInstructions: Owner-scoped. Use it to find the modelId the person is talking about; ask when two parts could match.
+    routingTags: [cad, parts, list]
+    tags: [cad-studio, route-backed]
+
+  - name: cad-get-model
+    displayName: Read a Part
+    type: api
+    category: engineering
+    description: One part in full — base, the ordered feature list with ids, per-feature status (ok or the kernel's refusal reason), the report (extents, volume, mass, validity) and revision history.
+    executor: { executorType: api, apiEndpoint: "GET /api/cad-studio/models/{input.modelId}" }
+    inputSchema:
+      type: object
+      properties: { modelId: { type: string, description: "the part's model_id (UUID)" } }
+      required: [modelId]
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: Quote feature ids and statuses from this reply; never invent an id. A feature with ok=false is skipped by the kernel — say so and propose the fix.
+    routingTags: [cad, part, read]
+    tags: [cad-studio, route-backed]
+
+  - name: cad-create-model
+    displayName: Create a Part
+    type: api
+    category: engineering
+    description: Create a part from a base (box {sizeX,sizeY,sizeZ}; cylinder {diameter,height}; sketch {plane,points,height}; contours {views,size} from a scan) with an optional initial feature list; the part is built immediately.
+    executor: { executorType: api, apiEndpoint: "POST /api/cad-studio/models" }
+    inputSchema:
+      type: object
+      properties:
+        title: { type: string, description: "part name" }
+        base: { type: object, description: "base object per cad-capabilities (kind + its parameters, mm)" }
+        features: { type: array, description: "optional initial features [{type, params, label}]" }
+      required: [title, base]
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: Read cad-capabilities for the base shapes. The reply carries the new modelId; keep using it.
+    routingTags: [cad, create, part]
+    tags: [cad-studio, route-backed]
+
+  - name: cad-add-feature
+    displayName: Add a Feature
+    type: api
+    category: engineering
+    description: Append one feature to a part's list and rebuild. The reply is the rebuilt part plus the build outcome; a refused feature comes back with the kernel's reason.
+    executor: { executorType: api, apiEndpoint: "POST /api/cad-studio/models/{input.modelId}/features" }
+    inputSchema:
+      type: object
+      properties:
+        modelId: { type: string, description: "the part's model_id" }
+        type: { type: string, description: "feature type from cad-capabilities" }
+        params: { type: object, description: "parameters for the type, mm" }
+        label: { type: string, description: "optional short label" }
+      required: [modelId, type, params]
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: >-
+      One feature per call. Coordinates are in the part's frame (footprint centred on X = Y = 0,
+      part resting on Z = 0, front faces −Y). If build.ok is false or the feature's status is
+      ok=false, read the reason, correct the parameters and call cad-update-feature — do not
+      add the same feature again.
+    routingTags: [cad, feature, add, hole, fillet]
+    tags: [cad-studio, route-backed]
+
+  - name: cad-update-feature
+    displayName: Change a Feature
+    type: api
+    category: engineering
+    description: Change a feature's parameters (merged into the existing ones), label or enabled flag, then rebuild.
+    executor: { executorType: api, apiEndpoint: "PATCH /api/cad-studio/models/{input.modelId}/features/{input.featureId}" }
+    inputSchema:
+      type: object
+      properties:
+        modelId: { type: string }
+        featureId: { type: string, description: "feature id from cad-get-model" }
+        params: { type: object, description: "parameters to change (merged)" }
+        enabled: { type: boolean, description: "false suppresses the feature without deleting it" }
+        label: { type: string }
+      required: [modelId, featureId]
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: Send only the parameters that change. Disable a feature to test the design without it.
+    routingTags: [cad, feature, update]
+    tags: [cad-studio, route-backed]
+
+  - name: cad-remove-feature
+    displayName: Remove a Feature
+    type: api
+    category: engineering
+    description: Delete one feature from the list and rebuild.
+    executor: { executorType: api, apiEndpoint: "DELETE /api/cad-studio/models/{input.modelId}/features/{input.featureId}" }
+    inputSchema:
+      type: object
+      properties: { modelId: { type: string }, featureId: { type: string } }
+      required: [modelId, featureId]
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: Prefer cad-update-feature with enabled=false when the person may want it back.
+    routingTags: [cad, feature, remove]
+    tags: [cad-studio, route-backed]
+
+  - name: cad-move-feature
+    displayName: Reorder a Feature
+    type: api
+    category: engineering
+    description: Move a feature to another position in the list (features apply in order — a fillet before a hole rounds different edges than after it) and rebuild.
+    executor: { executorType: api, apiEndpoint: "POST /api/cad-studio/models/{input.modelId}/features/{input.featureId}/move" }
+    inputSchema:
+      type: object
+      properties: { modelId: { type: string }, featureId: { type: string }, to: { type: integer, description: "target index, 0-based" } }
+      required: [modelId, featureId, to]
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: Explain what changes when order changes; the report tells you whether the kernel accepted the new order.
+    routingTags: [cad, feature, reorder]
+    tags: [cad-studio, route-backed]
+
+  - name: cad-restore-revision
+    displayName: Restore a Revision (undo)
+    type: api
+    category: engineering
+    description: Put back the feature list of an earlier built revision and rebuild — undo to any point in the history.
+    executor: { executorType: api, apiEndpoint: "POST /api/cad-studio/models/{input.modelId}/restore" }
+    inputSchema:
+      type: object
+      properties: { modelId: { type: string }, revision: { type: integer, description: "a revision number from cad-get-model" } }
+      required: [modelId, revision]
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: Use when the person says "undo" or "go back to before the …". Restoring creates a NEW revision; nothing is lost.
+    routingTags: [cad, undo, revision]
+    tags: [cad-studio, route-backed]
+
+  - name: cad-rebuild
+    displayName: Rebuild a Part
+    type: api
+    category: engineering
+    description: Replay the feature list on the kernel and re-export every artifact (use after the engine was down).
+    executor: { executorType: api, apiEndpoint: "POST /api/cad-studio/models/{input.modelId}/rebuild" }
+    inputSchema:
+      type: object
+      properties: { modelId: { type: string } }
+      required: [modelId]
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: Idempotent. Same list, same bytes.
+    routingTags: [cad, rebuild]
+    tags: [cad-studio, route-backed]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COCKPIT UI SURFACE — one ribbon tile opens the studio, self-served by this package's route.
+# ─────────────────────────────────────────────────────────────────────────────
+ui:
+  static:
+    - toolName: cad-studio
+      label: CAD Studio
+      icon: codicon codicon-symbol-structure
+      iframeUrl: /api/cad-studio/app
+      section: top
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ROUTES — compiled JS bundled in this package, mounted in-process. OIDC only.
+# ─────────────────────────────────────────────────────────────────────────────
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/cad-studio/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/cad-studio/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/cad-studio-routes.js
+    factory: createCadStudioRoutes
+    mountPath: /api/cad-studio
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+# The app's own schema (models, revisions) with owner RLS, applied on install.
+migrations:
+  - migrations/001-cad-studio.sql
+
+# The right-rail chat agent when this app is focused.
+chatBot: cad-studio-designer
+
+# RIBBON VISIBILITY — focus mode for /cockpit?app=cad-studio (chat panel stays: the concierge
+# is how the person edits by talking).
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  defaultView: cad-studio
+
+summary:
+  path: /api/cad-studio/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+# ADR-139 — "Send to…" destination and artifact-picker source (B3): an STL from anywhere opens
+# CAD Studio as a new part, and built revision STL/3MF/OBJ/STEP files are offered to other apps
+# (including Scan to Print) through the shared picker and revision-row handoff.
+artifacts:
+  provides:
+    - label: CAD Studio
+      types: [model/stl, model/3mf, model/obj, model/step]
+      list: /api/cad-studio/artifacts
+  accepts:
+    - id: mesh
+      label: Open in CAD Studio
+      icon: 🧱
+      types: [model/stl, application/sla, application/vnd.ms-pki.stl, application/octet-stream]
+      mode: open
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a build sheet
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

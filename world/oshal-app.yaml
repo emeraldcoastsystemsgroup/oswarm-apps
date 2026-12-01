@@ -1,0 +1,385 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | 1.2.1: register every shipped test and preserve the existing readiness smoke for versioned Test Lab discovery.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.2.3: declare the world-data kernel compatibility floor for every package route that imports the shared engine.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.2.4: the World Intelligence page provides the company audience view for the Business shell (ADR-164 D6): a coverage desk painted by the shared kit from /entities, /home-summary and /pulls, with the dashboard's own start gated on the kit. No route, schema or connector change.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.3.0: sentiment is read through oshal's own observed outlet ratings (core ADR-061 update 2026-10-01; the seed table and its political/economic/kind axes are retired). The dashboard shows each source's observed lean and reliability with the compared subject-days, subjects and date range behind it, or insufficient data below the stated minimums; the world_sentiment and world_ingest tool texts and the description say so. No route, auth, schema or connector change.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0: the operator Sources & schedules page (operator ask 2026-10-02): routes/world-operations.js mounted auth: operator at /api/world/operations, ahead of the public router. It shows the two schedules (changed through core's operator schedule routes) and every place World pulls from, with on/off switches.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.4.2: expose explicit bounded native collector requests through the existing operator mount, preserving current writer checks and actual partial outcomes.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Route-backed reads for world-analyst on the native kernel (world-entities, world-sentiment, world-metric, world-pulls, world-neighbors over this package's own GET /api/world routes). Every declared world_* tool is a legacy CLI the native kernel does not run, so the concierge printed a JSON tool call in prose with an invented id (world:topic:nvda) instead of reading the tracked world:ticker:nvda. Guarded by scripts/check-store-bots.test.mjs.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 1.4.5: keep active native collector settings and exact failed run receipts visible; use bounded seven-day manual pulls while retaining stored observations.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 1.4.4: native original-owner collector configuration and explicit Congress/insider pulls with retained partial/failure receipts.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.4.3: declare world-analyst as the chatBot, so a request from Jarvis that asks to make, build, order or plan something reaches it. A workflow application with no chatBot keeps every creation request with the assistant (jarvis_creation_kept), which answered without this application's tools.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Roger, 2026-11-04: the default look is now Light Blue, "the white background blue highlights"; this package declared midnight, so it now declares light-blue. A person's saved theme still wins.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 1.4.7 (UX audit 2026-11-06): one window control (four buttons; the select that repeated them is gone), names only (no world:ticker: or world:outlet: ids), a subject search, and By source shows 15 rows with Show more. Guard: tests/ux-controls.test.js.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 1.4.8 (UX audit 2026-11-06): add asset filter chips above subjects (All, Stocks, Markets, Topics, Crypto, Commodities), By source / Entity graph tabs under the KPI and lean cards, sortable Lean/Reliability/Sentiment columns on By source, a phone Subject picker in the header so KPI tiles render first, and keep ingestion pull-rate operations on Sources & schedules.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 1.4.9: retire dead legacy CLI tools world_sentiment, world_neighbors, world_metric, world_pulls, world_entities, and world_contribute (pointed at nonexistent /app/scripts/oshal-world.js; superseded by route-backed world-entities, world-sentiment, world-metric, world-pulls, and world-neighbors).
+# -----------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — world ("World Intelligence", ADR-061)
+#
+# Layer B: the swarm's SHARED world-intelligence layer. Multi-source news feeds
+# (Google/Bing News, Reddit, ...) are fetched, classified, and bias-rated into a
+# shared ArangoDB graph + TimescaleDB series + classified archive. This manifest
+# REGISTERS that capability with the framework so bots + Jarvis can actually use
+# it (tools), and gives it a cockpit surface.
+#
+# Carved out of OSHAL core 2026-07-20 (ADR-085 Wave 3, "skill with a surface" —
+# ADR-093: ONLY the surface carves). What STAYS framework-resident:
+#   - the Layer-B ENGINE (src/features/world-data: the World-Intelligence
+#     Service, contribution schemas, outlet identity and the observed outlet
+#     ratings, the news fetcher/classifier/backtester and feed registries) — it keeps real kernel importers
+#     (jarvis-brief-sections, the trading assess/research/schedule dispatchers,
+#     the strategy-lab sim, world-schedule-dispatch), so the packaged route
+#     imports it back via the preserved @/ aliases and declares uses: world-data;
+#   - src/app/world-schedule-dispatch.ts + its schedule-runtime branch — the
+#     DETERMINISTIC world-refresh / ticker-pulse dispatch (the schedules below
+#     only fire through it when this app is installed + the scheduler is on);
+#   - scripts/oshal-world.js (the world_* CLI the tools below invoke — it calls
+#     the local /api/world, injecting WORLD_INGEST_TOKEN as a bearer header for ingest);
+#   - the world-analyst registry entry (swarm-bot-registry-local.ts) + the
+#     ai-lab personas — the personas/ here are package COPIES for the registrar;
+#   - the WORLD_INGEST_TOKEN compose env and the tool-world-dashboard default
+#     tile in config-seed/profiles/oshal-framework.json (carved apps keep
+#     their default tiles);
+#   - weather-bot and every trading consumer of the world layer.
+# This package is the app: the /api/world routes (token-guarded machine writes,
+# open reads, the /app surface shell) + the manifest (schedules, bot, tools,
+# surface, workflow).
+# Framework: OSHAL (see docs/adr/085-remote-app-packages-and-registries.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: world
+suite: ai-knowledge   # ADR-097: primary catalog shelf (tools keep their own category:)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: news-classification
+      unit: news item
+      tier: T1
+      generation: none
+      degrade: template
+    - id: world-ticket
+      unit: world intelligence ticket
+      tier: T4
+      generation: none
+      degrade: disable
+displayName: World Intelligence
+description: >-
+  Shared world intelligence — multi-source news feeds classified into a bias-aware
+  sentiment graph read through oshal's own observed outlet ratings (each source's lean
+  and reliability against the other sources, with the counts and dates behind it),
+  entity co-mention graph, and historical series. Ask the analyst "what's the press
+  saying about X" and get a structured, bias-contextualized read, not a misleading average.
+version: 1.4.9
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+uses: [test-catalog, app-dependencies, world-data]
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: world
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/world/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# No connector allow-list: the world layer is machine-fed from public feed
+# registries + the shared swarm creds — no per-user OAuth connector involved.
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+theme: light-blue
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SCHEDULES — the always-on framework intelligence loop. The loader registers this
+# default "poll" when the app is enabled; it only EXECUTES when the agent scheduler
+# is on (ENABLE_AGENT_SCHEDULER=true). scope: framework = system-wide (not per-user).
+# Both fire through the kernel's deterministic world-schedule-dispatch.
+# ─────────────────────────────────────────────────────────────────────────────
+schedules:
+  - id: world-refresh
+    cron: "0 */6 * * *"
+    scope: framework
+    targetAgent: b00d0000-0000-0000-0000-000000000001
+    description: Framework intelligence — 6-hourly DEPTH sensing (topics + macro + full stock-universe fan-out).
+    prompt: >-
+      Refresh the shared world-intelligence layer: pull the latest multi-source
+      signals (world_pulls / world_ingest), classify them, and summarize what
+      materially changed in the last 6 hours.
+  # TICKER PULSE — matches the every-5-min autopilot loop so the influence gate never reads stale
+  # sentiment. Every 5 min, hours 8-23 on weekdays. The window is deliberately WIDE (not a tight UTC
+  # market box) because cron-parser fires in the PROCESS timezone — 8-23 covers US pre/post-market
+  # whether the container runs UTC or ET. Lean 3-source plan (1 freshest request per source) + the
+  # universe refreshed concurrently, so 100 names land inside the 5-min window. Dispatched
+  # deterministically by world-schedule-dispatch (isTickerPulse) — trading universe only.
+  - id: ticker-pulse
+    cron: "*/5 8-23 * * 1-5"
+    scope: framework
+    targetAgent: b00d0000-0000-0000-0000-000000000001
+    description: Trading-universe sentiment pulse — 5-min market-hours freshness for the autopilot gate.
+    prompt: >-
+      Pulse the trading universe: pull the freshest finance signals for each monitored ticker so the
+      autopilot influence gate reads current sentiment.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BOTS — one analyst that reads + freshens the shared world layer (upserted by the
+# loader from this manifest; no migration needed). The persona here is a package
+# COPY for the registrar; the kernel registry entry + ai-lab persona stay
+# framework-resident (drone/email precedent).
+# ─────────────────────────────────────────────────────────────────────────────
+bots:
+  - agentId: b00d0000-0000-0000-0000-000000000001
+    name: world-analyst
+    persona: personas/world-analyst.yaml
+    role: intelligence/world-analyst
+    capabilities:
+      - world-query
+      - sentiment-analysis
+      - news-ingestion
+      - entity-extraction
+      - bias-analysis
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TOOLS — route-backed reads (executorType api, inside /api/world) under the
+# caller. Legacy CLI tools world_sentiment, world_neighbors, world_metric,
+# world_pulls, world_entities, and world_contribute were retired in 1.4.9.
+# ─────────────────────────────────────────────────────────────────────────────
+tools:
+  - name: world_ingest
+    displayName: Ingest World News
+    type: cli
+    category: intelligence
+    description: >-
+      Fetch, classify, and ingest current news for a subject across the registered feeds
+      into the shared graph + series (sources are rated later, on read, from what is stored).
+      Use to create or freshen a subject before reading it. Input: {q, entity, label?,
+      sources?, limit?}.
+    executor:
+      executorType: cli
+      cliCommand: node /app/scripts/oshal-world.js ingest {input}
+    defaultAuthMode: auto
+    requiresApproval: false
+    timeoutMs: 120000
+    inputSchema:
+      type: object
+      properties:
+        q: { type: string, description: "search query, e.g. 'Nvidia earnings'" }
+        entity: { type: string, description: "world:<type>:<key> to attach results to" }
+        label: { type: string, description: "display label (default = q)" }
+        sources: { type: array, items: { type: string }, description: "feed ids (default google-news,bing-news)" }
+        limit: { type: integer, description: "items per feed variant (default 10)" }
+      required: [q, entity]
+    usageInstructions: >-
+      Call with {q, entity, label?}. Returns per-source fetched/unique/new counts and
+      usedLlm. After ingesting, read with world-sentiment / world-neighbors.
+    routingTags: [world, news, ingest, feeds]
+    skills: [world-graph, news-aggregation]
+    tags: [world-intelligence]
+
+  # Native kernel: route-backed reads (executorType api, inside /api/world) under the caller.
+  - name: world-entities
+    displayName: Tracked World Subjects
+    type: api
+    category: intelligence
+    description: The subjects the world archive already tracks, with their canonical ids (world:ticker:nvda, world:market:us, world:topic:world-news), item counts and last-seen times.
+    executor: { executorType: api, apiEndpoint: "GET /api/world/entities?limit=200" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} FIRST and take the subject's id exactly as listed (a stock is world:ticker:<symbol>). Never make an id up.
+    tags: [world-intelligence, route-backed]
+  - name: world-sentiment
+    displayName: World Sentiment (bias-aware)
+    type: api
+    category: intelligence
+    description: Bias-aware sentiment for one tracked subject over the last 3 days, read through oshal's observed outlet ratings (a longer window exceeds what one tool answer may carry).
+    executor: { executorType: api, apiEndpoint: "GET /api/world/sentiment?entity={input.entity}&days=3" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        entity: { type: string, description: "an id from world-entities, e.g. world:ticker:nvda" }
+      required: [entity]
+    usageInstructions: Read the lean axis and consensus; never report the naive average as the sentiment. An error answer means the read failed; say so.
+    tags: [world-intelligence, route-backed]
+  - name: world-metric
+    displayName: World Sentiment Trend
+    type: api
+    category: intelligence
+    description: The average sentiment and point count for one tracked subject over the last 30 days.
+    executor: { executorType: api, apiEndpoint: "GET /api/world/metric?entity={input.entity}&metric=sentiment&days=30" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        entity: { type: string, description: "an id from world-entities" }
+      required: [entity]
+    usageInstructions: Quote avg and points as returned, with the 30-day window.
+    tags: [world-intelligence, route-backed]
+  - name: world-pulls
+    displayName: World Coverage
+    type: api
+    category: intelligence
+    description: How much coverage was pulled for one tracked subject over the last 7 days, per feed.
+    executor: { executorType: api, apiEndpoint: "GET /api/world/pulls?entity={input.entity}&days=7" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        entity: { type: string, description: "an id from world-entities" }
+      required: [entity]
+    usageInstructions: Use to say how fresh and how broad the coverage is.
+    tags: [world-intelligence, route-backed]
+  - name: world-neighbors
+    displayName: World Co-mentions
+    type: api
+    category: intelligence
+    description: The people, organisations and tickers co-mentioned with one tracked subject.
+    executor: { executorType: api, apiEndpoint: "GET /api/world/neighbors?id={input.entity}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        entity: { type: string, description: "an id from world-entities" }
+      required: [entity]
+    usageInstructions: An empty list means no co-mentions are recorded.
+    tags: [world-intelligence, route-backed]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COCKPIT UI SURFACE — one ribbon icon opens the World Intelligence dashboard
+# (served by the packaged route at /api/world/app; the HTML is bundled with the
+# package surface, while the shared data engine is a declared kernel skill).
+# ─────────────────────────────────────────────────────────────────────────────
+summary:
+  path: /api/world/home-summary
+  metricsPointer: /metrics
+  itemsPointer: /items
+integrations:
+  offers:
+    - id: review-sales
+      label: Review with Sales
+      targetApp: intelligent-sales
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: explore-venture
+      label: Explore as a venture
+      targetApp: venture-plan
+      targetAction: research-idea
+      contextType: research-brief
+      version: 1
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-campaign
+      label: Prepare a campaign
+      targetApp: marketing-engine
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+
+ui:
+  static:
+    - toolName: world-dashboard
+      label: World Intelligence
+      icon: codicon codicon-globe
+      iframeUrl: /api/world/app
+      section: top
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ROUTES — the packaged surface router, mounted /api/world on activation. (In
+# core server.ts this was createWorldRoutes mounted WITHOUT auth middleware —
+# ADR-085 D2: auth: public is EXACTLY what the kernel mounted.) requiresAuth
+# false: machine feeders post with WORLD_INGEST_TOKEN (fail-closed — an unset
+# token rejects every write); reads + the surface shell are open by design
+# (shared world feed, no per-user data); the whole surface 503s unless
+# ENABLE_WORLD_INTELLIGENCE is configured.
+# ─────────────────────────────────────────────────────────────────────────────
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/world/home-summary
+    auth: oidc
+  # 1.4.0 — the operator Sources & schedules page and its source switches. auth: operator puts
+  # requiresAuth + requiresOperator on the mount, so none of it reaches a non-operator. The kernel's
+  # mounter runs the longest matching mount first, so this path is reached before the public
+  # /api/world router. The schedules on the page are read and changed through core's operator
+  # routes (/api/swarm/apps/world/schedules).
+  - module: routes/world-operations.js
+    factory: createWorldOperationsRoutes
+    mountPath: /api/world/operations
+    auth: operator
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/world/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/world-routes.js
+    factory: createWorldRoutes
+    mountPath: /api/world
+    auth: public   # what core server.ts ACTUALLY mounted (ADR-085 D2)
+    requiresAuth: false
+    requiresContext: false
+
+# ─────────────────────────────────────────────────────────────────────────────
+# WORKFLOW — tickets of type 'world' route to the analyst (queue == app name).
+# ─────────────────────────────────────────────────────────────────────────────
+# The bot a Jarvis creation request goes to (its own workflow bot).
+chatBot: world-analyst
+
+ticketType: world
+workflow:
+  name: World Intelligence Pipeline
+  pipeline: world
+  workerBot: world-analyst
+  phases:
+    - intake     # scope the subject to a world entity id
+    - gather     # ingest/freshen news if needed
+    - analyze    # bias-aware sentiment + entity graph + trend
+    - deliver    # signal-first, bias-contextualized answer
+
+# ─────────────────────────────────────────────────────────────────────────────
+# RIBBON VISIBILITY — focus mode for /cockpit?app=world. Keep the chat panel so you
+# can ask the analyst directly.
+# ─────────────────────────────────────────────────────────────────────────────
+ribbon:
+  hideFrameworkItems:
+    - addressbook
+    - logs
+    - operations
+  defaultView: world-dashboard

@@ -1,0 +1,151 @@
+# CHANGE LOG
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register unit/acceptance and host-process bridge dev-shim test cases for Audio Studio (audio).
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.2.2: register phone-first-screen (lane mobilesweep1).
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Register real source browser persistence, refusal and decoded desktop/phone artifact workflows.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register explicit installed native-session acceptance for a dedicated empty original-owner account.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Register audio-tool-routes covering audio-editing-contract and audio-list-mixdowns over real SQLite, CAS, and DSP routes.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Register audio-list-projects, audio-read-project, audio-new-project, audio-apply-edits, audio-render-mixdown, audio-ingest-stem, audio-tts-generate, audio-live-modulate, audio-live-publish, and audio-concierge-adjust on audio-acceptance and audio-dev-shim.
+version: 1
+cases:
+  - id: audio-acceptance
+    name: Audio Studio multitrack editing, DSP mixdown, TTS personas, concierge surface bridge, and tenant isolation
+    purpose: With real disposable SQLite/DSP and explicit caller/TTS fixtures, verify smoke readiness, home summary, RBAC, editing contract, optimistic revision locking, CAS deduplication, stereo mixdown rendering, TTS personas, live modulation, concierge adjustments, and screen standard compliance.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audio-acceptance.test.cjs
+    expected:
+      - Package smoke probe and home-summary metrics return truthful per-owner project, stem, and mixdown counts.
+      - Role-based access control and personal-scope guards reject viewer mutations and caller-supplied tenant selectors.
+      - Optimistic concurrency control rejects stale baseRevision edits with HTTP 409 revision_conflict.
+      - Studio workbench UI adheres to OSHAL Screen Standard (data-theme="midnight", surface-themes.css, table.js, zero stray hex colors).
+      - Editor tool endpoints audio-list-projects, audio-read-project, audio-new-project, audio-apply-edits, audio-render-mixdown, and audio-ingest-stem enforce owner isolation, CAS deduplication, and revision checks.
+      - Voice and concierge tool endpoints audio-tts-generate, audio-live-modulate, audio-live-publish, and audio-concierge-adjust validate inputs and return bounded DSP outputs.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: studio-workflow-browser
+    name: Audio saved sessions and decoded desktop and phone exports
+    purpose: Drive the actual Audio page, routes, SQLite and CAS; authenticate only through explicit local header/cookie fixtures and serve genuine kernel shared UI assets. Source proof does not qualify installed admission or a provider.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audio-workflow-browser.test.cjs
+    expected:
+      - Removed saved tracks stay absent after save/reopen; empty and new sessions clear previous tracks while first Save preserves an imported draft.
+      - A concurrent newly added stem survives explicit deletion, denied saves retain pending edits for retry, and oversized revisions refuse without silent truncation.
+      - Zero reverb and channel edits persist; real WAV and MP3 downloads independently decode to one-second stereo audio whose channel energy follows desktop and touch-phone pan edits.
+    prerequisites: [runner:node-test, runtime:chromium, runtime:kernel-shared-ui, runtime:ffmpeg-ffprobe]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the fixture browser/server/SQLite and remove only the unique audio-workflow temporary directory. Explicit review proof copies are retained only when requested by the proof-directory environment variable. No production data or account is used.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: installed-studio-workflow
+    name: Installed Audio authoring and verified stereo exports
+    purpose: >-
+      With an explicitly designated dedicated empty Audio editor owner, run
+      node audio/tests/installed-workflow-acceptance.mjs --execute using
+      OSHAL_AUDIO_ACCEPTANCE_BASE_URL, OSHAL_AUDIO_ACCEPTANCE_TOKEN,
+      OSHAL_AUDIO_ACCEPTANCE_DISPOSABLE_OWNER=1, OSHAL_AUDIO_ACCEPTANCE_OUTPUT
+      and STORE_CI_TOOLCHAIN. Mint a real native session, use actual desktop/phone
+      controls, independently decode outputs and clean only captured test resources.
+      The script cannot create people or grant roles.
+    level: live
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/installed-workflow-acceptance.mjs
+    expected:
+      - RESULT reports pass only after native admission, actual create/import/edit/save/reopen, desktop WAV/MP3 and phone MP3 download with measured codec, duration, channels, peak and audible saved pan.
+      - Exact captured projects read back as 404, the dedicated owner's orphan metadata is cleaned, captured blob access reads 404, and the minted native session is revoked. Any incomplete cleanup fails the case; a private recovery journal is retained.
+    prerequisites: [runner:node, credential:audio-test-owner, install:audio, runtime:chromium, runtime:ffmpeg-ffprobe]
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: Require a dedicated empty test owner; delete only captured projects and their dedicated-owner orphan metadata, revoke only the minted native session and close headless browsers. Retain measured artifacts/results; keep the private recovery journal if cleanup fails. Caller manages the test account and role lifecycle.
+    limits:
+      timeoutMs: 240000
+      maxMemoryMb: 1024
+    installation: never
+
+  - id: audio-dev-shim
+    name: Native host-process bridge runner (runner.js) JSON-RPC shim verification
+    purpose: Boot audio inside the OSHAL host-process bridge runner over stdio JSON-RPC and verify route mounts, catalog bindings, UI assets, lastingStorage persistence, and fail-closed denials.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audio-dev-shim.test.cjs
+    expected:
+      - Every HTTP route and UI asset resolves to one unambiguous catalog permission binding in runner.js.
+      - Project state and CAS blobs persist inside OSHAL_PACKAGE_DATA_DIR with zero writes to the package source directory.
+      - Unprivileged calls fail closed with 403 application_resource_denied.
+      - Host-process runner bridge routes audio-list-projects, audio-read-project, audio-new-project, audio-apply-edits, audio-render-mixdown, and audio-concierge-adjust under declared bindings.
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: phone-first-screen
+    name: Audio Studio opens on its tracks on a phone
+    purpose: "Guard 1.2.2 (lane mobilesweep1): the real studio page with its own scripts in a stand-in for Today, at 412x915, 390x844 and 360x780 with touch and at 1440x900."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audio-phone-first-screen.test.cjs
+    expected:
+      - On a phone the first track starts within the top 30% of the screen (it was 617 px, 67%), under one transport row (Play, Pause, Stop, Record Take and the time), with the formula macros as one row after the tracks.
+      - Pause, Stop and Record Take keep their names as icons; the kicker is not drawn on a phone; the desktop keeps its kicker, one transport bar with the LUFS meter, and its macros.
+      - No sideways scroll, nothing to tap under the floating Jarvis button at the end, no write and no page error on open.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 180000
+    installation: never
+  - id: audio-tool-routes
+    name: Audio editing contract and project mixdowns tool routes
+    purpose: >-
+      Drive GET /api/audio/editor/editing-contract and GET /api/audio/editor/projects/:id/mixdowns behind
+      audio-editing-contract and audio-list-mixdowns over real SQLite, CAS, and DSP mixdown rendering,
+      asserting contract shape, rendered mixdown listing, two-arm owner isolation, and 400/401 refusals.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audio-tool-routes.test.cjs
+    expected:
+      - Manifest declares audio-editing-contract and audio-list-mixdowns backed by their editor routes.
+      - GET /api/audio/editor/editing-contract returns the canonical contract to authorized callers and refuses unauthenticated (401) and scope-spoofed (400) requests.
+      - GET /api/audio/editor/projects/:id/mixdowns lists rendered owner mixdowns while isolating a different OIDC issuer (empty list) and refusing unauthenticated requests (401).
+    prerequisites:
+      - runner:node-test
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Closes the loopback HTTP server and deletes the unique temporary SQLite/CAS directory in test.after.
+    limits:
+      timeoutMs: 30000
+    installation: never

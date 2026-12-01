@@ -1,0 +1,1409 @@
+<!doctype html>
+<html lang="en" data-theme="light-blue" data-ds-category="collection" data-ds-first-action="type">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OSHAL Shopping</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience views (ADR-164 D6). This concierge page is Shopping's first surface, so the shells frame it: Studio, Orbit
+     and Commons with ?audience=company, Jarvis with ?audience=family. The page then answers with the shopper's saved
+     cart and lists from the SAME /api/purchasing reads as the dashboard's family view, painted by the shared kit: the
+     company view is the cart as a table (quantity, unit and line price, the whole-cent total the routes' cart-totals
+     module computes), the lists and the five-day checkout-link count; the family view is the household list in the
+     dashboard's own words. On open it reads only /lists, the active list's /items and /home-summary: never /cart (the
+     concierge's own read), never /deals or /search (the Walmart catalog), never the concierge, the profile or a
+     write. Buying stays in the full page; the escape opens Shopping in the cockpit. Any other request runs the full
+     concierge below unchanged (its start, the assistant rail and the handoff module are gated on the kit's decision),
+     and so does a core without the shared kit. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<style>
+  /* This page pins its body to the viewport and hides overflow for its own layout; under an audience view the kit's
+     root must be free to grow and scroll. */
+  html[data-audience] body { height: auto; overflow: auto; }
+</style>
+<script src="/shared/ui/js/app-view.js"></script>
+<!-- CHANGE LOG
+     1 | maintainer@emeraldcoastsystemsgroup.com | The Shopping Concierge printed its reply's Markdown raw ('configured with the
+       status: **NO WALMART RAIL**'). A reply now renders through the shared escape-first renderer
+       (/shared/ui/js/simple-chat.js, SimpleChat.renderMarkdown: bold, lists, code, safe links only); without the kit it
+       stays plain text.
+     2 | maintainer@emeraldcoastsystemsgroup.com | UX audit sweep (purchasing--shop-concierge, D1=glass, D2=c): 100dvh natural
+       scroll instead of clipped 100vh overflow:hidden, shared glass sheet, and theme-derived tokens.
+     3 | maintainer@emeraldcoastsystemsgroup.com | Shopping 1.5.1 (Roger, 2026-11-16/17: one concierge chat window everywhere):
+       the assistant panel no longer draws a bespoke chat over POST /api/purchasing/chat or loads simple-chat.js; it mounts
+       the kernel's one chat window (/shared/ui/js/jarvis-chat-frame.js) as Shopping Concierge (purchasing /
+       shopping-concierge), supplies screen_state before each turn, refreshes the cart when an approval card runs, and
+       routes plan-purchase briefs into the window's message box. -->
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var FULL = '/cockpit/?app=purchasing', KICKER = 'Productivity · Shopping', ROWS = 12, LINES = 30;
+  function call(path) {
+    return fetch('/api/purchasing' + path, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; } return j; });
+    });
+  }
+  function refused(e) { return !!e && (e.status === 401 || e.status === 403); }
+  // The home summary is its own mount and may fail on its own: the cart still shows and the checkout-link count reads as unknown.
+  function summary() { return call('/home-summary').catch(function (e) { if (refused(e)) throw e; return null; }); }
+  function isPending(item) { return !item.status || item.status === 'pending'; }
+  function isActive(list) { return !list.status || list.status === 'active'; }
+  // The same pick as the routes' GET /cart: the oldest list still active (GET /lists is ordered by creation).
+  function activeList(lists) { return lists.filter(isActive)[0] || null; }
+  function stamp(value) { var t = new Date(String(value)).getTime(); return isFinite(t) ? t : 0; }
+  function newestFirst(items) { return items.slice().sort(function (a, b) { return stamp(b.created_at) - stamp(a.created_at); }); }
+  // Whole cents as the routes' cart-totals module counts them: an empty, unreadable, negative or oversized unit price is
+  // no price (the line is counted, never priced at zero), and a line's quantity counts from 1 to 10.
+  function cents(v) {
+    if (v === null || v === undefined || v === '') return null;
+    var n = typeof v === 'number' ? v : Number(String(v).trim());
+    if (!isFinite(n) || n < 0) return null;
+    var c = Math.round(n * 100); return c <= 99999999 ? c : null;
+  }
+  function qty(v) { var n = Math.floor(Number(v)); return isFinite(n) && n >= 1 ? Math.min(10, n) : 1; }
+  function total(items) { return items.reduce(function (t, i) { var c = cents(i.unit_price); if (c === null) t.unpriced += 1; else t.cents += c * qty(i.quantity); return t; }, { cents: 0, unpriced: 0 }); }
+  // A count the summary could not read arrives as the word 'Unavailable': that is unknown, never a number.
+  function handoffs(sum) { var m = ((sum && sum.metrics) || []).filter(function (x) { return x.id === 'shopping-handoffs-5d'; })[0]; return m && m.value !== 'Unavailable' ? m : null; }
+  function linksStat(sum, label) { var m = handoffs(sum); return { id: 'handoffs', label: label, value: m ? m.value : '—', hint: m ? 'Not confirmed purchases' : 'Could not check' }; }
+  // Everything both views paint, from three owner-scoped reads; with no active list the items are not read.
+  function load() {
+    return Promise.all([call('/lists'), summary()]).then(function (r) {
+      var lists = r[0].lists || [], list = activeList(lists);
+      return (list ? call('/lists/' + encodeURIComponent(list.list_id) + '/items') : Promise.resolve({ items: [] })).then(function (j) {
+        return { lists: lists, list: list, items: (j.items || []).filter(isPending), sum: r[1] };
+      });
+    });
+  }
+  // A refusal is a state of its own; a server failure names its status, never the route's raw (database) message.
+  function settle(kicker, words) {
+    return function (e) {
+      if (!refused(e)) throw e && e.status >= 500 ? new Error('Shopping could not read the ' + words.noun + ' (HTTP ' + e.status + ').') : e;
+      return { kicker: kicker, title: e.status === 401 ? words.signIn : 'This account cannot open Shopping',
+        lede: e.status === 401 ? words.signedOut : 'The Shopping routes refused this account (HTTP 403).' };
+    };
+  }
+  function cartRow(item) {
+    var c = cents(item.unit_price), q = qty(item.quantity);
+    return [item.title || 'Untitled', { text: String(q) }, { text: c === null ? 'no price' : A.money(c / 100), tone: c === null ? 'warn' : null },
+      { text: c === null ? '—' : A.money(c * q / 100) }, A.when(item.created_at)];
+  }
+  function listRow(l, list) {
+    var picked = !!list && l.list_id === list.list_id, status = isActive(l) ? 'Active' : l.status === 'archived' ? 'Archived' : String(l.status);
+    return [l.name || 'My List', { text: picked ? 'Active · the cart' : status, tone: picked ? 'ok' : null }, { text: String(Number(l.item_count) || 0) }, A.date(l.created_at)];
+  }
+  function companyStats(d) {
+    var t = total(d.items), archived = d.lists.filter(function (l) { return l.status === 'archived'; }).length;
+    return [
+      { id: 'lines', label: 'Cart lines', value: d.items.length },
+      { id: 'total', label: 'Cart total', value: d.list ? A.money(t.cents / 100) : '—', hint: t.unpriced ? t.unpriced + ' without a price' : null, tone: t.unpriced ? 'warn' : null },
+      { id: 'lists', label: 'Active lists', value: d.lists.filter(isActive).length, hint: archived ? archived + ' archived' : null },
+      linksStat(d.sum, 'Checkout links / 5 days')
+    ];
+  }
+  function companyHead(d) {
+    var n = d.items.length, last = newestFirst(d.items)[0], name = d.list ? (d.list.name || 'My List') : '';
+    if (!d.list) return { title: 'No cart yet', lede: 'Nothing has been added yet. Open Shopping to search the catalog and build a cart.' };
+    if (!n) return { title: 'The cart is empty', lede: name + ' has nothing pending. Open Shopping to add products.' };
+    return { title: n === 1 ? '1 line in the cart' : n + ' lines in the cart', lede: name + ' · last added ' + A.when(last.created_at) + '. Checkout hands the cart to Walmart; nothing is charged here.' };
+  }
+  function companyModel(d) {
+    var head = companyHead(d), rows = newestFirst(d.items);
+    return {
+      kicker: KICKER, title: head.title, lede: head.lede, stats: companyStats(d),
+      sections: [
+        { kind: 'table', id: 'cart', title: 'Cart lines', wide: true, empty: d.list ? 'Nothing in the cart yet.' : 'No cart yet.',
+          columns: ['Item', { label: 'Qty', align: 'right' }, { label: 'Unit', align: 'right' }, { label: 'Line', align: 'right' }, 'Added'], rows: rows.slice(0, ROWS).map(cartRow),
+          note: d.sum && d.sum.partial ? 'Some saved shopping data could not be checked.' : rows.length > ROWS ? 'The newest ' + ROWS + ' of ' + rows.length + ' lines. Open Shopping for the whole cart.' : null },
+        { kind: 'table', id: 'lists', title: 'Lists', empty: 'No lists yet.', columns: ['List', 'Status', { label: 'Pending', align: 'right' }, 'Started'],
+          rows: d.lists.map(function (l) { return listRow(l, d.list); }) }
+      ]
+    };
+  }
+  function line(item) { var c = cents(item.unit_price); return { icon: '🛒', title: item.title || 'Untitled', text: '×' + (Number(item.quantity) || 1) + ' · ' + (c === null ? 'no price yet' : A.money(c / 100) + ' each'), meta: 'added ' + A.when(item.created_at) }; }
+  function tile(l) { var n = Number(l.item_count) || 0; return { icon: '📝', title: l.name || 'My List', text: n === 1 ? '1 thing on it' : n + ' things on it', meta: 'started ' + A.when(l.created_at), badge: l.status === 'archived' ? 'Archived' : null }; }
+  function familyLede(d, last) {
+    if (!d.list) return 'Nothing has been started yet. Open Shopping to start a list.';
+    if (!d.items.length) return 'The list is empty. Add things in Shopping or on the home list.';
+    return d.items.length + (d.items.length === 1 ? ' thing' : ' things') + ' to pick up. Newest: ' + (last.title || 'Untitled') + ', added ' + A.when(last.created_at) + '.';
+  }
+  function familyModel(d) {
+    var others = d.lists.filter(function (l) { return !d.list || l.list_id !== d.list.list_id; }), last = newestFirst(d.items)[0], n = d.items.length;
+    return {
+      kicker: 'Our list', title: d.list ? (d.list.name || 'My List') : 'No list yet', lede: familyLede(d, last),
+      actions: [{ label: 'Open the shopping list', primary: true, onClick: function () { A.open(FULL); } }],
+      stats: [
+        { id: 'pending', label: 'On the list', value: n },
+        { id: 'lists', label: 'Lists', value: d.lists.length },
+        { id: 'added', label: 'Last added', value: last ? A.when(last.created_at) : '—' },
+        linksStat(d.sum, 'Checkout links, 5 days')
+      ],
+      sections: [
+        { kind: 'list', id: 'items', title: 'On the list', empty: d.list ? 'Nothing on the list yet.' : 'No list yet.', items: d.items.slice(0, LINES).map(line),
+          note: d.sum && d.sum.partial ? 'Some saved shopping data could not be checked.' : n > LINES ? 'The first ' + LINES + ' of ' + n + '. Open Shopping for the whole list.' : null },
+        others.length ? { kind: 'tiles', id: 'lists', title: 'Other lists', items: others.map(tile) } : null
+      ]
+    };
+  }
+  function company() {
+    return load().then(companyModel).catch(settle(KICKER, { noun: 'cart', signIn: 'Sign in to see the shopping cart',
+      signedOut: 'Shopping shows the cart of whoever is signed in, and this session is not signed in.' }));
+  }
+  function family() {
+    return load().then(familyModel).catch(settle('Our list', { noun: 'list', signIn: 'Sign in to see the shopping list',
+      signedOut: 'Shopping shows the list of whoever is signed in, and this session is not signed in.' }));
+  }
+  A.boot({ app: 'purchasing', escapeLabel: 'Open Shopping in the cockpit', audiences: { company: company, family: family } });
+})();
+</script>
+<style>
+  :root {
+    --bg: var(--bg-primary, #0f1117);
+    --surface: var(--bg-card, #171a22);
+    --surface-2: var(--bg-tertiary, #202430);
+    --line: var(--border-color, rgba(255,255,255,.1));
+    --text: var(--text-primary, #f7f8fc);
+    --muted: var(--text-secondary, #a8adba);
+    --dim: var(--text-muted, #747b8e);
+    --accent: var(--accent-primary, #8b7cf6);
+    --accent-2: var(--accent-primary-hover, #6f5ce8);
+    --ok: var(--status-success, #30c48d);
+    --warn: var(--status-warning, #f4b64a);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    min-height: 100dvh;
+    overflow-y: auto;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  button, input { font: inherit; }
+  button { cursor: pointer; }
+  .app {
+    min-height: 100dvh;
+    display: grid;
+    grid-template-rows: auto 1fr;
+  }
+  .topbar {
+    min-height: 58px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 18px;
+    border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--surface) 96%, transparent);
+  }
+  .mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff;
+    font-weight: 900;
+  }
+  .brand { font-weight: 850; line-height: 1.05; }
+  .brand small {
+    display: block;
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 650;
+    text-transform: uppercase;
+  }
+  .conn {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--dim);
+  }
+  .dot.on { background: var(--ok); }
+  .layout {
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 420px);
+    gap: 10px;
+    padding: 10px;
+  }
+  .shop,
+  .side {
+    min-height: 0;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .shop {
+    display: grid;
+    grid-template-rows: auto auto 1fr;
+  }
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
+    gap: 12px;
+    padding: 14px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-2);
+  }
+  h1 { margin: 0; font-size: 23px; line-height: 1.1; }
+  .subcopy { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+  .ship-row,
+  .search-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .ship-row { margin-top: 10px; }
+  .input {
+    width: 100%;
+    min-height: 42px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    padding: 0 12px;
+    outline: 0;
+    font-size: 16px;
+  }
+  .input:focus { border-color: var(--accent); }
+  .btn {
+    min-height: 38px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: 800;
+    padding: 0 12px;
+  }
+  .btn.primary {
+    border-color: transparent;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff;
+  }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .chips {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+  .chip {
+    min-height: 32px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(255,255,255,.04);
+    color: var(--text);
+    padding: 0 11px;
+    font-size: 12px;
+    font-weight: 750;
+  }
+  .chip.active { background: var(--accent); color: #fff; border-color: transparent; }
+  .profile-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .mini {
+    min-width: 0;
+    min-height: 54px;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(255,255,255,.035);
+  }
+  .mini b {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+  .mini span {
+    display: block;
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .results {
+    min-height: 0;
+    overflow: auto;
+    padding: 12px 14px 16px;
+  }
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .section-head h2 { margin: 0; font-size: 18px; }
+  .section-head span { color: var(--muted); font-size: 12px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+  }
+  .card {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(255,255,255,.04);
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .card:hover { border-color: rgba(139,124,246,.6); }
+  .photo {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    background: linear-gradient(135deg, #29303b, #171a22);
+  }
+  .photo img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .fallback {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: rgba(255,255,255,.82);
+    font-size: 34px;
+    font-weight: 900;
+  }
+  .badge {
+    position: absolute;
+    left: 8px;
+    top: 8px;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: rgba(0,0,0,.62);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 850;
+  }
+  .card-body { padding: 10px; }
+  .card-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 850;
+  }
+  .card-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 5px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .price { color: var(--accent); font-weight: 900; }
+  .add {
+    width: 100%;
+    min-height: 34px;
+    margin-top: 9px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(139,124,246,.14);
+    color: #d8d3ff;
+    font-weight: 850;
+  }
+  .side {
+    display: grid;
+    grid-template-rows: auto auto minmax(400px, 1fr);
+  }
+  .panel {
+    min-height: 0;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+  }
+  .assistant-panel {
+    grid-template-rows: auto auto minmax(380px, 1fr);
+  }
+  .panel + .panel { border-top: 1px solid var(--line); }
+  .panel-head {
+    padding: 12px 14px 9px;
+    border-bottom: 1px solid var(--line);
+  }
+  .panel-head h2 { margin: 0; font-size: 17px; }
+  .panel-head p { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.35; }
+  .compare-body,
+  .cart-body {
+    min-height: 0;
+    overflow: auto;
+    padding: 10px 12px;
+  }
+  .hero-product {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .thumb {
+    width: 72px;
+    height: 72px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--surface-2);
+    display: grid;
+    place-items: center;
+    font-weight: 900;
+  }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .hero-product b {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+  }
+  .hero-product span { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+  .compare-list {
+    display: grid;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .compare-row,
+  .cart-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+    padding: 9px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(255,255,255,.035);
+  }
+  .compare-row strong,
+  .cart-row strong {
+    display: block;
+    font-size: 13px;
+  }
+  .compare-row span,
+  .cart-row span {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .compare-row .vendor-price,
+  .cart-row .vendor-price {
+    color: var(--accent);
+    font-weight: 900;
+    white-space: nowrap;
+  }
+  .cart-footer {
+    display: grid;
+    gap: 8px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--line);
+  }
+  .total {
+    display: flex;
+    justify-content: space-between;
+    font-weight: 900;
+  }
+  .note { color: var(--muted); font-size: 11px; line-height: 1.35; }
+  /* 1.5.1: Shopping Concierge is the kernel's one chat window (jarvis-chat-frame.js); it fills the assistant panel. */
+  .concierge-host {
+    min-height: 380px;
+    height: clamp(380px, 46vh, 480px);
+    display: flex;
+  }
+  .concierge-host .jarvis-chat-frame {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+  }
+  .concierge-host.assistant-unavailable {
+    height: auto;
+    min-height: 0;
+    padding: 12px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .empty {
+    color: var(--muted);
+    padding: 22px 10px;
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 900;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease;
+    z-index: 10;
+  }
+  .toast.show { opacity: 1; }
+  @media (max-width: 1180px) {
+    .layout { grid-template-columns: 1fr; }
+    .side { grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); grid-template-rows: 360px 340px; }
+    .assistant-panel { grid-column: 1 / -1; }
+  }
+  @media (max-width: 760px) {
+    body { height: auto; overflow: auto; }
+    .app { height: auto; display: block; }
+    .layout { display: block; padding: 8px; }
+    .shop, .side { margin-bottom: 8px; }
+    .shop { display: block; }
+    .hero { grid-template-columns: 1fr; }
+    .profile-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .side { display: block; }
+    .panel { min-height: 300px; }
+    .concierge-host { min-height: 480px; height: 500px; }
+    .conn { display: none; }
+  }
+
+  /* Theme-aware polish layer. Keep this after the legacy rules so light/dark cockpit
+     tokens win over the original dark mockup colors. */
+  :root {
+    --shop-control: color-mix(in srgb, var(--surface-2) 70%, var(--bg));
+    --shop-control-strong: color-mix(in srgb, var(--surface-2) 88%, var(--text) 4%);
+    --shop-hero: color-mix(in srgb, var(--surface) 86%, transparent);
+    --shop-card: color-mix(in srgb, var(--surface) 92%, transparent);
+    --shop-shadow: 0 18px 48px rgba(15, 23, 42, .12);
+    --shop-shadow-strong: 0 22px 70px rgba(15, 23, 42, .18);
+  }
+
+  body {
+    background:
+      radial-gradient(circle at 10% 10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 34rem),
+      linear-gradient(135deg, var(--bg), color-mix(in srgb, var(--bg) 68%, var(--surface)));
+  }
+
+  .topbar {
+    background: color-mix(in srgb, var(--surface) 86%, transparent);
+    box-shadow: var(--shop-shadow);
+    backdrop-filter: blur(18px) saturate(130%);
+    -webkit-backdrop-filter: blur(18px) saturate(130%);
+  }
+
+  .shop,
+  .side,
+  .panel,
+  .mini,
+  .card,
+  .compare-row,
+  .cart-row {
+    background: var(--shop-card);
+    box-shadow: var(--shop-shadow);
+  }
+
+  .shop,
+  .side {
+    border-radius: 14px;
+  }
+
+  .hero {
+    border-bottom-color: var(--line);
+    background:
+      linear-gradient(135deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent 52%),
+      var(--shop-hero);
+  }
+
+  h1 {
+    font-size: clamp(26px, 3vw, 40px);
+    letter-spacing: 0;
+  }
+
+  .input {
+    border-color: color-mix(in srgb, var(--line) 82%, transparent);
+    background: var(--shop-control);
+    color: var(--text);
+  }
+
+  .input::placeholder {
+    color: color-mix(in srgb, var(--muted) 80%, transparent);
+  }
+
+  .btn,
+  .chip,
+  .add {
+    border-color: color-mix(in srgb, var(--line) 86%, transparent);
+    background: var(--shop-control);
+    color: var(--text);
+    box-shadow: none;
+  }
+
+  .btn:hover,
+  .chip:hover,
+  .add:hover {
+    border-color: color-mix(in srgb, var(--accent) 56%, var(--line));
+    background: var(--shop-control-strong);
+  }
+
+  .btn.primary,
+  .chip.active,
+  .toast {
+    border-color: transparent;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #fff;
+  }
+
+  .add {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  }
+
+  .card {
+    border-radius: 14px;
+    transition: transform .14s ease, border-color .14s ease, box-shadow .14s ease;
+  }
+
+  .card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shop-shadow-strong);
+  }
+
+  .photo {
+    background:
+      radial-gradient(circle at 28% 22%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 44%),
+      color-mix(in srgb, var(--surface-2) 75%, var(--bg));
+  }
+
+  .fallback {
+    color: color-mix(in srgb, var(--text) 88%, transparent);
+  }
+
+  .badge {
+    background: color-mix(in srgb, var(--text) 82%, transparent);
+    color: var(--bg);
+  }
+
+  .panel-head,
+  .cart-footer {
+    background: color-mix(in srgb, var(--surface) 70%, transparent);
+  }
+
+  .price,
+  .vendor-price {
+    color: var(--accent);
+  }
+
+  /* The assistant rail's cards. Class names are the ones the SHARED surface-bridge client renders
+     (bridge-propose / bridge-confirm / bridge-cancel / bridge-notice); a checkout the concierge or
+     the floating assistant proposes lands here and opens nothing until the shopper confirms. */
+  .bridge-dock:empty { display: none; }
+  .bridge-dock { display: grid; gap: 8px; }
+  .bridge-propose {
+    display: grid;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--accent);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  }
+  .bridge-propose p { margin: 0; font-size: 13px; line-height: 1.4; }
+  .bridge-confirm,
+  .bridge-cancel {
+    min-height: 36px;
+    border-radius: 8px;
+    font-weight: 850;
+    border: 1px solid var(--line);
+    background: var(--shop-control);
+    color: var(--text);
+  }
+  .bridge-confirm { border-color: transparent; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; }
+  .bridge-option { display: grid; gap: 2px; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--shop-control); color: var(--text); }
+  .bridge-option-desc { color: var(--muted); font-size: 12px; }
+  .bridge-notices { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: grid; gap: 6px; z-index: 11; width: min(420px, calc(100vw - 20px)); }
+  .bridge-notice { padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shop-shadow); font-size: 13px; }
+  .bridge-notice-warn, .bridge-notice-error { border-color: var(--warn); }
+</style>
+<script>
+(function(){
+  const map = {
+    '--bg':'--bg-primary',
+    '--surface':'--bg-card',
+    '--surface-2':'--bg-secondary',
+    '--line':'--border-color',
+    '--text':'--text-primary',
+    '--muted':'--text-secondary',
+    '--dim':'--text-muted',
+    '--accent':'--accent-primary',
+    '--accent-2':'--accent-primary-hover',
+    '--ok':'--status-success',
+    '--warn':'--status-warning'
+  };
+  function sync(){
+    try {
+      const parentWindow = window.parent && window.parent !== window ? window.parent : null;
+      if (!parentWindow) return;
+      const computed = parentWindow.getComputedStyle(parentWindow.document.documentElement);
+      // Theme-sync copies the cockpit's tokens ONLY as a matched set: the parent must name both --bg-primary and --text-primary; otherwise the copied properties are removed and this page keeps its own palette (the native cockpit names --text-primary #f8fafc and no --bg-primary, which put near-white text on a light page).
+      if (!computed.getPropertyValue('--bg-primary').trim() || !computed.getPropertyValue('--text-primary').trim()) {
+        for (const localName in map) document.documentElement.style.removeProperty(localName);
+        return;
+      }
+      for (const localName in map) {
+        const value = computed.getPropertyValue(map[localName]).trim();
+        if (value) document.documentElement.style.setProperty(localName, value);
+      }
+    } catch {}
+  }
+  sync();
+  document.addEventListener('DOMContentLoaded', sync);
+})();
+</script>
+  <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="mark">S</div>
+    <div class="brand">OSHAL Shopping<small>Marketplace concierge</small></div>
+    <div class="conn"><span class="dot" id="connDot"></span><span id="connTxt">Checking Walmart</span></div>
+  </header>
+
+  <div class="layout">
+    <main class="shop">
+      <section class="hero">
+        <div>
+          <h1>Shop the things you need.</h1>
+          <p class="subcopy">Browse products, compare retailer options, build a cart, and let the concierge help choose.</p>
+          <div class="ship-row">
+            <input class="input" id="shipAddress" data-bridge-field="shipAddress" placeholder="Ship to address or store pickup location" />
+            <button class="btn" id="locBtn" type="button">Use location</button>
+          </div>
+        </div>
+        <div>
+          <div class="search-row">
+            <input class="input" id="query" data-bridge-field="query" placeholder="Search Walmart, Amazon, products, deals" />
+            <button class="btn primary" id="searchBtn" type="button">Search</button>
+          </div>
+          <div class="chips" id="chips"></div>
+        </div>
+      </section>
+
+      <section class="profile-strip">
+        <div class="mini"><b id="prefRetailer">Walmart first</b><span>Retailer preference</span></div>
+        <div class="mini"><b id="prefDiet">No household notes</b><span>Household constraints</span></div>
+        <div class="mini"><b id="prefBudget">Budget open</b><span>Monthly budget</span></div>
+        <div class="mini"><b id="usualCount">No usuals yet</b><span>Learned items</span></div>
+      </section>
+
+      <section class="results">
+        <div class="section-head">
+          <div><h2 id="sectionTitle">Deals and staples</h2><span id="sectionSub">Search, scroll, or ask the concierge.</span></div>
+          <button class="btn" id="dealsBtn" type="button">Deals</button>
+        </div>
+        <div class="grid" id="grid"></div>
+      </section>
+    </main>
+
+    <aside class="side">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Product Compare</h2>
+          <p>Pick an item to compare vendor options and add the best one.</p>
+        </div>
+        <div class="compare-body" id="compareBody">
+          <div class="empty">Search or select a product to compare price, source, and handoff options.</div>
+        </div>
+        <div class="cart-footer">
+          <button class="btn primary" id="compareAdd" type="button" disabled>Add selected item</button>
+          <div class="note">Products come from the installation's Walmart rail. Amazon and Target have no connector here, so they show no price.</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Cart</h2>
+          <p id="cartMeta">One active shopping list.</p>
+        </div>
+        <div class="cart-body" id="cartItems"></div>
+        <div class="cart-footer">
+          <div class="total"><span>Total</span><span id="total">$0.00</span></div>
+          <button class="btn primary" id="checkoutBtn" type="button" disabled>Checkout handoff</button>
+          <div class="note">Checkout opens Walmart. OSHAL never charges you or claims the order was placed.</div>
+        </div>
+      </section>
+
+      <section class="panel assistant-panel">
+        <div class="panel-head">
+          <h2>Shopping Concierge</h2>
+          <p>Ask it to find, compare, add, remember, or checkout.</p>
+        </div>
+        <div class="bridge-dock" id="bridgeOptions" data-bridge-host="options" aria-live="polite"></div>
+        <div class="concierge-host" id="shoppingConcierge" aria-label="Shopping Concierge"></div>
+      </section>
+    </aside>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<div class="bridge-notices" data-bridge-host="notices"></div>
+
+<script>
+const API = '/api/purchasing';
+const $ = (selector) => document.querySelector(selector);
+const chips = ['Milk', 'Coffee', 'Dish soap', 'Bananas', 'Eggs', 'Deals', 'Cleaning', 'Electronics'];
+const state = {
+  listId: '',
+  selected: null,
+  source: 'walmart',
+  products: [],
+  cart: null,
+  proposedAction: null
+};
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function money(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? `$${number.toFixed(2)}` : '--';
+}
+
+function toast(message) {
+  const node = $('#toast');
+  node.textContent = message;
+  node.classList.add('show');
+  setTimeout(() => node.classList.remove('show'), 1800);
+}
+
+/** The parsed body, carrying the HTTP status so a refusal is never read as an empty result. */
+async function readBody(response) {
+  const body = await response.json().catch(() => ({}));
+  const value = body && typeof body === 'object' ? body : { value: body };
+  Object.defineProperty(value, 'httpStatus', { value: response.status });
+  return value;
+}
+
+async function getJson(url) {
+  return readBody(await fetch(url, { credentials: 'same-origin' }));
+}
+
+async function postJson(url, body) {
+  return readBody(await fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {})
+  }));
+}
+
+// Products, deals and the checkout hand-off come from Walmart. When this installation has no Walmart
+// connection the server refuses those calls (HTTP 503); the page says so instead of "no products".
+const NOT_CONNECTED = 'Unavailable: this installation has no Walmart rail (it runs no Walmart operations), so products, deals and checkout links cannot be searched or opened here. Your lists and the concierge still work.';
+function providerRefused(result) {
+  return Boolean(result && (result.httpStatus === 503 || result.error === 'native_executor_unavailable'));
+}
+function showNotConnected() {
+  state.products = [];
+  $('#grid').innerHTML = `<div class="empty" role="status">${escapeHtml(NOT_CONNECTED)}</div>`;
+  publishContext();
+}
+
+function renderChips(active = '') {
+  $('#chips').innerHTML = chips.map((chip) => {
+    const on = chip.toLowerCase() === active.toLowerCase() ? ' active' : '';
+    return `<button class="chip${on}" type="button" data-chip="${escapeHtml(chip)}">${escapeHtml(chip)}</button>`;
+  }).join('');
+  document.querySelectorAll('[data-chip]').forEach((button) => {
+    button.addEventListener('click', () => {
+      $('#query').value = button.dataset.chip || '';
+      if ((button.dataset.chip || '').toLowerCase() === 'deals') loadDeals();
+      else search(button.dataset.chip || '');
+    });
+  });
+}
+
+function photo(product) {
+  const letter = String(product.title || '?').charAt(0).toUpperCase() || 'S';
+  const image = product.imageUrl ? `<img src="${escapeHtml(product.imageUrl)}" alt="" loading="lazy" onerror="this.remove()">` : '';
+  const badge = product.onSale ? '<span class="badge">Rollback</span>' : '';
+  return `<div class="photo"><span class="fallback">${escapeHtml(letter)}</span>${image}${badge}</div>`;
+}
+
+function renderProductCard(product) {
+  return `<article class="card" data-product="${escapeHtml(product.productId)}">
+    ${photo(product)}
+    <div class="card-body">
+      <div class="card-title">${escapeHtml(product.title)}</div>
+      <div class="card-meta"><span>${escapeHtml(product.brand || product.retailer || 'Product')}</span><span class="price">${money(product.price)}</span></div>
+      <button class="add" type="button" data-add="${escapeHtml(product.productId)}">Add to cart</button>
+    </div>
+  </article>`;
+}
+
+function hydrateProductEvents(products) {
+  state.products = products.slice(0, 40);
+  const byId = new Map(products.map((product) => [String(product.productId), product]));
+  document.querySelectorAll('[data-product]').forEach((card) => {
+    card.addEventListener('click', (event) => {
+      if (event.target.closest('[data-add]')) return;
+      selectProduct(byId.get(card.dataset.product));
+    });
+  });
+  document.querySelectorAll('[data-add]').forEach((button) => {
+    button.addEventListener('click', () => addProduct(byId.get(button.dataset.add)));
+  });
+  publishContext();
+}
+
+async function search(query = '') {
+  if (!query.trim()) return loadDeals();
+  renderChips(query);
+  $('#sectionTitle').textContent = `Results for "${query}"`;
+  $('#sectionSub').textContent = $('#shipAddress').value ? `Ship to ${$('#shipAddress').value}` : 'Set a shipping address for better handoff context.';
+  $('#grid').innerHTML = '<div class="empty">Searching products...</div>';
+  const result = await getJson(`${API}/search?q=${encodeURIComponent(query)}&limit=16`);
+  if (providerRefused(result)) return showNotConnected();
+  state.source = result.source || 'walmart';
+  const products = result.items || [];
+  $('#grid').innerHTML = products.length ? products.map(renderProductCard).join('') : '<div class="empty">No products matched that search.</div>';
+  hydrateProductEvents(products);
+  if (products[0]) selectProduct(products[0]);
+}
+
+async function loadDeals() {
+  renderChips('Deals');
+  $('#sectionTitle').textContent = 'Deals and staples';
+  $('#sectionSub').textContent = 'Rollback and common household products.';
+  $('#grid').innerHTML = '<div class="empty">Loading deals...</div>';
+  const result = await getJson(`${API}/deals?feed=rollback`);
+  if (providerRefused(result)) return showNotConnected();
+  state.source = result.source || 'walmart';
+  const products = result.items || [];
+  $('#grid').innerHTML = products.length ? products.map(renderProductCard).join('') : '<div class="empty">No deals returned yet. Try searching directly.</div>';
+  hydrateProductEvents(products);
+  if (products[0]) selectProduct(products[0]);
+}
+
+function comparisonRows(product) {
+  const price = Number(product.price || 0);
+  return [
+    { vendor: 'Walmart', price, status: 'Connected catalog', available: true },
+    // No Amazon or Target connector exists: no price is shown for them rather than an invented one.
+    { vendor: 'Amazon', price: null, status: 'Not connected', available: false },
+    { vendor: 'Target', price: null, status: 'Not connected', available: false }
+  ];
+}
+
+function selectProduct(product) {
+  if (!product) return;
+  state.selected = product;
+  const image = product.imageUrl ? `<img src="${escapeHtml(product.imageUrl)}" alt="">` : escapeHtml(String(product.title || '?').charAt(0).toUpperCase());
+  const compare = comparisonRows(product);
+  $('#compareBody').innerHTML = `<div class="hero-product">
+    <div class="thumb">${image}</div>
+    <div><b>${escapeHtml(product.title)}</b><span>${escapeHtml(product.brand || product.retailer || 'Product')} · ${money(product.price)}</span></div>
+  </div>
+  <div class="compare-list">
+    ${compare.map((row) => `<div class="compare-row">
+      <div><strong>${escapeHtml(row.vendor)}</strong><span>${escapeHtml(row.status)}</span></div>
+      <div class="vendor-price">${row.price ? money(row.price) : '--'}</div>
+    </div>`).join('')}
+  </div>`;
+  $('#compareAdd').disabled = false;
+}
+
+// GET /cart only reads (a GET is admitted read-only), so a shopper with no list yet reads listId null. The first add
+// creates the default list through POST /lists, exactly as the dashboard's ensureList does; concurrent adds share one
+// creation request.
+let listCreation = null;
+function ensureList() {
+  if (state.listId) return Promise.resolve(state.listId);
+  listCreation = listCreation || postJson(`${API}/lists`, {})
+    .then((result) => {
+      if (result && result.list && result.list.list_id) state.listId = result.list.list_id;
+      else toast((result && result.error) || 'Could not start a shopping list');
+      return state.listId;
+    })
+    .catch(() => { toast('Could not start a shopping list'); return state.listId; })
+    .finally(() => { listCreation = null; });
+  return listCreation;
+}
+
+async function addProduct(product) {
+  if (!product || !state.listId) await loadCart();
+  if (product && !state.listId) await ensureList();
+  if (!product || !state.listId) return;
+  // The server prices the line from the catalog by productId; the title is only a search hint.
+  // No price, image or brand is sent: the total must not depend on what the browser claims.
+  const result = await postJson(`${API}/lists/${encodeURIComponent(state.listId)}/items`, {
+    productId: product.productId,
+    title: product.title,
+    quantity: 1,
+    itemKey: product.title,
+    reason: 'Added from marketplace surface.'
+  });
+  if (!result || result.error) {
+    toast((result && result.message) || 'That product could not be confirmed');
+    return;
+  }
+  toast(`Added ${(result.item && result.item.title) || product.title || 'item'}`);
+  await loadCart();
+}
+
+function renderCart(data) {
+  state.listId = data.listId || state.listId;
+  state.cart = data;
+  const items = data.items || [];
+  const unpriced = Number(data.unpricedLines) || 0;
+  $('#cartMeta').textContent = items.length
+    ? `${items.length} cart line${items.length === 1 ? '' : 's'}${unpriced ? ` · ${unpriced} without a price` : ''}`
+    : 'One active shopping list.';
+  $('#total').textContent = money(data.total || 0);
+  $('#checkoutBtn').disabled = items.length === 0;
+  $('#cartItems').innerHTML = items.length ? items.map((item) => `<div class="cart-row">
+    <div><strong>${escapeHtml(item.title)}</strong><span>${money(item.unit_price)} x ${escapeHtml(item.quantity || 1)}</span></div>
+    <button class="btn" type="button" data-remove="${escapeHtml(item.item_id)}">Remove</button>
+  </div>`).join('') : '<div class="empty">Nothing in the cart yet. Add products or ask the concierge.</div>';
+  document.querySelectorAll('[data-remove]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      await fetch(`${API}/lists/${encodeURIComponent(state.listId)}/items/${encodeURIComponent(button.dataset.remove)}`, { method: 'DELETE', credentials: 'same-origin' });
+      loadCart();
+    });
+  });
+  publishContext();
+}
+
+async function loadCart() {
+  renderCart(await getJson(`${API}/cart`));
+}
+
+async function checkout() {
+  const result = await postJson(`${API}/checkout`, { listId: state.listId });
+  if (providerRefused(result)) {
+    toast('This installation has no Walmart rail, so checkout cannot open');
+  } else if (result.checkoutUrl) {
+    toast('Opening checkout');
+    window.open(result.checkoutUrl, '_blank');
+  } else {
+    toast(result.error || 'Add products first');
+  }
+}
+
+/** Snapshot of the Shopping screen sent with each concierge turn (context.screen_state). */
+function shoppingScreen() {
+  const view = shoppingView();
+  const query = ($('#query') && $('#query').value || '').trim();
+  const selected = state.selected ? `Selected: ${state.selected.productId} ${state.selected.title} ${money(state.selected.price)}` : '';
+  const lines = [
+    `[field] Ship to: ${view.shipAddress || 'not set'}`,
+    `[field] Search: ${query || 'empty'}`,
+    shoppingDigest(view),
+    selected,
+    '[button] Search',
+    '[button] Deals',
+    '[button] Checkout handoff'
+  ].filter(Boolean);
+  return {
+    tab: 'Shopping',
+    title: ($('#sectionTitle') && $('#sectionTitle').textContent || 'Shopping').trim(),
+    text: lines.join('\n').slice(0, DIGEST_CAP)
+  };
+}
+window.shoppingScreen = shoppingScreen;
+
+// ── The assistant rail (shared surface bridge) ───────────────────────────────
+// The page publishes what it is showing (`context`) so the floating assistant answers about the
+// cart on screen, and it takes the assistant's `custom` ops through the same functions the
+// buttons call. A checkout anyone proposes (the embedded concierge or the floating assistant)
+// is a `propose` card rendered by the shared client; only the shopper's Confirm opens Walmart.
+const SHOP_APP = 'purchasing';
+const BRIDGE_CHANNEL = 'oshal-surface-bridge';
+const DIGEST_CAP = 3900;
+const SEARCH_DOC = 'Search the catalog and show the results on the grid. data = {"query":"<words>"}.';
+const ADD_DOC = 'Add one product to the cart; the server prices it from the catalog, so send no price. data = {"productId":"<an id from the digest Products line>"}.';
+const CHECKOUT_DOC = 'Ask the shopper to confirm the Walmart checkout hand-off for the current cart. It shows a confirm card; nothing opens until they click it. data = {}.';
+
+/** The page state the digest summarises, read once so the digest itself stays a pure function. */
+function shoppingView() {
+  return {
+    cart: state.cart || {},
+    products: state.products,
+    shipAddress: $('#shipAddress').value.trim(),
+    heading: $('#sectionTitle').textContent,
+    source: state.source
+  };
+}
+
+// digest-helpers:start
+function shoppingDigest(view) {
+  const items = view.cart.items || [];
+  const unpriced = Number(view.cart.unpricedLines) || 0;
+  const lines = [`Cart: ${items.length} line${items.length === 1 ? '' : 's'}, total ${money(view.cart.total || 0)}${unpriced ? ` (${unpriced} without a price)` : ''}`];
+  if (items.length) lines.push('Lines: ' + items.map((i) => `${i.product_id} ${i.title} x${i.quantity} @ ${money(i.unit_price)}`).join('; '));
+  lines.push(`Ship to: ${view.shipAddress || 'not set'}`);
+  lines.push(`Showing: ${view.heading} (${view.products.length} products${view.source === 'demo' ? ', demo catalog' : ''})`);
+  if (view.products.length) lines.push('Products: ' + view.products.map((p) => `${p.productId} ${p.title} ${money(p.price)}`).join('; '));
+  const text = lines.join('\n');
+  return text.length > DIGEST_CAP ? text.slice(0, DIGEST_CAP) + '\n…(truncated)' : text;
+}
+// digest-helpers:end
+
+function publishContext() {
+  if (!window.__bridge) return;
+  const view = shoppingView();
+  try {
+    window.__bridge.emitContext({
+      surface: 'shopping',
+      title: 'Shopping cart',
+      ...(state.listId ? { recordId: String(state.listId) } : {}),
+      digest: shoppingDigest(view),
+      fields: {
+        cartLines: (view.cart.items || []).length,
+        totalCents: Number(view.cart.totalCents) || 0,
+        shipAddress: view.shipAddress.slice(0, 200),
+        query: $('#query').value.trim().slice(0, 200),
+        results: view.products.length,
+        catalog: String(view.source || 'walmart')
+      },
+      can: ['set_field', 'custom', 'propose', 'notify'],
+      customOps: [
+        { name: 'search', description: SEARCH_DOC },
+        { name: 'add_product', description: ADD_DOC },
+        { name: 'checkout', description: CHECKOUT_DOC }
+      ]
+    });
+  } catch (err) {
+    console.warn('[shopping] context publish failed', err && err.message);
+  }
+}
+
+/** The confirm card for the current cart (the server computed the total it quotes). */
+function cartProposal() {
+  const items = (state.cart && state.cart.items) || [];
+  if (!items.length) return null;
+  const units = items.reduce((n, i) => n + (Number(i.quantity) || 1), 0);
+  return { summary: `Open Walmart checkout for ${units} item${units === 1 ? '' : 's'} totalling ${money(state.cart.total || 0)}? You sign in and pay on Walmart; nothing is charged here.` };
+}
+
+/** Show a checkout proposal as the shared client's confirm card; never opens anything itself. */
+function proposeCheckout(proposal) {
+  const summary = String((proposal && proposal.summary) || '').trim();
+  if (!summary) return;
+  if (window.__bridgeProducer) {
+    window.__bridgeProducer.emitOps([{ op: 'propose', actionId: 'checkout', summary, confirmLabel: 'Open Walmart checkout', cancelLabel: 'Not yet' }]);
+    return;
+  }
+  toast('Use "Checkout handoff" to continue.');
+}
+
+/** Remember which action the card on screen proposes (every propose replaces the last card). */
+function trackProposal(evt) {
+  if (evt.origin !== window.location.origin) return;
+  const d = evt.data;
+  if (!d || d.channel !== BRIDGE_CHANNEL || d.v !== 1 || d.app !== SHOP_APP) return;
+  if (d.op === 'propose') {
+    state.proposedAction = String(d.actionId || '');
+    setTimeout(() => $('#bridgeOptions').scrollIntoView({ block: 'nearest' }), 0);
+  } else if (d.op === 'render_options') {
+    state.proposedAction = null;
+  }
+}
+
+/** Capture-phase click on the options host: the shopper's Confirm is the ONLY hand-off trigger. */
+function onProposalClick(event) {
+  const button = event.target && event.target.closest ? event.target.closest('button') : null;
+  if (!button) return;
+  const action = state.proposedAction;
+  if (button.classList.contains('bridge-cancel')) { state.proposedAction = null; return; }
+  if (!button.classList.contains('bridge-confirm')) return;
+  state.proposedAction = null;
+  if (action === 'checkout') checkout();
+}
+
+/** The assistant's custom ops, applied through the same functions the page's own buttons use. */
+function onBridgeCustom(evt) {
+  const detail = evt.detail || {};
+  const data = detail.data || {};
+  if (detail.name === 'request_context') { publishContext(); return; }
+  if (detail.name === 'search') {
+    const query = String(data.query || '').trim().slice(0, 200);
+    if (query) { $('#query').value = query; search(query); }
+    return;
+  }
+  if (detail.name === 'add_product') {
+    const id = String(data.productId || '').trim();
+    const shown = state.products.find((p) => String(p.productId) === id);
+    if (id) addProduct(shown || { productId: id, title: '' });
+    return;
+  }
+  if (detail.name === 'checkout') {
+    const proposal = cartProposal();
+    if (proposal) proposeCheckout(proposal); else toast('Add products first');
+  }
+}
+
+async function useLocation() {
+  if (!navigator.geolocation) {
+    toast('Browser location is not available');
+    return;
+  }
+  $('#locBtn').disabled = true;
+  $('#locBtn').textContent = 'Locating';
+  navigator.geolocation.getCurrentPosition(async (position) => {
+    const value = `Current location (${position.coords.latitude.toFixed(4)}, ${position.coords.longitude.toFixed(4)})`;
+    $('#shipAddress').value = value;
+    $('#locBtn').disabled = false;
+    $('#locBtn').textContent = 'Use location';
+    await postJson(`${API}/profile`, { preferredStore: value, onboarded: true });
+  }, () => {
+    toast('Location permission was not granted');
+    $('#locBtn').disabled = false;
+    $('#locBtn').textContent = 'Use location';
+  }, { enableHighAccuracy: true, timeout: 9000, maximumAge: 60000 });
+}
+
+async function loadProfile() {
+  try {
+    const [profileRes, prefRes] = await Promise.all([getJson(`${API}/profile`), getJson(`${API}/preferences`)]);
+    const profile = profileRes.profile || {};
+    $('#shipAddress').value = profile.preferred_store || '';
+    $('#prefRetailer').textContent = profile.preferred_retailer || 'Walmart first';
+    $('#prefDiet').textContent = Array.isArray(profile.dietary) && profile.dietary.length ? profile.dietary.join(', ') : 'No household notes';
+    $('#prefBudget').textContent = profile.budget_monthly ? `$${Number(profile.budget_monthly).toFixed(0)}` : 'Budget open';
+    $('#usualCount').textContent = `${(prefRes.preferences || []).length} usuals`;
+  } catch {}
+}
+
+async function boot() {
+  renderChips();
+  $('#searchBtn').addEventListener('click', () => search($('#query').value.trim()));
+  $('#query').addEventListener('keydown', (event) => { if (event.key === 'Enter') search($('#query').value.trim()); });
+  $('#dealsBtn').addEventListener('click', loadDeals);
+  $('#compareAdd').addEventListener('click', () => addProduct(state.selected));
+  $('#checkoutBtn').addEventListener('click', checkout);
+  $('#locBtn').addEventListener('click', useLocation);
+  $('#shipAddress').addEventListener('change', publishContext);
+  $('#bridgeOptions').addEventListener('click', onProposalClick, true);
+  window.addEventListener('message', trackProposal);
+  window.addEventListener('oshal-package-tool-done', () => { void loadCart(); });
+  document.addEventListener('surface-bridge:custom', onBridgeCustom);
+  window.addEventListener('bridge-ready', publishContext);
+  await Promise.all([loadProfile(), loadCart()]);
+  await loadDeals();
+  try {
+    const config = await getJson(`${API}/config`);
+    $('#connDot').classList.toggle('on', Boolean(config.walmartConnected));
+    // rail 'absent': this installation runs no Walmart operations, so connecting an account would not help.
+    $('#connTxt').textContent = config.rail === 'absent' ? 'No Walmart rail here'
+      : config.walmartConnected ? 'Walmart connected' : 'Walmart not connected';
+    if (config.rail === 'absent' && config.railNote) $('#connTxt').title = config.railNote;
+  } catch {
+    $('#connTxt').textContent = 'Connection status unavailable';
+  }
+}
+
+// Under an audience view (ADR-164 D6) the kit paints from its own reads; the full concierge starts only when no view
+// renders, and always when the shared kit is absent. Its start reads /cart and the Walmart deals feed (a catalog call),
+// so it must not run behind a view.
+if (!window.AppView || !AppView.active()) boot();
+</script>
+
+<!-- The assistant rail: the shared surface-bridge client renders what the floating assistant sends
+     (set_field / propose / notify / custom) and publishes what this page shows (`context`). The
+     producer in 'self' mode lets a relayed checkout travel the SAME path as the client's own ops,
+     so it is one confirm card. Degrades silently without the module. -->
+<script type="module">
+  // Under an audience view the assistant rail stays off: the view publishes no context and takes no relayed op.
+  if (!window.AppView || !AppView.active()) {
+  try {
+    const { createSurfaceBridgeClient } = await import('/shared/ui/js/surface-bridge-client.js');
+    const { createSurfaceProducer } = await import('/shared/ui/js/surface-bridge-producer.js');
+    const bridge = createSurfaceBridgeClient({ app: 'purchasing' });
+    bridge.attach();
+    window.__bridge = bridge;
+    window.__bridgeProducer = createSurfaceProducer({ win: window, postTarget: 'self', app: 'purchasing' });
+    window.dispatchEvent(new Event('bridge-ready'));
+  } catch (err) {
+    console.warn('[shopping] assistant rail unavailable', err && err.message);
+  }
+  }
+</script>
+
+<!-- The Shopping Concierge (1.5.1): the kernel's one chat window as this application's concierge, with its model menu,
+     conversations, Files, Tap to talk and Keep trying. It sits in #shoppingConcierge and reads shoppingScreen() before
+     each turn. -->
+<script type="module">
+if (!window.AppView || !AppView.active()) {
+  const host = document.getElementById('shoppingConcierge');
+  const PROMPTS = ['Add milk, eggs and bread to my list', 'What is on my shopping list?', 'Order the groceries'];
+  const HELP = 'Tell me what you need. I can read and update your shopping list, search connected products, and prepare your grocery order behind an approval card.';
+  window.__shoppingChat = (async () => {
+    try {
+      const { mountJarvisChat } = await import('/shared/ui/js/jarvis-chat-frame.js');
+      return mountJarvisChat(host, {
+        app: 'purchasing',
+        bot: 'shopping-concierge',
+        title: 'Shopping Concierge',
+        closable: false,
+        lazy: true,
+        prompts: PROMPTS.map((prompt) => ({ label: prompt, prompt })),
+        help: HELP,
+        chatHost: { prepare: async () => ({ screen_state: window.shoppingScreen() }), refresh: () => loadCart() },
+      });
+    } catch (err) {
+      host.classList.add('assistant-unavailable');
+      host.textContent = 'The Shopping Concierge needs oshal\'s chat window, which this installation does not serve. Search, Cart and Checkout handoff work without it.';
+      console.warn('[shopping] concierge window unavailable', err && err.message);
+      return null;
+    }
+  })();
+}
+</script>
+
+<!-- App-owned context integration: drafts only; existing actions still execute explicitly. -->
+<script type="module">
+import { receiveHandoff } from '/cockpit/js/app-handoff.js';
+import { mountConnectedActions } from '/cockpit/js/app-workflows.js';
+// Under an audience view no handoff listener binds and the connected-actions plan is not read.
+if (!window.AppView || !AppView.active()) {
+const clip = value => String(value || '').slice(0,2000);
+const val = id => clip(document.getElementById(id)?.value?.trim());
+const brief = context => [context.title,context.notes,context.sourceUrl ? 'Source: '+context.sourceUrl : ''].filter(Boolean).join('\n\n');
+receiveHandoff({"app":"purchasing","action":"plan-purchase","contextType":"planning-brief","version":1,"fields":["title","notes","sourceUrl"]}, context => { void window.__shoppingChat?.then((chat) => chat?.focus(brief(context))); });
+const element = document.createElement('section'); element.className='connected-app-actions'; element.setAttribute('aria-label','Connected application actions');
+element.style.cssText='margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel,var(--surface));display:flex;gap:8px;align-items:center;flex-wrap:wrap';
+document.querySelector('.results').prepend(element);
+void mountConnectedActions({ app:"purchasing", element, contextForOffer:()=>{ const notes=val('query'); return notes ? {title:'Meal planning from my shopping request',notes} : null; } }).then(()=>element.querySelectorAll('button').forEach(button=>button.classList.add('btn')));
+}
+</script>
+</body>
+</html>

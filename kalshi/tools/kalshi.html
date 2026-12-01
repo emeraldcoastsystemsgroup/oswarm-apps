@@ -1,0 +1,2159 @@
+<!DOCTYPE html>
+<!--
+  Kalshi Prediction Markets — the poker-hand scan surface (?app=kalshi).
+  Tabbed layout (2026-07-14): Scan (ranked +EV hands), Account (portfolio + orders),
+  Scorecard (forward-test evidence gate). One long scroll was split into three tabs so each
+  view is self-contained; all three data sources still load eagerly on open, tabs only gate
+  visibility. Self-contained: no external assets.
+
+  2026-07-30 — THE SCAN NO LONGER HAPPENS WHEN YOU OPEN THIS PAGE. A background poller keeps
+  a snapshot warm on a configured cadence (default hourly), so /scan answers instantly and the
+  header states the snapshot's AGE instead of making you watch a 23-second feed walk. New:
+  "Scan now" (fires an out-of-band refresh, returns immediately), an Alerts tab (what Jarvis
+  has already been told), and a Settings tab rendered from the manifest's settings.schema —
+  cadence for operators, alert thresholds per person.
+
+  2026-09-04 — the Alerts tab shows each announced hand's OUTCOME (settlement grade, one-contract
+  P&L) and a W-L record line over the ledger. The grades were always in kalshi_predictions (daily
+  grader); the surface just never showed them per alert ("where is the win/loss record").
+
+  2026-09-05 — a TRENDS tab: the ledger as a trader watches it (operator: "keep track of Kalshi like
+  we do stocks"). Four books (paper/real x manual/auto, the unbuilt one says so), KPI tiles, a
+  cumulative P&L line per strategy, and rolling hit-rate vs breakeven small multiples — inline SVG,
+  no external assets, series colors by a FIXED strategy->slot map validated for CVD on the light and
+  the dark surface, a legend + table twin for every chart, crosshair tooltips. Text never wears a
+  series color.
+  2026-09-28 — 1.6.2: a COMPANY audience view (ADR-164 D6). The all-inclusive Business shells open this page with
+  ?audience=company and get the SAVED state of the scan (the top hands and the snapshot age, the paper alert record,
+  the recent alerts) from /scan, /alerts and /home-summary only — never /status, /portfolio or /alerts/pops, which
+  ask Kalshi live. Every start path of the full page (the loads and pollers, the account read, the connected-actions
+  mount) is gated on the kit’s decision; any other request runs the full page unchanged.
+  2026-10-11 — the background scan is a person's own job. It runs only when the `background-scan` schedule is
+  activated (Jobs screen), so the page reads the person's job from the kernel's schedule list and says when it
+  is off and where to turn it on, says the scan cannot run here when the installation has no market feed, and no
+  longer promises a first walk soon after start or a cadence nobody has switched on.
+  2026-10-11 — the package ships its calibration table (data/kalshi-calibration.json, generated 2026-07-13), and the
+  header says how old it is ("calibration table from Jul 13, 2026 (90 days old)"), also before the first scan. A
+  missing table reads as words, never as /package/... file paths.
+  2026-10-11 — phone width: every table sits in a .tbl-scroll box that scrolls sideways on its own at <=640px, so the
+  page never does (the 12-column scan table made the page 829px wide in a 392px cockpit frame; Scorecard 686, Alerts
+  484), and the Settings grid becomes one column. Guard: tests/browser/kalshi-phone-layout.test.cjs.
+  2026-10-30 — 1.7.0: a MARKETS tab, first and landing: every market the last scan walked (not only the playable hands) with
+  its YES/NO asks, volume, close time and the evaluator's verdict in words; search, category, verdict and sort filters; Why
+  opens the walkthrough from GET /markets/:ticker (price vs calibrated chance, fee, net edge, evidence, book, flags, sizing);
+  Look up reads any ticker live; Ask the quant posts the market's question to the host rail as an app-ask message, where this
+  application's own concierge (kalshi-quant) answers it. Guard: tests/kalshi-quant-contract.test.js.
+  2026-11-06 — UX audit (kalshi--kalshi-home), layout only: the header names the Kalshi account's own state ("Kalshi
+  account not connected · paper mode" when the portfolio read answers 409) beside the exchange line instead of leaving a
+  green "trading active" alone; an old calibration table or scan is one warning chip with Scan now; on a phone the
+  views are a bottom bar (Markets · Scan · Account · Scorecard · More with Trends, Alerts, Settings); a market's title
+  shows once with its ticker as meta, two lines on a phone with Why in the row; 50 rows then Show more; the Why panel
+  dates a verdict from the scan; the ticker lookup is a 44px field beside the search. No order, scan or request changed.
+  2026-11-16 — 1.10.0, the Markets tab designed for a phone (Roger, his phone at 412 px: "designed terrible"; the first
+  market started 51-59% down the screen under a second title line, a contradicting "trading active", a two-line chip,
+  four rows of controls and a light-blue counts paragraph). Shaped like the category leaders (Kalshi, Polymarket,
+  Robinhood's prediction markets): one app bar (in Today the shell's bar carries this page's search and help icons and
+  its reload is a small icon, no box; standalone the page draws the same bar), one status line ("Paper trading · Connect
+  your Kalshi account"), one line for the scan's and the model's age, the categories as one chip row that scrolls
+  sideways with a Filter sheet for what to show and the sort, and one card per market: the question in two lines, the two
+  asks labelled as the price to buy Yes and No, when it closes, and our estimate with the edge in words; a tap on the card
+  opens Why as a sheet (Back closes it). The ratings read Big edge, Good edge, Small edge, No edge and No estimate (the
+  scan's monster, strong, playable, fold, not-evaluable; Help keeps the legend). The phone's bottom bar is five equal
+  tabs with icons, the Scorecard's unexplained dot is gone (a desktop tab says "1 failing" in words), and the list ends
+  144 px up so the last card clears the floating Jarvis button. Presentation only: every read, request, order, scan,
+  route and setting is what it was. Guard: tests/kalshi-phone-design-browser.test.js.
+  2026-11-16 — 1.10.1: the company and family summary card (the audience view below, which the Business shells and the
+  Home shell open) says the ratings in 1.10.0's words. It still said "2 playable hands", "Playable hands", "Top hands" and
+  each hand's raw rating (monster, strong, playable) in its table and alerts, and "folded" for a scan with no edge. It now
+  says "2 markets with an edge", "With an edge", "Markets with an edge" and Big edge, Good edge, Small edge, No edge or No
+  estimate, from the same table the full page uses. Same reads, same model; words only. Guard: tests/audience-view.test.cjs.
+  2026-11-16 — 1.10.2 (@lane-qa1 on the test slot): Scan now refreshes the Markets list, and so does a scan the background
+  job lands, at the next 30-second read of the scan (refreshMarketsFor; one read per new scan). Before, Markets kept
+  "Nothing has been scanned yet … press Scan now" under "Scanned just now" until a reload. The page's last old words go:
+  the Scorecard and Alerts sentences say market and pick, and Help no longer names the scan's internal ratings; the Why
+  headline's lead word is stripped in the new words (the walkthrough itself now says them). Guards:
+  tests/kalshi-scan-refresh-browser.test.js, tests/kalshi-plain-words.test.js.
+-->
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalshi — Prediction Markets</title>
+<!-- Framework theme tokens + the bootstrap that picks the operator's theme (and follows it live).
+     Theme files scope to [data-theme="…"] with NO :root fallback, so the default on <html> above
+     matters — without it the surface would have no colors at all. -->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The all-inclusive Business shells (Studio, Orbit, Commons) open this page with
+     ?audience=company: the SAVED state of the scan (the last snapshot's top hands and its age, the paper alert record,
+     the recorded alerts) from this package's own database-backed routes, painted by the shared kit. Nothing live is
+     read on open: /status asks Kalshi for the exchange state, /portfolio asks it with the caller's key and
+     /alerts/pops asks it for candles, so the view never calls them. Any other request runs the full page below. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var KICKER = 'Finance · Kalshi', STRENGTH_TONE = { monster: 'ok', strong: 'ok', playable: 'warn' };
+  // The ratings in the full page's words (1.10.0); the scan's own categories stay monster, strong, playable, fold, not-evaluable.
+  var EDGE_WORDS = { monster: 'Big edge', strong: 'Good edge', playable: 'Small edge', fold: 'No edge', 'not-evaluable': 'No estimate' };
+  function edgeWord(v) { return EDGE_WORDS[v] || EDGE_WORDS['not-evaluable']; }
+  function call(path) {
+    return fetch('/api/kalshi' + path, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (j) {
+        if (!r.ok) { var e = new Error(j && j.error ? String(j.error) : ('HTTP ' + r.status)); e.status = r.status; e.fromRoute = !!(j && j.error); throw e; }
+        return j || {};
+      });
+    });
+  }
+  function settle(promise) { return promise.then(function (b) { return { ok: b }; }, function (e) { return { err: e }; }); }
+  function refused(e) { return !!e && (e.status === 401 || e.status === 403); }
+  function openFull() { window.location.assign(window.location.pathname); }
+  function cents(x) { var n = Number(x); return isFinite(n) ? (n * 100).toFixed(1) + '¢' : '—'; }
+  function pctOf(x, d) { var n = Number(x); return isFinite(n) ? (n * 100).toFixed(d) + '%' : '—'; }
+  function usd(v) { var n = Number(v); return isFinite(n) ? (n < 0 ? '−$' : '+$') + Math.abs(n).toFixed(2) : '—'; }
+  function clip(s, n) { s = String(s === null || s === undefined ? '' : s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+  function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+  function readFailure(err, what) { return refused(err) ? 'Sign in to see ' + what + '.' : what.charAt(0).toUpperCase() + what.slice(1) + ' could not be read (HTTP ' + (err && err.status || 0) + ').'; }
+  // The scan's state in one line: the snapshot may be missing, the scan may be off, or the evaluator may have folded everything.
+  function headline(p, all) {
+    var s = p.scan || {};
+    if (p.awaitingFirstScan) return s.running ? 'The first scan is running' : s.unavailable ? 'The scan cannot run on this installation' : s.enabled === false ? 'Background scan is off and no snapshot is saved' : 'Waiting for the first scan';
+    if (!all.length) return 'The last scan found no market with an edge';
+    return plural(all.length, 'market') + ' with an edge';
+  }
+  function lede(p, all) {
+    var s = p.scan || {}, bits = [];
+    if (!p.awaitingFirstScan) bits.push('Snapshot ' + A.when(p.generatedAt) + (p.evaluable ? ' over ' + A.num(p.evaluable) + ' evaluable markets' : ''));
+    if (s.unavailable) bits.push('the scan cannot run on this installation');
+    else if (s.enabled === false) bits.push('the background scan is off');
+    else if (s.intervalMinutes) bits.push('scans every ' + s.intervalMinutes + ' min while your background-scan job is on');
+    bits.push(p.mayStake ? 'staking gate open for ' + (p.strategy || 'the strategy') : 'paper only' + (p.gateReason ? ': ' + p.gateReason : ''));
+    return bits.join(' · ') + '.';
+  }
+  function handsStat(p, all) {
+    return { id: 'hands', label: 'With an edge', value: all.length, hint: p.evaluable ? 'of ' + A.num(p.evaluable) + ' evaluable markets' : null, tone: all.length ? 'ok' : null };
+  }
+  function snapshotStat(p) {
+    var s = p.scan || {}, every = s.unavailable ? 'Cannot scan on this installation' : s.intervalMinutes ? 'Every ' + s.intervalMinutes + ' min while your scan job is on' : null;
+    if (p.awaitingFirstScan) return { id: 'snapshot', label: 'Last scan', value: s.running ? 'Running' : 'None yet', hint: s.enabled === false ? 'Background scan is off' : every, tone: 'warn' };
+    var hint = s.lastError ? 'Last scan failed: ' + clip(s.lastError, 60) : s.enabled === false ? 'Background scan is off' : s.stale ? 'Stale: older than the configured window' : s.running ? 'A scan is running now' : every;
+    return { id: 'snapshot', label: 'Last scan', value: A.when(p.generatedAt), hint: hint, tone: s.lastError ? 'bad' : (s.stale || s.enabled === false) ? 'warn' : 'ok' };
+  }
+  function recordStat(rec, err) {
+    var stat = { id: 'record', label: 'Alert record (paper)', value: '—', hint: null, tone: null };
+    if (err) { stat.hint = refused(err) ? 'Sign in to see it' : 'Could not check'; return stat; }
+    if (!rec || !rec.alerted) { stat.hint = 'No alerts announced yet'; return stat; }
+    var decided = (rec.wins || 0) + (rec.losses || 0);
+    stat.value = (rec.wins || 0) + '–' + (rec.losses || 0);
+    stat.hint = decided ? Math.round(rec.hitRate * 100) + '% hit over ' + plural(rec.settled || decided, 'settled alert') : plural(rec.open || 0, 'open alert') + ', none settled yet';
+    stat.tone = decided ? (rec.pnlTotal > 0 ? 'ok' : rec.pnlTotal < 0 ? 'bad' : null) : null;
+    return stat;
+  }
+  function alertsStat(summary, err) {
+    var metric = function (id) { return ((summary && summary.metrics) || []).filter(function (m) { return m.id === id; })[0]; };
+    var five = metric('recorded-alerts-5d'), delivered = metric('delivered-alerts-5d');
+    var stat = { id: 'alerts5d', label: 'Alerts / 5 days', value: '—', hint: null, tone: null };
+    if (err || !five) { stat.hint = refused(err) ? 'Sign in to see them' : 'Could not check'; return stat; }
+    if (five.value === 'Unavailable') { stat.hint = 'Could not check'; return stat; }
+    stat.value = five.value;
+    stat.hint = [delivered && delivered.value !== 'Unavailable' ? delivered.value + ' delivered' : null, summary.partial ? 'some records could not be checked' : null].filter(Boolean).join(' · ') || null;
+    return stat;
+  }
+  function handRow(h) {
+    var edge = Number(h.edgeNet), closes = h.closeTime ? (new Date(h.closeTime).getTime() <= Date.now() ? 'Closed' : A.when(h.closeTime)) : '—';
+    return [
+      { text: h.strength ? edgeWord(h.strength) : '—', tone: STRENGTH_TONE[h.strength] || null },
+      String(h.side || '').toUpperCase(),
+      clip(h.title || h.ticker || 'Market', 90),
+      { text: cents(h.price) },
+      { text: (edge >= 0 ? '+' : '') + cents(edge), tone: edge > 0 ? 'ok' : null },
+      { text: pctOf(h.stakeFraction, 2) },
+      closes,
+      (h.riskFlags || []).join(', ') || '—'
+    ];
+  }
+  function outcome(a) {
+    if (a.settled !== true) return { badge: 'Open', tone: null };
+    if (a.won === true) return { badge: 'Win', tone: 'ok' };
+    if (a.won === false) return { badge: 'Loss', tone: 'bad' };
+    return { badge: 'Settled', tone: null };
+  }
+  function alertItem(a) {
+    var d = a.detail || {}, o = outcome(a), pnl = Number(a.pnl_per_contract);
+    var bits = [a.strength ? edgeWord(a.strength) : '', d.side ? String(d.side).toUpperCase() : '', '+' + cents(a.edge_net) + ' net edge when announced'];
+    if (a.settled === true && isFinite(pnl)) bits.push(usd(pnl) + ' per contract');
+    bits.push(a.delivered ? 'delivered' + (a.channel ? ' via ' + a.channel : '') : 'delivery not confirmed');
+    return { title: clip(d.title || a.ticker || 'Alert', 90), text: bits.filter(Boolean).join(' · '), meta: A.when(a.created_at), badge: o.badge, tone: o.tone };
+  }
+  function recordNote(rec) {
+    if (!rec || !rec.alerted) return 'An alert is a research signal the background scan posted to your feed, never an order.';
+    var decided = (rec.wins || 0) + (rec.losses || 0), hit = decided ? Math.round(rec.hitRate * 100) + '%' : '—';
+    var avg = rec.pnlPerContract === null || rec.pnlPerContract === undefined ? '—' : usd(rec.pnlPerContract), total = rec.pnlTotal === null || rec.pnlTotal === undefined ? '—' : usd(rec.pnlTotal);
+    return 'Record: ' + plural(rec.wins || 0, 'win') + ', ' + plural(rec.losses || 0, 'loss') + ' (' + hit + ' hit rate over ' + plural(rec.settled || 0, 'settled alert') + ') · avg ' + avg + ' per contract, ' + total + ' had you bought one contract on each · ' + plural(rec.open || 0, 'alert') + ' still open · ' + plural(rec.alerted, 'alert') + ' announced. Paper: alerts never place orders.';
+  }
+  function model(p, alerts, summary) {
+    var all = p.hands || [], top = all.slice(0, 10), rec = alerts.ok ? alerts.ok.record : null, rows = alerts.ok ? (alerts.ok.alerts || []) : [];
+    return {
+      kicker: KICKER, title: headline(p, all), lede: lede(p, all),
+      actions: [{ label: 'Open the scan', primary: true, onClick: openFull }],
+      stats: [handsStat(p, all), snapshotStat(p), recordStat(rec, alerts.err), alertsStat(summary.ok, summary.err)],
+      sections: [
+        { kind: 'table', id: 'hands', title: 'Markets with an edge', wide: true, columns: ['Rating', 'Side', 'Market', { label: 'Ask', align: 'right' }, { label: 'Net edge', align: 'right' }, { label: 'Stake', align: 'right' }, 'Closes', 'Flags'],
+          rows: top.map(handRow), empty: p.awaitingFirstScan ? 'The background scan has not produced its first snapshot yet.' : 'No market has an edge: after the fee, every price the scan walked is about right, or too high, for what history supports.',
+          note: (all.length > top.length ? 'The top 10 of ' + all.length + ' markets with an edge, as the scan ranks them. ' : '') + 'A stake is a quarter-Kelly paper size of the bankroll; nothing here places an order.' },
+        { kind: 'list', id: 'alerts', title: 'Recent alerts', items: rows.slice(0, 8).map(alertItem),
+          empty: alerts.err ? readFailure(alerts.err, 'alerts') : 'No alerts announced yet. New markets with an edge are posted to your Jarvis feed by the background scan.',
+          note: alerts.err ? null : recordNote(rec) }
+      ]
+    };
+  }
+  function company() {
+    return Promise.all([call('/scan'), settle(call('/alerts')), settle(call('/home-summary'))]).then(function (r) { return model(r[0], r[1], r[2]); }).catch(function (e) {
+      if (refused(e)) return { kicker: KICKER, title: e.status === 401 ? 'Sign in to see the Kalshi scan' : 'This account cannot open Kalshi Edge',
+        lede: e.status === 401 ? 'Kalshi Edge shows the scan and the alerts of whoever is signed in, and this session is not signed in.' : 'The Kalshi routes refused this account (HTTP 403).' };
+      throw e && e.status && !e.fromRoute ? new Error('Kalshi Edge could not read the saved scan (HTTP ' + e.status + ').') : e;
+    });
+  }
+  // ADR-164 D6: the other shells' audience (family) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'kalshi', escapeLabel: 'Open Kalshi Prediction Markets in the cockpit', audiences: { company: company, family: company } });
+})();
+</script>
+<!-- Shared framework glass sheet: every standalone surface loads it so cards/rails read as one
+     system across apps (asserted by tests/unit/surface-glass-assets.spec.ts). Consumed read-only. -->
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<style>
+  /* This surface keeps its own short alias names, but DERIVES them from the framework theme rather
+     than hardcoding hex — so all eleven themes work, not just the dark ones. The palette used to be
+     literal (#0d1117 …), which is why it only ever looked right in midnight. Semantic status colors
+     come from the theme too; the fallbacks after the comma keep the surface legible if a theme
+     omits one. */
+  :root {
+    --bg: var(--bg-primary);
+    --panel: var(--bg-card);
+    --border: var(--border-color);
+    --text: var(--text-primary);
+    --dim: var(--text-muted);
+    --green: var(--status-success, #3fb950);
+    --red: var(--status-error, #f85149);
+    --amber: var(--status-warning, #d29922);
+    --blue: var(--accent-primary, #58a6ff);
+    --purple: var(--accent-primary-hover, #bc8cff);
+    /* Sticky offsets so the table header parks under the topbar + tab strip. */
+    --hdr-h: 44px;
+    --tab-h: 41px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  /* The topbar (identity + live status) and the tab strip are ONE sticky unit so the sticky math
+     for the table header below stays coherent. */
+  .topbar { position: sticky; top: 0; z-index: 7; background: var(--panel); border-bottom: 1px solid var(--border); }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; flex-wrap: wrap; min-height: var(--hdr-h); }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+  .meta { color: var(--dim); font-size: 12px; }
+  .spacer { flex: 1; }
+  select, input[type=search], input[type=number], button { background: var(--bg-tertiary, #21262d); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 9px; font-size: 12px; }
+  button { cursor: pointer; } button:hover { border-color: var(--blue); }
+  /* ── Tab strip ── */
+  .tabnav { display: flex; gap: 4px; padding: 0 12px; align-items: stretch; min-height: var(--tab-h); }
+  .tab { background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0; color: var(--dim); font-size: 13px; font-weight: 600; padding: 10px 16px 8px; display: inline-flex; align-items: center; gap: 7px; }
+  .tab:hover { color: var(--text); border-bottom-color: var(--border); }
+  .tab.active { color: var(--text); border-bottom-color: var(--blue); }
+  .tab-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--bg-tertiary, #21262d); color: var(--dim); font-size: 11px; font-weight: 700; display: none; align-items: center; justify-content: center; }
+  .tab-badge.show { display: inline-flex; }
+  .tab-badge.alert { background: #9e6a03aa; color: #ffe8b3; }
+  .tab-badge.good { background: #1a7f37; color: #fff; }
+  .tab-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); display: none; }
+  .tab-dot.show { display: inline-block; }
+  main { padding: 12px 16px 60px; }
+  .tab-panel[hidden] { display: none; }
+  /* Scan toolbar (filters live with the scan, not in the global header). */
+  .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; color: var(--dim); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding: 6px 8px; border-bottom: 1px solid var(--border); position: sticky; top: calc(var(--hdr-h) + var(--tab-h)); background: var(--bg); z-index: 1; }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--border-color, #21262d); vertical-align: top; }
+  tr:hover td { background: var(--bg-card-hover, #161b2280); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+  .b-monster { background: #1a7f37; color: #fff; } .b-strong { background: #238636aa; color: #d2ffd8; }
+  .b-playable { background: #9e6a03aa; color: #ffe8b3; }
+  .b-fold { background: color-mix(in srgb, var(--dim) 22%, transparent); color: var(--dim); }
+  .b-not-evaluable { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+  .why-row td { padding: 0 8px 12px; }
+  .why-box { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; line-height: 1.5; }
+  .why-box ul { margin: 6px 0 0 18px; padding: 0; }
+  .why-actions { margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .mk-lookup { display: flex; gap: 6px; align-items: center; }
+  @media (max-width: 640px) { .why-box { position: sticky; left: 8px; max-width: calc(100vw - 48px); } }
+  .side-yes { color: var(--green); font-weight: 700; } .side-no { color: var(--red); font-weight: 700; }
+  .edge-pos { color: var(--green); font-weight: 600; }
+  .title { color: var(--text); } .ticker { color: var(--dim); font-size: 11px; font-family: Consolas, monospace; }
+  .flag { display: inline-block; background: var(--bg-tertiary, #21262d); color: var(--amber); border-radius: 4px; padding: 0 5px; font-size: 10px; margin-right: 3px; }
+  .cat { color: var(--purple); font-size: 11px; }
+  #empty, #error { margin: 40px auto; text-align: center; color: var(--dim); max-width: 620px; }
+  #error { color: var(--red); }
+  footer { margin: 18px 16px 24px; color: var(--dim); font-size: 12px; line-height: 1.5; }
+  footer summary { cursor: pointer; color: var(--accent, var(--text)); font-weight: 600; }
+  footer details > p { margin: 8px 0 0; }
+  .conf-bar { display: inline-block; width: 46px; height: 6px; background: var(--bg-tertiary, #21262d); border-radius: 3px; overflow: hidden; vertical-align: middle; }
+  .conf-fill { height: 100%; background: var(--blue); }
+  /* ── Phase 2: portfolio strip, bet dialog, positions ── */
+  .env-pill { padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; }
+  .env-demo { background: #1f6feb44; color: #79c0ff; border: 1px solid #1f6feb; }
+  .env-live { background: #f8514922; color: #ff7b72; border: 1px solid var(--red); }
+  .bet-btn { background: #238636; border: 1px solid #2ea043; color: #fff; border-radius: 5px; padding: 3px 10px; font-size: 11px; font-weight: 600; cursor: pointer; }
+  .bet-btn:hover { background: #2ea043; }
+  .bet-btn:disabled { background: var(--bg-secondary, #30363d); border-color: var(--border); color: var(--dim); cursor: not-allowed; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; }
+  .panel h2 { font-size: 12px; margin: 0 0 8px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+  .pf-row { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
+  .pf-stat { font-size: 12px; } .pf-stat b { font-size: 15px; color: var(--text); display: block; font-variant-numeric: tabular-nums; }
+  .cancel-btn { background: transparent; border: 1px solid var(--border); color: var(--dim); border-radius: 4px; padding: 1px 7px; font-size: 10px; cursor: pointer; }
+  .cancel-btn:hover { border-color: var(--red); color: var(--red); }
+  .explain { color: var(--dim); font-size: 12px; line-height: 1.6; max-width: 760px; margin: 4px 2px; }
+  /* Grading on the Scorecard: where the ledger stands in words, and one button. */
+  .grade-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 10px; font-size: 13px; line-height: 1.5; }
+  .grade-bar span { flex: 1 1 240px; min-width: 0; }
+  .grade-bar button { flex: 0 0 auto; }
+  .grade-bar.bad span { color: var(--amber); }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 0; width: 420px; max-width: 92vw; }
+  dialog::backdrop { background: #0008; }
+  .dlg-head { padding: 12px 16px; border-bottom: 1px solid var(--border); font-weight: 600; }
+  .dlg-body { padding: 14px 16px; } .dlg-foot { padding: 12px 16px; border-top: 1px solid var(--border); display: flex; gap: 8px; justify-content: flex-end; }
+  .dlg-body label { display: block; font-size: 11px; color: var(--dim); margin: 10px 0 3px; }
+  .dlg-body input { width: 100%; background: var(--bg-primary, #0d1117); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .dlg-sum { background: var(--bg-primary, #0d1117); border: 1px solid var(--border); border-radius: 6px; padding: 9px 11px; font-size: 12px; line-height: 1.7; margin-top: 12px; }
+  .dlg-sum .k { color: var(--dim); } .dlg-sum .v { float: right; font-variant-numeric: tabular-nums; }
+  /* ── Trends (dataviz roles). Series hues by strategy slot, validated light + dark; the body class
+     viz-dark is set at render from the theme's real background luminance. Text uses text tokens. */
+  :root { --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #eda100; --series-other: #8a8a8a; --viz-grid: var(--border); }
+  body.viz-dark { --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-other: #8d8d8d; }
+  .books { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .book { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .book-name { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--dim); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .book-state { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--dim); }
+  .book-state.on { background: var(--green); } .book-state.warn { background: var(--amber); }
+  .book-big { font-size: 22px; font-weight: 600; margin: 4px 0 2px; }
+  .book-sub { font-size: 12px; }
+  .book-note { font-size: 11px; color: var(--dim); margin-top: 4px; line-height: 1.4; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .kpi .k { font-size: 11px; color: var(--dim); }
+  .kpi .v { font-size: 20px; font-weight: 600; margin-top: 2px; }
+  .kpi.hero .v { font-size: 48px; line-height: 1.05; }
+  .kpi .d { font-size: 11px; color: var(--dim); margin-top: 2px; }
+  .kpi .d.up { color: var(--green); } .kpi .d.down { color: var(--red); }
+  figure.viz { position: relative; margin: 0 0 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  figure.viz figcaption { font-size: 12px; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .viz-toggle { margin-left: auto; font-size: 11px; }
+  .viz-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11px; color: var(--dim); margin-bottom: 4px; }
+  .viz-key { display: inline-block; width: 18px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+  .viz-plot, .viz-mini { position: relative; }
+  .viz-plot svg, .viz-mini svg { display: block; width: 100%; height: auto; }
+  .viz-plot text, .viz-mini text { fill: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .viz-endlabel { fill: var(--text) !important; font-weight: 600; }
+  .viz-tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 11px; z-index: 3; min-width: 160px; box-shadow: 0 4px 14px #0006; }
+  .viz-tip .vt-day { color: var(--dim); margin-bottom: 3px; }
+  .viz-tip .vt-row { display: flex; justify-content: space-between; gap: 10px; }
+  .viz-tip .vt-row b { font-variant-numeric: tabular-nums; }
+  .viz-multiples { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+  .mini-title { font-size: 11px; color: var(--dim); margin-bottom: 2px; }
+  .viz-table table { width: 100%; margin-top: 6px; }
+  .warn { background: #f8514918; border: 1px solid var(--red); color: #ff7b72; border-radius: 6px; padding: 8px 10px; font-size: 11px; }
+  #dlg-err { color: var(--red); font-size: 11px; margin-top: 10px; display: none; }
+  .btn-primary { background: #238636; border: 1px solid #2ea043; color: #fff; border-radius: 6px; padding: 7px 16px; font-weight: 600; cursor: pointer; }
+  .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+  /* ── Settings tab: one row per manifest settings.schema key ── */
+  .set-grid { display: grid; grid-template-columns: minmax(260px, 1fr) 170px; gap: 8px 16px; align-items: center; max-width: 720px; }
+  .set-grid label { font-size: 12px; }
+  .set-grid label small { display: block; color: var(--dim); font-size: 11px; }
+  .set-grid input, .set-grid select { width: 100%; }
+  .set-grid input[type=checkbox] { width: auto; }
+  .set-grid .locked { color: var(--dim); font-size: 11px; text-align: right; }
+  .stale-pill { padding: 1px 7px; border-radius: 9px; background: #9e6a03aa; color: #ffe8b3; font-size: 11px; font-weight: 700; }
+</style>
+<style>@media(max-width:640px){footer{position:static;margin-top:20px}#marketReview{margin-bottom:24px}}
+/* Phone: six tabs at desktop padding made a 501px strip and pushed Settings off a 412px screen. The strip wraps, so
+   its height is no longer the fixed --tab-h the sticky table header assumes; on a phone the top bar scrolls away and
+   the table header sticks to the top of the screen instead. */
+@media(max-width:640px){.tabnav{flex-wrap:wrap;padding:0 6px;gap:0}.tab{padding:9px 9px 7px}.topbar{position:static}th{top:0}}
+/* Phone: a table keeps its columns and scrolls sideways inside its own box; the page never scrolls sideways. Only here,
+   because on a desktop the box would become the sticky header's scroll container. */
+@media(max-width:640px){.tbl-scroll,.viz-table{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+.set-grid{grid-template-columns:minmax(0,1fr)}.set-grid .locked{text-align:left}}
+/* UX audit 2026-11-06: Show more and the More menu (on a phone the views are a bottom bar Markets · Scan · Account ·
+   Scorecard · More). */
+.mk-more { display: flex; justify-content: center; margin: 12px 0; }
+.mk-more button { min-height: 44px; padding: 0 18px; }
+.more-tab { display: none; }
+.more-menu[popover] { margin: 0; inset: auto 12px calc(64px + env(safe-area-inset-bottom, 0px)) auto; min-width: 200px; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); }
+.more-menu button { display: block; width: 100%; min-height: 44px; text-align: left; padding: 0 14px; background: none; border: 0; color: var(--text); }
+/* UX audit 2026-11-06 follow-up: the theme's card tone is translucent (light-blue --bg-card is 62% white), so every bar,
+   sheet, menu, card and dialog this page adds is that tone laid over the opaque page colour: nothing shows through (R3, R5). */
+:root { --opaque: linear-gradient(var(--panel), var(--panel)), var(--bg, #0d1117); }
+.more-menu[popover] { background: var(--opaque); }
+/* ── 1.10.0: the Markets tab in the category leaders' shape (Kalshi, Polymarket, Robinhood's prediction markets). ── */
+[hidden] { display: none !important; }
+.kx-top { display: flex; flex-wrap: wrap; align-items: center; column-gap: 18px; row-gap: 0; padding: 6px 16px; min-height: var(--hdr-h); }
+.kx-appbar { display: flex; align-items: center; gap: 2px; flex: 1 1 100%; min-height: 44px; }
+html[data-kx-host="cockpit"] .kx-appbar { display: none; }
+html:not([data-kx-host="top"]) .kx-title { display: none; }
+.kx-title { margin: 0; font-size: 18px; font-weight: 700; }
+.kx-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--text); cursor: pointer; }
+.kx-icon:hover { border: 0; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.kx-icon svg, .kx-filter-btn svg { width: 20px; height: 20px; }
+.kx-line { margin: 0; min-width: 0; font-size: 13px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kx-status .dot { vertical-align: 0; }
+.kx-status .is-warn { color: var(--amber); font-weight: 600; }
+.kx-link { color: color-mix(in srgb, var(--blue) 75%, var(--text)); font-weight: 600; text-decoration: none; }
+.kx-link:hover { text-decoration: underline; }
+.kx-fresh { color: var(--dim); font-size: 12px; }
+.kx-fresh .is-old { color: var(--amber); }
+.kx-fresh .is-bad { color: var(--red); }
+.tab-ico { display: none; }
+.tab-badge.alert-words { background: color-mix(in srgb, var(--amber) 22%, transparent); color: var(--text); }
+.tab-badge.good-words { background: color-mix(in srgb, var(--green) 22%, transparent); color: var(--text); }
+/* The head of the market list: the search, the Filter button and one row of category chips. */
+.kx-mk-head { display: flex; flex-direction: column; gap: 6px; margin: 0 0 4px; }
+.kx-search { display: flex; align-items: center; gap: 6px; }
+.kx-search input { flex: 1; min-width: 0; min-height: 44px; padding: 0 16px; font-size: 16px; border: 1px solid var(--border); border-radius: 22px; background: var(--opaque); color: var(--text); }
+.kx-search input:focus { outline: 2px solid var(--blue); outline-offset: 0; }
+.kx-search-hint { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12px; color: var(--dim); }
+.kx-filterbar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.kx-chip, .kx-filter-btn { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); cursor: pointer; font: inherit; }
+.kx-chip:hover, .kx-filter-btn:hover { border: 0; }
+.kx-chip > span, .kx-filter-btn > span.kx-pill { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 18px; background: var(--opaque); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.kx-chip[aria-pressed="true"] > span { background: var(--text); border-color: var(--text); color: var(--bg); }
+.kx-chip:focus-visible > span, .kx-filter-btn:focus-visible > span.kx-pill { outline: 2px solid var(--blue); outline-offset: 1px; }
+.kx-filter-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--blue); color: var(--text-on-accent, #fff); font-size: 11px; line-height: 18px; text-align: center; }
+.kx-chips { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.kx-chips::-webkit-scrollbar { display: none; }
+.kx-countbar { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.kx-countbar .meta { flex: 1; min-width: 0; }
+.kx-text-btn { flex: none; min-height: 44px; padding: 0 6px; border: 0; background: none; color: var(--blue); font-weight: 600; font-size: 13px; }
+.kx-text-btn:hover { border: 0; text-decoration: underline; }
+/* One card per market: the question in two lines, the price to buy each side, when it closes, our estimate and the edge. */
+.kx-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.kx-item { display: flex; min-width: 0; }
+.kx-item > .kx-card { flex: 1 1 auto; }
+.kx-card { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; min-width: 0; margin: 0; padding: 12px 14px; text-align: left; font: inherit; color: var(--text); background: var(--opaque); border: 1px solid var(--border); border-radius: 12px; cursor: pointer; }
+.kx-card:hover { border-color: var(--blue); }
+.kx-card:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.kx-q { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.kx-prices { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; }
+.kx-prices .kx-rate { margin-left: auto; }
+.kx-cap { color: color-mix(in srgb, var(--text) 55%, var(--dim)); font-size: 12px; }
+.kx-px { display: inline-flex; align-items: baseline; gap: 4px; padding: 2px 8px; border-radius: 6px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kx-px.yes { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
+.kx-px.no { color: var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); }
+.kx-est { min-width: 0; font-size: 13px; }
+.kx-est b { font-weight: 700; white-space: nowrap; } .kx-est b.pos { color: var(--green); } .kx-est b.neg { color: var(--dim); }
+.kx-meta { color: color-mix(in srgb, var(--text) 55%, var(--dim)); font-size: 12px; }
+.kx-rate { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border: 1px solid currentColor; border-radius: 11px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.kx-rate.r-monster { background: var(--green); border-color: var(--green); color: var(--bg, #fff); }
+.kx-rate.r-strong { color: var(--green); }
+.kx-rate.r-playable { color: var(--amber); }
+.kx-rate.r-fold, .kx-rate.r-not-evaluable { color: var(--dim); }
+.kx-rate.r-not-evaluable { border-style: dashed; }
+/* Sheets: Why, Filter and Help. A phone gets them from the bottom; a desktop in the middle. Opaque, over a dimmed page. */
+dialog.kx-sheet { display: none; flex-direction: column; width: min(560px, 94vw); max-width: 94vw; max-height: min(86vh, 760px); padding: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--opaque); color: var(--text); overflow: hidden; }
+dialog.kx-sheet[open] { display: flex; }
+dialog.kx-sheet::backdrop { background: #0009; }
+.kx-sheet-head { display: flex; align-items: flex-start; gap: 6px; padding: 8px 6px 8px 16px; border-bottom: 1px solid var(--border); }
+.kx-sheet-head h2 { flex: 1; min-width: 0; margin: 11px 0 0; font-size: 16px; line-height: 1.35; }
+.kx-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 16px; font-size: 13px; line-height: 1.5; }
+.kx-sheet-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); }
+.kx-sheet-foot button { min-height: 44px; padding: 0 18px; }
+.kx-why-meta { color: var(--dim); font-size: 12px; margin: 0 0 8px; overflow-wrap: anywhere; }
+.kx-why-meta .ticker { font-size: 12px; }
+.kx-why-facts { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
+.kx-why .why-box { position: static; max-width: none; border: 0; padding: 0; }
+.kx-opts { margin: 0 0 16px; padding: 0; border: 0; }
+.kx-opts legend { margin: 0 0 4px; padding: 0; color: var(--dim); font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.kx-opt { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 4px; border-bottom: 1px solid var(--border); font-size: 14px; cursor: pointer; }
+.kx-opt input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--blue); }
+.kx-opt .n { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+.kx-legend { margin: 0; }
+.kx-legend dt { margin: 12px 0 0; font-weight: 700; }
+.kx-legend dt:first-child { margin-top: 0; }
+.kx-legend dd { margin: 2px 0 0; }
+.kx-help-h { margin: 18px 0 6px; font-size: 13px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
+@media (min-width: 641px) {
+  .kx-mk-head { flex-direction: row; align-items: center; gap: 12px; }
+  .kx-search[hidden] { display: flex !important; }
+  .kx-search { flex: 0 0 300px; }
+  .kx-search-close { display: none; }
+  .kx-filterbar { flex: 1; }
+  .kx-list { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+  .kx-top { min-height: var(--hdr-h); }
+}
+@media (max-width: 640px) {
+  main { padding-top: 4px; }
+  .kx-top { padding: 4px 16px 0; }
+  .kx-top .kx-line { flex: 1 1 100%; }
+  .kx-mk-head { position: sticky; top: 0; z-index: 6; margin: 0 -16px 2px; padding: 6px 16px 4px; background: var(--bg); }
+  dialog.kx-sheet { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: 16px 16px 0 0; border-bottom: 0; max-height: 88vh; }
+  /* The bottom bar: five equal tabs with icons, edge to edge. The floating Jarvis button rests above it (the host is told
+     the bar's height), so no tab gives up its width to the button. */
+  .tabnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid !important; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 !important;
+    height: calc(56px + env(safe-area-inset-bottom, 0px)); padding: 0 0 env(safe-area-inset-bottom, 0px) !important; background: var(--opaque) !important; border-top: 1px solid var(--border); }
+  .tab.overflow { display: none; }
+  .tab, .more-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 56px; padding: 0 !important;
+    font-size: 11px; font-weight: 600; border: 0; border-top: 2px solid transparent; border-radius: 0; background: none; color: var(--dim); }
+  .tab-ico { display: block; width: 22px; height: 22px; }
+  .tab.active, .more-tab.active { border-top-color: var(--blue); color: var(--text); }
+  .tab-badge { display: none !important; }
+}
+/* The end of the page scrolls clear of the floating Jarvis button: on a phone its top edge is 117 px above the bottom
+   (12 px + the 57 px bar inset + 48 px), on a desktop 78 px (22 + 56). */
+@media (max-width: 899px) { main { padding-bottom: 144px; } }
+@media (min-width: 900px) { main { padding-bottom: 104px; } }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <!-- One app bar (1.10.0). In Today the shell's bar is the app bar: this page puts its search and help icons there and
+       hides this row (data-kx-host="cockpit"); standalone, or under any other host, this row is the bar. -->
+  <div class="kx-top">
+    <div class="kx-appbar" id="kx-appbar">
+      <h1 class="kx-title">Kalshi</h1>
+      <span class="spacer"></span>
+      <button type="button" class="kx-icon" id="kx-search-open" aria-label="Search markets" title="Search markets, or look up a ticker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></button>
+      <button type="button" class="kx-icon" id="kx-help-open" aria-label="Help" title="What the words and numbers mean"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.4a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.1-2.5 3.8"/><path d="M12 17.3v.1"/></svg></button>
+    </div>
+    <p class="kx-line kx-status" id="kx-status" role="status"><span class="dot" id="acct-dot" style="background:var(--dim)"></span><span id="acct-label">Checking your Kalshi account…</span><span id="acct-sep" hidden> · </span><a class="kx-link" id="acct-link" href="/utilities" target="_top" hidden>Connect your Kalshi account</a> <span id="hdr-env"></span></p>
+    <p class="kx-line kx-fresh" id="kx-fresh"><span id="exch-label" hidden></span><span id="exch-sep" hidden> · </span><span id="scan-age">Reading the last scan…</span><span id="calib-sep" hidden> · </span><span id="calib-label"></span></p>
+  </div>
+  <nav class="tabnav" role="tablist" aria-label="Kalshi views">
+    <button class="tab active" data-tab="markets" role="tab" aria-selected="true"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg><span>Markets</span> <span class="tab-badge" id="badge-markets"></span></button>
+    <button class="tab" data-tab="scan" role="tab" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span>Scan</span> <span class="tab-badge" id="badge-scan"></span></button>
+    <button class="tab" data-tab="account" role="tab" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M16 14.5h2"/></svg><span>Account</span> <span class="tab-badge" id="badge-account"></span></button>
+    <button class="tab" data-tab="scorecard" role="tab" aria-selected="false"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg><span>Scorecard</span> <span class="tab-badge" id="badge-scorecard"></span></button>
+    <button class="tab overflow" data-tab="trends" role="tab" aria-selected="false">Trends</button>
+    <button class="tab overflow" data-tab="alerts" role="tab" aria-selected="false">Alerts <span class="tab-badge" id="badge-alerts"></span></button>
+    <button class="tab overflow" data-tab="settings" role="tab" aria-selected="false">Settings</button>
+    <button class="more-tab" type="button" id="tab-more" aria-haspopup="menu" popovertarget="more-menu"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/></svg><span>More</span></button>
+  </nav>
+  <div id="more-menu" class="more-menu" popover role="menu" aria-label="More views">
+    <button type="button" role="menuitem" data-more="trends">Trends</button>
+    <button type="button" role="menuitem" data-more="alerts">Alerts</button>
+    <button type="button" role="menuitem" data-more="settings">Settings</button>
+  </div>
+</div>
+<main>
+  <!-- Persistent state warning: shown on every tab when the default connection is the live account,
+       because it explains why Bet is disabled on the Scan tab AND why orders are refused. -->
+  <div class="warn" id="live-block-banner" style="display:none;font-size:12px;padding:10px 12px;margin-bottom:14px">
+    <b>⛔ Orders are blocked — you're connected to your LIVE account.</b><br>
+    Real-money orders are disabled by default (<code>KALSHI_LIVE_ENABLED</code> is off), so the Bet button will be refused.
+    To paper-trade: open <a href="/utilities" target="_top" style="color:var(--blue)">/utilities</a>, paste your <b>demo</b> Key ID + private key into the Kalshi card, then click <b>make default</b> on the demo connection.
+  </div>
+
+  <!-- ── TAB: Markets — every market the scan walked, as one card each: the question, the price to buy each side, when
+       it closes, our estimate and the edge in words. A tap on a card opens Why. ── -->
+  <section class="tab-panel" data-panel="markets" role="tabpanel">
+    <div class="kx-mk-head">
+      <!-- Search and the ticker lookup are one field: words filter the list, a ticker and Enter reads that market. -->
+      <form id="mk-lookup" class="kx-search" role="search" hidden>
+        <button type="button" class="kx-icon kx-search-close" id="kx-search-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <input type="search" id="mk-q" placeholder="Search markets or a ticker" aria-label="Search markets, or type a Kalshi ticker and press Enter to look it up" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      </form>
+      <p class="kx-search-hint" id="kx-search-hint" hidden><span id="kx-search-hint-text"></span><button type="button" class="kx-text-btn" id="kx-lookup-go">Look up</button></p>
+      <div class="kx-filterbar">
+        <button type="button" class="kx-filter-btn" id="kx-filter-open" aria-haspopup="dialog" aria-controls="kx-filter"><span class="kx-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Filter<span class="kx-filter-count" id="kx-filter-count" hidden></span></span></button>
+        <div class="kx-chips" id="kx-chips" role="group" aria-label="Categories"><button type="button" class="kx-chip" data-cat="" aria-pressed="true"><span>All</span></button></div>
+      </div>
+      <select id="mk-cat" aria-label="Category" hidden><option value="">all categories</option></select>
+    </div>
+    <div class="kx-countbar"><span class="meta" id="mk-counts"></span><button type="button" class="kx-text-btn" id="mk-refresh">Refresh</button></div>
+    <div class="warn" id="mk-empty" style="display:none;font-size:12px;padding:10px 12px;margin-bottom:12px"></div>
+    <div class="kx-list" id="mk-list" role="list" aria-label="Markets"></div>
+    <div class="mk-more"><button type="button" id="mk-more" hidden>Show more</button></div>
+    <div id="mk-error" style="display:none"></div>
+  </section>
+
+  <!-- ── TAB: Scan ── -->
+  <section class="tab-panel" data-panel="scan" role="tabpanel" hidden>
+    <div class="toolbar">
+      <input type="search" id="q" placeholder="search markets…" aria-label="Search the scan">
+      <select id="f-cat" aria-label="Category"><option value="">all categories</option></select>
+      <select id="f-strength" aria-label="Rating">
+        <option value="">any edge</option>
+        <option value="monster">big edge only</option>
+        <option value="strong">good edge or bigger</option>
+        <option value="playable">small edge or bigger</option>
+      </select>
+      <button id="refresh">Refresh</button>
+      <!-- Distinct actions, deliberately labelled: Refresh re-reads the stored snapshot (instant);
+           Scan now runs one walk inside its own request (POST /scan/run), whether or not a job is on. -->
+      <button id="scan-now" title="Run one scan walk now">Scan now</button>
+      <span class="meta" id="counts"></span>
+      <span class="spacer"></span>
+      <span class="meta" id="scan-freshness"></span>
+    </div>
+    <div class="warn" id="awaiting-banner" style="display:none;font-size:12px;padding:10px 12px;margin-bottom:12px">
+      <b id="awaiting-head">The background scanner hasn't produced its first snapshot yet.</b><br>
+      An empty table below does not mean no market has an edge: nothing has been scanned yet.
+      <span id="awaiting-why"></span>
+    </div>
+    <div class="tbl-scroll"><table id="tbl" style="display:none">
+      <thead><tr>
+        <th>Rating</th><th>Side</th><th>Market</th><th>Category</th>
+        <th class="num">Price</th><th class="num">True&nbsp;P</th><th class="num">Edge&nbsp;(net)</th>
+        <th class="num">Stake</th><th>Conf&nbsp;(n)</th><th>Risk</th><th class="num">Closes</th><th></th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <div id="empty" style="display:none">No market has an edge right now. The scan passes on every market whose price history does not support an edge after fees; an empty table is the system working, not broken.</div>
+    <div id="error" style="display:none"></div>
+  </section>
+
+  <!-- ── TAB: Account ── -->
+  <section class="tab-panel" data-panel="account" role="tabpanel" hidden>
+    <div class="panel" id="pf-panel" style="display:none">
+      <h2>Your account <span id="pf-env"></span></h2>
+      <div class="pf-row">
+        <div class="pf-stat"><b id="pf-balance">—</b>balance</div>
+        <div class="pf-stat"><b id="pf-positions">—</b>open positions</div>
+        <div class="pf-stat"><b id="pf-resting">—</b>resting orders</div>
+        <div class="spacer" style="flex:1"></div>
+        <button id="pf-refresh">Refresh account</button>
+      </div>
+      <div class="tbl-scroll"><table id="pf-tbl" style="display:none;margin-top:10px">
+        <thead><tr><th>Market</th><th class="num">Position</th><th class="num">Exposure</th><th class="num">Realized P&amp;L</th><th class="num">Fees</th></tr></thead>
+        <tbody id="pf-rows"></tbody>
+      </table></div>
+      <div class="tbl-scroll"><table id="ro-tbl" style="display:none;margin-top:10px">
+        <thead><tr><th>Resting order</th><th>Side</th><th class="num">Count</th><th class="num">Limit</th><th></th></tr></thead>
+        <tbody id="ro-rows"></tbody>
+      </table></div>
+    </div>
+    <div class="panel" id="pf-missing" style="display:none">
+      <h2>Your account</h2>
+      <div class="meta">No Kalshi connection yet. Paste your API Key ID + private key on <a href="/utilities" target="_top" style="color:var(--blue)">/utilities</a> to see your balance and place orders.</div>
+    </div>
+  </section>
+
+  <!-- ── TAB: Scorecard ── -->
+  <section class="tab-panel" data-panel="scorecard" role="tabpanel" hidden>
+    <div class="panel" id="score-panel" style="display:none">
+      <h2>Forward-test scorecard <span class="meta" style="text-transform:none;font-weight:400">— a strategy may only stake real money once it has BEATEN the market's Brier score on settled predictions</span></h2>
+      <div class="grade-bar" id="grade-bar" hidden>
+        <span id="grade-state" role="status" aria-live="polite"></span>
+        <button type="button" id="grade-now">Grade now</button>
+      </div>
+      <div class="tbl-scroll"><table style="width:100%">
+        <thead><tr><th>Strategy</th><th>Status</th><th class="num">Graded</th><th class="num">Pending</th><th class="num">Our Brier</th><th class="num">Market Brier</th><th class="num">Hit rate</th><th class="num">P&amp;L/contract</th></tr></thead>
+        <tbody id="score-rows"></tbody>
+      </table></div>
+      <div class="meta" id="gate-reason" style="margin-top:8px"></div>
+    </div>
+    <div id="score-empty" class="explain">No strategy has made a prediction yet. Once the scan or the weather model records one, it appears here and is graded at settlement.</div>
+    <p class="explain">
+      <b>How the gate works.</b> Every market with an edge on the Scan tab is recorded as a prediction and graded when the market settles.
+      Grading reads Kalshi's public results, so it runs with or without a Kalshi account: opening this tab grades what is waiting, and the background scan job grades between scans.
+      A strategy is <b>UNPROVEN</b> until it has enough settled predictions, then <b>FAILING</b> if its Brier score is no better than the market's — either way its suggested stake is forced to 0%.
+      Only a <b>PROVEN</b> strategy (one that beats the market's Brier) is allowed to size a real bet. Optimism has to be earned, not assumed.
+    </p>
+  </section>
+
+  <!-- ── TAB: Alerts — what the background scan has already told you about ── -->
+  <!-- ── TAB: Trends — the ledger as a trader watches it ── -->
+  <section class="tab-panel" data-panel="trends" role="tabpanel" hidden>
+    <div class="toolbar">
+      <span class="meta">Window</span>
+      <select id="tr-window">
+        <option value="30">last 30 days</option>
+        <option value="60">last 60 days</option>
+        <option value="" selected>everything</option>
+      </select>
+      <span class="meta" id="tr-generated"></span>
+      <span class="spacer"></span>
+      <button id="tr-refresh">Refresh</button>
+    </div>
+    <div class="books" id="tr-books"></div>
+    <div class="kpis" id="tr-kpis"></div>
+    <figure class="viz">
+      <figcaption><b>Paper bankroll</b> <span class="meta">&mdash; PAPER MONEY, never an order: every pick replayed at the quarter-Kelly stake the ledger recorded, against the starting bankroll. A zero-stake forward test stays flat by design.</span> <button class="viz-toggle" data-toggle="tr-bank">Table</button></figcaption>
+      <div class="viz-legend" id="tr-bank-legend"></div>
+      <div class="viz-plot" id="tr-bank-plot"></div>
+      <div class="viz-tip" id="tr-bank-tip" hidden></div>
+      <div class="viz-table" id="tr-bank-table" hidden></div>
+    </figure>
+    <figure class="viz">
+      <figcaption><b>Cumulative P&amp;L per contract</b> <span class="meta">— one contract on every pick at the ask, fees included, graded at settlement</span> <button class="viz-toggle" data-toggle="tr-pnl">Table</button></figcaption>
+      <div class="viz-legend" id="tr-pnl-legend"></div>
+      <div class="viz-plot" id="tr-pnl-plot"></div>
+      <div class="viz-tip" id="tr-pnl-tip" hidden></div>
+      <div class="viz-table" id="tr-pnl-table" hidden></div>
+    </figure>
+    <figure class="viz">
+      <figcaption><b>Rolling hit rate vs breakeven</b> <span class="meta">— last 50 graded picks; the strategy line must sit above the gray breakeven line to make money</span> <button class="viz-toggle" data-toggle="tr-hit">Table</button></figcaption>
+      <div class="viz-legend" id="tr-hit-legend"></div>
+      <div class="viz-multiples" id="tr-hit-plot"></div>
+      <div class="viz-table" id="tr-hit-table" hidden></div>
+    </figure>
+    <p class="explain" id="tr-empty" style="display:none">No graded predictions in this window yet.</p>
+    <p class="explain">
+      <b>What the books mean.</b> <b>Paper · auto</b> is the ledger, sized: every strategy's every pick replayed at the quarter-Kelly stake recorded with it, against a <b>paper</b> bankroll, graded when the market settles — the record the Scorecard rules on. It is paper money throughout; no order is ever placed from it, and a pick registered at zero stake moves the bankroll not at all.
+      <b>Paper · manual</b> is you, on the demo exchange. <b>Real · manual</b> is you, on the live exchange, confirm-gated. <b>Real · auto</b> does not exist: an autopilot needs a PROVEN strategy first.
+      <b>Days to verdict</b> is how long, at the observed grading pace, until a forward test has the 30 settled picks the Scorecard needs.
+    </p>
+  </section>
+
+  <section class="tab-panel" data-panel="alerts" role="tabpanel" hidden>
+    <div class="panel">
+      <h2>Alert history <span class="meta" style="text-transform:none;font-weight:400">— each market is announced ONCE, the first time it clears your floor</span></h2>
+      <div class="meta" id="alert-record" style="margin-bottom:8px"></div>
+      <div class="tbl-scroll"><table style="width:100%">
+        <thead><tr><th>When</th><th>Market</th><th>Rating</th><th class="num">Net edge</th><th>Outcome</th><th>Since announced</th><th>Sent via</th></tr></thead>
+        <tbody id="alert-rows"></tbody>
+      </table></div>
+      <div class="meta" id="alert-pops-note" style="margin-top:8px"></div>
+      <div class="meta" id="alerts-empty" style="margin-top:8px">Nothing yet. When the background scan finds a market with an edge that clears your alert floor, it lands in your Jarvis feed and is listed here.</div>
+    </div>
+    <p class="explain">
+      Alerts are <b>first-seen</b>: the scan re-finds the same market every cycle, so re-announcing it would train you to ignore it.
+      <b>Outcome</b> is the settlement grade of the pick exactly as announced — WIN or LOSS, and the P&amp;L of one contract bought at the alerted ask, fees included.
+      <b>Since announced</b> is the same market's price move while it is still OPEN: the ask you were quoted versus the latest candle on the same side, in cents, green when the market moved toward the pick.
+      It is read from Kalshi's public candles, which are shared and rate-limited, so a busy refresh prices the newest alerts first and says below the table how many it left for the next one.
+      It is a paper record (an alert never places an order) and the same grades feed the Scorecard tab.
+      Change the floor, the strength, or the daily cap on the <b>Settings</b> tab. <b>Jarvis</b> gets these in his feed —
+      ask him "what did the Kalshi scan find?" and he answers from what actually happened, not a fresh scan.
+    </p>
+  </section>
+
+  <!-- ── TAB: Settings — rendered from the manifest's settings.schema ── -->
+  <section class="tab-panel" data-panel="settings" role="tabpanel" hidden>
+    <div class="panel">
+      <h2>Background scan <span class="meta" style="text-transform:none;font-weight:400">— the cadence this deployment scans on</span></h2>
+      <div id="set-deployment" class="set-grid"></div>
+      <div class="meta" id="set-deployment-note" style="margin-top:8px"></div>
+    </div>
+    <div class="panel">
+      <h2>My alerts</h2>
+      <div id="set-user" class="set-grid"></div>
+    </div>
+    <div class="pf-row" style="margin-bottom:14px">
+      <button class="btn-primary" id="set-save">Save settings</button>
+      <span class="meta" id="set-msg"></span>
+    </div>
+    <p class="explain">
+      Defaults ship in the app's <code>oshal-app.yaml</code> (<code>settings.schema</code>) — that file is the source of truth for a
+      fresh install. What you save here overrides it for this deployment (cadence, operator-only) or for you (alerts), and takes
+      effect within a minute without a restart. Outward delivery (email/SMS/Telegram) is <b>off until you turn it on</b> and rides
+      your saved channel + quiet hours from the notification preference center.
+    </p>
+  </section>
+<section id="marketReview" hidden style="margin:16px;padding:16px;border:1px solid var(--line);border-radius:12px" aria-label="Continue market research"><h2>Continue market research</h2><p id="marketSelection" role="status">Select Review on an alert to continue from its recorded evidence.</p><div class="connected-app-actions" style="display:flex;gap:12px;flex-wrap:wrap"></div></section>
+</main>
+
+<dialog id="bet-dlg">
+  <form method="dialog">
+    <div class="dlg-head">Place order <span id="dlg-env"></span></div>
+    <div class="dlg-body">
+      <div id="dlg-market" style="font-size:12px;line-height:1.5"></div>
+      <label for="dlg-count">Contracts</label>
+      <input type="number" id="dlg-count" min="1" step="1" value="1">
+      <label for="dlg-price">Limit price (¢ — the most you'll pay per contract)</label>
+      <input type="number" id="dlg-price" min="1" max="99" step="1">
+      <div class="dlg-sum">
+        <div><span class="k">Cost if filled</span><span class="v" id="dlg-cost">—</span></div>
+        <div><span class="k">Est. taker fee</span><span class="v" id="dlg-fee">—</span></div>
+        <div><span class="k">Payout if it settles your way</span><span class="v" id="dlg-payout">—</span></div>
+        <div><span class="k">Max loss</span><span class="v" id="dlg-loss">—</span></div>
+      </div>
+      <div class="warn" id="dlg-live-warn" style="display:none;margin-top:12px">⚠ This is your <b>LIVE</b> account — real money. Live orders are disabled by default; the server will refuse unless explicitly enabled.</div>
+      <div id="dlg-err"></div>
+    </div>
+    <div class="dlg-foot">
+      <button value="cancel">Cancel</button>
+      <button type="button" class="btn-primary" id="dlg-confirm">Confirm order</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Why: one market's walkthrough, opened by a tap on its card (1.10.0). Back or Close shuts it. -->
+<dialog id="kx-why" class="kx-sheet kx-why" aria-labelledby="kx-why-title">
+  <div class="kx-sheet-head"><h2 id="kx-why-title">Why</h2><button type="button" class="kx-icon" data-sheet-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="kx-sheet-body" id="kx-why-body"></div>
+</dialog>
+<!-- Filter: what the market list shows and its order. The two selects stay the list's state (mkParams reads them). -->
+<dialog id="kx-filter" class="kx-sheet" aria-labelledby="kx-filter-title">
+  <div class="kx-sheet-head"><h2 id="kx-filter-title">Filter and sort</h2><button type="button" class="kx-icon" data-sheet-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="kx-sheet-body">
+    <fieldset class="kx-opts"><legend>Show</legend>
+      <label class="kx-opt"><input type="radio" name="kx-show" value="all" checked> All markets <span class="n" data-count="total"></span></label>
+      <label class="kx-opt"><input type="radio" name="kx-show" value="playable"> With an edge <span class="n" data-count="playable"></span></label>
+      <label class="kx-opt"><input type="radio" name="kx-show" value="fold"> No edge <span class="n" data-count="fold"></span></label>
+      <label class="kx-opt"><input type="radio" name="kx-show" value="not-evaluable"> No estimate <span class="n" data-count="notEvaluable"></span></label>
+    </fieldset>
+    <fieldset class="kx-opts"><legend>Sort by</legend>
+      <label class="kx-opt"><input type="radio" name="kx-sort" value="verdict" checked> Best rating first</label>
+      <label class="kx-opt"><input type="radio" name="kx-sort" value="closes"> Closing soonest</label>
+      <label class="kx-opt"><input type="radio" name="kx-sort" value="edge"> Biggest edge</label>
+      <label class="kx-opt"><input type="radio" name="kx-sort" value="volume"> Most traded</label>
+    </fieldset>
+    <select id="mk-verdict" aria-label="Show" hidden>
+      <option value="all">All markets</option>
+      <option value="playable">With an edge</option>
+      <option value="fold">No edge</option>
+      <option value="not-evaluable">No estimate</option>
+    </select>
+    <select id="mk-sort" aria-label="Sort by" hidden>
+      <option value="verdict">Best rating first</option>
+      <option value="closes">Closing soonest</option>
+      <option value="edge">Biggest edge</option>
+      <option value="volume">Most traded</option>
+    </select>
+  </div>
+  <div class="kx-sheet-foot"><button type="button" id="kx-filter-reset">Reset</button><button type="button" class="btn-primary" data-sheet-close>Done</button></div>
+</dialog>
+<!-- Help: the words and numbers this page uses, in a sentence each, and how to read the Scan table (the footer this
+     page had). The shell's bar opens it from this page's help icon. -->
+<dialog id="kx-help" class="kx-sheet" aria-labelledby="kx-help-title">
+  <div class="kx-sheet-head"><h2 id="kx-help-title">Help: reading Kalshi</h2><button type="button" class="kx-icon" data-sheet-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="kx-sheet-body">
+    <dl class="kx-legend" id="kx-legend">
+      <dt><span class="kx-rate r-monster">Big edge</span></dt><dd>The scan's strongest rating: our estimate beats the price by the most after the fee, with the most settled history behind it.</dd>
+      <dt><span class="kx-rate r-strong">Good edge</span></dt><dd>A clear edge after the fee, with less behind it than a big one.</dd>
+      <dt><span class="kx-rate r-playable">Small edge</span></dt><dd>The smallest edge the scan still counts: at least 1.2¢ a contract after the fee, with 35% confidence.</dd>
+      <dt><span class="kx-rate r-fold">No edge</span></dt><dd>After the fee the price is about right, or too high, for what history supports, so the scan passes.</dd>
+      <dt><span class="kx-rate r-not-evaluable">No estimate</span></dt><dd>The scan does not price it: it closes more than 48 hours out, it is a parlay leg, one side has no price, or it closes within minutes.</dd>
+      <dt>Buy · Yes 54¢ · No 47¢</dt><dd>What one contract of each side costs now, the ask. A contract pays $1 if its side wins, nothing if it loses.</dd>
+      <dt>Our estimate</dt><dd>The chance that the side wins, from how often Kalshi markets at that price and in that category settled that way (the model data, dated on the line under the account).</dd>
+      <dt>Edge</dt><dd>Our estimate minus the price and Kalshi's fee, in cents a contract. Plus means the side is cheaper than history says it should be.</dd>
+      <dt>Paper trading</dt><dd>Nothing here places a real order. Every pick is recorded on paper and graded when its market settles: that is the Scorecard. With your Kalshi account connected you can also place your own orders, one at a time, after a confirmation.</dd>
+    </dl>
+    <h3 class="kx-help-h">The Scan table</h3>
+    <p><b>True P</b> = calibrated probability from Kalshi's own settled history (beta-shrunk toward price; n = observations behind it).
+      <b>Edge (net)</b> = True P − (ask + taker fee). <b>Stake</b> = quarter-Kelly, halved per risk flag, capped at 5% of bankroll.
+      Orders are limit-only and confirm-gated; the LIVE exchange is refused unless explicitly enabled.
+      <b>Stake is forced to 0% until a strategy out-scores the market on settled predictions</b>: the pick is still shown, it just hasn't earned a slice of the bankroll. Every pick there is recorded as a prediction and graded at settlement.
+      The table is a <b>snapshot</b> kept warm by your background-scan job (turned on from the <b>Jobs</b> screen) on the cadence in <b>Settings</b>; opening this page never waits on a scan.</p>
+    <p><a class="kx-link" href="/api/help" target="_blank" rel="noreferrer">All user guides ↗</a></p>
+  </div>
+</dialog>
+<script>
+(function () {
+  'use strict';
+  var state = { hands: [], payload: null, portfolio: null, betHand: null, settings: null };
+  function $(id) { return document.getElementById(id); }
+  function money(x) { return '$' + Number(x || 0).toFixed(2); }
+  // Kalshi's quadratic taker fee, mirrored from kalshi-fees.ts (10-lot basis, ceil to the cent).
+  function feeDollars(priceDollars, count) {
+    return Math.ceil(0.07 * count * priceDollars * (1 - priceDollars) * 100 - 1e-9) / 100;
+  }
+  function cents(x) { return (x * 100).toFixed(1) + '¢'; }
+  function pct(x, d) { return (x * 100).toFixed(d === undefined ? 1 : d) + '%'; }
+  function closesIn(iso) {
+    if (!iso) return '—';
+    var ms = new Date(iso).getTime() - Date.now();
+    if (ms <= 0) return 'closed';
+    var h = ms / 3600000;
+    if (h < 1) return Math.round(h * 60) + 'm';
+    if (h < 48) return h.toFixed(1) + 'h';
+    return (h / 24).toFixed(1) + 'd';
+  }
+  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+  /* A Kalshi market title can carry markdown bold ('Will average **gas prices** be above $5.4900?'): escape it, show
+     each **pair** as bold and drop a stray marker, so no asterisks reach the screen. */
+  function marketTitle(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*\*/g, ''); }
+
+  /* ── Plain words (1.10.0). The scan's own categories stay (monster, strong, playable, fold, not-evaluable); this page
+     says them as a person reads them, and Help keeps the legend. ───────────────────────────────────────────────── */
+  var EDGE_WORDS = { monster: 'Big edge', strong: 'Good edge', playable: 'Small edge', fold: 'No edge', 'not-evaluable': 'No estimate' };
+  /** @description The words for a rating. @param {string} v The scan's rating. @returns {string} Its plain words. */
+  function edgeWord(v) { return EDGE_WORDS[v] || EDGE_WORDS['not-evaluable']; }
+  /** @description A price in cents for a card: 54¢, 54.5¢; nothing to buy reads as a dash. @param {number} x Dollars. @returns {string} Words. */
+  function priceText(x) {
+    var n = Number(x);
+    if (!isFinite(n) || n <= 0) return '—';
+    var c = Math.round(n * 1000) / 10;
+    return (c % 1 ? c.toFixed(1) : String(c)) + '¢';
+  }
+  /** @description When a market closes, in words: in 25 min, in 38 h, or its date. @param {string} iso Close time. @param {number} nowMs Now. @returns {string} Words. */
+  function closesWords(iso, nowMs) {
+    var at = iso ? new Date(iso).getTime() : NaN;
+    if (!isFinite(at)) return '';
+    var m = (at - nowMs) / 60000;
+    if (m <= 0) return 'Closed';
+    if (m < 90) return 'Closes in ' + Math.max(1, Math.round(m)) + ' min';
+    if (m < 48 * 60) return 'Closes in ' + Math.round(m / 60) + ' h';
+    return 'Closes ' + new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+  /** @description Why the scan did not price a market, in a few words for a card (the Why sheet keeps the full reason). */
+  function shortSkip(reason) {
+    var r = String(reason || '');
+    if (/horizon/.test(r)) return 'Too far from closing to estimate';
+    if (/parlay|multivariate/.test(r)) return 'A parlay leg: not estimated';
+    if (/book is empty/.test(r)) return 'One side has no price to judge';
+    if (/within minutes/.test(r)) return 'Closes too soon to estimate';
+    if (/no close time/.test(r)) return 'No close time to estimate by';
+    return 'Not estimated by the scan';
+  }
+  /**
+   * @description The card's estimate line: our chance for the side the scan judged and the edge after the fee, in words.
+   * @param {object} m A market row (its hand, when the scan priced it). @returns {string} HTML (numbers and fixed words only).
+   */
+  function estimateHtml(m) {
+    var h = m.hand;
+    if (!h) return esc(shortSkip(m.notEvaluable));
+    var side = h.side === 'no' ? 'No' : 'Yes', edge = Number(h.edgeNet), prob = Number(h.trueProb);
+    var est = isFinite(prob) ? 'Our estimate ' + Math.round(prob * 100) + '% ' + side : 'Our estimate for ' + side;
+    if (!isFinite(edge)) return est;
+    return est + ' · <b class="' + (edge > 0 ? 'pos' : 'neg') + '">' + (edge >= 0 ? '+' : '−') + Math.abs(edge * 100).toFixed(1) + '¢ on ' + side + '</b>';
+  }
+
+  /* ── Tabs: eager-load everything, gate only visibility. ─────────────────────── */
+  function activateTab(name) {
+    var tabs = document.querySelectorAll('.tab');
+    for (var i = 0; i < tabs.length; i++) {
+      var on = tabs[i].getAttribute('data-tab') === name;
+      tabs[i].classList.toggle('active', on);
+      tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    var more = $('tab-more'); if (more) more.classList.toggle('active', ['trends', 'alerts', 'settings'].indexOf(name) >= 0);
+    var panels = document.querySelectorAll('.tab-panel');
+    for (var j = 0; j < panels.length; j++) {
+      panels[j].hidden = panels[j].getAttribute('data-panel') !== name;
+    }
+    if (name === 'scorecard') openScorecard();
+  }
+  function setBadge(id, text, cls) {
+    var el = $(id); if (!el) return;
+    if (text === null || text === undefined || text === '') { el.className = 'tab-badge'; el.textContent = ''; return; }
+    el.textContent = text; el.className = 'tab-badge show' + (cls ? ' ' + cls : '');
+  }
+
+  function render() {
+    var q = $('q').value.toLowerCase(), cat = $('f-cat').value, str = $('f-strength').value;
+    var order = { monster: 0, strong: 1, playable: 2 };
+    var maxOrder = str === 'monster' ? 0 : str === 'strong' ? 1 : str === 'playable' ? 2 : 2;
+    var rows = state.hands.filter(function (h) {
+      if (cat && h.category !== cat) return false;
+      if (order[h.strength] > maxOrder) return false;
+      if (q && (h.title + ' ' + h.ticker).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+    var closedSince = state.payload && state.payload.closedSinceScan > 0 ? ' · ' + state.payload.closedSinceScan + ' closed since this scan, not shown' : '';
+    $('counts').textContent = rows.length + ' with an edge / ' + (state.payload ? state.payload.evaluable : 0) + ' markets' + closedSince;
+    setBadge('badge-scan', state.hands.length ? String(state.hands.length) : '', state.hands.length ? 'good' : '');
+    var tb = $('rows'); tb.innerHTML = '';
+    rows.forEach(function (h) {
+      var tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td><span class="kx-rate r-' + esc(h.strength) + '">' + esc(edgeWord(h.strength)) + '</span></td>' +
+        '<td class="side-' + h.side + '">' + h.side.toUpperCase() + '</td>' +
+        '<td><div class="title">' + marketTitle(h.title) + '</div><div class="ticker">' + esc(h.ticker) + '</div></td>' +
+        '<td class="cat">' + esc(h.category) + '</td>' +
+        '<td class="num">' + cents(h.price) + '</td>' +
+        '<td class="num">' + pct(h.trueProb) + '</td>' +
+        '<td class="num edge-pos">+' + cents(h.edgeNet) + '</td>' +
+        '<td class="num">' + pct(h.stakeFraction, 2) + '</td>' +
+        '<td><span class="conf-bar"><span class="conf-fill" style="width:' + Math.round(h.confidence * 100) + '%"></span></span> <span class="meta">' + h.calibrationN + '</span></td>' +
+        '<td>' + h.riskFlags.map(function (f) { return '<span class="flag">' + esc(f) + '</span>'; }).join('') + '</td>' +
+        '<td class="num">' + closesIn(h.closeTime) + '</td>' +
+        '<td class="num">' + (state.portfolio
+          ? '<button class="bet-btn"' + (state.ordersBlocked ? ' disabled title="Blocked: connected to your LIVE account — see the banner above"' : '') + '>Bet</button>'
+          : '') + '</td>';
+      var btn = tr.querySelector('.bet-btn');
+      if (btn && !state.ordersBlocked) btn.addEventListener('click', function () { openBet(h); });
+      tb.appendChild(tr);
+    });
+    $('tbl').style.display = rows.length ? '' : 'none';
+    // With no snapshot the banner above explains the empty table; "the evaluator folds every market" would claim a
+    // verdict on markets nobody scanned.
+    $('empty').style.display = (rows.length || (state.payload && state.payload.awaitingFirstScan)) ? 'none' : '';
+  }
+  function renderScorecard(p) {
+    var sc = (p && p.scorecard) || [];
+    var tb = $('score-rows'); tb.innerHTML = '';
+    var pill = { proven: 'b-monster', failing: 'b-playable', unproven: 'b-strong' };
+    var proven = 0, failing = 0;
+    sc.forEach(function (s) {
+      if (s.status === 'proven') proven += 1;
+      if (s.status === 'failing') failing += 1;
+      var tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td>' + esc(s.strategy) + '</td>' +
+        '<td><span class="badge ' + (pill[s.status] || '') + '">' + s.status + '</span></td>' +
+        '<td class="num">' + s.graded + '</td>' +
+        '<td class="num">' + s.pending + '</td>' +
+        '<td class="num">' + (s.brier === null ? '—' : s.brier.toFixed(4)) + '</td>' +
+        '<td class="num">' + (s.marketBrier === null ? '—' : s.marketBrier.toFixed(4)) + '</td>' +
+        '<td class="num">' + (s.hitRate === null ? '—' : (s.hitRate * 100).toFixed(0) + '%') + '</td>' +
+        '<td class="num">' + (s.pnlPerContract === null ? '—' : '$' + s.pnlPerContract.toFixed(3)) + '</td>';
+      tb.appendChild(tr);
+    });
+    $('score-panel').style.display = sc.length ? '' : 'none';
+    $('score-empty').style.display = sc.length ? 'none' : '';
+    $('gate-reason').textContent = (p && p.gateReason) ? p.gateReason : '';
+    // The Scorecard tab says its news in words (1.10.0; it was an unexplained coloured dot): a proven strategy first, else
+    // how many are failing. A phone's bottom bar shows no tab badge; the tab itself says the same at its top.
+    setBadge('badge-scorecard', proven ? proven + ' proven' : failing ? failing + ' failing' : '', proven ? 'good-words' : 'alert-words');
+  }
+  /* ── Grading: the Scorecard scores what is past its close, with or without a Kalshi account. ──
+     The background job grades on the ticks where it does not scan; opening this tab grades what is waiting right
+     away, in short calls so the count moves, and says in words where the ledger stands. */
+  var grading = { running: false, opened: false, checked: 0, graded: 0, markets: 0, failed: 0, error: null, finished: false };
+  function count(v) { return Number(v || 0).toLocaleString('en-US'); }
+  function plural(v, one, many) { return count(v) + ' ' + (Number(v) === 1 ? one : many); }
+  function gradeRequest(method, body) {
+    var init = { method: method, credentials: 'same-origin', headers: { Accept: 'application/json' } };
+    if (body) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
+    return fetch('/api/kalshi/grade', init).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (j) {
+        if (!r.ok) throw new Error((j && (j.detail || j.error)) || ('HTTP ' + r.status));
+        return j || {};
+      });
+    });
+  }
+  /* Where the ledger stands, in a sentence a person can act on. */
+  function gradingWords(s) {
+    if (grading.running) {
+      return 'Grading: asked Kalshi about ' + count(grading.checked) + ' of ' + plural(grading.markets, 'market', 'markets')
+        + ' · ' + plural(grading.graded, 'prediction', 'predictions') + ' graded so far.';
+    }
+    if (grading.error) return 'Nothing more was graded: ' + grading.error + '. Grade now tries again.';
+    var parts = [];
+    if (grading.finished && grading.graded) parts.push('Graded ' + plural(grading.graded, 'prediction', 'predictions') + ' just now.');
+    if (!s) return parts.join(' ');
+    if (s.due && grading.finished && !grading.whole) {
+      // The walk stopped before the end of the list: say so, never that Kalshi has no result for what was not asked.
+      parts.push('Not finished: asked Kalshi about ' + count(grading.checked) + ' of ' + plural(grading.markets, 'market', 'markets') + '. '
+        + plural(s.due, 'prediction is', 'predictions are') + ' still waiting to be graded. Grade now carries on.');
+    } else if (s.due) {
+      parts.push(grading.finished
+        ? plural(s.due, 'is past its close and Kalshi has not posted its result yet', 'are past their close and Kalshi has not posted their results yet') + '; they are looked up again on the next run.'
+        : plural(s.due, 'prediction is past its close and not graded yet.', 'predictions are past their close and not graded yet.'));
+    } else if (s.graded || s.open) parts.push('Every prediction past its close is graded.');
+    if (s.open) parts.push(plural(s.open, 'is on a market still open.', 'are on markets still open.'));
+    if (grading.failed) parts.push(plural(grading.failed, 'lookup', 'lookups') + ' failed and will be tried again.');
+    return parts.join(' ');
+  }
+  function renderGrading() {
+    var bar = $('grade-bar'), s = state.grading;
+    var words = gradingWords(s);
+    bar.hidden = !words;
+    bar.classList.toggle('bad', !!grading.error && !grading.running);
+    $('grade-state').textContent = words;
+    var button = $('grade-now');
+    button.disabled = grading.running;
+    button.textContent = grading.running ? 'Grading…' : 'Grade now';
+    button.hidden = !grading.running && !grading.error && !(s && s.due);
+  }
+  function gradeAll() {
+    if (grading.running) return Promise.resolve();
+    grading.running = true; grading.checked = 0; grading.graded = 0; grading.markets = 0; grading.failed = 0; grading.error = null; grading.finished = false; grading.whole = false;
+    renderGrading();
+    var calls = 0;
+    function step(after) {
+      return gradeRequest('POST', { after: after }).then(function (b) {
+        var run = b.run || {}; calls += 1;
+        if (calls === 1) grading.markets = run.markets || 0;
+        grading.checked += run.checked || 0; grading.graded += run.graded || 0; grading.failed += run.failedLookups || 0;
+        if (b.summary) state.grading = b.summary;
+        if (run.error) { grading.error = 'Kalshi could not be reached (' + run.error + ')'; return null; }
+        grading.whole = run.done === true;
+        renderGrading();
+        // A call that asked about nothing cannot go further; one hundred and twenty short calls is a quarter of an hour.
+        if (!run.done && run.checked > 0 && calls < 120) return step(run.lastTicker || '');
+        return null;
+      });
+    }
+    return step('').catch(function (e) { grading.error = e.message; }).then(function () {
+      grading.running = false; grading.finished = true;
+      renderGrading();
+      if (grading.graded) load();
+    });
+  }
+  function openScorecard() {
+    if (grading.running) return;
+    gradeRequest('GET').then(function (s) {
+      state.grading = s; renderGrading();
+      // Once per visit, grade what is waiting without being asked; after that the button does it.
+      if (s.due && !grading.opened) { grading.opened = true; gradeAll(); }
+    }).catch(function () { /* the table above still shows the last standing */ });
+  }
+  /* ── Background-scan freshness: the header line that replaced the 23-second wait. ─────── */
+  function ago(seconds) {
+    if (seconds === null || seconds === undefined) return 'never';
+    if (seconds < 90) return Math.round(seconds) + 's ago';
+    if (seconds < 5400) return Math.round(seconds / 60) + 'm ago';
+    return (seconds / 3600).toFixed(1) + 'h ago';
+  }
+  function untilText(iso) {
+    if (!iso) return '';
+    var ms = new Date(iso).getTime() - Date.now();
+    if (ms <= 0) return 'due now';
+    return ms < 90000 ? ('in ' + Math.round(ms / 1000) + 's') : ('in ' + Math.round(ms / 60000) + 'm');
+  }
+  function renderFreshness(p) {
+    var s = (p && p.scan) || {};
+    var el = $('scan-freshness');
+    if (!el) return;
+    var bits = [];
+    if (s.running) bits.push('<b>scanning now…</b>');
+    else if (p && p.awaitingFirstScan) bits.push('no snapshot yet');
+    else bits.push('scanned ' + ago(s.ageSeconds));
+    if (s.stale && !s.running && !(p && p.awaitingFirstScan)) bits.push('<span class="stale-pill">STALE</span>');
+    var job = scanJobState(s, state.job);
+    bits.push(job.cadence);
+    if (job.on && s.nextRunAt && !s.running) bits.push('next ' + untilText(s.nextRunAt));
+    if (s.lastMs) bits.push('took ' + (s.lastMs / 1000).toFixed(1) + 's');
+    if (s.lastError && s.lastError !== s.unavailable) bits.push('<span style="color:var(--red)">last error: ' + esc(s.lastError) + '</span>');
+    el.innerHTML = bits.join(' · ');
+    $('awaiting-why').innerHTML = job.why;
+    // One story per state: an installation that cannot scan will never produce a snapshot, so the heading must not
+    // promise one ("hasn't produced its first snapshot yet") above "the scan cannot run on this installation".
+    $('awaiting-head').textContent = s.unavailable ? 'Nothing has been scanned on this installation.' : "The background scanner hasn't produced its first snapshot yet.";
+    $('awaiting-banner').style.display = (p && p.awaitingFirstScan) ? '' : 'none';
+    var btn = $('scan-now');
+    if (btn) { btn.disabled = !!s.running; btn.textContent = s.running ? 'Scanning…' : 'Scan now'; }
+  }
+  /* The person's own background-scan job, from the kernel's schedule list (the Jobs screen's rows). Resolves
+     { listed: false } when the host gives no list, so the page claims nothing either way. */
+  function readScanJob(sched) {
+    if (!sched || !sched.app || !sched.name) return Promise.resolve({ listed: false });
+    return fetch('/api/v1/agent/schedules', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (j) {
+        var rows = j.schedules || j.jobs || [];
+        return { listed: true, row: rows.filter(function (x) { return x.app === sched.app && x.name === sched.name; })[0] || null };
+      })
+      .catch(function () { return { listed: false }; });
+  }
+  /* What the freshness line (cadence) and the no-snapshot banner (why) say about the background scan. job is
+     undefined until read. The scan runs only when this installation can scan, Settings has it on, AND the
+     person's background-scan job is active. */
+  function scanJobState(s, job) {
+    var JOBS = '<a target="_top" href="/swarm-admin/jobs">Jobs screen</a>';
+    if (s.unavailable) return { on: false, cadence: '<span style="color:var(--red)">cannot scan on this installation</span>',
+      why: '<b>The scan cannot run on this installation:</b> ' + esc(s.unavailable) };
+    if (s.enabled === false) return { on: false, cadence: 'background scan OFF in Settings',
+      why: 'The background scan is switched off in <b>Settings</b>; press <b>Scan now</b> for one walk.' };
+    if (job === undefined) return { on: false, cadence: 'checking your scan job…', why: 'Checking whether your background-scan job is on…' };
+    if (!job.listed) return { on: false, cadence: 'background job state unknown',
+      why: 'This host does not list scheduled jobs, so nothing here says whether a background scan will run. Press <b>Scan now</b> for a walk.' };
+    var row = job.row, every = s.intervalMinutes ? 'every ' + s.intervalMinutes + 'm' : 'on its cadence';
+    if (row && row.activation && row.status === 'active') return { on: true, cadence: every + ' (your scan job is on)',
+      why: 'Your background-scan job is on: the first walk runs at its next tick, or press <b>Scan now</b>.' };
+    var offer = row && row.offer ? row.offer : 'Keep my Kalshi edge scan fresh';
+    var status = row && row.status && row.status !== 'not-activated' ? ' (your job is ' + esc(row.status) + (row.reason ? ': ' + esc(row.reason) : '') + ')' : '';
+    return { on: false, cadence: '<span style="color:var(--amber)">background scan off' + status + '</span> — turn it on from the ' + JOBS,
+      why: '<b>Background scan is off' + status + '.</b> Nothing scans Kalshi until you turn on \u201c' + esc(offer) + '\u201d on the ' + JOBS + '. Press <b>Scan now</b> for one walk.' };
+  }
+  /* The calibration table the scan ranks against, and how old it is: the native runtime has no calibration study, so the
+     table only ages, and a person weighing a hand should see that. */
+  function calibrationLabel(iso, nowMs) {
+    var at = iso ? new Date(iso).getTime() : NaN;
+    if (!isFinite(at)) return 'no model data installed';
+    var days = Math.max(0, Math.floor((nowMs - at) / 86400000));
+    var date = new Date(at).toLocaleDateString(undefined, days > 300 ? { year: 'numeric', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric' });
+    return 'model from ' + date + ', ' + (days === 0 ? 'made today' : days === 1 ? '1 day old' : days + ' days old');
+  }
+  /* The exchange's own state, said only when there is something to say (1.10.0): "trading active" beside "paper mode"
+     read as if this page were trading. Paused only when a scan read the exchange status and it said so; a status this
+     installation could not read is unknown; before any scan, and while Kalshi is open, the line claims nothing. */
+  function exchangeState(p) {
+    if (!p || p.awaitingFirstScan || !p.generatedAt) return { tone: '', label: '' };
+    if (p.exchangeActive === true) return { tone: 'ok', label: '' };
+    if (p.exchangeActive === false) return { tone: 'bad', label: 'Kalshi has paused trading' };
+    return { tone: 'warn', label: 'Kalshi status unknown' };
+  }
+  /** @description How long ago the snapshot was taken, in words, and whether that is old (over a day). */
+  function scanAgeWords(p, nowMs) {
+    var at = Date.parse(p && p.generatedAt);
+    if (!p || p.awaitingFirstScan || !isFinite(at)) return { text: 'Nothing scanned yet', old: true };
+    var mins = Math.max(0, (nowMs - at) / 60000);
+    var text = mins < 1.5 ? 'Scanned just now' : mins < 90 ? 'Scanned ' + Math.round(mins) + ' min ago'
+      : mins < 36 * 60 ? 'Scanned ' + Math.round(mins / 60) + ' h ago' : 'Scanned ' + new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return { text: text, old: mins > 24 * 60 };
+  }
+  function setWords(el, text, cls) { if (!el) return; el.textContent = text || ''; el.hidden = !text; el.className = cls || ''; }
+  /** @description The one line under the account: the exchange when it is not plainly open, the scan's age and the model's age (old ones in amber). */
+  function renderFreshLine(p, nowMs) {
+    var exch = exchangeState(p), age = scanAgeWords(p, nowMs), cal = Date.parse(p && p.calibrationGeneratedAt);
+    setWords($('exch-label'), exch.label, exch.tone === 'bad' ? 'is-bad' : 'is-old');
+    setWords($('scan-age'), age.text, age.old ? 'is-old' : '');
+    setWords($('calib-label'), calibrationLabel(p && p.calibrationGeneratedAt, nowMs), !isFinite(cal) || nowMs - cal > 30 * 86400000 ? 'is-old' : '');
+    $('exch-sep').hidden = !exch.label; $('calib-sep').hidden = false;
+  }
+
+  function load() {
+    $('error').style.display = 'none';
+    $('refresh').disabled = true; $('refresh').textContent = 'Loading…';
+    fetch('/api/kalshi/scan', { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) return r.json().then(function (b) { throw new Error(b.error || ('HTTP ' + r.status)); }); return r.json(); })
+      .then(function (p) {
+        state.payload = p; state.hands = p.hands || [];
+        renderScorecard(p);
+        renderFreshness(p);
+        if (state.job === undefined) readScanJob(p.scan && p.scan.schedule).then(function (j) { state.job = j; if (state.payload) renderFreshness(state.payload); });
+        renderFreshLine(p, Date.now());
+        refreshMarketsFor(p);
+        var cats = {}; state.hands.forEach(function (h) { cats[h.category] = 1; });
+        var sel = $('f-cat'), cur = sel.value; sel.innerHTML = '<option value="">all categories</option>';
+        Object.keys(cats).sort().forEach(function (c) { var o = document.createElement('option'); o.value = c; o.textContent = c; sel.appendChild(o); });
+        sel.value = cur;
+        render();
+      })
+      .catch(function (e) { $('error').textContent = 'Scan failed: ' + e.message; $('error').style.display = ''; $('tbl').style.display = 'none'; $('empty').style.display = 'none'; if (!state.payload) setWords($('scan-age'), 'The last scan could not be read', 'is-bad'); })
+      .then(function () { $('refresh').disabled = false; $('refresh').textContent = 'Refresh'; });
+  }
+
+  /* ── "Scan now": ask, don't wait. POST returns 202; we poll the snapshot until it changes. ── */
+  function scanNow() {
+    var btn = $('scan-now');
+    var before = (state.payload && state.payload.generatedAt) || null;
+    btn.disabled = true; btn.textContent = 'Scanning…';
+    fetch('/api/kalshi/scan/run', { method: 'POST', credentials: 'same-origin' })
+      .then(function (r) { return r.json().then(function (b) { if (!r.ok) throw new Error(b.error || ('HTTP ' + r.status)); return b; }); })
+      .then(function () {
+        var tries = 0;
+        // ~3 minutes of 6-second polls: a full walk is ~25s, but the public tier can be slow and
+        // a manual click must not leave the button stuck if it takes longer than usual.
+        var poll = setInterval(function () {
+          tries += 1;
+          fetch('/api/kalshi/scan', { credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (p) {
+              if (!p) return;
+              var changed = p.generatedAt && p.generatedAt !== before;
+              var idle = !(p.scan && p.scan.running);
+              state.payload = p; state.hands = p.hands || [];
+              renderFreshness(p); render(); renderScorecard(p);
+              if (changed) { renderFreshLine(p, Date.now()); refreshMarketsFor(p); }
+              if (changed || (idle && tries > 3) || tries >= 30) { clearInterval(poll); loadAlerts(); }
+            })
+            .catch(function () { /* transient — the next poll retries */ });
+        }, 6000);
+      })
+      .catch(function (e) { $('error').textContent = 'Scan request failed: ' + e.message; $('error').style.display = ''; btn.disabled = false; btn.textContent = 'Scan now'; });
+  }
+
+  /* ── Alerts: what the background scan has already told this user (and Jarvis). ─────────── */
+  /* Settlement outcome of the hand exactly as it was announced. `won`/`settled` come from the
+     prediction the alert was pre-registered as; a market that has not settled is "open", never a
+     loss. P&L is one contract bought at the alerted ask, fees included — a paper number. */
+  function outcomeCell(a) {
+    if (a.settled !== true) return '<td class="meta">open</td>';
+    if (a.won !== true && a.won !== false) return '<td class="meta">settled</td>';
+    var pnl = Number(a.pnl_per_contract);
+    var money1 = isFinite(pnl) ? ' <span class="meta">' + (pnl < 0 ? '−' : '+') + '$' + Math.abs(pnl).toFixed(2) + '/contract</span>' : '';
+    return '<td style="color:' + (a.won ? 'var(--green)' : 'var(--red)') + '"><b>' + (a.won ? 'WIN' : 'LOSS') + '</b>' + money1 + '</td>';
+  }
+  /* The W-L line above the table — the record the operator asked for, over every alert still in
+     the ledger. Hidden until something has been announced; rates print "—" until something settled. */
+  function renderAlertRecord(rec) {
+    var el = $('alert-record');
+    if (!rec || !rec.alerted) { el.innerHTML = ''; return; }
+    var decided = rec.wins + rec.losses;
+    var hit = rec.hitRate === null || rec.hitRate === undefined ? '—' : Math.round(rec.hitRate * 100) + '%';
+    var avg = rec.pnlPerContract === null || rec.pnlPerContract === undefined ? '—'
+      : (rec.pnlPerContract < 0 ? '−' : '+') + '$' + Math.abs(rec.pnlPerContract).toFixed(3);
+    var total = rec.pnlTotal === null || rec.pnlTotal === undefined ? '—'
+      : (rec.pnlTotal < 0 ? '−' : '+') + '$' + Math.abs(rec.pnlTotal).toFixed(2);
+    el.innerHTML = '<b>Record:</b> <span style="color:var(--green)">' + rec.wins + ' W</span> – ' +
+      '<span style="color:var(--red)">' + rec.losses + ' L</span> (' + esc(hit) + ' hit rate over ' + decided + ' settled) · ' +
+      'avg ' + esc(avg) + ' per contract, ' + esc(total) + ' had you bought one contract on each · ' +
+      rec.open + ' still open · ' + rec.alerted + ' announced. Paper: alerts never place orders.';
+  }
+  /* "Pops": where an OPEN hand's price is now versus the ask it was announced at, on the side we
+     picked. Fetched SEPARATELY from /alerts because this one talks to Kalshi — the table must
+     render whether or not the exchange answers, so the cell starts as an ellipsis and either fills
+     in or falls back to an em dash. Never shown for a settled hand: that one has an outcome. */
+  function popCell(p) {
+    var c = Number(p.moveCents);
+    if (!isFinite(c)) return '\u2014';
+    var sign = c > 0 ? '+' : (c < 0 ? '\u2212' : '');
+    var colour = c > 0 ? 'var(--green)' : (c < 0 ? 'var(--red)' : 'var(--dim)');
+    return '<span style="color:' + colour + '"><b>' + sign + Math.abs(c).toFixed(1) + '\u00a2</b></span>' +
+      ' <span class="meta">' + Math.round(p.announcedPrice * 100) + '\u00a2 \u2192 ' + Math.round(p.currentPrice * 100) + '\u00a2</span>';
+  }
+  function settlePendingPopCells() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-pop-ticker]'), function (td) {
+      if (td.textContent === '\u2026') td.textContent = '\u2014';
+    });
+  }
+  function loadPops() {
+    return fetch('/api/kalshi/alerts/pops', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.pops) { settlePendingPopCells(); return; }
+        var by = {};
+        d.pops.forEach(function (p) { by[p.ticker] = p; });
+        Array.prototype.forEach.call(document.querySelectorAll('[data-pop-ticker]'), function (td) {
+          var p = by[td.getAttribute('data-pop-ticker')];
+          if (p) td.innerHTML = popCell(p);
+        });
+        settlePendingPopCells();
+        var note = $('alert-pops-note');
+        if (note) {
+          note.textContent = d.deferred
+            ? d.deferred + ' more open alert' + (d.deferred === 1 ? '' : 's') + ' not priced this refresh \u2014 Kalshi\u2019s public candles are rate-limited; refresh again in a moment.'
+            : '';
+        }
+      })
+      .catch(function () { settlePendingPopCells(); });
+  }
+  function loadAlerts() {
+    return fetch('/api/kalshi/alerts', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : { alerts: [] }; })
+      .then(function (b) {
+        var rows = b.alerts || [];
+        var tb = $('alert-rows'); tb.innerHTML = '';
+        rows.forEach(function (a) {
+          var d = a.detail || {};
+          var tr = document.createElement('tr');
+          tr.innerHTML =
+            '<td class="meta">' + esc(new Date(a.created_at).toLocaleString()) + '</td>' +
+            '<td><div class="title">' + esc(d.title || a.ticker) + '</div><div class="ticker">' + esc(a.ticker) + '</div></td>' +
+            '<td><span class="kx-rate r-' + esc(a.strength || 'playable') + '">' + esc(a.strength ? edgeWord(a.strength) : '—') + '</span>' +
+            (d.side ? ' <span class="side-' + esc(d.side) + '">' + esc(String(d.side).toUpperCase()) + '</span>' : '') + '</td>' +
+            '<td class="num edge-pos">+' + ((Number(a.edge_net) || 0) * 100).toFixed(1) + '¢</td>' +
+            outcomeCell(a) +
+            (a.settled === true
+              ? '<td class="meta">\u2014</td>'
+              : '<td class="meta" data-pop-ticker="' + esc(a.ticker) + '">\u2026</td>') +
+            '<td class="meta">' + esc(a.channel || 'none') + (a.delivered ? '' : ' <span style="color:var(--amber)">(not delivered)</span>') + '</td>';
+          var cell=document.createElement('td'), review=document.createElement('button');
+          review.type='button';review.className='btn';review.textContent='Review';
+          review.onclick=function(){
+            window.kalshiReviewContext={title:'Research '+a.ticker,notes:['Recorded alert '+a.ticker,d.title||'', 'First seen: '+a.created_at,a.delivered?'Marked delivered':'Delivery not confirmed','This is an alert, not an order or realized profit.'].join('\n').slice(0,2000)};
+            document.getElementById('marketSelection').textContent=window.kalshiReviewContext.notes;
+            document.getElementById('marketReview').scrollIntoView({block:'center'});
+          };cell.appendChild(review);tr.appendChild(cell);tb.appendChild(tr);
+        });
+        $('alerts-empty').style.display = rows.length ? 'none' : '';
+        // The hand-off offers continue from a recorded alert: with no alert there is nothing to select, so the
+        // section stays hidden instead of offering buttons that can only answer "select the work first".
+        $('marketReview').hidden = !rows.length;
+        renderAlertRecord(b.record);
+        setBadge('badge-alerts', rows.length ? String(rows.length) : '', '');
+        // Prices the OPEN rows afterwards, never in front of them: a rate-limited exchange
+        // read must not be able to hold up the alert history it annotates.
+        if (document.querySelector('[data-pop-ticker]')) loadPops();
+        else { var note = $('alert-pops-note'); if (note) note.textContent = ''; }
+      })
+      .catch(function () { /* the tab just stays empty */ });
+  }
+
+  /* ── Settings: rendered from the MANIFEST's settings.schema (labels, bounds, scope). ──── */
+  function settingInput(key, spec, value, editable) {
+    var type = String(spec.type || 'string');
+    var el;
+    if (type === 'boolean') {
+      el = document.createElement('input'); el.type = 'checkbox'; el.checked = value === true;
+    } else if (Array.isArray(spec.enum)) {
+      el = document.createElement('select');
+      // A list of the scan's ratings (the alert floor) reads in this page's words; the stored values are the scan's own.
+      var ratings = spec.enum.every(function (opt) { return opt === 'monster' || opt === 'strong' || opt === 'playable'; });
+      spec.enum.forEach(function (opt) {
+        var o = document.createElement('option'); o.value = opt;
+        o.textContent = ratings ? edgeWord(opt) + (opt === 'monster' ? ' only' : ' or bigger') : opt; el.appendChild(o);
+      });
+      el.value = String(value);
+    } else if (type === 'integer' || type === 'number') {
+      el = document.createElement('input'); el.type = 'number'; el.value = String(value);
+      if (spec.min !== undefined) el.min = String(spec.min);
+      if (spec.max !== undefined) el.max = String(spec.max);
+      if (type === 'integer') el.step = '1';
+    } else {
+      el = document.createElement('input'); el.type = 'text'; el.value = String(value);
+    }
+    el.id = 'set-f-' + key;
+    el.disabled = !editable;
+    return el;
+  }
+  function renderSettings(s) {
+    state.settings = s;
+    var schema = s.schema || {};
+    ['deployment', 'user'].forEach(function (scope) {
+      var host = $('set-' + scope); host.innerHTML = '';
+      var editable = (s.editable && s.editable[scope]) || [];
+      Object.keys(schema).forEach(function (key) {
+        var spec = schema[key] || {};
+        if (String(spec.scope || 'user') !== scope) return;
+        var label = document.createElement('label');
+        label.setAttribute('for', 'set-f-' + key);
+        var bounds = (spec.min !== undefined && spec.max !== undefined) ? ('allowed ' + spec.min + '–' + spec.max) : '';
+        // The person reads the label and the allowed range, never the configuration key (sweep 14: "Scan every (minutes) /
+        // scanIntervalMinutes · allowed 5–1440").
+        label.innerHTML = esc(spec.label || key) + (bounds ? '<small>' + esc(bounds) + '</small>' : '');
+        host.appendChild(label);
+        var may = editable.indexOf(key) >= 0;
+        var cell = document.createElement('div');
+        cell.appendChild(settingInput(key, spec, s.config[key], may));
+        host.appendChild(cell);
+      });
+    });
+    var note = $('set-deployment-note');
+    note.innerHTML = s.isOperator
+      ? 'You are an operator — the cadence knobs above are editable and apply to <b>every</b> user of this deployment.'
+      : 'The cadence is deployment-wide, so only an operator can change it. Your own alert settings below are yours to set.';
+  }
+  function loadSettings() {
+    return fetch('/api/kalshi/settings', { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(renderSettings)
+      .catch(function (e) { $('set-msg').textContent = 'Could not load settings: ' + e.message; });
+  }
+  function collectSettings(scope) {
+    var s = state.settings, out = {};
+    var editable = (s.editable && s.editable[scope]) || [];
+    editable.forEach(function (key) {
+      var el = $('set-f-' + key); if (!el) return;
+      var spec = (s.schema || {})[key] || {};
+      if (String(spec.type) === 'boolean') out[key] = el.checked;
+      else if (String(spec.type) === 'integer' || String(spec.type) === 'number') out[key] = Number(el.value);
+      else out[key] = el.value;
+    });
+    return out;
+  }
+  function saveSettings() {
+    if (!state.settings) return;
+    var btn = $('set-save');
+    btn.disabled = true; $('set-msg').textContent = 'Saving…';
+    var scopes = ['user'];
+    if (state.settings.isOperator) scopes.push('deployment');
+    // Sequential PUTs so the second sees the first's row — and so one failure is attributable.
+    scopes.reduce(function (chain, scope) {
+      return chain.then(function () {
+        var settings = collectSettings(scope);
+        if (!Object.keys(settings).length) return null;
+        return fetch('/api/kalshi/settings', {
+          method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ scope: scope, settings: settings }),
+        }).then(function (r) { return r.json().then(function (b) { if (!r.ok) throw new Error(b.error || ('HTTP ' + r.status)); return b; }); });
+      });
+    }, Promise.resolve())
+      .then(function () { $('set-msg').textContent = 'Saved — the scanner picks this up within a minute.'; return loadSettings(); })
+      .then(function () { return load(); })
+      .catch(function (e) { $('set-msg').textContent = 'Save failed: ' + e.message; })
+      .then(function () { btn.disabled = false; });
+  }
+
+  /* ── Phase 2: portfolio ───────────────────────────────────────────────────── */
+  function renderPortfolio() {
+    var p = state.portfolio;
+    if (!p) {
+      $('pf-panel').style.display = 'none'; $('pf-missing').style.display = '';
+      $('hdr-env').innerHTML = ''; setBadge('badge-account', '', '');
+      return;
+    }
+    $('pf-missing').style.display = 'none';
+    $('pf-panel').style.display = '';
+    var envPill = '<span class="env-pill env-' + p.env + '">' + p.env.toUpperCase() + '</span>';
+    $('pf-env').innerHTML = envPill;
+    $('hdr-env').innerHTML = envPill;
+    // Tell the user BEFORE they click that a live account cannot place orders. Discovering this
+    // only via a small red line inside the confirm dialog made the app look broken (2026-07-14).
+    var blocked = p.env === 'live' && !(state.status && state.status.liveOrdersEnabled);
+    state.ordersBlocked = blocked;
+    $('live-block-banner').style.display = blocked ? '' : 'none';
+    $('pf-balance').textContent = money(p.balanceDollars);
+    $('pf-positions').textContent = p.positions.length;
+    $('pf-resting').textContent = p.restingOrders.length;
+    // Account tab badge = open positions + resting orders, so activity is visible from any tab.
+    var active = p.positions.length + p.restingOrders.length;
+    setBadge('badge-account', active ? String(active) : '', active ? 'alert' : '');
+    var pb = $('pf-rows'); pb.innerHTML = '';
+    p.positions.forEach(function (pos) {
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td class="ticker">' + esc(pos.ticker) + '</td>' +
+        '<td class="num ' + (pos.position >= 0 ? 'side-yes' : 'side-no') + '">' + (pos.position > 0 ? '+' : '') + pos.position + '</td>' +
+        '<td class="num">' + money(pos.marketExposure) + '</td>' +
+        '<td class="num" style="color:' + (pos.realizedPnl >= 0 ? 'var(--green)' : 'var(--red)') + '">' + money(pos.realizedPnl) + '</td>' +
+        '<td class="num">' + money(pos.feesPaid) + '</td>';
+      pb.appendChild(tr);
+    });
+    $('pf-tbl').style.display = p.positions.length ? '' : 'none';
+    var rb = $('ro-rows'); rb.innerHTML = '';
+    p.restingOrders.forEach(function (o) {
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td class="ticker">' + esc(o.ticker) + '</td>' +
+        '<td class="side-' + o.side + '">' + o.side.toUpperCase() + ' ' + esc(o.action) + '</td>' +
+        '<td class="num">' + o.remainingCount + ' / ' + o.count + '</td>' +
+        '<td class="num">' + (o.priceDollars * 100).toFixed(0) + '¢</td>' +
+        '<td class="num"><button class="cancel-btn">Cancel</button></td>';
+      tr.querySelector('.cancel-btn').addEventListener('click', function () { cancelOrder(o.orderId, this); });
+      rb.appendChild(tr);
+    });
+    $('ro-tbl').style.display = p.restingOrders.length ? '' : 'none';
+  }
+  function loadStatus() {
+    return fetch('/api/kalshi/status', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (s) { state.status = s; })
+      .catch(function () { state.status = null; });
+  }
+  /** The account in the status line (UX audit 2026-11-06, words 1.10.0): with no Kalshi account connected the page is paper
+   *  trading, said plainly with the link that connects one; a failing read is named, never hidden. 409 is the route's "no
+   *  Kalshi connection"; anything else keeps the route's own words. A live account says whether real-money orders are on.
+   *  @param {object|null} p The portfolio read. @param {Error|null} err Its failure. @param {boolean} liveOn Whether live orders are enabled.
+   *  @returns {{tone:string,text:string,link:boolean}} The line. */
+  function accountLine(p, err, liveOn) {
+    if (p) {
+      if (p.env === 'live') return liveOn ? { tone: 'live', text: 'Live account connected \u00b7 real money', link: false } : { tone: 'warn', text: 'Live account connected \u00b7 real-money orders are off', link: false };
+      return { tone: 'ok', text: 'Paper trading \u00b7 demo account connected', link: false };
+    }
+    if (!err) return { tone: '', text: '', link: false };
+    if (err.status === 409 || err.status === 401) return { tone: 'paper', text: 'Paper trading', link: true };
+    return { tone: 'warn', text: 'Kalshi account could not be read: ' + err.message, link: false };
+  }
+  var ACCOUNT_DOT = { ok: 'var(--green)', warn: 'var(--amber)', live: 'var(--red)', paper: 'var(--blue)' };
+  function renderAccountLine(p, err) {
+    var a = accountLine(p, err, !!(state.status && state.status.liveOrdersEnabled)), el = $('acct-label'); if (!el) return;
+    el.textContent = a.text; el.className = a.tone === 'warn' ? 'is-warn' : '';
+    $('acct-dot').style.background = ACCOUNT_DOT[a.tone] || 'var(--dim)';
+    $('acct-link').hidden = !a.link; $('acct-sep').hidden = !a.link;
+    $('kx-status').title = a.text + (a.link ? ' \u00b7 Connect your Kalshi account' : '');
+  }
+  function loadPortfolio() {
+    $('pf-refresh').disabled = true;
+    return fetch('/api/kalshi/portfolio', { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) return r.json().then(function (b) { var e = new Error(b.error || ('HTTP ' + r.status)); e.status = r.status; throw e; }, function () { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }); return r.json(); })
+      .then(function (p) { state.portfolio = p; renderAccountLine(p, null); renderPortfolio(); render(); })
+      .catch(function (e) { state.portfolio = null; renderAccountLine(null, e); renderPortfolio(); render(); })
+      .then(function () { $('pf-refresh').disabled = false; });
+  }
+  function cancelOrder(orderId, btn) {
+    btn.disabled = true; btn.textContent = '…';
+    fetch('/api/kalshi/orders/' + encodeURIComponent(orderId), { method: 'DELETE', credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) return r.json().then(function (b) { throw new Error(b.error || ('HTTP ' + r.status)); }); return r.json(); })
+      .then(function () { loadPortfolio(); })
+      .catch(function (e) { alert('Cancel failed: ' + e.message); btn.disabled = false; btn.textContent = 'Cancel'; });
+  }
+
+  /* ── Phase 2: bet dialog ──────────────────────────────────────────────────── */
+  function dlgSummary() {
+    var h = state.betHand; if (!h) return;
+    var count = Math.max(1, parseInt($('dlg-count').value, 10) || 1);
+    var priceC = Math.min(99, Math.max(1, parseInt($('dlg-price').value, 10) || 1));
+    var cost = (count * priceC) / 100;
+    var fee = feeDollars(priceC / 100, count);
+    $('dlg-cost').textContent = money(cost);
+    $('dlg-fee').textContent = money(fee);
+    $('dlg-payout').textContent = money(count * 1) + ' (' + money(count - cost - fee) + ' profit)';
+    $('dlg-loss').textContent = money(cost + fee);
+  }
+  function openBet(h) {
+    state.betHand = h;
+    var priceC = Math.round(h.price * 100);
+    $('dlg-market').innerHTML = '<b class="side-' + h.side + '">BUY ' + h.side.toUpperCase() + '</b> · ' + marketTitle(h.title) +
+      '<div class="ticker">' + esc(h.ticker) + '</div>' +
+      '<div class="meta" style="margin-top:6px">Engine: true P ' + pct(h.trueProb) + ' vs ask ' + cents(h.price) +
+      ' → edge +' + cents(h.edgeNet) + ' · suggested stake ' + pct(h.stakeFraction, 2) + ' of bankroll' +
+      (h.riskFlags.length ? ' · <span style="color:var(--amber)">' + h.riskFlags.join(', ') + '</span>' : '') + '</div>';
+    $('dlg-price').value = priceC;
+    // Suggested size = the engine's Kelly stake against the real balance, floor 1 contract.
+    var bal = state.portfolio ? state.portfolio.balanceDollars : 0;
+    var suggested = Math.floor((bal * h.stakeFraction) / Math.max(0.01, h.price));
+    $('dlg-count').value = Math.max(1, suggested);
+    var env = state.portfolio ? state.portfolio.env : 'live';
+    $('dlg-env').innerHTML = '<span class="env-pill env-' + env + '">' + env.toUpperCase() + '</span>';
+    $('dlg-live-warn').style.display = env === 'live' ? '' : 'none';
+    $('dlg-err').style.display = 'none';
+    $('dlg-confirm').disabled = false; $('dlg-confirm').textContent = 'Confirm order';
+    dlgSummary();
+    $('bet-dlg').showModal();
+  }
+  function submitBet() {
+    var h = state.betHand; if (!h) return;
+    var btn = $('dlg-confirm');
+    btn.disabled = true; btn.textContent = 'Placing…';
+    $('dlg-err').style.display = 'none';
+    fetch('/api/kalshi/orders', {
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ticker: h.ticker, side: h.side, action: 'buy',
+        count: parseInt($('dlg-count').value, 10),
+        priceCents: parseInt($('dlg-price').value, 10),
+        confirm: true, handSnapshot: h,
+      }),
+    })
+      .then(function (r) { return r.json().then(function (b) { if (!r.ok) throw new Error(b.error || ('HTTP ' + r.status)); return b; }); })
+      .then(function () { $('bet-dlg').close(); loadPortfolio(); })
+      .catch(function (e) {
+        $('dlg-err').textContent = e.message; $('dlg-err').style.display = '';
+        btn.disabled = false; btn.textContent = 'Confirm order';
+      });
+  }
+
+  /* ── Markets: every market the scan walked, one card each (1.10.0): the question, the price to buy each side, when it
+     closes, our estimate and the edge in words. A tap on a card opens Why as a sheet. ── */
+  var mk = { rows: [], why: {}, timer: null, counts: {}, total: 0, cats: '', whyFor: '' };
+  function mkParams() {
+    var p = new URLSearchParams(), q = $('mk-q').value.trim(), c = $('mk-cat').value;
+    if (q) p.set('q', q);
+    if (c) p.set('category', c);
+    p.set('verdict', $('mk-verdict').value); p.set('sort', $('mk-sort').value); p.set('limit', '400');
+    return p.toString();
+  }
+  function mkJson(path) {
+    return fetch('/api/kalshi' + path, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { if (!r.ok) throw new Error(b.error || ('HTTP ' + r.status)); return b; }); });
+  }
+  /** The title once: the scan joins a market's title and subtitle with " — ", and for most sports markets the subtitle
+   *  repeats the title ("Ferencvarosi wins by more than 2.5 goals? — Ferencvarosi wins by more than 2.5 goals"). */
+  function onceTitle(t) {
+    var norm = function (x) { return String(x).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }, kept = [];
+    String(t || '').split(' — ').forEach(function (part) { if (part && !kept.some(function (k) { return norm(k) === norm(part); })) kept.push(part); });
+    return kept.join(' — ');
+  }
+  var MK_PAGE = 50;
+  /** A Kalshi market ticker as a person types it: letters and digits with at least one dash (KXRAIN-26NOV17-LV). */
+  var TICKER_SHAPE = /^[A-Z0-9][A-Z0-9._]*-[A-Z0-9._-]{1,78}$/;
+  function ratingOf(m) { return m.verdict || (m.hand ? m.hand.strength : 'not-evaluable'); }
+  /**
+   * @description A card's facts under its question, in three rows: the two asks labelled as the price to buy each side
+   * with the rating beside them; our estimate and the edge in words; when it closes and how much has traded.
+   */
+  function factsHtml(m, nowMs) {
+    var v = ratingOf(m), volume = Number(m.volume), meta = [closesWords(m.closeTime, nowMs), isFinite(volume) && m.volume !== undefined && m.volume !== null ? count(Math.round(volume)) + ' traded' : ''].filter(Boolean);
+    return '<span class="kx-prices"><span class="kx-cap">Buy</span><span class="kx-px yes">Yes ' + esc(priceText(m.yesAsk)) + '</span>' +
+      '<span class="kx-px no">No ' + esc(priceText(m.noAsk)) + '</span><span class="kx-rate r-' + esc(v) + '">' + esc(edgeWord(v)) + '</span></span>' +
+      '<span class="kx-est">' + estimateHtml(m) + '</span><span class="kx-meta">' + esc(meta.join(' · ')) + '</span>';
+  }
+  /** @description One market as a card in the list; the whole card is the button that opens Why. */
+  function mkItem(m, nowMs) {
+    var item = document.createElement('div'), card = document.createElement('button');
+    item.setAttribute('role', 'listitem'); item.className = 'kx-item';
+    card.type = 'button'; card.className = 'kx-card'; card.setAttribute('data-ticker', m.ticker); card.setAttribute('data-why', m.ticker);
+    card.innerHTML = '<span class="kx-q">' + esc(onceTitle(m.title) || m.ticker) + '</span>' + factsHtml(m, nowMs);
+    item.appendChild(card);
+    return item;
+  }
+  function renderMarkets() {
+    var list = $('mk-list'), now = Date.now(); list.innerHTML = '';
+    mk.rows.slice(0, mk.shown).forEach(function (m) { list.appendChild(mkItem(m, now)); });
+    $('mk-more').hidden = mk.rows.length <= mk.shown;
+    $('mk-more').textContent = 'Show more (' + Math.min(MK_PAGE, mk.rows.length - mk.shown) + ' of ' + (mk.rows.length - mk.shown) + ' left)';
+    $('mk-empty').style.display = mk.rows.length ? 'none' : '';
+  }
+  /** @description The route's headline without its leading rating word (the sheet shows the rating), in this page's words. */
+  function plainHeadline(text) {
+    var h = String(text || '').replace(/^(Big edge|Good edge|Small edge|No edge|No estimate):\s*/, '');
+    return h.charAt(0).toUpperCase() + h.slice(1);
+  }
+  function whyBox(r) {
+    var w = r.why || {}, box = document.createElement('div'); box.className = 'why-box';
+    // A verdict from the scan was judged at that scan's time; say when, beside the live book line (UX audit 2026-11-06).
+    var at = r.source !== 'live' && mk.generatedAt ? new Date(mk.generatedAt) : null;
+    var when = at && isFinite(at.getTime()) ? '<span class="meta">At the ' + esc(at.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })) + ' scan:</span> ' : '';
+    var h = when + '<b>' + esc(plainHeadline(w.headline)) + '</b>' + (r.source === 'live' ? ' <span class="meta">(read live from Kalshi; not in the last scan)</span>' : '') + '<ul>';
+    (w.reasons || []).forEach(function (line) { h += '<li>' + esc(line) + '</li>'; });
+    box.innerHTML = h + '</ul>';
+    var actions = document.createElement('div'); actions.className = 'why-actions';
+    if (window.parent !== window && w.question) {
+      // The question goes to the host's conversation rail, where this application's own quant answers it.
+      var ask = document.createElement('button'); ask.type = 'button'; ask.className = 'btn-primary'; ask.textContent = 'Ask the quant';
+      ask.addEventListener('click', function () {
+        window.parent.postMessage({ type: 'app-ask', app: 'kalshi', text: w.question }, window.location.origin);
+        ask.textContent = 'Sent to the quant'; ask.disabled = true;
+        setTimeout(function () { ask.textContent = 'Ask the quant'; ask.disabled = false; }, 4000);
+      });
+      actions.appendChild(ask);
+    } else {
+      var note = document.createElement('span'); note.className = 'meta'; note.textContent = 'Open Kalshi inside oshal to put this question to the quant.'; actions.appendChild(note);
+    }
+    box.appendChild(actions);
+    return box;
+  }
+  function fetchWhy(ticker) {
+    if (mk.why[ticker]) return Promise.resolve(mk.why[ticker]);
+    return mkJson('/markets/' + encodeURIComponent(ticker)).then(function (b) { mk.why[ticker] = b; return b; });
+  }
+  /** @description The facts a card shows, at the top of Why under the market's ticker and category. */
+  function whyFacts(m, nowMs) {
+    return '<p class="kx-why-meta"><span class="ticker">' + esc(m.ticker || '') + '</span>' + (m.category ? ' · ' + esc(m.category) : '') + '</p>' +
+      '<div class="kx-why-facts">' + factsHtml(m, nowMs) + '</div>';
+  }
+  /** @description Why for one market as a sheet: the card's facts at once, then the walkthrough from GET /markets/:ticker. */
+  function openWhy(ticker, row) {
+    var body = $('kx-why-body'), now = Date.now();
+    mk.whyFor = ticker;
+    $('kx-why-title').textContent = row ? (onceTitle(row.title) || ticker) : ticker;
+    body.innerHTML = (row ? whyFacts(row, now) : '') + '<p class="meta" id="kx-why-wait">Reading the walkthrough…</p>';
+    openSheet('kx-why');
+    return fetchWhy(ticker).then(function (r) {
+      if (mk.whyFor !== ticker) return;
+      var market = r.market ? Object.assign({}, r.market) : (row || { ticker: ticker });
+      market.verdict = (r.why && r.why.verdict) || market.verdict;
+      $('kx-why-title').textContent = onceTitle(market.title) || ticker;
+      body.innerHTML = whyFacts(market, now); body.appendChild(whyBox(r));
+    }).catch(function (e) {
+      var wait = $('kx-why-wait'); if (wait && mk.whyFor === ticker) wait.textContent = 'Could not read the walkthrough: ' + e.message;
+    });
+  }
+  /** @description The line above the list: how many markets, how many with an edge; a filtered list says how many match. */
+  function countsWords(b) {
+    if (b.awaitingFirstScan) return 'Nothing scanned yet';
+    var c = b.counts || {}, total = Number(b.total) || 0, matched = Number(b.matched === undefined ? total : b.matched);
+    if (matched !== total) return count(matched) + ' of ' + count(total) + ' open markets match';
+    return count(total) + ' open markets · ' + count(c.playable) + ' with an edge';
+  }
+  function emptyWords(b) {
+    if (b.awaitingFirstScan) return 'Nothing has been scanned yet. Turn the background scan on (Jobs) or press <b>Scan now</b> on the Scan tab; every market the scan walks appears here with its rating.';
+    if (b.needsRescan) return 'The last scan ran before this tab existed, so it kept only the markets with an edge. Press <b>Scan now</b> on the Scan tab, or wait for the next tick of your scan job; every market the scan walks then appears here with its rating.';
+    return TICKER_SHAPE.test($('mk-q').value.trim().toUpperCase()) ? 'That ticker is not in the last scan. Press Enter, or Look up, to read it from Kalshi.' : 'No open market matches these filters.';
+  }
+  /** @description The category chips: All, then every category the last scan walked; the pressed one is the filter. */
+  function renderChips(categories) {
+    var host = $('kx-chips'), cur = $('mk-cat').value, list = categories ? [''].concat(categories) : null;
+    if (list && list.join('|') !== mk.cats) {
+      mk.cats = list.join('|'); host.innerHTML = '';
+      list.forEach(function (c) {
+        var chip = document.createElement('button'), label = document.createElement('span');
+        chip.type = 'button'; chip.className = 'kx-chip'; chip.setAttribute('data-cat', c);
+        label.textContent = c || 'All'; chip.appendChild(label); host.appendChild(chip);
+      });
+    }
+    host.querySelectorAll('.kx-chip').forEach(function (chip) { chip.setAttribute('aria-pressed', chip.getAttribute('data-cat') === cur ? 'true' : 'false'); });
+  }
+  function loadMarkets() {
+    $('mk-error').style.display = 'none';
+    return mkJson('/markets?' + mkParams()).then(function (b) {
+      mk.rows = b.markets || []; mk.shown = MK_PAGE; mk.generatedAt = b.generatedAt || null; mk.counts = b.counts || {}; mk.total = b.total || 0;
+      var sel = $('mk-cat'), cur = sel.value; sel.innerHTML = '<option value="">all categories</option>';
+      (b.categories || []).forEach(function (c) { var o = document.createElement('option'); o.value = c; o.textContent = c; sel.appendChild(o); });
+      sel.value = cur;
+      renderChips(b.categories || []);
+      $('mk-counts').textContent = countsWords(b);
+      $('mk-empty').innerHTML = emptyWords(b);
+      filterCounts();
+      setBadge('badge-markets', b.total ? String(b.total) : '', '');
+      renderMarkets();
+    }).catch(function (e) { $('mk-error').textContent = 'Could not read the markets: ' + e.message; $('mk-error').style.display = ''; })
+      .then(function () { mk.loaded = true; });
+  }
+  /**
+   * @description 1.10.2: a scan newer than the one the market list shows refreshes the list, whether Scan now or the
+   * background job landed it (before, Markets kept "Nothing has been scanned yet" under "Scanned just now" until a
+   * reload). The same scan is never read twice, and nothing is read before the page's own first read of the list.
+   * @param {object} p The scan read (GET /scan). @returns {void}
+   */
+  function refreshMarketsFor(p) {
+    var gen = p && p.generatedAt;
+    if (!gen || !mk.loaded || gen === mk.generatedAt || gen === mk.pendingGen) return;
+    mk.pendingGen = gen; mk.why = {};
+    loadMarkets().then(function () { mk.pendingGen = null; });
+  }
+  /** @description A new search, category or filter starts the list from its first card. */
+  function reloadFromTop() { return loadMarkets().then(function () { if (window.scrollY > 0) window.scrollTo(0, 0); }); }
+
+  /* ── Search: one field for words and tickers (1.10.0). Words filter the list as they are typed; a ticker and Enter (or
+     Look up) reads that market, from the last scan or live from Kalshi, and opens its Why. ── */
+  function searchHint() {
+    var t = $('mk-q').value.trim().toUpperCase(), show = TICKER_SHAPE.test(t);
+    $('kx-search-hint').hidden = !show;
+    if (show) $('kx-search-hint-text').textContent = 'A ticker: Look up reads ' + t + ' from Kalshi.';
+  }
+  function openSearch() {
+    activateTab('markets');
+    $('mk-lookup').hidden = false;
+    var input = $('mk-q'); input.focus();
+  }
+  function closeSearch() {
+    var input = $('mk-q'), had = input.value.trim();
+    input.value = ''; $('mk-lookup').hidden = true; searchHint();
+    if (had) reloadFromTop();
+  }
+  function lookupMarket(ev) {
+    if (ev) ev.preventDefault();
+    var ticker = $('mk-q').value.trim().toUpperCase();
+    if (!TICKER_SHAPE.test(ticker)) { clearTimeout(mk.timer); reloadFromTop(); $('mk-q').blur(); return; }
+    $('mk-error').style.display = 'none';
+    openWhy(ticker, mk.rows.filter(function (m) { return m.ticker === ticker; })[0] || null);
+  }
+
+  /* ── Filter: what the list shows and its order, as one sheet. The hidden selects stay the list's state. ── */
+  function syncFilter() {
+    var show = $('mk-verdict').value, sort = $('mk-sort').value, changed = (show !== 'all' ? 1 : 0) + (sort !== 'verdict' ? 1 : 0);
+    document.querySelectorAll('#kx-filter input[name="kx-show"]').forEach(function (r) { r.checked = r.value === show; });
+    document.querySelectorAll('#kx-filter input[name="kx-sort"]').forEach(function (r) { r.checked = r.value === sort; });
+    $('kx-filter-count').textContent = String(changed); $('kx-filter-count').hidden = !changed;
+    $('kx-filter-open').setAttribute('aria-label', changed ? 'Filter, ' + changed + ' changed' : 'Filter');
+  }
+  function filterCounts() {
+    document.querySelectorAll('#kx-filter [data-count]').forEach(function (el) {
+      var key = el.getAttribute('data-count'), v = key === 'total' ? mk.total : (mk.counts || {})[key];
+      el.textContent = v === undefined || v === null ? '' : count(v);
+    });
+  }
+
+  /* ── Sheets (Why, Filter, Help): modal and opaque. Opening one adds one history entry, so the phone's Back closes it and
+     stays in Kalshi; closing it any other way takes that entry back. ── */
+  var sheets = { open: '', popping: false };
+  /** @description Mark this page's frame while a sheet is open, so the shell's floating Jarvis button steps aside (host style). */
+  function markHostSheet(open) { try { if (window.frameElement) window.frameElement.toggleAttribute('data-kx-sheet-open', open); } catch (_) { /* no host to tell */ } }
+  function openSheet(id) {
+    var d = $(id); if (!d) return;
+    var replacing = Boolean(sheets.open && sheets.open !== id);
+    if (replacing) { sheets.popping = true; $(sheets.open).close(); sheets.popping = false; }
+    if (!d.open) d.showModal();
+    sheets.open = id; markHostSheet(true);
+    try { if (replacing) history.replaceState({ kxSheet: id }, ''); else if (!(history.state && history.state.kxSheet === id)) history.pushState({ kxSheet: id }, ''); } catch (_) { /* the Close button still closes it */ }
+  }
+  function wireSheet(d) {
+    d.addEventListener('close', function () {
+      if (sheets.open === d.id) sheets.open = '';
+      if (!sheets.open) markHostSheet(false);
+      if (!sheets.popping && history.state && history.state.kxSheet === d.id) { try { history.back(); } catch (_) { /* nothing to take back */ } }
+    });
+    d.addEventListener('click', function (ev) { if (ev.target === d || (ev.target.closest && ev.target.closest('[data-sheet-close]'))) d.close(); });
+  }
+  window.addEventListener('popstate', function () {
+    if (!sheets.open) return;
+    sheets.popping = true; $(sheets.open).close(); sheets.popping = false;
+  });
+
+  $('mk-q').addEventListener('input', function () { clearTimeout(mk.timer); searchHint(); mk.timer = setTimeout(reloadFromTop, 250); });
+  $('mk-cat').addEventListener('change', loadMarkets);
+  $('mk-verdict').addEventListener('change', loadMarkets);
+  $('mk-sort').addEventListener('change', loadMarkets);
+  $('mk-refresh').addEventListener('click', function () { mk.why = {}; loadMarkets(); });
+  $('mk-lookup').addEventListener('submit', lookupMarket);
+  $('kx-lookup-go').addEventListener('click', lookupMarket);
+  $('kx-search-open').addEventListener('click', openSearch);
+  $('kx-search-close').addEventListener('click', closeSearch);
+  $('kx-help-open').addEventListener('click', function () { openSheet('kx-help'); });
+  $('kx-filter-open').addEventListener('click', function () { syncFilter(); filterCounts(); openSheet('kx-filter'); });
+  $('kx-filter-reset').addEventListener('click', function () { $('mk-verdict').value = 'all'; $('mk-sort').value = 'verdict'; syncFilter(); reloadFromTop(); });
+  document.querySelectorAll('#kx-filter input[type="radio"]').forEach(function (radio) {
+    radio.addEventListener('change', function () { $(radio.name === 'kx-show' ? 'mk-verdict' : 'mk-sort').value = radio.value; syncFilter(); reloadFromTop(); });
+  });
+  $('kx-chips').addEventListener('click', function (ev) {
+    var chip = ev.target.closest && ev.target.closest('.kx-chip'); if (!chip) return;
+    $('mk-cat').value = chip.getAttribute('data-cat'); renderChips(null);
+    if (chip.scrollIntoView) chip.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    reloadFromTop();
+  });
+  $('mk-list').addEventListener('click', function (ev) {
+    var card = ev.target.closest && ev.target.closest('.kx-card'); if (!card) return;
+    var ticker = card.getAttribute('data-ticker');
+    openWhy(ticker, mk.rows.filter(function (m) { return m.ticker === ticker; })[0] || null);
+  });
+  $('mk-more').addEventListener('click', function () { mk.shown += MK_PAGE; renderMarkets(); });
+  document.querySelectorAll('dialog.kx-sheet').forEach(wireSheet);
+  document.querySelectorAll('#more-menu [data-more]').forEach(function (b) {
+    b.addEventListener('click', function () { var menu = $('more-menu'); if (menu.hidePopover) menu.hidePopover(); activateTab(b.getAttribute('data-more')); });
+  });
+
+  /* ── One app bar (1.10.0). Today's shell draws one bar above an application: its name, Reload, help and profile. There
+     this page puts its own search and help icons in the application's part of that bar, hides the shell's general help
+     link while this page shows (this page's Help ends with a link to all user guides), draws the shell's Reload as a small
+     icon on a phone and tells the shell's floating Jarvis button to rest above this page's bottom bar. All of it is a
+     stylesheet scoped to this page's own frame plus two buttons in its own bar, so another application's screen gets the
+     shell exactly as it was. Standalone, or under any other host, this page's own bar row stays. Nothing is sent anywhere. ── */
+  var OWN_FRAME = 'iframe[src^="/api/kalshi/"]', HOST_STYLE_ID = 'kalshi-host-style', HOST_ACTIONS = 'kalshi-host-actions';
+  function hostKind() {
+    try {
+      if (window.top === window.self) return 'top';
+      var frame = window.frameElement, host = window.parent.document;
+      if (frame && frame.parentElement && frame.parentElement.classList.contains('tool-view-container') && host.querySelector('.cockpit-body')) return 'cockpit';
+    } catch (_) { /* a host this page cannot read keeps this page's own bar */ }
+    return 'other';
+  }
+  function hostStyleText() {
+    var own = '.tool-view-container:has(> ' + OWN_FRAME + ')';
+    return '.' + HOST_ACTIONS + ' { display: inline-flex; align-items: center; gap: 2px; flex: none; }' +
+      ' .' + HOST_ACTIONS + ' button { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; }' +
+      ' .' + HOST_ACTIONS + ' svg { width: 20px; height: 20px; }' +
+      ' .' + HOST_ACTIONS + ' button:focus-visible { outline: 2px solid var(--accent-primary, #3b82f6); outline-offset: 1px; }' +
+      ' body:has(.tool-view-container > ' + OWN_FRAME + ') #surfaceHelpBtn { display: none !important; }' +
+      ' html:has(' + OWN_FRAME + '[data-kx-sheet-open]) #jarvisOrbFab:not(.dragging) { display: none !important; }' +
+      ' @media (min-width: 641px) { .' + HOST_ACTIONS + ' [data-kalshi-host="search"] { display: none; } }' +
+      ' @media (max-width: 640px) { ' + own + ' > .tool-view-header [data-tool-view-reload] { width: 40px; padding: 0 !important; border-color: transparent !important; background: none !important; font-size: 20px !important; line-height: 1 !important; }' +
+      ' html:has(.tool-view-container > ' + OWN_FRAME + ') { --oshal-app-bottom-inset: 56px; } }';
+  }
+  /** @description Put this page's search and help icons at the end of its own bar in the shell, replacing a previous load's. */
+  function mountHostActions(host, header) {
+    var old = header.querySelector('.' + HOST_ACTIONS); if (old) old.remove();
+    var wrap = host.createElement('span'); wrap.className = HOST_ACTIONS;
+    wrap.innerHTML = '<button type="button" data-kalshi-host="search" aria-label="Search markets" title="Search markets, or look up a ticker">' + $('kx-search-open').innerHTML + '</button>' +
+      '<button type="button" data-kalshi-host="help" aria-label="Help" title="What the words and numbers mean">' + $('kx-help-open').innerHTML + '</button>';
+    wrap.querySelector('[data-kalshi-host="search"]').addEventListener('click', openSearch);
+    wrap.querySelector('[data-kalshi-host="help"]').addEventListener('click', function () { openSheet('kx-help'); });
+    header.appendChild(wrap);
+    return wrap;
+  }
+  function mountAppBar() {
+    var html = document.documentElement, kind = hostKind();
+    if (!html) return;
+    html.setAttribute('data-kx-host', kind);
+    if (kind !== 'cockpit') return;
+    try {
+      var host = window.parent.document, header = window.frameElement.parentElement.querySelector(':scope > .tool-view-header');
+      if (!header) { html.setAttribute('data-kx-host', 'other'); return; }
+      var style = host.getElementById(HOST_STYLE_ID);
+      if (!style) { style = host.createElement('style'); style.id = HOST_STYLE_ID; host.head.appendChild(style); }
+      style.textContent = hostStyleText();
+      var wrap = mountHostActions(host, header);
+      // The shell may hide its bar (full-window focus): then this page's own bar row comes back.
+      var place = function () { html.setAttribute('data-kx-host', wrap.isConnected && wrap.getClientRects().length ? 'cockpit' : 'other'); };
+      place(); window.addEventListener('resize', place);
+    } catch (_) { html.setAttribute('data-kx-host', 'other'); }
+  }
+
+  // Tab clicks.
+  var tabEls = document.querySelectorAll('.tab');
+  for (var t = 0; t < tabEls.length; t++) {
+    tabEls[t].addEventListener('click', function () { activateTab(this.getAttribute('data-tab')); });
+  }
+  $('refresh').addEventListener('click', load);
+  $('scan-now').addEventListener('click', scanNow);
+  $('grade-now').addEventListener('click', gradeAll);
+  $('set-save').addEventListener('click', saveSettings);
+  $('pf-refresh').addEventListener('click', loadPortfolio);
+  $('dlg-confirm').addEventListener('click', submitBet);
+  $('dlg-count').addEventListener('input', dlgSummary);
+  $('dlg-price').addEventListener('input', dlgSummary);
+  $('q').addEventListener('input', render);
+  $('f-cat').addEventListener('change', render);
+  $('f-strength').addEventListener('change', render);
+  // The account read (status, then portfolio) asks Kalshi live: never under an audience view (ADR-164 D6).
+  if (!window.AppView || !AppView.active()) loadStatus().then(loadPortfolio);
+  /* ── Trends: the ledger as a trader watches it. Inline SVG, no external assets. ─────────── */
+  // Categorical hues by a FIXED strategy->slot map (never cycled, never generated): an unknown
+  // strategy folds into the de-emphasis gray rather than inventing a 5th hue.
+  var SERIES_SLOT = { 'calibration': 1, 'weather-enso': 2, 'contrarian-weather-disagree': 3, 'contrarian-extreme': 4 };
+  function seriesColor(strategy) { var n = SERIES_SLOT[strategy]; return n ? 'var(--series-' + n + ')' : 'var(--series-other)'; }
+  function seriesOrder(a, b) { return (SERIES_SLOT[a.strategy] || 9) - (SERIES_SLOT[b.strategy] || 9) || a.strategy.localeCompare(b.strategy); }
+  function applyVizScheme() {
+    var m = /(\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(document.body).backgroundColor || '');
+    var dark = !m || (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) < 128;
+    document.body.classList.toggle('viz-dark', dark);
+  }
+  function usd(v) { v = Number(v) || 0; return (v < 0 ? '\u2212$' : '+$') + Math.abs(v).toFixed(2); }
+  /* A bankroll is a LEVEL, not a delta — printing it with usd()'s leading +/− would read as a gain. */
+  function money(v) { v = Number(v) || 0; return '$' + v.toFixed(2); }
+  function pctSigned(v) { return (v === null || v === undefined || !isFinite(v)) ? '\u2014' : (v >= 0 ? '+' : '\u2212') + Math.abs(v * 100).toFixed(1) + '%'; }
+  function pct0(v) { return v === null || v === undefined ? '\u2014' : Math.round(v * 100) + '%'; }
+  function niceTicks(min, max, count) {
+    var span = (max - min) || 1, raw = span / count, mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), norm = raw / mag;
+    var step = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * mag, out = [];
+    for (var v = Math.floor(min / step) * step; v <= max + step * 0.5; v += step) out.push(+v.toFixed(10));
+    return out;
+  }
+  function dayLabel(t) { var d = new Date(t); return (d.getUTCMonth() + 1) + '/' + d.getUTCDate(); }
+  var trendState = { data: null };
+  function loadTrends() {
+    var days = $('tr-window').value;
+    return fetch('/api/kalshi/trends' + (days ? '?days=' + encodeURIComponent(days) : ''), { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)); })
+      .then(function (d) { trendState.data = d; renderTrends(d); })
+      .catch(function (e) { $('tr-empty').style.display = ''; $('tr-empty').textContent = 'Trends unavailable: ' + e.message; });
+  }
+  function renderTrends(d) {
+    applyVizScheme();
+    var strategies = (d.strategies || []).slice().sort(seriesOrder);
+    $('tr-generated').textContent = 'as of ' + new Date(d.generatedAt).toLocaleString();
+    renderBooks(d.books || {});
+    renderKpis(strategies, d);
+    var withDays = strategies.filter(function (s) { return s.days && s.days.length; });
+    $('tr-empty').style.display = withDays.length ? 'none' : '';
+    if (withDays.length) $('tr-empty').textContent = 'No graded predictions in this window yet.';
+    renderBankChart(withDays, d);
+    renderPnlChart(withDays);
+    renderHitMultiples(withDays);
+  }
+  function bookTile(name, state, big, sub, note) {
+    var el = document.createElement('div'); el.className = 'book';
+    el.innerHTML = '<div class="book-name"><span class="book-state ' + esc(state) + '"></span>' + esc(name) + '</div>' +
+      '<div class="book-big">' + esc(big) + '</div><div class="book-sub">' + esc(sub) + '</div><div class="book-note">' + esc(note) + '</div>';
+    return el;
+  }
+  function renderBooks(b) {
+    var el = $('tr-books'); el.innerHTML = '';
+    var pa = b.paperAuto || {}, pm = b.paperManual || {}, lm = b.liveManual || {}, la = b.liveAuto || {};
+    el.appendChild(bookTile('Paper \u00b7 auto', 'on', money(pa.bankroll),
+      'PAPER bankroll from ' + money(pa.bankrollStart) + ' \u00b7 ' + pctSigned(pa.bankrollReturn) + ' \u00b7 ' +
+      (pa.sized || 0) + ' of ' + (pa.graded || 0) + ' graded picks sized \u00b7 ' + (pa.strategies || 0) + ' strategies',
+      pa.note || ''));
+    el.appendChild(bookTile('Paper \u00b7 manual', pm.orders ? 'on' : '', (pm.orders || 0) + ' orders', (pm.contracts || 0) + ' contracts \u00b7 $' + (Number(pm.notional) || 0).toFixed(2) + ' notional', pm.note || ''));
+    el.appendChild(bookTile('Real \u00b7 manual', lm.orders ? (lm.blocked === lm.orders ? 'warn' : 'on') : '', (lm.orders || 0) + ' orders', (lm.blocked || 0) + ' blocked \u00b7 ' + (lm.contracts || 0) + ' contracts \u00b7 $' + (Number(lm.notional) || 0).toFixed(2) + ' notional', lm.note || ''));
+    el.appendChild(bookTile('Real \u00b7 auto', '', 'not built', '', la.note || ''));
+  }
+  function kpiTile(cls, label, value, delta, deltaCls) {
+    var el = document.createElement('div'); el.className = 'kpi' + (cls ? ' ' + cls : '');
+    el.innerHTML = '<div class="k">' + esc(label) + '</div><div class="v">' + esc(value) + '</div>' + (delta ? '<div class="d ' + esc(deltaCls || '') + '">' + esc(delta) + '</div>' : '');
+    return el;
+  }
+  function renderKpis(strategies, d) {
+    var el = $('tr-kpis'); el.innerHTML = '';
+    var total = 0, lastDay = null, lastN = 0, lastW = 0, lastPnl = 0, best = null, next = null, waiting = null;
+    strategies.forEach(function (s) {
+      total += Number(s.totalPnl) || 0;
+      var last = s.days && s.days.length ? s.days[s.days.length - 1] : null;
+      if (last && (!lastDay || last.day > lastDay)) lastDay = last.day;
+    });
+    strategies.forEach(function (s) {
+      var bn = 0, bs = 0, ms = 0;
+      (s.days || []).forEach(function (p) {
+        if (p.day === lastDay) { lastN += p.n; lastW += p.wins; lastPnl += p.pnl; }
+        if (p.brier !== null && p.marketBrier !== null) { bn += p.n; bs += p.brier * p.n; ms += p.marketBrier * p.n; }
+      });
+      if (bn >= 30) { var gap = bs / bn - ms / bn; if (best === null || gap < best.gap) best = { strategy: s.strategy, gap: gap, n: bn }; }
+      if (s.graded < d.minGraded && s.daysToVerdict !== null && (next === null || s.daysToVerdict < next.days)) next = { strategy: s.strategy, days: s.daysToVerdict, graded: s.graded };
+      if (s.graded < d.minGraded && s.daysToVerdict === null && s.pending > 0 && !waiting) waiting = { strategy: s.strategy, pending: s.pending };
+    });
+    // The hero is the BOOK's own bankroll (paper money, sized by the ledger's recorded Kelly stake),
+    // read straight off the Paper · auto book so the tile and the hero can never disagree.
+    var pa = (d.books && d.books.paperAuto) || {};
+    el.appendChild(kpiTile('hero', 'Paper bankroll — sized, paper money, no order placed', money(pa.bankroll),
+      'from ' + money(pa.bankrollStart) + ' \u00b7 ' + pctSigned(pa.bankrollReturn) + ' \u00b7 ' + (pa.sized || 0) + ' of ' + (pa.graded || 0) + ' graded picks sized',
+      (Number(pa.bankrollReturn) || 0) >= 0 ? 'up' : 'down'));
+    // The ledger's own sum (the same number as before the book became a bankroll), not a float walk.
+    var ledgerPnl = d.books && d.books.paperAuto && typeof d.books.paperAuto.pnl === 'number' && !$('tr-window').value ? d.books.paperAuto.pnl : total;
+    el.appendChild(kpiTile('', 'Paper P&L, one contract on every pick', usd(ledgerPnl), lastDay ? usd(lastPnl) + ' on ' + lastDay : '', lastPnl >= 0 ? 'up' : 'down'));
+    el.appendChild(kpiTile('', 'Graded on ' + (lastDay || '\u2014'), String(lastN), lastN ? lastW + ' won \u00b7 ' + (lastN - lastW) + ' lost' : 'nothing settled yet', ''));
+    el.appendChild(kpiTile('', 'Closest to beating the market (Brier gap)', best ? (best.gap > 0 ? '+' : '') + best.gap.toFixed(4) : '\u2014', best ? best.strategy + ' over ' + best.n + ' graded \u00b7 negative = beating it' : 'needs 30 graded', best && best.gap < 0 ? 'up' : ''));
+    el.appendChild(kpiTile('', 'Next verdict', next ? (next.days === 0 ? 'due now' : '~' + next.days + ' day' + (next.days === 1 ? '' : 's')) : (waiting ? 'waiting' : '—'),
+      next ? next.strategy + ' · ' + next.graded + '/' + d.minGraded + ' graded' : (waiting ? waiting.strategy + ' · ' + waiting.pending + ' registered, none settled yet' : 'no forward test pending'), ''));
+  }
+  /* Multi-series line chart: hairline grid, 2px lines, end markers with a surface ring, sparing
+     end labels (dropped when they would collide — the legend carries identity), crosshair tooltip
+     listing EVERY series at the snapped day. All text in text tokens. */
+  function lineChart(plot, tip, series, opts) {
+    plot.innerHTML = '';
+    var W = Math.max(320, plot.clientWidth || 720), H = opts.height || 240, L = 56, R = opts.endLabelRoom || 168, T = 12, B = 26;
+    var xs = {}; series.forEach(function (s) { s.points.forEach(function (p) { xs[p.t] = 1; }); });
+    var days = Object.keys(xs).map(Number).sort(function (a, b) { return a - b; });
+    if (!days.length) return;
+    var x0 = days[0], x1 = days[days.length - 1]; if (x1 === x0) { x0 -= 43200000; x1 += 43200000; }
+    var ys = [opts.yMin === undefined ? 0 : opts.yMin]; series.forEach(function (s) { s.points.forEach(function (p) { ys.push(p.y); }); });
+    var yMin = Math.min.apply(null, ys), yMax = Math.max.apply(null, ys); if (yMax === yMin) yMax = yMin + 1;
+    var ticks = niceTicks(yMin, yMax, 4); yMin = Math.min(yMin, ticks[0]); yMax = Math.max(yMax, ticks[ticks.length - 1]);
+    var sx = function (t) { return L + (t - x0) / (x1 - x0) * (W - L - R); }, sy = function (v) { return T + (yMax - v) / (yMax - yMin) * (H - T - B); };
+    var g = '';
+    ticks.forEach(function (v) { g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + sy(v) + '" y2="' + sy(v) + '" stroke="var(--viz-grid)" stroke-width="1"/>' +
+      '<text x="' + (L - 8) + '" y="' + (sy(v) + 4) + '" text-anchor="end">' + esc(opts.yFmt(v)) + '</text>'; });
+    if (yMin < 0 && yMax > 0) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + sy(0) + '" y2="' + sy(0) + '" stroke="var(--dim)" stroke-width="1"/>';
+    [days[0], days[Math.floor(days.length / 2)], days[days.length - 1]].forEach(function (t, i, a) {
+      if (a.indexOf(t) !== i) return;
+      g += '<text x="' + sx(t) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(dayLabel(t)) + '</text>';
+    });
+    var labels = [];
+    series.forEach(function (s) {
+      if (!s.points.length) return;
+      var d = s.points.map(function (p, i) { return (i ? 'L' : 'M') + sx(p.t).toFixed(1) + ' ' + sy(p.y).toFixed(1); }).join(' ');
+      var e = s.points[s.points.length - 1];
+      g += '<path d="' + d + '" fill="none" stroke="' + s.color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+      g += '<circle cx="' + sx(e.t) + '" cy="' + sy(e.y) + '" r="4" fill="' + s.color + '" stroke="var(--panel)" stroke-width="2"/>';
+      labels.push({ y: sy(e.y), x: sx(e.t) + 9, text: s.name + ' ' + opts.yFmt(e.y) });
+    });
+    labels.sort(function (a, b) { return a.y - b.y; });
+    var lastY = -99; labels.forEach(function (l) { if (l.y - lastY >= 13) { g += '<text class="viz-endlabel" x="' + l.x + '" y="' + (l.y + 4) + '">' + esc(l.text) + '</text>'; lastY = l.y; } });
+    g += '<line id="xh" x1="0" x2="0" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--dim)" stroke-width="1" visibility="hidden"/>';
+    g += '<rect x="' + L + '" y="' + T + '" width="' + (W - L - R) + '" height="' + (H - T - B) + '" fill="transparent" id="hit"/>';
+    plot.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(opts.label || '') + '">' + g + '</svg>';
+    var svg = plot.querySelector('svg'), xh = svg.querySelector('#xh'), hit = svg.querySelector('#hit');
+    function at(s, t) { var v = null; for (var i = 0; i < s.points.length && s.points[i].t <= t; i++) v = s.points[i]; return v; }
+    hit.addEventListener('pointermove', function (ev) {
+      var r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width, t = x0 + (px - L) / (W - L - R) * (x1 - x0), best = days[0];
+      days.forEach(function (d) { if (Math.abs(d - t) < Math.abs(best - t)) best = d; });
+      xh.setAttribute('x1', sx(best)); xh.setAttribute('x2', sx(best)); xh.setAttribute('visibility', 'visible');
+      tip.innerHTML = ''; var dayEl = document.createElement('div'); dayEl.className = 'vt-day'; dayEl.textContent = new Date(best).toISOString().slice(0, 10); tip.appendChild(dayEl);
+      series.forEach(function (s) {
+        var p = at(s, best); if (!p) return;
+        var row = document.createElement('div'); row.className = 'vt-row';
+        var key = document.createElement('span'); var k = document.createElement('span'); k.className = 'viz-key'; k.style.borderTopColor = s.color; key.appendChild(k); key.appendChild(document.createTextNode(s.name));
+        var val = document.createElement('b'); val.textContent = opts.yFmt(p.y) + (opts.tipExtra ? opts.tipExtra(p) : '');
+        row.appendChild(val); row.appendChild(key); tip.appendChild(row);
+      });
+      // The tip is positioned inside the chart's own relative container (the figure, or the mini's
+      // wrapper), so offset by where the plot sits in it — never by the page.
+      tip.hidden = false; var left = (ev.clientX - r.left) + 14; if (left + 190 > r.width) left = (ev.clientX - r.left) - 200;
+      tip.style.left = Math.max(0, plot.offsetLeft + left) + 'px'; tip.style.top = Math.max(0, plot.offsetTop + (ev.clientY - r.top) - 10) + 'px';
+    });
+    hit.addEventListener('pointerleave', function () { xh.setAttribute('visibility', 'hidden'); tip.hidden = true; });
+  }
+  function legendInto(el, items) {
+    el.innerHTML = '';
+    items.forEach(function (it) { var s = document.createElement('span'); var k = document.createElement('span'); k.className = 'viz-key'; k.style.borderTopColor = it.color; s.appendChild(k); s.appendChild(document.createTextNode(it.name)); el.appendChild(s); });
+  }
+  function tableInto(el, header, rows) {
+    var h = '<table><thead><tr>' + header.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    rows.forEach(function (r) { h += '<tr>' + r.map(function (c, i) { return '<td' + (i ? ' class="num"' : '') + '>' + esc(c) + '</td>'; }).join('') + '</tr>'; });
+    el.innerHTML = h + '</tbody></table>';
+  }
+  /* The bankroll curve: the Paper · auto book as a trader reads it. Same hues as the P&L chart,
+     same table twin. The y-axis is dollars of PAPER bankroll, so it starts at the configured start
+     rather than at zero: lineChart seeds its y-range with yMin, so anchoring on the START is what
+     makes "above or below the money you began with" the thing the eye reads. */
+  function renderBankChart(strategies, d) {
+    var series = strategies.map(function (s) { return { name: s.strategy, color: seriesColor(s.strategy), points: s.days.map(function (p) { return { t: Date.parse(p.day), y: Number(p.bankroll) || 0 }; }) }; });
+    lineChart($('tr-bank-plot'), $('tr-bank-tip'), series, { yFmt: money, yMin: Number(d.bankrollStart) || 0, label: 'Paper bankroll by strategy — paper money, sized by the recorded Kelly stake' });
+    legendInto($('tr-bank-legend'), series);
+    var rows = []; strategies.forEach(function (s) { s.days.forEach(function (p) { rows.push([p.day, s.strategy, money(p.bankroll)]); }); });
+    rows.sort(function (a, b) { return a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0; });
+    tableInto($('tr-bank-table'), ['Day', 'Strategy', 'Paper bankroll'], rows);
+  }
+  function renderPnlChart(strategies) {
+    var series = strategies.map(function (s) { return { name: s.strategy, color: seriesColor(s.strategy), points: s.days.map(function (p) { return { t: Date.parse(p.day), y: p.cumPnl, n: p.n, wins: p.wins, pnl: p.pnl }; }) }; });
+    lineChart($('tr-pnl-plot'), $('tr-pnl-tip'), series, { yFmt: usd, label: 'Cumulative P&L per contract by strategy', tipExtra: function (p) { return ' (' + p.wins + '/' + p.n + ' that day, ' + usd(p.pnl) + ')'; } });
+    legendInto($('tr-pnl-legend'), series);
+    var rows = []; strategies.forEach(function (s) { s.days.forEach(function (p) { rows.push([p.day, s.strategy, String(p.n), String(p.wins), usd(p.pnl), usd(p.cumPnl)]); }); });
+    rows.sort(function (a, b) { return a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0; });
+    tableInto($('tr-pnl-table'), ['Day', 'Strategy', 'Graded', 'Wins', 'P&L', 'Cumulative'], rows);
+  }
+  /* Small multiples: one mini chart per strategy — the strategy's rolling hit rate in its own hue
+     against the rolling breakeven in the de-emphasis gray. Emphasis, not eight colors. */
+  function renderHitMultiples(strategies) {
+    var host = $('tr-hit-plot'); host.innerHTML = '';
+    legendInto($('tr-hit-legend'), [{ name: 'rolling hit rate (strategy colour)', color: 'var(--text)' }, { name: 'rolling breakeven = price + fee', color: 'var(--series-other)' }]);
+    var rows = [];
+    strategies.forEach(function (s) {
+      var pts = s.days.filter(function (p) { return p.rollingHit !== null; });
+      if (!pts.length) return;
+      var wrap = document.createElement('div'); wrap.className = 'viz-mini';
+      var title = document.createElement('div'); title.className = 'mini-title'; var k = document.createElement('span'); k.className = 'viz-key'; k.style.borderTopColor = seriesColor(s.strategy); title.appendChild(k);
+      var last = pts[pts.length - 1]; title.appendChild(document.createTextNode(s.strategy + ' \u2014 now ' + pct0(last.rollingHit) + ' vs ' + pct0(last.rollingBreakeven) + ' breakeven'));
+      var plot = document.createElement('div'); plot.className = 'viz-plot'; var tip = document.createElement('div'); tip.className = 'viz-tip'; tip.hidden = true;
+      wrap.appendChild(title); wrap.appendChild(plot); wrap.appendChild(tip); host.appendChild(wrap);
+      lineChart(plot, tip, [
+        { name: 'hit rate', color: seriesColor(s.strategy), points: pts.map(function (p) { return { t: Date.parse(p.day), y: p.rollingHit }; }) },
+        { name: 'breakeven', color: 'var(--series-other)', points: pts.map(function (p) { return { t: Date.parse(p.day), y: p.rollingBreakeven }; }) },
+      ], { yFmt: pct0, height: 150, yMin: 0, endLabelRoom: 96, label: s.strategy + ' rolling hit rate vs breakeven' });
+      pts.forEach(function (p) { rows.push([p.day, s.strategy, pct0(p.rollingHit), pct0(p.rollingBreakeven), (p.rollingHit - p.rollingBreakeven >= 0 ? '+' : '') + Math.round((p.rollingHit - p.rollingBreakeven) * 100) + ' pts']); });
+    });
+    rows.sort(function (a, b) { return a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0; });
+    tableInto($('tr-hit-table'), ['Day', 'Strategy', 'Rolling hit', 'Breakeven', 'Gap'], rows);
+  }
+  $('tr-window').addEventListener('change', loadTrends);
+  $('tr-refresh').addEventListener('click', loadTrends);
+  document.querySelectorAll('[data-toggle]').forEach(function (b) {
+    b.addEventListener('click', function () { var t = $(b.getAttribute('data-toggle') + '-table'); t.hidden = !t.hidden; b.textContent = t.hidden ? 'Table' : 'Chart'; });
+  });
+  var resizeTimer = null;
+  window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(function () { if (trendState.data) renderTrends(trendState.data); }, 200); });
+
+  // The full page’s start. Under an audience view (ADR-164 D6) the kit owns the document and only the view’s own
+  // reads may run, so the loads and the pollers start only when no view renders (and on a core without the kit).
+  if (!window.AppView || !AppView.active()) {
+    mountAppBar();
+    syncFilter();
+    load();
+    loadMarkets();
+    loadAlerts();
+    loadSettings();
+    loadTrends();
+    // The snapshot read is now cheap (one row), so poll it every 30s: the freshness line stays
+    // honest, a poller cycle appears on its own, and nothing here ever triggers a scan.
+    setInterval(load, 30000);
+    setInterval(loadAlerts, 120000);
+    setInterval(loadPortfolio, 60000);
+  }
+})();
+</script>
+
+<script>
+// The connected-action offers (Review hand-offs) mount for the full page only: under an audience view the kit owns the document (ADR-164 D6).
+if (!window.AppView || !AppView.active()) (async()=>{const {mountConnectedActions}=await import('/cockpit/js/app-workflows.js');const element=document.querySelector('.connected-app-actions');await mountConnectedActions({app:'kalshi',element,contextForOffer:()=>window.kalshiReviewContext||null});element.querySelectorAll('button').forEach(button=>button.classList.add('btn'));})();
+</script>
+</body>
+</html>

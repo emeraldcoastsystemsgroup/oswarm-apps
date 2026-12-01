@@ -1,0 +1,59 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR                                   | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1   | maintainer@emeraldcoastsystemsgroup.com  | Register existing Cloud Accounts model, GCP projects route, persona wording suites, and declared package-readiness smoke in Test Lab.
+# 2   | maintainer@emeraldcoastsystemsgroup.com  | Name Tier-B API tool cloud-gcp-projects on its backing gcp-projects-route case (AGY-24).
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify the declared metadata-only readiness smoke without user data or provider calls.
+    level: integration
+    runner: { kind: smoke, smoke: package-readiness }
+    expected:
+      - The installed cloud readiness marker satisfies its manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: safe-smoke
+  - id: cloud-accounts-model
+    name: Cloud Accounts screen view model and billing status states
+    purpose: Verify the Cloud Accounts view model projects real billing, closed billing accounts, unbilled projects, hidden-billing reconnect prompts, connect prompts, and read errors accurately.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/cloud-model.test.cjs] }
+    expected:
+      - Projects display billing state in plain words with matching tones and accurate summary tiles.
+      - Hidden billing prompts Reconnect Google Cloud without claiming a billing count, and missing connections offer Connect Google Cloud.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: gcp-projects-route
+    name: GCP projects and billing route behavior and refusals (cloud-gcp-projects)
+    purpose: Verify cloud-gcp-projects (GET /api/cloud/gcp/projects) classifies active project billing across paginated Google Cloud Resource Manager and Cloud Billing responses, excludes deleted projects, never emits its own Authorization header, and maps unauthenticated, missing-connection, reconnect, and upstream errors cleanly.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/gcp-projects.test.cjs] }
+    expected:
+      - Active projects across paginated responses report real billing, closed billing accounts, no billing, or hidden billing without sending an Authorization header directly.
+      - Unauthenticated callers, missing or non-renewable GCP connections, and upstream failures return explicit structured refusal statuses.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: cloud-persona-wording
+    name: Cloud Accounts screen and concierge wording contract
+    purpose: Verify Cloud opens on its own Cloud Accounts screen, reads only its own routes, surfaces refused connections via BroadcastChannel, and keeps cloud-ops-bot instructions aligned with on-screen connect and reconnect buttons.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/persona-wording.test.cjs] }
+    expected:
+      - Manifest opens on cloud-accounts and the shipped page fetches only /api/cloud/home-summary and /api/cloud/gcp/projects.
+      - The persona directs users to Connect Google Cloud and Reconnect Google Cloud on the Cloud Accounts screen instead of legacy paths.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never

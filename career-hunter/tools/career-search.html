@@ -1,0 +1,941 @@
+<!doctype html>
+<!--
+  Career Hunter — Search Jobs.
+
+  A plain search over every opening in the shared corpus. It is NOT the Job Board:
+  the board ranks the caller's résumé-scored matches and needs an indexed résumé to
+  say anything at all. There is no fit score, no P(land), no pipeline and no
+  submission rail here — none of those mean anything without a résumé, and this
+  screen deliberately works without one.
+
+  The shape is the one every job site uses: filters down the left, results beside
+  them, and the newest postings showing before anything has been asked for. Each
+  control NARROWS what is already on screen — tick Remote, then add a title, then a
+  state — rather than composing a query you then submit.
+
+  Reads GET /api/career-hunter/browse (corpus-only; no user_signals table is touched)
+  with q / title / description / company / state / remote / type / min_pay / days /
+  sort / page.
+
+  CHANGE LOG
+  58 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-CONCURRENT (Roger, 2026-11-25: "when im batch running resumes and trying to look for jobs i cant post them .. hit save... ect.."): Save on a job waits while a résumé is being written and saves by itself (tools/career-pending-writes.js, loaded by the page frame). The account's copy of the last search (remember, adopt) is kept on a best-effort basis as before, as batch work, so a search does not show a waiting line; saving or removing a named search is the person's own change and waits like Save. Guard: tests/career-concurrent-writes-browser.test.mjs.
+  56 | maintainer@emeraldcoastsystemsgroup.com | G7 adds honest deterministic title-first ordering, preserving chosen sorts and disclosing bounded fallback samples.
+  55 | maintainer@emeraldcoastsystemsgroup.com | G17: default fresh phone searches to20 results, retain chosen sizes, show returned ranges and actual card counts, and keep secondary actions in one44px More menu.
+  54 | maintainer@emeraldcoastsystemsgroup.com | 1.57.0: the saved-search panel says the searches are kept on your account, on every device you sign in on (it still said "in this browser" after 1.56.0 moved them to the account); signed out, it says to sign in to keep searches on your account.
+  53 | maintainer@emeraldcoastsystemsgroup.com | 1.56.0, T6 (Roger: Career search remembers criteria on the account, across devices). The last search and the named searches were kept only in this browser, so another browser or a phone started empty. The page now reads the account's copy before its first search (GET /api/career-hunter/search-memory) and changes it one operation at a time (POST): a search that worked, Save, Delete. This browser's searches from before 1.56.0 go to an account that holds none. When the account cannot be reached the page keeps working in this browser, as before.
+  52 | maintainer@emeraldcoastsystemsgroup.com | On a phone the search row had two filled buttons, Search and Filters, because the theme fills every button in that row. Filters is outlined, so the one filled button is Search.
+  51 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, changes 5, 7 and 10. Under Career's own frame the strip "Job Board / All openings / Recommended for you" is hidden (the bar and the row under it already go there) and saved searches open from a button that says Saved searches; without the frame, or when the frame's bar came up with no Job Board link in it, the strip is as it was. A computer has one search box: Job title contains, Job description contains and Company moved into Filters, under Advanced. On a phone the first job starts within 320px of the frame: Results per page and Sort moved into the Filters sheet; every job title is a 44px target; the job type reads in words (Full time for fte) beside one 44px link, About this pay estimate, that says which wage survey and month, in a row of their own. Save and Saved replace the star, "Save to Job Board" and "On your Job Board"; the line under the frame no longer says shortlist. Guard: tests/career-search-words.test.mjs.
+  49 | maintainer@emeraldcoastsystemsgroup.com | Add a collapsible filter rail with a Filters toggle button so the column can be minimised to a narrow strip on wide screens.
+  50 | maintainer@emeraldcoastsystemsgroup.com | Career opens as its own application: load the page frame (career-frame.js and its stylesheet), which draws Career's top bar and takes the whole window when the page is the top window or the cockpit frames it.
+  48 | maintainer@emeraldcoastsystemsgroup.com | Add theme-following scroll-bar rules (thin scrollbar-width, themed thumb/track) so the search page does not fall back to the browser default grey.
+  47 | maintainer@emeraldcoastsystemsgroup.com | Add pressed-state depression and CSS-only busy spinner to Save buttons; guard addToBoard against duplicate saves with a savingJobs Set; render rows busy while a save is in-flight.
+  46 | maintainer@emeraldcoastsystemsgroup.com | UX Design Standard sweep: DS-00..DS-45 contract attributes, overscroll containment, 100dvh geometry, opaque disabled controls, scale radii/typography, and history Back dismissal on Filters and posting sheets.
+  45 | maintainer@emeraldcoastsystemsgroup.com | Follow the admitted member-qualified screen for navigation inside the Intelligent Career group.
+  44 | maintainer@emeraldcoastsystemsgroup.com | Add reversible Not interested preferences and repeat-listing consolidation; return explicit paging to the top of the search.
+  43 | maintainer@emeraldcoastsystemsgroup.com | Display explicit per-course units and disclose unknown pay periods/currencies without implying annual USD.
+  42 | maintainer@emeraldcoastsystemsgroup.com | Add custom lower/upper pay bounds and units, preserve range memory, and disclose dated occupation estimates.
+  41 | maintainer@emeraldcoastsystemsgroup.com | Move saved-search controls into an optional header bookmark popup so they occupy no results-layout space.
+  40 | maintainer@emeraldcoastsystemsgroup.com | Add saved stars, selected-job preparation, submission queue and application status with email updates.
+  -----------------------------------------------------------------------------
+  SEQ                 | AUTHOR                                      | DESCRIPTION
+  -----------------------------------------------------------------------------
+  1 | maintainer@emeraldcoastsystemsgroup.com | A dedicated job-search screen: free text over titles and employers, company/location/remote/salary/type/date filters, sorting, and paging over the whole corpus, with no résumé and no match concept anywhere.
+  2 | maintainer@emeraldcoastsystemsgroup.com | The layout every job site uses — a left filter rail narrowing live results — plus separate title-contains and description-contains fields over the full-text index, removable filter chips, and an honest note that most postings publish no salary.
+  9 | maintainer@emeraldcoastsystemsgroup.com | Put the primary keyword search directly below the heading, with a Search button and title/description/employer coverage from the same box.
+  3 | maintainer@emeraldcoastsystemsgroup.com | Follow the shared portal palette and scoped Career branding without changing screen workflows or document paper.
+  4 | maintainer@emeraldcoastsystemsgroup.com | Connect open search to the Job Board and keep mobile results above expandable filters without changing corpus queries.
+  5 | maintainer@emeraldcoastsystemsgroup.com | Add entered/GPS search centers, a real adjustable radius, approximate city pins, and account-scoped remembered browser searches.
+  6 | maintainer@emeraldcoastsystemsgroup.com | Load results ahead of optional map assets, overlap identity lookup, cancel obsolete requests and keep prior results visible during faster progressive search.
+  7 | maintainer@emeraldcoastsystemsgroup.com | Keep the desktop filter rail independently scrollable and explain when the current filters have no further pages.
+  8 | maintainer@emeraldcoastsystemsgroup.com | Offer remembered 25/50/100/200-result pages and reset paging when the size changes.
+  10 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (grade C): on a phone the first job card sat about 1,700px down under always-open fields, and "Search jobs" was written four times above the work. The eyebrow, title and field heading are gone (the shell names the screen) and the button reads Search; on a phone there is one search field and a Filters button whose full sheet holds the rail (near a city, radius, pay, arrangement, posted) and the Advanced title, description and company fields, with Done and Clear all, so results start under the search row. Job Board · All openings · Recommended is one 44px segmented control. Phones open on the list with a Map toggle; desktop puts the list (480px) beside the map. The pay and state method notes are (i) help tips. Clear all, the Any/Remote/On-site pills and the unlisted-pay checkbox are 44px targets. Guard: tests/career-search-layout.test.mjs.
+  52 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, changes 4, 12, 13 and 14: one name for each page. The page is titled Find jobs (was Search Jobs), and its links and lines say My jobs where they said Job Board. Guard: tests/career-page-names.test.mjs.
+  57 | maintainer@emeraldcoastsystemsgroup.com | Acknowledged Save keeps the job without starting scoring or a score poll; explicit fit and preparation remain in My jobs.
+-->
+<html lang="en" data-theme="midnight" data-career-surface="search-ui" data-ds-category="collection" data-ds-first-action="type"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Find jobs</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<script>
+// Start the account lookup while the page loads; only its verified identity scopes memory.
+window.careerSearchIdentity = fetch('/api/auth/user', { signal: AbortSignal.timeout(3000) })
+  .then(async response => ({ ok: response.ok, identity: await response.json() }))
+  .catch(() => null);
+</script>
+<style>
+:root{
+  --bg:var(--bg-primary); --panel:var(--bg-secondary); --card:var(--bg-card);
+  --line:var(--border-color); --ink:var(--text-primary); --muted:var(--text-secondary);
+  --accent:var(--accent-primary); --good:var(--status-success);
+}
+*{box-sizing:border-box}
+html{background:var(--bg);overscroll-behavior:contain}
+body{margin:0;background:var(--bg);color:var(--ink);overscroll-behavior:contain;
+     font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1240px;margin:0 auto;padding:18px 20px 60px}
+h1{font-size:24px;margin:0 0 2px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 14px}
+
+/* ---- two columns: filter rail, results ---- */
+.cols{display:grid;grid-template-columns:262px minmax(0,1fr);gap:20px;align-items:start}
+.rail{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+      padding:4px 14px 14px;position:sticky;top:12px;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);
+      overflow-y:auto;overscroll-behavior:contain}
+.railhead{display:flex;align-items:center;justify-content:space-between;
+          padding:12px 0 8px;border-bottom:1px solid var(--line)}
+.railhead b{font-size:14px}
+.clear{background:none;border:0;color:var(--accent);font:inherit;font-size:12px;
+       cursor:pointer;padding:0}
+.railhead .rail-toggle{display:inline-flex;align-items:center;gap:4px;
+  min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;
+  background:var(--panel);color:var(--ink);font:inherit;font-size:14px;
+  cursor:pointer;white-space:nowrap}
+.railhead .rail-toggle:hover{color:var(--accent);border-color:var(--accent)}
+.railhead .rail-toggle .chevron{display:inline-block;width:12px;height:12px;
+  flex-shrink:0;transition:transform 0.2s ease}
+.railhead .rail-toggle .chevron svg{width:12px;height:12px;display:block}
+.railhead .rail-toggle[aria-expanded="true"] .chevron{transform:rotate(-90deg)}
+.railhead .rail-toggle .filter-count{font-size:12px;color:var(--accent);font-weight:600}
+.railhead .rail-toggle[aria-expanded="false"] .filter-count{margin-left:2px}
+.rail.collapsed>:not(.railhead){display:none!important}
+.rail.collapsed{padding:4px 6px}
+.rail.collapsed .railhead>:not(.rail-toggle){display:none!important}
+.rail.collapsed .railhead{border-bottom:0;padding:2px 0}
+.railhead .rail-toggle[aria-expanded="false"] .chevron{transform:rotate(180deg)}
+.rail.collapsed .railhead .rail-toggle{border:none;background:transparent;padding:6px 8px}
+.rail.collapsed .railhead .rail-toggle:hover{color:var(--accent)}
+.rail.collapsed .railhead .clear{display:none!important}
+.cols.rail-collapsed{grid-template-columns:max-content minmax(0,1fr)!important}
+.clear[disabled]{color:var(--ds-ink-disabled,var(--muted));opacity:1;cursor:default}
+.grp{border-bottom:1px solid var(--line);padding:11px 0}
+.grp:last-child{border-bottom:0}
+.grp > label,.grp .glabel{display:block;font-size:12px;color:var(--muted);
+  text-transform:uppercase;letter-spacing:.05em;margin:0 0 6px}
+.grp input[type=search],.grp input[type=number],.grp input[type=text],.grp select{
+  width:100%;min-height:44px;background:var(--bg);color:var(--ink);border:1px solid var(--line);
+  border-radius:10px;padding:7px 10px;font:inherit;font-size:14px}
+.grp .hint{display:block;color:var(--muted);font-size:12px;margin:5px 0 0;line-height:1.4}
+.pay-bounds{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.pay-bounds label{font-size:12px;color:var(--muted)}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pill{border:1px solid var(--line);background:var(--bg);color:var(--muted);
+      border-radius:20px;padding:4px 12px;font-size:12px;cursor:pointer}
+.pill[aria-pressed=true]{border-color:var(--accent);color:var(--accent);
+      background:color-mix(in srgb,var(--accent) 14%,transparent);font-weight:650}
+details.adv{border-top:1px solid var(--line)}
+details.adv summary{cursor:pointer;color:var(--accent);font-size:14px;min-height:44px;display:flex;align-items:center;padding:6px 0;
+  list-style:none}
+details.adv summary::-webkit-details-marker{display:none}
+details.adv summary::before{content:"\25B8  "}
+details.adv[open] summary::before{content:"\25BE  "}
+
+/* ---- results ---- */
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;
+     flex-wrap:wrap;margin:0 0 10px}
+.count{color:var(--muted);font-size:14px}
+.count b{color:var(--ink)}
+.sortwrap{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:14px}
+.sortwrap select{min-height:44px;background:var(--panel);color:var(--ink);border:1px solid var(--line);
+  border-radius:10px;padding:6px 10px;font:inherit;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.chip{border:1px solid var(--accent);color:var(--accent);border-radius:20px;
+      padding:3px 7px 3px 11px;font-size:12px;display:flex;align-items:center;gap:5px}
+.chip button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;
+  font-size:15px;line-height:1;padding:0 3px}
+.job{background:var(--card);border:1px solid var(--line);border-radius:14px;
+     padding:14px 16px;margin-bottom:10px}
+.job h2{font-size:15px;margin:0;font-weight:650}
+.job h2 a{color:var(--ink);text-decoration:none}
+.job h2 a:hover{color:var(--accent)}
+.job .job-title{display:flex;align-items:center;width:100%;min-height:44px;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:0;cursor:pointer}
+.job .job-title:hover{color:var(--accent)}
+.job-about{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:4px 0 0}
+.job-about .pay-about{display:inline-flex;align-items:center;min-height:44px;color:var(--accent)}
+.co{color:var(--muted);font-size:14px;margin:3px 0 0}
+.meta{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:9px 0 0}
+.meta .pay{color:var(--good);font-weight:650}
+.tag{border:1px solid var(--line);border-radius:20px;padding:1px 9px;font-size:12px}
+.acts{margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap}
+.job-more-menu{margin:0;padding:6px;width:240px;max-width:calc(100vw - 24px);box-sizing:border-box}
+.job-more-menu:popover-open{display:grid;gap:4px}
+.job-more-menu button{min-height:44px;text-align:left;justify-content:flex-start}
+.job-more-trigger{min-width:44px;gap:6px}
+.btn{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;
+     min-height:44px;padding:8px 14px;font-size:14px;text-decoration:none;display:inline-flex;align-items:center;cursor:pointer}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{border-color:var(--accent);color:var(--accent);font-weight:650}
+.btn:active:not(:disabled){transform:translateY(1px);background:color-mix(in srgb,var(--accent) 12%,var(--bg))}
+@keyframes sp{to{transform:rotate(360deg)}}
+.btn[aria-busy="true"]{position:relative;padding-left:28px}
+.btn[aria-busy="true"]::before{content:'';position:absolute;left:8px;top:50%;width:12px;height:12px;margin-top:-6px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp .7s linear infinite}
+@media(prefers-reduced-motion:reduce){.btn[aria-busy="true"]::before{animation:none;content:'…'}}
+.empty{color:var(--muted);border:1px dashed var(--line);border-radius:14px;
+       padding:40px;text-align:center;line-height:1.7}
+.pager{display:flex;gap:9px;justify-content:center;align-items:center;margin:16px 0 0;
+       color:var(--muted);font-size:14px}
+.note{color:var(--muted);font-size:12px}
+.location-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.location-note{font-size:12px;color:var(--muted);line-height:1.5;margin:8px 0 0}
+.map-panel{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:14px;background:var(--panel)}
+#jobMap{height:330px;background:var(--bg)}
+.map-note{font-size:12px;color:var(--muted);padding:10px 12px;margin:0;line-height:1.5}
+.map-job-link{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}.map-job-link .btn{text-align:left;white-space:normal}
+.view-controls{display:flex;gap:6px}.view-controls [aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.saved-searches{position:fixed;inset:84px 24px auto auto;margin:0;padding:16px;width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 116px);overflow:auto;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 12px 38px rgba(0,0,0,.18)}
+.saved-searches:not(:popover-open){display:none}
+.saved-searches::backdrop{background:transparent}
+.saved-search-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.saved-search-title h2{font-size:16px;margin:0}
+.saved-search-controls{align-items:stretch}
+.saved-searches .saved-search-controls label,.saved-searches .saved-search-controls input,.saved-searches .saved-search-controls select{flex-basis:100%}
+.saved-search-toggle{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:7px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);cursor:pointer}
+.saved-search-toggle:hover{color:var(--accent);border-color:var(--accent)}
+.saved-search-toggle svg{width:17px;height:17px}
+.saved-search-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.saved-search-controls input,.saved-search-controls select{min-width:0;max-width:100%;min-height:44px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:7px 10px;font:inherit}
+.saved-search-controls input{flex:1 1 190px}.saved-search-controls select{flex:1 1 190px}
+.saved-searches label{font-size:12px}.job:focus{outline:2px solid var(--accent);outline-offset:2px}
+html[data-career-surface="search-ui"] .career-view-nav{flex-wrap:wrap;flex-shrink:1;max-width:100%;min-width:0}
+html[data-career-surface="search-ui"] .career-view-nav>:is(a,span){white-space:normal;min-width:0;flex:1 1 auto;text-align:center}
+[hidden]{display:none!important}
+@media(max-width:820px){
+  .cols{grid-template-columns:1fr}
+  .rail{position:static;max-height:none;overflow:visible;overscroll-behavior:auto}
+  .grp input[type=search],.grp input[type=number],.grp select{font-size:16px}
+  #jobMap{height:260px}.saved-search-controls input,.saved-search-controls select{font-size:16px}
+}
+/* UX audit 2026-11-06: one search row, a Filters sheet on a phone, list beside the map on desktop. */
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#openSearchFilters{display:none}
+#savedSearchOpen{display:none}
+html[data-career-frame] #savedSearchOpen{display:inline-flex}
+html[data-career-frame] .career-view-nav{display:none}
+/* The frame has drawn its bar and the person's profile gave it no Job Board link: the strip is still the way there. */
+html[data-career-frame]:has(.cf-topbar[data-cf-ready]):not(:has(a[data-cf-view="board"])) .career-view-nav{display:flex}
+html[data-career-frame]:has(.cf-topbar[data-cf-ready]):not(:has(a[data-cf-view="board"])) #savedSearchOpen{display:none}
+.view-options{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.rail .career-keyword-fields{grid-template-columns:1fr;margin:0 0 6px}
+.narrow-only{display:none}
+.clear{min-height:44px;padding:0 8px;font-size:14px}
+.pill{min-height:44px;padding:0 14px;font-size:14px}
+.grp label:has(#include_unknown_pay){display:flex;align-items:center;gap:10px;min-height:44px}
+#include_unknown_pay{width:22px;height:22px}
+.tip{border:0;background:none;color:var(--accent);font:inherit;font-size:15px;min-width:44px;min-height:44px;cursor:pointer;vertical-align:middle}
+.tip-body{padding:12px 14px;max-width:300px;font-size:14px;line-height:1.45}
+html[data-career-surface="search-ui"] .career-view-nav>:is(a,span){min-height:44px}
+@media(min-width:1100px){
+  .results-split:not(.list-only){display:grid;grid-template-columns:480px minmax(0,1fr);gap:16px;align-items:start}
+  .results-split:not(.list-only) > #careerExclusions{grid-column:1 / -1;grid-row:1}
+  .results-split:not(.list-only) > #list{grid-column:1;grid-row:2}
+  .results-split:not(.list-only) .map-panel{grid-column:2;grid-row:2;position:sticky;top:12px;margin:0}
+  .results-split:not(.list-only) #jobMap{height:calc(100dvh - 140px);min-height:360px}
+}
+@media(max-width:820px){
+  #openSearchFilters{display:inline-flex}
+  .wide-only{display:none}.narrow-only{display:inline}
+  .cols>.rail{display:none}
+  .bar>.view-options{display:none}
+  dialog .view-options{flex-direction:column;align-items:stretch;gap:10px;margin:0 0 6px}
+  dialog .view-options .sortwrap{justify-content:space-between}
+  dialog .view-options select{font-size:16px}
+  html[data-career-frame] .career-intro{display:none}
+  html[data-career-frame]:has(.cf-topbar[data-cf-ready]):not(:has(a[data-cf-view="board"])) .career-intro{display:flex}
+  #keywordHint{display:none}
+  html[data-search-view="map"] #list, html[data-search-view="map"] #pager{display:none}
+  .career-intro .sub{display:none}
+  .career-intro{margin-bottom:12px}
+  #keywordSearch.career-keyword-search{padding:12px;margin-bottom:12px}
+  #keywordSearch .career-keyword-row{flex-wrap:wrap;gap:8px}
+  #keywordSearch .career-keyword-row input[type="search"]{flex:1 1 100%}
+  #keywordSearch .career-keyword-row :is(.ck-primary,#openSearchFilters){flex:1 1 40%;min-height:44px}
+  #keywordSearch .career-keyword-row #openSearchFilters{background:var(--ds-surface-2);color:var(--ds-ink);border-color:var(--ds-line-control)}
+  dialog .rail{display:block;position:static;max-height:none;border:0;padding:0;background:none}
+}
+
+ /* ── themed scroll bars (Firefox + WebKit) ─────────────────────────── */
+ html{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink) 34%,transparent) transparent}
+ ::-webkit-scrollbar{width:10px;height:10px}
+ ::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--ink) 34%,transparent);border-radius:5px;border:2px solid transparent;background-clip:content-box}
+ ::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--ink) 56%,transparent);border:2px solid transparent;background-clip:content-box}
+ ::-webkit-scrollbar-track{background:transparent}
+</style>
+<link rel="stylesheet" href="/api/career-hunter/static/career-theme.css">
+<link rel="stylesheet" href="/api/career-hunter/static/career-frame.css"><script src="/api/career-hunter/static/career-frame.js"></script></head>
+<body>
+<div class="wrap">
+  <header class="career-intro">
+    <div><p class="sub">No résumé needed to search. Save a job to see how well it fits you.</p></div>
+    <nav class="career-view-nav" aria-label="Job search views">
+      <a href="/api/career-hunter/board-native" data-career-tool="career-board">My jobs</a>
+      <span aria-current="page">All openings</span><a href="/api/career-hunter/search-ui?view=matches" data-career-tool="career-search">Recommended for you</a>
+      <button type="button" class="saved-search-toggle" popovertarget="savedSearchPopup" aria-label="Saved searches" title="Saved searches"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
+    </nav>
+  </header>
+
+  <form id="keywordSearch" class="career-keyword-search" role="search" aria-label="Search all jobs" autocomplete="off">
+    <label for="q" class="sr-only">Search all openings</label>
+    <div class="career-keyword-row">
+      <input id="q" name="q" type="search" placeholder="Job title, skills, keywords, or employer" aria-describedby="keywordHint" />
+      <button type="submit" class="ck-primary">Search</button>
+      <button type="button" class="ck-btn" id="openSearchFilters" aria-haspopup="dialog">Filters</button>
+    </div>
+    <p id="keywordHint">Searches job titles, full descriptions, and employers across all collected openings.</p>
+  </form>
+
+  <section class="saved-searches" id="savedSearchPopup" popover role="dialog" aria-label="Saved searches">
+    <div class="saved-search-title"><h2>Saved searches</h2><button type="button" class="btn" popovertarget="savedSearchPopup" popovertargetaction="hide" aria-label="Close saved searches">✕</button></div>
+    <div class="saved-search-controls">
+      <label for="savedSearchName">Save this search</label>
+      <input id="savedSearchName" maxlength="80" placeholder="Name, e.g. local IT management" disabled />
+      <button type="button" class="btn" id="saveSearch" disabled>Save search</button>
+      <select id="savedSearchList" aria-label="Saved searches" disabled><option value="">Choose a saved search</option></select>
+      <button type="button" class="btn" id="loadSearch" disabled>Open</button>
+      <button type="button" class="btn" id="deleteSearch" disabled>Remove</button>
+    </div>
+    <p class="location-note" id="savedSearchStatus" role="status">Named searches and your last successful search are kept on your account, on every device you sign in on.</p>
+  </section>
+
+  <div class="cols">
+    <!-- ── filter rail ────────────────────────────────────────────────── -->
+    <form class="rail" id="rail" autocomplete="off">
+      <div class="railhead"><button type="button" class="rail-toggle" id="filtersToggle" aria-expanded="true" aria-controls="rail" title="Show or hide the filters"><span class="chevron"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></span><span class="rail-toggle-label">Filters</span><span class="filter-count" id="filterCount" aria-live="polite"></span></button>
+        <button type="button" class="clear" id="clear" disabled>Clear all</button></div>
+
+      <div class="grp">
+        <label for="near">Near a city or ZIP</label>
+        <input id="near" name="near" type="search" maxlength="160" placeholder="City, ST or ZIP code" />
+        <input id="lat" name="lat" type="hidden" /><input id="lon" name="lon" type="hidden" />
+        <div class="location-actions"><button type="button" class="btn" id="useLocation">Use my location</button>
+          <button type="button" class="btn" id="clearLocation">Clear location</button></div>
+        <label for="radius_miles" style="margin-top:10px">Radius (miles)</label>
+        <input id="radius_miles" name="radius_miles" type="number" min="1" max="250" value="25" step="1" />
+        <p class="location-note" id="locationStatus" role="status">Enter any US city and state or ZIP. Location is requested only when you choose Use my location.</p>
+      </div>
+
+      <div class="grp" aria-label="Pay range">
+        <label for="pay_period">Pay range · USD</label>
+        <select id="pay_period" name="pay_period"><option value="year">Annual</option><option value="hour">Hourly</option><option value="month">Monthly</option></select>
+        <div class="pay-bounds">
+          <label for="min_pay">From<input id="min_pay" name="min_pay" type="number" min="0.01" max="10000000" step="0.01" placeholder="No minimum" /></label>
+          <label for="max_pay">To<input id="max_pay" name="max_pay" type="number" min="0.01" max="10000000" step="0.01" placeholder="No maximum" /></label>
+        </div>
+        <label style="text-transform:none;letter-spacing:normal;margin-top:8px"><input id="include_unknown_pay" name="include_unknown_pay" type="checkbox" /> Include jobs with no pay estimate</label>
+        <span class="hint">Matches overlapping your range, including labeled estimates. <button type="button" class="tip" aria-label="About pay estimates" popovertarget="payTip">ⓘ</button></span>
+        <div class="ck-menu tip-body" id="payTip" popover role="tooltip">BLS estimates use US occupation wages; they are not employer offers. Pay units are kept separate.</div>
+      </div>
+
+      <details class="career-search-filters" id="jobSearchFilters" open>
+        <summary>More search filters <span>Work type and date</span></summary>
+      <div class="grp">
+        <span class="glabel">Remote</span>
+        <div class="pills">
+          <button type="button" class="pill" data-remote=""  aria-pressed="true">Any</button>
+          <button type="button" class="pill" data-remote="1" aria-pressed="false">Remote</button>
+          <button type="button" class="pill" data-remote="0" aria-pressed="false">On-site</button>
+        </div>
+        <input type="hidden" id="remote" name="remote" value=""/>
+      </div>
+
+      <div class="grp">
+        <label for="state">State (optional)</label>
+        <input id="state" name="state" type="search" maxlength="2" placeholder="state code, e.g. FL"/>
+        <span class="hint">Optional. <button type="button" class="tip" aria-label="About the state filter" popovertarget="stateTip">ⓘ</button></span>
+        <div class="ck-menu tip-body" id="stateTip" popover role="tooltip">About 6 in 10 postings record a state, so this filter hides the rest.</div>
+      </div>
+
+      <div class="grp">
+        <label for="type">Job type</label>
+        <!-- The VALUES are the engine's vocabulary (jobtype.classify), not friendly
+             guesses: the corpus stores "fte"/"parttime"/"intern"/"contract", so a menu
+             offering "full-time" matched none of the 583,000 postings that are one.
+             Guarded in tests/career-browse-feed.test.mjs against jobtype.py itself. -->
+        <select id="type" name="type">
+          <option value="">Any</option>
+          <option value="fte">Full-time</option>
+          <option value="parttime">Part-time</option>
+          <option value="contract">Contract</option>
+          <option value="intern">Internship</option>
+        </select>
+      </div>
+
+      <div class="grp">
+        <label for="days">Date posted</label>
+        <select id="days" name="days">
+          <option value="">Any time</option>
+          <option value="1">Past 24 hours</option>
+          <option value="7">Past week</option>
+          <option value="14">Past 2 weeks</option>
+          <option value="30">Past month</option>
+        </select>
+      </div>
+
+      </details>
+
+      <details class="adv" id="adv">
+        <summary>Advanced: job title, description, company</summary>
+        <div class="career-keyword-fields">
+          <label for="title">Job title contains<input id="title" name="title" type="search" placeholder="e.g. nurse or supervisor" /></label>
+          <label for="description">Job description contains<input id="description" name="description" type="search" placeholder="e.g. forklift or bachelor's degree" /></label>
+          <label for="company">Company<input id="company" name="company" type="search" placeholder="Employer name" /></label>
+        </div>
+      </details>
+    </form>
+
+    <!-- ── results ────────────────────────────────────────────────────── -->
+    <div>
+      <div class="bar">
+        <div class="count" id="count" role="status" aria-live="polite"></div>
+        <div class="view-controls" aria-label="Job views"><button type="button" class="btn" id="mapView" aria-pressed="true"><span class="wide-only">Map + list</span><span class="narrow-only">Map</span></button>
+          <button type="button" class="btn" id="listView" aria-pressed="false"><span class="wide-only">List only</span><span class="narrow-only">List</span></button></div>
+        <button type="button" class="btn" id="savedSearchOpen" popovertarget="savedSearchPopup">Saved searches</button>
+        <div class="view-options" id="viewOptions">
+        <label class="sortwrap" for="per">Results per page
+          <select id="per" name="per"><option value="20">20</option><option value="25">25</option><option value="50" selected>50</option><option value="100">100</option><option value="200">200</option></select>
+        </label>
+        <label class="sortwrap">Sort by
+          <select id="sort" name="sort" aria-describedby="sortHelp">
+            <option value="relevant">Most relevant</option>
+            <option value="recent">Newest first</option>
+            <option value="posted">Recently posted</option>
+            <option value="salary">Highest salary</option>
+            <option value="title">Job title A&ndash;Z</option>
+          </select>
+        </label>
+        <p id="sortHelp" class="location-note" style="max-width:28rem;margin:0">Most relevant puts titles containing every searched keyword first, then newest. Without keywords, newest first.</p>
+        </div>
+      </div>
+      <div class="chips" id="chips"></div>
+      <p id="searchStatus" class="location-note" role="status" hidden></p>
+      <div class="results-split" id="resultsSplit" data-ds-work>
+      <div id="list" aria-label="Open job results"></div>
+      <section class="map-panel" id="mapPanel" aria-label="Job locations">
+        <div id="jobMap" aria-label="Map of job locations"></div>
+        <p class="map-note" id="mapNote" role="status">Map pins show approximate city/base locations for this page of results.</p>
+      </section>
+      </div>
+      <div class="pager" id="pager"></div>
+    </div>
+  </div>
+</div>
+
+<dialog class="ck-sheet" id="searchSheet" data-ds-sheet data-no-glass aria-labelledby="searchSheetTitle">
+  <header><h2 id="searchSheetTitle">Filters</h2><span><button type="button" class="ck-tertiary" id="sheetClear">Clear all</button><button type="button" class="ck-tertiary" id="sheetDone">Done</button></span></header>
+  <div class="ck-sheet-body" id="searchSheetBody"></div>
+</dialog>
+<script src="/api/career-hunter/static/career-search-memory.js"></script>
+<script src="/api/career-hunter/static/career-job-actions.js"></script>
+<script src="/api/career-hunter/static/career-navigation.js"></script>
+<script src="/api/career-hunter/static/career-job-feedback.js"></script>
+
+<script>
+/** Keep existing screens inside the admitted ribbon; standalone links use their owning routes. */
+(function () {
+  const filters = document.getElementById('jobSearchFilters');
+  if (!filters) return;
+  const narrow = window.matchMedia('(max-width: 820px)');
+  const criteria = ['remote', 'state', 'type', 'days', 'min_pay', 'title', 'description', 'company'];
+  const query = new URLSearchParams(window.location.search);
+  filters.open = !narrow.matches || criteria.some(function (key) { return query.has(key); });
+  narrow.addEventListener('change', function (event) { filters.open = !event.matches; });
+})();
+</script>
+<script>
+const $ = id => document.getElementById(id);
+const listEl = $('list'), countEl = $('count'), pagerEl = $('pager'), chipsEl = $('chips');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Every control that NARROWS the results, and what to call it on a removable chip.
+// `sort` is a view choice rather than a filter, so it is never a chip and never
+// enables "Clear all".
+const FILTERS = [
+  ['q', 'Search'], ['remote', 'Remote'], ['state', 'Location'], ['type', 'Job type'],
+  ['days', 'Posted'], ['min_pay', 'Pay from'], ['max_pay', 'Pay to'], ['pay_period', 'Pay basis'], ['title', 'Title'],
+  ['description', 'Description'], ['company', 'Company'], ['near', 'Near'],
+  ['lat', 'Center'], ['lon', 'Longitude'], ['radius_miles', 'Radius'], ['include_unknown_pay', 'Unlisted pay'],
+];
+const FIELDS = FILTERS.map(([id]) => id).concat(['sort', 'per']);
+const ADVANCED = ['title', 'description', 'company'];
+const PAGE_SIZES = [20, 25, 50, 100, 200];
+function defaultPageSize(){ return typeof window !== 'undefined' && window.matchMedia?.('(max-width: 820px)').matches ? 20 : 50; }
+function pageSize(value){ const n=Number(value); return Number.isInteger(n)&&n>=1&&n<=200?n:defaultPageSize(); }
+let page = 1;
+let requestController = null, mapLoading = false, mapFailed = false, mapData = null;
+let searchEpoch = 0, viewMode = 'list', memory = null, accountMemory = null, lastSuccessful = null;
+const savingJobs = new Set();
+const browser = typeof window !== 'undefined';
+function note(id, text){ const node = $(id); if (node) node.textContent = text; }
+function persistLast(value){
+  if (!memory) return;
+  try { memory.remember(value); } catch (error) { note('savedSearchStatus', error.message); }
+  // The account keeps it too, so the next device opens on this search.
+  accountMemory?.send('remember', { criteria: value }).catch(error => note('savedSearchStatus', error.message));
+}
+/** Ask the account for its copy of the searches (GET) or change it by one operation (POST). */
+async function accountRequest(method, body){
+  const automatic = !!body && (body.op === 'remember' || body.op === 'adopt');
+  const response = await fetch('/api/career-hunter/search-memory', body
+    ? { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), ...(automatic ? { careerBatch: true } : {}) } : { method });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || 'Your account could not keep this search. It is kept in this browser.');
+  return data;
+}
+function searchStatus(text){
+  const node = $('searchStatus');
+  if (node) { node.textContent = text; node.hidden = !text; }
+}
+// Map downloads start after the first results, and only in map view.
+function paintMap(){
+  if (!browser || viewMode !== 'map' || !mapData) return;
+  if (window.CareerSearchMap && window.L) { window.CareerSearchMap.paint(mapData); return; }
+  if (mapLoading || mapFailed) return;
+  mapLoading = true; note('mapNote', 'Loading map… Job results are ready below.');
+  const asset = (tag, file) => new Promise((resolve, reject) => {
+    const element = document.createElement(tag);
+    if (tag === 'link') { element.rel = 'stylesheet'; element.href = '/api/career-hunter/static/' + file; }
+    else element.src = '/api/career-hunter/static/' + file;
+    element.onload = resolve; element.onerror = reject; document.head.append(element);
+  });
+  Promise.all([asset('link', 'career-leaflet.css'), asset('script', 'career-leaflet.js'),
+    asset('script', 'career-search-map.js')]).then(() => {
+      mapLoading = false; paintMap();
+    }).catch(() => {
+      mapLoading = false; mapFailed = true;
+      note('mapNote', 'The map could not load. Job listings remain available below.');
+    });
+}
+function cancelSearch(){
+  searchEpoch += 1;
+  if (requestController) requestController.abort();
+}
+function showMap(mode){
+  viewMode = mode === 'map' ? 'map' : 'list';
+  if ($('mapPanel')) $('mapPanel').hidden = viewMode !== 'map';
+  if (document.documentElement && document.documentElement.dataset) document.documentElement.dataset.searchView = viewMode;
+  $('resultsSplit')?.classList?.toggle('list-only', viewMode !== 'map');
+  $('mapView')?.setAttribute('aria-pressed', String(viewMode === 'map'));
+  $('listView')?.setAttribute('aria-pressed', String(viewMode === 'list'));
+  if (viewMode === 'map') paintMap();
+}
+
+/** How a filter's raw value should read on its chip. */
+function chipText(id, value){
+  if (id === 'remote') return value === '1' ? 'Remote' : 'On-site';
+  if (id === 'days') return value === '1' ? 'Past 24 hours' : 'Past ' + value + ' days';
+  if (id === 'min_pay' || id === 'max_pay') return '$' + Number(value).toLocaleString();
+  if (id === 'pay_period') return ({year:'Annual',hour:'Hourly',month:'Monthly'})[value] || value;
+  if (id === 'radius_miles') return value + ' miles';
+  if (id === 'lat') return 'Your location';
+  if (id === 'include_unknown_pay') return 'Included';
+  if (id === 'type') return ($('type').selectedOptions[0] || {}).text || value;
+  return value;
+}
+
+function salary(j){
+  const a=j.salary_max||j.salary_min; if(!a) return '';
+  const suffix=({year:' /yr',hour:' /hr',month:' /month',course:' /course'})[j.salary_period]||' · period unknown';
+  const currency=j.salary_currency==='USD'?'$':j.salary_currency?j.salary_currency+' ':'';
+  const amount=n=>currency+(j.salary_period==='year'&&n>=10000?Math.round(n/1000)+'k':Number(n).toLocaleString('en-US',{maximumFractionDigits:2}));
+  return ((j.salary_min&&j.salary_max&&j.salary_min!==j.salary_max)?`${amount(j.salary_min)}–${amount(j.salary_max)}`:amount(a))+suffix+(currency?'':' · currency unknown');
+}
+
+/** The current search, as a plain object. Empty controls are omitted entirely. */
+function criteria(){
+  const c = {};
+  FIELDS.forEach(k => {
+    if (k === 'include_unknown_pay') return;
+    const v = $(k).value.trim(); if (v) c[k] = v;
+  });
+  if (!c.near && !c.lat && !c.lon) delete c.radius_miles;
+  if ((c.min_pay || c.max_pay) && $('include_unknown_pay').checked) c.include_unknown_pay = '1';
+  if (!c.min_pay && !c.max_pay && c.pay_period === 'year') delete c.pay_period;
+  c.per = String(pageSize(c.per));
+  c.view = viewMode;
+  return c;
+}
+function fill(c){
+  FIELDS.forEach(k => { if (k !== 'include_unknown_pay') $(k).value = c[k] || ''; });
+  $('radius_miles').value = c.radius_miles || '25';
+  const per=pageSize(c.per);
+  if (!PAGE_SIZES.includes(per) && !$('per').querySelector?.('option[value="'+per+'"]')) $('per').add?.(new Option(String(per),String(per)));
+  $('per').value = String(per);
+  $('include_unknown_pay').checked = c.include_unknown_pay === '1';
+  $('pay_period').value = c.pay_period || 'year';
+  if (!$('sort').value) $('sort').value = 'relevant';
+  setRemote(c.remote || '');
+  showMap(c.view);
+  // Advanced opens when it holds something, so a filter is never hidden from the person
+  // who set it — including on a shared link.
+  $('adv').open = ADVANCED.some(k => c[k]);
+  if ($('jobSearchFilters') && FILTERS.some(([key]) => c[key])) $('jobSearchFilters').open = true;
+}
+function setRemote(value){
+  $('remote').value = value;
+  const pills = document.querySelectorAll('.pill');
+  for (let i = 0; i < pills.length; i += 1) {
+    pills[i].setAttribute('aria-pressed', String(pills[i].dataset.remote === value));
+  }
+}
+function remember(){
+  const c = criteria();
+  if (page > 1) c.page = String(page);
+  try {
+    const qs = new URLSearchParams(c).toString();
+    history.replaceState(null, '', qs ? location.pathname + '?' + qs : location.pathname);
+  } catch(e){ /* replaceState is best-effort inside an iframe */ }
+}
+
+/** Re-run from the first page. Every control calls this; nothing is ever "submitted". */
+function refilter(){ clearTimeout(typing); page = 1; search(); }
+
+function renderChips(){
+  const c = criteria();
+  const active = FILTERS.filter(f => c[f[0]] && f[0] !== 'lon');
+  $('clear').disabled = active.length === 0;
+  chipsEl.innerHTML = active.map(f =>
+    '<span class="chip">' + esc(f[1]) + ': ' + esc(chipText(f[0], c[f[0]])) +
+    '<button type="button" data-drop="' + f[0] + '" title="Remove">×</button></span>').join('');
+}
+chipsEl.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-drop]');
+  if (!b) return;
+  const id = b.dataset.drop;
+  if (id === 'remote') setRemote('');
+  else if (id === 'lat' || id === 'near') { $('lat').value = ''; $('lon').value = ''; $('near').value = ''; }
+  else if (id === 'radius_miles') { $('lat').value = ''; $('lon').value = ''; $('near').value = ''; $('radius_miles').value = '25'; }
+  else if (id === 'include_unknown_pay') $('include_unknown_pay').checked = false;
+  else $(id).value = '';
+  refilter();
+});
+
+/** The engine's job-type codes (jobtype.classify) in the words a person uses. */
+const JOB_TYPE = { fte: 'Full time', parttime: 'Part time', contract: 'Contract', intern: 'Internship' };
+/**
+ * The row under a job's facts: how the job is worked, and where an estimated pay figure comes from, as one link.
+ * A wage-survey estimate is not the employer's offer, so the link says which survey and which month.
+ */
+function aboutRow(j){
+  const survey = j.salary_estimate?.source === 'BLS OEWS' ? j.salary_estimate : null;
+  const basis = survey ? (survey.occupation ? 'US wages for ' + survey.occupation : 'a US wage survey') + (survey.survey ? ', ' + survey.survey : '') : '';
+  const bits = [
+    j.job_type ? '<span>' + esc(Object.hasOwn(JOB_TYPE, j.job_type) ? JOB_TYPE[j.job_type] : j.job_type) + '</span>' : '',
+    j.remote ? '<span>Remote</span>' : '',
+    survey ? '<a class="pay-about" href="https://www.bls.gov/oes/tables.htm" target="_blank" rel="noopener" title="' + esc((survey.method || '') + ' Source: US Bureau of Labor Statistics.') + '">About this pay estimate: ' + esc(basis) + '</a>' : '',
+  ].filter(Boolean).join('');
+  return bits ? '<div class="job-about">' + bits + '</div>' : '';
+}
+function saveButton(j){
+  if (j.favorite) return '<a class="btn" data-career-tool="career-board" href="/api/career-hunter/board-native" title="Open My jobs">Saved</a>';
+  if (savingJobs.has(j.id)) return '<button class="btn primary" data-save-job="'+esc(j.id)+'" disabled aria-busy="true">Saving…</button>';
+  return '<button class="btn primary" data-save-job="'+esc(j.id)+'">Save</button>';
+}
+/** The existing feedback and employer filter stay secondary, behind one accessible control. */
+function moreActions(job){
+  const id='job-more-'+String(job.id), title=esc(job.title||'this job');
+  return '<button type="button" class="btn job-more-trigger" data-job-more="'+esc(id)+'" popovertarget="'+esc(id)+'" aria-haspopup="dialog" aria-label="More for '+title+'">⋯ More</button>'
+    + '<div class="ck-menu job-more-menu" id="'+esc(id)+'" popover role="dialog" aria-label="More actions for '+title+'">'
+    + '<button type="button" class="btn" data-job-feedback="'+esc(job.id)+'">Not interested</button>'
+    + '<button type="button" class="btn" data-company="'+esc(job.company||'')+'">More at this company</button></div>';
+}
+
+/** Open once, position within the viewport, and let native Escape/outside dismissal restore focus. */
+function openJobMenu(trigger){
+  const menu=$(trigger.dataset.jobMore);
+  if(!menu)return;
+  if(menu.matches(':popover-open')){menu.hidePopover();return;}
+  menu.showPopover({source:trigger});
+  const button=trigger.getBoundingClientRect(), box=menu.getBoundingClientRect();
+  const top=button.bottom+6+box.height<=innerHeight-8?button.bottom+6:button.top-box.height-6;
+  menu.style.top=Math.max(8,top)+'px';
+  menu.style.left=Math.max(8,Math.min(button.left,innerWidth-box.width-8))+'px';
+  menu.querySelector('button')?.focus();
+}
+
+function jobCard(j){
+  const pay = salary(j);
+  const bits = [
+    pay ? '<span class="pay">' + esc(pay) + (['heuristic', 'ai_estimated', 'bls_estimated'].includes(j.salary_source) ? ' · estimate' : '') + '</span>' : '<span title="'+esc(j.salary_estimate_unavailable||'Employer pay unavailable')+'">Pay estimate unavailable</span>',
+    j.location ? '<span>' + esc(j.location) + '</span>' : '',
+    typeof j.distance_miles === 'number' ? '<span>' + esc(j.distance_miles.toFixed(1)) + ' mi · approximate</span>' : '',
+    j.posted_date ? '<span>posted ' + esc(String(j.posted_date).slice(0, 10)) + '</span>' : '',
+    j.industry ? '<span>' + esc(j.industry) + '</span>' : '',
+  ].filter(Boolean).join('');
+  return '<div class="job" id="job-' + esc(j.id) + '" tabindex="-1">'
+    + '<h2><button class="job-title" data-read-job="'+esc(j.id)+'">'+esc(j.title)+'</button></h2>'
+    + '<p class="co">' + esc(j.company || '') + '</p>'
+    + '<div class="meta">' + bits + '</div>'
+    + aboutRow(j)
+    + '<div class="acts">'
+    + saveButton(j)
+    + (j.url ? '<a class="btn" href="' + esc(j.url) + '" target="_blank" rel="noopener">Employer posting ↗</a>' : '')
+    + moreActions(j)
+    + '</div></div>';
+}
+
+listEl.addEventListener('click', e => {
+  const more=e.target.closest && e.target.closest('[data-job-more]');
+  if(more){e.preventDefault();openJobMenu(more);return;}
+  const secondary=e.target.closest && e.target.closest('[data-job-feedback],[data-company]');
+  secondary?.closest('[popover]')?.hidePopover();
+  const read=e.target.closest && e.target.closest('[data-read-job]');if(read){void readPosting(Number(read.dataset.readJob));return;}
+  const save=e.target.closest && e.target.closest('[data-save-job]');
+  if(save){ addToBoard(Number(save.dataset.saveJob),save); return; }
+  const b = e.target.closest && e.target.closest('[data-company]');
+  if (!b) return;
+  $('company').value = b.dataset.company || '';
+  $('adv').open = true;
+  refilter();
+});
+
+function wireModalBack(dialog, key){
+  let pushed = false;
+  dialog.addEventListener('close', () => {
+    if (pushed) { pushed = false; if (history.state && history.state.dsSheet === key) { try { history.back(); } catch (_) {} } }
+  });
+  if (browser) window.addEventListener('popstate', () => { if (dialog.open) { pushed = false; dialog.close(); } });
+  return () => { dialog.showModal(); try { history.pushState({ dsSheet: key }, ''); pushed = true; } catch (_) {} };
+}
+
+async function readPosting(id){const dialog=document.createElement('dialog');dialog.className='ck-sheet';dialog.setAttribute('data-ds-sheet','');dialog.setAttribute('data-no-glass','');dialog.style.cssText='width:min(850px,calc(100vw - 24px));max-height:85dvh;overflow:auto;padding:24px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink)';dialog.innerHTML='<button class="btn" type="button" style="float:right" data-close>Close posting</button><section role="status">Loading posting…</section>';const openDialog=wireModalBack(dialog,'searchPosting');dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);openDialog();try{const response=await fetch('/api/career-hunter/jobs/'+id,{cache:'no-store'});if(!response.ok)throw Error('Could not retrieve this job’s details.');const {job}=await response.json();const section=dialog.querySelector('section');section.innerHTML='<h2>'+esc(job.title)+'</h2><p>'+esc(job.company)+' · '+esc(job.location||'')+'</p><div style="white-space:pre-wrap;line-height:1.7">'+esc(job.description||'No employer description is available.')+'</div><p class="acts"><button class="btn primary" data-save>Save</button></p>';section.querySelector('[data-save]').onclick=event=>addToBoard(id,event.currentTarget);}catch(error){dialog.querySelector('section').textContent=error.message;}}
+
+async function addToBoard(id,button){
+  if (savingJobs.has(id)) return;
+  savingJobs.add(id);
+  button.disabled=true;
+  button.setAttribute('aria-busy','true');
+  button.textContent='Saving…';
+  try{
+    await window.CareerJobActions.save(id);
+    button.textContent='Saved';
+    button.removeAttribute('aria-busy');
+    const area=button.parentElement;
+    const link=document.createElement('a');link.dataset.careerTool='career-board';link.className='btn';link.href='/api/career-hunter/board-native?status=saved&days=';link.textContent='Open My jobs';area.appendChild(link);
+    const status=document.createElement('span');status.className='location-note';area.appendChild(status);
+    status.textContent='Saved to My jobs. Open it when you want to check your fit or prepare an application.';
+  }catch(error){button.disabled=false;button.removeAttribute('aria-busy');button.textContent='Try saving again';searchStatus(error.message);}
+  finally{savingJobs.delete(id);}
+}
+
+function renderCount(data, shown = data.jobs.length){
+  const n=data.jobs.length, size=Number(data.per), current=Number(data.page);
+  const per=Number.isInteger(size)&&size>0?size:pageSize($('per').value);
+  const number=Number.isInteger(current)&&current>0?current:page;
+  const start=(number-1)*per+1, end=start+n-1;
+  const range=start+'–'+end;
+  const text=!n?'No jobs on this page':shown===n?'Showing '+range:'Showing '+shown+' jobs · results '+range;
+  const notes=[];
+  if(data.pooled)notes.push('limited search sample; older description matches may be omitted');
+  if(data.deep)notes.push('descriptions searched');
+  if(data.capped)notes.push('narrow the filters to page further');
+  countEl.innerHTML='<b>'+esc(text)+'</b>'+(notes.length?' <span class="note">· '+esc(notes.join(' · '))+'</span>':'');
+}
+
+function renderPager(data){
+  const more = !data.exhausted && !data.capped;
+  const endNote = data.exhausted
+    ? '<span class="note">'+(data.pooled?'End of this limited search sample. More jobs may match; narrow the search to explore further.':'End of results for these filters. Broaden the search to find more.')+'</span>' : '';
+  if (page === 1 && !more){ pagerEl.innerHTML = endNote; return; }
+  pagerEl.innerHTML =
+    (page > 1 ? '<button class="btn" id="prev">← Previous</button>' : '')
+    + '<span>Page ' + page + '</span>'
+    + (more ? '<button class="btn" id="next">Next →</button>' : '')
+    + endNote;
+  const prev = $('prev'), next = $('next');
+  if (prev) prev.onclick = () => { page -= 1; search(true); };
+  if (next) next.onclick = () => { page += 1; search(true); };
+}
+
+async function search(firstResult=false){
+  cancelSearch();
+  const epoch = searchEpoch;
+  requestController = typeof AbortController === 'function' ? new AbortController() : null;
+  const c = criteria();
+  if (c.min_pay && c.max_pay && Number(c.min_pay) > Number(c.max_pay)) { searchStatus('Minimum pay cannot be higher than maximum pay.'); return; }
+  const params = new URLSearchParams(c);
+  params.set('per', c.per);
+  params.set('page', String(page));
+  remember(); renderChips();
+  if (!lastSuccessful) listEl.innerHTML = '<div class="empty">Searching…</div>';
+  listEl.setAttribute?.('aria-busy', 'true');
+  searchStatus(lastSuccessful ? 'Updating results… Previous search results remain shown.' : 'Searching…');
+  pagerEl.innerHTML = '';
+  try {
+    const response = await fetch('/api/career-hunter/browse?' + params, requestController ? { signal: requestController.signal } : {});
+    const data = await response.json();
+    if (epoch !== searchEpoch) return;
+    if (data.error || response.ok === false) throw new Error(data.message || data.detail || data.error || 'Search could not complete.');
+    if (data.empty){
+      listEl.innerHTML = '<div class="empty">No jobs have been collected yet.</div>'; countEl.textContent='';
+      mapData = null; if (browser) window.CareerSearchMap?.clear(); searchStatus('');
+      return;
+    }
+    const jobs = CareerFeedback.unique(data.jobs || []);
+    CareerFeedback.configure(jobs,data.exclusions||[],(rules,removed)=>{if(removed){refilter();return;}const visible=new Set(CareerFeedback.visible(jobs,rules).map(j=>String(j.id)));for(const el of listEl.querySelectorAll('.job'))if(!visible.has(el.id.replace('job-','')))el.remove();renderCount(data,visible.size);searchStatus('Preference saved. Hidden jobs will stay out of future searches.');});
+    listEl.innerHTML = jobs.length ? jobs.map(jobCard).join('')
+      : '<div class="empty">Nothing matched.<br/>Try different keywords in the search box above, or remove a filter.</div>';
+    renderCount(data,jobs.length); renderPager(data);if(firstResult)window.scrollTo({left:0,top:0,behavior:'instant'});
+    if (data.location) note('locationStatus', data.location.label + ' · ' + data.location.radius_miles + ' mile radius. Distances use approximate city/base coordinates, not driving routes.');
+    else note('locationStatus', 'Enter a city and state or ZIP, or choose Use my location to narrow the search.');
+    mapData = data; paintMap();
+    lastSuccessful = c;
+    persistLast(c); searchStatus('');
+  } catch(e){
+    if (epoch !== searchEpoch || e.name === 'AbortError') return;
+    if (!lastSuccessful) listEl.innerHTML = '<div class="empty">Could not search: ' + esc(e.message) + '</div>';
+    searchStatus('Could not update results: ' + e.message + (lastSuccessful ? ' Previous search results remain shown.' : ''));
+    note('locationStatus', e.message);
+  } finally {
+    if (epoch === searchEpoch) listEl.setAttribute?.('aria-busy', 'false');
+  }
+}
+
+// Progressive filtering: a menu or a pill re-runs immediately, a text box waits until the
+// typing stops. Enter or the Search button runs the current keywords immediately.
+let typing;
+['q', 'state', 'near', 'title', 'description', 'company'].forEach(k =>
+  $(k).addEventListener('input', () => { cancelSearch(); clearTimeout(typing); typing = setTimeout(refilter, 150); }));
+['type', 'days', 'min_pay', 'max_pay', 'pay_period', 'sort', 'per', 'radius_miles', 'include_unknown_pay'].forEach(k => $(k).addEventListener('change', refilter));
+$('near').addEventListener('input', () => { $('lat').value = ''; $('lon').value = ''; });
+const pills = document.querySelectorAll('.pill');
+for (let i = 0; i < pills.length; i += 1) {
+  pills[i].addEventListener('click', function(){ setRemote(this.dataset.remote); refilter(); });
+}
+$('rail').addEventListener('submit', e => { e.preventDefault(); refilter(); });
+$('keywordSearch').addEventListener('submit', e => { e.preventDefault(); refilter(); });
+$('clear').onclick = () => { fill({}); refilter(); };
+  // ── filter rail collapse toggle (wide screens only) ──────────────────
+  const toggleBtn = $('filtersToggle');
+  const filterCountEl = $('filterCount');
+  const wideScreen = typeof window !== 'undefined' ? window.matchMedia('(min-width: 821px)') : { matches: true };
+  let collapsed = false;
+  function updateFilterCount(){
+    if (!filterCountEl) return;
+    const c = criteria();
+    let count = 0;
+    FILTERS.forEach(([k]) => { if (c[k]) count++; });
+    if (count > 0) filterCountEl.textContent = ' · ' + count;
+    else filterCountEl.textContent = '';
+  }
+  function applyRail(){
+    const on = Boolean(collapsed && wideScreen && wideScreen.matches);
+    const rail = $('rail'), cols = typeof document.querySelector === 'function' ? document.querySelector('.cols') : null;
+    if (rail && rail.classList) rail.classList.toggle('collapsed', on);
+    if (cols && cols.classList) cols.classList.toggle('rail-collapsed', on);
+    if (toggleBtn && toggleBtn.setAttribute) toggleBtn.setAttribute('aria-expanded', String(!on));
+    updateFilterCount();
+  }
+  function toggleRail(){
+    if (!wideScreen.matches) return;
+    collapsed = !collapsed;
+    applyRail();
+    if (memory) try { localStorage.setItem(memory.key + ':filters-collapsed', String(collapsed)); } catch (_) {}
+    else try { sessionStorage.setItem('career-search:filters-collapsed', String(collapsed)); } catch (_) {}
+  }
+  if (wideScreen && wideScreen.addEventListener) wideScreen.addEventListener('change', applyRail);
+  if (toggleBtn) toggleBtn.addEventListener('click', toggleRail);
+  // ── filter rail collapse toggle (wide screens only) ──────────────────
+
+/* Phone: Results per page, Sort and the rail (Advanced is inside it) live in one Filters sheet while it is open. */
+(function () {
+  const sheet = $('searchSheet'), body = $('searchSheetBody'), rail = $('rail'), options = $('viewOptions');
+  if (!sheet || !body || !rail || typeof sheet.showModal !== 'function') return;
+  const homes = [options, rail].filter(Boolean).map(node => [node, node.parentNode, node.nextSibling]);
+  const openSheet = wireModalBack(sheet, 'searchFilters');
+  $('openSearchFilters').addEventListener('click', () => { for (const [node] of homes) body.append(node); if ($('jobSearchFilters')) $('jobSearchFilters').open = true; openSheet(); });
+  sheet.addEventListener('close', () => { for (const [node, home, next] of homes) home.insertBefore(node, next && next.parentNode === home ? next : null); });
+  sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
+  $('sheetDone').addEventListener('click', () => sheet.close());
+  $('sheetClear').addEventListener('click', () => { fill({}); refilter(); });
+})();
+
+const fromUrl = Object.fromEntries(new URLSearchParams(location.search));
+function renderSaved(){
+  if (!memory) return;
+  const select = $('savedSearchList'), selected = select.value;
+  select.replaceChildren(new Option('Choose a saved search', ''), ...memory.list().map(row => new Option(row.name, row.id)));
+  select.value = selected;
+  $('loadSearch').disabled = !$('savedSearchList').value;
+  $('deleteSearch').disabled = !$('savedSearchList').value;
+}
+if (browser) {
+  function chooseView(mode){ showMap(mode); remember(); if (lastSuccessful) { lastSuccessful.view = viewMode; persistLast(lastSuccessful); } }
+  $('mapView').onclick = () => chooseView('map');
+  $('listView').onclick = () => chooseView('list');
+  $('clearLocation').onclick = () => { $('near').value = ''; $('lat').value = ''; $('lon').value = ''; refilter(); };
+  $('useLocation').onclick = () => {
+    if (!navigator.geolocation) return note('locationStatus', 'Location is unavailable in this browser. Enter a city and state or ZIP instead.');
+    note('locationStatus', 'Waiting for your location permission…'); $('useLocation').disabled = true;
+    navigator.geolocation.getCurrentPosition(position => {
+      $('useLocation').disabled = false; $('near').value = '';
+      $('lat').value = position.coords.latitude.toFixed(5); $('lon').value = position.coords.longitude.toFixed(5);
+      refilter();
+    }, () => {
+      $('useLocation').disabled = false;
+      note('locationStatus', 'Location was not available or permission was denied. Enter a city and state or ZIP instead.');
+    }, { timeout: 10000, maximumAge: 300000, enableHighAccuracy: false });
+  };
+  $('saveSearch').onclick = () => {
+    if (!memory) return;
+    if (!lastSuccessful || JSON.stringify(lastSuccessful) !== JSON.stringify(criteria())) return note('savedSearchStatus', 'Wait for a successful search before saving these criteria.');
+    const name = $('savedSearchName').value, value = criteria();
+    if (accountMemory) {
+      accountMemory.send('save', { name, criteria: value })
+        .then(() => { renderSaved(); note('savedSearchStatus', 'Search saved to your account. It is there on every device you sign in on.'); })
+        .catch(error => note('savedSearchStatus', error.message));
+      return;
+    }
+    try { memory.save(name, value); renderSaved(); note('savedSearchStatus', 'Search saved for your account in this browser.'); }
+    catch (error) { note('savedSearchStatus', error.message); }
+  };
+  $('savedSearchList').onchange = renderSaved;
+  $('loadSearch').onclick = () => {
+    const row = memory?.list().find(item => item.id === $('savedSearchList').value);
+    if (row) { $('savedSearchName').value = row.name; fill(row.criteria); refilter(); }
+  };
+  $('deleteSearch').onclick = () => {
+    if (!memory) return;
+    const id = $('savedSearchList').value;
+    if (accountMemory) {
+      accountMemory.send('remove', { id }).then(() => { renderSaved(); note('savedSearchStatus', 'Saved search removed.'); })
+        .catch(error => note('savedSearchStatus', error.message));
+      return;
+    }
+    try { memory.remove(id); renderSaved(); note('savedSearchStatus', 'Saved search removed.'); }
+    catch (error) { note('savedSearchStatus', error.message); }
+  };
+}
+async function startSearch(){
+  if (browser && window.CareerSearchMemory) {
+    try {
+      const account = await window.careerSearchIdentity;
+      const identity = account?.identity;
+      if (account?.ok && identity.authenticated && identity.tenant && identity.principal_id) {
+        memory = window.CareerSearchMemory.create(localStorage, identity.tenant + ':' + identity.principal_id);
+        ['savedSearchName', 'savedSearchList', 'saveSearch'].forEach(id => { $(id).disabled = false; });
+        // The account's copy first, so a new device opens on the last search made anywhere (a slow answer is not waited for).
+        if (window.CareerSearchMemory.account) {
+          accountMemory = window.CareerSearchMemory.account(memory, accountRequest);
+          try { await Promise.race([accountMemory.pull(), new Promise((_, reject) => setTimeout(() => reject(new Error('slow')), 4000))]); }
+          catch (_) { accountMemory = null; note('savedSearchStatus', 'Your account\'s searches could not be read just now. This browser\'s are shown.'); }
+        }
+        renderSaved();
+      } else note('savedSearchStatus', 'Sign in to keep searches on your account.');
+    } catch (_) { note('savedSearchStatus', 'Remembered searches are unavailable in this browser. Search links still work.'); }
+  }
+  // Restore the person's collapsed or open filter column before the first search.
+  try {
+    collapsed = (memory ? localStorage.getItem(memory.key + ':filters-collapsed') : sessionStorage.getItem('career-search:filters-collapsed')) === 'true';
+  } catch (_) { collapsed = false; }
+  const explicit = FIELDS.some(key => fromUrl[key]) || fromUrl.page || fromUrl.view;
+  let position=null;try{if(memory&&!explicit)position=JSON.parse(sessionStorage.getItem(memory.key+':position')||'null');}catch(_){}
+  fill(explicit ? fromUrl : (position?.criteria||memory?.last() || fromUrl));
+  applyRail();
+  if (!fromUrl.view && typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 820px)').matches) showMap('list');
+  page = Math.max(1, Number(explicit?fromUrl.page:position?.page) || 1);
+  await search();if(position?.scrollY)window.scrollTo({top:position.scrollY,behavior:'instant'});
+}
+if(browser)window.addEventListener('pagehide',()=>{if(memory&&lastSuccessful){try{sessionStorage.setItem(memory.key+':position',JSON.stringify({criteria:lastSuccessful,page,scrollY:window.scrollY}));}catch(_){}}});
+startSearch();
+</script>
+</body></html>

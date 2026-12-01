@@ -1,0 +1,1103 @@
+# 33 | maintainer@emeraldcoastsystemsgroup.com | Declare the nonexecuting Fire TV phone-app operating guide under existing Own read authority.
+# 31 | maintainer@emeraldcoastsystemsgroup.com | 1.16.0: start native Orbit setup with current downloads and exact registered device links; Linux bridge setup is optional.
+# 30 | maintainer@emeraldcoastsystemsgroup.com | 1.15.0: admit single-command TV link/show plans to the existing owner-bound closed one-use runner.
+# 29 | maintainer@emeraldcoastsystemsgroup.com | 1.15.0: Searchable device overview with reported connection/control state, contextual actions and progressive details at phone and desktop sizes.
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — phone-control ("Phone & Device Control")
+# Control your Android phone (adb over Wi-Fi: its screen, taps, keys, typing and
+# apps) and your iPhone (as a Bluetooth keyboard and pointer) through your own
+# computer running oshal Node, and control your computers' screens.
+# CHANGE LOG
+# 1 | maintainer@emeraldcoastsystemsgroup.com | phone-control 1.0.0 as delivered on 2026-11-05.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.1.0, every control real or removed (Roger, 2026-11-06: "phone control fix it place"): the page drives each phone through the person's own computer with the kernel's /api/computers (ADR-205), and installs the phone bridge there itself. Removed tools and routes: the control contract, enrol device, apply actions, the keyword concierge, verify mirror key, the screenshot import and the artifacts list. The concierge reads; it does not act.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.1.1: the design standard as measured on production: solid controls with crisp edges, a view switch that is a selection, one primary per screen, and an empty screen that is one card with Set up a computer instead of an empty phone frame. No route, tool or permission changed.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.1.2: the rail labels keep their caption size and hide while empty; the setup table says once when it was read. No route, tool or permission changed.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.2.0: device features require the administrator tier (personal owner isolation unchanged); every Connect / Use this computer press answers in its own card; Fire TV / Android TV connection over network adb with a TV remote; explicit iPhone Bluetooth steps and Remove pairing.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.3.0: real iPhone screen mirroring over AirPlay through UxPlay on the person's Linux computer, explicit Bluetooth peripheral pairing steps, merged Connect sheet (phone-control-config removed from ui.static; /api/phone-control/config/ui opens the Connect sheet), and full-frame remote-control session layout. Authorization contract unchanged.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0: deliver all 13 Reference-Product session features (RP-PHC-01..13) — direct computer pointer/keyboard control in touch or mouse mode, special keys & chords (Ctrl+Alt+Del, Super, F1-F12), file transfer, clipboard sync, multi-monitor switching, screenshot & session clip recording, picture quality presets, capability-gated privacy screen, lock-on-end, session chat, whiteboard annotations, switch sides, and concierge session tool parity.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.4.1: screen-first studio session workspace with Sync, single Mirror toggle, Full screen stage (.is-fullscreen + parent event fallback + corner HUD), collapsible Concierge rail, compact TV remote + keyboard navigation, BlueZ bonded LE HID reconnect + non-flooding AssistiveTouch swipes + pre-mirror stage touchpad, Fire TV DRM protected-surface notice + fast post-action frame wakeups, gated RDP session polling, and guided Android pairing steps with Samsung Auto Blocker tip.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 1.4.2: add phone-provision (POST /api/phone-control/provision) for one-click and Jarvis zero-touch ADB APK push & auto-sign-in over the enrolled Linux computer.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 1.4.2: add phone-control-register-device (POST /api/phone-control/devices), phone-control-update-device (POST /api/phone-control/devices/{input.id}), and phone-control-execute-device (POST /api/phone-control/devices/{input.id}/execute) so the Swarm and device-concierge can register, configure, and execute single-step or multi-step device control actions in the background or foreground.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 1.5.0: the computer bridge gains lan-discover and lan-control (bridge/oshal_phone_lan.py): the person's own computer finds TVs and streaming sticks on its home network and presses their buttons (Samsung Tizen, Roku, Android TV); Smart Home's TVs section and Jarvis use them. A device registered without a computer resolves to one of the caller's own computers or is refused in words; the fixed fallback computer id is gone. No route, tool or permission changed.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 1.5.1: Connect in console is hidden until an RDP session backend exists (Roger, 2026-11-09: "rdp and we do support that but never really have a use for it"): nothing implements /api/rdp/sessions, so the RDP card keeps its setup scripts, Copy setup script and Check RDP port, the Connection Concierge offers Check RDP port only, and the description no longer promises live RDP desktops. No route, tool or permission changed.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 1.5.2: Jarvis routing words (backlog P4-16k): device-concierge adds 'android', 'ipad' and 'iphone' (not 'phone' or 'device', words of this application's name that would take "Find my phone" and "My phone number changed"). "Connect my Android phone so I can control it from here" and "Register my iPad as a device I can drive from Jarvis" scored here but claimed nothing, because every keyword was a phrase; both reach Phone & Device Control now. No route, tool or permission changed.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | 1.5.3: Your devices reads again. tools/session-computer.js called isTvNode without importing it, so the page answered "Your devices could not be read: isTvNode is not defined" (Roger's phone, 2026-11-08 and 2026-11-09) whenever a saved Android phone or TV was not reachable through its computer and the person had a connected, controllable Android node with another name. The import is added, and tests/phone-control-module-names.test.cjs fails when any browser module of a store package calls a name that is neither declared, imported nor a browser global. No route, tool or permission changed.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | 1.5.4: Bluetooth pairing asks first (open-work audit 2026-11-10; Orbit Add hub 2.6 items 1-2): the bridge holds every pairing request until the person presses Allow or Reject on the page (no answer in 30 s is Reject, one Allow per window, a device that paired in the window without an Allow is removed when it closes), trusts and reconnects only devices the person allowed (ble-pair-answer, ble-keep for a device paired before), and the tests name no house address.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | 1.6.0: the first screen is a tree with details (Roger, 2026-11-10). Each computer is a row with the phones and TVs that connect through it, and its bound programs, under it; a device's Details show how it connects, through what, its state, its control switch and what it can do, in tables beside the tree (under the row on a phone); a saved phone or TV can be renamed there. Rows start at the left and the list fills the page. In Add a device every button shows all of its words.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | 1.6.1 (Roger, 2026-11-11: his Fire TV was on Prime Video; the page showed an old Marquee picture and the TV Concierge answered "The phone is not connected to this computer"). The computer's adb had lost the TV and nothing reconnected it; the page then showed the last picture the TV's own oshal app had sent as if it were live and hid the reason. Now every command and picture read reconnects a phone or TV reached over the network once before reporting anything; a device still not connected is named with its kind, its computer and Sync; a stored picture is shown only under a note that it is not live. No route, permission or data change.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | Release 1.7.0 (T45 part 3; Roger, 2026-11-11: "deep links that open the actual film on the TV"): Open a Link on a TV (phone-control-open-link, POST /devices/:id/open-link) opens a title's link on a saved Android or Fire TV inside its streaming app, waking the TV first; the bridge (1.7.0) carries oshal_phone_links.py.
+# 19 | maintainer@emeraldcoastsystemsgroup.com | Release 1.8.0 (T45 part 4; Roger, 2026-11-10: "a way to control an app that is running in the background"): the bridge's lan-control on an Android or Fire TV reads what is playing and in which app, and play, pause, next, previous and stop reach the app playing even when another app is in front; the answer reads the TV's media sessions again and says what the press did. Smart Home 1.7.0 puts them on a TV's card and in Jarvis's TV tool. The bridge source budget is 240 KiB; the install command is ~81 KB and stays under the 100 KiB the honesty test allows. No route, tool, permission or egress changed.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | Release 1.9.0 (T45 part 2; Roger, 2026-11-10: "plays it on any device in his connected devices"): Open a Link on a TV also opens a Marquee page in the TV's oshal app (app oshal, Orbit for Android 0.8.6), so Marquee 1.28.0 plays the person's own copy on a TV; the bridge (1.9.0) sends it as oshal://open?path=... and says when the app is missing or older than 0.8.6. No permission or egress changed.
+# 21 | maintainer@emeraldcoastsystemsgroup.com | Release 1.9.1 (concierge audit batch 1, Create concierge pattern): device-concierge carries runtime harness claude-code, as Create's create-editor does. The bridge says 1.9.1 with no verb changed (its version follows the package's), so a computer updates it on its next use.
+# 22 | maintainer@emeraldcoastsystemsgroup.com | Release 1.10.0 (T27; Roger, 2026-11-10: "we should be able to rename connections"): Rename for a computer in the tree saves the kernel's given name (PATCH /api/computers/{id}), the name the Devices page shows. The bridge says 1.10.0 with no verb changed. No route, tool, permission or egress of this package changed.
+# 23 | maintainer@emeraldcoastsystemsgroup.com | Release 1.11.0 (T80; Roger, 2026-11-12: "hey jarvis in the game room open rings of power season 3 where i left off .. make it do that"): Play a Show on a TV (phone-control-play-show, POST /devices/:id/play) plays a show or film by its name on a saved Android or Fire TV, the way a person does with the remote: Prime Video's search, the matching result, then Resume (where the person left off) or Play, answered with what the TV says is playing. The bridge (1.11.0) carries oshal_phone_play.py. Proven on the office Fire TV: Season 3, Episode 3 resumed where Roger was.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | Release 1.12.0 (T79, the device inventory, first slice): What a TV can play (phone-control-tv-apps, POST /devices/:id/apps) says which streaming apps a saved Android or Fire TV has, so Jarvis can answer "what can my TV play" and pick the app: the bridge (1.12.0) carries oshal_phone_apps.py, whose lan-control tv_apps reads the TV's package list once and maps it through a closed list (Netflix, Prime Video, Disney+, Max, Hulu, YouTube and the oshal TV app), answering each app's key, name and package and only a count of the other packages; nothing on the TV is pressed, woken or opened. Bound as Open a Link on a TV; no permission or egress changed. Tested against a scripted TV; not yet run on a real TV.
+# 25 | maintainer@emeraldcoastsystemsgroup.com | Release 1.12.1 (T79): the tool Jarvis lists saved devices with is "List My Phones and TVs", and its description says it lists TVs too, with whether each is a phone or a TV. It already listed both; its name said phones only, so a request for a TV could pass it by. No route, permission or data changed.
+# 26 | maintainer@emeraldcoastsystemsgroup.com | Release 1.13.0 (T79, the device inventory; Roger, 2026-11-12: "when you add a device and that device gives the swarm control it runs discovery on the device ... so then there is a device inventory"): What a TV can play is kept in the person's own device inventory, where Jarvis's device.inventory and the Devices page read it. phone-control-tv-apps declares computerPlan {program: phone-bridge, verbs: [lan-control]} and its plan names the TV's own computer, so the kernel offers device-concierge computer.run_plan, which runs exactly that read once in the person's own conversation; the new phone-control-tv-apps-record (POST /devices/:id/apps/record) takes the one JSON line the computer printed, records it against the TV and hands the kernel's device.inventory.record, as the person, the TV (its saved id, name, and Fire TV or Android TV), its ADB route through that computer and that it worked, that its applications can be listed, the applications found with the services they reach, the seven it looked for and how many others it saw; a failed read records the route as down or refused with the bridge's words. The bridge (1.13.0) also answers the TV's model and maker from two more reads, so the inventory can say a TV saved here may be the one signed in with the oshal app; nothing on the TV is pressed, woken or opened. Bound as What a TV can play; no permission, grant or egress changed. Tested against a scripted TV and a stand-in kernel intent; not yet run on a real TV.
+# 27 | maintainer@emeraldcoastsystemsgroup.com | Release 1.14.0 (T83; Roger, 2026-11-12: "we also have a sas model that needs to be accommodated"): every person pairs, manages and operates their own phones, TVs and computers. Since 1.2.0 only the administrator's role could; a customer who is not an administrator opened the page and read "Not available on your account". The operator and editor roles grant the device permissions again (authorization.yaml, change 11), the roleTemplates say what each gives, and the page's card for an account that may only open the page no longer names the administrator. Every record is still the person's own and every command still runs on a computer of theirs; nothing in this application reaches another person or the installation. No route, tool or bridge verb changed; the bridge says 1.14.0.
+# 28 | maintainer@emeraldcoastsystemsgroup.com | Release 1.14.0, the same release (T83): no fixed installation address. phone-provision (POST /api/phone-control/provision) wrote one installation's public address into its plan whenever the caller sent no serverUrl, which is how Jarvis calls it; on another installation a customer's TV would have been told to sign in to a server that is not theirs. The route now uses the server the caller names, else this installation's own public address as the kernel gives it, and when that is not known it answers server_required in words and plans nothing. The page's four pushes of the oshal app send the page's own origin. The tool's description and instructions say so.
+# 30 | maintainer@emeraldcoastsystemsgroup.com | Device and TV tools prepare commands without claiming execution; instructions require an authorized computer result before success.
+# 32 | maintainer@emeraldcoastsystemsgroup.com | 1.17.0: declare closed native saved-relay tools for original-person Jarvis requests, with explicit target and connection selection and no bridge fallback.
+# 34 | maintainer@emeraldcoastsystemsgroup.com | Release 1.18.0: the version follows change 33, the Fire TV phone-app guide (phone-control-fire-tv-guide, GET /remote-apps/fire-tv/guide), a read-only guide that inspects, connects, selects, presses and plays nothing. The bridge says 1.18.0 with no verb changed. No permission, grant or egress changed.
+# 35 | maintainer@emeraldcoastsystemsgroup.com | Release 1.19.0 (path planner, kernel ADR-219; Roger, 2026-11-12: "if there is a phone that can sling it to the tv then it should have those connected paths"): the Fire TV phone-app guide declares devicePath, so the kernel's device.path can offer "the phone, then the Fire TV app on it" as a way to a Fire TV for waking it and carrying on with what was on. The declaration says where the application runs (an Android phone or tablet), its package, that it reaches a Fire TV with the remote's keys, that it reads nothing back from the TV and that it can wake it. It grants nothing and runs nothing: the kernel only learns that this way exists. The bridge says 1.19.0 with no verb changed. No route, permission, grant or egress changed.
+# 36 | maintainer@emeraldcoastsystemsgroup.com | Release 1.20.0 (Lane TV1; Roger, 2026-11-13, asked that Jarvis open an application such as Netflix on his Roku and Samsung TVs and know where it is): the bridge's lan-control gains launch_app, list_apps and active_app for a Roku and a Samsung TV (bridge/oshal_phone_front.py, shipped beside the other bridge files). A Roku opens an application by its digit id over ECP, a title by the application's own content id, lists its applications and names the one in front with its player's state; a Samsung TV opens an application by its id over its REST port or, when that is refused, its paired remote channel, lists its applications when it answers that request, and says running and visible for one named application. Neither kind gives a picture or the text on its screen, and a title on a Samsung TV is refused in words. Smart Home's TV tool plans these actions; no tool, route, verb, permission or egress of this package changed, and an Android or Fire TV refuses them in words. Guard: tests/phone-control-front.test.mjs.
+# 37 | maintainer@emeraldcoastsystemsgroup.com | Release 1.20.1 (blue acceptance, 2026-11-14: POST /devices/<unknown>/apps, tool phone-control-tv-apps, answered 404 {"error":"device_not_found"} with no sentence, where every other refusal of the package and Smart Home's "No saved TV is called ..." carry one): every not-found answer says in words what is missing beside its code (lib/refusals.js): a device nobody saved, or another person's, on each device route ("No saved device is called "<id>". List your devices first (phone-control-list-devices)."), a capture, a transfer, a bridge file and a page file. The bridge says 1.20.1 with no verb changed. No tool, route, permission or egress changed. Guard: tests/phone-control-routes.test.cjs.
+# 38 | maintainer@emeraldcoastsystemsgroup.com | Release 1.20.2 (Roger, his phone, 2026-11-16: "I can't scroll on this screen on my phone"): Your devices scrolls by finger and wheel again. Since 1.3.0 the page's html and body both clipped sideways with overflow-x: hidden, which made the body a scroll container of its own with nothing to scroll, and its overscroll-behavior-y: contain stopped every swipe from reaching the page's real scroller, so a list taller than the screen stayed where it was. They clip with overflow-x: clip now, and below 900 px the page ends 144 px lower so the last row's buttons scroll clear of the shell's floating Jarvis button. The desktop layout and the full-screen session view are unchanged. The bridge says 1.20.2 with no verb changed. No tool, route, permission or egress changed. Guard: tests/phone-control-phone-scroll.test.cjs.
+# 39 | maintainer@emeraldcoastsystemsgroup.com | Release 1.20.3 (Roger, 2026-11-16/17: one concierge chat window everywhere): Device Concierge (#phoneConciergeWindow) and Connection Concierge (#connectConciergeWindow) mount the kernel's one chat window (/shared/ui/js/jarvis-chat-frame.js) as phone-control / device-concierge with live screen_state, leaving PENDING_BESPOKE_CHAT_SURFACES (4 remaining). The bridge says 1.20.3 with no verb changed. No tool, route, permission or egress changed. Guard: tests/phone-control-one-chat-window.test.cjs.
+# 40 | maintainer@emeraldcoastsystemsgroup.com | Release 1.20.4 (path planner, kernel ADR-219 decision 11; the owner, 2026-11-20: "next time it just happens without thought so long as the right devices are online"): Play a Show on a TV (phone-control-play-show) declares devicePath with how: computer-plan, so the kernel's device.path can offer it as a way to play a title by its name on a Fire TV this application saved in the person's device inventory: the computer the TV was saved through, then the TV by this tool. The kernel can then record a try of it and keep it once it worked, and a kept way is offered first. The declaration says what the tool's own plan does (bridge/oshal_phone_play.py): it reaches a Fire TV (it looks for Prime Video's Fire TV package and refuses in words on a TV without it), the saved TV goes in the input field id and the title in title, it opens the application and presses the remote's keys (it types nothing), it reads back what the TV says is playing, and it wakes the TV first. It grants nothing and runs nothing: the tool, its route, its plan and its permissions are unchanged, and a play still needs the person's computer to run the plan. The bridge says 1.20.4 with no verb changed. No route, permission, grant or egress changed. Guard: tests/phone-control-device-path.test.cjs. The kernel's own reading: tests/phone-control-play-way-live-proof.mjs, run on a throwaway kernel at 2816eff1 by tests/live/play-way-disposable.sh (the way is listed; with a declaration outside the shape it is not) and not yet on an installed package.
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: phone-control
+suite: ai-productivity
+runtime: process
+lastingStorage: true
+rating:
+  memoryMb: { low: 48, high: 192, basis: declared }
+  features:
+    - id: phone-control-action
+      unit: device control operation
+      tier: T1
+      generation: none
+      degrade: disable
+
+displayName: Phone & Device Control
+description: >-
+  Unified live-image console for computers (pointer in touch or mouse mode, keyboard,
+  special keys, monitors, file transfer, clipboard, lock on end), RDP host setup with a port
+  check, Android phones and Fire TV / Android TV over Wi-Fi, and iPhone AirPlay screen mirroring
+  (UxPlay) with calibrated Bluetooth pointer & keyboard (OSHAL-KB), dedicated Phone/TV and
+  Connection Concierge, screenshots, session recordings, quality presets, chat and whiteboard overlays.
+  On a saved Android or Fire TV it plays a show or film by its name in Prime Video, resuming where the
+  person left off, opens a title's link in its streaming app, and says what the TV is playing.
+  It also says which streaming apps a saved Android or Fire TV has, among Netflix, Prime Video,
+  Disney+, Max, Hulu, YouTube and the oshal TV app, and keeps them in the person's device inventory.
+version: 1.20.4
+status: active
+scope: person
+chatBot: device-concierge
+theme: light-blue
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: phone-control
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/phone-control/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+uses:
+  - storage
+  - app-dependencies
+  - test-catalog
+  - application-authorization
+  - experience-roles
+  - intent.run
+
+authorization:
+  version: 1
+  catalog: authorization.yaml
+  roleTemplates:
+    - id: admin
+      version: 1
+      label: Device Control Administrator
+      members:
+        - { app: phone-control, role: admin }
+    - id: operator
+      version: 1
+      label: Your own phones, TVs and computers (add, manage and control)
+      members:
+        - { app: phone-control, role: operator }
+    - id: viewer
+      version: 1
+      label: Device page only (cannot add or control devices)
+      members:
+        - { app: phone-control, role: reader }
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+bots:
+  - agentId: f518c3e9-92a4-47d6-85c1-d827a93c1058
+    name: device-concierge
+    persona: personas/device-concierge.yaml
+    posture: inline
+    role: operations/device-concierge
+    capabilities:
+      - phone-device-inspection
+      - phone-session-collaboration
+    selectorDescriptor: >-
+      Select to inspect and manage the person's Phone & Device Control sessions: phones, TVs and
+      computers, session preferences (touch/mouse mode, quality, lock on end), session chat,
+      whiteboard annotations, saved screenshots/recordings, file transfers and action history.
+    routingKeywords:
+      - phone control
+      - connect your phone
+      - android phone control
+      - iphone keyboard
+      - device concierge
+      - register device
+      - enroll device
+      - fire tv
+      - dpad
+      - move down one and select
+      - android
+      - ipad
+      - iphone
+
+migrations:
+  - migrations/001_initial_phone_control.sql
+  - migrations/native/001-phone-control.sql
+
+nativeMigrations:
+  - id: migrations/001_initial_phone_control.sql
+    native: skip
+    reason: >-
+      Native tables and constraints are in migrations/native/001-phone-control.sql;
+      PostgreSQL alone applies the forced-RLS policy loop.
+
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/phone-control/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/phone-control-routes.js
+    factory: createPhoneControlRoutes
+    mountPath: /api/phone-control
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+ui:
+  static:
+    - toolName: phone-control-execution
+      label: Phone & Device Control
+      icon: codicon codicon-device-mobile
+      iframeUrl: /api/phone-control/ui
+      section: top
+
+ribbon:
+  hideFrameworkItems:
+    - terminal
+    - tasks
+    - problems
+    - debug
+    - ports
+  hideChatPanel: false
+  hideStatusBar: true
+  defaultView: phone-control-execution
+
+surface:
+  ops: [context, notify]
+
+summary:
+  path: /api/phone-control/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+tools:
+  - name: phone-control-fire-tv-guide
+    displayName: Read Fire TV Phone App Guide
+    type: api
+    category: operations
+    description: Read the operating guide for an already paired Fire TV phone app. It does not inspect, connect, select, control or play anything. Follow it only with the original owner's offered native phone tools and fresh exact-target evidence.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/phone-control/remote-apps/fire-tv/guide
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {}, additionalProperties: false }
+    usageInstructions: This is guidance, not a saved connection or execution result. Check current phone readiness and exact selected Fire Stick. Use expected_app for every native phone input; if unavailable or refused, stop. Never infer TV playback or choose another TV.
+    routingTags: [operations, phone-control, fire-tv, remote-app]
+    skills: [phone-device-control]
+    tags: [route-backed]
+    devicePath: { how: companion-app, on: [android-phone, tablet], app: com.amazon.storm.lightning.client.aosp, reaches: [fire-tv], jobs: [tv.wake, tv.resume], controls: [keys], observes: [], wakes: true }
+
+  - {"name":"phone-control-relay-bindings", "displayName":"Read My Saved Phone-to-TV Connections", "type":"api", "category":"operations",
+     "description":"Read this person's native saved phone-to-TV connections and their current states. This requires an original Jarvis conversation. It does not discover, set up, wake or control a device. These canonical target and binding IDs are separate from the saved Linux-bridge phone records.",
+     "executor":{"executorType":"api","apiEndpoint":"GET /api/phone-control/relay-bindings"}, "defaultAuthMode":"auto", "requiresApproval":false,
+     "inputSchema":{"type":"object","properties":{},"additionalProperties":false},
+     "usageInstructions":"Read the names, state and check time. Ask the person to select the exact TV and phone connection; never choose the first or only connection automatically. Only an already active connection can be used. Do not convert legacy phone IDs or infer control from installed programs or an old device report.",
+     "routingTags":["operations","phone-control","native-relay"], "skills":["phone-device-control"], "tags":["route-backed"]}
+
+  - {"name":"phone-control-relay-open-orbit", "displayName":"Open Orbit Through My Selected Phone Connection", "type":"api", "category":"operations",
+     "description":"Ask the native relay to open Orbit on the explicitly selected TV through its explicitly selected, already active saved phone connection, in an original Jarvis conversation. Only Open Orbit is supported; this does not install an app, wake a device, sign in, open arbitrary links or start playback.",
+     "executor":{"executorType":"api","apiEndpoint":"POST /api/phone-control/relay-bindings/{input.binding_id}/open-orbit"}, "defaultAuthMode":"auto", "requiresApproval":false,
+     "inputSchema":{"type":"object","properties":{"target_device_id":{"type":"string","pattern":"^node-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"binding_id":{"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},"required":["target_device_id","binding_id"],"additionalProperties":false},
+     "usageInstructions":"Use both exact IDs from Read My Saved Phone-to-TV Connections after the person selects that TV and phone connection, even if only one is listed. Call once. Report transport acknowledgement, the TV's matching receipt and fresh foreground observation separately; none proves sign-in or playback. An unknown or lost result is not success: do not retry, choose another connection or use a Linux bridge as a fallback. Outside an original Jarvis conversation the native request is refused.",
+     "routingTags":["operations","phone-control","native-relay"], "skills":["phone-device-control"], "tags":["route-backed"]}
+
+  - name: phone-control-list-devices
+    displayName: List My Phones and TVs
+    type: api
+    category: operations
+    description: List this person's phones and TVs saved in Phone & Device Control, each with its name, whether it is a phone or a TV, its address, the computer it connects through and whether control is allowed.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/phone-control/devices
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    usageInstructions: Choose a phone or TV returned here, by the name the person gave it; never guess an id.
+    routingTags:
+      - operations
+      - phone-control
+      - devices
+    skills:
+      - phone-device-control
+    tags:
+      - route-backed
+
+  - name: phone-control-read-device
+    displayName: Read One Phone
+    type: api
+    category: operations
+    description: Read one of this person's phones and the last things sent to it with whether each worked.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/phone-control/devices/{input.id}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 3
+          maxLength: 64
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: Use an id from the phone list.
+    routingTags:
+      - operations
+      - phone-control
+      - devices
+    skills:
+      - phone-device-control
+    tags:
+      - route-backed
+
+  - name: phone-control-hardware-status
+    displayName: Read My Computers' Phone Tools
+    type: api
+    category: operations
+    description: The last report each of this person's computers gave about its phone tools (Bluetooth, the iPhone keyboard, adb and its phones), with the time it was read.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/phone-control/computers/reports
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    usageInstructions: Say when each report was read; it is what the computer said then, not now.
+    routingTags:
+      - operations
+      - phone-control
+      - configuration
+    skills:
+      - phone-device-control
+    tags:
+      - route-backed
+
+  - name: phone-control-history
+    displayName: Read What Was Sent
+    type: api
+    category: operations
+    description: The person's recent Phone & Device Control history - what the page sent to a phone or computer and what the computer answered.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/phone-control/history
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    usageInstructions: Report failures in the words recorded; never claim something worked that the history says failed.
+    routingTags:
+      - operations
+      - phone-control
+      - history
+    skills:
+      - phone-device-control
+    tags:
+      - route-backed
+
+  - name: phone-control-session-preferences
+    displayName: Read Session Preferences
+    type: api
+    category: operations
+    description: Read this person's saved session preferences (touch or mouse mode, picture quality, lock on end, and active monitor) for one or all devices.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/phone-control/sessions/preferences
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        target:
+          type: string
+          minLength: 5
+          maxLength: 110
+      additionalProperties: false
+    usageInstructions: Pass target as phone:<id> or computer:<id> when reading a specific device's session settings.
+    routingTags:
+      - operations
+      - phone-control
+      - configuration
+    skills:
+      - phone-device-control
+    tags:
+      - route-backed
+
+  - name: phone-control-update-preferences
+    displayName: Update Session Preferences
+    type: api
+    category: operations
+    description: Update this person's session preferences for a phone or computer (inputMode touch|mouse, quality high|balanced|low, lockOnEnd, monitorIndex).
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/phone-control/sessions/preferences
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        targetKey:
+          type: string
+          minLength: 5
+          maxLength: 110
+        inputMode:
+          type: string
+          enum: [touch, mouse]
+        quality:
+          type: string
+          enum: [high, balanced, low]
+        lockOnEnd:
+          type: boolean
+        monitorIndex:
+          type: integer
+          minimum: 0
+          maximum: 15
+      required:
+        - targetKey
+      additionalProperties: false
+    usageInstructions: Use targetKey formatted as phone:<id> or computer:<id>.
+    routingTags:
+      - operations
+      - phone-control
+      - configuration
+    skills:
+      - phone-device-control
+    tags:
+      - route-backed
+
+  - name: phone-control-list-chat
+    displayName: Read Session Chat
+    type: api
+    category: operations
+    description: Read the chat message thread for one device or computer session.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/phone-control/sessions/chat?target={input.target}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        target:
+          type: string
+          minLength: 5
+          maxLength: 110
+      required:
+        - target
+      additionalProperties: false
+    usageInstructions: Pass target as phone:<id> or computer:<id>.
+    routingTags:
+      - operations
+      - phone-control
+      - chat
+    skills:
+      - phone-device-control
+    tags:
+      - route-backed
+
+  - name: phone-control-send-chat
+    displayName: Send Session Chat Message
+    type: api
+    category: operations
+    description: Append a message to a device or computer session's chat log.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/phone-control/sessions/chat
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        targetKey:
+          type: string
+          minLength: 5
+          maxLength: 110
+        body:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+        - targetKey
+        - body
+      additionalProperties: false
+    usageInstructions: Records the message in the session thread; remote desktop popup notifications run when sent from the open session page.
+    routingTags:
+      - operations
+      - phone-control
+      - chat
+    skills:
+      - phone-device-control
+    tags:
+      - route-backed
+
+  - name: phone-control-list-whiteboard
+    displayName: Read Session Whiteboard
+    type: api
+    category: operations
+    description: Read the active whiteboard annotation strokes overlaid on a device or computer session.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/phone-control/sessions/whiteboard?target={input.target}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        target:
+          type: string
+          minLength: 5
+          maxLength: 110
+      required:
+        - target
+      additionalProperties: false
+    usageInstructions: Pass target as phone:<id> or computer:<id>.
+    routingTags:
+      - operations
+      - phone-control
+      - whiteboard
+    skills:
+      - phone-device-control
+    tags:
+      - route-backed
+
+  - name: phone-control-add-whiteboard
+    displayName: Add Whiteboard Stroke
+    type: api
+    category: operations
+    description: Add a normalized (0..1) annotation stroke to a session's whiteboard overlay.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/phone-control/sessions/whiteboard
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        targetKey:
+          type: string
+          minLength: 5
+          maxLength: 110
+        color:
+          type: string
+          enum: [red, gold, green, blue]
+        points:
+          type: array
+          minItems: 2
+          maxItems: 600
+          items:
+            type: object
+            properties:
+              x: { type: number, minimum: 0, maximum: 1 }
+              y: { type: number, minimum: 0, maximum: 1 }
+            required: [x, y]
+            additionalProperties: false
+      required:
+        - targetKey
+        - points
+      additionalProperties: false
+    usageInstructions: Coordinates x and y are normalized 0..1 across the device frame.
+    routingTags:
+      - operations
+      - phone-control
+      - whiteboard
+    skills:
+      - phone-device-control
+    tags:
+      - route-backed
+
+  - name: phone-control-clear-whiteboard
+    displayName: Clear Session Whiteboard
+    type: api
+    category: operations
+    description: Clear all whiteboard strokes on a device or computer session.
+    executor:
+      executorType: api
+      apiEndpoint: DELETE /api/phone-control/sessions/whiteboard?target={input.target}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        target:
+          type: string
+          minLength: 5
+          maxLength: 110
+      required:
+        - target
+      additionalProperties: false
+    usageInstructions: Pass target as phone:<id> or computer:<id>.
+    routingTags:
+      - operations
+      - phone-control
+      - whiteboard
+    skills:
+      - phone-device-control
+    tags:
+      - route-backed
+
+  - name: phone-control-list-captures
+    displayName: List Saved Screenshots and Recordings
+    type: api
+    category: operations
+    description: List this person's saved session screenshots and video clips.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/phone-control/sessions/captures
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        target:
+          type: string
+          minLength: 5
+          maxLength: 110
+        kind:
+          type: string
+          enum: [screenshot, recording]
+      additionalProperties: false
+    usageInstructions: Lists saved captures stored in the person's own package space.
+    routingTags:
+      - operations
+      - phone-control
+      - captures
+    skills:
+      - phone-device-control
+    tags:
+      - route-backed
+
+  - name: phone-control-list-transfers
+    displayName: List Session File Transfers
+    type: api
+    category: operations
+    description: List this person's recent and staged file transfers across device and computer sessions.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/phone-control/sessions/transfers
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        target:
+          type: string
+          minLength: 5
+          maxLength: 110
+      additionalProperties: false
+    usageInstructions: Shows completed, staged and refused transfers with honest status notes.
+    routingTags:
+      - operations
+      - phone-control
+      - files
+    skills:
+      - phone-device-control
+    tags:
+      - route-backed
+
+  - name: phone-control-stage-transfer
+    displayName: Stage Session File Transfer
+    type: api
+    category: operations
+    description: Stage a bounded base64 file in the person's Phone & Device Control transfer queue for sending or downloading in the session UI.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/phone-control/sessions/transfers
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        targetKey:
+          type: string
+          minLength: 5
+          maxLength: 110
+        fileName:
+          type: string
+          minLength: 1
+          maxLength: 118
+        dataBase64:
+          type: string
+          minLength: 1
+        note:
+          type: string
+          maxLength: 300
+      required:
+        - targetKey
+        - fileName
+        - dataBase64
+      additionalProperties: false
+    usageInstructions: Stages the file in the person's own transfer list; pushing to a computer or Android phone runs from the open session page.
+    routingTags:
+      - operations
+      - phone-control
+      - files
+    skills:
+      - phone-device-control
+    tags:
+      - route-backed
+
+  - name: phone-control-plan-command
+    displayName: Plan Device Pointer or Keyboard Command
+    type: api
+    category: operations
+    description: Build the closed bridge command (screen, move, click, drag, type, key, or calibrate) and target computer node for one of this person's saved phones or TVs.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/phone-control/devices/{input.id}/command-plan
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 3
+          maxLength: 64
+        action:
+          type: string
+          enum: [screen, move, click, drag, type, key, calibrate]
+        x:
+          type: integer
+          minimum: 0
+          maximum: 16384
+        y:
+          type: integer
+          minimum: 0
+          maximum: 16384
+        x1:
+          type: integer
+          minimum: 0
+          maximum: 16384
+        y1:
+          type: integer
+          minimum: 0
+          maximum: 16384
+        x2:
+          type: integer
+          minimum: 0
+          maximum: 16384
+        y2:
+          type: integer
+          minimum: 0
+          maximum: 16384
+        width:
+          type: integer
+          minimum: 1
+          maximum: 16384
+        height:
+          type: integer
+          minimum: 1
+          maximum: 16384
+        holdMs:
+          type: integer
+          minimum: 0
+          maximum: 4000
+        text:
+          type: string
+          minLength: 1
+          maxLength: 300
+        enter:
+          type: boolean
+        key:
+          type: string
+          minLength: 1
+          maxLength: 32
+      required:
+        - id
+        - action
+      additionalProperties: false
+    usageInstructions: Use an id from List My Phones and TVs; shares the same move/click/drag/type/key primitive contract as interactive screen clicks and automation jobs.
+    routingTags:
+      - operations
+      - phone-control
+      - devices
+    skills:
+      - phone-device-control
+    tags:
+      - route-backed
+
+  - name: phone-control-rdp-command
+    displayName: Plan RDP Session Input Command
+    type: api
+    category: operations
+    description: Build and validate an active RDP session input payload (click, drag, move, type, key, scroll, or snapshot) for the unified Phone & Device Control console and Jarvis RDP orchestration.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/phone-control/rdp/command-plan
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        rdpSessionId:
+          type: string
+          minLength: 3
+          maxLength: 96
+        action:
+          type: string
+          enum: [click, drag, move, type, key, scroll, snapshot]
+        x:
+          type: integer
+          minimum: 0
+          maximum: 16384
+        y:
+          type: integer
+          minimum: 0
+          maximum: 16384
+        x1:
+          type: integer
+          minimum: 0
+          maximum: 16384
+        y1:
+          type: integer
+          minimum: 0
+          maximum: 16384
+        x2:
+          type: integer
+          minimum: 0
+          maximum: 16384
+        y2:
+          type: integer
+          minimum: 0
+          maximum: 16384
+        text:
+          type: string
+          minLength: 1
+          maxLength: 300
+        enter:
+          type: boolean
+        key:
+          type: string
+          minLength: 1
+          maxLength: 32
+        amount:
+          type: integer
+          minimum: -50
+          maximum: 50
+      required:
+        - rdpSessionId
+        - action
+      additionalProperties: false
+    usageInstructions: Pass rdpSessionId from the active console context to validate click, drag, move, type, key, scroll, or screen snapshot inputs on an RDP desktop session.
+    routingTags:
+      - operations
+      - phone-control
+      - rdp
+    skills:
+      - phone-device-control
+    tags:
+      - route-backed
+
+  - name: phone-provision
+    displayName: Provision or Update Open Swarm APK over ADB
+    type: api
+    category: operations
+    description: Build and validate a zero-touch ADB provisioning command plan (connects to the Fire TV or Android phone IP/serial over the enrolled Linux computer, installs/updates the signed Open Swarm APK, and launches SignInActivity with prefilled serverUrl and optional joinCode). When serverUrl is left out, the server is this installation's own public address; when that is not known the answer is server_required and nothing is planned.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/phone-control/provision
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        serialOrIp:
+          type: string
+          minLength: 3
+          maxLength: 96
+        computerNodeId:
+          type: string
+          maxLength: 96
+        serverUrl:
+          type: string
+          maxLength: 256
+        joinCode:
+          type: string
+          maxLength: 256
+        preferAndroid:
+          type: boolean
+      required:
+        - serialOrIp
+      additionalProperties: false
+    usageInstructions: Pass serialOrIp (for example "192.168.1.42" or "192.168.1.42:5555") to generate the zero-touch ADB APK installation and auto-sign-in command for the enrolled Linux computer. Leave serverUrl out so the device signs in to this installation. If the answer is server_required, ask the person which address they open oshal at and call again with it as serverUrl; never make one up.
+    routingTags:
+      - phone
+      - tv
+      - firetv
+      - apk
+      - install
+      - update
+      - provision
+    skills:
+      - phone-device-control
+    tags:
+      - route-backed
+
+  - name: phone-control-register-device
+    displayName: Register Phone or TV Device
+    type: api
+    category: operations
+    description: Register or update a phone or TV in Phone & Device Control (Android over Wi-Fi ADB or iPhone/TV over Bluetooth) with automatic computerNodeId resolution and :5555 port normalization.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/phone-control/devices
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        address: { type: string, minLength: 3, maxLength: 96 }
+        platform: { type: string, enum: [android, ios] }
+        form: { type: string, enum: [phone, tv] }
+        computerNodeId: { type: string, maxLength: 96 }
+        controlEnabled: { type: boolean }
+      required: [name, address]
+      additionalProperties: false
+    usageInstructions: Pass name and address (for example "192.168.1.42" for a Fire TV or Android phone, or a Bluetooth MAC for an iPhone); computerNodeId, platform, and form auto-resolve when omitted.
+    routingTags: [operations, phone-control, devices, register, enroll, tv]
+    skills: [phone-device-control]
+    tags: [route-backed]
+
+  - name: phone-control-update-device
+    displayName: Update Phone or TV Device Settings
+    type: api
+    category: operations
+    description: Enable or disable remote control, rename a saved phone or TV, or update its address or computer node.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/phone-control/devices/{input.id}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id: { type: string, minLength: 2, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 60 }
+        controlEnabled: { type: boolean }
+        address: { type: string, minLength: 3, maxLength: 96 }
+        computerNodeId: { type: string, maxLength: 96 }
+      required: [id]
+      additionalProperties: false
+    usageInstructions: Pass id (device UUID, name, or IP/serial) and the fields to update such as controlEnabled true|false.
+    routingTags: [operations, phone-control, devices, configuration]
+    skills: [phone-device-control]
+    tags: [route-backed]
+
+  - name: phone-control-open-link
+    displayName: Open a Link on a TV
+    type: api
+    category: operations
+    description: Prepare a command to open a film's or show's link on a saved Android or Fire TV, inside its streaming app (netflix, prime, disney, max, hulu, youtube) when named, or a Marquee page in the oshal TV app (oshal). The person's computer must run the returned plan before the TV is woken or the link opened.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/phone-control/devices/{input.id}/open-link
+    computerPlan: { program: phone-bridge, verbs: [lan-control], revalidate: true }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id: { type: string, minLength: 2, maxLength: 64 }
+        url: { type: string, minLength: 9, maxLength: 256 }
+        app: { type: string, enum: [netflix, prime, disney, max, hulu, youtube, oshal] }
+      required: [id, url]
+      additionalProperties: false
+    usageInstructions: >-
+      Pass the saved TV's id or name, the https title link and the service app.
+      This prepares a plan only. When computer.run_plan is offered, call it once with {"plan":"<the planId
+      this answer carries>"}. The plan pins the saved TV's computer; do not substitute another host.
+      Report the actual command reply and distinguish request acceptance from observed opening or playback.
+      Without a planId or authorized runner, say it is planned. An uncertain result must not trigger an
+      automatic retry.
+
+    routingTags: [operations, phone-control, devices, tv, streaming]
+    skills: [phone-device-control]
+    tags: [route-backed]
+  - name: phone-control-play-show
+    displayName: Play a Show on a TV
+    type: api
+    category: operations
+    description: Prepare a command to play a show or film by its name on a saved Android or Fire TV in Prime Video, using the app's search, the matching show, then Resume or Play. The person's computer must run the returned plan before any playback result can be reported.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/phone-control/devices/{input.id}/play
+    computerPlan: { program: phone-bridge, verbs: [lan-control], revalidate: true }
+    devicePath: { how: computer-plan, reaches: [fire-tv], jobs: [tv.play-title], target: id, slots: { title: title }, controls: [open-app, keys], observes: [media-session], wakes: true }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id: { type: string, minLength: 2, maxLength: 64 }
+        title: { type: string, minLength: 2, maxLength: 80 }
+        app: { type: string, enum: [prime] }
+      required: [id, title]
+      additionalProperties: false
+    usageInstructions: >-
+      Pass the saved TV's id or name and the show or film name, without a season or episode.
+      This prepares a plan only. When computer.run_plan is offered, call it once with {"plan":"<the planId
+      this answer carries>"}. The plan pins the saved TV's computer; do not substitute another host.
+      Report the actual command reply and distinguish request acceptance from observed opening or playback.
+      Without a planId or authorized runner, say it is planned. An uncertain result must not trigger an
+      automatic retry.
+
+    routingTags: [operations, phone-control, devices, tv, streaming, play]
+    skills: [phone-device-control]
+    tags: [route-backed]
+  - name: phone-control-tv-apps
+    displayName: What a TV can play
+    type: api
+    category: operations
+    description: Say which streaming apps a saved Android or Fire TV has installed, among Netflix, Prime Video, Disney+, Max, Hulu, YouTube and the oshal TV app, read from the TV's app list without pressing anything on it. Its answer is a plan for the TV's own computer; record what the computer answers with phone-control-tv-apps-record.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/phone-control/devices/{input.id}/apps
+    computerPlan: { program: phone-bridge, verbs: [lan-control] }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id: { type: string, minLength: 2, maxLength: 64 }
+      required: [id]
+      additionalProperties: false
+    usageInstructions: >-
+      Pass the TV's id or name. This only plans the read; say it is planned, never that it ran, until
+      phone-control-tv-apps-record answers. When computer.run_plan is among your tools, call it with {"plan": "<the
+      planId this answer carries>"}, then call phone-control-tv-apps-record with {"id": "<the TV's id>", "reply": "<the
+      one JSON line the computer printed>"} and report what it answers: each app found by key (netflix, prime, disney,
+      max, hulu, youtube, oshal), name and package, the ones not found, and unknownCount, how many other packages the TV
+      lists (never named). Use an app's key as the app for Open a Link on a TV, or Play a Show on a TV for prime.
+    routingTags: [operations, phone-control, devices, tv, streaming]
+    skills: [phone-device-control]
+    tags: [route-backed]
+  - name: phone-control-tv-apps-record
+    displayName: Keep what a TV can play
+    type: api
+    category: operations
+    description: Record what a saved Android or Fire TV's computer answered for What a TV can play, against the TV and in the person's device inventory, where Jarvis and the Devices page read what the TV can do.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/phone-control/devices/{input.id}/apps/record
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id: { type: string, minLength: 2, maxLength: 64 }
+        reply: { type: string, minLength: 2, maxLength: 16384 }
+      required: [id, reply]
+      additionalProperties: false
+    usageInstructions: Pass the TV's id and, as reply, the one JSON line its computer printed for What a TV can play (computer.run_plan's result stdout). It answers the apps found, notFound (looked for and not there), unknownCount, the TV's model and maker when read, and inventory (recorded, or the reason it was not). Say what it answers; if inventory was not recorded, say why in its words.
+    routingTags: [operations, phone-control, devices, tv, streaming]
+    skills: [phone-device-control]
+    tags: [route-backed]
+  - name: phone-control-execute-device
+    displayName: Plan Device Control Sequence
+    type: api
+    category: operations
+    description: Prepare a single action, multi-step sequence, or natural-language D-Pad/remote prompt (such as "move down one and select") for a saved phone or TV. The returned command must still be run on the selected computer; the requested mode does not schedule execution.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/phone-control/devices/{input.id}/execute
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id: { type: string, minLength: 2, maxLength: 64 }
+        mode: { type: string, enum: [foreground, background] }
+        prompt: { type: string, minLength: 1, maxLength: 300 }
+        action: { type: string, enum: [screen, move, click, tap, drag, swipe, type, key, calibrate] }
+        key: { type: string, minLength: 1, maxLength: 32 }
+        text: { type: string, minLength: 1, maxLength: 300 }
+        enter: { type: boolean }
+        x: { type: integer, minimum: 0, maximum: 16384 }
+        y: { type: integer, minimum: 0, maximum: 16384 }
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: object
+            properties:
+              action: { type: string, enum: [screen, move, click, tap, drag, swipe, type, key, calibrate] }
+              key: { type: string, minLength: 1, maxLength: 32 }
+              text: { type: string, minLength: 1, maxLength: 300 }
+              enter: { type: boolean }
+              x: { type: integer, minimum: 0, maximum: 16384 }
+              y: { type: integer, minimum: 0, maximum: 16384 }
+            required: [action]
+            additionalProperties: false
+      required: [id]
+      additionalProperties: false
+    usageInstructions: >-
+      Pass id (device id, name, or IP) plus either prompt (e.g. "move down one and select"), steps array, or
+      a single action/key; supports DPAD_UP, DPAD_DOWN, DPAD_LEFT, DPAD_RIGHT, DPAD_CENTER, OK, Home, Back,
+      PlayPause. The response only prepares a command (planned true, executed false, status planned);
+      ok true and mode background do not mean it ran or was scheduled. Run the unchanged computerRunRequest
+      only through an available authorized computer tool, then report its actual answer. Without an
+      authorized runner, say it is planned.
+
+    routingTags: [operations, phone-control, devices, execute, dpad, tv]
+    skills: [phone-device-control]
+    tags: [route-backed]

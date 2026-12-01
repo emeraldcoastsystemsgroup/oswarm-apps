@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Monsters — STEM</title>
+<!--
+  CHANGE LOG
+  ---------------------------------------------------------------------------
+  SEQ | AUTHOR                                    | DESCRIPTION
+  ---------------------------------------------------------------------------
+  1   | maintainer@emeraldcoastsystemsgroup.com   | STEM toolkit: a scientific calculator plus links to the periodic table, PhET simulations and Desmos
+  2   | maintainer@emeraldcoastsystemsgroup.com   | Little Monsters design system: shared theme bootstrap (classroom default), package stylesheet and page frame replace the per-page theme reader, glass link and literal pink/dark palette; hero, a calculator card sized for its keys beside the lab tiles at desktop width, keys as system buttons with 44px targets, the three labs presented as other websites that open in a new tab
+  3   | maintainer@emeraldcoastsystemsgroup.com   | UX audit (lm-stem): the page is "STEM" with a Calculator · Formulas · Links segmented control (?tab= opens one). The calculator gains tan, log, ln, EE (×10ⁿ), Ans and a Deg | Rad toggle (Deg by default), keeps the typed expression on a line above the result and the last 5 results as a tape; it evaluates with its own small parser instead of Function(). Formulas carries Formula Lab's Physics 1 and Chemistry sheet (search, worked examples, Ask the tutor). Links is one compact list, each marked "Opens another website", with no disclaimer paragraph.
+  4   | maintainer@emeraldcoastsystemsgroup.com   | UX audit (lm-formula-lab MERGE): Formula Lab's own address now opens this Formulas tab, so the tab gets Formula Lab's fixes: subject chips All · Physics 1 · Chemistry (one 44px row), a × that clears the search, and each card is one button with a chevron instead of 22 repeats of 'Tap for a worked example ›'.
+  ---------------------------------------------------------------------------
+-->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js" data-theme-default="classroom"></script>
+<link rel="stylesheet" href="/api/education/education.css">
+<style>
+  .stem-tabs { margin-bottom: 18px; }
+  .stem-panel[hidden] { display: none; }
+  /* A calculator wants a fixed comfortable width. */
+  .calc { max-width: 460px; }
+  .calc-mode { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .calc-mode .lm-tabs .lm-tab { min-width: 64px; }
+  .calc-expr { min-height: 22px; text-align: right; font-size: 15px; color: var(--lm-muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .calc-disp { text-align: right; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; min-height: 58px; margin-bottom: 10px; }
+  .keys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .keys .lm-btn { padding-inline: 0; min-width: 0; }
+  .calc-tape { list-style: none; margin-top: 12px; display: grid; gap: 4px; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--lm-ink-2); }
+  .calc-tape li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 10px; background: var(--lm-bg-2); overflow-wrap: anywhere; }
+  .calc-tape li b { color: var(--lm-ink); }
+  .search-field { max-width: 560px; margin-bottom: 18px; }
+  .f .eq { font-family: "Cambria Math", var(--lm-font-display); font-size: 21px; margin: 6px 0 2px; color: var(--lm-accent); overflow-wrap: anywhere; }
+  .f .ex { display: none; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--lm-line-strong); font-size: 14px; line-height: 1.55; color: var(--lm-ink-2); }
+  .f.open .ex { display: block; }
+  .f .ex b { color: var(--lm-accent); }
+  .f .ex .deck { margin-top: 10px; }
+  .f { position: relative; padding-right: 44px; }
+  .f .chev { position: absolute; top: 18px; right: 16px; font-size: 20px; color: var(--lm-muted); transition: transform 160ms ease; }
+  .f.open .chev { transform: rotate(90deg); }
+  .search-row { position: relative; }
+  .search-row .lm-input { padding-right: 48px; }
+  .search-clear { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: var(--lm-touch); height: var(--lm-touch); border: 0; background: none; font-size: 20px; color: var(--lm-ink-2); cursor: pointer; border-radius: 10px; }
+  .search-clear[hidden] { display: none; }
+  .subject-chips { display: flex; gap: 8px; margin: -6px 0 18px; overflow-x: auto; scrollbar-width: none; }
+  .subject-chips button { flex: 0 0 auto; min-height: var(--lm-touch); padding: 0 16px; border-radius: var(--lm-radius-pill); border: 1px solid var(--lm-line-strong); background: var(--lm-card); color: var(--lm-ink); font-weight: 700; cursor: pointer; }
+  .subject-chips button[aria-pressed="true"] { background: var(--lm-accent-soft); color: var(--lm-accent); border-color: var(--lm-accent-line); }
+  .stem-links { max-width: 560px; }
+  .stem-links a.lm-item { text-decoration: none; color: inherit; }
+  .stem-links .ext { color: var(--lm-muted); font-weight: 400; }
+</style>
+</head>
+<body>
+<main class="lm-page">
+  <header class="lm-hero">
+    <div>
+      <div class="lm-eyebrow">Toolkit</div>
+      <h1 class="lm-display">STEM</h1>
+      <p class="lm-lead">A scientific calculator, the Physics &amp; Chemistry formula sheet, and links to labs.</p>
+    </div>
+    <img class="lm-hero-art" src="/api/education/logo-256.png" alt="" width="168" height="162">
+  </header>
+
+  <div class="lm-tabs stem-tabs" role="tablist" aria-label="STEM tools">
+    <button type="button" class="lm-tab" role="tab" id="tab-calculator" aria-controls="panel-calculator" data-tab="calculator">Calculator</button>
+    <button type="button" class="lm-tab" role="tab" id="tab-formulas" aria-controls="panel-formulas" data-tab="formulas">Formulas</button>
+    <button type="button" class="lm-tab" role="tab" id="tab-links" aria-controls="panel-links" data-tab="links">Links</button>
+  </div>
+
+  <section class="stem-panel" role="tabpanel" id="panel-calculator" aria-labelledby="tab-calculator">
+    <div class="lm-card calc">
+      <div class="calc-mode">
+        <h2 id="calcTitle">🔬 Scientific calculator</h2>
+        <div class="lm-tabs" role="group" aria-label="Angle unit">
+          <button type="button" class="lm-tab" id="modeDeg" data-mode="deg" aria-pressed="true">Deg</button>
+          <button type="button" class="lm-tab" id="modeRad" data-mode="rad" aria-pressed="false">Rad</button>
+        </div>
+      </div>
+      <div class="calc-expr" id="exprLine" aria-label="Expression"></div>
+      <label class="screenreader" for="disp">Calculator result</label>
+      <input class="lm-input calc-disp" id="disp" value="0" readonly aria-live="polite">
+      <div class="keys" id="keys"></div>
+      <ol class="calc-tape" id="tape" aria-label="Last results"></ol>
+    </div>
+  </section>
+
+  <section class="stem-panel" role="tabpanel" id="panel-formulas" aria-labelledby="tab-formulas" hidden>
+    <div class="lm-field search-field">
+      <label for="search">Find a formula</label>
+      <div class="search-row"><input class="lm-input" type="search" id="search" placeholder="Search formulas (e.g. velocity, moles, force)…" autocomplete="off"><button type="button" class="search-clear" id="searchClear" aria-label="Clear search" hidden>×</button></div>
+      <p class="lm-help" id="searchHelp"></p>
+    </div>
+    <div class="subject-chips" role="group" aria-label="Subject" data-lm-scroll-row>
+      <button type="button" data-subject="" aria-pressed="true">All</button>
+      <button type="button" data-subject="Physics 1" aria-pressed="false">Physics 1</button>
+      <button type="button" data-subject="Chemistry" aria-pressed="false">Chemistry</button>
+    </div>
+    <div id="out"></div>
+  </section>
+
+  <section class="stem-panel" role="tabpanel" id="panel-links" aria-labelledby="tab-links" hidden>
+    <ul class="lm-list stem-links">
+      <li><a class="lm-item is-clickable" href="https://ptable.com/" target="_blank" rel="noopener"><span class="lm-tile-icon" aria-hidden="true">⚛️</span><span class="lm-item-body"><strong>Periodic Table <span class="ext">↗</span></strong><small>Opens another website · ptable.com</small></span></a></li>
+      <li><a class="lm-item is-clickable" href="https://phet.colorado.edu/en/simulations/filter?type=html" target="_blank" rel="noopener"><span class="lm-tile-icon is-info" aria-hidden="true">🎛️</span><span class="lm-item-body"><strong>PhET Simulations <span class="ext">↗</span></strong><small>Opens another website · phet.colorado.edu</small></span></a></li>
+      <li><a class="lm-item is-clickable" href="https://www.desmos.com/scientific" target="_blank" rel="noopener"><span class="lm-tile-icon is-success" aria-hidden="true">📈</span><span class="lm-item-body"><strong>Desmos Calculator <span class="ext">↗</span></strong><small>Opens another website · desmos.com</small></span></a></li>
+    </ul>
+  </section>
+</main>
+
+<script src="/api/education/mascot.js?v=4"></script>
+<script>
+/* ── Tabs: Calculator · Formulas · Links; ?tab= opens one (Formula Lab's new home is ?tab=formulas). ── */
+var TABS = ['calculator', 'formulas', 'links'];
+/** @description Show one tab's panel. @param {string} name A tab name from TABS. @returns {void} */
+function showTab(name) {
+  var pick = TABS.indexOf(name) >= 0 ? name : 'calculator';
+  TABS.forEach(function (t) {
+    var tab = document.getElementById('tab-' + t), on = t === pick;
+    tab.setAttribute('aria-selected', on ? 'true' : 'false');
+    tab.tabIndex = on ? 0 : -1;
+    document.getElementById('panel-' + t).hidden = !on;
+  });
+}
+document.querySelectorAll('[role="tab"]').forEach(function (tab) {
+  tab.addEventListener('click', function () { showTab(tab.dataset.tab); });
+  tab.addEventListener('keydown', function (e) {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    var i = (TABS.indexOf(tab.dataset.tab) + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length;
+    showTab(TABS[i]); document.getElementById('tab-' + TABS[i]).focus();
+  });
+});
+
+/* ── Calculator: a small recursive-descent parser (no Function/eval). ── */
+var CALC = (function () {
+  var FUNCS = ['sin', 'cos', 'tan', 'log', 'ln', '√'];
+  /** @description Split the display expression into tokens. @param {string} src The expression. @returns {Array<{t:string,v:*}>} Tokens. */
+  function tokenize(src) {
+    var out = [], i = 0, m;
+    while (i < src.length) {
+      var rest = src.slice(i);
+      if ((m = /^(\d+\.?\d*|\.\d+)(E[+-]?\d+)?/.exec(rest))) { out.push({ t: 'num', v: parseFloat(m[0].replace('E', 'e')) }); i += m[0].length; continue; }
+      if ((m = /^(sin|cos|tan|log|ln|√)/.exec(rest))) { out.push({ t: 'fn', v: m[0] }); i += m[0].length; continue; }
+      if ((m = /^(Ans|π)/.exec(rest))) { out.push({ t: 'const', v: m[0] }); i += m[0].length; continue; }
+      if ('+-×÷*/^()'.indexOf(src[i]) >= 0) { out.push({ t: 'op', v: { '*': '×', '/': '÷' }[src[i]] || src[i] }); i++; continue; }
+      if (src[i] === ' ') { i++; continue; }
+      throw new Error('Unknown symbol ' + src[i]);
+    }
+    return out;
+  }
+  /** @description Apply one function; trig takes degrees in Deg mode, log is base 10. @returns {number} */
+  function applyFn(name, x, deg) {
+    var a = deg ? x * Math.PI / 180 : x;
+    if (name === 'tan' && Math.abs(Math.cos(a)) < 1e-12) throw new Error('tan is undefined here');
+    var r = { sin: Math.sin, cos: Math.cos, tan: Math.tan, log: Math.log10, ln: Math.log, '√': Math.sqrt }[name](name === 'log' || name === 'ln' || name === '√' ? x : a);
+    return (name === 'sin' || name === 'cos' || name === 'tan') && Math.abs(r) < 1e-12 ? 0 : r;
+  }
+  /** @description Evaluate an expression. @param {string} src The display expression. @param {{deg:boolean,ans:number}} env Angle unit and last answer. @returns {number} */
+  function evaluate(src, env) {
+    var toks = tokenize(src), p = 0;
+    function peek() { return toks[p]; }
+    function isOp(v) { var k = peek(); return k && k.t === 'op' && k.v === v; }
+    function startsPrimary() { var k = peek(); return k && (k.t === 'num' || k.t === 'const' || k.t === 'fn' || (k.t === 'op' && k.v === '(')); }
+    function expr() { var v = term(); while (isOp('+') || isOp('-')) { var o = toks[p++].v, r = term(); v = o === '+' ? v + r : v - r; } return v; }
+    function term() {
+      var v = unary();
+      for (;;) {
+        if (isOp('×')) { p++; v *= unary(); } else if (isOp('÷')) { p++; v /= unary(); } else if (startsPrimary()) { v *= unary(); } else return v;
+      }
+    }
+    function unary() { if (isOp('-')) { p++; return -unary(); } if (isOp('+')) { p++; return unary(); } return power(); }
+    function power() { var b = primary(); if (isOp('^')) { p++; return Math.pow(b, unary()); } return b; }
+    function group() { var v = expr(); if (isOp(')')) p++; else if (p < toks.length) throw new Error('Missing )'); return v; }
+    function primary() {
+      var k = toks[p++];
+      if (!k) throw new Error('Incomplete');
+      if (k.t === 'num') return k.v;
+      if (k.t === 'const') return k.v === 'π' ? Math.PI : env.ans;
+      if (k.t === 'fn') { var arg = isOp('(') ? (p++, group()) : power(); return applyFn(k.v, arg, env.deg); }
+      if (k.t === 'op' && k.v === '(') return group();
+      throw new Error('Unexpected ' + k.v);
+    }
+    var v = expr();
+    if (p < toks.length) throw new Error('Unexpected ' + toks[p].v);
+    if (!isFinite(v)) throw new Error('Not a number');
+    return v;
+  }
+  /** @description Show a result with 12 significant digits; scientific results read "6.022E23". @param {number} v @returns {string} */
+  function format(v) { return String(Number(v.toPrecision(12))).replace('e+', 'E').replace('e-', 'E-'); }
+  return { evaluate: evaluate, format: format, FUNCS: FUNCS };
+})();
+
+var calc = { tokens: [], deg: true, ans: 0, fresh: false, tape: [] };
+var disp = document.getElementById('disp'), exprLine = document.getElementById('exprLine');
+var KEYS = ['sin', 'cos', 'tan', 'log', 'ln', '√', '^', '(', ')', 'π', '7', '8', '9', '÷', 'C', '4', '5', '6', '×', '⌫', '1', '2', '3', '-', 'Ans', '0', '.', 'EE', '+', '='];
+var LABELS = { 'C': 'Clear', '⌫': 'Delete the last entry', '=': 'Equals', '÷': 'Divide', '×': 'Multiply', '-': 'Minus', '+': 'Plus', '^': 'Power', '√': 'Square root', 'EE': 'Times ten to the power', 'Ans': 'Last answer', 'log': 'Log base 10', 'ln': 'Natural log' };
+var OPERATORS = ['+', '-', '×', '÷', '^'];
+/** @description Draw the expression line. @returns {void} */
+function showExpr() { exprLine.textContent = calc.tokens.join(''); }
+/** @description Draw the last 5 results. @returns {void} */
+function showTape() {
+  var tape = document.getElementById('tape'); tape.replaceChildren();
+  calc.tape.forEach(function (row) {
+    var li = document.createElement('li'), e = document.createElement('span'), r = document.createElement('b');
+    e.textContent = row.expr + ' ='; r.textContent = row.result; li.append(e, r); tape.append(li);
+  });
+}
+/** @description Evaluate the expression, keep it on the line above, and add it to the tape. @returns {void} */
+function equals() {
+  var src = calc.tokens.join('');
+  if (!src) return;
+  try {
+    var v = CALC.evaluate(src, calc);
+    var shown = CALC.format(v);
+    calc.ans = v; disp.value = shown; exprLine.textContent = src + ' =';
+    calc.tape.unshift({ expr: src, result: shown }); calc.tape = calc.tape.slice(0, 5); showTape();
+    calc.fresh = true;
+  } catch (e) { disp.value = 'Error'; }
+}
+/** @description Handle one key. @param {string} k The key's text. @returns {void} */
+function press(k) {
+  if (k === '=') { equals(); return; }
+  if (calc.fresh) { calc.tokens = OPERATORS.indexOf(k) >= 0 ? ['Ans'] : []; calc.fresh = false; }
+  if (k === 'C') { calc.tokens = []; disp.value = '0'; }
+  else if (k === '⌫') calc.tokens.pop();
+  else if (k === 'EE') calc.tokens.push('E');
+  else if (CALC.FUNCS.indexOf(k) >= 0) calc.tokens.push(k + '(');
+  else calc.tokens.push(k);
+  showExpr();
+}
+/** @description Switch the angle unit. @param {string} mode 'deg' or 'rad'. @returns {void} */
+function setMode(mode) {
+  calc.deg = mode !== 'rad';
+  document.getElementById('modeDeg').setAttribute('aria-pressed', calc.deg ? 'true' : 'false');
+  document.getElementById('modeRad').setAttribute('aria-pressed', calc.deg ? 'false' : 'true');
+  document.getElementById('modeDeg').classList.toggle('active', calc.deg);
+  document.getElementById('modeRad').classList.toggle('active', !calc.deg);
+}
+var keys = document.getElementById('keys');
+KEYS.forEach(function (k) {
+  var b = document.createElement('button'); b.type = 'button'; b.textContent = k === 'EE' ? '×10ⁿ' : k; b.dataset.key = k;
+  b.className = 'lm-btn ' + (k === '=' ? 'lm-btn-primary eq' : /^[0-9.]$/.test(k) ? 'lm-btn-ghost' : 'lm-btn-soft op');
+  if (LABELS[k]) b.setAttribute('aria-label', LABELS[k]);
+  b.addEventListener('click', function () { press(k); });
+  keys.appendChild(b);
+});
+document.getElementById('modeDeg').addEventListener('click', function () { setMode('deg'); });
+document.getElementById('modeRad').addEventListener('click', function () { setMode('rad'); });
+setMode('deg');
+
+/* ── Formulas: Formula Lab's Physics 1 and Chemistry sheet, with a worked example per card. ── */
+var esc = window.LM.esc;
+var DEFAULT_HELP = 'One reference sheet for everyone — it is not personal, and nothing you type here is saved.';
+var DATA = {
+  'Physics 1': [
+    {n:'Average velocity', eq:'v = Δx / Δt', d:'displacement over time', ex:'A runner covers <b>100 m</b> in <b>20 s</b>.<br>v = 100 / 20 = <b>5 m/s</b>.'},
+    {n:'Acceleration', eq:'a = Δv / Δt', d:'change in velocity over time', ex:'A car goes 0→<b>30 m/s</b> in <b>6 s</b>.<br>a = 30 / 6 = <b>5 m/s²</b>.'},
+    {n:'Kinematics (no t)', eq:'v² = v₀² + 2aΔx', d:'final velocity from distance', ex:'Start 0, a=<b>2 m/s²</b>, Δx=<b>25 m</b>.<br>v² = 0 + 2·2·25 = 100 → v = <b>10 m/s</b>.'},
+    {n:'Position', eq:'x = x₀ + v₀t + ½at²', d:'position under constant a', ex:'x₀=0, v₀=<b>4 m/s</b>, a=<b>2</b>, t=<b>3 s</b>.<br>x = 0 + 4·3 + ½·2·9 = 12 + 9 = <b>21 m</b>.'},
+    {n:"Newton's 2nd law", eq:'F = m·a', d:'net force = mass × acceleration', ex:'<b>3 kg</b> at <b>4 m/s²</b>.<br>F = 3·4 = <b>12 N</b>.'},
+    {n:'Weight', eq:'W = m·g', d:'g ≈ 9.8 m/s²', ex:'<b>10 kg</b> object.<br>W = 10·9.8 = <b>98 N</b>.'},
+    {n:'Momentum', eq:'p = m·v', d:'mass × velocity', ex:'<b>2 kg</b> at <b>5 m/s</b>.<br>p = 2·5 = <b>10 kg·m/s</b>.'},
+    {n:'Kinetic energy', eq:'KE = ½mv²', d:'energy of motion', ex:'<b>4 kg</b> at <b>3 m/s</b>.<br>KE = ½·4·3² = ½·4·9 = <b>18 J</b>.'},
+    {n:'Potential energy', eq:'PE = m·g·h', d:'gravitational PE', ex:'<b>2 kg</b> at <b>5 m</b> high.<br>PE = 2·9.8·5 = <b>98 J</b>.'},
+    {n:'Work', eq:'W = F·d·cosθ', d:'force through a distance', ex:'<b>10 N</b> pushes <b>3 m</b> (θ=0).<br>W = 10·3·1 = <b>30 J</b>.'},
+    {n:'Power', eq:'P = W / t', d:'work over time', ex:'<b>60 J</b> in <b>4 s</b>.<br>P = 60 / 4 = <b>15 W</b>.'},
+    {n:"Hooke's law", eq:'F = -k·x', d:'spring restoring force', ex:'k=<b>200 N/m</b>, stretched <b>0.1 m</b>.<br>F = 200·0.1 = <b>20 N</b> (pulling back).'},
+  ],
+  'Chemistry': [
+    {n:'Moles', eq:'n = m / M', d:'mass / molar mass', ex:'<b>36 g</b> of water (M=18).<br>n = 36 / 18 = <b>2 mol</b>.'},
+    {n:'Molarity', eq:'M = n / V', d:'moles of solute per liter', ex:'<b>0.5 mol</b> in <b>2 L</b>.<br>M = 0.5 / 2 = <b>0.25 M</b>.'},
+    {n:'Ideal gas law', eq:'PV = nRT', d:'R = 0.0821 L·atm/mol·K', ex:'n=<b>1</b>, T=<b>273 K</b>, V=<b>22.4 L</b>.<br>P = nRT/V = (1·0.0821·273)/22.4 ≈ <b>1 atm</b>.'},
+    {n:'Density', eq:'ρ = m / V', d:'mass per volume', ex:'<b>20 g</b> in <b>10 mL</b>.<br>ρ = 20 / 10 = <b>2 g/mL</b>.'},
+    {n:'Percent yield', eq:'% = (actual/theoretical)·100', d:'reaction efficiency', ex:'Got <b>8 g</b>, expected <b>10 g</b>.<br>% = (8/10)·100 = <b>80%</b>.'},
+    {n:'Dilution', eq:'M₁V₁ = M₂V₂', d:'concentration before/after', ex:'<b>2 M</b>, <b>50 mL</b> → <b>200 mL</b>.<br>M₂ = (2·50)/200 = <b>0.5 M</b>.'},
+    {n:'pH', eq:'pH = -log[H⁺]', d:'acidity', ex:'[H⁺] = <b>0.001 M</b>.<br>pH = -log(0.001) = <b>3</b>.'},
+    {n:'pH + pOH', eq:'pH + pOH = 14', d:'at 25 °C', ex:'pH = <b>9</b>.<br>pOH = 14 - 9 = <b>5</b>.'},
+    {n:'Heat', eq:'q = m·c·ΔT', d:'specific heat', ex:'<b>100 g</b> water (c=4.18), ΔT=<b>10°</b>.<br>q = 100·4.18·10 = <b>4180 J</b>.'},
+    {n:'Avogadro', eq:'1 mol = 6.022×10²³', d:'particles per mole', ex:'<b>2 mol</b> of atoms.<br>2·6.022×10²³ = <b>1.2×10²⁴ atoms</b>.'},
+  ],
+};
+function countAll() { return Object.keys(DATA).reduce(function (n, k) { return n + DATA[k].length; }, 0); }
+/** @description One expandable formula card with its worked example and a tutor hand-off. @param {object} x A formula row. @returns {HTMLElement} */
+function card(x) {
+  var c = document.createElement('div'); c.className = 'lm-card is-clickable f'; c.setAttribute('role', 'button'); c.tabIndex = 0; c.setAttribute('aria-expanded', 'false');
+  var deck = '<a class="lm-btn lm-btn-soft deck" href="/api/education/tutor?prefill=' + encodeURIComponent('Give me a quick overview of ' + x.n + ' (' + x.eq + ') with one more worked example.') + '">🎓 Ask the tutor for an overview →</a>';
+  c.innerHTML = '<h3 class="n">' + esc(x.n) + '</h3><div class="eq">' + esc(x.eq) + '</div><div class="lm-card-meta">' + esc(x.d) + '</div>'
+    + '<span class="chev" aria-hidden="true">›</span>'
+    + '<div class="ex"><b>Example.</b> ' + x.ex + '<br>' + deck + '</div>';
+  function toggle() { var open = c.classList.toggle('open'); c.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+  c.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('a')) return; toggle(); });
+  c.addEventListener('keydown', function (e) { if (e.target !== c) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+  return c;
+}
+/** @description Draw the formula sections that match a search. @param {string} filter The search text. @returns {void} */
+var SUBJECT = '';
+function render(filter) {
+  var out = document.getElementById('out'); out.innerHTML = '';
+  var f = (filter || '').trim().toLowerCase(), shown = 0;
+  document.getElementById('searchClear').hidden = !f;
+  Object.keys(DATA).filter(function (subj) { return !SUBJECT || subj === SUBJECT; }).forEach(function (subj) {
+    var items = DATA[subj].filter(function (x) { return !f || (x.n + ' ' + x.eq + ' ' + x.d).toLowerCase().indexOf(f) >= 0; });
+    if (!items.length) return;
+    shown += items.length;
+    var sec = document.createElement('section'); sec.className = 'lm-section';
+    sec.innerHTML = '<div class="lm-section-head"><h2>' + esc(subj) + '</h2><span class="lm-pill is-neutral">' + items.length + (items.length === 1 ? ' formula' : ' formulas') + '</span></div>';
+    var g = document.createElement('div'); g.className = 'lm-grid'; g.style.setProperty('--min', '260px');
+    items.forEach(function (x) { g.appendChild(card(x)); });
+    sec.appendChild(g); out.appendChild(sec);
+  });
+  if (!shown) {
+    out.innerHTML = '<div class="lm-empty"><div class="lm-empty-icon">🔍</div><strong>No formulas match “' + esc((filter || '').trim()) + '”.</strong>Try a shorter word, like “force” or “mol”.<br><button type="button" class="lm-btn lm-btn-ghost" id="clearSearch">Clear search</button></div>';
+    document.getElementById('clearSearch').addEventListener('click', function () { var s = document.getElementById('search'); s.value = ''; render(''); s.focus(); });
+  }
+  document.getElementById('searchHelp').textContent = f ? 'Showing ' + shown + ' of ' + countAll() + ' formulas.' : DEFAULT_HELP;
+}
+document.getElementById('search').addEventListener('input', function (e) { render(e.target.value); });
+document.getElementById('searchClear').addEventListener('click', function () { var s = document.getElementById('search'); s.value = ''; render(''); s.focus(); });
+document.querySelectorAll('.subject-chips button').forEach(function (b) {
+  b.addEventListener('click', function () {
+    SUBJECT = b.getAttribute('data-subject');
+    document.querySelectorAll('.subject-chips button').forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
+    render(document.getElementById('search').value);
+  });
+});
+render('');
+showTab(new URLSearchParams(location.search).get('tab') || 'calculator');
+</script>
+</body>
+</html>

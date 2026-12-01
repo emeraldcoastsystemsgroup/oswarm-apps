@@ -1,0 +1,130 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL application GROUP — Marketing (ADR-141)
+# CHANGE LOG
+# 1 | maintainer@emeraldcoastsystemsgroup.com | 1.1.3: the Social Signals tile is merged into Social's Workspace · Engage (UX audit 2026-11-06, social--social-signals): its tile is removed here and the signals setup step opens the Workspace.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.1.4: the description says what this group is and gives each act to the member that does it. It listed the members' work as its own ("the compose desk and scheduled calendar, your social presence"), so asked to draft a LinkedIn post Jarvis asked "Social or Marketing?" (routing scoreboard, test installation, 2026-11-14) though a group carries no code and drafts nothing. No toolbar, setup, member or connector change.
+#
+# A group carries NO code. It binds the installed applications a launch actually
+# uses into one front door with one toolbar and a setup dashboard:
+#   marketing-engine  campaigns, consent, the scorecard, budget decisions
+#   switchboard       the compose desk and the scheduled calendar
+#   social            LinkedIn/Facebook presence, signals, connected accounts
+#   brand-graphics    campaign graphics
+#   presentations     decks and documents
+#   video             video clips
+#
+# Every toolbar tile is BORROWED from a member by app + surface name — the loader
+# copies the member's label, icon and URL at activation and again at every
+# profile synthesis, so a member that moves a surface is followed and a member
+# that drops one fails this group instead of leaving a dead tile.
+#
+# The setup dashboard is rendered by the kernel from `setup:` below. Each step
+# points at a `readiness:` probe the member declares over its OWN store, asked in
+# the signed-in user's session — a step is done only when the member says so.
+#
+# Finance is deliberately NOT a member yet: holding a campaign budget as a
+# finance project is phase P2 of docs/apps/marketing-suite-spec.md in the core
+# repo, and until that link exists this group would force a personal-finance app
+# on anyone installing it.
+#
+# Framework: OSHAL (docs/adr/141-application-groups.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: marketing-suite
+kind: group
+suite: ai-productivity   # ADR-097: primary catalog shelf
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features: []   # no model in the loop (T0)
+displayName: Marketing
+description: >-
+  One front door for taking a product to market. Marketing is a group with no
+  work of its own: one toolbar that opens its member applications' screens, and
+  a setup page that shows what is armed and what still needs you. Each member
+  does its own work: Marketing Engine the campaign board with its consent gates
+  and weekly scorecard, Switchboard the compose desk and scheduled calendar,
+  Social your social presence and the signals you follow, and Brand Graphics,
+  AI Office and Video Studio the graphics, decks and clips a launch needs.
+version: 1.1.4
+status: active
+scope: public
+theme: light-blue
+# marketing-engine is a required member, so its campaign director owns the group right rail.
+chatBot: campaign-director
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: marketing-suite
+  ref: main
+
+# Installing this group resolves every member (npm-style, fail-closed); the
+# reverse-dependency guard blocks a member's uninstall while the group is active.
+dependencies:
+  required:
+    apps:
+      - marketing-engine
+      - switchboard
+      - social
+      - brand-graphics
+      - presentations
+      - video
+    connectors: []
+  optional:
+    apps: []
+    # The runtime connector allow-list. A group carries no code, so it reads no credential
+    # itself — but its toolbar borrows the MEMBERS' surfaces, and inside this front door those
+    # surfaces are where a person connects an account (social-accounts sits in the bottom tray;
+    # the campaign board's setup steps open the member that owns each channel). So the
+    # allow-list is the union of the members' own declared lists, in member order, and nothing
+    # beyond them:
+    #   marketing-engine  linkedin, mastodon, bluesky, resend, google, google-search-console,
+    #                     posthog, twitter, meta-business
+    #   switchboard       google, outlook, twilio, linkedin, twitter, meta-business, facebook, slack
+    #   social            linkedin, twitter, meta-business, facebook, google
+    #   brand-graphics    (declares none)
+    #   presentations     dropbox, github, google-drive, google, microsoft
+    #   video             (declares none)
+    # DECLARED rather than absent because absent means UNFILTERED: it pinned the Connectors tile
+    # and offered the entire platform provider catalog — banking, crypto, infrastructure —
+    # inside a marketing front door (RibbonNav.js connectorsAllowed). Optional, like every
+    # member's own list: the group installs and opens with none of them connected, and the setup
+    # page is what reports each one unready.
+    connectors: [linkedin, mastodon, bluesky, resend, google, google-search-console, posthog, twitter, meta-business, outlook, twilio, facebook, slack, dropbox, github, google-drive, microsoft]
+
+# ── Toolbar — borrowed by reference ──────────────────────────────────────────
+# `group:` bands render in first-appearance order; `section: bottom` is the
+# pinned base tray. The kernel prepends its Setup tile.
+toolbar:
+  - { app: marketing-engine, surface: marketing-engine }
+  - { app: marketing-engine, surface: marketing-content-studio, group: Create }
+  - { app: brand-graphics,   surface: brand-graphics,           group: Create }
+  - { app: presentations,    surface: presentations-studio,     group: Create }
+  - { app: video,            surface: video-studio,             group: Create }
+  - { app: switchboard,      surface: switchboard-compose,      group: Publish }
+  - { app: switchboard,      surface: switchboard-calendar,     group: Publish }
+  - { app: social,           surface: social-workspace,         group: Publish }
+  - { app: social,           surface: linkedin-assistant,       group: Publish }
+  - { app: switchboard,      surface: switchboard-feeds,        group: Listen }
+  - { app: social,           surface: social-accounts,          section: bottom }
+
+# ── Setup — every step reads a member probe ──────────────────────────────────
+# Order is the order a new user should take them. Nothing here arms a channel or
+# publishes anything; each step opens the surface where the person decides.
+setup:
+  - { label: Create your first campaign,              app: marketing-engine, readiness: campaign, fix: marketing-engine }
+  - { label: Turn on a channel and set its daily cap, app: marketing-engine, readiness: channels, fix: marketing-engine }
+  - { label: Set up email sending,                    app: marketing-engine, readiness: sender,   fix: marketing-engine }
+  - { label: Connect Facebook,                        app: social,           readiness: facebook, fix: social-accounts }
+  - { label: Pick the signals you follow,             app: social,           readiness: signals,  fix: social-workspace }
+
+# ── Ribbon chrome ─────────────────────────────────────────────────────────────
+# Tickets stay visible on purpose: the Monday review arrives as a backlog ticket
+# a human approves, and hiding it would hide the approval step.
+ribbon:
+  hideFrameworkItems:
+    - addressbook
+    - logs
+    - operations

@@ -1,0 +1,345 @@
+# CHANGE LOG
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Declare ocean-lab-guide (inline, personas/ocean-lab-guide.yaml) as the screen's concierge in place of the borrowed platform general-bot, which had none of the lab's tools and answered "harvest margin" as a generic agriculture term; the rating label names the concierge as the package's one model-touching feature. Guarded by scripts/check-store-bots.test.mjs.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.3.2: the Explorer vehicle saves its edited design before Jarvis or the concierge reads it and redraws the saved vehicle when their change returns (shared document handoff), keeping a field still being edited.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.3.3: UX audit (ocean-lab harvest console and blade studio): each page is two views (Soil siting / Tidal reference; Blade studio / Blade analysis) with the parameters as a 320px pane or a phone sheet, a number field beside each slider and a reset; one-sentence captions with the derivations in Help; the analysis brief as a themed sheet instead of the fixed dark box; Blade Studio gets a Fit button on the 3-D view and one Export sheet. No model or solver changed.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.3.4: UX audit follow-up: the bars, sheets, menus and dialogs this lane added are opaque (the theme card tone over the page colour; light-blue cards are 62% white, so the phone bar and menus let the page show through).
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.3.5: UX audit batch 7 (ocean-lab-explorer SPLIT): two views (Design & sea states / Parts & BOM) with a phone bottom bar, plain stage ladder + gate sentences, Delete this explorer moved to the Stage card ⋯ menu behind an in-page confirm dialog, and non-watertight part banner. Guard: tests/explorer-ux-batch7.test.cjs, tests/engine-explorer-ux-batch7.test.js.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.3.6 (lane mobilesweep2, the phone first-screen sweep of 2026-11-16): the Harvest Siting Console's verdict started 290 px down a 915 px phone (32%) under the title, Brief and Help, a three-line intro and two badges. On a phone the title is for assistive technology only (Today's bar names the console) and the intro steps aside (Help explains the model); Brief and Help keep their row with the badges under it. Guard tests/harvest-phone-first-screen.test.cjs. Presentation only; the desktop is unchanged.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — ocean-lab ("Ocean Lab")
+#
+# An ambient-energy design lab. A person shapes a machine that moves on flow it
+# does not carry — tidal/current harvest, soil-thermal harvest, and the rotor
+# that feeds them — and reads a verdict computed by real models: tidal harmonic
+# superposition, the soil thermal-wave solution, a Hess-Smith vortex panel
+# method, and blade-element momentum theory with Prandtl tip+hub loss. Geometry
+# lofts to a watertight mesh and exports to STL / OBJ / OpenSCAD / DXF.
+#
+# The ENGINE IS BUNDLED — src-routes/engine/ compiled to routes/engine/. Nothing
+# is fetched, nothing is called out to, and there is no LLM in any path here: the
+# numbers are deterministic in-process arithmetic. The one bot (ocean-lab-guide)
+# only reads those results through the tools below and explains them in words.
+#
+# ADR-160 S2 (1.2.0): the 300 mm wave explorer from the design study is a
+# RECORD — an owned vehicle whose design vector a person edits, its "What is not
+# true" limits as rows, and every run recorded against it with the medium it ran
+# in and the engine fingerprints that answered. The stage is computed on read.
+# That is this package's first schema (migrations/001-ocean-lab.sql).
+#
+# ADR-160 S3 (1.3.0): the explorer's PARTS — derived from the record's vector on
+# every read, never stored: each of its eleven watertight parts as a CAD Studio
+# program drawn from the report's drawings, with Open in CAD Studio; the D8
+# portable object each part carries; the bought rows with the masses and prices
+# the report never published left null and named; the displacement budget that
+# gates parts-complete; and a generated design document. No new table.
+#
+# PROVENANCE, stated once and repeated on both surfaces: every site, soil and
+# constituent set is an ILLUSTRATIVE PARAMETER SET over a real model. No survey
+# data. No hardware was built. See the design study in the core repo at
+# docs/research/autonomous-explorer-design-study.md — specifically its "What is
+# not true" section — before quoting a number out of this app.
+#
+# Framework: OSHAL (see docs/adr/085-remote-app-packages-and-registries.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: ocean-lab
+suite: ai-engineering   # ADR-097: primary catalog shelf — exactly one
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: ocean-lab-guide
+      unit: concierge answer
+      tier: T1
+      generation: none
+      degrade: disable
+displayName: Ocean Lab
+description: >-
+  Ambient-energy design lab — model a machine that moves on tidal and current flow or on the
+  soil thermal gradient, size its rotor with real blade-element momentum theory, and export
+  printable geometry. Three surfaces: a harvest siting console (energy budgets, seasonal gap
+  analysis, storage sizing), a blade studio (NACA sections, panel-method polars, Cp sweeps,
+  STL/OBJ/SCAD/DXF export), and the Explorer — the design study's 300 mm wave explorer as a
+  saved vehicle whose sea-state table, year and stage recompute from its design vector, with its
+  eleven parts as CAD Studio programs and a displacement budget that gates the stage. Every
+  model runs in-process and deterministically; every site parameter is illustrative, not
+  surveyed, and no hardware was built.
+version: 1.3.6
+status: active
+scope: person
+# Ocean Lab's own concierge: it reads the deterministic route-backed tools below and explains the lab's terms.
+chatBot: ocean-lab-guide
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: ocean-lab
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/ocean-lab/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# No connectors, and no required app: the engine is bundled and local. Two optional apps: embodied,
+# whose hull drop the Explorer records as a run (ADR-160 S2), and cad-studio, which Open in CAD
+# Studio posts each part's program to (ADR-160 S3).
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [cad-studio, embodied]   # embodied: the Explorer asks it to drop the hull and records the result as a run; cad-studio: Open in CAD Studio POSTs each part's program to it. Absent, each button reports it and nothing else changes
+    tools: []
+    connectors: []
+
+# Kernel skills this app declares (ADR-090 uses: contract, fail-closed at load).
+# `app-dependencies` is the compatibility floor for the tiered dependencies block above: a core
+# that predates required/optional refuses this package instead of installing it without its
+# required dependencies and without its connector allow-list.
+uses:
+  - app-dependencies
+  - test-catalog       # the package's tests are registered with the AI Test Lab (tests/test-lab.yaml)
+
+# The package's Test Lab catalog (ADR-160 S2): every shipped suite with its runner, prerequisites
+# and isolation. Registration does not execute a suite or certify a pass.
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TOOLS — every one is route-backed and deterministic. A bot that calls these
+# gets arithmetic, not an opinion; the numbers are the engine's, never a model's.
+# ─────────────────────────────────────────────────────────────────────────────
+# The concierge. Inline: it reasons over the lab's deterministic tools and never computes a number itself.
+bots:
+  - agentId: 0cea0000-0000-0000-0000-000000000001
+    name: ocean-lab-guide
+    posture: inline
+    persona: personas/ocean-lab-guide.yaml
+    role: ai-engineering/ocean-lab-guide
+    capabilities:
+      - energy-budget-explanation
+      - rotor-design-explanation
+
+tools:
+  - name: ocean-lab-capabilities
+    displayName: Ocean Lab Capabilities
+    type: api
+    category: engineering
+    description: Report the lab's domains, surfaces, and the exact bound tables the routes reject on.
+    executor: { executorType: api, apiEndpoint: "GET /api/ocean-lab/capabilities" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: >-
+      Read-only. Call FIRST when composing a request — the returned limits are the SAME numbers the
+      simulate/solve routes enforce, so pre-validating against them avoids a 400.
+    routingTags: [ocean, energy, capabilities]
+    tags: [ocean-lab, route-backed]
+
+  - name: ocean-lab-sites
+    displayName: Harvest Site Catalogue
+    type: api
+    category: engineering
+    description: List the illustrative tidal sites and soil profiles the harvest simulation accepts, with the route's bound table.
+    executor: { executorType: api, apiEndpoint: "GET /api/ocean-lab/harvest/sites" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: >-
+      These are ILLUSTRATIVE parameter sets, not harmonic constants for any real station. Say so
+      whenever you quote one; never present a result from them as site-specific.
+    routingTags: [ocean, tidal, soil, sites]
+    tags: [ocean-lab, route-backed]
+
+  - name: ocean-lab-simulate
+    displayName: Simulate Energy Budget
+    type: api
+    category: engineering
+    description: Integrate a marine (tidal/current) or ground (soil-thermal) energy budget over time — harvest, loads, state of charge, seasonal gaps, and the perpetual verdict.
+    executor: { executorType: api, apiEndpoint: "POST /api/ocean-lab/harvest/simulate" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        domain: { type: string, enum: [marine, ground] }
+        unit: { type: object }
+        options: { type: object }
+      required: [domain, unit]
+    usageInstructions: >-
+      Quote the verdict fields verbatim. NOTE the load-bearing distinction the model enforces: an
+      annual energy SURPLUS does not mean the machine survives the year — read `longestGapHours`
+      and `minSocFraction` before calling any design perpetual.
+    routingTags: [ocean, energy, budget, simulate]
+    tags: [ocean-lab, route-backed]
+
+  - name: ocean-lab-rotor-solve
+    displayName: Solve Rotor (BEMT)
+    type: api
+    category: engineering
+    description: Solve a blade with blade-element momentum theory — per-station induction, section polars from a vortex panel method, Prandtl tip and hub loss, Glauert high-induction correction, and the resulting power coefficient.
+    executor: { executorType: api, apiEndpoint: "POST /api/ocean-lab/rotor/solve" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        blade: { type: object }
+        flow: { type: object }
+        options: { type: object }
+      required: [blade, flow]
+    usageInstructions: >-
+      Cp is bounded by Betz (16/27 = 0.5926) and the solver approaches it from below — a returned Cp
+      above that is a bug worth reporting, never a result. Small rotors legitimately return far less.
+    routingTags: [ocean, rotor, bemt, aerodynamics]
+    tags: [ocean-lab, route-backed]
+
+  - name: ocean-lab-cp-curve
+    displayName: Cp vs Tip-Speed Ratio
+    type: api
+    category: engineering
+    description: Sweep tip-speed ratio and return the Cp curve plus the peak operating point for a blade.
+    executor: { executorType: api, apiEndpoint: "POST /api/ocean-lab/rotor/cp-curve" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        blade: { type: object }
+        flow: { type: object }
+      required: [blade, flow]
+    usageInstructions: >-
+      The sweep is synchronous and bounded by the route's element-solve ceiling; ask for fewer
+      points rather than retrying a 400.
+    routingTags: [ocean, rotor, cp, sweep]
+    tags: [ocean-lab, route-backed]
+
+  - name: ocean-lab-rotor-harvest
+    displayName: Rotor-Fed Harvest Budget
+    type: api
+    category: engineering
+    description: Run the marine energy budget with the turbine's power coefficient taken from a solved BEMT blade instead of an assumed constant.
+    executor: { executorType: api, apiEndpoint: "POST /api/ocean-lab/rotor/harvest" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        blade: { type: object }
+        site: { type: object }
+        loads: { type: array }
+        storage: { type: object }
+      required: [blade, site]
+    usageInstructions: >-
+      This is the composition worth using — it replaces the hand-assumed Cp in a harvest run with a
+      computed one. Report which Cp it used alongside the verdict.
+    routingTags: [ocean, rotor, energy, harvest]
+    tags: [ocean-lab, route-backed]
+
+  - name: ocean-lab-export
+    displayName: Export Blade Geometry
+    type: api
+    category: engineering
+    description: Loft a blade to a watertight triangle mesh and export it as STL (ascii or binary), OBJ, OpenSCAD or DXF, with the mesh validation report.
+    executor: { executorType: api, apiEndpoint: "POST /api/ocean-lab/rotor/export" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        blade: { type: object }
+        format: { type: string, enum: [stl, stl-binary, obj, scad, dxf] }
+      required: [blade]
+    usageInstructions: >-
+      The response carries a mesh validation report (open edges, non-manifold edges, degenerate
+      facets, Euler characteristic). Surface it — topology being closed is NOT a promise the part is
+      printable, because self-intersection is not checked.
+    routingTags: [ocean, cad, export, stl, mesh]
+    tags: [ocean-lab, route-backed]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COCKPIT UI SURFACES — three, because they are three different jobs: siting an
+# energy budget, shaping the rotor that feeds it, and developing one vehicle as a
+# record (the Explorer). All self-served by this package's route from tools/
+# (ctx.appPackageDir).
+# ─────────────────────────────────────────────────────────────────────────────
+ui:
+  static:
+    - toolName: ocean-lab-harvest-console
+      label: Harvest Console
+      icon: codicon codicon-pulse
+      iframeUrl: /api/ocean-lab/harvest-console
+      section: top
+    - toolName: ocean-lab-blade-studio
+      label: Blade Studio
+      icon: codicon codicon-settings-gear
+      iframeUrl: /api/ocean-lab/blade-studio
+      section: top
+    # ADR-160 S2: the explorer as a record — its stage (with the sentence that fabricable is
+    # not a safety claim), the sea-state table, the open limits and the recorded runs; S3: its
+    # parts, the displacement budget, Open in CAD Studio and the generated design document.
+    - toolName: ocean-lab-explorer
+      label: Explorer
+      icon: codicon codicon-rocket
+      iframeUrl: /api/ocean-lab/explorer
+      section: top
+
+# One mounted factory composing every half — harvest, rotor, and (ADR-160 S2) the
+# vehicle record under /api/ocean-lab/vehicles, owner-scoped on the framework's
+# GUC-stamped pool. requiresAuth is TRUE and is the real guard:
+# express-openid-connect runs authRequired:false, so an unwrapped packaged route is
+# anonymous — and these routes integrate up to two million synchronous timesteps,
+# which is a denial of service against the controller's only thread, not merely a
+# slow response.
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/ocean-lab/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/ocean-lab-routes.js
+    factory: createOceanLabRoutes
+    mountPath: /api/ocean-lab
+    requiresAuth: true
+    requiresContext: true
+
+# The app's own schema (ADR-160 S2): the vehicle record, its limit rows and its runs, each
+# with FORCEd owner RLS, applied on install. The harvest and rotor routes still compute on
+# demand from the posted design and store nothing.
+migrations:
+  - migrations/001-ocean-lab.sql
+
+# RIBBON VISIBILITY — focus mode for /cockpit?app=ocean-lab
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: true
+  defaultView: ocean-lab-harvest-console
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare an analysis document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

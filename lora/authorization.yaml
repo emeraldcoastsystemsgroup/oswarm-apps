@@ -1,0 +1,104 @@
+# Editing-only source role; privileged generation, training and sending remain separately bound.
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | First LoRA authorization catalog (ADR-149). The GPU worker's callbacks move onto the kernel's signed-package-callbacks rail, which the loader admits only for a package that imports a catalog, so every LoRA route, the director bot and the worker callbacks are bound to named permissions here. Until now LoRA had no catalog and, under enforce, answered only callers holding the application's app-admin assignment.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Bind POST /characters/starter to lora.configure. GET /characters no longer provisions the caller's starter character (a GET is admitted read-only and must not write), so the studio asks for it explicitly with this write; a viewer, who may only read, cannot create one.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Bind DELETE /characters/:subject to lora.configure. A character could not be deleted at all; deleting one is a write like creating it, so a viewer cannot.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Bind the director's read tools lora-characters (GET /characters) and lora-models (GET /models) to lora.read, the permission their routes need.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Bind GET /worker to lora.read. The studio reads it once on open to learn whether a GPU worker is registered and withholds its training actions where none is (UX audit 2026-11-06).
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Bind GET /ui/photo-upload.mjs to app.open, GET /dataset/:imageId/preview to lora.read, and POST /dataset/upload to lora.configure so multi-photo device uploads with crop and caption stage under owner-scoped dataset authority (RP-LORA-01).
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.10.6 (CREATE-TOOL-LORA-05, -13): bind lora-scorecard, lora-dataset, lora-create-character, lora-train, lora-validate, lora-improve, lora-activate-model, lora-overnight-toggle, lora-delete-character, lora-dataset-import, and lora-delete-model under bindings.tools using existing permissions only.
+#
+# One resource with `own` scope only. Row ownership is still enforced by each route's owner
+# predicate and the tables' forced row-level security; the catalog decides which named permission a
+# request needs. Bindings are matched on the path relative to whichever LoRA mount owns the request,
+# so one entry covers every mount that serves that method and path (GET / is both the Home summary
+# and the readiness smoke; POST / is the worker's JSON callback). Worker callbacks run as the owner
+# the callback grant names and need that owner's current lora.execute.
+
+version: 1
+resources:
+  lora: { scopes: [own] }
+permissions:
+  app.open: { resource: lora, effect: read, minimumTier: viewer }
+  lora.read: { resource: lora, effect: read, minimumTier: viewer }
+  lora.configure: { resource: lora, effect: write, minimumTier: editor }
+  lora.source.change: { resource: lora, effect: write, minimumTier: editor }
+  lora.execute: { resource: lora, effect: execute, minimumTier: editor }
+roles:
+  viewer:
+    tier: viewer
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: lora.read, scope: own }
+  trainer:
+    tier: editor
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: lora.read, scope: own }
+      - { permission: lora.configure, scope: own }
+      - { permission: lora.source.change, scope: own }
+      - { permission: lora.execute, scope: own }
+  source-editor:
+    tier: editor
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: lora.read, scope: own }
+      - { permission: lora.source.change, scope: own }
+bindings:
+  http:
+    - { id: studio, method: GET, path: /ui, allOf: [app.open] }
+    - { id: studio-photo-upload-script, method: GET, path: /ui/photo-upload.mjs, allOf: [app.open] }
+    - { id: summary, method: GET, path: /, allOf: [lora.read] }
+    - { id: characters-read, method: GET, path: /characters, allOf: [lora.read] }
+    - { id: worker-read, method: GET, path: /worker, allOf: [lora.read] }
+    - { id: models-read, method: GET, path: /models, allOf: [lora.read] }
+    - { id: scorecard-read, method: GET, path: /scorecard, allOf: [lora.read] }
+    - { id: cell-image-read, method: GET, path: /cell-image, allOf: [lora.read] }
+    - { id: editor-contract, method: GET, path: /editor-contract, allOf: [lora.read] }
+    - { id: editor-character-read, method: GET, path: /characters/:subject/editor, allOf: [lora.read] }
+    - { id: editor-character-write, method: PATCH, path: /characters/:subject/editor, allOf: [lora.source.change] }
+    - { id: editor-caption-read, method: GET, path: /dataset/:imageId/caption, allOf: [lora.read] }
+    - { id: editor-caption-write, method: PATCH, path: /dataset/:imageId/caption, allOf: [lora.source.change] }
+    - { id: editor-caption-retry, method: POST, path: /dataset/:imageId/caption/retry, allOf: [lora.source.change] }
+    - { id: dataset-preview-read, method: GET, path: /dataset/:imageId/preview, allOf: [lora.read] }
+    - { id: dataset-read, method: GET, path: /dataset, allOf: [lora.read] }
+    - { id: characters-create, method: POST, path: /characters, allOf: [lora.source.change] }
+    - { id: characters-starter, method: POST, path: /characters/starter, allOf: [lora.source.change] }
+    - { id: character-delete, method: DELETE, path: /characters/:subject, allOf: [lora.source.change] }
+    - { id: autonomous, method: POST, path: /characters/:subject/autonomous, allOf: [lora.execute] }
+    - { id: active-version, method: POST, path: /characters/:subject/active, allOf: [lora.configure] }
+    - { id: model-delete, method: DELETE, path: /models/:subject/:version, allOf: [lora.configure] }
+    - { id: dataset-import, method: POST, path: /dataset/import, allOf: [lora.configure] }
+    - { id: dataset-upload, method: POST, path: /dataset/upload, allOf: [lora.configure] }
+    - { id: train, method: POST, path: /train, allOf: [lora.execute] }
+    - { id: validate, method: POST, path: /validate, allOf: [lora.execute] }
+    - { id: improve, method: POST, path: /improve, allOf: [lora.execute] }
+    - { id: improve-overnight, method: POST, path: /improve-overnight, allOf: [lora.execute] }
+    - { id: worker-callback, method: POST, path: /, allOf: [lora.execute] }
+    - { id: worker-cell-image, method: POST, path: /cell-image, allOf: [lora.execute] }
+    - { id: worker-dataset-download, method: POST, path: /dataset-download/:imageId, allOf: [lora.execute] }
+  bots:
+    - { id: a0000000-0000-0000-0000-000000000065, allOf: [lora.read] }
+  tools:
+    - { id: lora-characters, allOf: [lora.read] }
+    - { id: lora-models, allOf: [lora.read] }
+    - { id: lora-scorecard, allOf: [lora.read] }
+    - { id: lora-dataset, allOf: [lora.read] }
+    - { id: lora-create-character, allOf: [lora.source.change] }
+    - { id: lora-train, allOf: [lora.execute] }
+    - { id: lora-validate, allOf: [lora.execute] }
+    - { id: lora-improve, allOf: [lora.execute] }
+    - { id: lora-activate-model, allOf: [lora.configure] }
+    - { id: lora-overnight-toggle, allOf: [lora.execute] }
+    - { id: lora-delete-character, allOf: [lora.source.change] }
+    - { id: lora-dataset-import, allOf: [lora.configure] }
+    - { id: lora-delete-model, allOf: [lora.configure] }
+    - { id: lora-editor-contract, allOf: [lora.read] }
+    - { id: lora-editor-character, allOf: [lora.read] }
+    - { id: lora-editor-caption, allOf: [lora.read] }
+    - { id: lora-editor-character-edit, allOf: [lora.source.change] }
+    - { id: lora-editor-caption-edit, allOf: [lora.source.change] }
+    - { id: lora-editor-caption-retry, allOf: [lora.source.change] }

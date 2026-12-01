@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Monsters — Flashcard Builder</title>
+<!--
+  CHANGE LOG
+  ---------------------------------------------------------------------------
+  SEQ | AUTHOR                                    | DESCRIPTION
+  ---------------------------------------------------------------------------
+  1   | maintainer@emeraldcoastsystemsgroup.com   | Flashcard builder: manual set creation with quick fill from pasted notes and class auto-build
+  2   | maintainer@emeraldcoastsystemsgroup.com   | Little Monsters design system: shared theme bootstrap (classroom default), package stylesheet and page frame replace the per-page theme reader, glass and literal palette; hero, cards, fields and status lines use the system. Role truth: the class picker and "Build a set from my class" appear only for a teacher/admin and list only classes they teach (the store's write rule); students build private sets; a saved set links straight to the hub
+  3   | maintainer@emeraldcoastsystemsgroup.com | Topic focus field: build flashcards on any topic, or a full topic pack (summary, PowerPoint, flashcards) through /process-transcript.
+  ---------------------------------------------------------------------------
+-->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js" data-theme-default="classroom"></script>
+<link rel="stylesheet" href="/api/education/education.css">
+<style>
+  /* A front/back card row: two inputs and a 44px remove control; stacks on phones. */
+  .card-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--lm-touch); gap: 8px; align-items: center; margin-bottom: 8px; }
+  @media (max-width: 640px) {
+    .card-row { grid-template-columns: minmax(0, 1fr) var(--lm-touch); }
+    .card-row .card-row-del { grid-row: 1 / span 2; grid-column: 2; }
+  }
+</style>
+</head>
+<body>
+<main class="lm-page is-narrow">
+  <header class="lm-hero">
+    <div>
+      <div class="lm-eyebrow">Card maker</div>
+      <h1 class="lm-display">Build a set.</h1>
+      <p class="lm-lead">Make your own cards — type them in, or paste your notes and each line becomes a card.</p>
+      <div class="lm-hero-actions"><a class="lm-btn lm-btn-ghost" href="/api/education/flashcards-hub">My flashcards →</a></div>
+    </div>
+    <img class="lm-hero-art" src="/api/education/logo-256.png" alt="" width="168" height="162">
+  </header>
+
+  <div class="lm-stack">
+    <section class="lm-card">
+      <div class="lm-field"><label for="title">Set title</label><input id="title" placeholder="e.g. Chapter 5 terms"></div>
+      <div class="lm-field hide" id="classField">
+        <label for="classSel">Class</label>
+        <select id="classSel"><option value="">Just for me (private set)</option></select>
+        <div class="lm-help">A class set is shared with everyone in that class. Only classes you teach are listed.</div>
+      </div>
+      <div class="lm-help" id="privateNote">This set is private to you. Sets your teacher shares with a class show up on their own.</div>
+    </section>
+
+    <section class="lm-card">
+      <h3>⚡ Quick fill from notes</h3>
+      <p class="lm-help lm-mb-sm">Paste lines like <b>term: definition</b> (or <b>term - definition</b>) and each line becomes a card.</p>
+      <div class="lm-field"><textarea id="paste" rows="4" placeholder="Mitochondria: the powerhouse of the cell&#10;Photosynthesis - how plants make food from sunlight"></textarea></div>
+      <button type="button" class="lm-btn lm-btn-ghost" onclick="fromText()">Make cards from notes</button>
+    </section>
+
+    <section class="lm-card">
+      <h3 class="lm-mb-sm">✍️ Cards</h3>
+      <div id="cards"></div>
+      <div class="lm-row is-wrap lm-mt-md">
+        <button type="button" class="lm-btn lm-btn-ghost" onclick="addRow()">＋ Add a card</button>
+        <button type="button" class="lm-btn lm-btn-primary" onclick="saveSet()">💾 Save my set</button>
+      </div>
+      <div class="lm-status lm-mt-md" id="msg" role="status"></div>
+    </section>
+
+    <section class="lm-card hide" id="aiCard">
+      <h3>🤖 Auto-build Flashcards or Full Topic Pack (Summary + PowerPoint + Flashcards)</h3>
+      <p class="lm-help lm-mb-sm">Pick one of your classes above and optionally enter a specific topic. Little Monsters will generate flashcards or a complete study pack (Summary Notes, PowerPoint <code>.pptx</code>, and Flashcards) grounded in your class textbook and materials.</p>
+      <div class="lm-field">
+        <label for="aiTopic">Topic focus (optional — or type any topic!)</label>
+        <input id="aiTopic" placeholder="e.g. Solving Linear Equations, Photosynthesis, The Bill of Rights…">
+      </div>
+      <div class="lm-row is-wrap">
+        <button type="button" class="lm-btn lm-btn-soft" onclick="aiGenerate()" id="aiBtn">🃏 Build Flashcards on Topic</button>
+        <button type="button" class="lm-btn lm-btn-primary" onclick="aiGeneratePack()" id="aiPackBtn">✨ Full Topic Pack (Summary + PowerPoint + Flashcards)</button>
+      </div>
+      <div class="lm-status lm-mt-md" id="aiMsg" role="status"></div>
+    </section>
+  </div>
+</main>
+
+<script src="/api/education/mascot.js?v=4"></script>
+<script>
+var esc = window.LM.esc;
+var me = null;
+function isTeacher() { return !!me && (me.role === 'teacher' || me.role === 'admin'); }
+function status(id, text, isError) { var el = document.getElementById(id); el.textContent = text || ''; el.classList.toggle('is-error', !!isError); }
+
+/** Load accessible classes so both students and teachers can build AI topic flashcards and study packs. */
+async function loadClasses() {
+  var mine = [];
+  try {
+    var r = await fetch('/api/education/classes');
+    if (r.ok) {
+      var all = (await r.json()).classes || [];
+      mine = isTeacher() ? all.filter(function (c) { return me.role === 'admin' || c.teacher_student_id === me.studentId; }) : all;
+      if (!mine.length) mine = all;
+    }
+  } catch (e) { mine = []; }
+  var sel = document.getElementById('classSel');
+  mine.forEach(function (c) { var o = document.createElement('option'); o.value = c.class_id; o.textContent = c.name + (c.subject ? (' · ' + c.subject) : ''); sel.appendChild(o); });
+  var pre = new URLSearchParams(window.location.search).get('classId');
+  if (pre && mine.some(function (c) { return c.class_id === pre; })) sel.value = pre;
+  else if (mine.length && !sel.value) sel.value = mine[0].class_id;
+  if (mine.length) {
+    document.getElementById('classField').classList.remove('hide');
+    if (isTeacher()) document.getElementById('privateNote').classList.add('hide');
+    document.getElementById('aiCard').classList.remove('hide');
+  }
+}
+function addRow(front, back) {
+  var d = document.createElement('div'); d.className = 'card-row';
+  d.innerHTML = '<input class="lm-input f" placeholder="Front (term / question)" aria-label="Front" value="' + esc(front || '') + '">' +
+    '<input class="lm-input b" placeholder="Back (definition / answer)" aria-label="Back" value="' + esc(back || '') + '">' +
+    '<button type="button" class="lm-btn lm-btn-ghost lm-btn-icon card-row-del" title="Remove" aria-label="Remove card">✕</button>';
+  d.querySelector('.card-row-del').onclick = function () { d.remove(); };
+  document.getElementById('cards').appendChild(d);
+}
+function fromText() {
+  var lines = document.getElementById('paste').value.split('\n');
+  var n = 0;
+  lines.forEach(function (ln) {
+    ln = ln.trim(); if (!ln) return;
+    var m = ln.split(/\s*[:\-–]\s+/); if (m.length >= 2) { addRow(m[0], m.slice(1).join(' - ')); n++; }
+  });
+  document.getElementById('paste').value = '';
+  status('msg', n ? ('Added ' + n + ' card' + (n > 1 ? 's' : '') + ' — edit or save.') : 'Use "term: definition" on each line.', !n);
+}
+function collect() {
+  var rows = document.querySelectorAll('#cards .card-row'), cards = [];
+  rows.forEach(function (r) { var f = r.querySelector('.f').value.trim(), b = r.querySelector('.b').value.trim(); if (f && b) cards.push({ front: f, back: b }); });
+  return cards;
+}
+async function saveSet() {
+  var title = document.getElementById('title').value.trim() || 'My cards';
+  var classId = isTeacher() ? (document.getElementById('classSel').value || null) : null;
+  var cards = collect();
+  if (!cards.length) { status('msg', 'Add at least one card (front and back).', true); return; }
+  status('msg', 'Saving…');
+  try {
+    var r = await fetch('/api/education/flashcards/sets', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ classId: classId, title: title, sourceType: 'manual', cards: cards }) });
+    var d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'save failed');
+    var msg = document.getElementById('msg');
+    msg.classList.remove('is-error');
+    msg.innerHTML = 'Saved “' + esc(title) + '” (' + cards.length + (cards.length === 1 ? ' card' : ' cards') + '). 🎉 <a href="/api/education/flashcards-hub">Study it in My flashcards →</a>';
+    window.LM.toast('Saved “' + title + '”');
+    document.getElementById('cards').innerHTML = ''; addRow();
+  } catch (e) { status('msg', 'Could not save: ' + e.message, true); }
+}
+async function aiGenerate() {
+  var classId = document.getElementById('classSel').value;
+  var topic = (document.getElementById('aiTopic').value || document.getElementById('title').value || '').trim();
+  if (!classId) { status('aiMsg', 'Pick one of your classes first.', true); return; }
+  var btn = document.getElementById('aiBtn'); btn.disabled = true;
+  status('aiMsg', 'Your monster is reading your class notes' + (topic ? ' for "' + topic + '"' : '') + '…');
+  try {
+    var setId = null, cardCount = 0, setTitle = topic ? ('Topic: ' + topic) : 'Class flashcards';
+    if (isTeacher()) {
+      var r = await fetch('/api/education/flashcards/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ classId: classId, topic: topic || undefined })
+      });
+      var d = await r.json();
+      if (!r.ok) throw new Error(d.error || d.reason || 'generation unavailable');
+      setId = d.setId;
+      cardCount = (d.cards || []).length;
+      setTitle = d.title || setTitle;
+    } else {
+      var effectiveTopic = topic.length >= 3 ? topic : 'Core class concepts and key vocabulary';
+      var r2 = await fetch('/api/education/process-transcript', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ classId: classId, topic: effectiveTopic, title: 'Topic: ' + effectiveTopic })
+      });
+      var d2 = await r2.json();
+      if (!r2.ok) throw new Error(d2.error || 'generation unavailable');
+      setId = d2.flashcardSetId;
+      cardCount = (d2.flashcards || []).length;
+      setTitle = d2.title || setTitle;
+    }
+    var el = document.getElementById('aiMsg');
+    el.classList.remove('is-error');
+    el.innerHTML = 'Made “' + esc(setTitle) + '” (' + cardCount + ' cards)! 🎉 ' +
+      (setId ? '<a href="/api/education/flashcards?setId=' + encodeURIComponent(setId) + '&classId=' + encodeURIComponent(classId) + '">Study now →</a> · ' : '') +
+      '<a href="/api/education/flashcards-hub">All sets →</a>';
+    window.LM.toast('Built flashcards from your class');
+  } catch (e) { status('aiMsg', 'Could not build: ' + e.message, true); }
+  btn.disabled = false;
+}
+async function aiGeneratePack() {
+  var classId = document.getElementById('classSel').value;
+  var topic = (document.getElementById('aiTopic').value || document.getElementById('title').value || '').trim();
+  if (!classId) { status('aiMsg', 'Pick one of your classes first.', true); return; }
+  if (topic.length < 3) { status('aiMsg', 'Type a topic in "Topic focus" above (at least 3 characters).', true); document.getElementById('aiTopic').focus(); return; }
+  var btn = document.getElementById('aiPackBtn'); btn.disabled = true;
+  status('aiMsg', 'Generating Summary Notes, PowerPoint (.pptx), and Flashcards for "' + topic + '"…');
+  try {
+    var r = await fetch('/api/education/process-transcript', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ classId: classId, topic: topic, title: 'Topic: ' + topic })
+    });
+    var d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'generation unavailable');
+    var el = document.getElementById('aiMsg');
+    el.classList.remove('is-error');
+    var links = [];
+    if (d.pptx && d.pptx.downloadUrl) links.push('<a class="lm-btn lm-btn-primary lm-btn-sm" href="' + esc(d.pptx.downloadUrl) + '" download>⬇ PowerPoint (.pptx)</a>');
+    if (d.lectureId) links.push('<a class="lm-btn lm-btn-soft lm-btn-sm" href="/api/education/presentation?lectureId=' + encodeURIComponent(d.lectureId) + '&classId=' + encodeURIComponent(classId) + '">▶ Slide Deck (' + ((d.slides || []).length) + ')</a>');
+    if (d.flashcardSetId) links.push('<a class="lm-btn lm-btn-soft lm-btn-sm" href="/api/education/flashcards?setId=' + encodeURIComponent(d.flashcardSetId) + '&classId=' + encodeURIComponent(classId) + '">🃏 Flashcards (' + ((d.flashcards || []).length) + ')</a>');
+    el.innerHTML = '<div><strong>✨ Created Topic Study Pack for “' + esc(topic) + '”!</strong></div><div class="lm-row is-wrap lm-mt-sm">' + links.join(' ') + '</div>' +
+      (d.notes ? '<div class="lm-card is-inset lm-mt-sm" style="white-space:pre-wrap;font-size:13px;max-height:220px;overflow:auto">' + esc(d.notes) + '</div>' : '');
+    window.LM.toast('Created Summary, PowerPoint & Flashcards!');
+  } catch (e) { status('aiMsg', 'Could not build study pack: ' + e.message, true); }
+  btn.disabled = false;
+}
+
+addRow(); addRow();
+(async function () { me = await window.LM.me(); await loadClasses(); })();
+</script>
+</body>
+</html>

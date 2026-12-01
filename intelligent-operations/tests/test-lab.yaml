@@ -1,0 +1,1140 @@
+# CHANGE LOG
+# 48 | maintainer@emeraldcoastsystemsgroup.com | 1.9.8 (NAV-02): register operations-nav-phone (tests/operations-nav-phone.test.cjs: single-row phone horizontal scrollable navigation and tab strips with >=44px nowrap touch targets, <=60px primary nav height, active-item reveal and zero document overflow at 412x915 and 360x800, plus embedded phone and 1440x900 desktop checks).
+# 49 | maintainer@emeraldcoastsystemsgroup.com | Register summary-tools-routes (tests/summary-tools-routes.test.cjs: mounted HTTP route, forced-RLS ownership isolation, and 401 refusal coverage for ops-response-plans GET /summary/responses and ops-anomalies GET /summary/anomalies).
+# 50 | maintainer@emeraldcoastsystemsgroup.com | Register ops-handoffs on swarm-handoff and operator-workspace, and ops-investigations on investigation-handoff and operator-workspace.
+# 51 | maintainer@emeraldcoastsystemsgroup.com | 1.9.12: register heartbeat-cost (tests/heartbeat-cost.test.cjs: the statements of an unchanged heartbeat at the SQL seam, the open bucket closed once per slot, well-formed rows after the upgrade, Systems standing and Disconnect keeping the open bucket, and a fresh telemetry batch).
+# 52 | maintainer@emeraldcoastsystemsgroup.com | 1.9.13: register investigation-dedupe (tests/investigation-dedupe.test.cjs: one automatic investigation per alert type, environment and resource id inside the person's window, linked repeats, the window setting, and the person's own start of a repeat).
+# 53 | maintainer@emeraldcoastsystemsgroup.com | 1.9.13: register tick-budget (tests/tick-budget.test.cjs: a tick handed a backlog it cannot finish ends inside its budget and the backlog drains over ticks, each delivery decided and captured once; per-item statement counts for evaluation and capture).
+# 54 | maintainer@emeraldcoastsystemsgroup.com | 1.9.14: heartbeat-cost also expects a repeating installation scan kept two hours, a change two days and the newest always kept.
+# 55 | maintainer@emeraldcoastsystemsgroup.com | 1.9.15: heartbeat-cost expects open buckets to close once an hour at the installation's own moment, in one write per day, and a row from 1.9.12-1.9.14 to keep its bucket.
+# 47 | maintainer@emeraldcoastsystemsgroup.com | 1.9.7 (R21): register response-manifest-diff (tests/response-manifest.test.cjs: deterministic response-plan manifest builder, bounded line-by-line unified diff, plan-to-plan comparison, explicit non-authorization notice, XSS-safe textContent diff rendering, stale-response guard, 403 refusal clearing, and 1440x900/412x915 layout fit).
+# 46 | maintainer@emeraldcoastsystemsgroup.com | 1.9.6 (R14): register kubernetes-node-alerts (tests/node-alerts.test.cjs: kubernetes-node alert schema/intake, Alertmanager ingest mapping, OTLP telemetry & evidence inventory facts, temporal graph RUNS_ON correlation, historical as-of fidelity, automatic tick correlation, sandbox replay, and Systems/Explorer UI projection).
+# 45 | maintainer@emeraldcoastsystemsgroup.com | 1.9.5 (Option 1 — Ticket + Per-User Workspace + Workflow): register ops-specialist-workflow (tests/ops-specialist-workflow.test.cjs: untrimmed >4,000-char packets up to 64 KiB on ops-specialist tickets, getAcceptedWork digest verification, confirmed Stop ticket cancellation, access-clear safety, and ops-concierge chat window) replacing ops-chat-turn-contract, and update ops-one-chat-window for ops-concierge.
+# 44 | maintainer@emeraldcoastsystemsgroup.com | 1.9.4 review fix: register ops-chat-turn-contract (tests/ops-chat-turn-contract.test.cjs: whole marked packets within the window limit, correlated Ask settlement, shared Stop ends the console request, no staging after an access clear).
+# 43 | maintainer@emeraldcoastsystemsgroup.com | 1.9.4: register ops-one-chat-window (tests/ops-one-chat-window.test.cjs: Cloud & SSH commands, Console and Pod console mount jarvis-chat-frame.js as ops-rca-specialist, and Today opens ops-concierge, at 1440x900 and 412x915 touch).
+# 42 | maintainer@emeraldcoastsystemsgroup.com | 1.9.3: register phone-first-screen (lane mobilesweep2).
+# 41 | maintainer@emeraldcoastsystemsgroup.com | 1.9.2: register product-name (tests/product-name.test.cjs: person-facing copy names the product Open Swarm; technical identifiers keep oshal; OSHAL Node component wording stays unchanged).
+# 40 | maintainer@emeraldcoastsystemsgroup.com | Align Test Lab catalog declarations with the kernel loader contract (closed sideEffects enum on cases 28..43, quoted flow-mapping cleanup strings containing commas, <=1000-character purpose summaries on monitor-enroll-prepare and monitor-enroll-otlp, and quoted colon-containing expectation on monitor-enroll-token-controls).
+# 36 | maintainer@emeraldcoastsystemsgroup.com | 1.8.1 (Monitoring Trust M2 rework): update monitoring-trust-m2 (tests/monitoring-trust-m2.test.cjs: verify package code never touches oshal.current_sub or set_config, enrollment prepare with headless/Windows/macOS/config-pack and optional device trust metadata, removed-source topology scan filtering and discovery auto-disable, and Systems device trust controls in Chromium).
+# 37 | maintainer@emeraldcoastsystemsgroup.com | 1.8.3, T71: percolation-reduction also expects rule generations to rotate (an activation retires the unbound ones once older than an hour).
+# 38 | maintainer@emeraldcoastsystemsgroup.com | 1.9.0, concierge audit batch 2b: register create-concierge (the front desk is ops-concierge; ops-rca-specialist and ops-incident-reviewer stay the RCA workers).
+# 39 | maintainer@emeraldcoastsystemsgroup.com | 1.9.1, the store-gate step made deterministic (T89): percolation-reduction also expects the add-block seal, and git-explorer expects one load of the screen while the page starts.
+# 35 | maintainer@emeraldcoastsystemsgroup.com | 1.8.0 (Monitoring Trust M2): register monitoring-trust-m2 (tests/monitoring-trust-m2.test.cjs: shared monitoring scope across operators and monitoring service principals, automatic idempotent migration of legacy personal-scope records, removed-source topology scan filtering and discovery auto-disable, and Systems device trust controls in Chromium).
+# 34 | maintainer@emeraldcoastsystemsgroup.com | 1.7.0 (oshal-kernel ADR-216, lane S2): register monitor-enroll-otlp (tests/otlp-ingest.test.cjs: an OpenTelemetry Collector's OTLP/JSON metrics as one heartbeat, the six alerts evaluated with the rules' windows, logs and traces ignored, 410, Disconnect with the history kept) and monitor-enroll-token-controls (tests/installations-screen.test.cjs: the card's last delivery, Rotate token and Disconnect in Chromium); monitored-installations also expects an OTLP-only installation to go silent and recover; monitor-enroll-prepare now expects an OpenTelemetry agent answered with /ingest/otlp/<id> and both prefixes declared; monitor-enroll-screen expects the OpenTelemetry install line.
+# 33 | maintainer@emeraldcoastsystemsgroup.com | 1.6.0 (oshal-kernel ADR-216, lane S1): register monitor-enroll-prepare (tests/enroll-prepare.test.cjs: the prepare route the kernel runs as the approving person, on real SQL and the real percolator) and monitor-enroll-screen (tests/installations-screen.test.cjs: Monitor an installation in Chromium); remove-source now expects 410 {gone} for a removed source's alerts, the producer tokens naming it revoked from its card, and a source saved again taking reports.
+# 32 | maintainer@emeraldcoastsystemsgroup.com | 1.5.3: register remove-source (tests/remove-source.test.cjs over the real router and SQL, and the Systems card in Chromium in tests/installations-screen.test.cjs): backlog P5-55b, the stopped fleet observer's six made-up installations, and no way to take a source out.
+# 31 | maintainer@emeraldcoastsystemsgroup.com | 1.5.2: register search-disk-guard (tests/search-disk-guard.test.cjs: the installer's search disk check judged against a real OpenSearch); the engine container contract also expects the installer to refuse to finish until the running search reports the free-space watermarks and no index-create block; monitoring-desks also expects every rule index a fresh person's tick published to be gone once the engine fixture closes (the leak that filled the gate's test search on 2026-11-09).
+# 30 | maintainer@emeraldcoastsystemsgroup.com | Register the four desks (spec lanes/monitoring-four-desks-spec-2026-11-08.md): monitoring-desks (tests/desks.test.cjs, tests/desks-authorization.test.cjs: defaults, activation on the tick, the desk reads, topic routing, composites) and monitoring-desks-screen (tests/desks-screen.test.cjs: the four tabs at 390x844 and 412x915); first-use-processing now expects the first tick to activate the desks.
+# 29 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06: datacenter-replay also covers Replay a sample all-or-nothing (refused rules save nothing, a stopped run removes what it saved, leftovers offered, only synthetic sources discarded) and Live context reading its detector on open.
+# 28 | maintainer@emeraldcoastsystemsgroup.com | Register default/disabled first-use tick safety against real SQL; existing silence-watch opt-in remains separate.
+# 27 | maintainer@emeraldcoastsystemsgroup.com | Register the Your computers guard (tests/computers.test.cjs, kernel ADR-206).
+# 26 | maintainer@emeraldcoastsystemsgroup.com | Register the monitored installations guard (tests/installations.test.cjs); ingest expects one event per occurrence of an alert.
+# 25 | maintainer@emeraldcoastsystemsgroup.com | git-explorer expects a late provider-switch load to leave a newer refusal on screen.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | investigation-handoff and operator-workspace expect Investigate again, alert labels and the incident card among more than 1,000 other tickets.
+# 23 | maintainer@emeraldcoastsystemsgroup.com | Register the Your SSH connection guard (tests/ssh-connection.test.cjs): the browser-side key check, the exact credential, and the shipped Connections page against a kernel-shaped fake.
+# 22 | maintainer@emeraldcoastsystemsgroup.com | Register the native migration grammar guard (btree-only indexes, no CONCURRENTLY, no WITH): migration 031's GIN expression index refused the whole declared set on the native kernel (2026-11-03).
+# 21 | maintainer@emeraldcoastsystemsgroup.com | The engine container contract bullet no longer calls Check detection service the only control that reports the engine state; publishing, previewing and evaluating report the same (third review, 2026-11-03).
+# 20 | maintainer@emeraldcoastsystemsgroup.com | Prerequisite keys take the dependency: form the native test runtime advertises (oshal-kernel crates/host-process/test-runtime/runner.cjs offers only runner:node-test, runner:vitest, fixture:core-checkout, dependency:express, dependency:js-yaml, dependency:playwright and browser:chromium; any other key answers pending prerequisites_unavailable, so a case naming one never runs). All 17 toolchain: keys are renamed, the store norm of the trading and kalshi catalogs - toolchain:js-yaml and toolchain:express to dependency:js-yaml and dependency:express (1 case), toolchain:playwright to dependency:playwright (8 cases) and toolchain:playwright-chromium to dependency:playwright plus browser:chromium (8 cases). The engine container contract's bullets follow the installer's proven link restart, the route's busy hello and the closing step naming the real control.
+# 19 | maintainer@emeraldcoastsystemsgroup.com | The engine container contract also covers the route's install-hint refusal and the installer's link-unit restart (store gate check-engine-container-pattern.mjs).
+# 18 | maintainer@emeraldcoastsystemsgroup.com | Register the Spark engine container contract (compose shape and installer, no Docker).
+# 17 | maintainer@emeraldcoastsystemsgroup.com | Register the owner runbook guard.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | Register the Alertmanager producer adapter guard.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | Register the transactional intake guard, the one test file the catalog did not list.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | Register the scheduled discovery guard.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | Register the Git explorer guard.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Register the Jarvis attention guard.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Register the provisioning guard.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Register the swarm hand-off guard.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Register the live cluster explorer and automatic investigation guards.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Register the native SQL form guard.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Register the Git promotion guard.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Register the node explorer and command helper guards.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Register the anomaly service and automatic correlation guards.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register the response-stage guard (approved exec, verified recovery, ticket update) with disposable SQL and Chromium prerequisites.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Register the one-time communication acceptance guard without contacting real recipients.
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register Systems projection, renderer and controller checks alongside the existing package cases.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Register retained telemetry and actual host/cloud replay acceptance.
+version: 1
+cases:
+  - id: first-use-processing
+    name: First-use tick with default or disabled evaluation
+    purpose: Verify that a fresh person's first tick activates the four desks (sources, mappings, default policies through the real percolator, processing list) and nothing else - no connector, ticket or notification - that later ticks do no work and call no engine, and that explicitly disabled evaluation with eligible admitted data still evaluates, captures, discovers, investigates and notifies nothing.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/first-use-processing.test.cjs] }
+    expected:
+      - The first tick creates the four desk sources and publishes their default policies, and sends, opens and reaches nothing.
+      - Repeated ticks after that make no engine, connector, ticket or notification call.
+      - Disabled evaluation leaves pending admitted data undecided and creates no work or message.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, service:opensearch]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role and delete its rules index. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: one-time-communication-guard
+    name: One-time authorized notification acceptance
+    purpose: Verify durable pre-send reservations, lost-ack holds and muted test topics using filesystem state and an explicit native API fixture.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/communications.test.cjs] }
+    expected:
+      - Exactly one initial attempt per authorized channel is reserved before any possible send.
+      - Reopening an accepted or uncertain test never sends again and test routes are muted.
+      - Missing transports and changed destinations refuse before an additional send.
+    prerequisites: [runner:node-test, runtime:python3]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Remove the temporary fixture ledger; no real recipient or cluster is contacted. }
+    limits: { timeoutMs: 15000, maxMemoryMb: 128 }
+    installation: never
+  - id: native-sql-forms
+    name: Package SQL stays within the native interpreter's forms
+    purpose: "Refuse row-value (tuple) comparisons against bind parameters anywhere in the route source; the native package SQL interpreter rejects them (installed lab, 2026-10-22). The installed live anomaly run is the boundary proof."
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-sql-forms.test.cjs] }
+    expected:
+      - No route compares a column list with a bind-parameter list.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000, maxMemoryMb: 128 }
+    installation: never
+  - id: git-promotion
+    name: Git promotion and break-glass reconciliation
+    purpose: "Verify server-held file bytes and manifest, one reservation per plan/path/destination, break-glass reconciliation only after an execution with a 24-hour deadline and overdue marking, bounded github.com/gitlab.com reports, owner isolation, and the shipped panel driving the GitHub base-branch, tree, commit, ref, pull request and workflow dispatch sequence with a fresh confirmation per write."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/git-promotion.test.cjs] }
+    expected:
+      - The committed files equal the stored plan artifacts byte for byte, plus a manifest.
+      - A second promotion of the same plan and destination creates no second branch.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role; no provider is contacted. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: node-explorer
+    name: Node facts and pods-on-node navigation
+    purpose: "Verify the scan normalizer's bounded node facts (capacity, allocatable, pressure, versions, roles, taints, addresses; absent facts omitted) and the shipped Systems detail pane: capacity table, pressure warning, placed pods and a link that reveals the exact pod in the tree."
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/topology-nodes.test.cjs, tests/resource-tree.test.cjs] }
+    expected:
+      - Node properties stay within 24 scalar values and never fabricate absent facts.
+      - Selecting a node shows its capacity, pressure and placed pods; the pod link selects that pod.
+    prerequisites: [runner:node-test, runtime:python3, browser:chromium, dependency:playwright]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000, maxMemoryMb: 512 }
+    installation: never
+  - id: command-helper
+    name: Coached commands under the operator's own authority
+    purpose: "Verify closed, bounded, credential-free command records with explicit provenance and a 200-record cap in real SQL, and the shipped page: only a valid coached argv is staged, cloud commands never run from the application, a pod-exec command runs once through the confirmed native rail, pasted results are recorded as operator-provided, and refusal clears the page."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/command-helper.test.cjs] }
+    expected:
+      - Records say where the command ran and that the application executed nothing.
+      - Exactly one confirmed native exec per reviewed in-pod command.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: heartbeat-cost
+    name: A heartbeat costs a few statements
+    purpose: "Verify that an unchanged heartbeat in the same 15-minute slot runs three statements on the config table (a desk's) and touches no day row and no scan with readings, which go in one INSERT without duplicate reads; that a report in a new slot closes the open bucket once and runs the old-row move with it; that a heartbeat after the upgrade writes well-formed day and installation rows and keeps every report of the slot spanning the release; that Systems still reads reporting, late, silent and recovered; and that Disconnect keeps the open bucket."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/heartbeat-cost.test.cjs] }
+    expected:
+      - A desk's unchanged report is three statements, all on the config table.
+      - A report with readings touches no day row and no scan and feeds eight readings in one INSERT.
+      - Open buckets close once an hour at the installation's own moment, in one write to the day table per day, merged with what a slot already held.
+      - Day rows are JSON objects keyed by source and day, with 15-minute buckets.
+      - InstallationSilent fires once and the next report ends it.
+      - A repeated fresh telemetry batch is refused by the key, never stored twice.
+      - A repeating installation scan is kept two hours, a change two days, and the newest always stays.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 256 }
+    installation: never
+  - id: investigation-dedupe
+    name: One automatic investigation per incident
+    purpose: "Verify through real SQL that the first captured alert starts an investigation, that a repeat of the same alert type, environment and resource id inside the person's window is recorded as deduped and linked to that ticket with no second ticket, that a repeat after the window starts a new one, that another resource, alert type or service is never deduped, that the window is the worker setting (0 off, a form save keeps it), that an investigation started before 1.9.13 is matched through its delivery, and that the person can still start deduped evidence."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/investigation-dedupe.test.cjs] }
+    expected:
+      - A repeat inside the window is deduped with dedupeOf naming the running ticket; no ticket is created for it.
+      - A repeat after the window, another resource, another alert type and another service each start their own investigation.
+      - Two repeats in one tick start one investigation.
+      - A person's start of deduped evidence opens its own ticket and keeps dedupedOf.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 256 }
+    installation: never
+  - id: tick-budget
+    name: The processing tick fits its minute
+    purpose: "Verify through real SQL that a tick handed a backlog it cannot finish starts only the evaluations and captures that can end inside its budget, ends inside it, and leaves the rest durable, that the backlog drains over ticks with each delivery decided and captured once, that the first item of a step still starts when its estimate overshoots, that a worker evaluation reads its decision once and a pass reads a source's binding and policy once, and that a capture's write transaction loads neither the deliveries nor the topology, which a pass reads once."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/tick-budget.test.cjs] }
+    expected:
+      - The first tick evaluates one to three of nine pending deliveries and ends within its budget and one item.
+      - Every delivery is decided and captured exactly once over the following ticks.
+      - No write transaction of a capture reads operations_deliveries or operations_topology_scans.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 256 }
+    installation: never
+  - id: processing-tick-steps
+    name: The processing tick names each step's time
+    purpose: "Verify that every processing tick logs exactly one info line, operations_tick_steps, with each step's milliseconds in order from the sources read to the last phone message, also when every step fails and when the sources read throws, and that a logger that throws never changes the tick's result."
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/processing-tick-steps.test.cjs] }
+    expected:
+      - One line per tick, the sources read first, the silence watch, the phone messages and the phone mark among the steps.
+      - A failed sources read still logs what was timed; the tick's failure count is the same with or without a logger.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+  - id: monitored-installations
+    name: Monitored installations and the silence alarm
+    purpose: "Verify that a heartbeat is proof of life and never an event, that its readings reach the card, the 15-minute history, the telemetry banks and the topology, that an installation that goes quiet raises InstallationSilent exactly once through the real percolator and tick and clears on its next report, that a gap in the schedule itself blames nobody, that what is firing follows the alerts, that the attention message names the alert and the installation, and that the shipped Systems and Overview pages say all of it in words, keep the frame on a failed read, clear on refusal and fit a phone."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/installations.test.cjs, tests/installations-alarm.test.cjs, tests/installations-screen.test.cjs] }
+    expected:
+      - The event ledger holds no heartbeat.
+      - A second silence is its own occurrence; one silence is raised once.
+      - A failed admit never loses an alarm or its resolve; the next tick settles what is owed.
+      - A warning stays off the phone; a critical is told as it fires, fires again and clears; a flap opens no second packet.
+      - A phone message is owed until the rail takes it and names the latest word per alert; nothing after the watch can hold up an alarm; a failing tick tells the phone once.
+      - What the report lists decides whether an alert cleared, including when no resolve ever comes; a blip that becomes an outage gets its evidence after the window.
+      - Only the tick's own decisions reach the phone; an engine outage names a critical once and spends no retries; each failing step is its own news.
+      - A tick starts nothing new past its time, so the kernel never ends it; Jarvis says when the silence watch has stopped.
+      - Jarvis names what is silent and what critical is firing.
+      - A full evidence window seals in a few KB and any window stays under the investigation input ceiling.
+      - A bank that refuses readings never makes a live installation look dead.
+      - Nothing stays on screen after access is withdrawn.
+      - An installation that reports only through OpenTelemetry goes silent ten minutes after its last delivery, is raised once from its last report, and its next delivery resolves the silence.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, service:opensearch, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role and delete the rules index. }
+    limits: { timeoutMs: 180000, maxMemoryMb: 512 }
+    installation: never
+  - id: your-computers
+    name: Your computers on Connections
+    purpose: "Verify that the person's own OSHAL Node computers show on the Connections page with whether Jarvis can use each (kernel ADR-206), that only a usable one offers Work on it and that it goes to the kernel's own page for that computer in the top window, that a refusal clears the rows and names the way back, and that the card asks the kernel for nothing but the list."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/computers.test.cjs] }
+    expected:
+      - Only a connected computer with control on offers Work on it.
+      - A 401 or 403 leaves no row on screen.
+    prerequisites: [runner:node-test, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: The fixture server and browser are closed by the test. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: ssh-connection
+    name: Your SSH connection on Connections
+    purpose: "Verify that the key check reads only the OpenSSH envelope (an unencrypted ed25519 key passes; a passphrase, an RSA key, a PEM key or junk is named before anything is sent), that the credential is exactly {\"username\",\"privateKey\"}, and that the shipped Connections page saves a chosen key file through the kernel's connect route, lists the selected hosts under one confirmation, runs one confirmed uptime as a login check recorded as an ssh-connection command run in real SQL, disconnects, clears on refusal, and that Cloud & SSH commands names a missing connection instead of clearing the page."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/ssh-connection.test.cjs] }
+    expected:
+      - A key with a passphrase or of another type never reaches the kernel.
+      - Exactly one confirmed ssh-exec per login check, recorded with the host.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role; the keys are made by ssh-keygen in a temporary folder. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: live-cluster
+    name: Live cluster explorer under the operator's own connection
+    purpose: "Verify that kernel-shaped node, pod and deployment list reads become a scan the topology validator accepts, in its own live collection so the collector's services and routes survive, trimmed to the 64 KiB budget and partial when cut or truncated; and that the shipped Systems panel offers only the person's own Kubernetes connections, reads through three freshly confirmed actions, saves the scan and clears on refusal."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/live-cluster.test.cjs] }
+    expected:
+      - A complete live scan never retires collector-only assets or routes.
+      - Exactly three confirmed reads per refresh; none after a refusal.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: auto-investigate
+    name: Automatic AI investigation of captured evidence
+    purpose: "Verify that the processing tick starts at most two investigations for newly captured evidence only when the person opted in, through the kernel ticket-start port, marks each start before calling it, and never retries an uncertain start."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/auto-investigate.test.cjs] }
+    expected:
+      - Without the opt-in or the port, nothing starts.
+      - An uncertain start is recorded and never retried.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: swarm-handoff
+    name: Swarm hand-off between installations
+    purpose: "Verify that delegation envelopes are closed and bounded as the kernel inbox checks them; one outbound reservation per plan and peer carries the plan's exact files and digests; peer receipts are operator-reported; a received delegation is filed once as a canonical investigation with the envelope as untrusted evidence and an uncertain create is held; records stay in the caller scope; and the shipped page sends once through the confirmed peer connection, files a received delegation, issues and revokes peer tokens and clears on refusal."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/delegations.test.cjs] }
+    expected:
+      - Exactly one confirmed delivery per plan and peer.
+      - A received delegation starts one investigation and never an action.
+      - GET /api/intelligent-operations/delegations (ops-handoffs) lists only caller-scoped delegations and receipts.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: provisioning
+    name: Provisioning through Git
+    purpose: "Verify that provisioning templates render deterministic, parseable, hardened Kubernetes manifests from closed and strictly validated parameters (no :latest image, no YAML injection); one request per template and parameters in real SQL, owner-scoped; the provisioning promotion commits exactly those bytes plus a manifest; and the shipped page renders, reviews and promotes a request through the person's own confirmed GitHub connection without applying anything."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/provisioning.test.cjs] }
+    expected:
+      - The same parameters render the same bytes, and Git receives exactly those bytes.
+      - Nothing is applied by the application.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: jarvis-attention
+    name: Jarvis reads what waits on the operator, system health, response plans and anomalies
+    purpose: "Verify that the attention, systems, response-plan and anomaly summaries come only from the caller's own saved records in real SQL (degraded and unknown assets named with their scope, scheduled discovery's state stated, no plan claimed as approved or run), and that every Jarvis tool the package declares is read-only, bound under app.open and backed by a served route."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/attention.test.cjs] }
+    expected:
+      - Another person sees nothing.
+      - No Jarvis tool writes or needs approval.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: git-explorer
+    name: Git explorer and cluster repository links
+    purpose: "Verify that repository links are closed, one per cluster per person and owner-scoped in real SQL; blobs decode to text only when they are text; and the shipped explorer lists repositories, opens one (branches, pull requests, runs, files, a file read-only) through confirmed reads only, links it to a recorded cluster, and the promotion panel offers that link and fills its target."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/git-explorer.test.cjs] }
+    expected:
+      - A provider switch's load that finishes late leaves a newer refusal on screen.
+      - Opened on Git explorer, the screen loads once while the page starts, so Load my repositories pressed as soon as it is offered is answered (1.9.1).
+      - The explorer only reads from GitHub.
+      - A cluster's linked repository becomes the promotion target.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: anomaly-service
+    name: Local anomaly detection, cursors and candidate admission
+    purpose: "Verify the deterministic detectors (shift, flatline floor, seasonal profile, warm-up, persistence, late and stale samples) and the real-SQL service: candidates admitted once as validated alerts under the candidate source, resolution after recovery, concurrent ticks and injected intake failures that never duplicate or skip a sample, owner isolation and configuration compare-and-set."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/anomaly.test.cjs] }
+    expected:
+      - Each sample is scored before it is learned; anomalous samples never enter the baseline.
+      - Two concurrent replicas admit one candidate; a failed admit keeps the cursor and the retry admits exactly once.
+      - "Candidates are validated deliveries with alertType anomaly:<detector>:<metric> and explicit local-detection provenance."
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 256 }
+    installation: never
+  - id: automatic-correlation
+    name: Automatic post-reduction correlation on the tick
+    purpose: "Verify that only an explicit opt-in correlates, only newly admitted ticks trigger it, the admitted firing cohort is correlated once per unchanged cohort, unresolved assets stay explicit and the policy is bounded."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/correlation-tick.test.cjs] }
+    expected:
+      - No correlation without the opt-in or without a newly admitted symptom.
+      - An unchanged cohort reuses its correlation record; nothing is dispatched.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 256 }
+    installation: never
+  - id: response-stage
+    name: Approved response, isolated execution and verified recovery
+    purpose: Verify byte-exact generated-file extraction, plans bound to observed targets, approvals invalidated by revision change or expiry, one dispatch per approval under concurrency and lost acknowledgements, operator reports that never change canonical state, recovery outcomes that require a resolved admitted signal, server-read ticket updates, and the shipped panel driving confirmed native exec fixtures.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/execution.test.cjs] }
+    expected:
+      - remediate.sh, verify.sh, rollback.md and verify.md are extracted byte-exact with digests only from fenced file=NAME sections; an answer without the approval statement or a complete set cannot be executed.
+      - A plan is refused for a pod the caller's recorded inventory has not observed; the same accepted work yields the same plan identity.
+      - An approval binds principal, artifact digests, target and canonical revision; a changed revision or expiry refuses dispatch before anything runs.
+      - Twelve concurrent callers reserve exactly one dispatch per approval; a lost commit acknowledgement never authorizes a second one.
+      - Verification is healthy only with a passing command, matching pod identity and a resolved admitted signal for the same resource; firing deliveries do not count.
+      - The browser makes no native action while planning or approving, dispatches the exact reserved argv once with a fresh confirmation, and clears private plan state on refusal.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role; no cluster or provider is contacted. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: systems-observations
+    name: Current-user Systems inventory projection
+    purpose: Check native identity joins, temporal event association, bounded filters and actual text rendering using already authorized graph fixtures.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/systems.test.cjs] }
+    expected:
+      - Names, providers, scopes and resource kinds cannot collapse distinct assets or ambiguous cloud identities.
+      - Quarantined, future and duplicate deliveries do not inflate related observations.
+      - Placement uses recorded edges; unknown health, partial collections and bounded totals remain explicit.
+      - Untrusted names render as text and detail buttons retain exact graph and event identities.
+      - The shipped controller clears rows and private filter options on access refusal; a late graph cannot restore them.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000, maxMemoryMb: 256 }
+    installation: never
+  - id: package-readiness
+    name: Operations package readiness
+    purpose: Read the installed manifest through the metadata-only service-authenticated smoke.
+    level: integration
+    runner: { kind: smoke, smoke: package-readiness }
+    expected: [The installed package identity and version satisfy the manifest assertions.]
+    prerequisites: []
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: safe-smoke
+  - id: package-contract
+    name: Workflow and workspace declarations
+    purpose: Verify preserved specialist identities, readiness, native experience/role declarations and the actual compiled record routes with a scoped store fixture.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/package-contract.test.cjs] }
+    expected:
+      - Workflow and concierge use declared specialists and no retired platform route.
+      - Operations opens its own asset workspace and keeps the canonical ticket workflow.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: source-profile
+    name: Alert identity, adapter mapping, demo decisions and ticket projection
+    purpose: Exercise bounded mappings, immutable source definitions, Kubernetes capture validation and accurate incident-ticket presentation with synthetic data.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/source-contract.test.cjs] }
+    expected:
+      - Missing identity, source mismatch, invalid dates, oversized data and unsupported profiles fail.
+      - Synthetic replay distinguishes delivery retry, symptom update, filter and quarantine without claiming the production algorithm.
+      - Explicit paths normalize without coercion; missing identifiers and reserved paths fail without guessed identity.
+      - Independent delivery identity differs while the same symptom retains its scoped identity.
+      - Ticket workflow completion never claims verified infrastructure recovery.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: workspace-browser
+    name: Actual Operations desktop and phone workspace
+    purpose: Serve shipped assets over loopback with explicit HTTP ticket fixtures and exercise navigation, source preview and access failures in Chromium.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/surface-browser.test.cjs] }
+    expected:
+      - Authorized fixture tickets render as separate records and only GET requests reach the ticket service.
+      - Forbidden, unavailable and malformed responses clear prior rows and never show invented zeroes.
+      - The local source and mapping preview makes no event or credential request and works at phone width.
+      - Separate synthetic prototype checks data decisions, topology, connection probes, sync conflicts/reconciliation, viewer refusal, changed-revision invalidation and bundle hashes.
+    prerequisites: [runner:node-test, browser:chromium, dependency:playwright]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close the browser and all loopback fixture server connections in finally. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 768 }
+    installation: never
+  - id: local-lab-contract
+    name: Local lab isolation and resource bounds
+    purpose: Render Kubernetes objects and test ownership/limit refusals with subprocess doubles, without contacting any cluster.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/lab-contract.test.cjs] }
+    expected:
+      - Workloads use pinned images, namespace quotas and resource limits with no ingress.
+      - A foreign API, changed cluster incarnation and excessive load fail before mutations.
+      - Native experience deployment retains sandbox policies and persistent volumes; missing readiness remains unknown.
+    prerequisites: [runner:node-test, runtime:python3]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: engine-container-contract
+    name: Spark detection engine container contract
+    purpose: Parse engine/container/compose.yaml and engine/install-engine.sh without Docker and refuse a published port, a search service on the engines network, an unpinned image, a writable or privileged engine, a mount beyond the three engine files, or an installer that writes a host file; drive the compiled detection-engine route with a fake kernel relay so a down or stale engine is refused with the install command (the engine-container pattern the store gate checks).
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/engine-container.test.cjs] }
+    expected:
+      - No service publishes a port; search sits on the private network only and the engine joins the external engines network.
+      - Both images are digest-pinned and the search pin equals the Kubernetes lab installer's pin.
+      - The engine is read-only, drops every capability, runs as 1000:1000 and mounts exactly server.py, percolation.py and identity.json read-only.
+      - The installer is executable, parses, self-tests the hello against identity.json, restarts an existing oshal-native-operations-link user unit after the recreate and proves it within 5 s (systemctl --user is-active and a TCP connect to the loopback port parsed from the unit) before saying so, printing the unit's last 20 journal lines and exiting 1 otherwise; without the unit it prints the link-unit and OSHAL_PACKAGE_ENGINES steps without applying them.
+      - routes/detection-engine.js exports INSTALL_HINT naming install-engine.sh; an unreachable engine or an identity-digest mismatch is a 503 carrying installHint and the command in its message, a kernel deadline or a hello carrying error (the engine's own busy signal, relayed with a null reply) carries none, a matching hello completes with the engine build, and the mounted router answers that shape over HTTP.
+      - The installer's closing step names the Operations navigation entry Data pipeline and its button Check detection service (GET /pipeline/health), the on-demand check that reports the engine state with the install hint (publishing, previewing and evaluating report the same), exactly as experience/index.html spells them.
+      - The installer reads the three free-space watermarks from compose.yaml before starting anything and, once the engine and its link are in place, runs engine/search-disk-guard.py over search's GET /_cluster/settings?include_defaults=true&flat_settings=true for up to 3 minutes; when it never passes it prints search's answer and log and exits 1.
+    prerequisites: [runner:node-test, dependency:js-yaml, dependency:express]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: search-disk-guard
+    name: The engine installer's search disk check against a real OpenSearch
+    purpose: Prove engine/search-disk-guard.py, which install-engine.sh runs before it may finish, against the disposable OpenSearch 3.3.2 rather than the compose file - OpenSearch accepts compose.yaml's three free-space watermarks as one valid set and refuses them out of order, and the guard passes only the declared free space with no index-create block, reading transient over persistent over the node's own settings as the cluster applies them.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/search-disk-guard.test.cjs] }
+    expected:
+      - OpenSearch acknowledges compose.yaml's 30gb, 20gb and 10gb watermarks as one set, refuses them reversed (low less than high), and reports them in the answer at the installer's own settings path; the guard passes it.
+      - Percentages the cluster applies over the declared values fail the guard, each named, transient winning over persistent.
+      - A create-index block fails the guard; with the disk monitor off it also says nothing lifts it; node settings under defaults are read.
+      - An empty or non-object answer fails and a call without the three values is a usage error.
+    prerequisites: [runner:node-test, runtime:python3, service:opensearch, dependency:js-yaml]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Removes the three transient disk watermark settings it set on the disposable test search. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: migrations-native-grammar
+    name: Migrations fit the native kernel's grammar
+    purpose: Hold every declared migrations/*.sql to the index grammar the native kernel accepts (crates/packages/src/sql_constraints/ddl.rs index_contract), so one refused statement cannot leave a scope unprovisioned.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/migrations-native-grammar.test.cjs] }
+    expected:
+      - Every CREATE INDEX is btree (no USING gin, gist, hash or brin), never CONCURRENTLY and never WITH (...).
+      - Migration 031's cohort index is the btree on (user_sub, created_at DESC); no GIN expression index remains.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: pressure-evidence-boundaries
+    name: Bounded pressure and isolated evidence
+    purpose: Exercise the actual Python pressure manifests and evidence projection against malformed identities and secret-bearing raw input.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/pressure-evidence.test.cjs] }
+    expected:
+      - Pressure is limited to one owned worker, one CPU and 180 seconds, without a mounted service account.
+      - Evidence excludes environment values and arbitrary annotations and binds the exact alerted pod instance.
+      - Proposed scripts bind cluster incarnation and exact Job and require separate operator approval for deletion.
+    prerequisites: [runner:node-test, runtime:python3]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: temporal-topology
+    name: Temporal inventory and explainable graph correlation
+    purpose: Exercise actual scoped SQL transactions, native identity translation and the shipped Estate and Data views.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/topology.test.cjs] }
+    expected:
+      - Complete scans retire only their collection; partial scans preserve original timestamps and historical queries replay late scans correctly.
+      - Concurrent retries reuse a scan; conflicting identities and forged owners are refused.
+      - Unaffected shared hubs do not merge incidents; stale or unavailable dependencies produce a visible fallback.
+      - Saved correlation binds exact deliveries, scans and policy without dispatching work.
+      - Kubernetes UIDs, owner chains, runtime container IDs and endpoint conditions survive translation without pod secrets.
+    prerequisites: [runner:node-test, runtime:python3, browser:chromium, dependency:playwright, service:disposable-postgres]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop fixture databases and roles and close all browsers and server connections in finally. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 768 }
+    installation: never
+  - id: percolation-reduction
+    name: Stored-query filtering and transactional symptom reduction
+    purpose: Run the shipped engine against disposable OpenSearch and scoped PostgreSQL, then publish and evaluate from the actual Data view.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/pipeline.test.cjs] }
+    expected:
+      - Every sealed rule page is evaluated and incomplete backend results never become no-match.
+      - One hundred distinct occurrences across independent pools reserve one job; replay and uncertain acknowledgement do not inflate it.
+      - Owner isolation, explicit window boundaries, late state, rollback and publication conflicts remain visible.
+      - The browser can publish a source policy and inspect durable filtering and reduction results.
+      - An activation retires the person's rule generations no source binding keeps, never a bound one, another person's or one under an hour old (T71).
+      - A generation is sealed with the add-block API, never an index settings update, which OpenSearch 3.3.2 never frees; a sealed generation published again writes nothing (1.9.1).
+    prerequisites: [runner:node-test, runtime:python3, browser:chromium, dependency:playwright, service:disposable-postgres, service:disposable-opensearch]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Delete only test-owned rule indexes and databases; close browser, engine and server in finally." }
+    limits: { timeoutMs: 120000, maxMemoryMb: 768 }
+    installation: never
+
+  - id: graph-processing-experience
+    name: Graph explorer and processing fractions
+    purpose: Verify persisted graph navigation and real SQL/OpenSearch processing counts, reduction and correlation presentation.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/topology.test.cjs, tests/pipeline.test.cjs] }
+    expected:
+      - Searchable graph nodes support keyboard exploration and preserve source observations.
+      - The browser shows three of four events passing rules and two suppressed duplicates.
+      - Correlation results survive reload and remain invisible to another SQL owner.
+      - Replayed policy decisions cannot inflate the displayed delivery cohort.
+    prerequisites: [runner:node-test, browser:chromium, service:postgresql, service:opensearch]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop test-owned SQL databases and OpenSearch rule indexes. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+  - id: background-processing
+    name: Durable background evaluation and native job controls
+    purpose: Exercise leases, retry backoff, pause fencing, uncertain commits, owner isolation and the actual worker configuration view.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/processing-worker.test.cjs] }
+    expected:
+      - Concurrent workers cannot duplicate decisions, symptom counts or evidence reservations.
+      - Expired or disabled leases cannot publish decisions; interrupted work can be reclaimed.
+      - Bounded failures require explicit retry after exhaustion and never become no-match.
+      - Missing native scheduler status is shown as unavailable; revoked access clears private work.
+    prerequisites: [runner:node-test, runtime:python3, browser:chromium, service:disposable-postgres, service:disposable-opensearch]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Remove owned fixture databases and indexes and close every engine and browser. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+  - id: retained-telemetry
+    name: Three-bank context retention and standard stream contracts
+    purpose: Exercise actual PostgreSQL rotation, concurrent retries, owner isolation, rollback and durable evidence; validate native OTLP JSON and CloudWatch mapping.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/telemetry.test.cjs] }
+    expected:
+      - Fresh context cannot be overwritten before its 900-second minimum; capacity failure rolls back the entire batch.
+      - Different users and exact native resource identities never share context.
+      - Pinned preprocessed evidence survives reuse of its raw bank and grants no infrastructure execution.
+    prerequisites: [runner:node-test, service:postgresql]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop only the fixture database and role in finally. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 512 }
+    installation: never
+  - id: datacenter-replay
+    name: Host and CloudWatch incident replay
+    purpose: Run synthetic datacenter symptoms through real OpenSearch percolation, transactional suppression, dependency correlation and the shipped browser experience.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/replay.test.cjs] }
+    expected:
+      - One hundred occurrences yield forty matches, four symptoms, two dependency groups and four pinned context packets.
+      - Desktop and phone views render real results and clear private data on access withdrawal.
+      - The old Scenario lab address opens the Replay a sample sheet on Data pipeline, and every step shows done after a verified run.
+      - A detection service that refuses the scenario rules (the 2026-11-05 HTTP 503 at publishing rules) stops the run before anything is saved, with an alert naming the step and the fix.
+      - A run that stops after saving removes its synthetic sources, stream configuration, telemetry, rule binding and topology scans, and says so; a source an earlier run left behind is offered for removal.
+      - Only synthetic replay sources can be discarded; a real source is refused and kept.
+      - Live context reads its detector when it opens, lists streams as checklist rows and says why Run detection now is off.
+    prerequisites: [runner:node-test, service:postgresql, service:opensearch, browser:chromium, dependency:playwright]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close browser, fixture server and engine; drop fixture database/role and owned rule indexes in finally." }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+
+  - id: percolation-rule-workbench
+    name: Versioned percolation editing and candidate trials
+    purpose: Exercise actual OpenSearch candidate evaluation and the shipped editor without changing active bindings, counters or evidence reservations during a trial.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/policy-workbench.test.cjs] }
+    expected:
+      - Owned-source candidates percolate real recorded alerts; foreign source/owner references are refused before writes.
+      - A trial saves one immutable candidate and leaves activation, symptoms and evidence work unchanged.
+      - Explicit activation checks the loaded source revision; stale publication cannot overwrite another change.
+      - Browser editing, saved-generation drafts, phone layout and access-withdrawal clearing use shipped assets.
+    prerequisites: [runner:node-test, runtime:python3, browser:chromium, dependency:playwright, service:disposable-postgres, service:disposable-opensearch]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Drop only test-owned SQL databases and query indexes; close browser, server and engine." }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+
+  - id: graph-space
+    name: 3D graph presets and access withdrawal
+    purpose: Verify directed snapshot queries, explicit budgets, perspective depth, actual orbit/zoom and clearing after caller access changes.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/graph-space.test.cjs] }
+    expected:
+      - Dependency direction, cycles, placement, stale observations and unknown health retain exact identities.
+      - CPU canvas has real XYZ perspective and works with keyboard and phone layouts.
+      - Access withdrawal removes private pixels, controls and node results.
+    prerequisites: [runner:node-test, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close owned loopback server and headless browser. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+
+  - id: investigation-handoff
+    name: Preprocessed canonical investigation handoff
+    purpose: Prove reservation ownership, single canonical creation, immutable workspace input and truthful cohort-linked workflow counts, including ops-investigations (GET /api/intelligent-operations/investigations).
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/investigations.test.cjs] }
+    expected:
+      - Concurrent calls create one canonical ticket per evidence reservation.
+      - Unknown creation results stay held and lost link acknowledgements reconcile without duplicate effects.
+      - Only owned preprocessed files and exact digests enter workflow dispatch.
+      - Only a failed or cancelled ticket can be investigated again; one new ticket per request wave, the same sealed bytes, earlier attempts kept, another person opens nothing.
+      - Listed investigations (ops-investigations on GET /api/intelligent-operations/investigations) carry their alert label; the evidence card offers Investigate again only after a failed or cancelled ticket.
+      - Completed AI outputs require canonical receipts; accepted reports do not establish infrastructure recovery.
+    prerequisites: [runner:node-test, service:postgresql]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop owned SQL database and role; canonical ticket boundary uses an explicit fixture port. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+
+  - id: service-standing
+    name: Connector and notification standing
+    purpose: Show actual current-person native service configuration without claiming delivery or leaking destinations.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/connections.test.cjs] }
+    expected:
+      - Expiring own connections remain usable while missing service configuration stays explicit.
+      - Registered notification transports do not imply successful delivery.
+      - Denied and stale reads cannot restore private service rows.
+    prerequisites: [runner:node-test, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close only owned loopback server and browser. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+
+  - id: manual-ticket-handoff
+    name: Canonical phase to external issue handoff
+    purpose: Reserve manual confirmed connector pushes and reconcile uncertain outcomes without duplicate sends or false native verification.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/ticket-sync.test.cjs] }
+    expected:
+      - Immutable links and phase/revision plans preserve current original-person ticket authority.
+      - Concurrent and uncertain attempts authorize at most one initial browser dispatch.
+      - Actual shipped UX confirms through native Actions and reads back state without automatic retries.
+      - Operator reports never change canonical status or establish server-verified delivery or recovery.
+    prerequisites: [runner:node-test, browser:chromium, service:postgresql]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close fixture browser and server and drop only owned SQL databases and roles. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+
+  - id: response-design-preview
+    name: Emergency and standard response design
+    purpose: Verify four synthetic response paths and distinct recovery outcomes without live service calls.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/change-response-prototype.test.cjs] }
+    expected:
+      - Standard lower work does not simulate an immediate production change.
+      - Emergency patch and Git hotfix reviews retain explicit authority and reconciliation requirements.
+      - Missing telemetry and regression never render sustained recovery.
+      - Lower-verified promotion retains its test evidence without a contradictory waiver.
+      - All four screens fit phone and desktop layouts and send no service requests.
+    prerequisites: [runner:node-test, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close only owned loopback fixture server and browser. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+
+  - id: observed-resource-tree
+    name: Exact-identity resource tree and inspection
+    purpose: Navigate workload ownership and inspect captured pod/container status without inferring live health or execution authority.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/resource-tree.test.cjs] }
+    expected:
+      - Placement never duplicates a pod under a second parent and ambiguous ownership stays explicit.
+      - Cycles are bounded, source text is escaped and large graphs retain their display budget.
+      - Keyboard navigation, captured failure reasons and phone layouts work in the shipped renderer.
+      - Disposal clears resource identities and details.
+    prerequisites: [runner:node-test, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close only owned loopback fixture server and browser. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+
+  - id: historical-rca-references
+    name: Canonical historical RCA reference library
+    purpose: Read original analysis receipts and accepted artifact citations without inventing recovery or a second report store.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/rca-library.test.cjs] }
+    expected:
+      - Download selectors remain bound to the original ticket and accepted work.
+      - Missing lineage stays explicit and report text cannot execute HTML.
+      - Denied or older reads cannot restore private report content.
+      - Phone and desktop use the shared resource workbench layout.
+    prerequisites: [runner:node-test, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close only owned loopback fixture server and browser. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+
+  - id: pod-command-console
+    name: Selected pod inspection and reviewed execution
+    purpose: Inspect current health and use the original-user native connector without giving the analysis bot cluster credentials.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/pod-console.test.cjs] }
+    expected:
+      - Current inspection is required before selecting a container.
+      - Every command uses an exact reviewed target and fresh native confirmation.
+      - AI receives selected status and output and never executes a suggested command.
+      - Unconfigured service, revocation and late results cannot restore private console data.
+    prerequisites: [runner:node-test, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close only owned loopback fixture server and browser. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+
+  - id: scheduled-retained-evidence
+    name: Scheduled retained evidence after reduction
+    purpose: Preserve exact-source context on the existing personal processing schedule.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/evidence-worker.test.cjs] }
+    expected:
+      - Explicit capture opt-in, current source authority and configuration revision gate every completion.
+      - Concurrent consumers commit one immutable packet and completion, with bounded retries and pause fencing.
+      - Context is preprocessed and credential-redacted; missing context and unrequested capture stay explicit.
+    prerequisites: [runner:node-test, service:disposable-postgresql]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop only owned temporary PostgreSQL databases and roles. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: operator-workspace
+    name: Daily operator screen journey
+    purpose: Exercise actual shipped assets for source mapping, exact-source event drill-downs, pipeline tabs, readable decisions and current-access clearing.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/operator-workspace.test.cjs] }
+    expected:
+      - Monitoring, event selection, rule editing and worker configuration have distinct keyboard-accessible panels.
+      - Source and event selectors retain exact identities and unsafe source text cannot execute.
+      - Desktop and phone views fit the viewport; stale ticket responses cannot restore withdrawn data.
+      - With more than 1,000 tickets of other applications the incident card still lists the Operations tickets, and both incident lists name them by their alert.
+      - Browsing and navigation issue no mutation request; workspace reads cover ops-handoffs (GET /delegations) and ops-investigations (GET /investigations).
+    prerequisites: [runner:node-test, browser:chromium, dependency:playwright]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close the local fixture server and browser. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+
+  - id: incident-trace
+    name: Ticket-centered incident trace
+    purpose: Prove exact joins from the canonical incident to alert, decision, packet, response, recovery and external handoff without claiming unavailable or operator-reported evidence as verified.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/incident-trace.test.cjs] }
+    expected:
+      - Only immutable IDs link records; an unrelated ticket's data never appears.
+      - Missing or paged records do not invent an alert, action or recovery.
+      - The browser renders downloadable artifacts, preserves provenance and clears private data.
+    prerequisites: [runner:node-test, browser:chromium, dependency:playwright]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close the browser. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: scheduled-discovery
+    name: Scheduled live discovery under the person's own connection
+    purpose: "Verify that the server scan builder is identical to the Systems panel's; that the discovery setting rejects bad input and stale revisions and stays owner-scoped; and that the processing tick reads once per interval through kernel connector.read (exactly the node, pod and deployment reads for the chosen account and namespace, once even with concurrent ticks), saves a live scan that keeps the collector's routes, and records a refusal without retrying it before the next interval."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/discovery.test.cjs] }
+    expected:
+      - The tick only reads; no exec or write operation is requested.
+      - One read set per interval, even with concurrent ticks.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: intake-transactions
+    name: Transactional intake under concurrency, ownership and failure
+    purpose: "Verify in real SQL that 100 reordered retries across two pools admit one durable processing item and keep every attempt; a reused event ID keeps the original content and retains the conflicting input; missing identity, a forged source and the wrong environment are inspectable quarantine with no processing work; owner policies hide every table even when SQL omits owner predicates; a statement failure rolls back and an uncertain commit reconciles on retry; and the shipped experience shows retries, conflicts and quarantines."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/intake-postgres.test.cjs] }
+    expected:
+      - Exactly one processing item per delivery, whatever the retry order.
+      - Quarantined input is kept and never processed.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 180000, maxMemoryMb: 512 }
+    installation: never
+  - id: alertmanager-producer
+    name: Alertmanager deliveries through the producer door
+    purpose: "Verify that each Alertmanager alert becomes the Operations envelope with a stable id per occurrence (the same alert firing again later is a new delivery, a repeat whose text moved is the same one), and that a mapped source admits each alert through real SQL intake (validated, deduplicated on repeat notifications, quarantined without a resource id) while an unmapped source, another person's source, an oversized delivery and a malformed body admit nothing."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/ingest.test.cjs] }
+    expected:
+      - A repeated notification is the same delivery.
+      - Nothing is admitted for a source that is not mapped or not the caller's.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: owner-runbooks
+    name: Owner runbooks attached to investigations
+    purpose: "Verify that runbooks are one per alert type, revision-checked, bounded and the caller's own in real SQL, and that an automatic investigation for that alert type attaches the runbook as evidence/runbook.md with its digest sealed into the investigation input and the prompt naming it as the owner's guidance."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/runbooks.test.cjs] }
+    expected:
+      - Another person sees none of the caller's runbooks.
+      - The sealed input names the runbook revision it was given.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: monitoring-desks
+    name: The four monitoring desks over the one pipeline
+    purpose: "Verify (spec lanes/monitoring-four-desks-spec-2026-11-08.md) that the shipped default policies name the spec's alert types with capture on the critical column only, that the processing tick activates the four desks for the person it runs as once (source spark/<desk>, Alertmanager mapping, default policy through the real percolator, processing list with the chain on) and keeps an edited policy, that a desk stays pending with the engine down and finishes when it returns, that a desk's read carries what is firing with its investigation, its source's standing with the threshold snapshot a heartbeat carried, and its own runbooks only, that a symptom from a desk's source is told on the desk's topic beside operations-attention and a foreign source's is not, that rule toggles publish revision-checked, and that the composites admit a person holding only ops-security to Sec Ops and refuse App Ops reads and saves."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/desks.test.cjs, tests/desks-authorization.test.cjs] }
+    expected:
+      - Each default policy's rules equal the spec's alert types; critical rules capture, warning rules record.
+      - A first tick activates four desks and tells the phone nothing; a second tick changes nothing.
+      - An edited desk policy survives later ticks; a stale revision is refused.
+      - A SiteDown on spark/platform-ops is told on operations-attention and platform-attention; a droplet's is told on operations-attention alone.
+      - A heartbeat's thresholds annotation shows as the desk's snapshot with its file path; a hostile key or an oversized one is dropped.
+      - ops-security reads and saves Sec Ops, is refused on App Ops; reader is refused on every desk; operator holds all.
+      - The four rule indexes a fresh person's tick published exist on the test search while the engine is open and are gone once the engine fixture closes.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, service:opensearch]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role and delete the rules indexes the test published. }
+    limits: { timeoutMs: 180000, maxMemoryMb: 512 }
+    installation: never
+  - id: monitoring-desks-screen
+    name: The four desk tabs on a phone
+    purpose: "Verify in Chromium over the shipped assets that App Ops, Sec Ops, Platform Ops and Dev Ops follow Overview, that each tab shows Firing now, Sources, Rules, Runbooks and Settings, that an empty desk says what fills each panel and names its probe, that Settings shows the topic with the way to Notifications, the source, the producer tokens and the host threshold file path with the last snapshot or that none was reported, that nothing overflows at 390x844 or 412x915, that the four topics are seeded once with channel none through POST /api/notify/prefs, that a rule toggle is reached by keyboard and saved through the desk's own policy route with the binding's revision, and that a refused desk clears and names its role."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/desks-screen.test.cjs] }
+    expected:
+      - The menu reads Overview, App Ops, Sec Ops, Platform Ops, Dev Ops; each desk page has the five panels.
+      - An empty Platform Ops says no source has reported yet and names the heartbeat; the 21 default rules show read-only.
+      - The four topics are posted once with channel none; Notifications is linked in the top window.
+      - A capture toggle flipped by keyboard enables Save; the save posts the desk's rules and expectedRevision to its own route.
+      - A 403 on one desk clears it and names the role; the other desks still read.
+    prerequisites: [runner:node-test, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close the browser and the loopback fixture server. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 768 }
+    installation: never
+  - id: remove-source
+    name: Remove a saved source
+    purpose: "Verify (backlog P5-55b) through the real router, real SQL with forced owner policies and a store per person that POST /sources/remove takes confirm: true and one way to name the source, that another person cannot remove it, that Sources, Systems' installations, the systems summary and the attention list drop it, that its alerts are refused, that its installation row, day history and stream stay, that a retry answers the first removal and saving the same source again brings it back with its history, that a shared or unknown name and a desk's own source are refused in words, and that the Jarvis tool is held for approval under records.write, which a reader lacks; and in Chromium over the shipped Systems page that Remove this source takes two presses, says what stays, posts confirm true, drops the card and reloads the records, is never offered on a desk's own source, and says a refusal on the card."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/remove-source.test.cjs, tests/installations-screen.test.cjs] }
+    expected:
+      - A removal without confirm true, with both names or an unknown key is 400; another person's is 404.
+      - After removal Sources, Systems, the systems summary and the attention list no longer name it, and its alerts answer 410 {gone} (a source that never existed, and another person's, answer 404).
+      - Removing it on its Systems card revokes, at the kernel, every producer token of Operations whose route names it and no other; a failed revoke is said with Revoke again, which retries.
+      - Its installation row, day history and stream are still in SQL; saving it again shows its earlier reports.
+      - A shared name is 409, an unknown name 404, a desk's own source 409 and its card offers no removal.
+      - The Systems card posts {sourceId, confirm true} only on the second press and goes when the server says removed.
+      - Saved again, the source takes reports again (202).
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role; close the browser and the loopback fixture server. }
+    limits: { timeoutMs: 180000, maxMemoryMb: 768 }
+    installation: never
+  - id: monitor-enroll-prepare
+    name: Enrolment prepare for a monitored installation (ADR-216)
+    purpose: "Verify (oshal-kernel ADR-216, lane S1) through the real router, forced-owner SQL and disposable OpenSearch percolator that POST /installations/enroll creates urn:operations:source:<name>, its Alertmanager or OTLP (/ingest/otlp/<id>, <name> otel) mapping, the 25-rule policy and initial processing configuration (or adds the source without flipping a disabled schedule on); reuses an active source by name without republishing; never reuses a removed source (410); refuses malformed names/clients, a full list (409) and a down engine (503) with nothing written; encodes spaced/long labels within 80 chars; and declares producers.enroll on records.write."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/enroll-prepare.test.cjs] }
+    expected:
+      - A first enrolment answers {route /ingest/alertmanager/<id>, label <name> alertmanager, name, open Systems} with the source, mapping, 25-rule policy and a first processing configuration saved.
+      - The same name again answers the same route; nothing is published again and the installation's reports stay.
+      - After its source is removed the name gets a new source id; the removed id still answers 410.
+      - A processing schedule switched off stays off with every saved choice, and its list gains the source.
+      - An OpenTelemetry Collector answers {route /ingest/otlp/<id>, label <name> otel}; the same source moved to Prometheus answers its Alertmanager route.
+      - Bad names and clients are 400, a full list 409, the engine down 503, each with no source, mapping, policy, processing or enrolment written.
+      - producers.enroll is {action Monitor this installation, prepare /installations/enroll, routes [/ingest/alertmanager/, /ingest/otlp/]}; POST /installations/enroll and POST /ingest/otlp/:sourceId are bound to records.write.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, service:opensearch]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role and delete the rule indexes the test published. }
+    limits: { timeoutMs: 180000, maxMemoryMb: 512 }
+    installation: never
+  - id: monitor-enroll-screen
+    name: Monitor an installation on Systems (ADR-216)
+    purpose: "Verify in Chromium over the shipped Systems page, against a fixture that answers the kernel's producer-token list and revoke, a confirmation and an offline enrolment file as the kernel does, that Monitor an installation shows the one-line installs for the page's own origin with Copy, that each installation card says when and with what its server was enrolled and when its producer token expires, that a server approved but not reporting is listed as waiting for its token, then as collected, and one with no token after a day is told to start again, that Download an enrolment file sends the person's confirmed request for Operations, saves oswarm-enrollment.json with the kernel's answer and shows the line that redeems it without ever showing the code, refuses a name the kernel would refuse before sending it and says a refusal, and that the panel fits 412x915 with 44px buttons and no sideways scroll."
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/installations-screen.test.cjs] }
+    expected:
+      - The three install lines are curl -fsSL <origin>/monitor/install.sh piped to sudo bash, to sudo bash -s -- --agent otel, and to bash -s -- --kubernetes; Copy puts the line on the clipboard.
+      - The card line reads Enrolled <when> with the Prometheus stack on <host>. Its producer token expires <when>.
+      - The waiting list moves from waiting for the server to collect its token to Its token was collected without a reload.
+      - The offline request is {app intelligent-operations, name} with x-oshal-confirm; the saved file holds swarm, app, name, code and expiresAt; the page text never holds the code.
+      - At 412x915 the page does not scroll sideways and every visible panel button is at least 44px high.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close the browser and the loopback fixture server. }
+    limits: { timeoutMs: 180000, maxMemoryMb: 768 }
+    installation: never
+  - id: monitor-enroll-otlp
+    name: An OpenTelemetry Collector reports to Operations (ADR-216)
+    purpose: "Verify (oshal-kernel ADR-216, lane S2) through forced-owner SQL, the real router and disposable OpenSearch percolator that POST /ingest/otlp/:sourceId maps OpenTelemetry Collector hostmetrics and httpcheck metrics onto one heartbeat per delivery (marking uncollected checks Not reported by its collector); fires SiteDown, SiteSlow, DiskFull, DiskHigh, MemoryLow and LoadHigh only after their 5/10/10/30/10/15-minute windows and resolves on clear; retries a failed admit on the next delivery and keeps firing alerts alive; captures critical and records warning through the source policy; answers 200 {} on logs/traces, 400/413 on bad or oversized (>256 KiB) bodies, 410 on removed sources and 404 on unknown ones; and stops watching on Disconnect while keeping chart history."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/otlp-ingest.test.cjs] }
+    expected:
+      - A delivery's readings show on the card as Answers in 0.25 s, 87% used, 40% used and 10% busy, load 0.50 on 2 CPUs, with health healthy and Postgres, containers and backups Not reported by its collector.
+      - With all six breached, SiteDown fires at 5 minutes, SiteSlow, DiskFull and MemoryLow at 10, LoadHigh at 15 and DiskHigh at 30, each from the first breach; one clear delivery resolves all six.
+      - A failed admit fires on the next delivery as the same occurrence; a firing alert is still on the card 12 hours later.
+      - DiskFull becomes captured evidence work and DiskHigh recorded only.
+      - Logs, traces and bad bodies record nothing; the router answers 200 {}, 410 and 404.
+      - Disconnect answers {forgotten, disconnected}, closes what was firing with closed_by disconnect and keeps the day's chart history.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, service:opensearch]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role and delete the rule indexes the test published. }
+    limits: { timeoutMs: 240000, maxMemoryMb: 512 }
+    installation: never
+  - id: monitor-enroll-token-controls
+    name: A monitored installation's producer token on its card (ADR-216)
+    purpose: "Verify in Chromium over the shipped Systems page, against a fixture that answers the kernel's producer-token list, revoke and rotate as the kernel does, that each installation card shows its producer token's last delivery and status and when the first was accepted, and when a replaced token stops; that Rotate token asks the kernel to rotate the current token, not the one it replaced, once, and says the server picks it up within 5 minutes; that Disconnect takes two presses with what goes and what stays said first, revokes every producer token naming the source, then stops the watch with {stopWatching, sourceId, disconnect: true} and drops the card, while a revoke that fails changes nothing and says so; that a kernel listing no delivery fields shows no delivery line and no Rotate token but still offers Disconnect, and a card with no token offers neither; and that the controls fit 412x915 with 44px targets."
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/installations-screen.test.cjs] }
+    expected:
+      - "The line reads Last delivery <when>: accepted (HTTP 202). First accepted <when>. The token it replaced stops working <when>."
+      - Rotate token posts /api/v1/producer-tokens/<current id>/rotate once and the line says Rotation requested; the server picks it up within 5 minutes.
+      - Disconnect revokes every token naming the source and posts {stopWatching true, sourceId, disconnect true}; a refused revoke posts nothing.
+      - At 412x915 nothing scrolls sideways and every control is at least 44px high.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close the browser and the loopback fixture server. }
+    limits: { timeoutMs: 180000, maxMemoryMb: 768 }
+    installation: never
+  - id: monitoring-trust-m2
+    name: Device trust controls, enrollment metadata and removed-source cleanup (M2)
+    purpose: "Verify (Monitoring Trust Build Lane M2 rework, 1.8.1) that package code never touches oshal.current_sub, set_config, or system:monitoring; that POST /installations/enroll accepts headless, Windows, macOS, and config-pack enrollments with optional device trust metadata in the caller's own scope; that removing a source excludes its topology scans from systemsSummary and disables scheduled discovery bound to that source; and in Chromium over the shipped Systems page that Systems renders headless/config-pack install lines, pending self-registered device approval with Ed25519 key fingerprint and CIDR editing, and per-card allowed address controls."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/monitoring-trust-m2.test.cjs] }
+    expected:
+      - Zero files in src-routes, routes, or experience call set_config or name oshal.current_sub, system:monitoring, or monitoring-scope.
+      - Enrolling Windows, macOS, and config-pack installations records optional device trust metadata (fingerprint, publicKey, allowedIps, observedIp, tool) in the caller's own scope.
+      - Removing a source drops its topology assets from systemsSummary and sets enabled false and sourceId null on scheduled discovery bound to it.
+      - Systems displays the headless/config-pack disclosure, approves a pending device with its Ed25519 key fingerprint and edited CIDRs, updates an installation token's allowed addresses, and fits 412x915 without horizontal scroll.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, service:opensearch, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Drop the fixture database and role, delete rule indexes and close the browser." }
+    limits: { timeoutMs: 180000, maxMemoryMb: 768 }
+    installation: never
+  - id: create-concierge
+    name: Operations' front desk is its own inline concierge (Create pattern)
+    purpose: >-
+      Prove (concierge audit batch 2b, 1.9.0) that Intelligent Operations follows the Create concierge pattern, Intelligent
+      Trades 1.54.0 and Intelligent Career 1.57.0 the worked examples - ops-concierge answers the concierge panel and Jarvis
+      in place of the RCA investigator ops-rca-specialist - and that the workers, their phases and the screens that ask the
+      specialist for JSON packets are unchanged.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/ops-create-concierge.test.cjs] }
+    expected:
+      - The manifest's chatBot is ops-concierge, inline, with its own persona and role, and it runs no phase of the RCA pipeline.
+      - The investigate, review and revise phases, both worker personas and the Console, Pod console and Cloud & SSH commands screens still name ops-rca-specialist.
+      - The routing words moved to ops-concierge; neither worker keeps any.
+      - The persona carries plain prose, the tool_call fence and runtime harness claude-code, and the specialist's concierge-panel rules word for word.
+      - Every route tool is authorized for the concierge (reads auto, ops-remove-source ask); it is bound to app.open and listed in CONCIERGES.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: product-name
+    name: What a person reads or hears names the product Open Swarm
+    purpose: >-
+      Verify (1.9.2) that Intelligent Operations names the product Open Swarm across route caller refusals, manifest and
+      personas, experience screens and standalone workspace assets, while technical identifiers retain oshal and OSHAL Node
+      component references remain unchanged.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/product-name.test.cjs] }
+    expected:
+      - Intake and topology-store caller refusals answer 401 naming Open Swarm, while commands keeps OSHAL Node.
+      - The manifest and all three personas contain no bare product-name OSHAL/oshal outside OSHAL Node.
+      - Shipped experience, routes, TypeScript route sources and ui files contain no product-name OSHAL/oshal outside comments, technical identifiers and OSHAL Node.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: phone-first-screen
+    name: Systems shows its installations line near the top on a phone and nothing under the Jarvis button at the end
+    purpose: "Guard 1.9.3 (lane mobilesweep2): the real Operations experience in a stand-in for Today, opened on Systems for an account no installation has reported to, at 412x915, 390x844 and 360x780 with touch and at 1440x900."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/ops-phone-first-screen.test.cjs
+    expected:
+      - On a phone the empty line of Monitored installations starts within the top 30% of the screen (the list started 252 px, 28%, under the lead); the general lead steps aside while nothing has reported.
+      - Nothing scrolls sideways and nothing to tap is under the floating Jarvis button at the end of the page (Cloud clusters sat under it); the desktop keeps the lead.
+      - Opening Systems writes nothing and raises no page error.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: ops-one-chat-window
+    name: Specialist screens and Today open the kernel's one chat window as ops-concierge
+    purpose: "Guard 1.9.5: verify in Chromium at 1440x900 and 412x915 (touch) that Cloud & SSH commands, Console and Pod console mount /shared/ui/js/jarvis-chat-frame.js as intelligent-operations / ops-concierge with live screen_state and model selection, and Today opens ops-concierge."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/ops-one-chat-window.test.cjs] }
+    expected:
+      - Cloud & SSH commands, Console and Pod console frame /api/jarvis/ as ops-concierge with model selection, pass screen_state, and never auto-execute commands.
+      - Today (/cockpit/?app=intelligent-operations&screen=operations-estate) opens the one chat window bound to ops-concierge with zero page errors.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:express, dependency:js-yaml, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: ops-specialist-workflow
+    name: Specialist packets run untrimmed in ops-specialist ticket workspaces
+    purpose: "Guard 1.9.5 Option 1 in Chromium and over real SQL: Cloud & SSH commands, Console and Pod console dispatch cli-helper-v1, console-plan-v1, console-assess-v1 and pod-analysis-v1 (>4,000 characters up to 64 KiB) untrimmed as evidence/packet.json on caller-owned ops-specialist tickets, verify accepted answer.md digests via ticketService.getAcceptedWork, honour Stop via confirmed ticket cancellation without local planning, drop late replies after access clear, and refuse foreign or tampered work."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/ops-specialist-workflow.test.cjs] }
+    expected:
+      - Multi-kilobyte packets over 4,000 characters arrive whole in evidence/packet.json with verified SHA-256 digests and zero chat-window omissions.
+      - Stop during Console planning cancels the ticket with a fresh confirmation and runs no local plan or Kubernetes read.
+      - Late ticket completions after an access clear stage nothing, and credential-shaped proposals are discarded.
+      - Foreign tickets, non-ops-specialist tickets, oversized packets and tampered answerSha256 digests are refused.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:express, dependency:js-yaml, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: kubernetes-node-alerts
+    name: Kubernetes node-level alert identity, telemetry and temporal graph correlation (R14)
+    purpose: "Guard 1.9.6 (R14) over real SQL and shipped Explorer/Tree modules: verify kubernetes-node is accepted across the alert schema, source contract, adapter mapping, Alertmanager ingest mapping, OTLP telemetry streams, evidence packet inventory facts, temporal graph correlation, automatic tick correlation, isolated sandbox batch replay, and Systems Explorer while invalid kinds remain refused."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/node-alerts.test.cjs] }
+    expected:
+      - Schema, source contract and adapter mapping accept kubernetes-node and still reject bare node and bogus kinds.
+      - Alertmanager ingest mapping accepts kubernetes-node, deduplicates moving-text retries, quarantines missing node IDs and rejects invalid kinds.
+      - OTLP telemetry streams accept kubernetes-node and pinned evidence packets resolve recorded node inventory facts.
+      - Temporal graph correlation resolves firing kubernetes-node alerts to discovered node assets with complete status, groups affected node and pod/container alerts over RUNS_ON edges, keeps pods on healthy nodes separate, and preserves historical as-of correlation after node replacement.
+      - Automatic tick correlation, isolated sandbox batch replay and Systems Explorer/resource tree resolve kubernetes-node alerts without matching pods that share a native ID.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: response-manifest-diff
+    name: Response plan manifest and unified diff review (R21)
+    purpose: "Guard 1.9.7 (R21) across unit checks and real Chromium: verify deterministic response-plan manifest building (SHA-256 digests, bundle digest, byte counts, byte ranges, provenance and explicit non-authorization notice), bounded line-by-line unified diffing (CRLF/no-trailing-newline and maxLines truncation), plan-to-plan comparison, strict textContent XSS escaping, stale out-of-order response dropping, 403 refusal clearing, zero approve/execute side effects, and zero horizontal overflow at 1440x900 and 412x915."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/response-manifest.test.cjs] }
+    expected:
+      - Opening Manifest & diff shows every generated file's name, SHA-256 digest, byte count, byte range, server-verified provenance badge, authenticated download link and explicit non-authorization notice with zero approval or execution requests.
+      - Comparing two plans fetches authenticated file bytes, classifies unchanged, modified, added and removed files accurately, and renders unified diff hunks strictly through textContent so embedded script/HTML tags never execute.
+      - Stale out-of-order artifact responses never overwrite a newer comparison selection, and a 401/403 refusal clears manifest and diff DOM cleanly.
+      - Both 1440x900 and 412x915 viewports render the open manifest and diff with zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role and close the browser and loopback server. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: operations-nav-phone
+    name: Phone single-row navigation and tab strips (NAV-02)
+    purpose: "Guard 1.9.8 (NAV-02) in headless Chromium at 412x915, 360x800 and 1440x900: verify primary Operations nav, topbar, .operator-tabs, .seg-tabs, .git-tabs, .ticket-filters, .replay-choices, .console-chips and ui/index.html nav render on one horizontally scrollable row on phones with >=44px nowrap touch targets, <=60px primary nav height, active-item reveal, zero horizontal page overflow, clean embedded framing, and preserved desktop sidebar layout."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/operations-nav-phone.test.cjs] }
+    expected:
+      - "At 412x915 and 360x800, every visible primary and secondary navigation strip renders on strictly 1 row (distinctTopRows === 1) with flex-wrap nowrap."
+      - "Primary Operations nav height stays at or below 60px, every nav and tab item has >=44px touch target height and single-line text, and active items scroll horizontally into view."
+      - "Embedded iframe mode hides the standalone primary nav while keeping secondary tab strips single-row with zero document horizontal overflow."
+      - "Desktop 1440x900 preserves the vertical sidebar navigation with zero horizontal overflow and zero page errors."
+    prerequisites: [runner:node-test, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close the headless Chromium browser and loopback fixture server." }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: summary-tools-routes
+    name: Mounted response-plan and anomaly summary tool routes
+    purpose: "Exercise GET /api/intelligent-operations/summary/responses (ops-response-plans) and GET /api/intelligent-operations/summary/anomalies (ops-anomalies) over the mounted Express router and disposable forced-RLS PostgreSQL with seeded owner records, firing-first ordering, cross-owner isolation, and 401 unauthenticated refusals."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/summary-tools-routes.test.cjs] }
+    expected:
+      - "GET /summary/responses returns the caller's saved plans, approvals, and execution recovery state with executionAuthorized false, returns empty for another owner, and refuses unauthenticated callers with 401."
+      - "GET /summary/anomalies returns the caller's baselines ordered firing-first by score magnitude, returns empty for another owner, and refuses unauthenticated callers with 401."
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:express, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Drop the fixture database and role and close the loopback servers." }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never

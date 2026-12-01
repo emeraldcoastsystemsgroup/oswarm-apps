@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<!--
+  CHANGE LOG
+  1 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (aero-lab--aero-lab, FIX-LAYOUT + SPLIT): two views,
+    Sizing & flight envelope (presets, design vector, run, plots, verdict) and Vehicle record & build package (the
+    Floater record and Export Build Files with its file list). One primary, Run 24 h Energy Loop; Run Polar, Run Screen
+    and Mission are secondary. The design vector is closed groups with Reset to preset each (the separate Site & season
+    block joined its group); number fields show the field's own decimals and the full value on focus. Each preset reads
+    one line (its provenance note still goes to the designer chat). The engine block is a popover on the engine badge.
+    The analysis-document disclosure sits under the verdict, painted with the page tokens. On a phone: verdict and
+    charts first, the design vector a sheet from a bottom bar (Design · Results · Verdict · More). No run changed.
+  2 | maintainer@emeraldcoastsystemsgroup.com | 1.4.6 (lane CHATCORE3; Roger, 2026-11-16: every concierge is the core Jarvis
+    chat window, with its model menu): Draft with AI no longer draws a chat of its own over POST /api/aero-lab/chat. In the
+    same place, under the design vector (on a phone in the Design sheet), it holds the kernel's one chat window as the Aero
+    Designer (aero-designer), with its model menu, New conversation, Recent conversations, Files, Tap to talk and Keep
+    trying. Before each turn the page tells the route its sliders and the window the screen (the design field by field,
+    the loaded preset's record, the latest run); a draft the concierge offers with propose-aero-draft shows under the
+    window with Apply to sliders, as before. Nothing runs until Run.
+-->
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aero Lab — Persistent-Flight Design</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<style>
+  /* Self-contained surface theme (embedded-surface rule: own your CSS). */
+  :root {
+    --bg:     var(--bg-primary, #06080f);
+    --panel:  var(--bg-card, #0c1120);
+    --panel2: var(--bg-tertiary, #101730);
+    --line:   var(--border-color, #1c2745);
+    --text:   var(--text-primary, #d7e0f4);
+    --dim:    var(--text-secondary, #7c89a8);
+    --accent: var(--accent-primary, #5aa7ff);
+    --ok:     var(--status-success, #38d39f);
+    --warn:   var(--status-warning, #ffc857);
+    --bad:    var(--status-error, #ff6b6b);
+    font-size: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--dim) 45%, transparent) transparent;
+  }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--dim) 45%, transparent); border-radius: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif;
+    display: grid; grid-template-rows: 44px 1fr; overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px; padding: 0 14px;
+    background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0;
+  }
+  header h1 { font-size: 15px; font-weight: 600; letter-spacing: 0.4px; white-space: nowrap; }
+  header .spacer { flex: 1; }
+  #engineBadge {
+    font-size: 11px; border: 1px solid var(--dim); color: var(--dim);
+    border-radius: 10px; padding: 2px 8px; white-space: nowrap;
+  }
+  #engineBadge.on  { color: var(--ok);  border-color: var(--ok); }
+  #engineBadge.off { color: var(--bad); border-color: var(--bad); }
+  #capChips { display: flex; gap: 5px; flex-wrap: wrap; overflow: hidden; }
+  .cap-chip {
+    font-size: 10px; padding: 1px 7px; border-radius: 8px;
+    border: 1px solid var(--line); color: var(--dim); white-space: nowrap; cursor: default;
+  }
+  .cap-chip.on  { color: var(--text); }
+  .cap-chip.off { color: var(--warn); border-color: var(--warn); }
+
+  main { display: grid; grid-template-columns: 320px 1fr 330px; min-height: 0; }
+  #left, #right { background: var(--panel); overflow-y: auto; min-height: 0; }
+  #left  { border-right: 1px solid var(--line); }
+  #right { border-left: 1px solid var(--line); }
+  #center { overflow-y: auto; min-width: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+
+  section { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  section h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin-bottom: 8px; }
+
+  button {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: color-mix(in srgb, var(--accent) 22%, var(--panel2)); border-color: var(--accent); }
+  button:disabled { opacity: 0.4; cursor: default; }
+  input, select, textarea {
+    background: var(--bg); color: var(--text); border: 1px solid var(--line);
+    border-radius: 5px; padding: 5px 7px; font-size: 12px; width: 100%;
+  }
+  label { font-size: 11px; color: var(--dim); display: block; }
+
+  /* presets */
+  .preset-btn { display: block; width: 100%; text-align: left; margin: 4px 0; padding: 7px 9px; }
+  .preset-btn .p-name { font-size: 12.5px; font-weight: 600; }
+  .preset-btn .p-sub { font-size: 10.5px; color: var(--dim); margin-top: 2px; }
+  #presetNote { font-size: 11px; color: var(--dim); margin-top: 6px; white-space: pre-wrap; }
+
+  /* design form */
+  .grp { margin-bottom: 4px; }
+  .grp > .grp-head {
+    font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.8px;
+    margin: 8px 0 4px; display: flex; justify-content: space-between; align-items: baseline;
+  }
+  .fld { display: grid; grid-template-columns: 1fr 86px; gap: 6px; align-items: center; margin: 3px 0; }
+  .fld .f-lab { grid-column: 1 / -1; display: flex; justify-content: space-between; }
+  .fld .f-lab .unit { color: var(--dim); opacity: 0.8; }
+  .fld input[type=range] { width: 100%; padding: 0; accent-color: var(--accent); }
+  .fld input[type=number] { padding: 2px 5px; font-size: 11.5px; text-align: right; }
+  .fld.oob input[type=number] { border-color: var(--warn); }
+  .fld.disabled { opacity: 0.5; }
+  #derived { font-size: 11.5px; color: var(--dim); margin-top: 6px; line-height: 1.5; }
+  #derived b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  #hullNote { font-size: 11px; color: var(--dim); margin-top: 4px; white-space: pre-wrap; }
+  .site-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .site-chips button { font-size: 11px; padding: 3px 8px; }
+
+  /* Draft with AI (1.4.6): the kernel's one chat window, at a fixed height under the design vector. */
+  .concierge-window { height: 560px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--panel2); }
+  .concierge-window .jarvis-chat-frame { width: 100%; height: 100%; border: 0; display: block; }
+  .concierge-window.assistant-unavailable { height: auto; padding: 10px; color: var(--dim); font-size: 12px; line-height: 1.45; }
+  #draftBox { border: 1px solid var(--accent); border-radius: 8px; padding: 7px 8px; margin: 6px 0; font-size: 11.5px; }
+  #draftBox table { width: 100%; border-collapse: collapse; margin: 4px 0; }
+  #draftBox td { padding: 1px 4px; font-variant-numeric: tabular-nums; }
+  #draftBox td:last-child { text-align: right; }
+
+  /* run bar */
+  #runBar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  #runBar .days { display: flex; align-items: center; gap: 4px; }
+  #runBar .days input { width: 52px; padding: 3px 5px; }
+  #runStatus { font-size: 12px; color: var(--dim); }
+  #runStatus.busy { color: var(--accent); }
+  #errBanner {
+    display: none; border: 1px solid var(--bad); border-radius: 8px;
+    padding: 8px 10px; font-size: 12.5px; color: var(--bad); white-space: pre-wrap;
+  }
+  #engineDownBanner {
+    display: none; border: 1px solid var(--warn); border-radius: 8px;
+    padding: 8px 10px; font-size: 12.5px; color: var(--warn); white-space: pre-wrap;
+  }
+
+  /* plot cards */
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .card h3 { font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+  .card .empty { font-size: 12px; color: var(--dim); padding: 8px 0; }
+  .plot-wrap { overflow-x: auto; }             /* wide plots scroll inside their card */
+  .plot svg { display: block; }
+  .plot text { fill: var(--text); font-size: 10px; font-family: inherit; }
+  .plot text.dim { fill: var(--dim); }
+  .plot line.grid { stroke: var(--line); stroke-width: 1; }
+  .plot line.axis { stroke: var(--dim); stroke-width: 1; }
+  .plot-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; margin-top: 4px; }
+  .plot-legend .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .plot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+  #tooltip {
+    position: fixed; display: none; z-index: 60; pointer-events: none;
+    background: var(--bg) linear-gradient(var(--panel), var(--panel)); /* opaque over translucent card */
+    border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px;
+    font-size: 11px; white-space: pre; font-variant-numeric: tabular-nums;
+  }
+
+  /* verdict / right rail */
+  .v-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .v-chip { font-size: 11px; padding: 2px 9px; border-radius: 10px; border: 1px solid var(--line); }
+  .v-chip.good { color: var(--ok); border-color: var(--ok); }
+  .v-chip.fail { color: var(--bad); border-color: var(--bad); }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; }
+  .kv .k { color: var(--dim); }
+  .kv .v { text-align: right; font-variant-numeric: tabular-nums; }
+  #reasons { margin: 8px 0 0 16px; font-size: 11.5px; color: var(--bad); }
+  #reasons li { margin: 3px 0; white-space: pre-wrap; }
+  #fingerprint { font-size: 10.5px; color: var(--dim); margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; white-space: pre-wrap; word-break: break-all; }
+  #exportList { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  #exportList a { color: var(--accent); font-size: 12px; text-decoration: none; word-break: break-all; }
+  #exportList a:hover { text-decoration: underline; }
+  .note { font-size: 11px; color: var(--dim); white-space: pre-wrap; }
+
+  /* ADR-160 S4: the vehicle record card. */
+  #vehicleCard .stage { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+  #vehicleCard .ladder { font-size: 10.5px; color: var(--dim); margin: 4px 0; }
+  #vehicleCard .ladder b { color: var(--text); }
+  #vehicleCard .budget-red { color: var(--bad); font-weight: 600; }
+  #vehicleCard .budget-green { color: var(--ok); font-weight: 600; }
+  #vehicleCard ul { margin: 4px 0 0 16px; font-size: 11px; color: var(--dim); }
+  #vehicleCard li { margin: 2px 0; white-space: pre-wrap; }
+  #vehicleCard table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 6px; }
+  #vehicleCard th, #vehicleCard td { text-align: left; padding: 2px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  #vehicleCard .fabricable { font-size: 11px; color: var(--warn); margin-top: 6px; white-space: pre-wrap; }
+  #vehicleCard .withheld { font-size: 11px; color: var(--bad); }
+
+  /* Stack the three-column lab when the surface is narrow (single media block — append here). */
+  @media (max-width: 1080px) {
+    html, body { height: auto; min-height: 100%; }
+    body { overflow: auto; }
+    main { grid-template-columns: 1fr; }
+    #left, #right { border: none; border-bottom: 1px solid var(--line); max-height: none; }
+    #capChips { display: none; }
+  }
+  @media (max-width: 760px) {
+    main { grid-template-columns: 1fr; }
+    .plot-grid { grid-template-columns: 1fr; }
+    header { flex-wrap: wrap; height: auto; padding: 6px 10px; }
+    body { grid-template-rows: auto 1fr; }
+  }
+
+  /* UX audit 2026-11-06: two views, the engine popover, closed design groups with Reset to preset, one primary in the run
+     bar, and on a phone verdict and charts first with the design vector as a sheet from the bottom bar. */
+  body[data-view="sizing"] [data-part="vehicle"], body[data-view="vehicle"] [data-part="sizing"] { display: none !important; }
+  body[data-view="vehicle"] main { grid-template-columns: minmax(0, 720px); justify-content: center; }
+  body[data-view="vehicle"] #right { border: 0; }
+  .view-bar { display: flex; gap: 2px; }
+  .view-tab { min-height: 36px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--dim); font-weight: 600; cursor: pointer; }
+  .view-tab[aria-pressed="true"] { color: var(--text); border-bottom-color: var(--accent); }
+  #engineBadge { background: none; cursor: pointer; font: inherit; font-size: 11px; }
+  .pop[popover] { margin: auto; padding: 12px; min-width: 280px; max-width: min(420px, calc(100vw - 24px)); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); }
+  .pop-head { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
+  .pop.menu[popover] { padding: 4px; inset: auto 12px calc(64px + env(safe-area-inset-bottom, 0px)) auto; margin: 0; }
+  .pop.menu button { display: block; width: 100%; min-height: 44px; text-align: left; padding: 0 12px; border: 0; background: none; color: var(--text); }
+  button.link { background: none; border: 0; color: var(--accent); cursor: pointer; min-height: 44px; }
+  details.grp { margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+  details.grp > summary { min-height: 40px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.8px; }
+  details.grp .grp-reset { text-transform: none; letter-spacing: 0; font-size: 12px; }
+  details.grp .site-chips { margin: 6px 0; }
+  .row-actions { margin: 6px 0 8px; }
+  button.primary { background: var(--accent); color: var(--text-on-accent, #06080f); border-color: var(--accent); font-weight: 600; }
+  .phone-bar, .sheet-head { display: none; }
+  @media (max-width: 760px) {
+    header .view-bar { display: none; }
+    main { display: flex; flex-direction: column; padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+    #right { order: 1; } #center { order: 2; }
+    #left { order: 3; }
+    body:not(.design-open) #left { display: none !important; }
+    body.design-open #left { display: block; position: fixed; left: 0; right: 0; bottom: calc(56px + env(safe-area-inset-bottom, 0px)); max-height: 70vh; overflow: auto; z-index: 30;
+      border-radius: 16px 16px 0 0; border: 1px solid var(--line); box-shadow: 0 -10px 30px rgba(0,0,0,.35); }
+    body.design-open #left .sheet-head { display: flex; justify-content: space-between; align-items: center; min-height: 56px; padding: 0 12px; position: sticky; top: 0; background: var(--panel); z-index: 1; }
+    #runBar { position: sticky; top: 0; z-index: 5; background: var(--panel); }
+    .phone-bar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; height: calc(56px + env(safe-area-inset-bottom, 0px)); padding: 0 72px env(safe-area-inset-bottom, 0px) 4px; background: var(--panel); border-top: 1px solid var(--line); }
+    .phone-bar button { flex: 1; min-height: 56px; border: 0; border-top: 2px solid transparent; border-radius: 0; background: none; color: var(--dim); font-weight: 600; font-size: 12px; }
+    .phone-bar button[aria-expanded="true"] { color: var(--text); border-top-color: var(--accent); }
+  }
+  /* UX audit 2026-11-06 follow-up: the theme's card tone is translucent (light-blue --bg-card is 62% white), so every bar,
+     sheet, menu and dialog this page added is that tone laid over the opaque page colour: nothing shows through (R3, R5). */
+  .pop[popover], .phone-bar { background: linear-gradient(var(--panel), var(--panel)), var(--bg); }
+  @media (max-width: 760px) { body.design-open #left, body.design-open #left .sheet-head, #runBar { background: linear-gradient(var(--panel), var(--panel)), var(--bg); } }
+</style>
+</head>
+<body data-view="sizing">
+<header>
+  <h1>Aero Lab</h1>
+  <button type="button" id="engineBadge" popovertarget="enginePop" aria-haspopup="dialog" title="Engine details">engine: checking…</button>
+  <nav class="view-bar" aria-label="Aero Lab views">
+    <button type="button" class="view-tab" id="tab-sizing" data-view="sizing" aria-pressed="true">Sizing &amp; flight envelope</button>
+    <button type="button" class="view-tab" id="tab-vehicle" data-view="vehicle" aria-pressed="false">Vehicle record &amp; build package</button>
+  </nav>
+  <div class="spacer"></div>
+  <div id="capChips"></div>
+</header>
+<!-- The engine block (where it runs, its python and venv) lives in a popover on the engine badge (UX audit 2026-11-06). -->
+<div id="enginePop" class="pop" popover>
+  <div class="pop-head"><strong>Engine</strong><button type="button" class="link" popovertarget="enginePop" popovertargetaction="hide">Done</button></div>
+  <div id="engineCard" class="kv"><span class="k">status</span><span class="v">checking…</span></div>
+  <div id="engineNote" class="note" style="margin-top:6px"></div>
+</div>
+<!-- Phone: a bottom bar Design · Results · Verdict · More (UX audit 2026-11-06); Design opens the design vector as a sheet. -->
+<nav class="phone-bar" aria-label="Aero Lab sections">
+  <button type="button" id="pb-design" aria-expanded="false">Design</button>
+  <button type="button" id="pb-results">Results</button>
+  <button type="button" id="pb-verdict">Verdict</button>
+  <button type="button" id="pb-more" aria-haspopup="menu" popovertarget="pb-more-menu">More</button>
+</nav>
+<div id="pb-more-menu" class="pop menu" popover role="menu">
+  <button type="button" role="menuitem" data-view="vehicle">Vehicle record &amp; build package</button>
+  <button type="button" role="menuitem" data-view="sizing">Sizing &amp; flight envelope</button>
+  <button type="button" role="menuitem" popovertarget="enginePop">Engine</button>
+</div>
+
+<main>
+  <div id="left" data-part="sizing" class="design-sheet" aria-label="Design">
+    <div class="sheet-head"><strong>Design</strong><button type="button" class="link" id="design-done">Done</button></div>
+    <section>
+      <h2>Proven starting points</h2>
+      <div id="presetBtns"></div>
+      <div id="presetNote"></div>
+    </section>
+    <section>
+      <h2>Design vector</h2>
+      <div id="designForm"></div>
+      <div id="derived"></div>
+      <div id="hullNote"></div>
+    </section>
+    <section>
+      <h2>Draft with AI</h2>
+      <!-- The Aero Designer (1.4.6): the kernel's one chat window, mounted by the module script at the end of the page. -->
+      <div class="concierge-window" id="aeroConcierge"></div>
+      <div id="draftBox" style="display:none"></div>
+      <div class="note" style="margin-top:4px">Drafts pre-fill the sliders. Nothing runs until you press Run.</div>
+    </section>
+  </div>
+
+  <div id="center" data-part="sizing">
+    <div class="card">
+      <div id="runBar">
+        <button id="btnEval" class="primary">Run 24 h Energy Loop</button>
+        <button id="btnPolar">Run Polar</button>
+        <button id="btnScreen">Run Screen</button>
+        <span class="days"><button id="btnMission">Mission</button><label for="missionDays">days</label><input id="missionDays" type="number" min="1" max="14" step="1" value="3" /></span>
+        <span class="spacer" style="flex:1"></span>
+        <span id="runStatus"></span>
+      </div>
+    </div>
+    <div id="engineDownBanner"></div>
+    <div id="errBanner"></div>
+
+    <div class="card" id="socCard">
+      <h3>24 h state of charge</h3>
+      <div class="empty">Run the 24 h energy loop to draw the SOC limit cycle — night shading and the min-SOC point come from the engine's own trace.</div>
+      <div class="plot-wrap"><div class="plot" id="socPlot"></div></div>
+      <div class="plot-legend" id="socLegend"></div>
+    </div>
+    <div class="card" id="powerCard" style="display:none">
+      <h3>Generation vs load</h3>
+      <div class="plot-wrap"><div class="plot" id="powerPlot"></div></div>
+      <div class="plot-legend" id="powerLegend"></div>
+    </div>
+    <div class="card" id="polarCard">
+      <h3>Wing polar</h3>
+      <div class="empty">Run Polar to compute CL, CD and endurance efficiency vs angle of attack with the real engine.</div>
+      <div class="plot-grid" id="polarPanels"></div>
+    </div>
+    <div class="card" id="dragCard" style="display:none">
+      <h3>Drag buildup</h3>
+      <div class="plot-wrap"><div class="plot" id="dragPlot"></div></div>
+    </div>
+    <div class="card" id="massCard" style="display:none">
+      <h3>Mass ledger</h3>
+      <div class="plot-grid">
+        <div class="plot" id="massPlot"></div>
+        <div class="plot-legend" id="massLegend" style="align-content:start"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="right">
+    <section data-part="sizing" id="verdictSection">
+      <h2>Verdict</h2>
+      <div id="verdictCard"><div class="note">No run yet. The verdict — closed / admissible, with the engine's named reasons — appears after Run 24 h Energy Loop or Run Screen.</div></div>
+      <div id="fingerprint"></div>
+    </section>
+    <section data-part="sizing" id="labReviewSlot"></section>
+    <section data-part="vehicle">
+      <h2>The Floater &mdash; a record</h2>
+      <div id="vehicleCard"><div class="note">Loading the record…</div></div>
+    </section>
+    <section data-part="vehicle">
+      <h2>Build package</h2>
+      <div class="row-actions"><button id="btnExport">Export Build Files</button></div>
+      <div id="exportCard"><div class="note">Export Build Files generates the physical package — STL wing panels, DXF ribs and gores, airfoil dat, BOM, build sheet — then lists each file for download.</div></div>
+      <div id="exportList"></div>
+    </section>
+  </div>
+</main>
+
+<div id="tooltip"></div>
+
+<script>
+/* ── Static surface data: field catalog, presets, series palette. ─────────────
+   Bounds below are FALLBACKS for first paint only — GET /api/aero-lab/capabilities
+   returns the engine's own declared bounds and overrides these.
+   Preset numbers are REAL recorded values from the aerosim tree (provenance on
+   each preset). Recorded results are history, clearly labeled — the live engine
+   is the only source of new numbers. */
+window.AERO_LAB_DATA = {
+  groups: [
+    { id: 'geometry',   label: 'Geometry' },
+    { id: 'energy',     label: 'Energy' },
+    { id: 'propulsion', label: 'Propulsion' },
+    { id: 'payload',    label: 'Payload' },
+    { id: 'buoyancy',   label: 'Buoyancy' },
+    { id: 'site',       label: 'Site / season' }
+  ],
+  fields: [
+    { k: 'area_m2',           g: 'geometry',   label: 'Wing area',        unit: 'm²',    min: 0.2,   max: 25,   step: 0.01,   dp: 3 },
+    { k: 'aspect_ratio',      g: 'geometry',   label: 'Aspect ratio',     unit: '—',     min: 5,     max: 32,   step: 0.01,   dp: 2 },
+    { k: 'taper_ratio',       g: 'geometry',   label: 'Taper ratio',      unit: '—',     min: 0.2,   max: 1,    step: 0.01,   dp: 2 },
+    { k: 'twist_root_deg',    g: 'geometry',   label: 'Twist, root',      unit: '°',     min: -4,    max: 4,    step: 0.01,   dp: 2 },
+    { k: 'twist_tip_deg',     g: 'geometry',   label: 'Twist, tip',       unit: '°',     min: -4,    max: 4,    step: 0.01,   dp: 2 },
+    { k: 'extra_CD0',         g: 'geometry',   label: 'Extra CD₀',        unit: '—',     min: 0.002, max: 0.03, step: 0.0001, dp: 5 },
+    { k: 'fus_over_floor',    g: 'geometry',   label: 'Fuselage / floor', unit: '×',     min: 1,     max: 3,    step: 0.01,   dp: 2 },
+    { k: 'battery_mass_kg',   g: 'energy',     label: 'Battery mass',     unit: 'kg',    min: 0.05,  max: 45,   step: 0.001,  dp: 3 },
+    { k: 'pack_Wh_per_kg',    g: 'energy',     label: 'Pack energy',      unit: 'Wh/kg', min: 150,   max: 500,  step: 0.1,    dp: 1 },
+    { k: 'cell_eff',          g: 'energy',     label: 'Cell efficiency',  unit: '—',     min: 0.15,  max: 0.32, step: 0.001,  dp: 3 },
+    { k: 'pv_density',        g: 'energy',     label: 'PV areal density', unit: 'kg/m²', min: 0.2,   max: 1.2,  step: 0.001,  dp: 3 },
+    { k: 'pv_packing',        g: 'energy',     label: 'PV packing',       unit: '—',     min: 0.2,   max: 0.92, step: 0.001,  dp: 3 },
+    { k: 'prop_max_W',        g: 'propulsion', label: 'Prop max power',   unit: 'W',     min: 20,    max: 2500, step: 0.1,    dp: 1 },
+    { k: 'prop_diameter_m',   g: 'propulsion', label: 'Prop diameter',    unit: 'm',     min: 0.1,   max: 1,    step: 0.001,  dp: 3 },
+    { k: 'payload_W',         g: 'payload',    label: 'Payload draw',     unit: 'W',     min: 0,     max: 50,   step: 0.01,   dp: 2 },
+    { k: 'payload_mass_kg',   g: 'payload',    label: 'Payload mass',     unit: 'kg',    min: 0,     max: 2,    step: 0.001,  dp: 3 },
+    { k: 'buoyancy_fraction', g: 'buoyancy',   label: 'Buoyancy fraction',unit: '—',     min: 0,     max: 1,    step: 0.01,   dp: 2 },
+    { k: 'latitude_deg',      g: 'site',       label: 'Latitude',         unit: '°',     min: -70,   max: 70,   step: 0.1,    dp: 1 },
+    { k: 'day_of_year',       g: 'site',       label: 'Day of year',      unit: 'd',     min: 1,     max: 365,  step: 1,      dp: 0 },
+    { k: 'altitude_m',        g: 'site',       label: 'Altitude',         unit: 'm',     min: 0,     max: 5000, step: 1,      dp: 0 }
+  ],
+  sitePresets: [
+    { label: '47.6°N midsummer (d195)', latitude_deg: 47.6,  day_of_year: 195 },
+    { label: '47.6°N equinox (d80)',    latitude_deg: 47.6,  day_of_year: 80  },
+    { label: '47.6°N winter (d355)',    latitude_deg: 47.6,  day_of_year: 355 },
+    { label: 'Tropics 10.4°S (d90)',    latitude_deg: -10.4, day_of_year: 90  }
+  ],
+  presets: [
+    {
+      key: 'tier1', name: 'Tier-1 sketch',
+      line: 'The hand-sketched 2.5 m solar wing; on record it does not close at 47.6°N in midsummer.',
+      sub: '2.5 m hand sketch · 100 Wh · 47.6°N midsummer',
+      note: 'The operator’s hand-sketched solar wing (TIER1_operator_eval.py): span 2.5 m / S 0.52 m², 0.40 kg pack at 250 Wh/kg, 21× SunPower C60. Recorded verdict at 47.6°N d195: does NOT close — min SOC 0.050, usable 0.927, inadmissible (TIER1_operator_eval.out). Recorded boundary: ~0.694 kg battery is the smallest single change that closes. Press Run to reproduce live.',
+      v: { area_m2: 0.52, aspect_ratio: 12.019230769230768, taper_ratio: 1.0, twist_root_deg: 0.0, twist_tip_deg: 0.0,
+           extra_CD0: 0.006136666480766675, fus_over_floor: 1.0, battery_mass_kg: 0.4, pack_Wh_per_kg: 250.0,
+           cell_eff: 0.227, pv_density: 0.45, pv_packing: 0.6923076923076923, prop_max_W: 100.0, prop_diameter_m: 0.3,
+           payload_W: 2.1728368444666417, payload_mass_kg: 0.1, buoyancy_fraction: 0.0,
+           latitude_deg: 47.6, day_of_year: 195, altitude_m: 500.0 }
+    },
+    {
+      key: 'fixedwing', name: 'Fixed wing (AtlantikSolar class)',
+      line: 'A 5.65 m AtlantikSolar-class fixed wing; on record it closes with a minimum charge of 35 %.',
+      sub: '5.65 m span · 703 Wh · closed, min SOC 0.354',
+      note: 'The engine’s reference case A (validate_designs.DESIGN_A, AtlantikSolar class): 5.65 m span, 1.72 m², 703 Wh at 241 Wh/kg. Recorded (FINAL_readme_numbers.out): closed, min SOC 0.3538, usable margin 1.0446. Caveat: case A pins all-up mass at 6.93 kg; these sliders express fuselage-over-floor instead, so the live billed fuselage can differ slightly from the recorded case.',
+      v: { area_m2: 1.72, aspect_ratio: 18.559593023255814, taper_ratio: 0.7, twist_root_deg: 2.0, twist_tip_deg: 0.0,
+           extra_CD0: 0.006, fus_over_floor: 1.0, battery_mass_kg: 2.9170124481327802, pack_Wh_per_kg: 241.0,
+           cell_eff: 0.237, pv_density: 0.72, pv_packing: 0.802, prop_max_W: 150.0, prop_diameter_m: 0.36,
+           payload_W: 5.8, payload_mass_kg: 0.15, buoyancy_fraction: 0.0,
+           latitude_deg: 47.6, day_of_year: 195, altitude_m: 500.0 }
+    },
+    {
+      key: 'hybrid80', name: 'Hybrid f = 0.80',
+      line: 'A 2.5 m wing under a hull that carries 80 % of the weight; recorded on an earlier engine.',
+      sub: '2.87 m hull + 2.5 m wing · 79.6 Wh · recorded on an earlier engine',
+      needs: 'hybrid',
+      note: 'The FINAL_PRODUCT hybrid (design_snapshot.json): Tier-1 planform under a 3:1 prolate-spheroid hull (2.87 × 0.96 m, 1.369 m³) carrying 80 % of the 1.998 kg all-up weight. Pack 79.6 Wh (0.318 kg). RECORDED on an earlier engine revision: closes at 47.6°N d195 with min SOC 0.050. HONEST WARNING (verified 2026-08-06 on the vendored engine): buoyant trim now converges at the unchanged strict tolerance, including f=0.80 with certified aero. The recorded energy result still uses the ideal propulsion/storage path; integrated BEMT + real-ECM certification remains open, and the live upstream tree may differ. The hybrid capability flag reports that the machinery IMPORTS, not that a proposed design closes. Press Run for the current deterministic verdict.',
+      v: { area_m2: 0.52, aspect_ratio: 12.019230769230768, taper_ratio: 1.0, twist_root_deg: 0.0, twist_tip_deg: 0.0,
+           extra_CD0: 0.00744, fus_over_floor: 1.0, battery_mass_kg: 0.3182307005178919, pack_Wh_per_kg: 250.0,
+           cell_eff: 0.227, pv_density: 0.45, pv_packing: 0.6923076923076923, prop_max_W: 100.0, prop_diameter_m: 0.3,
+           payload_W: 2.5308494022630583, payload_mass_kg: 0.1, buoyancy_fraction: 0.8,
+           latitude_deg: 47.6, day_of_year: 195, altitude_m: 500.0 },
+      hull: 'Recorded hull (FINAL_PRODUCT snapshot): 3:1 prolate spheroid, 2.866 m × 0.955 m, 1.369 m³, 38 µm LLDPE film ×1.10 tapes+valve, 10 gores.'
+    },
+    {
+      key: 'r7winner', name: 'Search winner (R7)',
+      line: 'The optimizer\'s best design for the tropics; on record it closes and is certified.',
+      sub: '3.29 m span · 902 Wh Si-anode · certified, min SOC 0.437',
+      note: 'The R7 optimizer winner (R7_winner_vector.json): 3.29 m span, 0.9 m², 2.04 kg pack at 441.8 Wh/kg, tropics d90. Recorded: closed, admissible AND certified — min SOC 0.4366, usable 1.0586, all-up 4.759 kg. Vector fingerprint 02fff512…afef29a. Press Run to reproduce live.',
+      v: { area_m2: 0.9, aspect_ratio: 12.019034280644231, taper_ratio: 0.5696602084249895,
+           twist_root_deg: 2.016585559960721, twist_tip_deg: -0.9304424167105616,
+           extra_CD0: 0.00593255229613831, fus_over_floor: 1.0111216067442907,
+           battery_mass_kg: 2.042409251864678, pack_Wh_per_kg: 441.83662268579803,
+           cell_eff: 0.2917705887042008, pv_density: 0.2959381212322341, pv_packing: 0.8993617418925418,
+           prop_max_W: 2102.663198038077, prop_diameter_m: 0.498378639833007,
+           payload_W: 4.572881277474006, payload_mass_kg: 0.24391240534152336, buoyancy_fraction: 0.0,
+           latitude_deg: -10.433485948285286, day_of_year: 90, altitude_m: 163.73303275489067 }
+    }
+  ],
+  /* Categorical series palette (dataviz-validated 2026-08-03 on both effective
+     surfaces: dark #131322 all-pass; light #f9fafc all-pass, contrast WARN on
+     slots 3/4/5 relieved by visible legend value labels). Fixed order, never cycled. */
+  seriesDark:  ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767'],
+  seriesLight: ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#4a3aa7', '#e34948']
+};
+</script>
+<script src="/api/aero-lab/geometry.js"></script>
+<script src="/api/aero-lab/app.js"></script>
+
+<style>/* UX audit 2026-11-06: the hand-off sits in the page flow under the verdict, painted with the page's own tokens, so it is
+   opaque, reads at 4.5:1 and is never under the concierge button. */
+.handoff-dock{position:static;width:auto;margin:0;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.handoff-dock summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--text)}</style>
+<details id="labReview" class="handoff-dock">
+ <summary>Prepare an analysis document</summary>
+ <p>Capture the visible simulation verdict, then edit the brief. These are modeled results, not measured performance.</p>
+ <button type="button" id="captureLabEvidence">Use visible results</button>
+ <label>Analysis brief<textarea id="labNotes" rows="6" style="width:100%;box-sizing:border-box"></textarea></label>
+ <div id="labActions"></div><p id="labReviewState" role="status"></p>
+</details>
+<script>
+// The analysis-document disclosure goes under the verdict (it was a fixed box at the bottom right, under the concierge button).
+(function(){const slot=document.getElementById('labReviewSlot'),box=document.getElementById('labReview');if(slot&&box)slot.appendChild(box);})();
+// Views (UX audit 2026-11-06, SPLIT): Sizing & flight envelope; Vehicle record & build package. Phone: Design is a sheet.
+(function(){
+  const $=(id)=>document.getElementById(id);
+  const closeDesign=()=>{document.body.classList.remove('design-open');$('pb-design').setAttribute('aria-expanded','false');};
+  const setView=(v)=>{const view=v==='vehicle'?'vehicle':'sizing';document.body.dataset.view=view;closeDesign();
+    for(const id of ['sizing','vehicle'])$('tab-'+id).setAttribute('aria-pressed',String(id===view));
+    try{history.replaceState(null,'',location.pathname+location.search+(view==='vehicle'?'#view=vehicle':''));}catch(_){}};
+  document.querySelectorAll('[data-view]').forEach((b)=>{if(b!==document.body)b.addEventListener('click',()=>{const m=$('pb-more-menu');try{m.hidePopover();}catch(_){}setView(b.dataset.view);});});
+  $('pb-design').addEventListener('click',()=>{setView('sizing');document.body.classList.add('design-open');$('pb-design').setAttribute('aria-expanded','true');});
+  $('design-done').addEventListener('click',closeDesign);
+  $('pb-results').addEventListener('click',()=>{setView('sizing');$('socCard').scrollIntoView({block:'start'});});
+  $('pb-verdict').addEventListener('click',()=>{setView('sizing');$('verdictSection').scrollIntoView({block:'start'});});
+  document.addEventListener('keydown',(e)=>{if(e.key==='Escape')closeDesign();});
+  setView(/(^|[#&])view=vehicle\b/.test(location.hash)?'vehicle':'sizing');
+})();
+(async()=>{const {mountConnectedActions}=await import('/cockpit/js/app-workflows.js');const notes=document.getElementById('labNotes');
+// One tile per separated part: the verdict card's chips and its label/value pairs are separate elements, and their joined
+// textContent ran together ("closed ✕admissible ✕certified ✓min SOC0.0500usable margin0.9269"). A label (.k) keeps its value (.v).
+const tileText=(el)=>{if(!el)return '';const flat=(n)=>String(n.textContent||'').trim().replace(/\s+/g,' ');const leaves=el.querySelectorAll?[...el.querySelectorAll('*')].filter((n)=>!n.children.length&&flat(n)):[];if(!leaves.length)return flat(el);const parts=[];for(const n of leaves){if(n.classList.contains('v')&&n.previousElementSibling?.classList.contains('k')&&parts.length)parts[parts.length-1]+=' '+flat(n);else parts.push(flat(n));}return parts.join(' · ');};
+document.getElementById('captureLabEvidence').addEventListener('click',()=>{notes.value=('SIMULATION REVIEW. Illustrative inputs; no field measurements or hardware validation. Snapshot '+new Date().toISOString()+'\n'+[["verdictCard","Verdict"],["fingerprint","Engine"],["runStatus","Run status"]].map(([id,label])=>label+': '+(tileText(document.getElementById(id))||'Not available')).join('\n')+'\nReview assumptions, source revision and convergence before drawing conclusions. Visible results can belong to a previous input configuration; check the run status.').slice(0,2000);});
+await mountConnectedActions({element:document.getElementById('labActions'),app:"aero-lab",contextForOffer:()=>({title:"aero-lab simulation review",notes:notes.value})});
+})().catch(()=>{document.getElementById('labReviewState').textContent='Connected actions are unavailable.';});
+</script>
+
+<!-- The Aero Designer (1.4.6): the kernel's one chat window as this application's concierge, the same window every
+     concierge is, with its model menu, conversations, Files, Tap to talk and Keep trying. Titled "Designer" so its message
+     box's "Ask Designer…" fits the 320 px design column on one line. It is Draft with AI: before each
+     turn the page tells the route its sliders and the window the screen (aeroLabWindow.beforeTurn in app.js); after each
+     answer a draft the concierge offered shows under it with Apply to sliders (aeroLabWindow.afterTurn). -->
+<script type="module">
+const host=document.getElementById('aeroConcierge');
+const PROMPTS=['A hand-launch craft that survives a Seattle winter night','What battery would close this design?','Why does this design not close?'];
+const HELP='Tell me the craft you want, or ask about the design on your sliders. I draft changes for you to apply; nothing runs until you press Run.';
+window.__aeroChat=(async()=>{
+  try{
+    const {mountJarvisChat}=await import('/shared/ui/js/jarvis-chat-frame.js');
+    return mountJarvisChat(host,{app:'aero-lab',bot:'aero-designer',title:'Designer',closable:false,lazy:true,
+      prompts:PROMPTS.map(prompt=>({label:prompt,prompt})),help:HELP,
+      chatHost:{prepare:()=>window.aeroLabWindow.beforeTurn(),refresh:()=>window.aeroLabWindow.afterTurn()}});
+  }catch(err){
+    host.classList.add('assistant-unavailable');
+    host.textContent='Draft with AI needs Open Swarm\'s chat window, which this installation does not serve. The sliders, presets and runs work without it.';
+    console.warn('[aero-lab] concierge window unavailable',err&&err.message);
+    return null;
+  }
+})();
+</script>
+
+</body>
+</html>

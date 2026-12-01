@@ -1,0 +1,433 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — sports-edge ("Sports Edge")
+# 0.7.1 | maintainer@emeraldcoastsystemsgroup.com | Add provider-derived coach subjects through the existing World cooldown and register every offline package suite.
+# 0.8.0 | maintainer@emeraldcoastsystemsgroup.com | Tell an unreachable ESPN apart from an unconnected caller: a league read that never reached ESPN answers 503 naming the transport instead of 403 "connect ESPN Fantasy", and the matchup card says whether the missing opponent is a bye or a schedule nobody could read.
+# 0.9.0 | maintainer@emeraldcoastsystemsgroup.com | Accumulate every completed week's actual stat line from the response the refresh already makes, and score it under the league's own rules as each player's `pointsHistory`. The spread model had no producer for that field, so every spread was a positional prior times a projection.
+# 0.9.2 | maintainer@emeraldcoastsystemsgroup.com | Declare world-data as the compatibility floor for the shared-world refresh route already shipped in this package.
+# 0.10.0 | maintainer@emeraldcoastsystemsgroup.com | Read ESPN fantasy leagues through the fantasy-leagues kernel skill (ADR-146 D2, operator decision 2026-09-27) instead of this package's private copy of the client, which is deleted. Declares `uses: fantasy-leagues`, so a core without the skill refuses the package at load instead of mounting a route that cannot resolve its client. Behaviour is unchanged: the same reads, URLs, headers, retries and failure classes, and the credential rule is still this package's — cookies resolved per request from the broker, handed to the skill's reads, never logged, stored or returned.
+# 0.11.0 | maintainer@emeraldcoastsystemsgroup.com | The fantasy half moved to its own package, fantasy-football (ADR-146 D1; operator decisions 2026-09-27), grouped with this one as the application group intelligent-sports. /api/sports-edge/fantasy/* answers 410 Gone with the new app's address, the Fantasy tab says where it went, and the Home summary drops its three fantasy metrics. The fantasy-leagues skill and the espn-fantasy connector are no longer declared: nothing here reads a league any more. The sports_fantasy_* tables are left in place, unread and unwritten.
+# 0.11.3 | maintainer@emeraldcoastsystemsgroup.com | the review page no longer forces color-scheme: dark, so its native form controls follow the portal theme like the rest of the page.
+# 0.11.4 | maintainer@emeraldcoastsystemsgroup.com | refresh-pass declares startsItself: it spends no money and answers 200 with no team followed.
+# 0.11.7 | maintainer@emeraldcoastsystemsgroup.com | the review page's buttons are on the design standard's scale (docs/ux/design-standard.md §4.1; Roger F14, 2026-11-06: "not following the general sizing of objects"): body-size labels at 600 (15px on a desktop with a fine pointer), 44px tall with 16px sides, radius m, a solid secondary fill with the control edge, and the label on one line, so a button hugs its label instead of wrapping into a two-line bubble.
+# 0.12.0 | maintainer@emeraldcoastsystemsgroup.com | Sports Quant concierge (F22): collapsible right-rail Concierge with bottom-pinned Jarvis composer, surface context bridge, inline sports-quant specialist persona, read-only tonight edge / outlier-trimmed ROI / game breakdown tools, and approval-card-gated forward-test pick/follow tool.
+# 0.12.1 | maintainer@emeraldcoastsystemsgroup.com | Jarvis routing words (backlog P4-16o): sports-quant adds 'tonight' (not 'edge', a word of this application's name that would take Kalshi's "Which prediction markets have an edge tonight?"). "Is there an edge on the Lakers game tonight?" now reaches Sports Edge; "What should I watch tonight?" stays with Marquee. No route, tool or permission changed.
+# 0.12.2 | maintainer@emeraldcoastsystemsgroup.com | Roger, 2026-11-16 ("for the last time": every concierge is the core Jarvis chat window, with its model menu): the Concierge rail no longer draws a chat of its own. It holds the kernel's one chat window as Sports Quant's concierge (/shared/ui/js/jarvis-chat-frame.js), with its model menu, New conversation, Recent conversations, Files, Tap to talk, Keep trying and the kernel's own approval cards. The board the rail sent as context keys the kernel never read now rides on every turn as screen_state: the tab, the followed teams, the game in the Preview tab with its event id and the games the Games tab lists. An approved card still reloads the Games or Record tab on screen. Needs a kernel with jarvis-chat-frame.js (00c62f98 or later). No route, tool or permission changed.
+# 0.12.3 | maintainer@emeraldcoastsystemsgroup.com | BACKLOG Item A closed (negative result): walk-forward benchmark of pre-kickoff archived world_items candidate signals against the current ensemble found 0/1,942 coverage on completed 2025 seasons and no Brier/MAE improvement on the 2026 archived wire series (SEA + ARK, n=20; de-biased sentiment delta and injury-wire burst both worsened Control despite 16,581 classifications). Retired unused World wire ingest in refreshWorld ({subjects:0,newItems:0}), removed unused world-data floor and team-news-classification rating feature, and kept all team/coach/roster/game/line functionality intact.
+# 0.12.4 | maintainer@emeraldcoastsystemsgroup.com | BACKLOG Item C: per-league expected line-open windows (NFL, NCAAF, NBA), adaptive 15-minute tight polling inside active open windows with 180-minute slow cadence outside (zero wasted pulls), per-row in_open_window and prior_poll_absent persistence (migration 006), and the third openerConfidence level ('confirmed-open') assigned strictly when captured inside the window after a prior no-price poll of the same game and book.
+# 0.12.5 | maintainer@emeraldcoastsystemsgroup.com | The 15-minute pass costs the native kernel no whole-table load per game (2026-11-30, PackageScheduleRefused: 49 statements a pass, each loading a whole table, and Roger's pass passed 60 s behind another person's): no runtime DDL there (the migrations provision the tables), the standing-quote and prior-poll reads ask by event_id without ORDER BY, the poll state is an UPDATE by key and an INSERT only for a new game and book (not ON CONFLICT), and the unchanged-line UPDATE names event_id. Guards: tests/sports-line-history.test.js.
+# 0.12.6 | maintainer@emeraldcoastsystemsgroup.com | A full pass has a 30 s budget from its start (PASS_BUDGET_MS): past it capture starts no new game, grading is left and previews stop, so it ends inside the kernel's 60 s call with room for another person's pass fired at the same instant (2026-11-30, PackageScheduleRefused: a 43.8 s full pass ahead of Roger's line pass got his refused). Guard: tests/open-window-capture.test.js.
+#
+# An odds maker you point at ONE TEAM. Operator, 2026-09-06, after seeing the broad-sweep design:
+# "this isn't a broad market sweep ... pick a team and fan out from there. first follow the players
+# on the team, their stats, then the players they are matched up against, where they're playing,
+# news feeds ... really know the game that's about to be played, matchups and percentages ... make
+# a prediction on straight up win or on the line."
+#
+# So the unit of work is not a slate. It is a GAME PREVIEW for a team you follow, built bottom-up:
+# the team's tape, its opponent's tape, both injury reports weighted by what those players actually
+# produce, rest and travel, the unit matchup, the wire — folded into one line, then compared to the
+# book's price for a straight-up or against-the-spread call.
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# PHASE 1 IS A FORWARD TEST AT ZERO STAKE, AND THAT IS A DELIBERATE DECISION.
+#
+# Before this package was designed, the live kalshi_predictions ledger on the operator's box was
+# queried: 2,507 settled predictions, our Brier 0.1814 against the market's 0.1400, and we beat the
+# market on 762 of 2,507 — 30%. EVERY series loses, including ones with 185 settled rows. That is
+# the same "run every algorithm and bet it" thesis, in the same asset class, with a 2,507-sample
+# record of being worse than simply paying the price.
+#
+# The conclusion is not that sports cannot be modelled. It is that a model earns the right to stake
+# by beating the CLOSING LINE first, on rows anyone can audit. So this package:
+#   - registers every call BEFORE kickoff, with the price at pick time, and grades it at settlement
+#   - scores itself on closing-line value FIRST, Brier second, and win-loss last (W-L is noise at
+#     any sample size this package will reach in a season)
+#   - carries NO order path at all in Phase 1 — there is nothing to click that spends money
+#   - records the free baselines it must beat (the market's own line, and ESPN's matchup predictor)
+#     as shadow strategies from the very first game, so "does this add anything?" is answerable
+#     rather than assumed
+#
+# When and if it stakes, the rail is Kalshi — the CFTC-regulated event-contract exchange this
+# platform already connects to, with its confirm-gated, KALSHI_LIVE_ENABLED order path. There is no
+# sportsbook automation here and there will not be: no US retail book offers a betting API, and
+# every one of them forbids automated placement in its terms.
+#
+# DATA RAIL. ESPN's public JSON, verified live from the operator's box on 2026-09-06 — no key, no
+# credential, no model in the read loop. Rosters, per-athlete and per-team season statistics,
+# injury reports with status and body part, DraftKings moneyline/spread/total inline, ESPN's own
+# matchup predictor, against-the-spread records, last-five form, the news wire, and full
+# prior-season results with neutral-site flags.
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# 0.2.0 — THE FANTASY TAB (moved to the fantasy-football package in 0.11.0; kept here as history).
+# Operator asked to integrate his ESPN Fantasy account. Verified live
+# 2026-09-08 before any of it was written:
+#   - the API is real and has MOVED: lm-api-reads.fantasy.espn.com answers, the old
+#     fantasy.espn.com/apis/v3 now 302s;
+#   - the PUBLIC player feed needs no credential (11,617 players, ~39MB) and carries ESPN's own
+#     per-week projections as RAW STATS;
+#   - `appliedTotal` is NULL in that feed — 29,281 weekly rows, zero usable totals — because a
+#     fantasy point total does not exist without a league's scoring rules. So points are computed
+#     from the league's own `scoringItems`, and this package holds NO hardcoded stat dictionary;
+#   - a private league answers 401, a bogus league id 404.
+#
+# ⚠ THE CREDENTIAL IS NOT AN API KEY. ESPN publishes no OAuth for fantasy: the only credential that
+# exists is the SWID + espn_s2 BROWSER COOKIES, which authenticate the whole ESPN account — not a
+# fantasy scope, with no per-app revocation and no expiry the user controls. They are resolved per
+# request from the encrypted connector broker, used on exactly the outbound league call, and never
+# logged, returned, cached, or placed anywhere a model can read. The operator was told this and
+# chose the full integration; it is recorded here rather than quietly implemented.
+#
+# Every start/sit call is registered BEFORE kickoff and graded against what the benched player
+# actually scored — the same discipline the odds maker runs on. The ledger keeps the PROJECTED gain
+# beside the ACTUAL one, because "claimed +40, delivered +2" and "claimed +3, delivered +2" are very
+# different tools and a win rate hides that completely.
+#
+# Framework: OSHAL (see docs/adr/085-remote-app-packages-and-registries.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: sports-edge
+suite: ai-finance   # ADR-097: primary catalog shelf
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: sports-quant-concierge
+      unit: question
+      tier: T2
+      generation: hosted
+      degrade: template
+displayName: Sports Edge
+description: >-
+  Follow a team and really know its next game. The odds maker builds a line from the ground up -
+  Elo and schedule-adjusted power ratings from the season tape, a two-sided
+  offence-versus-defence unit matchup, both injury reports weighted by each player's real share
+  of team production, plus rest and travel - and measures it against the book's moneyline and
+  spread. Every call is registered before kickoff and graded on closing-line value, so the model
+  has to beat the market before it is allowed to stake anything. No order path. Fantasy leagues
+  moved to their own app, Fantasy Football, grouped with this one as Intelligent Sports.
+version: 0.12.6
+status: active
+chatBot: sports-quant
+
+bots:
+  - agentId: 5d08e672-4c91-4f38-8a19-7b204e6c91d2
+    name: sports-quant
+    persona: personas/sports-quant.yaml
+    posture: inline
+    role: sports-edge/quant
+    capabilities:
+      - edge-evaluation
+      - ledger-robustness
+      - game-walkthrough
+    selectorDescriptor: >-
+      Select for Sports Edge upcoming game lines, vig and de-vigged probabilities, quarter-Kelly sizing,
+      forward-test pick ROI, closing-line value (CLV), and outlier-trimmed model robustness.
+    routingKeywords:
+      - sports edge
+      - games tonight
+      - betting edge
+      - closing line value
+      - pick roi
+      - quarter kelly
+uses: [test-catalog, app-dependencies]
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: sports-edge
+  ref: main
+
+# CORE-05 install readiness: service-authenticated, package metadata only. No user data, no
+# provider call, no state mutation, no tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/sports-edge/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# NO connector. Every read this package makes is an unauthenticated public GET, so there is nothing
+# to broker and nothing for a model to be handed. (The espn-fantasy connector went with the fantasy
+# half to the fantasy-football package in 0.11.0.)
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    # The fantasy half moved to fantasy-football in 0.11.0; the retired /fantasy routes and the
+    # Fantasy tab point there. Optional: nothing here is broken without it, the pointer just leads
+    # nowhere until it is installed.
+    apps: [fantasy-football]
+    tools: []
+    connectors: []
+
+# Outbound hosts (native kernel): the sandbox has no network of its own, so every ESPN read goes
+# through the kernel's fenced egress, which refuses any host not declared here. These are the two
+# public, credential-free hosts routes/sports-espn.js reads (SITE_API, CORE_API); without them every
+# read was refused and "Load teams" came back empty. Guard: tests/sports-egress-manifest.test.js.
+egress:
+  - host: site.api.espn.com
+  - host: sports.core.api.espn.com
+
+# The refresh pass (line capture, grading, previews) runs only inside an admitted request: this
+# schedule fires POST /refresh/run every 15 minutes as the person who activated it. Inside a
+# league's expected open window, runRefreshPass captures lines on the 15-minute tight cadence for
+# active-window leagues; outside all open windows it answers not_due with zero ESPN calls until
+# refreshIntervalMinutes (180m) has elapsed for the full pass.
+schedules:
+  - id: refresh-pass
+    startsItself: true
+    cron: "*/15 * * * *"
+    runsAs: user
+    target: service-route
+    route: /api/sports-edge/refresh/run
+    method: POST
+    body: {}
+    timeoutSeconds: 600
+    description: Capture book lines (every 15m inside league open windows, 180m outside), grade finished calls and rebuild previews for the teams you follow.
+    offer: Keep my followed teams' previews, lines and graded calls fresh (tight 15m capture in open windows, every three hours outside).
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TOOLS — route-backed specialist tools for sports-quant and main Jarvis.
+# Read tools execute strictly read-only GET queries; mutations require approval.
+# ─────────────────────────────────────────────────────────────────────────────
+tools:
+  - name: sports_edge_tonight
+    displayName: Sports Edge tonight slate
+    type: api
+    category: finance
+    description: >-
+      Evaluate tonight's and upcoming games from Sports Edge's stored previews, book quotes, and line
+      observations. Returns matchup, vig %, de-vigged market probability vs model probability, edge %,
+      quarter-Kelly sizing, line movement, and scorecard staking gate. Read-only.
+    executor: { executorType: api, apiEndpoint: "GET /api/sports-edge/quant/tonight?league={input.league}&days={input.days}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        league: { type: string, description: "Optional league filter: nfl, nba, or ncaaf." }
+        days: { type: integer, description: "Optional horizon in days (1-21)." }
+    usageInstructions: Call for "which games have edge tonight?" or upcoming slate edge questions.
+    routingTags: [sports-edge, tonight, edge, lines, kelly, odds]
+    skills: [sports-edge]
+    tags: [sports-edge, route-backed]
+
+  - name: sports_edge_roi
+    displayName: Sports Edge ledger ROI and robustness
+    type: api
+    category: finance
+    description: >-
+      Evaluate Sports Edge settled pick ROI, Brier score vs market Brier, closing-line value (CLV),
+      and outlier-trimmed robustness after removing the top 20% of winning picks (withoutTopWinners).
+      Read-only.
+    executor: { executorType: api, apiEndpoint: "GET /api/sports-edge/quant/roi?strategy={input.strategy}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        strategy: { type: string, description: "Strategy name (defaults to ensemble)." }
+    usageInstructions: Call for "does the model hold up?" or recent pick ROI / CLV questions.
+    routingTags: [sports-edge, roi, clv, holds-up, scorecard, ledger]
+    skills: [sports-edge]
+    tags: [sports-edge, route-backed]
+
+  - name: sports_edge_game
+    displayName: Sports Edge game preview walkthrough
+    type: api
+    category: finance
+    description: >-
+      Inspect a single upcoming game's full quantitative preview: Elo/power/unit signals, rest days,
+      production-weighted injury adjustments, book vig, edge candidates, line movement, and registered
+      forward-test calls. Read-only.
+    executor: { executorType: api, apiEndpoint: "GET /api/sports-edge/quant/game?eventId={input.eventId}&team={input.team}&league={input.league}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        eventId: { type: string, description: "ESPN event id." }
+        team: { type: string, description: "Team abbreviation (e.g. KC, BOS)." }
+        league: { type: string, description: "Optional league: nfl, nba, or ncaaf." }
+    usageInstructions: Call when the person asks to break down a specific team's next matchup or injury impact.
+    routingTags: [sports-edge, matchup, preview, injuries, line-movement]
+    skills: [sports-edge]
+    tags: [sports-edge, route-backed]
+
+  - name: sports_edge_record_pick
+    displayName: Record forward-test pick or follow team
+    cardText: Record pre-kickoff forward-test calls (at zero live money stake) or follow this team in Sports Edge.
+    type: api
+    category: finance
+    description: >-
+      Confirm-gated action to build/record pre-kickoff forward-test calls for an upcoming game in the
+      Sports Edge ledger (at zero live money stake) or follow a team. Requires explicit user approval.
+    executor: { executorType: api, apiEndpoint: "POST /api/sports-edge/quant/record-pick" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        action: { type: string, enum: [record_pick, follow_team], description: "Action to perform." }
+        league: { type: string, enum: [nfl, nba, ncaaf], description: "League identifier." }
+        eventId: { type: string, description: "ESPN event id when action is record_pick." }
+        team: { type: string, description: "Team abbreviation when action is follow_team." }
+        teamId: { type: string, description: "ESPN team id when action is follow_team." }
+        displayName: { type: string, description: "Optional team display name." }
+      required: [league]
+    usageInstructions: Propose only when the user explicitly asks to record/refresh a pick or follow a team.
+    routingTags: [sports-edge, record-pick, follow-team]
+    skills: [sports-edge]
+    tags: [sports-edge, route-backed]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SETTINGS — read from THIS FILE at activation as the shipped defaults; a deployment row and a
+# per-user row override them, and every value is clamped in code. `scope: deployment` means one
+# refresh serves everyone so only the operator may change it; `scope: user` is your own alerts.
+# ─────────────────────────────────────────────────────────────────────────────
+settings:
+  schema:
+    refreshEnabled:
+      type: boolean
+      default: true
+      scope: deployment
+      label: Keep refreshing previews in the background
+    refreshIntervalMinutes:
+      type: integer
+      default: 180
+      min: 30
+      max: 1440
+      scope: deployment
+      label: Rebuild previews every (minutes)
+    ratingsRefreshHours:
+      type: integer
+      default: 24
+      min: 6
+      max: 168
+      scope: deployment
+      label: Rebuild season ratings every (hours)
+      # ~30 requests per league per rebuild, so this is deliberately slow and cached.
+    previewHorizonDays:
+      type: integer
+      default: 8
+      min: 1
+      max: 30
+      scope: user
+      label: Preview games starting within (days)
+    minEdgePoints:
+      type: number
+      default: 3
+      min: 0.5
+      max: 20
+      scope: user
+      label: Only flag a call at or above this edge (probability points)
+    notifyJarvis:
+      type: boolean
+      default: true
+      scope: user
+      label: Tell Jarvis when a followed team's game has a flagged call
+    notifyOutward:
+      type: boolean
+      default: false      # opt-in: a background job may not start emailing on its own
+      scope: user
+      label: Also send to my notification channel (email/SMS/Telegram)
+
+# ROUTES — the packaged surface router, mounted on activation. Handlers self-gate via callerSub.
+routes:
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/sports-edge/review
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/sports-edge/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/sports-edge/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/sports-routes.js
+    factory: createSportsEdgeRoutes
+    mountPath: /api/sports-edge
+    auth: service-or-oidc
+    requiresAuth: true
+    requiresContext: true
+
+# DATABASE MIGRATIONS — applied idempotently on load. The routes also self-heal the schema, so the
+# app works whether or not APP_PACKAGE_MIGRATIONS is on.
+migrations:
+  - migrations/001-sports-edge.sql
+  - migrations/002-sports-fantasy.sql
+  - migrations/003-sports-line-history.sql
+  - migrations/004-sports-world-subjects.sql
+  - migrations/005-sports-fantasy-player-weeks.sql
+  - migrations/006-sports-line-open-windows.sql
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COCKPIT UI SURFACE — one ribbon icon opens the followed-teams page: your teams, their next
+# games, and the full preview behind each one.
+# ─────────────────────────────────────────────────────────────────────────────
+ui:
+  static:
+    # UX audit 2026-11-06: Sports Edge Review was the first entry, so the app opened on a dead
+    # brief form. It left the menu and the app opens on Sports Edge; /api/sports-edge/review still
+    # answers hand-offs. To bring it back, restore this entry from git history (sports-edge 0.11.5).
+    - toolName: sports-edge-home
+      label: Sports Edge
+      icon: codicon codicon-dashboard
+      iframeUrl: /api/sports-edge/
+      section: top
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - calendar
+    - addressbook
+    - logs
+    - operations
+  defaultView: sports-edge-home
+
+surface:
+  ops: [context, custom, notify]
+
+summary:
+  path: /api/sports-edge/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: plan-meal
+      label: Plan a gathering meal
+      targetApp: eats
+      targetAction: plan-meal
+      contextType: planning-brief
+      version: 1
+    - id: plan-trip
+      label: Discuss attending
+      targetApp: travel
+      targetAction: plan-trip
+      contextType: planning-brief
+      version: 1

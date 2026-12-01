@@ -1,0 +1,96 @@
+<!doctype html>
+<!--
+  CHANGE LOG
+  -----------------------------------------------------------------------------
+  SEQ | AUTHOR | DESCRIPTION
+  -----------------------------------------------------------------------------
+  1 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (grade D): this page left the Sports Edge menu (the app opens on Sports Edge), and while its route still answers hand-offs, "Your next brief" is shown only when mountConnectedActions renders at least one action (with no connected target it rendered none and the typed brief was lost), and the internal contract paragraph is one line. Guard: tests/review-page.test.js.
+  2 | maintainer@emeraldcoastsystemsgroup.com | Buttons on the design standard's scale (docs/ux/design-standard.md §4.1; Roger F14, 2026-11-06): body-size labels at 600 (15px on a desktop with a fine pointer), 44px, 16px sides, radius m, a solid secondary fill with the control edge, one line; the audience kit's .av-btn keeps the kit's own height, spacing and wrapping.
+-->
+<html lang="en" data-theme="midnight"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sports Edge Review</title><link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Business shells (Studio, Orbit, Commons) open this page with ?audience=company and
+     the Home shell (Jarvis) with ?audience=family: the signed-in account's OWN followed teams and the upcoming cached
+     previews that match them, from GET /api/sports-edge/home-summary (the read the full page makes: owner-scoped, bounded,
+     side-effect free), painted by the shared kit in each shell's grammar. The view never refreshes odds, places a bet,
+     books travel, mounts connected actions or writes anything. Any other request runs the full review page unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var KICKER = 'Finance · Sports Edge';
+  var LEDE = 'The teams you follow and the upcoming games Sports Edge has a cached preview for. Schedules change, so each game shows when it is set to start; nothing here refreshes odds, places a bet or books travel.';
+  var REFUSALS = { 401: 'Sign in to see your followed teams.', 403: 'Sports Edge is not available to this account.' };
+  function read() {
+    return fetch('/api/sports-edge/home-summary', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, body: j && typeof j === 'object' ? j : {} }; });
+    }, function () { return { ok: false, status: 0, body: {} }; });
+  }
+  function openFull() { window.location.assign(window.location.pathname); }
+  // The route sends metrics and tiles as one list; a value is digits in a string, or 'Unavailable' when its source failed.
+  function metrics(body) { return Array.isArray(body.metrics) ? body.metrics : Array.isArray(body.tiles) ? body.tiles : []; }
+  function count(v) { return typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v) : null; }
+  function value(body, id) { var m = metrics(body).filter(function (x) { return x && x.id === id; })[0]; return m ? count(m.value) : null; }
+  function stat(m) {
+    var n = count(m.value), known = m.value !== 'Unavailable';
+    return { id: m.id, label: m.label, value: m.value, tone: !known ? 'warn' : n > 0 ? 'ok' : null, hint: known ? null : 'Could not be checked' };
+  }
+  // An upcoming game carries the route's continuation offers; the closing notes carry none.
+  function isGame(item) { return !!item && Array.isArray(item.actions) && item.actions.length > 0; }
+  // A game's detail is '<league> / scheduled <ISO instant, or "date unavailable">'.
+  function game(item) {
+    var d = String(item.detail || ''), at = d.indexOf(' / scheduled '), league = at < 0 ? d : d.slice(0, at), when = at < 0 ? '' : d.slice(at + 13);
+    return { title: String(item.text || 'Upcoming game'), text: league ? 'League: ' + league : '', meta: /^\d{4}-\d{2}-\d{2}T/.test(when) ? 'Starts ' + A.date(when) : (when || ''), badge: league || null };
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function title(body, games) {
+    var teams = value(body, 'followed-teams');
+    if (body.partial === true) return 'Some saved sources cannot be checked';
+    if (teams === 0) return 'No teams followed yet';
+    if (games.length) return plural(games.length, 'upcoming game', 'upcoming games') + ' with a preview';
+    return teams > 0 ? 'No preview for your teams this week' : 'Nothing recorded yet';
+  }
+  function refusal(res) {
+    var why = REFUSALS[res.status] || (typeof res.body.error === 'string' && res.body.error) || (res.status ? 'Saved evidence cannot be checked right now (HTTP ' + res.status + ').' : 'Sports Edge could not be reached.');
+    return { kicker: KICKER, title: 'Your teams are not available right now', lede: why + ' No figure is shown in its place.', actions: [{ label: 'Open Sports Edge', primary: true, onClick: openFull }] };
+  }
+  function company() {
+    return read().then(function (res) {
+      if (!res.ok) return refusal(res);
+      var body = res.body, items = Array.isArray(body.items) ? body.items : [];
+      var games = items.filter(isGame), notes = items.filter(function (i) { return i && !isGame(i); });
+      var sections = [{ kind: 'list', id: 'games', title: 'Upcoming games', wide: true,
+        note: games.length ? 'Games in the next seven days with a cached preview that matches a team you follow.' : 'No cached preview matches a team you follow in the next seven days.', items: games.map(game) }];
+      if (notes.length) sections.push({ kind: 'list', id: 'notes', title: 'How these figures are read', wide: true, items: notes.map(function (i) { return { title: String(i.text || ''), tone: i.tone === 'warn' ? 'warn' : null }; }) });
+      return { kicker: KICKER, title: title(body, games), lede: LEDE + (body.asOf ? ' Read ' + A.when(body.asOf) + '.' : ''),
+        actions: [{ label: 'Open Sports Edge', primary: true, onClick: openFull }], stats: metrics(body).map(stat), sections: sections };
+    });
+  }
+  // ADR-164 D6: the Home shell's audience (family) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'sports-edge', escapeLabel: 'Open Sports Edge in the cockpit', audiences: { company: company, family: company } });
+})();
+</script>
+<style>
+:root{--accent:var(--accent-primary,#b0b8ff);--ink:var(--text-primary,#edf0fa);--muted:var(--text-muted,#a2adc5);--border:var(--border-color,#ffffff1c)}*{box-sizing:border-box}body{margin:0;background:var(--bg-primary,#10131e);color:var(--ink);font:15px/1.55 system-ui}main{max-width:1180px;margin:auto;padding:40px 24px}header{margin-bottom:30px}h1{font-size:clamp(28px,5vw,44px);letter-spacing:-.035em;margin:8px 0}h2{font-size:19px;margin:0 0 18px}.eyebrow{color:var(--accent);text-transform:uppercase;font-size:11px;letter-spacing:.16em}.hint{color:var(--muted);font-size:13px}#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:24px}.metric,.panel{border:1px solid var(--border);border-radius:18px;background:var(--bg-card,linear-gradient(135deg,#202638,#171b28))}.metric{padding:18px}.metric strong{display:block;font-size:27px;font-weight:650}.metric span{color:var(--muted);font-size:12px}.layout{display:grid;grid-template-columns:1.05fr 1fr;gap:22px}.panel{padding:24px;min-width:0}.record{border-bottom:1px solid var(--border);padding:16px 0;overflow-wrap:anywhere}.record:first-child{padding-top:0}.record p{color:var(--muted);margin:5px 0 12px;font-size:13px}label{display:block;color:var(--muted);font-size:12px;margin:15px 0 6px}input,textarea,select{font:inherit;color:var(--ink);background:var(--bg-secondary,#0e1320);border:1px solid var(--border-color,#ffffff26);border-radius:10px;width:100%;padding:11px;display:block;margin-top:7px}textarea{min-height:190px;resize:vertical}button,a{font:inherit}button{font:var(--ds-text-body,400 16px/24px system-ui,sans-serif);font-weight:600;color:var(--ds-ink,var(--ink));background:var(--ds-surface-2,var(--bg-tertiary,#ffffff0c));border:1px solid var(--ds-line-control,var(--border-color,#ffffff25));border-radius:var(--ds-radius-m,10px);padding:0 16px;cursor:pointer}button:where(:not(.av-btn)){min-height:44px;margin:4px 8px 4px 0;white-space:nowrap}button:hover{background:var(--ds-surface-3,var(--bg-card-hover,#ffffff1c))}button:disabled{opacity:1;color:var(--ds-ink-disabled,var(--muted));background:var(--ds-surface-2,var(--bg-tertiary,#ffffff0c));cursor:wait}.primary{background:var(--ds-accent,var(--accent-primary,#b7beff));border-color:var(--ds-accent,var(--accent-primary,#b7beff));color:var(--ds-on-accent,var(--text-on-accent,#151b34));font-weight:600}.primary:hover{background:var(--ds-accent,var(--accent-primary,#b7beff));box-shadow:inset 0 0 0 1px var(--ds-on-accent,#fff)}a{color:var(--accent)}#status{min-height:24px;color:var(--accent);overflow-wrap:anywhere}.connected-app-actions{display:flex;flex-wrap:wrap;margin-top:16px}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}@media(max-width:720px){main{padding:22px 16px}.layout{grid-template-columns:1fr}.panel{padding:18px}}
+.table-scroll{overflow:auto}.records{width:100%;border-collapse:collapse;font-size:14px}.records th{text-align:left;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}.records td{padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top}.records strong.item{display:inline;font-size:inherit;font-weight:600}.records td:last-child{white-space:nowrap}#records>p.hint{margin:10px 0 0;line-height:1.5}.records th .ks-sort{all:unset;display:inline-flex;align-items:center;gap:5px;cursor:pointer;font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit}.records th .ks-sort::after{content:'';border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:5px solid currentColor;opacity:.28}.records th[aria-sort] .ks-sort::after{opacity:1;color:var(--accent)}.records th[aria-sort=descending] .ks-sort::after{transform:rotate(180deg)}
+</style><script src="/ui/kernel/table.js" defer></script></head><body><main><header><h1>Sports Edge Review</h1><p class="hint">Your followed teams' upcoming previews.</p></header><div id="metrics" aria-label="Saved work metrics"></div><div class="layout"><section class="panel"><h2>Recorded work</h2><div id="records">Loading saved evidence…</div><button id="refresh">Refresh evidence</button></section><section class="panel" id="briefPanel" hidden><h2>Your next brief</h2><label>Title<input id="title" maxlength="120" placeholder="What should happen next?"></label><label>Brief<textarea id="notes" maxlength="2000" placeholder="Select recorded work or write a new brief."></textarea></label><label>Source link<input id="sourceUrl" type="url" maxlength="2000"></label><div class="connected-app-actions"></div><p id="status" role="status" aria-live="polite"></p><p class="hint">Connected actions open editable drafts. Review and approve any publishing or generation in the destination app.</p></section></div></main><script type="module">
+import {receiveHandoff} from '/cockpit/js/app-handoff.js';
+import {mountConnectedActions} from '/cockpit/js/app-workflows.js';
+// Audience view (ADR-164 D6): under a view this module mounts nothing, binds nothing and reads nothing; without an
+// audience, or on a core without the shared kit, the page starts exactly as before.
+if (!window.AppView || !AppView.active()) {
+const app="sports-edge",title=document.querySelector('#title'),notes=document.querySelector('#notes'),sourceUrl=document.querySelector('#sourceUrl'),status=document.querySelector('#status');
+const fill=c=>{title.value=String(c.title||'').slice(0,120);notes.value=String(c.notes||'').slice(0,2000);sourceUrl.value=c.sourceUrl||'';};
+const actionHost=document.querySelector('.connected-app-actions');
+try{await mountConnectedActions({app,element:actionHost,contextForOffer:()=>notes.value.trim()?{title:title.value.trim(),notes:notes.value.trim(),sourceUrl:sourceUrl.value.trim()}:null});}catch(_){/* no connected target: the brief stays hidden */}
+/* The brief only exists to hand work to a connected app; with no action it would take text and lose it. */
+const hasActions=Boolean(actionHost.querySelector('button,a'));
+document.querySelector('#briefPanel').hidden=!hasActions;
+const CONTRACT=/^Shows the caller's followed teams and upcoming cached previews/;
+const localInstants=t=>String(t).replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})/g,m=>{const d=new Date(m);return Number.isFinite(d.getTime())?d.toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):m;});
+async function refresh(){const list=document.querySelector('#records'),metrics=document.querySelector('#metrics');try{const r=await fetch('/api/'+app+'/home-summary',{cache:'no-store'}),data=await r.json();if(!r.ok)throw Error('Saved evidence cannot be checked right now.');list.replaceChildren();metrics.replaceChildren();for(const m of data.metrics||[]){const card=document.createElement('div');card.className='metric';const v=document.createElement('strong'),l=document.createElement('span');v.textContent=m.value;l.textContent=m.label;card.append(v,l);metrics.append(card);}const rows=[],notes=[];for(const item of data.items||[]){if(CONTRACT.test(String(item.text||''))){notes.push('Previews come from your followed teams; nothing here places a bet.');continue;}const context=item.actions?.[0]?.context;if(!item.detail&&!context){notes.push(item.text);continue;}rows.push({item,context});}if(rows.length){const wrap=document.createElement('div');wrap.className='table-scroll';const table=document.createElement('table');table.className='records';table.setAttribute('data-sortable','');const hr=table.createTHead().insertRow();for(const h of ['Item','Detail','']){const th=document.createElement('th');th.textContent=h;if(!h)th.setAttribute('data-sortable','false');hr.append(th);}const tbody=table.createTBody();for(const {item,context} of rows){const tr=tbody.insertRow(),c1=tr.insertCell(),detail=tr.insertCell(),c3=tr.insertCell();const name=document.createElement('strong');name.className='item';name.textContent=item.text;c1.append(name);detail.textContent=localInstants(item.detail||'');if(context&&hasActions){const b=document.createElement('button');b.textContent='Use this evidence';b.addEventListener('click',()=>{fill(context);status.textContent='Evidence loaded. Edit the brief before continuing.';});c3.append(b);}}wrap.append(table);list.append(wrap);}for(const text of notes){const p=document.createElement('p');p.className='hint';p.textContent=text;list.append(p);}}catch(e){list.textContent=e.message;metrics.replaceChildren();}}
+document.querySelector('#refresh').addEventListener('click',refresh);
+await refresh();
+}
+</script></body></html>

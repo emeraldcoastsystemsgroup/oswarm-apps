@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "about": "Shaft drivers a person can drop onto the canvas with their nameplate filled in. Every row's nameplate validates against the part contract (tests/driver-catalog.test.js). `source` says where each number came from; a number marked typical is not a measurement — replace it from the datasheet of the unit bought. A row with `sharedPart` does not describe the part at all: another package OWNS that real part, and this catalog READS its name, mass, price, source and per-domain block out of the owner's catalog file (animatronics' servo rows; embodied's motor rows, whose KV sets noLoadRpm at this lab's operating point; embodied's bus-servo row, whose jointDrive block sets stallTorqueMnm and noLoadDegPerS; and any owner's stepper row, whose steps/winding/current/holding-torque block sets the stepper nameplate), declaring only the block this lab adds (`note` says what that is). Rows used by another package name it in usedBy and a read-only cross-package test keeps the shared numbers equal (tests/shared-parts.test.js).",
+  "drivers": [
+    {
+      "id": "brushed-12v-generic",
+      "type": "motor",
+      "name": "Generic 12 V brushed DC motor",
+      "kind": "brushed",
+      "massG": 150,
+      "approxUsd": 8,
+      "nameplate": { "nominalVolts": 12, "stallAmps": 5, "noLoadRpm": 3000, "noLoadAmps": 0.2, "inductanceMh": 1, "rotorInertiaGcm2": 10 },
+      "source": "the lab's own default DC motor (the contract defaults): a mid-size hobby motor, typical values, not a measurement",
+      "usedBy": []
+    },
+    {
+      "id": "bl-2306-1800kv",
+      "type": "motor",
+      "kind": "brushless",
+      "cells": 4,
+      "sharedPart": { "owner": "embodied", "file": "routes/engine/design/parts-catalog.json", "list": "motors", "id": "2306-1800kv" },
+      "nameplate": { "nominalVolts": 14.8, "stallAmps": 247, "noLoadAmps": 1.0, "inductanceMh": 0.02, "rotorInertiaGcm2": 3 },
+      "note": "this lab solves it at 14.8 V (4S nominal), so noLoadRpm is the owner's KV x 14.8 V and Ke follows from that KV (60 / (2 pi KV)); the 0.06 ohm winding (stall 247 A at 14.8 V), 1 A no-load, 20 uH and 3 g cm2 are typical 2306 values, not measured. Solved as its DC equivalent behind an ESC.",
+      "usedBy": ["embodied:recon-mini"]
+    },
+    {
+      "id": "bl-2807-1300kv",
+      "type": "motor",
+      "kind": "brushless",
+      "cells": 6,
+      "sharedPart": { "owner": "embodied", "file": "routes/engine/design/parts-catalog.json", "list": "motors", "id": "2807-1300kv" },
+      "nameplate": { "nominalVolts": 22.2, "stallAmps": 278, "noLoadAmps": 1.2, "inductanceMh": 0.03, "rotorInertiaGcm2": 6 },
+      "note": "this lab solves it at 22.2 V (6S nominal), so noLoadRpm is the owner's KV x 22.2 V and Ke follows from that KV (60 / (2 pi KV)); the 0.08 ohm winding (stall 278 A at 22.2 V), 1.2 A no-load, 30 uH and 6 g cm2 are typical 2807 values, not measured. Solved as its DC equivalent behind an ESC.",
+      "usedBy": ["embodied:recon-3d"]
+    },
+    {
+      "id": "servo-micro-9g",
+      "type": "servo",
+      "kind": "servo",
+      "sharedPart": { "owner": "animatronics", "file": "catalog/servos.json", "list": "servos", "id": "sg90" },
+      "nameplate": { "nominalVolts": 5, "rotorInertiaGcm2": 500 },
+      "note": "the 5 V operating point the solver runs it at and the 500 g cm2 reflected rotor inertia are this lab's modelling defaults, not datasheet figures",
+      "usedBy": []
+    },
+    {
+      "id": "servo-mg90s",
+      "type": "servo",
+      "kind": "servo",
+      "sharedPart": { "owner": "animatronics", "file": "catalog/servos.json", "list": "servos", "id": "mg90s" },
+      "nameplate": { "nominalVolts": 6, "rotorInertiaGcm2": 750 },
+      "note": "the 6 V operating point the solver runs it at (matching the owner's 2.2 kg cm figure) and the 750 g cm2 reflected rotor inertia are this lab's modelling defaults, not datasheet figures",
+      "usedBy": []
+    },
+    {
+      "id": "servo-mg996r",
+      "type": "servo",
+      "kind": "servo",
+      "sharedPart": { "owner": "animatronics", "file": "catalog/servos.json", "list": "servos", "id": "mg996r" },
+      "nameplate": { "nominalVolts": 6, "rotorInertiaGcm2": 8000 },
+      "note": "the 6 V operating point the solver runs it at (matching the owner's 6 V rating) and the 8000 g cm2 reflected rotor inertia are this lab's modelling defaults, not datasheet figures",
+      "usedBy": []
+    },
+    {
+      "id": "servo-ds3218",
+      "type": "servo",
+      "kind": "servo",
+      "sharedPart": { "owner": "animatronics", "file": "catalog/servos.json", "list": "servos", "id": "ds3218" },
+      "nameplate": { "nominalVolts": 6.8, "rotorInertiaGcm2": 15000 },
+      "note": "the 6.8 V operating point the solver runs it at (matching the owner's 20 kg cm rating) and the 15000 g cm2 reflected rotor inertia are this lab's modelling defaults, not datasheet figures",
+      "usedBy": []
+    },
+    {
+      "id": "servo-sts3215-7v4",
+      "type": "servo",
+      "kind": "bus",
+      "sharedPart": { "owner": "animatronics", "file": "catalog/servos.json", "list": "servos", "id": "feetech-sts3215" },
+      "nameplate": { "nominalVolts": 7.4, "rotorInertiaGcm2": 70000 },
+      "note": "the 7.4 V operating point the solver runs it at (matching the owner's 7.4 V rating, distinct from embodied's 12 V STS3215 row) and the 70000 g cm2 reflected rotor inertia (class estimate for the 1:345 gearbox) are this lab's modelling defaults, not datasheet figures",
+      "usedBy": []
+    },
+    {
+      "id": "servo-bus-sts3215-12v",
+      "type": "servo",
+      "kind": "bus-servo",
+      "sharedPart": { "owner": "embodied", "file": "routes/engine/design/parts-catalog.json", "list": "servos", "id": "sts3215-12v" },
+      "nameplate": { "nominalVolts": 12, "stallAmps": 2.7, "runAmps": 0.18, "idleAmps": 0.05, "minPulseMs": 1, "maxPulseMs": 2, "travelDeg": 360, "rotorInertiaGcm2": 70000 },
+      "note": "this lab solves the bus servo as its servo part — a position loop on a geared DC motor — with the pulse width standing in for the serial position command (1-2 ms -> 0-360 deg is this lab's mapping, not a feature of the servo). The nameplate is the cored brushed motor seen at the output of the owner's 1:345 gearbox at the 12 V operating point: 2.7 A stall and 0.18 A running with no load are the feetechrc.com product page's figures at 12 V (https://www.feetechrc.com/525603.html, read 2026-10-30: 'stall current 2.7A@12V', 'running current (at no load) 180 mA@12V'), so the winding reads 12 / 2.7 = 4.44 ohm; the 0.05 A idle (holding still, the electronics alone) is a class estimate, not published; the 70000 g cm2 reflected rotor inertia is a class estimate (a 0.6 g cm2 cored rotor behind 1:345, 0.6 x 345^2), not measured. stallTorqueMnm and noLoadDegPerS are the owner's 30 kg cm and 0.222 s per 60 deg.",
+      "usedBy": ["embodied:spider-18"]
+    },
+    {
+      "id": "stepper-nema17-17hs4401",
+      "type": "stepper",
+      "name": "NEMA 17 stepper (17HS4401 class)",
+      "kind": "stepper",
+      "massG": 280,
+      "approxUsd": 12,
+      "nameplate": { "stepsPerRev": 200, "phaseOhms": 1.5, "phaseMh": 2.8, "ratedAmps": 1.7, "holdingTorqueMnm": 400, "detentTorqueMnm": 22, "rotorInertiaGcm2": 54, "dampingRatio": 0.15 },
+      "source": "the class's usual sheet: 1.8 deg, 1.7 A, 1.5 ohm, 2.8 mH, 40 N cm holding, 2.2 N cm detent, 54 g cm2 rotor; the damping ratio is the lab's modelling default, not a datasheet figure",
+      "usedBy": []
+    }
+  ]
+}

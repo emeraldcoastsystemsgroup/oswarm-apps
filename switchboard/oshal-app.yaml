@@ -1,0 +1,301 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com   | Register the service-auth package smoke and the encrypted confirmed-reply outbox migration/capability without changing the parent OIDC route boundary.
+# 2 | maintainer@emeraldcoastsystemsgroup.com   | Streams pane (operator direction 2026-08-09): CMS-grade publishing — one post entity, editorial states, per-channel variants, revisions, review queue, confirm-gated publish over compose's publishTo. New ui tile + migrations/002 + version 0.4.0.
+# 3 | maintainer@emeraldcoastsystemsgroup.com   | 0.6.1: declare the Feeds app the ribbon FRAMES (optional — an absent target leaves that tab empty).
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Import communications-bot from its single owning application, email-summarizer, instead of relying on global aliases or duplicate bot ownership.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Declare the Gmail, Calendar, Graph, Slack and X hosts for the native kernel's egress, each with the caller's own connection (gmail, google-calendar, outlook, slack, twitter) applied as a Bearer token by the kernel.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Declare migrations/003 (the content calendar's scheduled-posts table in its final shape, and the workspace tables a tagged post reads) so the native kernel provisions them with their keys; POST /calendar/posts answered "SQL inserts require a declared primary key" because these tables were only declared by a router-build-time bootstrap.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 0.6.5: the open Streams post saves its edited title, body, tags and variants before Jarvis or the concierge reads it, and redraws the saved post when their change returns (shared document handoff), keeping edits still in progress.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 0.6.6 (UX audit 2026-11-06): Workspaces offers New workspace and a Personal desk before any account is connected (the route never needed one), and every Connect accounts link opens the Connections page at the top level instead of inside Switchboard's frame; the primary button takes the theme's on-accent ink. Calendar: 44px named day buttons, a plain Pipeline legend, and a save button that follows Status. Compose: Write variants waits for a network, chips show aria-pressed with an inverted fill, Generate is secondary, and a network that cannot post gets Copy. Streams: a named refresh, a Workspace field on New post, phone stages in one sideways row with imports under More. Every primary is the solid accent.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 0.6.7: UX audit batch 7 (switchboard-stage MERGE, switchboard-threads MERGE, switchboard-inbox FIX-LAYOUT, switchboard-today FIX-LAYOUT): fold Stage into Compose (Same text everywhere switch + confirmed Send to all chosen networks fan-out) and Threads into Inbox (?group=person segmented view) while retaining both surface ids for business-experience; phone list-detail + Back on Inbox, single Connect accounts sheet and time-of-day greeting on Today, and plain Connect links in route notes. Guard: tests/switchboard-ux-batch7.test.js.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 0.7.0: publishing with an attached image works. Compose's Attach to posts sends the generated image with Publish, Schedule and Send to all; the route uploads it to X (v2 chunked media upload on api.twitter.com, the X connection's API host, already declared) and posts with its media id; Streams and the Calendar executor carry a post's mediaRef on the same path. /publish answered 501 "Attaching generated media on publish is not yet supported" and Streams/Calendar dropped the image. Guard: tests/switchboard-publish-media.test.js.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 0.7.1: declare `approvals:` (`/api/switchboard/streams/posts`, `/approvals`) so Streams posts in `in_review` state appear in the cross-application Approvals screen (`/cockpit/?screen=approvals`) and transition through the existing `/transition` route.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 0.7.2 (NAV-02): convert phone (<=760px) Switchboard navigation and filter strips (.sb-topnav, .wsbar, Inbox .navlist/.groupbar, Calendar .controls/.nav, Compose/Stage .plats, Streams .snav) into single-row horizontal scrollable strips with 44px nowrap touch targets and zero page overflow; add 412x915 Chromium browser test (tests/switchboard-nav-phone.test.mjs).
+# 13 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — switchboard (the merged comms + social command center)
+#
+# Operator decision (2026-07-23): Social + Intelligent Communication + Feeds
+# collapse into ONE app — one ribbon, one design language, one board. Switchboard
+# is that app. The identity is the telephone switchboard: every line, from every
+# platform, routed onto one board by one operator.
+#
+# This package is being built pane-by-pane. SHIPPED here: the **Today** pane (the
+# single prioritized stream), the portal sections (Inbox / Calendar / Compose), the
+# **Threads** pane (one chronological timeline per counterpart over the ingested
+# inbox store plus a confirm-gated Gmail reply outbox), the **Stage** pane (broadcast fan-out composer —
+# compose once, confirm once per send, fan out through the same publish path
+# Compose uses), and the **Streams** pane (the CMS-grade publishing desk, operator
+# direction 2026-08-09 — one post entity through draft/review/approve/schedule/publish
+# with per-channel variants, revision history, and confirm-gated publish over Compose's
+# publishTo; imports fold the older LinkedIn-assistant and Content Studio drafts in).
+# The retire/carve of the three predecessor packages (social,
+# email-summarizer, feeds) happens once the panes are signed off.
+#
+# What STAYS framework-resident (reused, not rebuilt — ADR-093):
+#   - the communications-bot REAL node (comms container + registry block b0…0001 +
+#     the core persona) — the app's chat/right-rail agent; the persona here is a
+#     package COPY for the registrar (the container keeps using /app/ai-lab);
+#   - the inbox-ingest **Signals engine** (oshal_inbox_messages, category='social')
+#     that this board reads from — Switchboard's Today feed is a VIEW over it;
+#   - the per-user connector broker + the google/outlook/twilio/linkedin/twitter/
+#     meta-business/facebook connectors the board's reads ride on.
+# Framework: OSHAL (see docs/build-your-own-swarm-app.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: switchboard
+suite: ai-productivity   # ADR-097: primary catalog shelf (who it serves — the operator's day)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: compose-variants
+      unit: per-platform rewrite
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: compose-image
+      unit: preview image
+      tier: T0
+      generation: hosted
+      degrade: disable
+displayName: Switchboard
+description: >-
+  Every line, one board. Switchboard pulls your mail, DMs, texts, calls, and social mentions
+  into a single prioritized stream — the Today board — so you triage your whole day in one place
+  instead of app-hopping. The Streams desk manages your outbound posts CMS-style: drafts move
+  through review, approval, scheduling, and publish with per-channel variants and revision
+  history. Reads run on your own connector tokens; ranking and drafting run on the
+  communications bot with cost captured per user. Nothing is sent or posted without your say-so.
+version: 0.7.2
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+chatBot: communications-bot # Metadata-only selector for the imported email-summarizer bot.
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: switchboard
+  ref: main
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/switchboard/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# Runtime connector allow-list — the mailbox/calendar the board reads, the phone leg,
+# and the social platforms whose inbox-fed notifications feed the stream. All via the
+# per-user broker; the board never holds raw creds.
+# Kernel skills this package IMPORTS (ADR-085 §2). Declared because an undeclared import is
+# invisible to the prune guard: the first carve that drops the skill would break this app at
+# MOUNT time, not at compile time. See docs/apps/kernel-skills.md.
+uses:
+  - media-generation # switchboard-compose-routes.js generates post imagery
+  - memory           # reply outbox content is owner-key encrypted through personal-data
+  - app-dependencies # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - test-catalog
+
+# ── Cross-package prerequisites: what this package actually reaches ─────────
+# OPTIONAL, NOT REQUIRED: oshal-app.yaml:182 frames /api/feeds/dashboard. Today, Inbox, Threads,
+# Calendar, Compose, Stage, Streams and Organize are all switchboard's own mounts, so an absent
+# Feeds leaves that one tab empty.
+dependencies:
+  required:
+    apps: [email-summarizer]
+    bots:
+      - app: email-summarizer
+        name: communications-bot
+    tools: []
+    connectors: []
+  optional:
+    apps: [feeds]   # the Feeds tab FRAMES feeds' own dashboard; absent, that tab is empty
+    tools: []
+    connectors: [google, outlook, twilio, linkedin, twitter, meta-business, facebook, slack]
+
+# Native kernel egress: inside the kernel's sandbox the package has no network and no broker. The
+# Today feed, the Inbox and X publishing reach these hosts through the kernel's fenced egress, which
+# applies the caller's own connection for the named connector as the Authorization header. This
+# package never holds the token.
+egress:
+  - host: gmail.googleapis.com
+    credential: { connector: gmail, header: authorization, prefix: "Bearer " }
+  - host: www.googleapis.com
+    credential: { connector: google-calendar, header: authorization, prefix: "Bearer " }
+  - host: graph.microsoft.com
+    credential: { connector: outlook, header: authorization, prefix: "Bearer " }
+  - host: slack.com
+    credential: { connector: slack, header: authorization, prefix: "Bearer " }
+  - host: api.twitter.com
+    credential: { connector: twitter, header: authorization, prefix: "Bearer " }
+
+# Per-app skin (approved palette) — forest reads as the calm, steady "board".
+# Every colour in the surface is derived from the framework theme tokens, so this
+# is just the default; the operator's chosen theme always wins.
+# (Swapped off graphite 2026-07-31: the operator gave graphite to finance, and the
+# bundle-theme canon is 11 distinct themes with no repeats — switchboard takes the
+# forest that finance freed.)
+theme: forest
+
+# The shared communications bot is owned by email-summarizer and imported above.
+
+# Cockpit surface. This slice ships ONE view — the Today board. Threads + Stage are
+# added as their routes land (this list grows; it never fakes a view that isn't built).
+ui:
+  static:
+    - toolName: switchboard-today
+      label: Today
+      icon: codicon codicon-inbox
+      iframeUrl: /api/switchboard/today
+      section: top
+    # Portal sections (ADR-113): unified Inbox, content Calendar, and the Compose desk.
+    - toolName: switchboard-inbox
+      label: Inbox
+      icon: codicon codicon-mail
+      iframeUrl: /api/switchboard/inbox
+      section: top
+    # Threads (merged into Inbox): kept as a surface id for business-experience while
+    # opening Inbox directly in its By person grouping (?group=person).
+    - toolName: switchboard-threads
+      label: Threads
+      icon: codicon codicon-comment-discussion
+      iframeUrl: /api/switchboard/inbox?group=person
+      section: top
+    - toolName: switchboard-calendar
+      label: Calendar
+      icon: codicon codicon-calendar
+      iframeUrl: /api/switchboard/calendar
+      section: top
+    - toolName: switchboard-compose
+      label: Compose
+      icon: codicon codicon-edit
+      iframeUrl: /api/switchboard/compose
+      section: top
+    # Stage (merged into Compose): kept as a surface id for business-experience while
+    # opening Compose directly with Same text everywhere + confirmed multi-network send.
+    - toolName: switchboard-stage
+      label: Stage
+      icon: codicon codicon-megaphone
+      iframeUrl: /api/switchboard/compose
+      section: top
+    # Streams (2026-08-09): the CMS-grade publishing desk — drafts move through review /
+    # approval / schedule / publish states with per-channel variants, revisions, and an
+    # audit of per-channel outcomes. Publishes ONLY through compose's confirm-gated path.
+    - toolName: switchboard-streams
+      label: Streams
+      icon: codicon codicon-library
+      iframeUrl: /api/switchboard/streams
+      section: top
+    # social.oshal.ai bundle (operator decision 2026-07-31): the standalone Feeds app rides
+    # alongside Switchboard's own inbox/social/calendar/compose set. Distinct toolName from
+    # feeds' own tile (ADR-085 D11).
+    - toolName: switchboard-feeds
+      label: Feeds
+      icon: codicon codicon-rss
+      iframeUrl: /api/feeds/dashboard
+      section: top
+    # The professional multi-workspace model (ADR-113): organize connected accounts
+    # into named brand/identity desks. Sits in the bottom section like a settings view.
+    - toolName: switchboard-workspaces
+      label: Workspaces
+      icon: codicon codicon-organization
+      iframeUrl: /api/switchboard/organize
+      section: bottom
+
+summary:
+  path: /api/switchboard/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+approvals:
+  path: /api/switchboard/streams/posts
+  itemsPointer: /approvals
+  approve:
+    method: POST
+    path: /api/switchboard/streams/posts/{id}/transition
+  decline:
+    method: POST
+    path: /api/switchboard/streams/posts/{id}/transition
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/switchboard/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/switchboard/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/switchboard-routes.js
+    factory: createSwitchboardRoutes
+    mountPath: /api/switchboard
+    auth: oidc   # requiresAuth — the board exposes the caller's own mail/signals (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+# Checked-in equivalent of the reply route's lazy-DDL chokepoint. The outbox keeps
+# recipient/subject/body/source encrypted, is unique by owner + idempotency key, and
+# enforces owner FORCE RLS. Workspace and calendar tables remain lazy-DDL as before.
+migrations:
+  - migrations/001-switchboard-reply-outbox.sql
+  - migrations/002-switchboard-stream-posts.sql
+  - migrations/003-switchboard-calendar-workspaces.sql
+
+# When /cockpit?app=switchboard is requested, show this app's board and hide the generic
+# framework tabs (settings stays reachable). defaultView is the Today board.
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  defaultView: switchboard-today
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-social
+      label: Prepare a social draft
+      targetApp: social
+      targetAction: prepare-post
+      contextType: communication-brief
+      version: 1
+  accepts:
+    - id: prepare-post
+      contextType: communication-brief
+      version: 1
+      surface: switchboard-compose
+      fields:
+        - title
+        - notes
+        - sourceUrl

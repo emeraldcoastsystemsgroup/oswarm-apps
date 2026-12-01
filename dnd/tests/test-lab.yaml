@@ -1,0 +1,537 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR                                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1   | maintainer@emeraldcoastsystemsgroup.com     | 0.21.4: register the audience view contract of the review page (ADR-164 D6) with its runner and isolation boundaries: the family view for the Home shell reads only GET /campaigns, /characters and /home-summary on open, never paints a join code, names a heroes or story read that failed on its own, a refusal and a failure for what they are, and leaves the full page's own start (connected actions, refresh) ungated only when no audience view renders.
+# 2   | maintainer@emeraldcoastsystemsgroup.com     | 0.21.5: the case also covers the table (ui/table.html, the games group's first surface): its family view reads only GET /campaigns, /characters and /content on open, names each game's adventure and chapter as the route resolves them, and is proved over the package's real router with a recording pool; the tabletop start paths (boot, animation loop, narrator status, glitch banner, audio unlock, immersive wiring) run only when no audience view renders.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 0.21.6: the company audience view registered beside the family one (ADR-164 D6); the audience-view case covers both and the browser fixture expects the same card under each.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register art-manifest: GET /content lists the bundled portraits and maps, and the table asks only for those, so no art request answers 404.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Register campaign-delete (the host deletes a campaign and its rows; players, unconfirmed and missing deletes remove nothing) and home-summary-dates (saved times read as local dates).
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Register the phone layout of the battle map (tests/browser/dnd-phone-layout.test.cjs): a 300px map row under a toolbar in the page flow, nothing over the board.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Phone layout case: the turn actions and End Turn stay on screen (drawer open and closed), the Ask DM input is not covered, and a screen card keeps the dock below the board.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Phone layout case: two and four actions, every action on screen with no sideways scroll; the board and dock fit one screen (with two actions the board is clear of the dock); Ask DM opens the drawer right under the board and stops above the dock when focused.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Phone layout case: the dock stays bounded with 10 and 32 actions (the import cap) and while watching another player's four-action hero; every action can be scrolled into the dock's list and takes the tap.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | K4: cutaway-fail-soft - the quest-start cutaway never 500s; an unwritable workspace, a failed seat lookup and a failed render answer fail-soft in plain words and are journaled, with the framework logger when the context has none.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | K4: dnd-caption-phone - the voiceover caption spans the table at phone width without clipping and covers at most a quarter of the board; the TV lobby and bar name the campaign the TV joined.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Native runtime: cutaway-native-root (with no workspace root and a read-only cwd the cutaway is written under the temporary directory; the native runtime's own unconfigured image provider answers not available); dnd-caption-phone adds the AI turn (the caption is above the sticky dock); dnd-phone-layout adds Delete / Leave Campaign contrast on dark and light themes.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | Register dm-directive-lines: directive lines are stripped in every DM mode and the persona forbids them in concierge answers (sweep 8).
+# 14 | maintainer@emeraldcoastsystemsgroup.com | Register initiative-sides (the snapshot reads enemy/party on each chip) and extend the persona case (no saved character needed; screen answers read sides, no working, only real controls) - sweep 9.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | Sweep 10: initiative-sides adds the full eight-chip bar (the page never scrolls sideways at 412 and 392 px) and the Result stage repainting the bar (Enemies 3/4, Defeated); the persona case adds the turn line, the Result line and no thinking aloud.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | Sweep 11: dm-directive-lines also expects no directive template line anywhere in the served persona.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | dnd-caption-phone also expects the caption to show narration without Markdown marks (sweep 14).
+# 18 | maintainer@emeraldcoastsystemsgroup.com | Register theme-contrast: every text on the table (drawer, status strip, HUD and More menu, dock, banner, My Games) reads at 4.5:1 under all twenty themes, and My Games is opaque (UX audit 2026-11-06, dnd-table FIX-BROKEN).
+# 19 | maintainer@emeraldcoastsystemsgroup.com | Register ux-audit: the table's HUD and More menu, My Games' row menu, How to play, My Characters and TV Mode after the 2026-11-06 UX audit.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | 0.22.5: register phone-library (lane mobilesweep2).
+# 21 | maintainer@emeraldcoastsystemsgroup.com | 0.22.6: register replay-export (unit) and replay-export-browser (browser) for continuous board revisions, cutaway correlation, and sanitized read-only Markdown/HTML/JSON recap export.
+# 22 | maintainer@emeraldcoastsystemsgroup.com | 0.22.7: register spellcasting (unit) and spellcasting-browser (browser) for sphere AoE templates, concentration saves, SRD conditions, reactions, and tabletop status indicators.
+# 23 | maintainer@emeraldcoastsystemsgroup.com | 0.22.8: register leveling-arc (unit) and level3-arc-browser (browser) for SRD 5.1 Level 3-5 progression, server/client parity, Level 5 combat spells/features, and The Ashen Citadel 5-chapter campaign arc.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | 0.22.9: register cutaway-beats (unit) and cutaway-beats-browser (browser) for big combat beat classification, cheap local transitions, enforced per-campaign cutaway cap, and visible Art X/20 budget indicator.
+# 25 | maintainer@emeraldcoastsystemsgroup.com | 0.22.10: register tabletop-runtime (unit) for game-neutral TabletopRuntime contract validation, zero-D&D-leakage guard, D&D 5e SRD pack execution, synthetic starship-skirmish second pack proof, and read-only GET /api/dnd/runtime.
+# -----------------------------------------------------------------------------
+version: 1
+cases:
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify both pages that provide the family (Home shell) audience view through the shared kit, the review page
+      and the table (the games group's first surface): kit loaded after the theme bootstrap, boot with this
+      application's own name and exactly its audiences, full-page start gated on the kit's decision, head block
+      parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - On open the family view reads only GET /campaigns, /characters and /home-summary; it writes nothing, never fetches the connected-actions plan and never names a board, sync, playback, archive, model or media route.
+      - The stats, title and lede name the saved games; each game reads as the table's own place in plain words with its players and the caller's role; the story beats come from the route's own offer notes; the join code is never painted and no item links out.
+      - A heroes or story read failing on its own is named as not checked while the games still show; a 401, a 403, a 5xx, a non-JSON failure and a failure with its own error each read as what they are.
+      - Under an audience view the page's module script mounts no connected actions and reads nothing; without the audience it still runs every start step.
+      - The table boots the kit in its head before the tabletop bundle, in the page and in the route's script-inlined document; on open its family view reads only GET /campaigns, /characters and /content.
+      - The table view names each game's adventure and chapter as the route resolves them, where it stands, its players and the caller's role, the saved heroes and the adventure shelf; over the package's real router it makes exactly two SELECTs pinned to the caller and never paints the join code.
+      - A heroes or shelf read failing on its own is named as not checked; a 401, a 403, a 5xx, a non-JSON failure, a failure with its own error, no session and no database each read as what they are.
+      - Under the table's family view no boot read, animation loop, narrator status, glitch banner, audio-unlock listener, legacy voice-key removal or immersive wiring runs; without the view, or without the kit, each one still runs.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: art-manifest
+    name: The table asks only for bundled art
+    purpose: Drive GET /content and GET /art/* through the package's real router and run the table's own art block from the served runtime script against the served bundle - no browser, database or network.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/dnd-art-manifest.test.js
+    expected:
+      - GET /content lists in art.tokens and art.maps exactly the bundled files serveArt answers with an image.
+      - The table's art loader requests only listed ids, and every request it makes answers 200; a monster without a portrait is never requested and yields no URL.
+      - A bundle without the list keeps the earlier behaviour, and no surface script builds a portrait URL outside tokenArtUrl.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: campaign-delete
+    name: The host deletes a campaign from My Games
+    purpose: Drive the campaign service against plain rows with no foreign-key cascade, as the native kernel stores them - no database, network or provider.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/dnd-campaign-delete.test.js
+    expected:
+      - A confirmed host delete removes the campaign, its encounter, seats, archive, snapshots and seated characters; saved library characters stay.
+      - A player, an unconfirmed request and a missing campaign remove nothing.
+      - POST /campaign/delete is routed and My Games shows Delete Campaign to the host only.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: cutaway-fail-soft
+    name: Quest-start art never fails the table
+    purpose: Drive the media service and the package's real router with an unwritable cutaway workspace, a failing seat lookup and a failing render - no database, network or provider.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/dnd-cutaway-fail-soft.test.js
+    expected:
+      - An unwritable workspace, a failing seat lookup and a failing render each answer ok false, soft true, in plain words with no raw error text, and nothing is rendered or archived before the failure.
+      - Each failure is journaled with its stage, through the context logger or the framework logger when the context has none.
+      - POST /cutaway answers 200 fail-soft instead of 500 when the store fails; an unexpected route failure on another route is still 500 and is journaled.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: cutaway-native-root
+    name: Cutaways never write into the package folder
+    purpose: Drive the media service with CLINE_WORKSPACE_ROOT unset from inside a read-only directory (as the native package's /package is), and with the native runtime's own image provider from the kernel bridge (crates/host-process/bridge/video_generation.js).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/dnd-cutaway-native-root.test.js
+    expected:
+      - With no workspace root and a read-only working directory, the cutaway is written under os.tmpdir() (never under the working directory), the mkdir succeeds and nothing is journaled.
+      - An operator CLINE_WORKSPACE_ROOT still decides the directory.
+      - The native runtime's image provider (configured false) answers ok false, soft true, 'Cutaway art is not available on this swarm.', makes no directory, archives nothing and journals no error.
+    prerequisites:
+      - runner:node-test
+      - fixture:kernel-checkout
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Temporary directories under os.tmpdir() are removed after each case.
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: home-summary-dates
+    name: Saved times read as local dates
+    purpose: Run the home-summary route with a stubbed router and pool - no database or network.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/dnd-home-summary-dates.test.js
+    expected:
+      - The review evidence and the handed-off brief carry a local date with its zone and never an ISO timestamp.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: dnd-caption-phone
+    name: The voiceover caption and the TV lobby on a phone
+    purpose: Lay the real table (ui/table.html, ui/dnd.css, its own layout(), caption() and showTvLobby()) out in Chromium at 412 x 915 and in the 392 x 641 cockpit frame with a 260-character narration line, and open the TV lobby for a named campaign.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/browser/dnd-caption-phone.test.cjs] }
+    expected:
+      - The caption spans the table (within 24px of its width), stays inside the stage, covers at most a quarter of the board's height and shows every word (no clipped text).
+      - The TV lobby names the campaign and its join code, escaped; on a TV the initiative bar names the campaign before the scene.
+      - During an AI turn (turn panel, view-only dock) at 412 x 915, 412 x 859 and 392 x 641, at the top of the page and scrolled, the caption ends above the sticky dock and takes taps at its top, middle and bottom.
+      - Narration with Markdown marks ("**What do you do?**") shows as its words, with no asterisks (sweep 14).
+      - Nothing is written.
+    prerequisites: [runner:node-test, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: none, cleanup: Each case closes its browser context; pages are synthetic and served inside the browser with no network or server. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: dnd-phone-layout
+    name: The battle map on a phone
+    purpose: Lay the real table (ui/table.html, ui/dnd.css and its own layout()) out in Chromium in the battle layout - turn panel, drawer open and closed - at 412 x 915 and in the 392 x 641 cockpit frame.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/browser/dnd-phone-layout.test.cjs] }
+    expected:
+      - The map row under the toolbar is at least 300px and the 18 x 12 board is drawn at the full width inside it.
+      - No toolbar button touches the board or another button; the turn panel, board and Dungeon Master drawer follow each other down the page.
+      - Nothing is wider than the screen and nothing is written.
+      - With the drawer closed and open, the dock's first action and End Turn are inside the visible screen and take the tap; the Ask DM input scrolled into view is not covered by the dock.
+      - While a screen card is open the dock rests below the board, not over it.
+      - My Games' Delete Campaign and Leave Campaign have an opaque background and read at 4.5:1 or better under the dark and a light cockpit theme.
+      - With two and with four actions every action is inside the visible screen and its width and takes the tap (they wrap in rows, no sideways scroll); the whole board and the dock fit one screen together, and with two actions the board is clear of the dock at the top of the page.
+      - With the drawer open the Ask DM input starts within 150px of the board's bottom, and focused from the top of the page it is on screen above the dock.
+      - With 10 and with 32 actions on a player's own turn, and while watching another player's four-action hero (view-only note above the cards), the dock is at most 220px, the whole board and the dock fit one screen together, End Turn and the first action are on screen (and the first action takes the tap on the player's own turn), and every action scrolled into the dock's list is on screen inside the width and takes the tap, without moving the page.
+    prerequisites: [runner:node-test, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: none, cleanup: Each case closes its browser context; pages and answers are synthetic and served inside the browser with no network or server. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: dm-directive-lines
+    name: Directive lines never show as story text
+    purpose: >-
+      Drive the Dungeon Master service with a scripted storyteller in combat, recap and opening modes, and
+      read the served persona: a CHOICES or ROLL line is stripped from the archived and returned prose and
+      acts on nothing, and the persona keeps those lines to the table's own story requests (sweep 8 showed
+      'CHOICES: ...' in the combat log and in a concierge answer).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/dnd-dm-fast-path.test.js
+        - tests/dnd-persona-directives.test.js
+    expected:
+      - >-
+        In combat, recap and opening modes the narration and the archive carry no CHOICES or ROLL line,
+        choices/roll/grant stay empty and the board is unchanged.
+      - >-
+        The persona scopes CHOICES, ROLL and GRANT to the D&D table and forbids them in combat highlights and
+        concierge answers.
+      - >-
+        No line of the served persona begins with CHOICES:, ROLL: or GRANT: (sweep 11: the concierge copied the
+        persona's own template line); the table's TABLE CONVERSATION request still carries all three formats.
+      - >-
+        The persona says a new campaign needs no saved character, and screen answers read each combatant's marked
+        side, give a final reading without working and name only controls the screen shows.
+      - >-
+        Screen answers take whose turn it is from the "<Name>'s turn" line (YOU is the person's own hero, not
+        always the one acting), read the latest Result line as what just happened and never think aloud.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: initiative-sides
+    name: The initiative bar says which side each combatant is on
+    purpose: Draw the real table's initiative bar in Chromium at 412 x 915 and read it with the kernel's real screen snapshot (crates/api/src/shell_screen_state.js).
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/browser/dnd-initiative-sides.test.cjs] }
+    expected:
+      - The monster chip reads "(enemy)" and the AI companion's reads "(party)" in the snapshot the concierge receives.
+      - The mark is visually hidden and nothing is written.
+      - With eight combatants the strip scrolls inside itself and the page is exactly the screen wide at 412 and 392 px.
+      - Showing an AI turn's result repaints the bar from the board it reports (Enemies 3/4, the defeated goblin reads Defeated).
+    prerequisites: [runner:node-test, dependency:playwright, browser:chromium, fixture:kernel-checkout]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: theme-contrast
+    name: The table reads under every theme
+    purpose: >-
+      Load the shipped table.html, dnd.css and scripts in headless Chromium with each of the twenty themes' tokens
+      (tests/browser/theme-tokens.json), verify the table chrome follows light and dark themes, and measure every text
+      against what is painted under it, including >= 13.86:1 story-panel contrast across all twenty themes.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/browser/dnd-theme-contrast.test.cjs
+    expected:
+      - The Dungeon Master drawer (Current Quest, Table Talk, quick questions, Ask DM), the status strip, the five HUD controls and the More menu, the dock, End Turn and a waiting Move, and the banner read at 4.5:1 (3:1 for large text) under every theme, with >= 13.86:1 story-panel contrast across all 20 themes.
+      - My Games' heading, rows, Resume, the row's ⋯ menu and Delete Campaign read at 4.5:1 on an opaque card under every theme.
+      - Under both light-blue and midnight the same holds at 412 px and at 1440 px, and nothing is written.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 180000
+    installation: never
+  - id: ux-audit
+    name: The table's controls after the UX audit
+    purpose: >-
+      Load the shipped table.html, dnd.css and scripts in headless Chromium at 1440 x 900 and 412 x 915 with synthetic
+      read-only answers and press the HUD, My Games, How to play, My Characters and TV Mode controls.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/browser/dnd-ux-audit.test.cjs
+    expected:
+      - The HUD is one row of Games, Party, Roll, DM & Story and More; More lists Timeline, Help, DM Settings and Full screen and closes on Escape; with no campaign End Turn is not shown.
+      - A My Games row shows one action, Resume; its ⋯ menu holds Recap and Delete Campaign, and Delete still confirms in the page.
+      - How to play has four headed sections in upright type, names DM & Story and TV Mode, keeps Got it on screen, and its ✕ returns to My Games.
+      - A My Characters card's one action is Use in new game, a hero without art shows its initials, and the import form's Save character is on screen at 1440 x 900.
+      - TV Mode's lobby card names the game once and shows the join code at 48px or more; its corner bar shows Full screen and Sound on, and Sound turns the narration on and off.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: phone-library
+    name: My Games starts near the top as a page on a phone
+    purpose: "Guard 0.22.5 (lane mobilesweep2): the real table page with the package's adventure content in a stand-in for Today, no campaigns and no saved characters, at 412x915, 390x844 and 360x780 with touch and at 1440x900. Games opens the same table."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/dnd-phone-library.test.js
+    expected:
+      - On a phone My Games starts within the top 20% of the screen (it was 291 px, 32%), full width, on an opaque page colour instead of the scrim over a black stage.
+      - Start New Campaign is one row and Join with Code, My Characters and How to Play share the next, each a whole 44 px button; nothing scrolls sideways; nothing to tap is under the floating Jarvis button at the end.
+      - The desktop keeps the centred card; opening My Games writes nothing and raises no page error.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: replay-export
+    name: Continuous board revisions, cutaway links, and campaign recap export
+    purpose: "Verify continuous rev:* board revision deduplication, exact-board and cutaway correlation in GET /playback, honest legacy archive-only labeling, clean manual save listings, and read-only sanitized Markdown, HTML, and JSON exports over GET /replay-export."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/dnd-replay-export.test.js
+    expected:
+      - "captureBoardRevision strips transient media keys, deduplicates consecutive identical states at the same archive_seq, and keeps GET /snapshots free of internal rev:* rows."
+      - "GET /playback attaches matching current-branch board revisions as exact-board, preserves honest archive-only labeling for legacy beats, and correlates safe cutaway artwork links."
+      - "GET /replay-export serves sanitized md, html (script-free, HTML-escaped, safe URL allowlist), and json attachments with zero DB writes, strips hidden tokens for non-owners, rejects invalid formats with 400, and refuses outsiders with 403."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: replay-export-browser
+    name: Timeline Playback cutaway preview and Export Recap controls
+    purpose: "Load the shipped table.html, dnd.css, and scripts in headless Chromium at 1440x900 and 412x915 to verify Timeline Playback cutaway cards, coverage counts, and read-only Export Recap buttons with zero page errors and zero horizontal overflow."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/browser/dnd-replay-export-browser.test.cjs
+    expected:
+      - "Timeline Playback shows exact board and cutaway coverage counts and renders inline cutaway artwork only on frames carrying a safe cutaway link."
+      - "Export Recap buttons (md, html, json) issue read-only GET /api/dnd/replay-export requests, never mutate state, and fit within 1440x900 and 412x915 with zero horizontal overflow and zero page errors."
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: spellcasting
+    name: Deeper spellcasting rules and server guard
+    purpose: "Verify sphere AoE templates (Fireball, Shatter), concentration tracking and Constitution saves, canonical SRD 5.1 conditions with advantage/disadvantage and speed rules, per-round reactions (Shield, Opportunity Attack, Counterspell), and multiplayer-guard persistence."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/dnd-spellcasting.test.js
+    expected:
+      - "Sphere AoE templates compute exact 5ft-grid cells and targets, roll shared damage once, apply save-for-half, respect friendlyFire and team targeting, and spend the spell slot."
+      - "Concentration drops any prior spell and strips its linked conditions, checks Con saves DC = max(10, floor(damage / 2)) with Bless support on damage, and breaks automatically at 0 HP."
+      - "Conditions enforce Bless +1d4, blinded/poisoned/frightened/restrained/prone/invisible advantage and disadvantage with cancellation, speed limits, and turn-start expiry."
+      - "Reactions enforce Shield (+5 AC turning hits to misses), Opportunity Attack (skipped on Disengage or spent reaction), and Counterspell (auto <=3rd level, ability check above), while multiplayer-guard preserves and validates all fields."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: spellcasting-browser
+    name: Sphere AoE preview, status badges, and reaction prompts in Chromium
+    purpose: "Load the shipped table.html, dnd.css, spellcasting.js, engine.js, and tabletop bundle in headless Chromium at 1440x900 and 412x915 to verify sphere AoE preview, concentration/condition/reaction indicators, and in-page reaction prompts with zero page errors and zero horizontal overflow."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/browser/dnd-spellcasting-browser.test.cjs
+    expected:
+      - "window.DnDEngine and window.DnDSpellcasting expose sphere AoE, concentration, condition, and reaction helpers in the served tabletop bundle."
+      - "Dock, character sheet, and gameplay rail render concentration, condition, temp-AC, and reaction pills cleanly while sphere spell selection renders blast previews and in-page reaction prompts resolve without browser dialogs."
+      - "Both 1440x900 and 412x915 viewports keep zero horizontal overflow and zero page errors."
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: leveling-arc
+    name: Level 3-5 SRD progression and five-chapter Ashen Citadel campaign arc
+    purpose: "Verify SRD 5.1 Level 2-5 progression across all eight hero classes, exact server/client applyLevelUp parity, Level 5 Fireball/Counterspell/Spirit Guardians/Mass Healing Word/3d6 Sneak Attack/Extra Attack execution, and full five-chapter Ashen Citadel advancement."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/dnd-leveling-arc.test.js
+    expected:
+      - "srd-leveling.json covers all eight hero classes across Levels 2-5 with monotonic XP thresholds (300, 900, 2700, 6500) and proficiency scaling (+2 to +3 at Level 5)."
+      - "Server applyLevelUp (lib/dnd-timeline-service.js) and client DnDEngine.applyLevelUp (ui/engine.js) produce identical sheets, levelUps records, and notes across both step-by-step and multi-threshold jumps."
+      - "Level 5 Wizard Fireball and Counterspell, Cleric Mass Healing Word, Rogue 3d6 Sneak Attack, and Fighter Extra Attack resolve cleanly through DnDEngine."
+      - "The Ashen Citadel 5-chapter arc has walkable boards, valid bestiary monsters, bundled map art, and durable POST /advance progression leveling a party cleanly from Level 1 through Level 5."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: level3-arc-browser
+    name: Ashen Citadel adventure shelf card and Level 3-5 character sheets in Chromium
+    purpose: "Load the shipped table.html, dnd.css, and tabletop bundle in headless Chromium at 1440x900 and 412x915 to verify The Ashen Citadel campaign card, Level 3/5 XP progress, proficiency bonus, and 1st/2nd/3rd-level spell slots with zero page errors and zero horizontal overflow."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/browser/dnd-level3-arc-browser.test.cjs
+    expected:
+      - "Adventure shelf renders The Ashen Citadel card with Level 1-5 Campaign Arc label and 1 investigation · 4 battles summary."
+      - "Leveled character sheets render Level 3 XP progress, Level 5 (Max) progress, +3 Prof, 1st/2nd/3rd-level spell slots, and unlocked Level 3-5 spells cleanly."
+      - "Both 1440x900 and 412x915 viewports keep zero horizontal overflow, zero writes, and zero page errors."
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: cutaway-beats
+    name: Big combat cutaway beats, local transitions, and enforced per-campaign cutaway cap
+    purpose: "Verify combat beat classification (six big beats vs local transitions), per-campaign cutaway cap enforcement after deduplication and before image provider calls, and seat-checked read-only GET /api/dnd/cutaway-budget."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/dnd-cutaway-beats.test.js
+    expected:
+      - "All six big combat beats (nat20, nat1, first-blood, hero-down, level-up, boss-reveal) classify as generated with deterministic deduplication keys."
+      - "Common beats (hit, miss, spell, heal, advance) classify as local transitions with null keys and empty prompts and never request generated art."
+      - "dnd-media-service enforces the per-campaign cutaway cap (default 20, configurable 1..50) after deduplication and before provider calls, refusing new keys fail-soft with capped true and zero provider calls while cached replays still succeed."
+      - "GET /api/dnd/cutaway-budget returns exact used, cap, and remaining counters for seated members, refuses outsiders with 403, rejects missing campaignId with 400, and performs zero DB writes."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: "Temporary cutaway directories under os.tmpdir() are removed after each case."
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: cutaway-beats-browser
+    name: Visible Art X/20 cutaway budget badge and non-blocking local beat banner in Chromium
+    purpose: "Load the shipped table.html, dnd.css, cutaway-beats.js, and table-cutaway-beats.js in headless Chromium at 1440x900 and 412x915 to verify the visible Art X/20 budget badge, cap-reached fallback, and non-blocking local transition banner with zero page errors and zero horizontal overflow."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/browser/dnd-cutaway-beats-browser.test.cjs
+    expected:
+      - "The initiative bar and More menu display live Art 3/20 and Art 20/20 (cap reached) indicators with accessible labels."
+      - "Common combat beats and capped big beats display the non-blocking #localBeatBanner transition without issuing POST /api/dnd/cutaway."
+      - "Both 1440x900 and 412x915 viewports keep zero horizontal overflow, zero writes, and zero page errors."
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: tabletop-runtime
+    name: Game-neutral tabletop runtime and ruleset pack contract
+    purpose: "Verify versioned GameDefinition validation, zero D&D leakage in lib/tabletop-runtime.js, D&D 5e SRD pack registration and execution, synthetic non-D&D starship-skirmish second pack loops, and authenticated read-only GET /api/dnd/runtime."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/dnd-tabletop-runtime.test.js
+    expected:
+      - "Static hygiene guard confirms lib/tabletop-runtime.js contains zero D&D-specific ruleset terms or imports."
+      - "validateGameDefinition enforces schemaVersion 1, slug id, semver version, capabilities, rulesAdapter, narratorAdapter, contentPack, and duplicate-registration refusal."
+      - "D&D 5e SRD (dnd-5e-srd) and a synthetic non-D&D starship-skirmish ruleset pack both run turns, beats, narration, media, progression, and rewind loops cleanly on the same TabletopRuntime."
+      - "GET /api/dnd/runtime returns 200 with schemaVersion 1 and activeGameId dnd-5e-srd, performs zero DB reads or writes, returns 404 on unknown gameId, and refuses unauthenticated callers with 401."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never

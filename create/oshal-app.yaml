@@ -1,0 +1,1145 @@
+# 1.18.7 | maintainer@emeraldcoastsystemsgroup.com | Declare restricted source editing with paired native public-share and typed-object authorization.
+# 1.18.6 | maintainer@emeraldcoastsystemsgroup.com | Preserve existing Brand and Stories administrator members through their named source catalogs.
+# 1.18.1 | maintainer@emeraldcoastsystemsgroup.com | Preserve reviewed Office app-admin authority through the declared admin role; all other workspace grants are unchanged.
+# 1.18.0 | maintainer@emeraldcoastsystemsgroup.com | Shared editor shell and contextual properties use existing document commands, history and automatic assistant handoff.
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ                 | AUTHOR                                      | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1   | maintainer@emeraldcoastsystemsgroup.com     | Initial package — the Create front door: one branded skin over the creative studios
+# 2   | maintainer@emeraldcoastsystemsgroup.com     | 1.0.1 — home surface unwraps the profile envelope so the studios row renders against the live api
+# 3   | maintainer@emeraldcoastsystemsgroup.com     | 1.1.0 — the New screen (tools/create-new.html, /api/create/new): categories, purpose chips and template cards drawn from AI Office's starter catalog; every card opens its studio on that purpose through app-navigate + query
+# 4   | maintainer@emeraldcoastsystemsgroup.com     | 1.2.0 — authorization-aware surfaces: a studio the person is not provisioned for is shown locked (ADR-149 GET /api/authorization/me), never opened, never probed
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.2.1: register every shipped test and preserve the existing readiness smoke for versioned Test Lab discovery.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.2.2: Home and New follow the portal palette, retain optional Create colors and register real browser compatibility proof.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.3.0: refine Home and New workspace hierarchy, responsive cards, keyboard filtering and exact starter handoffs.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0: add the existing 3D Scan-to-Print studio, owner summary and reviewed launcher paths.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 1.5.0: add the layered image editor, owned project revisions, explicit app roles and registered editor proof.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 1.6.0: add original editable image templates, a palette-aware gallery and registered model/browser proof.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 1.7.0: receive authorized image handoffs through the shared artifact exchange and publish bounded read-only editor selection context.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 1.7.1: align the retained Home contract with the reviewed access-gated artifact boot order.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 1.8.0: the Brand Kit: one private kit per person (colors, Office fonts, logo, voice) with its own permissions and migration, a Brand Kit tile, branded templates, swatches, fonts and logo in the editor, and a Your brand band on Home.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | 1.8.1: the five tables this package owns now FORCE row level security. ENABLE alone exempts the table owner, and the api both owns them and reads them, so the exact-owner policy had never once filtered a row. Migration 003 repairs an installed database; 001 and 002 carry the same statements so a fresh install comes up forced.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | 1.8.1: the exact-owner policy on all five tables gains a second arm on the PLATFORM identity (oshal.current_issuer / oshal.current_sub) alongside this package's own create.owner_* stamp. Forcing the tables makes the policy run for the role core reads them through, and core reaches them only through the catalog-driven /api/me export and delete, which stamp the platform settings and never create.owner_*. Without the second arm a person's data export would omit their Create projects and "delete all my data" would remove nothing, both reporting success. Migration 004 repairs an installed database; 001 and 002 carry the same shape for a fresh one. No operator arm.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | 1.8.2: explicitly bind the cockpit right rail to the stable framework general-bot without turning any optional member studio into a required dependency.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | 1.8.3: simple image filters (a named look plus saturation, grayscale, sepia and blur) on image layers. No route, permission, migration or provider change, so the authorization catalog is unchanged.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | 1.8.4: region selection on an image layer (lasso, box, whole image) in source pixels, re-checked before use, and a bounded region summary in the read-only editor context. Served through the existing editor-assets binding; no route, permission or catalog change.
+# 19 | maintainer@emeraldcoastsystemsgroup.com | 1.9.0: selected-region regeneration. uses: media-generation (the storyboard image provider and its canonical cost capture); migration 005 adds the private, forced create_region_edits table; six routes behind the new project.generate permission and generator role. The catalog change needs the reviewed AUTH-07 catalog migration before activation.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | 1.9.1: the Change a region panel in the image editor: what is sent and what it costs before sending, cancel while generating, a side-by-side compare with explicit accept (one undoable step on the revision the person holds) and reject. Browser-only; the routes, permissions and catalog are those of 1.9.0.
+# 21 | maintainer@emeraldcoastsystemsgroup.com | 1.9.2: an Edit video entry (CREATE-EDIT-05d) - a create-video-editor rail tile, a New screen card and a Home quick start that open Video Studio's own manual timeline editor (/api/video/editor). Create adds no route, permission, migration or dependency; the editor and its access belong to the video package.
+# 22 | maintainer@emeraldcoastsystemsgroup.com | 1.9.3: the family audience view and its company alias on the New surface (ADR-164 D6): Jarvis, Studio, Orbit and Commons open /api/create/new with ?audience= and the shared kit paints the account's own image projects from GET /home-summary and what Create can open; the page's own start is gated, reads and catalog unchanged.
+# 23 | maintainer@emeraldcoastsystemsgroup.com | 1.9.4: advertise cost-consent v1 and enforce optional per-request cost-class caps on the post-queue provider; the editor captures the displayed class before save. Legacy omitted caps retain their semantics; no permission or catalog binding change.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | 1.9.5: accept the operator-only antigravity-cli image rail (operator decision 2026-10-02; core ADR-130 amendment: the render bot's own harness picks the image rail). The provider must report itself available for the caller before generation, and a caller the kernel has no provider for gets region_edit_provider_unavailable (provider report: configured false), never another provider. codex-cli stays refused; no permission, catalog or authorization.yaml change.
+# 25 | maintainer@emeraldcoastsystemsgroup.com | 1.9.6: Brand Graphics joins the studios (operator decision 2026-10-06): a create-brand-graphics rail tile, a Home studio card, a Brand intro clip quick start and a New screen card, all opening the brand-graphics package's own review page (/api/brand-graphics/review). brand-graphics is an optional app like every other studio; Create adds no route, permission, migration or catalog binding.
+# 30 | maintainer@emeraldcoastsystemsgroup.com | Cubic vector pen/node editing, stroke/gradient/clip properties, timed-worker booleans, root alignment/distribution and bounded SVG import/export.
+# 29 | maintainer@emeraldcoastsystemsgroup.com | Isolated image groups, uniform transforms, four-level nesting and grouped source-pixel editing; shared project/store/export unchanged.
+# 28 | maintainer@emeraldcoastsystemsgroup.com | Version 3 source-space brush/erase masks, polygon mask arithmetic, ellipse selection and non-destructive stack/clipped exposure, levels, curves and saturation layers.
+# 27 | maintainer@emeraldcoastsystemsgroup.com | Source-space polygon image masks with invert, feather, disable and remove; version 2 projects preserve masks through existing saves, history and raster exports.
+# 26 | maintainer@emeraldcoastsystemsgroup.com | Native provisioning: declare migrations/native/001-create.sql (every table, key, check and index of 001-005 plus 001's immutable revision/asset rejection) and skip 001-005 natively, whose exact-owner policy loops and catalog read-backs the native kernel refuses; the declared migrations stayed pending for every person. PostgreSQL still applies 001-005 and the native file changes nothing there.
+# 28 | maintainer@emeraldcoastsystemsgroup.com | Add bounded PSD review/import, immutable originals and approval-bound original-owner tools; declare512MiB memory for two admitted source pipelines.
+# -----------------------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# OSHAL app package — create ("Create")
+#
+# The Canva-shaped front door for everything you make with oshal: one rail, one
+# skin, one home page ("What will you create today?") over the studios that are
+# already installed — AI Office (deck / document / workbook), Portrait Studio,
+# Video Studio, LoRA Studio, Vids Studio, the Creative Studio story pipeline,
+# 3D Scan-to-Print and Brand Graphics.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Supply the complete current source editing contract in the agent apply-tool context; keep approval and original-owner bindings unchanged.
+#
+# Create owns manual layered-image projects and their private immutable revisions, and
+# each person's brand kit (colors, fonts, logo and voice) that the other studios read.
+# The portable browser renderer is reusable; member studios retain their existing
+# generation pipelines and domain data. Manual editing makes no provider calls; only
+# region regeneration (project.generate) calls the media-generation kernel skill.
+# The package skin is optional; all surfaces follow the portal theme chooser.
+#
+# Framework: OSHAL (docs/adr/085-remote-app-packages-and-registries.md)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.15.2: automatic document handoff saves before concierge reading and refreshes the existing project on return.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.15.3: Jarvis's new-project calls sent background "white" and every one was refused as invalid_project_document. Colour names become hex at the agent boundary, the background field says what it takes, and a refused agent call says why in `detail`. No route, permission, migration or catalog change.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.15.4: the apply tool's schema states layer types and path bounds, so a bad drawing is refused before its card is held and the concierge corrects it; a worked drawing in the contract; the persona draws instead of asking for assets. No route, permission, migration or catalog change.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.16.0: a picture from a sentence, both ways (Roger: every Create tool has a screen control and a concierge tool): POST /generated-images, the create-generate-image tool on a held card and the Generate an image panel in the editor, behind project.generate. Catalog change: new route and tool bindings.
+# 31 | maintainer@emeraldcoastsystemsgroup.com | 1.18.4: keep project and revision timestamps canonical so a saved snapshot reads back unchanged on the native statement clock; owner, revision, image and permission contracts unchanged.
+# 32 | maintainer@emeraldcoastsystemsgroup.com | 1.18.5: open modern editors and keep blank Office documents and compact mobile starters available.
+# 33 | maintainer@emeraldcoastsystemsgroup.com | 1.18.8: expose CAD from Home, New and the studio rail and restore LoRA in New so all fourteen modules are discoverable; existing studio access checks and independently assigned roles remain in force.
+# 34 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06: New merges into Home as the sheet/dialog behind its one New button, so the separate Create (New) rail tile is removed; GET /api/create/new still answers (audience view, else a forward to /api/create/home?new=1). No route, permission, migration or catalog change.
+# 35 | maintainer@emeraldcoastsystemsgroup.com | 1.19.0, UX audit 2026-11-06: the Image editor's one app row (document menu, Undo, Redo, Saved caption, one Add/Export primary), automatic saving, the Insert tools, one Format inspector and a 16 px new-layer offset; Home opens on your work as picture cards with one New that opens the merged New sheet (sized blank starts, templates, format chips); no route, permission or migration change.
+# 36 | maintainer@emeraldcoastsystemsgroup.com | 1.19.1: the Video clip template says what the clip is instead of "rendered on your own desktop worker" (set-up wording; the trial sweep).
+# 37 | maintainer@emeraldcoastsystemsgroup.com | 1.20.0: Rename, Duplicate and Delete on Home work cards (RP-CRE-01), Custom size 16–8192 px in the Blank row (RP-CRE-02), and Import a file for PDF, Office, SVG and raster images (RP-CRE-03); home-actions.mjs served through the existing editor asset allowlist with no permission or catalog change.
+# 38 | maintainer@emeraldcoastsystemsgroup.com | 1.20.1: region-edit image spend is attributed to create-editor, the concierge this package declares (chatBot), instead of the platform general-bot's core registry id a0...0099, which Create neither declares nor imports (scripts/check-store-bots.mjs PENDING). Attribution only: no route, permission, migration or catalog change.
+# 39 | maintainer@emeraldcoastsystemsgroup.com | 1.20.2: the description leads with what Create makes itself (a picture from a sentence, or one drawn in editable layers) and gives each studio's work to that studio. It opened "One studio for everything you make: decks, documents and workbooks from AI Office, portraits, ...", so asked for a pet portrait Jarvis asked "Portrait Studio or Create?" (routing scoreboard, test installation, 2026-11-14) though Create's home page only opens those studios. Wording only: no route, permission, migration or catalog change.
+# 40 | maintainer@emeraldcoastsystemsgroup.com | 1.20.3: CREATE-TOOL-CREATE-03 flip horizontally and vertically on paint and group layers by on-screen Format buttons and concierge update patch { flipX, flipY }. No route, permission, migration or catalog change.
+# 41 | maintainer@emeraldcoastsystemsgroup.com | 1.20.4: CREATE-TOOL-CREATE-04 text styling (italic, underline, lineHeight, letterSpacing, outline stroke/strokeWidth, shadow) on screen and via concierge create-apply-edits plus double-click in-place canvas typing, surviving save/reopen and PNG/SVG exports. No route, permission, migration or catalog change.
+# 42 | maintainer@emeraldcoastsystemsgroup.com | 1.20.5: CREATE-TOOL-CREATE-02 text alignment buttons on screen, CREATE-TOOL-CREATE-08 concierge revision list/restore undo, CREATE-TOOL-CREATE-10 & CREATE-TOOL-BRAND-01..-03 concierge brand kit read/update/apply-brand + on-screen Apply my brand single-undo action, and CREATE-TOOL-CREATE-29 8192 px canvas size parity; route/tool bindings use existing permissions only.
+# 43 | maintainer@emeraldcoastsystemsgroup.com | 1.20.7: Describe saved layer reads and keep the full editing contract at its existing read route.
+name: create
+suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
+# Rating label (core ADR-170): container memory in MiB and each model-touching feature.
+# After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).
+rating:
+  memoryMb: { low: 32, high: 512, basis: declared }
+  features:
+    - id: create-editing-command
+      unit: editing command
+      tier: T1
+      generation: none
+      degrade: disable
+    - id: region-regenerate
+      unit: region regeneration
+      tier: T0
+      generation: hosted
+      degrade: disable
+    - id: generate-image
+      unit: generated picture
+      tier: T0
+      generation: hosted
+      degrade: disable
+displayName: Create
+description: >-
+  Generate a picture from a sentence, or draw one in editable layers. Create is
+  also the front door to the studios you already have: a single home page that
+  shows what you were working on and one tap to pick up where you left off in
+  each. The studios do their own work, not Create: AI Office makes decks,
+  documents and workbooks, Portrait Studio portraits from your photos, Video
+  Studio short videos, Creative Studio story episodes, LoRA Studio LoRA
+  characters, Scan to Print 3D scans and Brand Graphics brand intro clips.
+version: 1.20.7
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+uses: [test-catalog, application-authorization, authenticated-artifacts, app-dependencies, media-generation, experience-roles]
+# The editor surface bridge remains read-only (request_context); agent edits use
+# the separately authorized original-owner HTTP tools below.
+surface:
+  ops: [context, custom]
+artifacts:
+  accepts:
+    - id: image-layer
+      label: Add image layer in Create
+      types: [image/png, image/jpeg, image/webp]
+      mode: open
+authorization:
+  version: 1
+  catalog: authorization.yaml
+  roleTemplates:
+    - id: admin
+      version: 4
+      label: Create Studio Administrator
+      members:
+        - { app: create, role: admin }
+        - { app: presentations, role: 'admin' }
+        - { app: portrait-studio, role: manager }
+        - { app: video, role: admin }
+        - { app: lora, role: trainer }
+        - { app: vids, role: admin }
+        - { app: creative-studio, role: admin }
+        - { app: scan-to-print, role: maker }
+        - { app: brand-graphics, role: admin }
+        - { app: motion-studio, role: administrator }
+        - { app: publishing-studio, role: administrator }
+        - { app: pdf-workbench, role: administrator }
+        - { app: scene-studio, role: creator }
+    - id: creator
+      version: 4
+      label: Creator
+      members:
+        - { app: create, role: creator }
+        - { app: presentations, role: 'admin' }
+        - { app: portrait-studio, role: creator }
+        - { app: video, role: creator }
+        - { app: lora, role: trainer }
+        - { app: vids, role: admin }
+        - { app: creative-studio, role: admin }
+        - { app: scan-to-print, role: maker }
+        - { app: brand-graphics, role: admin }
+        - { app: motion-studio, role: creator }
+        - { app: publishing-studio, role: creator }
+        - { app: pdf-workbench, role: editor }
+        - { app: scene-studio, role: creator }
+status: active
+scope: public
+theme: create   # package-bundled skin: ui/create.css (ADR-085), used when Application colors is enabled
+# The inline editing concierge understands Create-owned image/vector projects.
+# Optional studios retain their own agents and generation controls.
+chatBot: create-editor
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: create
+  ref: main
+
+# ADR-085 dependencies, tiered. Create fronts seven studios and requires none of them: it owns
+# its own projects, brand kit and image editor, and every studio entry is a tile or a catalog
+# fetch that degrades on its own (the evidence is recorded against the optional tier below).
+# They are OFFERED at install as unchecked choices and never installed unasked; declining them
+# all installs Create alone. `presentations` stays an APP dependency rather than
+# `uses: [deck-generation]` because Create embeds AI Office's SURFACE
+# (/api/presentations/sections/ui), not its engine - the validator's kernel-skill warning is
+# about the engine (Little Monsters' old mis-declaration), which this package never calls.
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    # Every studio Create fronts is a tile it routes to, not a runtime it needs. Create owns its
+    # projects, brand kit and image editor (migrations/001, migrations/002); Home shows "No saved work
+    # to show yet" when no studio answers, and the New sheet's AI Office template fetch catches its own
+    # failure while its Blank row still opens every studio (tools/create-home.html, loadStarters).
+    apps:
+      - presentations
+      - portrait-studio
+      - video
+      - lora
+      - vids
+      - creative-studio
+      - scan-to-print
+      - brand-graphics
+      - motion-studio
+      - publishing-studio
+      - pdf-workbench
+      - scene-studio
+      - cad-studio
+    tools: []
+    connectors: []
+
+# CORE-05 install readiness is service-authenticated and reads package metadata only. It never
+# touches user data, calls a provider, mutates state, or spends tokens.
+routes:
+  - module: routes/create-routes.js
+    factory: createCreateRoutes
+    mountPath: /api/create
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/create/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/create-project-routes.js
+    factory: createCreateProjectRoutes
+    mountPath: /api/create
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+migrations:
+  - migrations/001-create-projects.sql
+  - migrations/002-create-brand-kits.sql
+  - migrations/003-force-row-level-security.sql
+  - migrations/004-owner-policy-standard-identity-arm.sql
+  - migrations/005-create-region-edits.sql
+  - migrations/native/001-create.sql
+  - migrations/native/002-create-images.sql
+  - migrations/006-create-psd.sql
+  - migrations/native/003-create-psd.sql
+# The native kernel applies the native file above in place of 001-005, whose policy DO blocks and catalog read-backs are PostgreSQL-only.
+nativeMigrations:
+  - id: migrations/006-create-psd.sql
+    native: skip
+    reason: "Its immutable source/part tables, keys and checks are in migrations/native/003-create-psd.sql; exact-owner RLS is PostgreSQL-only, native Person SQL isolation and explicit owner joins remain required."
+  - id: migrations/001-create-projects.sql
+    native: skip
+    reason: "Its tables, indexes and immutable rejection trigger are in migrations/native/001-create.sql; its exact-owner policy DO loop is PostgreSQL-only, and the native per-person scope and its owner-field check keep each person's rows their own."
+  - id: migrations/002-create-brand-kits.sql
+    native: skip
+    reason: "Its table and index are in migrations/native/001-create.sql; its RLS ENABLE/FORCE and pg_policy-guarded CREATE POLICY are PostgreSQL-only, and the native per-person scope and its owner-field check keep each person's rows their own."
+  - id: migrations/003-force-row-level-security.sql
+    native: skip
+    reason: "It only forces row security and reads pg_class back, which is PostgreSQL-only; the native per-person scope and its owner-field check keep each person's rows their own."
+  - id: migrations/004-owner-policy-standard-identity-arm.sql
+    native: skip
+    reason: "It only rewrites the exact-owner policies and reads pg_policies back, which is PostgreSQL-only; the native per-person scope and its owner-field check keep each person's rows their own."
+  - id: migrations/005-create-region-edits.sql
+    native: skip
+    reason: "Its table and indexes are in migrations/native/001-create.sql; its RLS ENABLE/FORCE and pg_policy-guarded CREATE POLICY are PostgreSQL-only, and the native per-person scope and its owner-field check keep each person's rows their own."
+
+summary:
+  path: /api/create/home-summary
+  tilesPointer: /metrics
+  itemsPointer: /items
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/create/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+# ─────────────────────────────────────────────────────────────────────────────
+# UI — the Create rail. The first tile is this package's own home; the rest are
+# the member studios' own surfaces (ADR-085 D11: toolNames are global, hence the
+# create- prefix). `group:` bands render in first-appearance order.
+# ─────────────────────────────────────────────────────────────────────────────
+ui:
+  static:
+    - toolName: create-home
+      label: Home
+      icon: codicon codicon-home
+      iframeUrl: /api/create/home
+      section: top
+    - toolName: create-brand
+      label: Brand Kit
+      icon: codicon codicon-symbol-color
+      iframeUrl: /api/create/brand
+      section: top
+    - toolName: create-editor
+      label: Image editor
+      icon: codicon codicon-edit
+      iframeUrl: /api/create/editor
+      section: top
+      group: Studios
+    - toolName: create-office
+      label: AI Office
+      icon: codicon codicon-files
+      iframeUrl: /api/presentations/editor/app
+      section: top
+      group: Studios
+    - toolName: create-portrait
+      label: Portrait
+      icon: codicon codicon-person
+      iframeUrl: /api/portrait-studio/app
+      section: top
+      group: Studios
+    - toolName: create-video
+      label: Video
+      icon: codicon codicon-device-camera-video
+      iframeUrl: /api/video/editor
+      section: top
+      group: Studios
+    - toolName: create-video-editor
+      label: Video editor
+      icon: codicon codicon-edit
+      iframeUrl: /api/video/editor
+      section: top
+      group: Studios
+    - toolName: create-lora
+      label: LoRA
+      icon: codicon codicon-circuit-board
+      iframeUrl: /api/lora/ui
+      section: top
+      group: Studios
+    - toolName: create-scan-to-print
+      label: 3D Scan-to-Print
+      icon: codicon codicon-package
+      iframeUrl: /api/scan-to-print/app
+      section: top
+      group: Studios
+    - toolName: create-brand-graphics
+      label: Brand Graphics
+      icon: codicon codicon-symbol-color
+      iframeUrl: /api/brand-graphics/review
+      section: top
+      group: Studios
+    - toolName: create-motion-studio
+      label: Motion Studio
+      icon: codicon codicon-flame
+      iframeUrl: /api/motion-studio/app
+      section: top
+      group: Studios
+    - toolName: create-publishing-studio
+      label: Publishing Studio
+      icon: codicon codicon-book
+      iframeUrl: /api/publishing-studio/app
+      section: top
+      group: Studios
+    - toolName: create-pdf-workbench
+      label: PDF Workbench
+      icon: codicon codicon-file-pdf
+      iframeUrl: /api/pdf-workbench/app
+      section: top
+      group: Studios
+    - toolName: create-scene-studio
+      label: Scene Studio
+      icon: codicon codicon-globe
+      iframeUrl: /api/scene-studio/app
+      section: top
+      group: Studios
+    - toolName: create-cad-studio
+      label: CAD Studio
+      icon: codicon codicon-tools
+      iframeUrl: /api/cad-studio/app
+      section: top
+      group: Studios
+    - toolName: create-vids
+      label: Vids
+      icon: codicon codicon-play-circle
+      iframeUrl: /api/vids/app
+      section: top
+      group: Pipeline
+    - toolName: create-story
+      label: Stories
+      icon: codicon codicon-sparkle
+      iframeUrl: /api/creative-studio/review
+      section: top
+      group: Pipeline
+
+# Ribbon chrome while /cockpit?app=create is focused: a creative tool, not a
+# ticket/queue console — the operational trays go, Settings stays (that is where
+# storage targets and connections live), and the global assistant orb stays as
+# the "ask for it" path.
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: false
+  hideStatusBar: true
+  defaultView: create-home
+
+bots:
+  - agentId: 992feff6-bda5-4d30-a075-22fd6f4aa9ee
+    name: create-editor
+    persona: personas/create-editor.yaml
+    posture: inline
+    role: creative/create-editor
+    capabilities:
+      - create-project-inspection
+      - create-revision-editing
+    selectorDescriptor: >-
+      Select for owned Create image/vector projects: masks, adjustments, layers, groups, paths and layout
+      edits, and for a picture or drawing made from a sentence. Do not select for unimplemented RAW, motion, PDF or audio workstations.
+    routingKeywords:
+      - in create
+      - image editing
+      - vector editing
+      - mask
+      - adjustment layer
+      - create editor
+      - editing contract
+      - psd
+      - picture
+      - illustration
+      - cartoon
+      - draw
+      - drawing
+      - picture of
+      - image of
+      - draw me
+      - make a picture
+      - make me a picture
+      - make an image
+      - generate a picture
+      - generate an image
+
+# Route-backed tools run as the original caller; edits use the existing approval cards.
+tools:
+  - name: create-inspect-psd
+    displayName: Inspect PSD Import
+    type: api
+    category: creative
+    description: Inspect this person's actual owned PSD artifact and report supported editable layers and conversion losses. Saves nothing.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/psd-artifacts/{input.ref}/inspect
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        ref: { type: string, minLength: 68, maxLength: 68, description: 'Actual protected artifact reference: art_ followed by 64 lowercase hexadecimal characters.' }
+      required: [ref]
+      additionalProperties: false
+    usageInstructions: Use an actual protected artifact ref supplied in this request. Never invent refs, URLs, paths or ownership. Read the returned SHA/profile/report and ask which permitted conversion mode the person wants before proposing import.
+    routingTags: [creative, editing, psd]
+    skills: [creative-editing]
+    tags: [route-backed]
+  - name: create-import-psd
+    displayName: Import Reviewed PSD
+    type: api
+    category: creative
+    description: Create an owned editable project or explicitly flattened copy from a reviewed PSD artifact, retaining its immutable original and conversion report.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/psd-artifact-imports
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        ref: { type: string, minLength: 68, maxLength: 68, description: 'Actual protected artifact reference: art_ followed by 64 lowercase hexadecimal characters.' }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        mode: { type: string, enum: [editable, flattened] }
+        expectedSha256: { type: string, minLength: 64, maxLength: 64, description: 'Exact inspected SHA256, 64 lowercase hexadecimal characters.' }
+        requestKey: { type: string, format: uuid, minLength: 36, maxLength: 36, description: 'Canonical lowercase RFC4122 UUID4; retain the same key for this exact sealed import on uncertain retries.' }
+      required: [ref, title, mode, expectedSha256, requestKey]
+      additionalProperties: false
+    usageInstructions: Inspect this same artifact first. Explain all reported losses and get an explicit conversion choice; editable requires editable=true, flattened requires flattened=true and is one rendered image. Use the inspected SHA. Generate one UUID4 requestKey for this approved import and retain it on uncertain retries; changed bytes/mode/title with that key refuse. This call proposes a held approval card, saves nothing before approval, and never opens the editor automatically. A success returns the immutable first revision and source metadata; read the current project before subsequent edits. Do not claim full Photoshop fidelity or PSD export.
+    routingTags: [creative, editing, psd]
+    skills: [creative-editing]
+    tags: [route-backed]
+  - name: create-psd-source
+    displayName: Read PSD Source Report
+    type: api
+    category: creative
+    description: Read the immutable original PSD digest, import mode and conversion report for an owned project.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/projects/{input.id}/psd-source
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id: { type: string, minLength: 36, maxLength: 36 }
+      required: [id]
+      additionalProperties: false
+    usageInstructions: Use an actual owned project id from the current list or import result. Source lineage describes the first import; later edits are ordinary Create revisions. The editor's original download requires a separate current export grant.
+    routingTags: [creative, editing, psd]
+    skills: [creative-editing]
+    tags: [route-backed]
+  - name: create-editing-contract
+    displayName: Create Editing Contract
+    type: api
+    category: creative
+    description: Read the installed editing operations, examples, limits and unsupported features.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/editing-contract
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    usageInstructions: >-
+      Read this before constructing edits. It describes the installed source contract; it does not certify
+      installed rendering.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-list-projects
+    displayName: Create List Projects
+    type: api
+    category: creative
+    description: List this person’s own saved editing projects.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/projects
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    usageInstructions: Choose a project returned here; never guess an id or ownership.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-read-project
+    displayName: Create Read Project
+    type: api
+    category: creative
+    description: Read the saved illustration or image project and its exact revision, layer names, shapes, positions and properties.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/projects/{input.id}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: >-
+      Read before editing; use actual layer/track/source/clip ids and returned revision. Large documents may
+      exceed bounded tool output; ask for the editor surface rather than invent missing data.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-new-project
+    displayName: Create New Project
+    type: api
+    category: creative
+    description: >-
+      Create an owned editable project. To draw something new, include the layers as operations, using the
+      operation shapes and the drawing convention of create-apply-edits, so one approval makes the finished drawing.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/agent-projects
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        width:
+          type: integer
+          minimum: 1
+          maximum: 8192
+        height:
+          type: integer
+          minimum: 1
+          maximum: 8192
+        background:
+          type: string
+          maxLength: 32
+          description: A hex color such as #ffffff, a plain color name such as white, or transparent (the default).
+        operations:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - type
+            properties:
+              type:
+                type: string
+                enum:
+                  - add
+                  - update
+                  - remove
+                  - reorder
+                  - duplicate
+                  - group
+                  - ungroup
+                  - arrange
+                  - project
+                  - boolean
+                  - mask
+                  - clearMask
+              id:
+                type: string
+                maxLength: 100
+              ids:
+                type: array
+                minItems: 2
+                maxItems: 200
+                items:
+                  type: string
+                  maxLength: 100
+              layer:
+                type: object
+                required: [id, type]
+                properties:
+                  id: { type: string, minLength: 1, maxLength: 100 }
+                  type:
+                    type: string
+                    enum: [image, text, rect, ellipse, freehand, adjustment, group, path]
+                  contours:
+                    type: array
+                    minItems: 1
+                    maxItems: 128
+                    items:
+                      type: object
+                      required: [nodes]
+                      properties:
+                        closed: { type: boolean }
+                        nodes:
+                          type: array
+                          minItems: 2
+                          maxItems: 2000
+                          items:
+                            type: object
+                            required: [x, y]
+                            properties:
+                              x: { type: number, minimum: 0, maximum: 1 }
+                              y: { type: number, minimum: 0, maximum: 1 }
+              patch:
+                type: object
+              images:
+                type: object
+              mask:
+                type: object
+              index:
+                type: integer
+                minimum: 0
+                maximum: 200
+              newId:
+                type: string
+                maxLength: 100
+              offset:
+                type: number
+                minimum: -32768
+                maximum: 32768
+              mode:
+                type: string
+                enum:
+                  - left
+                  - center
+                  - right
+                  - top
+                  - middle
+                  - bottom
+                  - distribute-x
+                  - distribute-y
+                  - union
+                  - difference
+                  - intersection
+                  - xor
+      required:
+        - title
+      additionalProperties: false
+    usageInstructions: >-
+      Create only when requested. Returns an owned saved project, with its first layers when operations are given. Video starts with empty video1/audio1
+      tracks; Create starts with an empty canvas.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-apply-edits
+    displayName: Create Apply Edits
+    type: api
+    category: creative
+    description: |-
+      Apply a bounded batch of edits to one owned saved image revision.
+      Read create-editing-contract and the current saved project before building the operations.
+      Hold the exact edit card for approval. Report completion after the approved result.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/operations
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        operations:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - type
+            properties:
+              type:
+                type: string
+                enum:
+                  - add
+                  - update
+                  - remove
+                  - reorder
+                  - duplicate
+                  - group
+                  - ungroup
+                  - arrange
+                  - project
+                  - boolean
+                  - mask
+                  - clearMask
+              id:
+                type: string
+                maxLength: 100
+              ids:
+                type: array
+                minItems: 2
+                maxItems: 200
+                items:
+                  type: string
+                  maxLength: 100
+              layer:
+                type: object
+                required: [id, type]
+                properties:
+                  id: { type: string, minLength: 1, maxLength: 100 }
+                  type:
+                    type: string
+                    enum: [image, text, rect, ellipse, freehand, adjustment, group, path]
+                  contours:
+                    type: array
+                    minItems: 1
+                    maxItems: 128
+                    items:
+                      type: object
+                      required: [nodes]
+                      properties:
+                        closed: { type: boolean }
+                        nodes:
+                          type: array
+                          minItems: 2
+                          maxItems: 2000
+                          items:
+                            type: object
+                            required: [x, y]
+                            properties:
+                              x: { type: number, minimum: 0, maximum: 1 }
+                              y: { type: number, minimum: 0, maximum: 1 }
+              patch:
+                type: object
+              images:
+                type: object
+              mask:
+                type: object
+              index:
+                type: integer
+                minimum: 0
+                maximum: 200
+              newId:
+                type: string
+                maxLength: 100
+              offset:
+                type: number
+                minimum: -32768
+                maximum: 32768
+              mode:
+                type: string
+                enum:
+                  - left
+                  - center
+                  - right
+                  - top
+                  - middle
+                  - bottom
+                  - distribute-x
+                  - distribute-y
+                  - union
+                  - difference
+                  - intersection
+                  - xor
+      required:
+        - id
+        - baseRevision
+        - operations
+      additionalProperties: false
+    usageInstructions: >-
+      Read the current editing contract and saved project before proposing operations. Use the returned
+      revision exactly; at most 16 operations and 16 KiB
+      total. One batch saves one revision. The editor saves the browser draft automatically before the concierge reads it, then refreshes saved edits on return. Concurrent browser drafts are preserved. On conflict
+      re-read and reconsider intent; never retry blindly. The person approves the exact edit card before
+      execution.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-generate-image
+    displayName: Generate Image
+    type: api
+    category: creative
+    description: >-
+      Generate a new picture from a sentence with this installation's image generator and save it as an image layer.
+      Use it when the person asks for a picture, image, illustration, photo, artwork or poster art of something.
+      With no id it makes a new project; with id it adds the picture to that project.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/generated-images
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: What the picture shows, its style and its mood, in one or two sentences.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: The new project's name. Leave it out when adding to a project with id.
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - prompt
+      additionalProperties: false
+    usageInstructions: >-
+      Write the prompt yourself from what the person asked. The first picture after a quiet period can answer that the
+      generator is starting; say so and ask them to try again in a minute. Use create-apply-edits instead when they ask
+      for shapes, layers to edit or a drawing built from parts.
+    routingTags:
+      - creative
+      - image-generation
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-export-document
+    displayName: Create Export Document
+    type: api
+    category: creative
+    description: Read the owned editable JSON export; this does not render pixels.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/projects/{input.id}/export
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: Requires project.export. Report this as JSON; PNG/JPEG and SVG are exported using the editor controls.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-list-revisions
+    displayName: List Project Revisions
+    type: api
+    category: creative
+    description: List retained revisions for an owned Create project, newest first, with revision number, title and timestamp.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/projects/{input.id}/revisions
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: Read an owned project's revision history before choosing a specific revision to restore.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-restore-revision
+    displayName: Restore Project Revision
+    type: api
+    category: creative
+    description: Restore an earlier retained revision of an owned Create project (or undo the latest change when revision is omitted) as a new immutable revision.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/revisions/restore
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Restore an earlier revision of this Create project
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        revision:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          description: Optional revision number to restore; omit to undo to the immediately previous retained revision.
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          description: Optional current revision for optimistic concurrency check.
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: Hold for approval before executing. Restores the named revision (or the immediately previous retained revision when omitted for undo) as a new immutable revision so history is never overwritten.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-read-brand-kit
+    displayName: Read Brand Kit
+    type: api
+    category: creative
+    description: Read this person's personal brand kit (brand name, role colors, extra colors, heading and body fonts, voice, owned logo reference, revision, and plain-language color words).
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/brand-kit
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    usageInstructions: Read the current brand kit and revision before answering brand questions or proposing a brand kit update.
+    routingTags:
+      - creative
+      - brand
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-update-brand-kit
+    displayName: Update Brand Kit
+    type: api
+    category: creative
+    description: Save validated changes to this person's personal brand kit (brand name, five role colors, optional extra colors, supported Office fonts, voice, and optional owned logo image reference).
+    executor:
+      executorType: api
+      apiEndpoint: PUT /api/create/brand-kit
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Update your personal brand kit in Create
+    inputSchema:
+      type: object
+      properties:
+        baseRevision:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          description: Exact revision read from create-read-brand-kit (0 when no kit is saved yet).
+        kit:
+          type: object
+          additionalProperties: false
+          required:
+            - version
+            - name
+            - colors
+            - extras
+            - fonts
+            - voice
+            - logo
+          properties:
+            version:
+              type: integer
+              enum: [1]
+            name:
+              type: string
+              maxLength: 80
+            colors:
+              type: object
+              additionalProperties: false
+              required: [primary, secondary, accent, dark, light]
+              properties:
+                primary: { type: string, minLength: 7, maxLength: 7 }
+                secondary: { type: string, minLength: 7, maxLength: 7 }
+                accent: { type: string, minLength: 7, maxLength: 7 }
+                dark: { type: string, minLength: 7, maxLength: 7 }
+                light: { type: string, minLength: 7, maxLength: 7 }
+            extras:
+              type: array
+              maxItems: 6
+              items:
+                type: object
+                additionalProperties: false
+                required: [name, hex]
+                properties:
+                  name: { type: string, maxLength: 40 }
+                  hex: { type: string, minLength: 7, maxLength: 7 }
+            fonts:
+              type: object
+              additionalProperties: false
+              required: [heading, body]
+              properties:
+                heading:
+                  type: string
+                  enum: ['Arial', 'Calibri', 'Cambria', 'Candara', 'Century Gothic', 'Consolas', 'Constantia', 'Corbel', 'Courier New', 'Garamond', 'Georgia', 'Trebuchet MS']
+                body:
+                  type: string
+                  enum: ['Arial', 'Calibri', 'Cambria', 'Candara', 'Century Gothic', 'Consolas', 'Constantia', 'Corbel', 'Courier New', 'Garamond', 'Georgia', 'Trebuchet MS']
+            voice:
+              type: string
+              maxLength: 280
+            logo:
+              type: [object, 'null']
+              additionalProperties: false
+              required: [src, width, height]
+              properties:
+                src: { type: string, minLength: 1, maxLength: 120 }
+                width: { type: integer, minimum: 1, maximum: 8192 }
+                height: { type: integer, minimum: 1, maximum: 8192 }
+      required:
+        - baseRevision
+        - kit
+      additionalProperties: false
+    usageInstructions: Read create-read-brand-kit first to obtain baseRevision and existing fields. Hold for approval; preserve unchanged fields and use only owned /api/create/project-assets/<uuid> references for logo.
+    routingTags:
+      - creative
+      - brand
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-apply-brand
+    displayName: Apply My Brand to Project
+    type: api
+    category: creative
+    description: Apply this person's saved brand kit (colors, heading/body fonts, and owned logo placed once) across an owned Create project in one single new revision, returning every layer change.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/apply-brand
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Apply your personal brand kit to this Create project
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          description: Optional current project revision for optimistic concurrency check.
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: Read the project and brand kit first so you can explain the exact colors, fonts and logo changes before holding the approval card. After approval, report the saved revision and each change returned in changes.
+    routingTags:
+      - creative
+      - brand
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed

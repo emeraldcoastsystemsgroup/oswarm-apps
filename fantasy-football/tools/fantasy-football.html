@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<!-- Fantasy Football (?app=fantasy-football): owner-scoped lineup, season, waiver and trade advice. Self-contained. -->
+<!--
+  CHANGE LOG
+  1 | maintainer@emeraldcoastsystemsgroup.com | 0.4.2 (Roger, 2026-11-16, "for the last time": every concierge is the core
+    Jarvis chat window, with its model menu): the Concierge rail draws no chat of its own (its header, log, prompt chips
+    and message box are gone, and so is the approval-card script only they used). It holds the kernel's one chat window
+    as Fantasy Quant's concierge (mounted by concierge.js), with its model menu, New conversation, Recent conversations,
+    Files, Tap to talk and Keep trying; the view, the board, the league on screen and the board's own words ride on every
+    turn. The header's Concierge button still opens and closes the rail; the window's own Close hides it. Intelligent
+    Sports opens this same page.
+  2 | maintainer@emeraldcoastsystemsgroup.com | 0.4.3 (Backlog A2): surface remaining-schedule P(playoffs) on Season, Waivers and Trades beside SV, and add optional playoff spots and standings inputs to the hand-typed league form (omitted when blank).
+-->
+<html lang="en" data-theme="midnight" data-ds-category="dashboard" data-ds-first-action="tap">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fantasy Football</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var KICKER = 'Productivity · Fantasy Football';
+  var LEDE = 'Your own fantasy team: the leagues you linked and the start/sit calls registered for it, graded as the weeks settle. Looking here never reads ESPN, changes a lineup or submits a claim; the app advises, you act.';
+  var REFUSALS = { 401: 'Sign in to see your fantasy team.', 403: 'Fantasy Football is not available to this account.' };
+  function read() {
+    return fetch('/api/fantasy-football/home-summary', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, body: j && typeof j === 'object' ? j : {} }; });
+    }, function () { return { ok: false, status: 0, body: {} }; });
+  }
+  function openFull() { window.location.assign(window.location.pathname); }
+  // The route sends metrics and tiles as one list; a value is digits in a string, or 'Unavailable' when its source failed.
+  function metrics(body) { return Array.isArray(body.metrics) ? body.metrics : Array.isArray(body.tiles) ? body.tiles : []; }
+  function count(v) { return typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v) : null; }
+  function value(body, id) { var m = metrics(body).filter(function (x) { return x && x.id === id; })[0]; return m ? count(m.value) : null; }
+  function stat(m) {
+    var n = count(m.value), known = m.value !== 'Unavailable';
+    return { id: m.id, label: m.label, value: m.value, tone: !known ? 'warn' : n === null || n === 0 ? null : m.id === 'calls-ungraded' ? 'warn' : 'ok', hint: known ? null : 'Could not be checked' };
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function title(body) {
+    var leagues = value(body, 'fantasy-leagues'), pending = value(body, 'calls-ungraded'), graded = value(body, 'graded-5d');
+    if (body.partial === true) return 'Some saved sources cannot be checked';
+    if (leagues === 0) return 'No fantasy league linked yet';
+    if (pending > 0) return plural(pending, 'start/sit call', 'start/sit calls') + ' waiting to be graded';
+    if (graded > 0) return plural(graded, 'call', 'calls') + ' graded in 5 days';
+    return leagues > 0 ? 'No start/sit calls yet' : 'Nothing recorded yet';
+  }
+  function refusal(res) {
+    var why = REFUSALS[res.status] || (typeof res.body.error === 'string' && res.body.error) || (res.status ? 'Saved evidence cannot be checked right now (HTTP ' + res.status + ').' : 'Fantasy Football could not be reached.');
+    return { kicker: KICKER, title: 'Your fantasy team is not available right now', lede: why + ' No figure is shown in its place.', actions: [{ label: 'Open Fantasy Football', primary: true, onClick: openFull }] };
+  }
+  function company() {
+    return read().then(function (res) {
+      if (!res.ok) return refusal(res);
+      var body = res.body, items = Array.isArray(body.items) ? body.items : [];
+      var notes = items.filter(function (i) { return i && i.text; }).map(function (i) { return { title: String(i.text), tone: i.tone === 'warn' ? 'warn' : null }; });
+      return { kicker: KICKER, title: title(body), lede: LEDE + (body.asOf ? ' Read ' + A.when(body.asOf) + '.' : ''),
+        actions: [{ label: 'Open Fantasy Football', primary: true, onClick: openFull }], stats: metrics(body).map(stat),
+        sections: notes.length ? [{ kind: 'list', id: 'notes', title: 'How these figures are read', wide: true, items: notes }] : [] };
+    });
+  }
+  A.boot({ app: 'fantasy-football', escapeLabel: 'Open Fantasy Football in the cockpit', audiences: { company: company } });
+})();
+</script>
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<style>
+  :root {
+    --bg: var(--bg-primary); --panel: var(--bg-card); --border: var(--border-color);
+    --text: var(--text-primary); --dim: var(--text-muted);
+    --green: var(--status-success, #3fb950); --red: var(--status-error, #f85149);
+    --amber: var(--status-warning, #d29922); --blue: var(--accent-primary, #58a6ff);
+  }
+  * { box-sizing: border-box; }
+  html, body { overscroll-behavior: contain; min-height: 100dvh; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/20px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { padding: 0 16px 24px; max-width: 1180px; margin: 0 auto; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  .card > h2 { margin: 0 0 10px; font-size: 18px; line-height: 24px; font-weight: 600; }
+  .muted { color: var(--dim); } .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  button.act { background: var(--ds-accent, var(--blue)); color: var(--ds-on-accent, var(--text-on-accent, #ffffff)); border: 1px solid var(--ds-accent, var(--blue)); border-radius: 10px; padding: 0 16px; min-height: 44px; font: 600 15px/22px inherit; cursor: pointer; }
+  button.ghost { background: var(--ds-surface-2, var(--panel)); color: var(--text); border: 1px solid var(--ds-line-control, var(--border)); border-radius: 10px; padding: 0 14px; min-height: 44px; font: 600 15px/22px inherit; cursor: pointer; }
+  button.ghost:hover { border-color: var(--blue); } button:disabled { opacity: 1; background: var(--ds-surface-2, var(--panel)); border-color: var(--border); color: var(--ds-ink-disabled, var(--dim)); cursor: default; }
+  input, textarea, select { background: var(--ds-surface, var(--bg)); color: var(--text); border: 1px solid var(--ds-line-control, var(--border)); border-radius: 10px; padding: 8px 12px; min-height: 44px; font: 16px/24px inherit; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; } th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--dim); font-weight: 600; font-size: 12px; line-height: 16px; } td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pos { color: var(--green); } .neg { color: var(--red); } .lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .linebox { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .linebox .k { color: var(--dim); font-size: 12px; line-height: 16px; text-transform: uppercase; letter-spacing: .4px; }
+  .linebox .v { font-size: 24px; line-height: 32px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .banner { border-left: 3px solid var(--amber); background: var(--bg); padding: 10px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 14px; line-height: 20px; }
+  .banner.hard { border-left-color: var(--red); } .mhead { margin: 12px 0 6px; font-size: 18px; line-height: 24px; font-weight: 600; }
+  .mform { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 8px; }
+  .mf { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; font-size: 14px; line-height: 20px; color: var(--dim); min-width: 0; }
+  .mf input, .mf textarea, .mf select { width: 100%; box-sizing: border-box; color: var(--text); }
+  .mf.mine { flex-direction: row; align-items: center; color: var(--text); min-height: 44px; }
+  .mf.mine input { width: 20px; min-height: 20px; padding: 0; }
+  .mpick { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-bottom: 10px; }
+  .mpick .mf { flex: 1 1 160px; }
+  fieldset.mteam { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin: 10px 0; min-width: 0; }
+  fieldset.mteam legend { color: var(--dim); font-size: 12px; line-height: 16px; padding: 0 4px; }
+  fieldset.mteam .mf { margin-top: 8px; }
+  .approw { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+  .approw .grow { flex: 1 1 auto; }
+  .approw select, .approw button, .seg button, .mbar button, .rowmenu button, .rowmenu summary { min-height: 44px; }
+  .approw select { max-width: 100%; font-size: 15px; }
+  .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--ds-line-control, var(--border)); border-radius: 10px; overflow: hidden; background: var(--ds-surface-2, var(--panel)); }
+  .seg button { background: none; color: var(--text); border: 0; border-right: 1px solid var(--border); padding: 0 14px; font: 600 15px/22px inherit; cursor: pointer; }
+  .seg button:last-child { border-right: 0; }
+  .seg button[aria-pressed="true"] { background: var(--ds-accent, var(--blue)); color: var(--ds-on-accent, var(--text-on-accent, #ffffff)); }
+  .meta, .mstepline { color: var(--dim); font-size: 12px; line-height: 16px; margin: 4px 0 8px; }
+  .mbar { position: sticky; bottom: 0; z-index: 4; display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 0; margin-top: 12px; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; border-top: 1px solid var(--border); }
+  .mbar .grow { flex: 1 1 auto; }
+  /* 0.4.1: on a phone Today's floating Jarvis button (48 px, 12 px from the right edge) rests over the bottom right of the
+     page, so the walkthrough's bar keeps that corner free and Continue / Save league stay in reach (they sat under it). */
+  @media (max-width: 640px) { .mbar { padding-right: 64px; } }
+  .rowmenu { position: relative; display: inline-block; }
+  .rowmenu summary { list-style: none; cursor: pointer; min-width: 44px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--ds-line-control, var(--border)); border-radius: 10px; background: var(--ds-surface-2, var(--panel)); }
+  .rowmenu summary::-webkit-details-marker { display: none; }
+  .rowmenu .menu { position: absolute; right: 0; z-index: 6; min-width: 160px; display: flex; flex-direction: column; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; border: 1px solid var(--border); border-radius: 10px; padding: 4px; }
+  .rowmenu .menu button { background: none; border: 0; color: var(--text); text-align: left; padding: 0 12px; font: 600 15px/22px inherit; cursor: pointer; }
+  .confirmrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button.danger { background: var(--red); color: var(--text-on-accent, #fff); border: none; border-radius: 10px; padding: 0 14px; font: 600 15px/22px inherit; cursor: pointer; min-height: 44px; }
+  [hidden] { display: none !important; }
+</style>
+<link rel="stylesheet" href="/api/fantasy-football/concierge.css" />
+<script src="/api/fantasy-football/concierge.js" defer></script>
+</head>
+<body>
+<div class="ff-workspace">
+<header class="ff-topbar" data-no-glass>
+  <span class="ff-topbar-label">Lineup &middot; Waivers &middot; Matchup Quant</span>
+  <button type="button" class="concierge-toggle" id="conciergeToggle" aria-expanded="true" aria-controls="conciergeRail"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Concierge</span></button>
+</header>
+<main data-ds-work><div id="fantasyBody" class="muted">loading&hellip;</div></main>
+</div>
+
+<!-- The kernel's one chat window as Fantasy Quant's concierge (concierge.js mounts it here and it fills the rail). -->
+<aside id="conciergeRail" class="concierge-rail" aria-label="Fantasy Quant"></aside>
+
+<script>
+// Classic script, no modules — the surface convention across this codebase.
+var API = '/api/fantasy-football';
+var fantasyState = { season: null, leagues: [], connected: false };
+
+function el(id) { return document.getElementById(id); }
+function esc(s) {
+  return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function box(k, v) { return '<div class="linebox"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>'; }
+function jget(url) {
+  return fetch(url, { credentials: 'same-origin' }).then(function (r) {
+    return r.json().then(function (b) { if (!r.ok) throw new Error(b.error || r.status); return b; });
+  });
+}
+function jbody(method, url, obj) {
+  return fetch(url, {
+    method: method, credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: obj === undefined ? undefined : JSON.stringify(obj)
+  }).then(function (r) {
+    return r.json().then(function (b) { if (!r.ok) throw new Error(b.error || r.status); return b; });
+  });
+}
+
+function loadFantasy() {
+  el('fantasyBody').innerHTML = '<div class="muted">loading&hellip;</div>';
+  jget(API + '/status').then(function (d) {
+    fantasyState.connected = d.connected;
+    fantasyState.leagues = d.leagues || [];
+    fantasyState.season = d.season;
+    renderFantasyHome(d);
+  }).catch(function (e) {
+    el('fantasyBody').innerHTML = '<div class="muted">' + esc(e.message) + '</div>';
+  });
+}
+
+function connectCard(d) {
+  // Where this installation cannot send ESPN's sign-in cookies, connecting can never work: the card is withheld, not
+  // explained (UX audit 2026-11-06, design standard §1). The hand-typed league below is the way in.
+  if (d.credentialSupported === false) return '';
+  return '<div class="card"><h2>Connect ESPN Fantasy</h2>' +
+    (d.connectHint ? '<p>' + esc(d.connectHint) + '</p>' : '') +
+    '<div class="banner hard">These are your ESPN <strong>account session cookies</strong>, not an ' +
+    'API key. ESPN publishes no OAuth for fantasy, so they are not scoped to fantasy, cannot be ' +
+    'revoked per app, and stop working only when you sign out of ESPN everywhere. They are stored ' +
+    'encrypted, used only to read your league, and only ever your own &mdash; a connection someone ' +
+    'shared with your household is never used here.</div>' +
+    '<p class="muted">In a browser signed in to ESPN, open DevTools &rarr; Application &rarr; ' +
+    'Cookies &rarr; <code>espn.com</code>, then on the connectors page paste:</p>' +
+    '<table><tr><th>Field</th><th>Cookie</th></tr>' +
+    '<tr><td>Account / identifier</td><td><code>SWID</code> &mdash; looks like <code>{XXXXXXXX-...}</code></td></tr>' +
+    '<tr><td>Token</td><td><code>espn_s2</code> &mdash; a long URL-encoded string</td></tr></table>' +
+    '<p class="muted" style="margin-top:10px">The player projection feed itself needs no credential at all.</p></div>';
+}
+
+/* The two views (UX audit P0 SPLIT, 2026-11-06). "This week" is the home: the league menu, the board control and the
+   chosen board in view. "League setup" holds connecting, linking and the hand-typed league walkthrough. */
+var BOARD_KINDS = ['lineup', 'season', 'waivers', 'trades'];
+var BOARD_LABELS = { lineup: 'Lineup', season: 'Season', waivers: 'Waivers', trades: 'Trades' };
+var manualLeagues = [];
+var shownKind = 'lineup';
+
+function weekViewHtml() {
+  return '<section id="weekView" aria-label="This week"><div class="approw" data-no-glass>' +
+    '<label class="muted" for="fLeagueSel">League</label><select id="fLeagueSel"></select>' +
+    '<div class="seg" role="group" aria-label="Board" id="fBoards">' + BOARD_KINDS.map(function (k) {
+      return '<button type="button" data-kind="' + k + '" aria-pressed="' + (k === shownKind) + '">' + BOARD_LABELS[k] + '</button>';
+    }).join('') + '</div><span class="grow"></span>' +
+    '<button class="ghost" type="button" id="fToSetup">League setup</button></div>' +
+    '<div id="lineupBody"></div>' +
+    '<p class="meta" id="fAdviceNote">Advice only: nothing is changed on ESPN for you.</p></section>';
+}
+
+function setupViewHtml(d) {
+  var parts = ['<section id="setupView" aria-label="League setup" hidden><div class="approw" data-no-glass>' +
+    '<button class="ghost" type="button" id="fToWeek">&larr; This week</button><strong class="grow">League setup</strong></div>'];
+  if (!d.connected) {
+    parts.push(connectCard(d));
+  } else {
+    parts.push('<div class="card"><h2>Link an ESPN league</h2>' +
+      '<p class="muted">The league id is the <code>leagueId=</code> number in your ESPN league URL.</p>' +
+      '<div class="row"><input id="fLeagueId" placeholder="league id" style="width:160px" aria-label="ESPN league id">' +
+      '<input id="fSeason" value="' + esc(d.season) + '" style="width:90px" aria-label="Season">' +
+      '<button class="act" id="fLink">Link</button></div><p class="muted" id="fLinkNote" role="status"></p></div>');
+    if (fantasyState.leagues.length) {
+      parts.push('<div class="card"><h2>Your ESPN leagues</h2><table>' +
+        '<tr><th>Season</th><th>League</th><th>Your team</th><th></th></tr>' +
+        fantasyState.leagues.map(function (l) {
+          return '<tr><td>' + esc(l.season) + '</td><td>' + esc(l.leagueName || l.leagueId) + '</td>' +
+            '<td>' + esc(l.teamName || '—') + '</td><td class="num">' +
+            rowMenu('<button type="button" data-unlink="' + esc(l.season) + '/' + esc(l.leagueId) + '">Unlink</button>') + '</td></tr>';
+        }).join('') + '</table></div>');
+    }
+  }
+  parts.push('<div id="manualBody"></div></section>');
+  return parts.join('');
+}
+
+/** A ⋯ row menu holding a row's own actions (edit, delete), so they never sit beside the boards. */
+function rowMenu(items) {
+  return '<details class="rowmenu"><summary aria-label="More actions">&#8943;</summary><div class="menu" data-no-glass>' + items + '</div></details>';
+}
+
+function renderFantasyHome(d) {
+  el('fantasyBody').innerHTML = weekViewHtml() + setupViewHtml(d);
+  bindHome();
+  loadManual();
+}
+
+/** Show one view. The setup view opens by itself when there is no league to advise on. */
+function showView(which) {
+  var week = el('weekView'), setup = el('setupView');
+  if (week) week.hidden = which !== 'week';
+  if (setup) setup.hidden = which !== 'setup';
+}
+
+/** Every saved league, ESPN-linked first, as the values the league menu takes. */
+function allLeagues() {
+  return fantasyState.leagues.map(function (l) {
+    return { source: 'espn', season: l.season, id: String(l.leagueId), name: (l.leagueName || l.leagueId) + (l.teamName ? ' · ' + l.teamName : '') };
+  }).concat(manualLeagues.map(function (l) {
+    return { source: 'manual', season: l.season, id: String(l.id), name: l.name + ' (typed in)' };
+  }));
+}
+
+function leagueValue(l) { return l.source + '|' + l.season + '|' + l.id; }
+
+/** Fill the league menu and open a board: the one on screen if its league still exists, else the first league's Lineup. */
+function refreshWeek(prefer) {
+  var leagues = allLeagues();
+  var sel = el('fLeagueSel');
+  if (!leagues.length) { showView('setup'); return; }
+  if (sel) sel.innerHTML = leagues.map(function (l) { return '<option value="' + esc(leagueValue(l)) + '">' + esc(l.season + ' · ' + l.name) + '</option>'; }).join('');
+  var pick = leagues.filter(function (l) {
+    return prefer ? l.source === prefer.source && l.id === String(prefer.id) : shownBoard && l.source === shownBoard.source && l.id === shownBoard.id;
+  })[0] || leagues[0];
+  if (sel) sel.value = leagueValue(pick);
+  showView('week');
+  if (prefer || !shownBoard || shownBoard.source !== pick.source || shownBoard.id !== pick.id) loadBoard(pick.source, pick.season, pick.id, shownKind);
+}
+
+function selectedLeague() {
+  var sel = el('fLeagueSel');
+  var bits = String(sel && sel.value || '').split('|');
+  return bits.length === 3 ? { source: bits[0], season: bits[1], id: bits[2] } : null;
+}
+
+function bindHome() {
+  var link = el('fLink');
+  if (link) {
+    link.addEventListener('click', function () {
+      var id = el('fLeagueId').value.trim(), note = el('fLinkNote');
+      if (!id) { if (note) note.textContent = 'Enter your ESPN league id first.'; return; }
+      link.disabled = true; link.textContent = 'linking…'; if (note) note.textContent = '';
+      jbody('POST', API + '/link', { leagueId: id, season: Number(el('fSeason').value) })
+        .then(function () { loadFantasy(); })
+        .catch(function (e) { if (note) note.textContent = e.message; link.disabled = false; link.textContent = 'Link'; });
+    });
+  }
+  Array.prototype.forEach.call(el('fantasyBody').querySelectorAll('[data-unlink]'), function (b) {
+    b.addEventListener('click', function () {
+      fetch(API + '/leagues/' + b.getAttribute('data-unlink'), { method: 'DELETE', credentials: 'same-origin' })
+        .then(function () { loadFantasy(); });
+    });
+  });
+  var sel = el('fLeagueSel');
+  if (sel) sel.addEventListener('change', function () { var l = selectedLeague(); if (l) loadBoard(l.source, l.season, l.id, shownKind); });
+  Array.prototype.forEach.call(el('fantasyBody').querySelectorAll('[data-kind]'), function (b) {
+    b.addEventListener('click', function () { var l = selectedLeague(); if (l) loadBoard(l.source, l.season, l.id, b.getAttribute('data-kind')); });
+  });
+  var toSetup = el('fToSetup');
+  if (toSetup) toSetup.addEventListener('click', function () { showView('setup'); });
+  var toWeek = el('fToWeek');
+  if (toWeek) toWeek.addEventListener('click', function () { refreshWeek(); });
+}
+
+// The matchup card: a week is head-to-head, so what matters is the chance of clearing the
+// opponent's number, and for an underdog that chance rises with variance. The safe lineup's own
+// win probability is always shown beside it, so a recommendation that gives up projected points
+// has to visibly buy something.
+function noOpponentCard(m) {
+  var reason = m && m.opponentReason;
+  var why = reason === 'unreadable'
+    ? 'This week’s schedule could not be read from ESPN' +
+      (m.scheduleError ? ' (' + esc(m.scheduleError) + ')' : '') + ' — that is a read failure, not a week off.'
+    : (reason === 'bye'
+      ? 'You have a BYE this week — there is no opponent to beat.'
+      : (reason === 'not-scheduled'
+        ? 'The league schedule carries no fixture for this week.'
+        : 'No opponent could be read for this week.'));
+  return '<div class="card"><h2>This week</h2><p class="muted">' + why +
+    ' The lineup below is simply the highest-projected legal one.</p></div>';
+}
+
+function matchupCard(m) {
+  if (!m || m.meanFallback || m.winProbability === null) return noOpponentCard(m);
+  var pct = function (p) { return (p * 100).toFixed(0) + '%'; };
+  var word = m.posture === 'underdog'
+    ? 'You are the UNDERDOG this week, so the lineup changes shape — you need the tail, not the average.'
+    : (m.posture === 'favourite'
+      ? 'You are FAVOURED this week, so the lineup gets safer — refuse the coin flip.'
+      : 'This week is close to even, so the two objectives agree.');
+  var parts = ['<div class="card"><h2>Week ' + esc(m.week || '') + ' vs ' + esc(m.opponentName || 'your opponent') + '</h2>' +
+    '<div class="lines">' + box('You project', m.yourProjected.toFixed(1)) +
+      box('They project', m.opponentProjected.toFixed(1)) + box('Win chance', pct(m.winProbability)) +
+      box('Safest lineup wins', pct(m.meanWinProbability)) +
+    '</div><p class="muted" style="margin:10px 0 0">' + word + '</p>'];
+  if (m.swaps && m.swaps.length) {
+    parts.push('<table style="margin-top:10px">' +
+      '<tr><th>Start</th><th>Over</th><th class="num">Points given up</th><th class="num">Win % gained</th></tr>' +
+      m.swaps.map(function (s) {
+        return '<tr><td class="pos"><strong>' + esc(s.start.name) + '</strong> (' + s.start.points.toFixed(1) +
+          ', swing ' + s.start.sd.toFixed(1) + ')</td>' +
+          '<td class="neg">' + esc(s.sit.name) + ' (' + s.sit.points.toFixed(1) + ', swing ' + s.sit.sd.toFixed(1) + ')</td>' +
+          '<td class="num">' + (s.meanCost > 0 ? '-' : '+') + Math.abs(s.meanCost).toFixed(1) + '</td>' +
+          '<td class="num pos">+' + s.winGain.toFixed(1) + '</td></tr>';
+      }).join('') + '</table>' +
+      '<p class="muted" style="margin:9px 0 0">Swing is a modelled spread, not a measured one — ' +
+      'ESPN publishes a projection with no dispersion, so it starts from a positional prior and moves ' +
+      'toward each player’s own weekly scores as the season gives us some.</p>');
+  }
+  return parts.join('') + '</div>';
+}
+
+function callsCard(d) {
+  var calls = d.calls || [], fills = d.openSlots || [];
+  if (!calls.length && !fills.length) return noCallsCard(d);
+  var rows = fills.map(function (f) {
+    return '<tr><td class="pos"><strong>' + esc(f.start.name) + '</strong> (' + f.start.points.toFixed(1) + ')</td>' +
+      '<td class="muted">Empty slot</td><td class="num pos">+' + f.gain.toFixed(1) + '</td>' +
+      '<td class="muted">Your lineup as set leaves this starting slot empty; ' + esc(f.start.name) + ' fills it.</td></tr>';
+  }).concat(calls.map(function (c) {
+    return '<tr><td class="pos"><strong>' + esc(c.start.name) + '</strong> (' + c.start.points.toFixed(1) + ')</td>' +
+      '<td class="neg">' + esc(c.sit.name) + ' (' + c.sit.points.toFixed(1) + ')</td>' +
+      '<td class="num pos">+' + c.gain.toFixed(1) + '</td><td class="muted">' + esc(c.reason) + '</td></tr>';
+  }));
+  return '<div class="card"><h2>Start / sit</h2><table>' +
+    '<tr><th>Start</th><th>Sit</th><th class="num">Gain</th><th>Why</th></tr>' + rows.join('') + '</table>' +
+    (calls.length ? '<p class="muted" style="margin:9px 0 0">Every start/sit swap is recorded before kickoff and graded ' +
+      'against what the benched player actually scored.</p>' : '') +
+    (fills.length ? '<p class="muted" style="margin:9px 0 0">Filling an empty slot is not graded: nobody is benched ' +
+      'to compare against.</p>' : '') + '</div>';
+}
+
+function noCallsCard(d) {
+  var gain = d.optimal ? Math.round((d.optimal.total - d.currentTotal) * 100) / 100 : 0;
+  if (gain >= 0.5) {
+    return '<div class="card"><h2>Start / sit</h2><p class="muted">The recommended lineup below projects +' +
+      gain.toFixed(1) + ' over your lineup as set, but no single swap gains half a point or more. ' +
+      'Set the starters listed under Projected starters to take it.</p></div>';
+  }
+  return '<div class="card"><h2>Start / sit</h2><p class="muted">Your lineup is already the best ' +
+    'legal one. That is the normal answer &mdash; a tool that always finds something to change is ' +
+    'fidgeting, not advising.</p></div>';
+}
+
+/* ESPN's lineup slot ids, named as ESPN's own lineup screen names them (the Slot column printed the raw id: "0 Patrick
+   Mahomes", "4 CeeDee Lamb"). An id ESPN adds later shows as "Slot <id>". */
+var SLOT_NAMES = { 0: 'QB', 1: 'TQB', 2: 'RB', 3: 'RB/WR', 4: 'WR', 5: 'WR/TE', 6: 'TE', 7: 'OP', 8: 'DT', 9: 'DE', 10: 'LB',
+  11: 'DL', 12: 'CB', 13: 'S', 14: 'DB', 15: 'DP', 16: 'D/ST', 17: 'K', 18: 'P', 19: 'HC', 20: 'Bench', 21: 'IR', 23: 'FLEX' };
+function slotName(id) {
+  return Object.prototype.hasOwnProperty.call(SLOT_NAMES, id) ? SLOT_NAMES[id] : 'Slot ' + id;
+}
+/* ESPN FFL scoringSettings.scoringItems stat ids and NFL proTeamIds (stored as numeric ids; shown and accepted in words). */
+var STAT_NAMES = { 3: 'Passing yards', 4: 'Passing TD', 19: '2-pt passing', 20: 'Interception', 24: 'Rushing yards',
+  25: 'Rushing TD', 26: '2-pt rushing', 42: 'Receiving yards', 43: 'Receiving TD', 44: '2-pt receiving', 53: 'Reception',
+  72: 'Fumble lost', 74: 'FG made 50+', 77: 'FG made 40-49', 80: 'FG made 0-39', 83: 'FG made', 85: 'FG missed',
+  86: 'PAT made', 88: 'PAT missed', 89: 'Points allowed 0', 90: 'Points allowed 1-6', 91: 'Points allowed 7-13',
+  92: 'Points allowed 14-17', 93: 'Defensive TD', 95: 'Defensive INT', 96: 'Fumble recovery', 97: 'Blocked kick',
+  98: 'Safety', 99: 'Sack', 101: 'Kickoff return TD', 102: 'Punt return TD' };
+var STAT_DEFAULTS = { 3: 0.04, 4: 4, 20: -2, 24: 0.1, 25: 6, 42: 0.1, 43: 6, 53: 1, 72: -2, 83: 3, 86: 1, 93: 6, 95: 2, 96: 2, 98: 2, 99: 1 };
+var PRO_TEAMS = { 1: 'ATL', 2: 'BUF', 3: 'CHI', 4: 'CIN', 5: 'CLE', 6: 'DAL', 7: 'DEN', 8: 'DET', 9: 'GB', 10: 'TEN',
+  11: 'IND', 12: 'KC', 13: 'LV', 14: 'LAR', 15: 'MIA', 16: 'MIN', 17: 'NE', 18: 'NO', 19: 'NYG', 20: 'NYJ', 21: 'PHI',
+  22: 'ARI', 23: 'PIT', 24: 'LAC', 25: 'SF', 26: 'SEA', 27: 'TB', 28: 'WSH', 29: 'CAR', 30: 'JAX', 33: 'BAL', 34: 'HOU' };
+var PRO_ALIASES = { WAS: 28, JAC: 30, LA: 14, OAK: 13, SD: 24 };
+function statName(id) { return Object.prototype.hasOwnProperty.call(STAT_NAMES, id) ? STAT_NAMES[id] : String(id); }
+function proTeamName(id) { return Object.prototype.hasOwnProperty.call(PRO_TEAMS, id) ? PRO_TEAMS[id] : String(id); }
+
+function startersCard(d) {
+  return '<div class="card"><h2>Projected starters</h2><table>' +
+    '<tr><th>Slot</th><th>Player</th><th class="num">Projected</th></tr>' +
+    d.optimal.starters.map(function (a) {
+      return '<tr><td class="muted">' + esc(slotName(a.slotId)) + '</td><td>' + esc(a.player.name) + '</td>' +
+        '<td class="num">' + a.points.toFixed(1) + '</td></tr>';
+    }).join('') + '</table>' +
+    (d.optimal.bench.length ? '<h2 style="margin-top:14px">Bench</h2><table>' +
+      d.optimal.bench.slice(0, 10).map(function (b) {
+        return '<tr><td>' + esc(b.player.name) + '</td><td class="num">' + b.points.toFixed(1) + '</td></tr>';
+      }).join('') + '</table>' : '') +
+    '<p class="muted" style="margin:9px 0 0">Projections from ' +
+    (d.projectionsGeneratedAt ? esc(new Date(d.projectionsGeneratedAt).toLocaleString()) : 'an unavailable feed') +
+    ' &middot; ' + esc(d.projectionsAvailable) + ' players' +
+    (d.projectionFeed && d.projectionFeed.source === 'stale-cache'
+      ? ' &middot; an older copy: the feed could not be refreshed (' + esc(d.projectionFeed.reason || 'no reason given') + ')' : '') +
+    '.</p></div>';
+}
+
+// No projection for the week: say why, and show no lineup numbers (an empty feed is not zero points).
+// A league whose scoring scores nothing: say so and show no numbers (every player would project 0.0).
+function scoringRefusedCard(d, what) {
+  return '<div class="card"><h2>' + esc(d.team.name) + ' &middot; ' + esc(what) + '</h2>' +
+    '<p><strong>No ' + esc(what) + ' can be advised</strong>: ' + esc(d.scoring.reason) + '</p>' +
+    '<p class="muted">Edit the league under Leagues typed in by hand, or relink it if it came from ESPN.</p></div>';
+}
+
+function feedFailureCard(d) {
+  var f = d.projectionFeed || {};
+  return '<div class="card"><h2>' + esc(d.team.name) + ' &middot; week ' + esc(d.league.week) + '</h2>' +
+    '<p><strong>Projections are unavailable for this week</strong>, so no lineup can be recommended and nothing was recorded.</p>' +
+    '<p class="muted">The projection feed said: ' + esc(f.reason || 'no reason given') + '</p>' +
+    (d.matchup && d.matchup.opponentName ? '<p class="muted">Your opponent this week: ' + esc(d.matchup.opponentName) + '.</p>' : '') +
+    '</div>';
+}
+
+function renderLineup(d) {
+  if (d.scoring && d.scoring.ok === false) { el('lineupBody').innerHTML = scoringRefusedCard(d, 'lineup'); loadFantasyRecord(); return; }
+  if (!d.optimal) { el('lineupBody').innerHTML = feedFailureCard(d); loadFantasyRecord(); return; }
+  var gain = Math.round((d.optimal.total - d.currentTotal) * 100) / 100;
+  if (d.matchup) d.matchup.week = d.league.week;
+  el('lineupBody').innerHTML = [matchupCard(d.matchup),
+    '<div class="card"><h2>' + esc(d.team.name) + ' &middot; week ' + esc(d.league.week) + '</h2>' +
+    '<div class="lines">' + box('Lineup as set', d.currentTotal.toFixed(1)) +
+      box('Recommended lineup', d.optimal.total.toFixed(1)) +
+      box('On the table', (gain > 0 ? '+' : '') + gain.toFixed(1)) + box('Scoring rules used', esc(d.scoringRules)) +
+    '</div><p class="muted" style="margin:10px 0 0">Points come from ESPN raw projections scored by ' +
+    '<strong>your own league rules</strong> &mdash; ESPN publishes projections as stats, not as points, ' +
+    'so a total only exists relative to a league.</p></div>',
+    callsCard(d), startersCard(d)].join('');
+  loadFantasyRecord();
+}
+
+function recordHtml(d) {
+  var r = d.record;
+  var html = '<div class="card"><h2>Start/sit record</h2>';
+  if (r.graded) {
+    html += '<div class="lines">' + box('Graded calls', r.graded) +
+      box('Actually gained', (r.actualPoints > 0 ? '+' : '') + r.actualPoints.toFixed(1)) +
+      box('We projected', (r.projectedPoints > 0 ? '+' : '') + r.projectedPoints.toFixed(1)) +
+      box('Right', r.right + ' / ' + r.graded) +
+      '</div><p class="muted" style="margin:10px 0 0">Projected and actual sit side by side on purpose: ' +
+      'claiming +40 and delivering +2 is a different tool from claiming +3 and delivering +2, and a ' +
+      'win rate alone hides that.</p>';
+  } else {
+    html += '<p class="muted">Nothing graded yet &mdash; calls are graded once the week finishes.</p>';
+  }
+  return html + weeksHtml(d.weeks) + '<table style="margin-top:12px"><tr><th>Wk</th><th>Start</th><th>Sit</th>' +
+    '<th class="num">Projected</th><th class="num">Actual</th></tr>' +
+    (d.calls || []).slice(0, 25).map(function (c) {
+      var act = c.settled
+        ? (Number(c.actual_gain) > 0
+          ? '<span class="pos">+' + Number(c.actual_gain).toFixed(1) + '</span>'
+          : '<span class="neg">' + Number(c.actual_gain).toFixed(1) + '</span>')
+        : '<span class="muted">pending</span>';
+      return '<tr><td>' + esc(c.week) + '</td><td>' + esc(c.start_player_name) + '</td>' +
+        '<td>' + esc(c.sit_player_name) + '</td>' +
+        '<td class="num">+' + Number(c.projected_gain).toFixed(1) + '</td><td class="num">' + act + '</td></tr>';
+    }).join('') + '</table></div>';
+}
+
+// The week ledger: the lineup advised against the lineup actually started, once each week is over,
+// beside the win probability that was claimed for it before kickoff.
+function weeksHtml(w) {
+  if (!w || !w.weeks) return '';
+  return '<h2 style="margin-top:14px">Week by week</h2><div class="lines">' + box('Weeks graded', w.graded + ' / ' + w.weeks) +
+    box('Advice vs what was started', (w.actualGain > 0 ? '+' : '') + Number(w.actualGain).toFixed(1)) +
+    box('Weeks with a variance swap', w.varianceWeeks) + '</div>' +
+    '<table style="margin-top:8px"><tr><th>Wk</th><th class="num">Win chance claimed</th><th class="num">Safest lineup claimed</th><th class="num">Advised scored</th><th class="num">Started scored</th></tr>' +
+    (w.rows || []).slice(0, 18).map(function (r) {
+      var pct = function (p) { return p === null || p === undefined ? '\u2014' : (Number(p) * 100).toFixed(0) + '%'; };
+      return '<tr><td>' + esc(r.week) + '</td><td class="num">' + pct(r.win_probability) + '</td><td class="num">' + pct(r.mean_win_probability) + '</td>' +
+        '<td class="num">' + (r.graded ? Number(r.actual_advised).toFixed(1) : '<span class="muted">pending</span>') + '</td>' +
+        '<td class="num">' + (r.graded ? Number(r.actual_started).toFixed(1) : '<span class="muted">pending</span>') + '</td></tr>';
+    }).join('') + '</table>';
+}
+
+// The record under a board is that league's own: its ledger key is the ESPN league id or manual:<id>.
+function recordLeagueKey() {
+  if (!shownBoard) return '';
+  return shownBoard.source === 'manual' ? 'manual:' + shownBoard.id : shownBoard.id;
+}
+
+function loadFantasyRecord() {
+  var key = recordLeagueKey();
+  jget(API + '/record?limit=50' + (key ? '&leagueKey=' + encodeURIComponent(key) : '')).then(function (d) {
+    if (!d.record.graded && !(d.calls || []).length && !(d.weeks && d.weeks.weeks)) return;
+    el('lineupBody').innerHTML += recordHtml(d);
+  }).catch(function () { /* the record is additive; its absence must not blank the lineup */ });
+}
+
+// ---- boards: lineup, season, waivers, trades, for an ESPN league or a hand-typed one -----------
+// Every board is advice. Nothing on this page claims a player, bids, proposes a trade or changes a
+// lineup on ESPN: the numbers are here so a person can act on ESPN themselves.
+var BOARDS = {
+  lineup: API + '/lineup',
+  season: API + '/season',
+  waivers: API + '/waivers',
+  trades: API + '/trades'
+};
+
+// The board on screen, so deleting its league can take it off the screen too.
+var shownBoard = null;
+// Only the newest board request may paint: a slow Lineup answering after Waivers was chosen used to replace it.
+var boardSeq = 0;
+
+function loadBoard(source, season, id, kind) {
+  shownBoard = { source: source, id: String(id) };
+  shownKind = kind;
+  Array.prototype.forEach.call(document.querySelectorAll('[data-kind]'), function (b) {
+    b.setAttribute('aria-pressed', String(b.getAttribute('data-kind') === kind));
+  });
+  el('lineupBody').innerHTML = '<div class="card muted">building the ' + esc(kind) + '&hellip;</div>';
+  var q = (source === 'manual' ? 'manualId=' : 'leagueId=') + encodeURIComponent(id) + '&season=' + encodeURIComponent(season);
+  var render = { lineup: renderLineup, season: renderSeason, waivers: renderWaivers, trades: renderTrades }[kind];
+  // The lineup is the one board that records: viewing it registers the week's decision and its
+  // start/sit calls (the forward test), so it is a POST. The other boards are reads.
+  var load = kind === 'lineup'
+    ? jbody('POST', API + '/lineup/record', source === 'manual'
+      ? { manualId: id, season: Number(season) } : { leagueId: id, season: Number(season) })
+    : jget(BOARDS[kind] + '?' + q);
+  var seq = ++boardSeq;
+  load.then(function (d) { if (seq === boardSeq) render(d); })
+    .catch(function (e) { if (seq === boardSeq) el('lineupBody').innerHTML = '<div class="card muted">' + esc(e.message) + '</div>'; });
+}
+
+// Which remaining weeks came from ESPN's own weekly projection and which from this week's projection
+// used as a rate. A number built on an assumption must never read as one built on data.
+function provenance(d) {
+  var w = d.weeks || {};
+  return '<p class="muted" style="margin:9px 0 0">Weeks ' + esc((w.fromFeed || []).join(', ') || 'none') +
+    ' priced from their own weekly projection; weeks ' + esc((w.fromRate || []).join(', ') || 'none') +
+    ' from this week’s projection used as a rate' + (d.byesKnown ? '' : ', with bye weeks not known for those weeks') +
+    (w.playoffStart ? '. Playoff weeks from ' + esc(w.playoffStart) + ' count extra.' : '.') +
+    (d.projectionFeed && d.projectionFeed.source === 'stale-cache'
+      ? ' This week’s projection is an older copy: the feed could not be refreshed (' + esc(d.projectionFeed.reason || 'no reason given') + ').' : '') + '</p>';
+}
+
+// No projection for the week: a board priced from an empty feed would show a season value of zero and a wire that
+// improves nothing. Say which board cannot be priced, and why, instead.
+function boardFeedFailure(d, what) {
+  if (d.scoring && d.scoring.ok === false) { el('lineupBody').innerHTML = scoringRefusedCard(d, what); return true; }
+  if (!d.projectionFeed || d.projectionFeed.ok !== false) return false;
+  el('lineupBody').innerHTML = '<div class="card"><h2>' + esc(d.team.name) + ' &middot; ' + esc(what) + '</h2>' +
+    '<p><strong>The ESPN projection feed is unavailable</strong>, so the ' + esc(what) + ' cannot be priced: ' +
+    'every number on this board comes from player projections.</p>' +
+    '<p class="muted">The projection feed said: ' + esc(d.projectionFeed.reason || 'no reason given') + '</p></div>';
+  return true;
+}
+
+function playoffNote(p) {
+  if (!p) return '';
+  return p.available
+    ? '<p class="muted" style="margin:9px 0 0">Playoff odds simulated over ' + esc(p.fixturesSimulated) + ' remaining regular-season fixtures (top ' + esc(p.playoffTeams) + (p.playoffTeamsAssumed ? ' assumed' : '') + ' qualify, ' + esc(p.trials) + ' deterministic trials; ties broken by points scored).</p>'
+    : '<p class="muted" style="margin:9px 0 0">P(playoffs) not simulated: ' + esc(p.reason || 'standings or remaining schedule unavailable') + '</p>';
+}
+function playoffCell(r) {
+  if (typeof r.playoffProbWith !== 'number') return '<td class="num muted">&mdash;</td>';
+  var d = Number(r.playoffDelta || 0), cls = d > 0 ? ' pos' : d < 0 ? ' neg' : '';
+  return '<td class="num' + cls + '">' + (r.playoffProbWith * 100).toFixed(1) + '% (' + (d >= 0 ? '+' : '') + (d * 100).toFixed(1) + ' pp)</td>';
+}
+function renderSeason(d) {
+  if (boardFeedFailure(d, 'rest of season')) return;
+  var pBox = d.playoffs && d.playoffs.available ? box('Playoff chance', (d.playoffs.baselineProb * 100).toFixed(1) + '%') : '';
+  el('lineupBody').innerHTML = '<div class="card"><h2>' + esc(d.team.name) + ' &middot; rest of season</h2><div class="lines">' +
+    box('Season value', d.total.toFixed(1)) + pBox + box('Weeks left', (d.byWeek || []).length) +
+    box('Cheapest to drop', d.drop ? esc(d.drop.name) + ' (' + d.drop.cost.toFixed(1) + ')' : '—') +
+    '</div><p class="muted" style="margin:10px 0 0">The points your best legal starting lineup scores in every week that remains, under your league’s rules. Every waiver claim and trade below is priced as the change in this number.</p>' +
+    playoffNote(d.playoffs) + provenance(d) + '</div>';
+}
+function renderWaivers(d) {
+  if (boardFeedFailure(d, 'waiver board')) return;
+  var hasP = !!(d.playoffs && d.playoffs.available);
+  var rows = (d.rows || []).map(function (r) {
+    return '<tr><td class="pos"><strong>' + esc(r.add.name) + '</strong>' + (r.scarcity ? ' <span class="muted">(fills a replacement-level slot)</span>' : '') + '</td>' +
+      '<td>' + esc(r.drop.name) + '</td>' + (hasP ? playoffCell(r) : '') + '<td class="num">+' + r.gain.toFixed(1) + '</td>' +
+      '<td class="num">' + esc(r.weeksStarting) + '</td><td class="num">' + (r.bid === null ? 'priority' : '$' + esc(r.bid)) + '</td></tr>';
+  }).join('');
+  var streams = (d.streaming || []).map(function (s) {
+    return '<tr><td><strong>' + esc(s.add.name) + '</strong></td><td>' + esc(s.drop.name) + '</td><td class="num">+' + s.gain.toFixed(1) + '</td></tr>';
+  }).join('');
+  var pBox = hasP ? box('Playoff chance', (d.playoffs.baselineProb * 100).toFixed(1) + '%') : '';
+  var top = d.mode === 'faab'
+    ? '<div class="lines">' + pBox + box('Budget left', '$' + esc(d.budget)) + box('Most one claim may spend', '$' + esc(d.cap)) + '</div>'
+    : (pBox ? '<div class="lines">' + pBox + '</div>' : '') + '<p class="muted">This league claims by waiver priority, so there is no bid.</p>';
+  el('lineupBody').innerHTML = '<div class="card"><h2>Waiver board &middot; ' + esc(d.team.name) + '</h2>' + top +
+    (rows ? '<table style="margin-top:10px"><tr><th>Add</th><th>Drop</th>' + (hasP ? '<th class="num">P(playoffs)</th>' : '') + '<th class="num">Rest-of-season gain</th><th class="num">Weeks starting</th><th class="num">Bid</th></tr>' + rows + '</table>'
+      : '<p class="muted">Nobody on the wire improves your starting lineup over the weeks that remain.</p>') +
+    playoffNote(d.playoffs) + provenance(d) + '</div><div class="card"><h2>Streaming &middot; this week only</h2>' +
+    (streams ? '<table><tr><th>Add</th><th>Drop</th><th class="num">Gain this week</th></tr>' + streams + '</table>' : '<p class="muted">No streamer beats who you have this week.</p>') +
+    '<p class="muted" style="margin:9px 0 0">Streaming is priced on this week alone and never spends the rest-of-season budget. Nothing is claimed for you.</p></div>';
+}
+function renderTrades(d) {
+  if (boardFeedFailure(d, 'trade finder')) return;
+  var hasP = !!(d.playoffs && d.playoffs.available);
+  var list = (d.proposals || []).map(function (t) {
+    var names = function (xs) { return xs.map(function (x) { return esc(x.name); }).join(' + '); };
+    return '<tr><td>' + esc(t.teamName) + '</td><td class="neg">' + names(t.give) + '</td><td class="pos">' + names(t.get) + '</td>' +
+      (hasP ? playoffCell(t) : '') + '<td class="num pos">+' + t.youGain.toFixed(1) + '</td><td class="num pos">+' + t.themGain.toFixed(1) + '</td></tr>';
+  }).join('');
+  el('lineupBody').innerHTML = '<div class="card"><h2>Trades both sides gain from &middot; ' + esc(d.team.name) + '</h2>' +
+    (hasP ? '<div class="lines">' + box('Playoff chance', (d.playoffs.baselineProb * 100).toFixed(1) + '%') + '</div>' : '') +
+    (list ? '<table style="margin-top:10px"><tr><th>With</th><th>You give</th><th>You get</th>' + (hasP ? '<th class="num">P(playoffs)</th>' : '') + '<th class="num">Your gain</th><th class="num">Their gain</th></tr>' + list + '</table>'
+      : '<p class="muted">No trade was found that improves both starting lineups over the weeks that remain.</p>') +
+    '<p class="muted" style="margin:9px 0 0">Every proposal gains for the other manager too — their gain is the argument that gets it accepted. Nothing is sent to ESPN.</p>' +
+    playoffNote(d.playoffs) + provenance(d) + '</div>';
+}
+
+// ---- hand-typed leagues ----------------------------------------------------------------------
+// A league typed in once runs every board above with no ESPN connection at all.
+var MANUAL_TEMPLATE = {
+  name: 'My league', season: 2026,
+  scoring: [],
+  slots: [{ slotId: 0, count: 1 }, { slotId: 2, count: 2 }, { slotId: 4, count: 2 }, { slotId: 23, count: 1 }],
+  teams: [
+    { teamId: 1, name: 'My team', mine: true, roster: [], starting: [] },
+    { teamId: 2, name: 'Their team', roster: [], starting: [] }
+  ],
+  schedule: [{ week: 4, home: 1, away: 2 }],
+  byes: {}, faab: { budget: 100, spent: 0 }, lastWeek: 17, playoffStart: 15
+};
+
+/** Read the hand-typed leagues, then open This week: on `prefer` (a league just saved) or the board already shown. */
+function loadManual(prefer) {
+  jget(API + '/manual-leagues').then(function (d) {
+    manualLeagues = d.leagues || [];
+    var rows = manualLeagues.map(function (l) {
+      return '<tr id="mRow' + esc(l.id) + '"><td>' + esc(l.season) + '</td><td>' + esc(l.name) + '</td><td class="num">' +
+        rowMenu('<button type="button" data-edit="' + esc(l.id) + '">Edit</button>' +
+          '<button type="button" data-drop="' + esc(l.id) + '" data-name="' + esc(l.name) + '">Delete</button>') + '</td></tr>';
+    }).join('');
+    var first = !allLeagues().length;
+    el('manualBody').innerHTML = '<div class="card"><h2>Leagues typed in by hand</h2>' +
+      '<p class="muted">Needs no ESPN connection. Choose stats and NFL team byes in plain words or by ESPN id.</p>' +
+      (rows ? '<table>' + rows + '</table>' : '') +
+      '<p class="muted" id="mDropNote" role="status"></p>' +
+      '<div class="row"' + (first ? ' hidden' : '') + ' id="mAddRow"><button class="act" type="button" id="mAdd">Add a league</button></div>' +
+      '<div id="mFormWrap"' + (first ? '' : ' hidden') + '><div id="mForm"></div></div></div>';
+    manualStep = 0;
+    renderManualForm(MANUAL_TEMPLATE, '');
+    bindManual();
+    refreshWeek(prefer);
+  }).catch(function (e) { el('manualBody').innerHTML = '<div class="card muted">' + esc(e.message) + '</div>'; });
+}
+
+/** Open the walkthrough for a new league (from Add a league) or the league being edited. */
+function openManualForm(league, id) {
+  manualStep = 0;
+  renderManualForm(league, id);
+  var wrap = el('mFormWrap'), add = el('mAddRow');
+  if (wrap) wrap.hidden = false;
+  if (add) add.hidden = true;
+  showView('setup');
+}
+
+// ---- the hand-typed league form: every value has its own labelled field (it was one raw-JSON text box) ----
+var manualEditId = '';
+var manualTeamCount = 0;
+/* The walkthrough: one group of the form per step, Back and Continue in a sticky bottom bar (design standard §5.5). Every
+   field stays in the page while hidden, so reading the form and redrawing it never lose a step's values. */
+var MANUAL_STEPS = ['League', 'Scoring', 'Roster slots', 'Schedule', 'Teams'];
+var manualStep = 0;
+
+function mField(id, label, control) { return '<label class="mf" for="' + id + '"><span>' + label + '</span>' + control + '</label>'; }
+function mInput(id, value, type, extra) { return '<input id="' + id + '" type="' + (type || 'text') + '" value="' + esc(value === null || value === undefined ? '' : value) + '"' + (extra || '') + '>'; }
+function mArea(id, text, rows) { return '<textarea id="' + id + '" rows="' + (rows || 3) + '">' + esc(text) + '</textarea>'; }
+
+function manualListsText(l) {
+  return {
+    scoring: (l.scoring || []).map(function (r) { return statName(r.statId) + ' = ' + r.points; }).join('\n'),
+    slots: (l.slots || []).map(function (x) { return (Object.prototype.hasOwnProperty.call(SLOT_NAMES, x.slotId) ? SLOT_NAMES[x.slotId] : x.slotId) + ' x ' + x.count; }).join('\n'),
+    schedule: (l.schedule || []).map(function (m) { return m.week + ': ' + m.home + (m.away === null || m.away === undefined ? '' : ' vs ' + m.away); }).join('\n'),
+    byes: Object.keys(l.byes || {}).map(function (t) { return proTeamName(t) + ' = ' + l.byes[t]; }).join('\n'),
+    standings: (l.standings || []).map(function (s) { return s.teamId + ': ' + s.wins + '-' + s.losses + (s.ties ? '-' + s.ties : '') + ', ' + s.pointsFor; }).join('\n')
+  };
+}
+
+function manualTeamHtml(t, i) {
+  return '<fieldset class="mteam"><legend>Team ' + (i + 1) + '</legend><div class="mform">' +
+    mField('mTeamId' + i, 'Team id', mInput('mTeamId' + i, t.teamId, 'number', ' min="1" max="1000"')) +
+    mField('mTeamName' + i, 'Team name', mInput('mTeamName' + i, t.name)) +
+    '<label class="mf mine" for="mMine' + i + '"><input type="radio" name="mMine" id="mMine' + i + '"' + (t.mine ? ' checked' : '') + '> <span>This is my team</span></label></div>' +
+    mField('mRoster' + i, 'Roster: ESPN player ids, separated by commas', mArea('mRoster' + i, t.roster, 2)) +
+    mField('mStart' + i, 'Starting this week: ESPN player ids from the roster', mArea('mStart' + i, t.starting, 2)) +
+    '<button class="ghost" type="button" data-team-drop="' + i + '">Remove team ' + (i + 1) + '</button></fieldset>';
+}
+
+function manualRawFromLeague(l) {
+  var lists = manualListsText(l), faab = l.faab || null, text = function (v) { return v === null || v === undefined ? '' : String(v); };
+  return {
+    name: text(l.name), season: text(l.season), lastWeek: text(l.lastWeek), playoff: text(l.playoffStart), playoffTeams: text(l.playoffTeams),
+    faabBudget: faab ? text(faab.budget) : '', faabSpent: faab ? text(faab.spent) : '',
+    scoring: lists.scoring, slots: lists.slots, schedule: lists.schedule, byes: lists.byes, standings: lists.standings,
+    teams: (l.teams || []).map(function (t) { return { teamId: text(t.teamId), name: text(t.name), mine: t.mine === true, roster: (t.roster || []).join(', '), starting: (t.starting || []).join(', ') }; })
+  };
+}
+
+function manualRawFromForm() {
+  var teams = [];
+  for (var i = 0; i < manualTeamCount; i++) {
+    teams.push({ teamId: el('mTeamId' + i).value, name: el('mTeamName' + i).value, mine: !!el('mMine' + i).checked, roster: el('mRoster' + i).value, starting: el('mStart' + i).value });
+  }
+  return { name: el('mName').value, season: el('mSeason').value, lastWeek: el('mLastWeek').value, playoff: el('mPlayoff').value, playoffTeams: el('mPlayoffTeams').value,
+    faabBudget: el('mFaabBudget').value, faabSpent: el('mFaabSpent').value, scoring: el('mScoring').value, slots: el('mSlots').value, schedule: el('mSchedule').value, byes: el('mByes').value, standings: el('mStandings').value, teams: teams };
+}
+
+function renderManualForm(l, id) { drawManualForm(manualRawFromLeague(l), id); }
+
+function statPickerHtml() {
+  var opts = Object.keys(STAT_NAMES).map(function (id) { return '<option value="' + id + '">' + esc(STAT_NAMES[id]) + '</option>'; }).join('');
+  return '<div class="mpick">' + mField('mStatPick', 'Stat', '<select id="mStatPick">' + opts + '</select>') +
+    mField('mStatPts', 'Points', mInput('mStatPts', '0.04', 'number', ' step="any"')) + '<button class="ghost" type="button" id="mAddStat">Add rule</button></div>';
+}
+function byePickerHtml() {
+  var entries = Object.keys(PRO_TEAMS).sort(function (a, b) { return PRO_TEAMS[a].localeCompare(PRO_TEAMS[b]); });
+  var opts = entries.map(function (id) { return '<option value="' + esc(PRO_TEAMS[id]) + '">' + esc(PRO_TEAMS[id]) + '</option>'; }).join('');
+  return '<div class="mpick">' + mField('mByePick', 'NFL team', '<select id="mByePick">' + opts + '</select>') +
+    mField('mByeWk', 'Bye week', mInput('mByeWk', '6', 'number', ' min="1" max="25"')) + '<button class="ghost" type="button" id="mAddBye">Add bye</button></div>';
+}
+function drawManualForm(r, id) {
+  manualEditId = id ? String(id) : '';
+  manualTeamCount = r.teams.length;
+  var step = function (i, html) { return '<section class="mstep" data-step="' + i + '" aria-label="' + MANUAL_STEPS[i] + '"' + (i === manualStep ? '' : ' hidden') + '>' + html + '</section>'; };
+  el('mForm').innerHTML = '<h3 class="mhead">' + (manualEditId ? 'Edit ' + esc(r.name) : 'Add a league') + '</h3>' +
+    '<p class="mstepline" id="mStepLine">Step ' + (manualStep + 1) + ' of ' + MANUAL_STEPS.length + ' &middot; ' + MANUAL_STEPS[manualStep] + '</p>' +
+    step(0, '<div class="mform">' + mField('mName', 'League name', mInput('mName', r.name)) + mField('mSeason', 'Season (year)', mInput('mSeason', r.season, 'number', ' min="2000" max="2100"')) +
+      mField('mLastWeek', 'Last regular-season week', mInput('mLastWeek', r.lastWeek, 'number', ' min="1" max="25"')) + mField('mPlayoff', 'Playoffs start in week (blank if none)', mInput('mPlayoff', r.playoff, 'number', ' min="1" max="25"')) +
+      mField('mPlayoffTeams', 'Playoff spots (blank for default)', mInput('mPlayoffTeams', r.playoffTeams, 'number', ' min="1" max="19"')) +
+      mField('mFaabBudget', 'FAAB budget in dollars (blank if none)', mInput('mFaabBudget', r.faabBudget, 'number', ' min="0"')) + mField('mFaabSpent', 'FAAB spent in dollars', mInput('mFaabSpent', r.faabSpent, 'number', ' min="0"')) + '</div>') +
+    step(1, statPickerHtml() + '<div class="mform">' + mField('mScoring', 'Scoring: one rule per line, ESPN stat id = points or stat name = points (for example Passing TD = 4)', mArea('mScoring', r.scoring, 6)) + '</div>') +
+    step(2, '<div class="mform">' + mField('mSlots', 'Starting slots: one per line, position x count (for example RB x 2; QB, RB, WR, TE, FLEX, D/ST, K)', mArea('mSlots', r.slots, 6)) + '</div>') +
+    step(3, byePickerHtml() + '<div class="mform">' + mField('mSchedule', 'Schedule: one game per line, week: home team id vs away team id', mArea('mSchedule', r.schedule, 4)) +
+      mField('mByes', 'Bye weeks: one per line, NFL team = week (for example KC = 6)', mArea('mByes', r.byes, 4)) +
+      mField('mStandings', 'Standings (optional, for P(playoffs): team id: W-L-T, points)', mArea('mStandings', r.standings, 3)) + '</div>') +
+    step(4, r.teams.map(manualTeamHtml).join('') + '<button class="ghost" type="button" id="mAddTeam">Add a team</button>') +
+    '<div class="mbar" data-no-glass><span class="muted grow" id="mNote" role="status"></span>' +
+    (manualStep > 0 ? '<button class="ghost" type="button" id="mBack">Back</button>' : allLeagues().length ? '<button class="ghost" type="button" id="mCancel">Cancel</button>' : '') +
+    (manualStep < MANUAL_STEPS.length - 1 ? '<button class="act" type="button" id="mNext">Continue</button>' : '<button class="act" type="button" id="mSave">Save league</button>') + '</div>';
+  bindManualForm();
+}
+function nextManualTeamId(teams) {
+  return teams.reduce(function (hi, t) { var n = Number(String(t.teamId).trim()); return Number.isInteger(n) && n > hi ? n : hi; }, 0) + 1;
+}
+
+/** Redraw after adding or removing a team, then name anything the form still cannot read. */
+function redrawManualForm(r) {
+  drawManualForm(r, manualEditId);
+  var note = el('mNote');
+  if (note) note.textContent = readManualForm().problems.join(' • ');
+}
+
+/** Add or remove a team, keeping every field exactly as typed (a line the form cannot read is kept and named). */
+function bindManualForm() {
+  var go = function (delta) {
+    var r = manualRawFromForm();
+    manualStep = Math.max(0, Math.min(MANUAL_STEPS.length - 1, manualStep + delta));
+    drawManualForm(r, manualEditId);
+  };
+  if (el('mNext')) el('mNext').addEventListener('click', function () { go(1); });
+  if (el('mBack')) el('mBack').addEventListener('click', function () { go(-1); });
+  if (el('mCancel')) el('mCancel').addEventListener('click', function () {
+    if (allLeagues().length) { el('mFormWrap').hidden = true; el('mAddRow').hidden = false; }
+  });
+  if (el('mSave')) el('mSave').addEventListener('click', saveManualLeague);
+  if (el('mStatPick')) el('mStatPick').addEventListener('change', function () {
+    var d = STAT_DEFAULTS[el('mStatPick').value];
+    if (d !== undefined && el('mStatPts')) el('mStatPts').value = String(d);
+  });
+  if (el('mAddStat')) el('mAddStat').addEventListener('click', function () {
+    var id = el('mStatPick').value, pts = String(el('mStatPts').value || '').trim();
+    if (!id || !pts) return;
+    var box = el('mScoring'), line = statName(id) + ' = ' + pts;
+    box.value = box.value.trim() ? box.value.trim() + '\n' + line : line;
+  });
+  if (el('mAddBye')) el('mAddBye').addEventListener('click', function () {
+    var team = el('mByePick').value, wk = String(el('mByeWk').value || '').trim();
+    if (!team || !wk) return;
+    var box = el('mByes'), line = team + ' = ' + wk;
+    box.value = box.value.trim() ? box.value.trim() + '\n' + line : line;
+  });
+  el('mAddTeam').addEventListener('click', function () {
+    var r = manualRawFromForm();
+    var next = nextManualTeamId(r.teams);
+    r.teams.push({ teamId: String(next), name: 'Team ' + next, mine: false, roster: '', starting: '' });
+    redrawManualForm(r);
+  });
+  Array.prototype.forEach.call(el('mForm').querySelectorAll('[data-team-drop]'), function (b) {
+    b.addEventListener('click', function () {
+      var r = manualRawFromForm();
+      r.teams.splice(Number(b.getAttribute('data-team-drop')), 1);
+      redrawManualForm(r);
+    });
+  });
+}
+
+/** Lines of a list field, each matched by `re`; a line that does not match is named in the problems. */
+function manualLines(text, re, what, example, problems, build) {
+  var out = [];
+  String(text || '').split('\n').forEach(function (raw, n) {
+    var line = raw.trim();
+    if (!line) return;
+    var m = re.exec(line);
+    if (m) out.push(build(m)); else problems.push(what + ' line ' + (n + 1) + ' "' + line + '" is not written as ' + example + '.');
+  });
+  return out;
+}
+function manualIds(text, what, problems) {
+  var parts = String(text || '').split(/[\s,]+/).filter(Boolean);
+  return parts.map(function (p) {
+    if (!/^\d+$/.test(p)) problems.push(what + ': "' + p + '" is not an ESPN player id (a whole number).');
+    return Number(p);
+  }).filter(function (n) { return Number.isInteger(n); });
+}
+/** A position as typed (RB, flex, D/ST, DST) or an ESPN slot id, as the slot id the league stores; an unknown name is named. */
+function slotIdOf(text, problems) {
+  if (/^\d+$/.test(text)) return Number(text);
+  var want = String(text).toUpperCase().replace(/^DST$|^DEF$/, 'D/ST');
+  for (var id in SLOT_NAMES) if (Object.prototype.hasOwnProperty.call(SLOT_NAMES, id) && SLOT_NAMES[id].toUpperCase() === want) return Number(id);
+  problems.push('Starting slots: "' + text + '" is not a position (QB, RB, WR, TE, FLEX, D/ST, K, ...).');
+  return null;
+}
+function statIdOf(text, problems) {
+  var raw = String(text || '').trim();
+  if (/^\d+$/.test(raw)) return Number(raw);
+  var want = raw.toLowerCase().replace(/\s+/g, ' ');
+  for (var id in STAT_NAMES) if (Object.prototype.hasOwnProperty.call(STAT_NAMES, id) && STAT_NAMES[id].toLowerCase() === want) return Number(id);
+  problems.push('Scoring: "' + raw + '" is not a known ESPN stat name or stat id.');
+  return null;
+}
+function proTeamIdOf(text, problems) {
+  var raw = String(text || '').trim();
+  if (/^\d+$/.test(raw)) return String(Number(raw));
+  var want = raw.toUpperCase();
+  if (Object.prototype.hasOwnProperty.call(PRO_ALIASES, want)) return String(PRO_ALIASES[want]);
+  for (var id in PRO_TEAMS) if (Object.prototype.hasOwnProperty.call(PRO_TEAMS, id) && PRO_TEAMS[id] === want) return String(Number(id));
+  problems.push('Bye weeks: "' + raw + '" is not an NFL team abbreviation (KC, BUF, SF, ...) or pro-team id.');
+  return null;
+}
+function numOrNull(v) { var t = String(v === undefined || v === null ? '' : v).trim(); return t === '' ? null : Number(t); }
+
+/** The team fieldsets as the teams the league route takes. */
+function readManualTeams(problems) {
+  var teams = [];
+  for (var i = 0; i < manualTeamCount; i++) {
+    teams.push({ teamId: numOrNull(el('mTeamId' + i).value), name: el('mTeamName' + i).value.trim(), mine: !!el('mMine' + i).checked,
+      roster: manualIds(el('mRoster' + i).value, 'Team ' + (i + 1) + ' roster', problems),
+      starting: manualIds(el('mStart' + i).value, 'Team ' + (i + 1) + ' starters', problems) });
+  }
+  return teams;
+}
+
+/** Read every field into the league document the route validates; problems the form can see are named first. */
+function readManualForm() {
+  var problems = [];
+  var budget = numOrNull(el('mFaabBudget').value);
+  var spent = numOrNull(el('mFaabSpent').value);
+  if (budget === null && spent !== null) problems.push('FAAB spent is filled in but the FAAB budget is blank: fill in the budget, or clear spent.');
+  var byes = {};
+  manualLines(el('mByes').value, /^([A-Za-z]{2,3}|\d+)\s*[=:]\s*(\d+)$/, 'Bye weeks', '"pro-team id = week"', problems, function (m) {
+    var tid = proTeamIdOf(m[1], problems);
+    if (tid !== null) byes[tid] = Number(m[2]);
+    return m;
+  });
+  var league = {
+    name: el('mName').value.trim(), season: numOrNull(el('mSeason').value),
+    scoring: manualLines(el('mScoring').value, /^([A-Za-z0-9 ()+\-\/]+?)\s*[=:]\s*(-?\d+(?:\.\d+)?)$/, 'Scoring', '"stat id = points"', problems,
+      function (m) { return { statId: statIdOf(m[1], problems), points: Number(m[2]) }; }).filter(function (x) { return x.statId !== null; }),
+    slots: manualLines(el('mSlots').value, /^([A-Za-z][A-Za-z\/]*|\d+)\s*[x×*]\s*(\d+)$/i, 'Starting slots', '"position x count" (for example RB x 2)', problems,
+      function (m) { return { slotId: slotIdOf(m[1], problems), count: Number(m[2]) }; }).filter(function (x) { return x.slotId !== null; }),
+    teams: readManualTeams(problems),
+    schedule: manualLines(el('mSchedule').value, /^(\d+)\s*:\s*(\d+)(?:\s*(?:vs\.?|v|-)\s*(\d+))?$/i, 'Schedule', '"week: home id vs away id"', problems,
+      function (m) { return { week: Number(m[1]), home: Number(m[2]), away: m[3] ? Number(m[3]) : null }; }),
+    byes: byes,
+    faab: budget === null ? null : { budget: budget, spent: spent || 0 },
+    lastWeek: numOrNull(el('mLastWeek').value) || 17,
+    playoffStart: numOrNull(el('mPlayoff').value)
+  };
+  var playoffTeams = numOrNull(el('mPlayoffTeams') && el('mPlayoffTeams').value);
+  if (playoffTeams !== null) league.playoffTeams = playoffTeams;
+  var standings = manualLines(el('mStandings') && el('mStandings').value, /^(\d+)\s*:\s*(\d+)\s*-\s*(\d+)(?:\s*-\s*(\d+))?(?:\s*[,;]\s*(\d+(?:\.\d+)?))?$/, 'Standings', '"team id: W-L-T, points"', problems,
+    function (m) { return { teamId: Number(m[1]), wins: Number(m[2]), losses: Number(m[3]), ties: m[4] ? Number(m[4]) : 0, pointsFor: m[5] ? Number(m[5]) : 0 }; });
+  if (standings.length) league.standings = standings;
+  if (!league.scoring.some(function (r) { return r.points !== 0; })) {
+    problems.push(league.scoring.length
+      ? 'Scoring: every rule is worth 0 points, so every player would project 0.0. Enter your league\u2019s scoring as stat id = points.'
+      : 'Scoring: enter your league\u2019s scoring, one rule per line as stat id = points (for example 53 = 1).');
+  }
+  return { league: league, problems: problems };
+}
+
+/** Save the walkthrough's league, then open This week on its Lineup. */
+function saveManualLeague() {
+  var read = readManualForm();
+  if (read.problems.length) { el('mNote').textContent = read.problems.join(' • '); return; }
+  var id = manualEditId;
+  fetch(API + '/manual-leagues' + (id ? '/' + encodeURIComponent(id) : ''), {
+    method: id ? 'PUT' : 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(read.league)
+  }).then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }); }).then(function (x) {
+    el('mNote').textContent = x.ok ? 'Saved.' : (x.b.problems || x.b.errors || [x.b.error]).join(' • ');
+    if (!x.ok) return;
+    shownKind = 'lineup';
+    loadManual({ source: 'manual', id: String(x.b.id || id) });
+  });
+}
+
+function bindManual() {
+  var root = el('manualBody');
+  if (el('mAdd')) el('mAdd').addEventListener('click', function () { openManualForm(MANUAL_TEMPLATE, ''); });
+  Array.prototype.forEach.call(root.querySelectorAll('[data-edit]'), function (b) {
+    b.addEventListener('click', function () {
+      jget(API + '/manual-leagues/' + encodeURIComponent(b.getAttribute('data-edit'))).then(function (d) {
+        openManualForm(d.league, d.id);
+      });
+    });
+  });
+  Array.prototype.forEach.call(root.querySelectorAll('[data-drop]'), function (b) {
+    b.addEventListener('click', function () { dropManualLeague(b.getAttribute('data-drop'), b.getAttribute('data-name')); });
+  });
+}
+
+// Delete a hand-typed league: it asks first, in the page (design standard §4.6; it was a browser dialog, and before that
+// one click), and a board of that league still on screen is cleared with it (the deleted league's trade board stayed up
+// under an empty list). Called without `confirmed` it only draws the question; its Delete league button confirms.
+function dropManualLeague(id, name, confirmed) {
+  if (confirmed !== true) { askDropManualLeague(id, name); return Promise.resolve(false); }
+  return fetch(API + '/manual-leagues/' + encodeURIComponent(id), { method: 'DELETE', credentials: 'same-origin' })
+    // Read the answer through, so the request completes rather than being abandoned mid-body.
+    .then(function (r) { return r.text().then(function () { return r; }, function () { return r; }); })
+    .then(function (r) {
+      if (!r.ok) throw new Error('The league could not be deleted (' + r.status + '). Nothing was removed.');
+      if (shownBoard && shownBoard.source === 'manual' && shownBoard.id === String(id)) { el('lineupBody').innerHTML = ''; shownBoard = null; }
+      loadManual();
+      return true;
+    })
+    .catch(function (e) { el('mDropNote').textContent = e.message; return false; });
+}
+
+/** The in-page question for a delete: the league's row turns into "Delete …? This cannot be undone." with Delete and Cancel. */
+function askDropManualLeague(id, name) {
+  var note = el('mDropNote');
+  note.innerHTML = '<span class="confirmrow"><span>Delete the league “' + esc(name || 'this league') + '”? This cannot be undone.</span>' +
+    '<button class="danger" type="button" id="mDropYes">Delete league</button><button class="ghost" type="button" id="mDropNo">Cancel</button></span>';
+  el('mDropYes').addEventListener('click', function () { note.innerHTML = ''; dropManualLeague(id, name, true); });
+  el('mDropNo').addEventListener('click', function () { note.innerHTML = ''; });
+}
+
+// Audience view (ADR-164 D6): under a view the page starts nothing; without one, or on a core without the kit, it starts exactly as before.
+if (!window.AppView || !AppView.active()) loadFantasy();
+</script>
+</body>
+</html>
