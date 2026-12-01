@@ -13,6 +13,7 @@
 # -----------------------------------------------------------------------------
 # 9 | maintainer@emeraldcoastsystemsgroup.com | Register installed native desktop/touch generated-camera acceptance with independent download decoding and exact session revocation.
 # 10 | maintainer@emeraldcoastsystemsgroup.com | Register slow fleet reads and visibility-aware remote discovery in the Camera browser suite.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Render the registered regression expectation as a string in the installed Test Lab.
 version: 1
 cases:
   - id: installed-generated-capture
@@ -175,7 +176,7 @@ cases:
         - tests/camera-capture-screen.test.cjs
     expected:
       - With no camera node no Fleet, Control, Telemetry, Event log, Connect, Disconnect or inline Concierge is shown, and the Cameras tab is withheld.
-      - MEDIA-CAMERA-FLEET-POLL-001: One slow fleet read blocks subsequent polls. Discovery pauses while hidden and refreshes when visible again. No control request is sent.
+      - MEDIA-CAMERA-FLEET-POLL-001 verifies that one slow fleet read blocks subsequent polls. Discovery pauses while hidden and refreshes when visible again. No control request is sent.
       - The live preview takes the width; one round shutter of at least 64px sits centred below it; Photo, Video and Timelapse are beside it; every control is at least 44px.
       - A photo, a video and a timelapse each save a non-empty file to this computer and land in the captures strip, newest first.
       - Clear the captures list and Delete all media confirm in the page; no window.alert, confirm or prompt opens.

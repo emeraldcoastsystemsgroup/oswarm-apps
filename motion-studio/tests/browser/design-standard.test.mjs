@@ -5,6 +5,7 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | The concierge pane is the kernel's one chat window (kernel 00c62f98; Roger, 2026-11-16: every concierge is the core Jarvis chat window). The kernel's live Summarize prompt is a starter in that window, so the first case opens the Concierge from the bottom bar once the composition is saved and finds exactly one live Summarize chip there; the page itself still carries no greyed RP-ALL-01 placeholder.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | The concierge each case opens is asserted by its address (the coordinator's rule after Roger's 2026-11-17 02:22Z report, where a concierge opened as another application's): the one chat window, /api/jarvis/?concierge=motion-studio&bot=motion-editor, read with scripts/one-chat-window/today-host.mjs windowAddress.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Replay the original browser Undo after the source committed and its reply was lost.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Verify that the phone export uses the saved work area and offers the full composition.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -83,6 +84,45 @@ test('a diamond on a property row adds a key at the current time and opens it; U
  await press(page.locator('.motion-doc'));await press(page.getByRole('menuitem',{name:'Delete composition',exact:true}));
  const confirm=page.locator('dialog[open].ds-confirm');await confirm.waitFor();await press(confirm.getByRole('button',{name:'Cancel',exact:true}));await confirm.waitFor({state:'detached'});
  assert.match(await page.locator('#revision').textContent(),/revision 5/,'Cancel keeps the composition');
+});
+
+test('Motion export sends the saved work area or an explicitly selected full composition', async t => {
+ const { page, press } = await open(t);
+ await addText(page, press);
+ await press(page.locator('.motion-tool[data-tool=layers]'));
+ await press(page.getByRole('button', { name: 'Composition', exact: true }));
+ await press(page.getByRole('button', { name: 'Done', exact: true }));
+ await press(page.locator('.motion-tool[data-tool=properties]'));
+ await page.getByLabel('Start (seconds)', { exact: true }).fill('0.5');
+ await page.getByLabel('End, exclusive (seconds)', { exact: true }).fill('0.6');
+ await press(page.getByRole('button', { name: 'Save work area', exact: true }));
+ await page.locator('#revision').filter({ hasText: 'revision 3' }).waitFor();
+ await press(page.getByRole('button', { name: 'Done', exact: true }));
+ await press(page.getByRole('button', { name: 'Render', exact: true }));
+ const dialog = page.locator('dialog[open]');
+ const start = dialog.getByRole('button', { name: 'Start render', exact: true });
+ await dialog.locator('#renderSize').selectOption('320');
+ const matchesStart = request => request.method() === 'POST' && request.url().endsWith('/render-jobs');
+ // Observe the browser boundary without claiming that the fixture ran a detached native job.
+ await page.route('**/render-jobs', route => route.abort());
+ const [limited] = await Promise.all([page.waitForRequest(matchesStart), press(start)]);
+ const limitedBody = limited.postDataJSON();
+ assert.equal(limitedBody.revision, 3);
+ assert.equal(limitedBody.maxSide, 320);
+ assert.equal(limitedBody.startTick, '127008000000');
+ assert.equal(limitedBody.endTick, '152409600000');
+ await page.locator('#error').waitFor();
+ const range = dialog.locator('#renderRange');
+ assert.equal(await range.inputValue(), 'work-area');
+ await range.selectOption('composition');
+ const [full] = await Promise.all([page.waitForRequest(matchesStart), press(start)]);
+ const fullBody = full.postDataJSON();
+ assert.equal(fullBody.project, limitedBody.project);
+ assert.equal(fullBody.compId, limitedBody.compId);
+ assert.equal(fullBody.revision, limitedBody.revision);
+ assert.notEqual(fullBody.requestKey, limitedBody.requestKey);
+ assert.equal(Object.hasOwn(fullBody, 'startTick'), false);
+ assert.equal(Object.hasOwn(fullBody, 'endTick'), false);
 });
 
 test('with a composition saved the first screen is the list, newest first, with one + New that opens a blank composition',{timeout:180000},async t=>{

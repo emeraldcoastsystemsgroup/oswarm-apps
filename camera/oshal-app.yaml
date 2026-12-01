@@ -58,7 +58,7 @@ description: >-
   real GoPro (Open GoPro HTTP) at the camera node. Does not read SmartThings
   devices, smart-home cameras, or refrigerator/appliance interior cameras (Smart
   Home handles those).
-version: 1.2.5
+version: 1.2.6
 testing:
   version: 1
   catalog: tests/test-lab.yaml

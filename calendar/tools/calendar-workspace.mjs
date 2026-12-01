@@ -10,8 +10,11 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | UX sweep (D1=glass): mark modal dialogs (.calendar-sheet, .calendar-confirm) and the top-layer More menu (.calendar-menu) with data-no-glass so sheets and menus stay crisp and opaque under glass card mode.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0: change and cancel meetings from the screen (Roger, 2026-11-14: "can't cancel or modify existing meeting"). An event of the selected day opens its view (calendar-event-view.mjs) with Edit and Cancel meeting, or Decline for a Google meeting the person was invited to; Edit opens the same form as New event, filled in, and saves only what changed; the asks are in the page (chooseInPage: which meetings of a series, whether the guests are told); the status line offers Undo after a change or a cancellation that can be put back. The row's own Remove button gives way to the view's Cancel meeting.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.4.1: the screen says Open Swarm where it said OSHAL: the add form's note, the saved line and an event row's source (Roger, 2026-11-13: what a person sees names the product Open Swarm; the "source" value and the path keep oshal). * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.5.0: the calendar shows Google Calendar as it is now (Roger, 2026-11-15: "I put a calendar event on my Google calendar and its not showing on the landing home ... i would think it would have a combination of calendars"). The agenda route reads the person's Google calendars live, so an event's row names the calendar it is on ("Google · Family · 5:00 PM"); More, Manage Google connection says which calendars were read; Sync Google events says what it is for now (a saved copy for meeting briefs and for when Google does not answer) and its line says when that copy was saved.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Allow for slower installed calendar responses and show when an event save is still pending.
  */
 import { changeBody, openEventView, saveChange } from './calendar-event-view.mjs';
+const READ_TIMEOUT_MS = 30000;
+const CHANGE_TIMEOUT_MS = 45000;
 export const dateKey=d=>`${d.getFullYear().toString().padStart(4,'0')}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export function monthWindow(date){const first=new Date(date.getFullYear(),date.getMonth(),1),last=new Date(date.getFullYear(),date.getMonth()+1,0);return {from:dateKey(first),to:dateKey(last)};}
 export function localInstant(value){const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);if(!m)throw Error('Enter a local date and time.');const n=m.slice(1).map(Number),d=new Date(0);d.setFullYear(n[0],n[1]-1,n[2]);d.setHours(n[3],n[4],0,0);if(dateKey(d)!==value.slice(0,10)||d.getHours()!==n[3]||d.getMinutes()!==n[4])throw Error('That local time does not exist in your time zone.');return d.toISOString();}
@@ -130,7 +133,8 @@ export function createCalendarWorkspace(host,options={}){
  const request=async(path,options={})=>{
   const abort=new AbortController(),cancel=()=>abort.abort();let timedOut=false;
   if(options.signal?.aborted)abort.abort();else options.signal?.addEventListener('abort',cancel,{once:true});
-  const timer=setTimeout(()=>{timedOut=true;abort.abort();},12000);
+  const isRead=!options.method||options.method==='GET';
+  const timer=setTimeout(()=>{timedOut=true;abort.abort();},isRead?READ_TIMEOUT_MS:CHANGE_TIMEOUT_MS);
   try{const r=await fetch('/api/calendar'+path,{credentials:'same-origin',cache:'no-store',...options,signal:abort.signal});const j=await r.json().catch(e=>{if(abort.signal.aborted)throw e;return {};});if(!r.ok)throw Error(j.error||`Calendar request refused (HTTP ${r.status}).`);return j;}
   catch(e){if(timedOut)throw Error('Calendar request timed out. Reload to check current saved data before retrying a change.');throw e;}
   finally{clearTimeout(timer);options.signal?.removeEventListener('abort',cancel);}
@@ -167,9 +171,16 @@ export function createCalendarWorkspace(host,options={}){
  inputs.allDay.onchange=()=>{for(const key of ['start','end']){inputs[key].value='';inputs[key].type=inputs.allDay.checked?'date':'datetime-local';}};
  form.onsubmit=async e=>{
   e.preventDefault();save.disabled=true;done.disabled=true;for(const input of Object.values(inputs))input.disabled=true;formStatus.textContent='';
+  const label=save.textContent;
+  save.textContent=editing?'Saving changes…':'Saving event…';
+  function finishSave(){
+   save.textContent=label;
+   save.disabled=false;done.disabled=false;
+   for(const input of Object.values(inputs))input.disabled=false;
+  }
   if(editing){const {ev,meeting,was}=editing;let finished=false;
    try{const body=changeBody(ev,meeting,was,formNow(),zone);finished=body?await saveChange(viewCtx,ev,meeting,body):true;}catch(error){formStatus.textContent=error.message;}
-   finally{save.disabled=false;done.disabled=false;for(const input of Object.values(inputs))input.disabled=false;}
+   finally{finishSave();}
    if(finished)closeSheet();return;}
   const navigation=generation;let saved=false;
   try{const allDay=inputs.allDay.checked,start=allDay?inputs.start.value:localInstant(inputs.start.value),end=inputs.end.value?(allDay?inputs.end.value:localInstant(inputs.end.value)):undefined;
@@ -177,7 +188,7 @@ export function createCalendarWorkspace(host,options={}){
    saved=true;form.reset();inputs.start.type=inputs.end.type='datetime-local';
    if(generation===navigation){selected=allDay?start:dateKey(new Date(start));month=new Date(selected+'T12:00:00');}
   }catch(error){formStatus.textContent=error.message;}
-  finally{save.disabled=false;done.disabled=false;for(const input of Object.values(inputs))input.disabled=false;}
+  finally{finishSave();}
   if(saved){closeSheet();await refresh();say('Event saved in Open Swarm.');changed();}
  };
  // The shell's assistant button rests above --oshal-app-bottom-inset (the contract the shared editor and Create Home use), so

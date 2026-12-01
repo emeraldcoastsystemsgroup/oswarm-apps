@@ -25,11 +25,12 @@
 # 18 | maintainer@emeraldcoastsystemsgroup.com | 0.4.8: Make saved layer names and opacity keyframes discoverable through the actual read tools.
 # 19 | maintainer@emeraldcoastsystemsgroup.com | 0.4.9: Keep automatic render reads serial and give smallest-size timeouts applicable recovery guidance.
 # 20 | maintainer@emeraldcoastsystemsgroup.com | 0.4.10: Recover older queued renders after the original-owner registry confirms their worker has stopped.
+# 21 | maintainer@emeraldcoastsystemsgroup.com | 0.4.11: Render the selected work area by default and offer full composition export.
 name: motion-studio
 suite: ai-creative
 displayName: Motion Studio
 description: "Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos."
-version: 0.4.10
+version: 0.4.11
 runtime: process
 lastingStorage: true
 status: active

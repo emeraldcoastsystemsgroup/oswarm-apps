@@ -17,6 +17,7 @@
  * 16 | maintainer@emeraldcoastsystemsgroup.com | Offer an explicit export size and keep completed frame counts in actionable failure messages.
  * 18 | maintainer@emeraldcoastsystemsgroup.com | Retry an unconfirmed history restore with its original idempotency key.
  * 17 | maintainer@emeraldcoastsystemsgroup.com | Give render polling backpressure and recovery advice for the smallest size.
+ * 19 | maintainer@emeraldcoastsystemsgroup.com | Render the saved work area by default while keeping the full composition available.
  */
 import {bindMotionFoundation} from './editor-foundation-adapter.mjs';
 import {createInspectorDrafts} from './editor-handoff.mjs';
@@ -530,7 +531,21 @@ const renders=new RenderClient(render=>{
  renderControls();
 });
 function renderControls(){const allowed=!!state.permissions.export;$('renderStart').textContent=renders.record&&['failed','cancelled'].includes(renders.record.state)?'Retry render':'Start render';$('renderCancel').textContent=renders.record?.state==='ready'?'Discard rendered file':'Cancel render';$('renderStart').disabled=!allowed||!state.project||!state.comp||state.busy;$('renderRefresh').disabled=!allowed||!renders.record&&!renders.pendingId;$('renderCancel').disabled=!allowed||!renders.record||['cancelled','failed'].includes(renders.record.state);$('renderDownload').disabled=!allowed||renders.record?.state!=='ready';$('renderSaveFile').hidden=typeof window.showSaveFilePicker!=='function';$('renderSaveFile').disabled=$('renderDownload').disabled;}
-$('renderStart').onclick=guard(async()=>{const p=state.project;await renders.start({project:p.id,revision:p.revision,format:$('renderFormat').value,compId:String(state.comp),maxSide:Number($('renderSize').value)});});
+$('renderStart').onclick=guard(async()=>{
+ const options={
+  project:state.project.id,
+  revision:state.project.revision,
+  compId:String(state.comp),
+  format:$('renderFormat').value,
+  maxSide:Number($('renderSize').value),
+ };
+ if($('renderRange').value==='work-area'){
+  const [startTick,endTick]=comp().work_area;
+  options.startTick=String(startTick);
+  options.endTick=String(endTick);
+ }
+ await renders.start(options);
+});
 $('renderRefresh').onclick=guard(()=>renders.status());$('renderCancel').onclick=guard(()=>renders.cancel());
 $('renderDownload').onclick=guard(async()=>{const blob=await renders.download();const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='motion-render.'+(renders.record.format==='mp4'?'mp4':'tar');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 $('renderSaveFile').onclick=guard(async()=>{const ext=renders.record.format==='mp4'?'mp4':'tar';const handle=await window.showSaveFilePicker({suggestedName:'motion-render.'+ext});await renders.download({writable:await handle.createWritable()});});

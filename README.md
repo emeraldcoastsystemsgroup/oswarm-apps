@@ -119,19 +119,19 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Animatronics** | [`animatronics/`](animatronics/) | 0.2.9 | ready | The motion layer for a Halloween prop or any servo animatronic. |
 | **Audio Studio** | [`audio/`](audio/) | 1.2.4 | pending | Multitrack audio workstation, stem isolation, DSP effects, dynamic mixing, and mastering with Jarvis and concierge voice assistant. |
 | **Brand Graphics** | [`brand-graphics/`](brand-graphics/) | 1.4.6 | ready | Edit and save brand briefs with an AI partner, render motion clips in your brand kit or the Open Swarm look, preview and download MP4s, and hand source into document and video editing. |
-| **Camera Ops** | [`camera/`](camera/) | 1.2.5 | ready | Remote camera control — connect to a GoPro (and other Wi-Fi/USB cameras) and drive it: start/stop recording, take photos, switch modes, change settings, and run a low-latency preview. |
+| **Camera Ops** | [`camera/`](camera/) | 1.2.6 | ready | Remote camera control — connect to a GoPro (and other Wi-Fi/USB cameras) and drive it: start/stop recording, take photos, switch modes, change settings, and run a low-latency preview. |
 | **Create** | [`create/`](create/) | 1.20.7 | ready | Generate a picture from a sentence, or draw one in editable layers. |
 | **Creative Studio** | [`creative-studio/`](creative-studio/) | 1.5.3 | ready | Edit and save story briefs and selectable storyboard scenes, with revision history, an AI partner and real editing handoffs. |
 | **Dungeon Master** | [`dnd/`](dnd/) | 0.22.10 | ready | Play D&D with an AI Dungeon Master on a cinematic shared board: claimed heroes and visible AI companions follow an explicit move, action, target, dice, result, and advance loop with natural narration, saved characters, multiplayer join codes, playback, and rewind. |
 | **Game Show** | [`game-show/`](game-show/) | 0.13.3 | ready | AI game night that plays like the real TV show. |
 | **Games** | [`games/`](games/) | 1.1.1 | ready | A focused cockpit toolbar with direct launchers for the AI Dungeon Master and Game Show. |
 | **LoRA Studio** | [`lora/`](lora/) | 1.10.8 | ready | Owned character identity and dataset captions with in-place editing, worker-confirmed synchronization and guarded training. |
-| **Motion Studio** | [`motion-studio/`](motion-studio/) | 0.4.10 | ready | Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos. |
+| **Motion Studio** | [`motion-studio/`](motion-studio/) | 0.4.11 | ready | Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos. |
 | **PDF Workbench** | [`pdf-workbench/`](pdf-workbench/) | 0.4.5 | pending | Select and edit actual PDF text, images and shapes in a shared document workspace. |
 | **Portrait Studio** | [`portrait-studio/`](portrait-studio/) | 1.17.10 | ready | Turn your own photo of a person or a pet into a portrait worth framing: a professional headshot, a character portrait with the face in a themed costume and scene, or one group scene with every face from a single photo. |
 | **Publishing Studio** | [`publishing-studio/`](publishing-studio/) | 0.5.10 | pending | Original-owned bounded English print and animated layouts, starter templates, linked stories, styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output. |
 | **Pumpkin** | [`pumpkin/`](pumpkin/) | 1.4.5 | ready | Animated talking jack-o'-lantern Halloween prop - project a glowing procedural pumpkin face into an inflatable, with a lip-syncing mouth. |
-| **Scene Studio** | [`scene-studio/`](scene-studio/) | 0.4.7 | ready | Edit Blender objects, materials and keyframes, and Godot scene-node transforms, within saved native projects. |
+| **Scene Studio** | [`scene-studio/`](scene-studio/) | 0.4.8 | ready | Edit Blender objects, materials and keyframes, and Godot scene-node transforms, within saved native projects. |
 | **Video Studio** | [`video/`](video/) | 1.14.13 | ready | Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor. |
 | **Vids Studio** | [`vids/`](vids/) | 1.6.9 | ready | Saved editable video briefs with native AI source operations, recorded clip preview and handoff to the Video editor. |
 
@@ -139,7 +139,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 
 | App | Folder | Version | Status | What it is |
 |---|---|---|---|---|
-| **Calendar Preparation** | [`calendar/`](calendar/) | 1.5.0 | ready | Add, change and cancel meetings on your Google Calendar or in this app once you approve each one, single or repeating; see your upcoming Google Calendar events live, prepare reviewed gift, meal, travel and meeting plans, and receive an opt-in cited brief before a meeting. |
+| **Calendar Preparation** | [`calendar/`](calendar/) | 1.5.1 | ready | Add, change and cancel meetings on your Google Calendar or in this app once you approve each one, single or repeating; see your upcoming Google Calendar events live, prepare reviewed gift, meal, travel and meeting plans, and receive an opt-in cited brief before a meeting. |
 | **Commons** | [`commons-experience/`](commons-experience/) | 1.1.8 | ready | Your applications, shared rooms and conversations, with existing household and team boundaries. |
 | **Drone Ops** | [`drone/`](drone/) | 1.4.3 | ready | Drone fleet automation control — arm, take off, fly waypoint missions, and coordinate multi-drone fleet plans inside a hard geofence with deterministic separation checks. |
 | **Eats** | [`eats/`](eats/) | 1.5.8 | ready | AI food-delivery concierge: the real restaurants near your delivery address from Google Places, your tastes and allergies remembered, and a one-tap hand-off into Uber Eats at your address with the restaurant you chose. |

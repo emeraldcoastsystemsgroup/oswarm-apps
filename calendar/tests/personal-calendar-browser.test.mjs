@@ -2,6 +2,7 @@
 // CHANGE LOG: 3 | maintainer@emeraldcoastsystemsgroup.com | A calendar that read fine says nothing in its status line now (DS-31); the proof waits for the workspace's data-state="ready".
 // CHANGE LOG: 2 | maintainer@emeraldcoastsystemsgroup.com | The design standard: New event opens the add form as a modal dialog (so the calendar behind it cannot move while a save is pending), and Remove asks in the page instead of window.confirm.
 // CHANGE LOG: 5 | maintainer@emeraldcoastsystemsgroup.com | The case reads the grid's month in the browser's zone (gridMonth). It took the month from the test process's own zone, UTC on the gate host, which is a month ahead of the America/Chicago grid from 00:00Z to 06:00Z on the 1st, so the day count and the 14th's cell missed and the suite failed then, every month. A pure case proves the month at the month-boundary moments; after the first load and after the reload the grid is brought to that month with its own controls (showMonth, one move at most) for a month that turns while the case sets up.
+// CHANGE LOG: 6 | maintainer@emeraldcoastsystemsgroup.com | Keep a slow but successful local event save pending through the old browser deadline and confirm its one saved event.
 import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';
 const {fixture,dependency}=createRequire(import.meta.url)('./fixtures/personal-calendar.cjs');const {chromium}=dependency('playwright');
 /** The browser's zone (the context's timezoneId). */
@@ -45,13 +46,18 @@ test('actual compact calendar entry renders real owner rows, saves/removes and w
  assert.equal((await page.request.get(f.base+'/api/calendar/review/calendar-workspace.mjs?v=kernel-1')).status(),200);assert.equal((await page.request.get(f.base+'/api/calendar/review/calendar-workspace.mjs?owner=bob')).status(),400);
  await page.getByRole('button',{name:'+ New event',exact:true}).click();await page.locator('[name=title]').fill('Human calendar event');await page.locator('[name=allDay]').check();await page.locator('[name=start]').fill(day);let releaseReply,replySeen;const paused=new Promise(resolve=>replySeen=resolve),release=new Promise(resolve=>releaseReply=resolve);
  // Named Source response-delivery pause: the actual POST/SQL executes unchanged; only browser delivery waits.
- await page.route('**/api/calendar/events',async route=>{if(route.request().method()!=='POST')return route.continue();const response=await route.fetch();replySeen();await release;await route.fulfill({response});});
+ await page.clock.install();
+ await page.route('**/api/calendar/events',async route=>{if(route.request().method()!=='POST')return route.continue();const response=await route.fetch();replySeen();await release;await route.fulfill({response}).catch(()=>{});});
  await page.getByRole('button',{name:'Save event',exact:true}).click();await paused;
+ await page.clock.fastForward(13000);
+ assert.equal(await page.locator('[name=title]').isDisabled(),true,'The actual save may take more than the old 12 second browser deadline');
+ assert.equal(await page.getByRole('button',{name:'Saving event…',exact:true}).isDisabled(),true);
  assert.equal(await page.locator('[name=title]').isDisabled(),true,'Submitted fields cannot accept a second draft while a save is pending');
  await page.keyboard.type('another draft');assert.equal(await page.locator('[name=title]').inputValue(),'Human calendar event');
  assert.equal(await page.locator('dialog.calendar-sheet').evaluate(d=>d.matches(':modal')),true,'The pending save keeps the modal add form, so the calendar behind it cannot change under it');
  releaseReply();await page.getByRole('status').filter({hasText:'Event saved in Open Swarm.'}).waitFor();assert.equal(await page.locator('[name=title]').isDisabled(),false);await page.unroute('**/api/calendar/events');
  await page.locator('dialog.calendar-sheet').waitFor({state:'hidden'});
+ assert.equal(writes.filter(u=>u.endsWith('/events')).length,1,'A slow save issues exactly one create request');
 await page.locator(`[data-day="${day}"]`).click();await page.locator('.calendar-agenda').getByText('Human calendar event',{exact:true}).waitFor();
  await page.reload();await page.locator('.calendar-workspace[data-state="ready"]').waitFor();await showMonth(page,t.month);await page.locator(`[data-day="${day}"]`).click();await page.locator('.calendar-agenda').getByText('Human calendar event',{exact:true}).waitFor();await page.getByRole('button',{name:'Open Human calendar event'}).click();await page.locator('dialog.calendar-view').getByRole('button',{name:'Cancel meeting',exact:true}).click();await page.locator('dialog.calendar-confirm').getByRole('button',{name:'Cancel meeting',exact:true}).click();await page.getByRole('status').filter({hasText:'Meeting cancelled.'}).waitFor();assert.equal(await page.locator('.calendar-agenda').getByText('Human calendar event',{exact:true}).count(),0);
  await page.getByRole('button',{name:'Previous month',exact:true}).click();await page.locator('.calendar-workspace[data-state="ready"]').waitFor();await page.getByRole('button',{name:'Next month',exact:true}).click();await page.locator('.calendar-workspace[data-state="ready"]').waitFor();

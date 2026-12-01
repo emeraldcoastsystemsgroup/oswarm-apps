@@ -258,6 +258,7 @@ cases:
     expected:
       - Month and selected-day agenda show real own events and saved Google data, with no implicit write or sync.
       - Human save, reload, removal, DST-gap refusal and phone layout pass; refused reads are never presented as an empty calendar.
+      - CATALOG-CALENDAR-SLOW-SAVE-001 waits for a real local appointment save past the previous twelve-second deadline. The form reports that it is saving and sends only one request. The event stays visible after reload.
       - The month it reads is the grid's month in the browser's zone at any moment, proved at month-boundary moments (a month's last local evening, the 1st in UTC, the 1st in both, a leap February), where the process's own zone (UTC on the gate host) is a month ahead from 00:00Z to 06:00Z on the 1st.
     prerequisites: [runner:node, runtime:store-pinned-toolchain, runtime:chromium, fixture:postgres-127.0.0.1-35689]
     sideEffects: fixture-write
