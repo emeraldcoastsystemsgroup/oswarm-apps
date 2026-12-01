@@ -12,6 +12,7 @@
  *   concierge turn is now saved once (the page's own rememberAddress and search, run over a recording fetch), and the boot read never saves.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.5.7: a concierge turn is the kernel's one chat window's; the context each turn carries (eatsTurnContext) saves the typed
  *   address first, as the page's own chat turn did.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Clear an explicitly saved address and read it back without changing the other saved preferences.
  */
 'use strict';
 const test = require('node:test');
@@ -72,15 +73,22 @@ test('a second save of only the address succeeds and keeps the diet the diner al
 });
 
 /** The page's own address functions, run over recording doubles. */
-function pageFunctions(profile) {
+function pageFunctions(profile, writeProfile = async () => ({ httpStatus: 200 })) {
   const pick = (name) => { const i = HTML.indexOf(name); const end = HTML.indexOf('\n}\n', i) + 3; assert.ok(i > 0, name); return HTML.slice(i, end); };
-  const posts = [], els = {};
-  const $ = (sel) => (els[sel] = els[sel] || { value: '', textContent: '', hidden: false, innerHTML: '', style: {}, classList: { toggle() {}, remove() {} } });
+  const posts = [], els = {}, searches = [], notices = [];
+  const $ = (sel) => (els[sel] = els[sel] || { value: '', textContent: '', hidden: false, innerHTML: '', style: {}, focus() {}, classList: { toggle() {}, remove() {} } });
   const state = { profile };
-  const src = pick('async function rememberAddress(') + pick('function showHero(');
-  const run = new Function('$', 'state', 'API', 'postJson', `${src}; return { rememberAddress, showHero };`);
-  const api = run($, state, '/api/eats', async (url, body) => { posts.push({ url, body }); return { httpStatus: 200, profile: {} }; });
-  return { ...api, posts, state, els };
+  const src = ['function updateSavedAddress(', 'async function rememberAddress(', 'async function clearSavedAddress(', 'function showHero('].map(pick).join('');
+  const run = new Function('$', 'state', 'API', 'postJson', 'search', 'toast',
+    `${src}; return { rememberAddress, clearSavedAddress, showHero };`);
+  const api = run($, state, '/api/eats', async (url, body) => {
+    posts.push({ url, body });
+    return writeProfile(body);
+  }, (...args) => searches.push(args), text => notices.push(text));
+  $('#address').value = profile.default_address;
+  $('#query');
+  $('#feedLink');
+  return { ...api, posts, searches, notices, state, els };
 }
 
 test('the page saves a typed address once, and never an empty or unchanged one', async () => {
@@ -100,4 +108,57 @@ test('a search the person asks for and a concierge turn save the address; the bo
   assert.match(turn, /await rememberAddress\(\$\('#address'\)\.value\)/);
   assert.match(HTML, /chatHost: \{ prepare: \(\) => window\.eatsTurnContext\(\) \}/, 'every turn of the concierge window carries it');
   assert.match(HTML, /await search\('', false, true\);/, 'boot still reads with readOnly');
+});
+
+
+test('the address panel has a control that clears the saved preference', () => {
+  assert.match(HTML, /<button[^>]+id="clearAddressBtn"[^>]*>Clear saved address<\/button>/);
+  assert.match(HTML, /clearAddressBtn'\)\.addEventListener\('click',[^\n]+clearSavedAddress/);
+});
+
+test('clearing the address through the compiled profile route survives reopening', async () => {
+  const pool = strictPool({ profiles: { 'diner-a': { user_sub: 'diner-a', dietary: ['vegetarian'],
+    favorite_cuisines: ['thai'], default_address: 'Synthetic address', onboarded: true } } });
+  const { handlers } = loadRoutes({ pool });
+  const saved = await call(handlers, 'post', '/profile', authed('diner-a', { body: { defaultAddress: '' } }));
+  assert.equal(saved.statusCode, 200);
+  const reopened = await call(handlers, 'get', '/profile', authed('diner-a'));
+  const profile = reopened.body.profile;
+  assert.deepEqual([profile.default_address, profile.dietary, profile.favorite_cuisines, profile.onboarded],
+    ['', ['vegetarian'], ['thai'], true]);
+});
+
+
+test('an explicit clear follows any address save already in flight and resets the handoff', async () => {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const p = pageFunctions({ default_address: 'Old address' }, async ({ defaultAddress }) => {
+    if (defaultAddress) await held;
+    return { httpStatus: 200 };
+  });
+  p.state.editingAddress = true;
+  p.showHero();
+  assert.equal(p.els['#clearAddressBtn'].hidden, false);
+  const first = p.rememberAddress('New address');
+  const clear = p.clearSavedAddress();
+  await Promise.resolve();
+  assert.deepEqual(p.posts.map(({ body }) => body.defaultAddress), ['New address']);
+  release();
+  assert.deepEqual(await Promise.all([first, clear]), [true, true]);
+  assert.deepEqual(p.posts.map(({ body }) => body.defaultAddress), ['New address', '']);
+  assert.equal(p.state.profile.default_address, '');
+  assert.equal(p.els['#address'].value, '');
+  assert.equal(p.els['#feedLink'].hidden, true);
+  assert.deepEqual(p.searches, [['', false, true]]);
+});
+
+test('a failed clear retains the saved address and offers a retry', async () => {
+  const p = pageFunctions({ default_address: 'Synthetic address' }, async () => ({ httpStatus: 503 }));
+  p.state.editingAddress = true;
+  p.showHero();
+  assert.equal(await p.clearSavedAddress(), false);
+  assert.equal(p.state.profile.default_address, 'Synthetic address');
+  assert.equal(p.els['#address'].value, 'Synthetic address');
+  assert.equal(p.els['#clearAddressBtn'].disabled, false);
+  assert.match(p.notices[0], /Try again/);
 });

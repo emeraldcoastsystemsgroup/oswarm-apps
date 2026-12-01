@@ -4,10 +4,11 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 0.9.0, the design standard (DS-25, DS-30): the first action reads Take a photo, and removing a photo asks in an in-page sheet (Cancel removes nothing, Remove removes it); no native dialog opens in any case.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | A held creation cannot delay the photo chooser and no object is written before file selection.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | A slow saved-object list cannot delay the first selected photo upload.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Identify same-name objects in the phone picker and verify an exact selection.
  */
 import {test,before,after} from 'node:test';import assert from 'node:assert/strict';
 import fixtureModule from './routes-core.fixture.js';
-const{startFixture,photo,coreRequire}=fixtureModule;const{chromium}=coreRequire('playwright');let browser;
+const{startFixture,json,photo,coreRequire}=fixtureModule;const{chromium}=coreRequire('playwright');let browser;
 before(async()=>{browser=await chromium.launch({headless:true});});after(async()=>{await browser?.close();});
 const PHONE={viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2.5};
 async function capture(page){const primary=page.locator('.ef-viewport .ef-start .ef-primary');await primary.waitFor();const chooser=page.waitForEvent('filechooser');await primary.tap();
@@ -139,4 +140,37 @@ test('first selected photo uploads before a held object-list refresh', {timeout:
  releaseReads();
  await page.locator('#image-grid img[alt="front.png"]').waitFor({timeout:15000});
  assert.equal(await page.locator('#image-grid img').count(),1);
+});
+
+
+test('same-name saved objects have distinguishable labels and open the exact object', async t => {
+  const fixture = await startFixture();
+  const context = await browser.newContext({ ...PHONE, timezoneId: 'UTC' });
+  t.after(async () => { await context.close(); await fixture.close(); });
+  const title = 'Object · Nov 30';
+  const first = await fixture.call('/jobs', json('POST', { title }));
+  const second = await fixture.call('/jobs', json('POST', { title }));
+  const unique = await fixture.call('/jobs', json('POST', { title: 'Unique test object' }));
+  assert.equal(first.status, 201);
+  assert.equal(second.status, 201);
+  assert.equal(unique.status, 201);
+  fixture.pool.tables.scan_print_job.forEach(job => { job.created_at = '2026-11-30T22:06:00Z'; });
+
+  const page = await context.newPage();
+  await page.goto(fixture.base + '/app');
+  await page.getByRole('button', { name: 'Objects', exact: true }).tap();
+  const list = page.locator('#job-list');
+  await list.getByRole('button', { name: 'Unique test object capturing', exact: true }).waitFor();
+  const firstId = first.body.job.job_id;
+  const secondId = second.body.job.job_id;
+  const choices = await list.getByRole('button', { name: /Object · Nov 30/ }).allTextContents();
+  assert.equal(new Set(choices).size, 2, 'two same-title jobs need two human-readable choices');
+  const firstChoice = list.getByRole('button', { name: new RegExp('#' + firstId.slice(0, 8)) });
+  const secondChoice = list.getByRole('button', { name: new RegExp('#' + secondId.slice(0, 8)) });
+  assert.match(await firstChoice.innerText(), /Created Nov 30/);
+  assert.match(await secondChoice.innerText(), /Created Nov 30/);
+  const opened = page.waitForResponse(res => res.url().endsWith('/jobs/' + secondId));
+  await secondChoice.tap();
+  assert.equal((await opened).status(), 200);
+  await page.waitForFunction(() => document.querySelector('.ef-editor').dataset.editorPanel === '');
 });

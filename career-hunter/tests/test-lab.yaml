@@ -176,6 +176,7 @@
 # 29 | maintainer@emeraldcoastsystemsgroup.com | Make career-published-db-portable's purpose a block scalar with its own text: the plain scalar made the whole catalog invalid YAML. catalog-parses guards the file.
 # 30 | maintainer@emeraldcoastsystemsgroup.com | native-manual-score covers the Job Board's Find & score button.
 # 73 | maintainer@emeraldcoastsystemsgroup.com | Guard persistent owner-only pick dismissal and truthful retained application history through the actual existing board browser suite.
+# 169 | maintainer@emeraldcoastsystemsgroup.com | Register per-employer browser containment, unreadable-pull failure and Job market freshness.
 version: 1
 cases:
   - id: keyword-search-relevance
@@ -241,7 +242,8 @@ cases:
       - Each source has a fresh anonymous context; applicant form submissions and mutations remain blocked.
       - The adapter admits only bounded closed metadata, excludes applicant credentials and preserves exact supplied descriptions.
       - Missing runtimes, failed reads and partial enumeration retain old active postings and expose closed source outcomes.
-      - A hard helper deadline kills its process group and aborts the ingest namespace without publication.
+      - CAR-PULL-BROWSER-DEADLINE-001 reaps the timed-out helper and detached descendants, then lets the next employer run.
+      - Failure to confirm browser containment still aborts the ingest namespace without publication.
       - The site is told a current Chrome and this reader by name, never a headless browser.
       - A cookie notice that covers the jobs is accepted and the jobs behind it are read, and an accept button outside a notice or inside a form is never pressed.
       - A human check or a sign-in page with no jobs is a named failure that closes nothing, and a page that answers past a check keeps its jobs.
@@ -1542,6 +1544,7 @@ cases:
       - A finished pull, or one stopped 20 hours ago or more, is followed by a new pull that reads every employer.
       - An employer the pull stopped on 3 times is skipped and recorded as failed, and the rest still publish.
       - A partial pull neither continues nor disturbs a stopped full pull.
+      - CAR-PULL-ALL-UNREADABLE-001 fails the full pull before publication when no attempted source returned readable results.
     prerequisites:
       - runner:node-test
       - runner:python
@@ -2559,6 +2562,7 @@ cases:
       - The LinkedIn profile page reads 1. Write, 2. Check, 3. Update LinkedIn, and a refused update leaves a line on the page saying it did not start.
       - Settings names its sections in a job seeker's words and each section still opens the controls it held.
       - Insights shows the person's own five counts under Your search, the shared numbers under their own heading, and Find jobs when the person has none.
+      - CAR-PULL-MARKET-FRESHNESS-001 shows the last successful publication and explains when the retained publication read no sources.
       - No served page names the vendor's project, calls saving a star, or writes résumé without its accents outside the screen named Resume Studio.
     prerequisites: [runner:node-test, fixture:store-toolchain]
     sideEffects: none

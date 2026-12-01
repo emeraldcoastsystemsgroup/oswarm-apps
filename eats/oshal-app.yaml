@@ -38,6 +38,7 @@
 # Uber. No menu or price is invented here; no payment or diner credentials touch OSHAL.
 # ─────────────────────────────────────────────────────────────────────────────
 
+# 17 | maintainer@emeraldcoastsystemsgroup.com | 1.5.9: Let the diner clear their saved delivery address from its own control.
 name: eats
 suite: ai-home   # ADR-097: primary catalog shelf (tools keep their own category:)
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -61,7 +62,7 @@ description: >-
   Google Places, your tastes and allergies remembered, and a one-tap hand-off into
   Uber Eats at your address with the restaurant you chose. Other swarm bots can ask
   it to find food.
-version: 1.5.8
+version: 1.5.9
 status: active
 
 source:

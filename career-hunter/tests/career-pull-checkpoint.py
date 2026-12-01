@@ -1,5 +1,6 @@
 """CHANGE LOG
 1 | maintainer@emeraldcoastsystemsgroup.com | Prove a stopped pull continues: a real process is really killed inside each stage of a pull over a real temporary SQLite corpus, and the next process reads only what the first did not finish.
+2 | maintainer@emeraldcoastsystemsgroup.com | A single timed-out reader does not stop the full pull, and wholly unreadable sources fail it before publication.
 """
 import json
 import os
@@ -24,7 +25,7 @@ from jobhunter import cli, config, db, pull_checkpoint as checkpoint, source_mem
 # kills itself at the stage named in KILL, as a restart would: no handler runs and nothing is flushed or closed.
 CHILD = r"""
 import json, os, signal, sys
-from jobhunter import ats, cli, db, pull_checkpoint as checkpoint, source_memory as memory, source_review as review
+from jobhunter import ats, cli, db, native_browser, pull_checkpoint as checkpoint, source_memory as memory, source_review as review
 log, plan = open(os.environ["FETCH_LOG"], "a"), json.loads(os.environ["PLAN"])
 
 def die(stage, token):
@@ -35,6 +36,8 @@ def fetch(ats_type, token):
     log.write(token + "\n"); log.flush()
     die("reading", token)
     behaviour = plan.get("feeds", {}).get(token, "ok")
+    if behaviour == "browser-deadline":
+        raise native_browser.BrowserReadUnavailable("browser_process_deadline")
     if behaviour == "error":
         raise RuntimeError("fixture refusal")
     if behaviour == "empty":
@@ -97,6 +100,7 @@ class Base(unittest.TestCase):
         env = {**self.env, "PLAN": json.dumps(plan)}
         done = subprocess.run([sys.executable, "-c", CHILD], env=env, capture_output=True, text=True, timeout=60, cwd=self.temp.name)
         self.assertNotIn("Traceback", done.stderr, done.stderr)
+        self.last_error = done.stderr
         return done.returncode, done.stdout
 
     def reads(self):
@@ -220,6 +224,28 @@ class AKilledPull(Base):
             report = json.loads(conn.execute(f"SELECT report FROM {memory_runs}").fetchone()["report"])
         self.assertEqual(report["delta"]["new"], 4, "the report covers the whole pull, not only the last process")
         self.assert_healthy()
+
+
+class SourceOutcomes(Base):
+    def test_one_browser_deadline_keeps_the_other_employers_and_the_cause(self):
+        code, output = self.run_pull(feeds={"aaa": "browser-deadline"})
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.reads(), self.names)
+        self.assertEqual(self.jobs(), ["Role at bbb", "Role at ccc", "Role at ddd"])
+        self.assertIn("Scrape done: 3 new, 0 refreshed, 0 closed.", output)
+        with db.connect() as conn:
+            rows = conn.execute(f"""SELECT s.status, s.last_error_code FROM {memory.table('source_pull_state')} s
+                JOIN {db.companies_table()} c ON c.id=s.company_id WHERE c.name='aaa'""").fetchall()
+        self.assertEqual([tuple(row) for row in rows], [("failed", "browser_process_deadline")])
+
+    def test_every_source_unreadable_exits_without_a_successful_publication_summary(self):
+        plan = {"aaa": "browser-deadline", "bbb": "error", "ccc": "empty", "ddd": "error"}
+        code, output = self.run_pull(feeds=plan)
+        self.assertNotEqual(code, 0, output)
+        self.assertEqual(self.reads(), self.names)
+        self.assertEqual(self.jobs(), [])
+        self.assertNotIn("Scrape done:", output)
+        self.assertIn("0 of 4 job sources returned readable results", self.last_error)
 
 
 class WhenItStartsOver(Base):

@@ -751,7 +751,7 @@
   .bridge-notice-warn, .bridge-notice-error { border-color: var(--warn); }
   .deliver-to-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--line) 86%, transparent); border-radius: 10px; background: var(--eats-control); color: var(--text); font-size: 14px; font-weight: 800; text-align: left; }
   .deliver-to-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .deliver-to-btn[hidden], .location-row[hidden], .field-label[hidden], .field-hint[hidden] { display: none; }
+  .deliver-to-btn[hidden], .location-row[hidden], .field-label[hidden], .field-hint[hidden], #clearAddressBtn[hidden] { display: none; }
   .topbar .settings-btn { min-height: 44px; padding: 0 14px; margin-left: 8px; }
   .concierge-open-btn, .concierge-backdrop, .concierge-sheet-done { display: none; }
   .eats-settings-dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); width: min(560px, calc(100vw - 24px)); max-height: 85dvh; padding: 0; box-shadow: var(--eats-shadow-strong); }
@@ -821,6 +821,7 @@
             <button class="btn" id="locBtn" type="button">Use location</button>
           </div>
           <div class="field-hint" id="placeLine">Restaurants are found around this address.</div>
+          <button class="btn" id="clearAddressBtn" type="button" hidden>Clear saved address</button>
         </div>
         <div class="search-panel">
           <label class="field-label" for="query">Restaurants and cravings</label>
@@ -1071,16 +1072,49 @@ function showHeldBack(result) {
  * turn uses it (1.5.1; before, only Use location saved one, so every reload or second tile opened with the address empty).
  * A boot read never saves, and an unchanged address is not written again.
  */
+function updateSavedAddress(value) {
+  const write = async () => {
+    const saved = String((state.profile && state.profile.default_address) || '').trim();
+    if (value === saved) return false;
+    const result = await postJson(`${API}/profile`, { defaultAddress: value }).catch(() => null);
+    if (!result || result.httpStatus >= 400) return false;
+    state.profile = Object.assign({}, state.profile, { default_address: value });
+    state.editingAddress = false;
+    showHero();
+    return true;
+  };
+  const pending = (state.addressWrite || Promise.resolve()).then(write);
+  state.addressWrite = pending.catch(() => {});
+  return pending;
+}
+
 async function rememberAddress(address) {
   const value = String(address || '').trim();
-  const saved = String((state.profile && state.profile.default_address) || '').trim();
-  if (!value || value === saved) return false;
-  const result = await postJson(`${API}/profile`, { defaultAddress: value });
-  if (result.httpStatus >= 400) return false;
-  state.profile = Object.assign({}, state.profile, { default_address: value });
-  state.editingAddress = false;
-  showHero();
-  return true;
+  return value ? updateSavedAddress(value) : false;
+}
+
+async function clearSavedAddress() {
+  const button = $('#clearAddressBtn'), input = $('#address');
+  if (button.disabled) return false;
+  button.disabled = true;
+  const draft = input.value;
+  try {
+    if (!await updateSavedAddress('')) {
+      toast('The saved address could not be cleared. Try again.');
+      return false;
+    }
+    if (input.value === draft) input.value = '';
+    if (!input.value.trim()) {
+      state.place = null;
+      $('#feedLink').hidden = true;
+      await search($('#query').value.trim(), false, true);
+    }
+    input.focus();
+    toast('Saved address cleared.');
+    return true;
+  } finally {
+    button.disabled = false;
+  }
 }
 
 /** The hero headline is for a first visit; once an address is saved it collapses into a one-line Deliver to row. */
@@ -1094,6 +1128,7 @@ function showHero() {
   $('#addressFieldLabel').hidden = collapsed;
   $('.location-row').hidden = collapsed;
   $('#placeLine').hidden = collapsed;
+  $('#clearAddressBtn').hidden = !saved || collapsed;
 }
 
 async function search(query = '', refresh = false, readOnly = false) {
@@ -1110,6 +1145,7 @@ async function search(query = '', refresh = false, readOnly = false) {
   const result = readOnly
     ? await getJson(`${API}/search?q=${encodeURIComponent(query)}&address=${encodeURIComponent(address)}&limit=16`)
     : await postJson(`${API}/search`, { query, address, limit: 16, refresh: Boolean(refresh) });
+  if ($('#address').value.trim() !== address) return;
   if (searchFailed(result)) { state.restaurants = []; showSavedLine(null); showHeldBack(null); showUnavailable(result); publishContext(); return; }
   const items = result.items || [];
   state.place = result.place || null;
@@ -1292,6 +1328,7 @@ function wireOverlays() {
     const a = $('#address');
     if (a && a.focus) a.focus();
   });
+  $('#clearAddressBtn').addEventListener('click', () => { void clearSavedAddress(); });
   $('#eatsConciergeOpen').addEventListener('click', () => setConciergeSheet(true));
   $('#eatsConciergeDone').addEventListener('click', () => setConciergeSheet(false));
   $('#eatsConciergeBackdrop').addEventListener('click', () => setConciergeSheet(false));

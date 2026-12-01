@@ -10,6 +10,7 @@
   4 | maintainer@emeraldcoastsystemsgroup.com | Career opens as its own application: load the page frame (career-frame.js and its stylesheet), which draws Career's top bar and takes the whole window when the page is the top window or the cockpit frames it.
   5 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, change 15: the page drew one funnel that began with a count shared by everyone ("Sourced 225,871") and ran into the person's own steps, with "In-lane roles", "Qualified" and "Promoted" among its labels. It is three parts now. Your search is the person's own counts only, read from GET /jobs/stats: Saved, Prepared, Applied, Interview, Offer; with none of them it says "Save or apply to a job and your progress appears here" with Find jobs. How these jobs fit your résumé holds the numbers that come from the person's own scores, when there are any. The job market Career can see holds the shared numbers, says they are the same for everyone, and carries the period control, which only ever narrowed those. "In-lane roles" reads "Open technology and professional jobs", the engine's own description of that count (engine/jobhunter/lane.py). A read that fails says so in its own part. Guard: tests/career-insights-honest.test.mjs.
   7 | maintainer@emeraldcoastsystemsgroup.com | Use the canonical owner workflow Getting ready count and Interviewing name; unavailable preparation counts stay unknown rather than borrowing historical generated rows.
+  7 | maintainer@emeraldcoastsystemsgroup.com | Show the last confirmed shared job pull beside the market counts.
   6 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, changes 4, 12, 13 and 14: one name for each page. The page is titled and headed Job market (was Insights). Guard: tests/career-page-names.test.mjs.
 -->
 <html lang="en" data-theme="midnight" data-career-surface="insights-ui" data-ds-category="dashboard" data-ds-first-action="none"><head>
@@ -76,6 +77,7 @@
         </div>
       </div>
       <p class="note">Counts of open technology and professional jobs. They are the same for everyone who uses Career, and they are not your progress.</p>
+      <p id="market-pull-status" role="status">Checking the last successful pull…</p>
       <div id="market"><div class="empty">Loading…</div></div>
     </section>
   </div>
@@ -102,6 +104,28 @@ async function read(url){
     const res=await fetch(url), data=await res.json().catch(()=>({}));
     return res.ok?{ok:true,data}:{ok:false,why:data.error||data.detail||('HTTP '+res.status)};
   } catch(e){ return {ok:false,why:e.message}; }
+}
+/** Read once. The period filter changes job counts only. */
+async function loadPullStatus() {
+  const line = el('market-pull-status');
+  if (!line) return;
+  const result = await read('/api/career-hunter/run/refresh');
+  const data = result.data || {};
+  const publication = data.lastPublication;
+  const native = data.source === 'native-scheduler';
+  const { counts, sources } = publication || {};
+  const unreadable = counts && sources && sources.confirmed === 0 && counts.new === 0 && counts.refreshed === 0;
+  const timestamp = native ? publication?.publishedAt : data.lastCompletedAt;
+  if (!result.ok || unreadable || !timestamp || !Number.isFinite(Date.parse(timestamp))) {
+    line.textContent = unreadable
+      ? 'Last successful pull unavailable. The last published run returned no readable sources.'
+      : 'Last successful pull unavailable.';
+    return;
+  }
+  const time = document.createElement('time');
+  time.dateTime = timestamp;
+  time.textContent = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(timestamp));
+  line.replaceChildren('Last successful pull ', time);
 }
 /** @description Your search: the person's own counts and nothing shared. @param {object} result - read() of /jobs/stats. @returns {string} Markup. */
 function ownHtml(result){
@@ -173,5 +197,6 @@ if(typeof document.querySelectorAll==='function'){
   }
 }
 load();
+void loadPullStatus();
 </script>
 </body></html>

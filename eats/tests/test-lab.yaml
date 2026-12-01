@@ -23,6 +23,7 @@
 # 19 | maintainer@emeraldcoastsystemsgroup.com | 1.5.8: register reply-check (Eats' reply check, which the kernel calls after each concierge turn, flags a peanut dish the bot named for a diner with a saved peanut allergy).
 # 20 | maintainer@emeraldcoastsystemsgroup.com | Name Tier-B API tool ask-eats-concierge on its backing POST /api/eats/chat case routes-real-restaurants (AGY-24).
 # -----------------------------------------------------------------------------
+# 21 | maintainer@emeraldcoastsystemsgroup.com | Register clearing a saved delivery address and keeping the other profile fields.
 version: 1
 cases:
   - id: package-readiness
@@ -474,7 +475,7 @@ cases:
       maxMemoryMb: 1024
     installation: never
   - id: address-saved
-    name: The delivery address a diner types is kept
+    name: Save or clear a delivery address
     purpose: >-
       Drive the compiled POST /profile over a pool that refuses NULL in the NOT NULL list columns as the native store does, and run the page's own rememberAddress over a recording fetch.
     level: unit
@@ -486,7 +487,8 @@ cases:
         - tests/eats-routes-harness.js
     expected:
       - A first save of only the address answers 200 and reads back; a later save keeps the saved diet and cuisines.
-      - The page saves a typed address once, never an empty or unchanged one; a person-asked search and a concierge window turn (eatsTurnContext) save it, the boot read does not.
+      - A person-asked search and a concierge window turn save a new typed address once. Typing a blank field or booting the page makes no write.
+      - EATS-CLEAR-SAVED-ADDRESS-001 removes the saved address across reload, keeps the other profile fields, and handles a failed or concurrent save.
     prerequisites:
       - runner:node-test
     sideEffects: none

@@ -80,6 +80,7 @@
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Give slow CAD handoffs a safe list link and keep an uncertain write from being repeated.
  * 26 | maintainer@emeraldcoastsystemsgroup.com | Upload the first photos to the exact new object before any list refresh and keep progress visible.
  * 25 | maintainer@emeraldcoastsystemsgroup.com | Open the first photo chooser during the direct click and create the object only after selection.
+ * 27 | maintainer@emeraldcoastsystemsgroup.com | Distinguish same-name scans in the object picker by date and saved object ID.
  */
 (function () {
   'use strict';
@@ -271,15 +272,34 @@
   const fmt = (v, d) => (Number.isFinite(Number(v)) ? Number(v).toFixed(d === undefined ? 1 : d) : '—');
 
   // ── Jobs ────────────────────────────────────────────────────────────────────
+  function objectNotes(jobs) {
+    const key = job => job.title.trim().replace(/\s+/g, ' ').toLowerCase();
+    const counts = new Map();
+    for (const job of jobs) counts.set(key(job), (counts.get(key(job)) || 0) + 1);
+    return jobs.map(job => {
+      if (counts.get(key(job)) < 2) return '';
+      const created = Date.parse(job.created_at);
+      const shortId = '#' + job.job_id.slice(0, 8);
+      if (!Number.isFinite(created)) return shortId;
+      const date = new Date(created).toLocaleString(undefined, {
+        month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+      });
+      return 'Created ' + date + ' · ' + shortId;
+    });
+  }
   async function loadJobs() {
     state.jobs = (await api('/jobs')).jobs;
     const list = $('job-list');
     list.replaceChildren();
     if (!state.jobs.length) list.appendChild(el('p', { class: 'muted', text: 'No objects yet.' }));
-    state.jobs.forEach((job) => {
+    const notes = objectNotes(state.jobs);
+    state.jobs.forEach((job, index) => {
+      const title = el('span', { class: 'job-title', text: job.title });
+      const name = el('span', { class: 'job-name' }, [title]);
+      if (notes[index]) name.appendChild(el('span', { class: 'job-note', text: notes[index] }));
       // A choice puts the object in view: on a phone the Objects sheet closes, even when it is the object already open.
       const item = el('button', { class: 'job-item' + (state.job && state.job.job_id === job.job_id ? ' active' : ''), onclick: () => { scanEditor?.showPanel(null); void openJob(job.job_id).catch(e=>toast(e.message,'error')); } }, [
-        el('span', { class: 'job-title', text: job.title }),
+        name,
         el('span', { class: 'badge ' + job.state, text: job.state }),
       ]);
       list.appendChild(item);

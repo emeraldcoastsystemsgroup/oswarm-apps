@@ -25,6 +25,7 @@
 # 3 | maintainer@emeraldcoastsystemsgroup.com | End a full pull with the nightly source review, and expose it as its own command.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | Expose candidate-facing posted-date freshness for bounded manual score runs while preserving the incremental first-seen window.
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Retain per-source pull health and guarded content deltas across existing ingestion paths.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Fail the full pull when all attempted sources returned unreadable results.
 from __future__ import annotations
 
 from . import closures, pull_checkpoint, pull_details, source_maintenance, source_memory, source_requests, source_review
@@ -33,6 +34,7 @@ import csv
 import json
 import sys
 from collections import Counter
+from functools import partial
 
 from . import ats, config, db, discover, enrich, match, resolve, seeds, stories
 
@@ -246,7 +248,7 @@ def _scrape_source(r, pull):
     return added
 
 
-def cmd_scrape(a):
+def cmd_scrape(a, *, require_readable=False):
     db.init_db()
     dropped0 = db.dropped_fields()
     # Programmatic callers scrape one company and pass no `all`.
@@ -263,6 +265,8 @@ def cmd_scrape(a):
     for r in rows:
         if not pull or pull.claim(r):
             totals.update(_scrape_source(r, pull))
+    if require_readable and full and totals["unconfirmed"] and not (totals["confirmed"] or totals["new"] or totals["seen"]):
+        raise SystemExit(f"Career pull failed: 0 of {totals['unconfirmed']} job sources returned readable results.")
     described = pull_details.stage(pull, rows) if full else {"detail_reads": 0}
     tail = f" {totals['skipped']} skipped (no title)." if totals["skipped"] else ""
     if described["detail_reads"]:
@@ -843,7 +847,7 @@ def build_parser():
     s = sub.add_parser("scrape"); s.add_argument("--company"); s.add_argument("--list"); s.add_argument("--all", action="store_true")
     s.add_argument("--limit", type=int)
     s.add_argument("--fresh", action="store_true", help="with --all: read every source, even if a stopped pull could continue")
-    s.set_defaults(func=cmd_scrape)
+    s.set_defaults(func=partial(cmd_scrape, require_readable=True))
 
     s = sub.add_parser("source-review", help="recheck sources the pull could not read and write the report")
     s.add_argument("--max-sources", type=int); s.set_defaults(func=cmd_source_review)

@@ -84,6 +84,7 @@
 # 0.10.8 | maintainer@emeraldcoastsystemsgroup.com | Give slow and unconfirmed CAD handoffs a safe way to check the part list.
 # 0.10.9 | maintainer@emeraldcoastsystemsgroup.com | Open the cold photo chooser immediately and create only after a file selection.
 # 11 | maintainer@emeraldcoastsystemsgroup.com | 0.10.10: Attach first photos before refreshing the saved-object list.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 0.10.11: Distinguish same-name saved objects in the browser and phone picker.
 name: scan-to-print
 suite: ai-engineering   # ADR-097: primary catalog shelf — exactly one
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -106,7 +107,7 @@ description: >-
   turned auto-start on. The geometry is deterministic — silhouettes carve a voxel
   grid, the grid becomes the mesh and the drawing — and the same occupancy grid
   accepts depth and LiDAR input, so it is the building block a scanner plugs into.
-version: 0.10.10
+version: 0.10.11
 status: active
 scope: person
 

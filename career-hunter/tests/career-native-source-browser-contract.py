@@ -1,8 +1,9 @@
 # CHANGE LOG
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Prove native browser dispatch, complete payload parsing, explicit source failures and immutable existing jobs through real disposable SQLite.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | A read stopped by a site's human check or sign-in page before any job is recorded as failed under that cause and leaves stored jobs open; one that still read jobs keeps them.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | A real hung reader and its detached child die before another source can run.
 from __future__ import annotations
-import json,os,sys,tempfile,unittest,subprocess
+import json,os,signal,sys,tempfile,unittest,subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -26,6 +27,7 @@ class NativeSource(unittest.TestCase):
         self.env=patch.dict(os.environ,{'JOBHUNTER_BROWSER_NATIVE':'1','JOBHUNTER_BROWSER_NODE':'/usr/bin/node','JOBHUNTER_BROWSER_EXECUTABLE':'/fixture/browser/chrome',
           'OSHAL_ADMIN_TOKEN':'must-not-reach-browser','CAREER_RAIL_GRANT':'must-not-reach-browser','ANTHROPIC_API_KEY':'must-not-reach-browser'})
         self.env.start();self.addCleanup(self.env.stop)
+        self.addCleanup(db._portable_paths.clear)
 
     def run_browser(self,value=None,**result):
         response=SimpleNamespace(returncode=0,stdout=json.dumps(evidence() if value is None else value),stderr='',**result)
@@ -104,6 +106,34 @@ class NativeSource(unittest.TestCase):
         with patch.object(native_browser.subprocess,'Popen',return_value=child),patch.object(native_browser.os,'killpg') as kill:
             with self.assertRaisesRegex(SystemExit,'browser_process_deadline'):native_browser.scrape(URL,80)
         kill.assert_called_once_with(919191,native_browser.signal.SIGKILL)
+
+    def test_real_deadline_reaps_detached_child_and_next_reader_runs(self):
+        pid_file = Path(self.temp.name) / 'owned-detached-reader'
+        hung = (
+            'import pathlib,subprocess,sys,time; '
+            'child=subprocess.Popen([sys.executable,"-c","import time; time.sleep(15)",sys.argv[1]],'
+            'start_new_session=True,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); '
+            'pathlib.Path(sys.argv[1]).write_text(str(child.pid)); time.sleep(15)'
+        )
+        child_pid = None
+        try:
+            with patch.object(native_browser, 'PROCESS_TIMEOUT', 0.7):
+                before = native_browser._run([sys.executable, '-c', hung, str(pid_file)], '', dict(os.environ))
+            child_pid = int(pid_file.read_text())
+            self.assertEqual((before.returncode, before.stderr.strip()), (2, 'browser_process_deadline'))
+            self.assertFalse(Path('/proc', str(child_pid)).exists(), 'detached browser is dead and reaped')
+            after = native_browser._run([sys.executable, '-c', 'print("next source")'], '', dict(os.environ))
+            self.assertEqual((after.returncode, after.stdout.strip()), (0, 'next source'))
+        finally:
+            if child_pid is None and pid_file.exists():
+                child_pid = int(pid_file.read_text())
+            if child_pid is not None:
+                try:
+                    command = Path('/proc', str(child_pid), 'cmdline').read_bytes().split(b'\0')
+                    if os.fsencode(pid_file) in command:
+                        os.kill(child_pid, signal.SIGKILL)
+                except (FileNotFoundError, ProcessLookupError):
+                    pass
 
     def test_real_language_teaching_titles_and_single_schema_posting_keep_employer_evidence(self):
         description='<p>Teach English literature.</p><p>Master degree required. '+('Employer-specific evidence. '*200)+'</p>'

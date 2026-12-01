@@ -3,6 +3,7 @@
 2 | maintainer@emeraldcoastsystemsgroup.com | Add, Remove and Put back: an added employer is made once and read the same night, a removed one closes its jobs and is left out of the pull, the source review, the no-feed count and every seed list until it is put back.
 3 | maintainer@emeraldcoastsystemsgroup.com | The helper's full pull leaves out source maintenance as it leaves out the source review: maintenance looks up employers with no board, and the employer one case adds with an unreadable link would be read over the real network. Maintenance has its own contract in career-source-maintenance.py.
 4 | maintainer@emeraldcoastsystemsgroup.com | Conditional source decisions bind exact action identity under a real SQLite writer transaction; stale, recovered, bypassed and duplicate requests cannot archive a source.
+5 | maintainer@emeraldcoastsystemsgroup.com | Keep an independent successful source in the interrupted change publication fixture.
 """
 import json
 import os
@@ -613,12 +614,14 @@ def fetch(kind, token):
         os.kill(os.getpid(), signal.SIGKILL)
     if token == "newboard":
         return memory.Feed([{"ats_job_id": "a", "title": "Role a", "url": "https://jobs.example/a"}], complete=True, reason=None)
+    if token == "heldboard" and os.environ.get("READ_OTHER_BOARD") == "1":
+        return memory.Feed([{"ats_job_id": "b", "title": "Role b", "url": "https://jobs.example/b"}], complete=True, reason=None)
     return memory.Feed([], reason="empty_unconfirmed")
 
 ingest = memory.ingest
 def ingest_then_die(conn, company_id, rows):
     counts = ingest(conn, company_id, rows)
-    if kill == "writing":
+    if kill == "writing" and rows[0]["ats_job_id"] == "a":
         os.kill(os.getpid(), signal.SIGKILL)
     return counts
 
@@ -629,10 +632,11 @@ cli.main()
 
 
 class AKilledPull(Base):
-    def run_child(self, kill=None):
+    def run_child(self, kill=None, read_other_board=False):
         env = {"JOBHUNTER_CORPUS_DB": str(self.root / "corpus.db"), "JOBHUNTER_USER_DB": str(self.root / "ingest.db"), "JOBHUNTER_DATA": str(self.root),
                "JOBHUNTER_STORE": "sqlite", "JOBHUNTER_MULTIUSER": "1", "JOBHUNTER_SOURCE_REQUESTS": str(self.folder), "PATH": os.environ.get("PATH", ""),
-               "HOME": str(self.root), "PYTHONDONTWRITEBYTECODE": "1", "KILL_ON": kill or "", "FETCH_LOG": str(self.root / "fetched.log"),
+               "HOME": str(self.root), "PYTHONDONTWRITEBYTECODE": "1", "KILL_ON": kill or "",
+               "READ_OTHER_BOARD": str(int(read_other_board)), "FETCH_LOG": str(self.root / "fetched.log"),
                "PYTHONPATH": os.pathsep.join([str(ROOT / "engine"), *os.environ.get("PYTHONPATH", "").split(os.pathsep)])}
         return subprocess.run([sys.executable, "-c", CHILD], env=env, capture_output=True, text=True, timeout=60, cwd=self.temp.name)
 
@@ -661,8 +665,9 @@ class AKilledPull(Base):
         self.hand()
         for _ in range(requests.MAX_ATTEMPTS):
             self.assertEqual(self.run_child(kill="writing").returncode, -9)
-        done = self.run_child(kill="writing")
+        done = self.run_child(kill="writing", read_other_board=True)
         self.assertEqual(done.returncode, 0, "the pull is no longer held back: " + done.stderr)
+        self.assertIn("Scrape done: 1 new", done.stdout)
         self.assertEqual(self.outcome()["outcome"], "interrupted")
         self.assertEqual(self.company()["ats_token"], "oldboard")
 

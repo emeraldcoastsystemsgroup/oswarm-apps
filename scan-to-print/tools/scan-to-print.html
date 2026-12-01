@@ -201,7 +201,9 @@
   .export-row small { margin-left: auto; color: var(--stp-muted); font-size: 12px; }
   .job-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 44px; text-align: left; padding: 8px 12px; margin-bottom: 4px; border: 1px solid var(--stp-line); border-radius: 10px; background: var(--stp-panel); color: var(--stp-text); font: inherit; font-size: 14px; cursor: pointer; }
   .job-item.active { border-color: var(--stp-accent); box-shadow: inset 3px 0 0 var(--stp-accent); }
-  .job-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job-name { min-width: 0; }
+  .job-title, .job-note { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job-note { color: var(--stp-muted); font-size: 12px; }
   .badge { font-size: 12px; line-height: 16px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--stp-line); color: var(--stp-muted); white-space: nowrap; }
   .badge.reconstructed { border-color: var(--stp-ok); color: var(--stp-ok); }
   .badge.failed { border-color: var(--stp-danger); color: var(--stp-danger); }

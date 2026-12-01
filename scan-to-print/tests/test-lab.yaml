@@ -41,6 +41,7 @@
 # 35 | maintainer@emeraldcoastsystemsgroup.com | 0.10.3: register wave-c2-b5-b7-b12 proving live print progress read-back across OctoPrint, Moonraker, PrusaLink, and Bambu (B5), one-sided dome/jittered-rim point-cloud base sealing with arch leak control and LiDAR tab placement (B7), and rotating-box video frame suggestion routes + one-click confirmation UI (B12).
 # 36 | maintainer@emeraldcoastsystemsgroup.com | 0.10.4: register engine-fiducial proving deterministic square fiducial detection, scale-anchor registration within 1 voxel without ruler entry, `dimensionSources` reporting `fiducial`, and zero-false-positive negative controls (B3).
 # 37 | maintainer@emeraldcoastsystemsgroup.com | Register safe recovery for slow or uncertain CAD creation and bounded outline reads.
+# 38 | maintainer@emeraldcoastsystemsgroup.com | Register exact selection of same-name objects in the phone object picker.
 version: 1
 cases:
   - id: package-readiness
@@ -1173,6 +1174,7 @@ cases:
       - One primary action on the first screen; three thumbnails with naturalWidth > 0; the checklist fills; Make 3D model appears.
       - MEDIA-SCAN-PHOTO-PICK-FIRST-001 opens Choose photos before any object write and creates exactly once after selection.
       - MEDIA-SCAN-UPLOAD-ORDER-001 attaches the selected photo to the exact new job even while the saved-object list read is delayed.
+      - MEDIA-SCAN-DUPLICATE-OBJECT-LABEL-001 distinguishes same-name objects and opens the saved ID the person chose.
       - "0.8.7 and 0.9.0: a 2 · Scale width field sits above Make 3D model, which waits for it; one width builds the model to Download STL; the app bar names the object, not the app; a reload reopens the object open in the tab; choosing an object closes the Objects sheet; removing a photo asks in an in-page sheet, never a native dialog."
     prerequisites:
       - runner:node

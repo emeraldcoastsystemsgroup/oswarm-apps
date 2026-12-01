@@ -6,6 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Insights is honest about whose numbers are whose (judge's report 2026-11-11, change 15: one funnel began with a count shared by everyone and ran into the person's own steps). The shipped tools/career-insights.html in Chromium, at 1440x900 and 412x915. The market answer is the served readAnalytics over real SQLite built from the engine's own schema, so the page is held to the shape the route really gives; the person's counts are a fixture in the shape GET /jobs/stats gives. Your search shows only Saved, Prepared, Applied, Interview and Offer, with no shared total in it; with none of those it says what will appear and offers Find jobs; the shared numbers sit under "The job market Career can see", say they are the same for everyone, and own the period control; the numbers that come from the person's own scores have their own heading; "In-lane roles", "Sourced", "Qualified" and "Promoted" are gone; each part reports its own failed read.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Match canonical Getting ready to the actual owner workflow queued count, including known zero versus unavailable, with canonical Interviewing wording.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Page names, judge's report 2026-11-11 (tests/career-page-names.test.mjs holds them): the fixture's not-ready answer is the reason the route now gives.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Show when the shared job pull last succeeded and refuse to label an all-unreadable publication as successful.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -53,6 +54,7 @@ function marketAnswer(days) {
 function insights(state) {
   return ({ url }) => {
     const p = url.pathname;
+    if (p === '/api/career-hunter/run/refresh') return { json: state.refresh || { observationAvailable: false } };
     if (p === '/api/career-hunter/jobs/stats') return typeof state.stats === 'number' ? { status: state.stats, json: { error: 'stats failed' } } : { json: state.stats };
     if (p === '/api/career-hunter/analytics') {
       if (state.market) return { status: state.market, json: { error: 'Job market is not ready yet: the job list gains the index this page reads at its next nightly refresh.', reason: 'insights_index_missing' } };
@@ -138,4 +140,46 @@ for(const queued of [2,0,null,undefined])test('G14: Getting ready reads the owne
     assert.deepEqual(await rows(page),[['Saved','7'],['Getting ready',queued===null||queued===undefined?'Unavailable':String(queued)],['Applied','2'],['Interviewing','3'],['Offer','0']]);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   }finally{await context.close();}
+});
+
+
+test('Job market names the last successful pull even while another run is failing', async () => {
+  const publishedAt = '2026-12-01T07:00:00.000Z';
+  const refresh = { source: 'native-scheduler', observationAvailable: true, status: 'failed',
+    lastPublication: { publishedAt, counts: { new: 0, refreshed: 12, closed: 0 }, sources: { confirmed: 2, unconfirmed: 3 } } };
+  const { page, context, calls } = await openScreen(browser, 'career-insights.html', insights({ stats: SEARCHING, refresh }), PHONE);
+  try {
+    const status = page.locator('#market-pull-status');
+    await status.locator('time').waitFor({ timeout: 2500 });
+    assert.match(await status.innerText(), /^Last successful pull /);
+    assert.equal(await status.locator('time').getAttribute('datetime'), publishedAt);
+    await page.getByRole('tab', { name: '7 days', exact: true }).tap();
+    await page.waitForFunction(() => document.querySelector('#market .stat .v').textContent === '12');
+    assert.equal(calls.filter(call => call.path === '/api/career-hunter/run/refresh').length, 1);
+  } finally { await context.close(); }
+});
+
+test('Job market does not call an all-unreadable old publication a successful pull', async () => {
+  const refresh = { source: 'native-scheduler', observationAvailable: true, status: 'failed',
+    lastPublication: { publishedAt: '2026-11-24T07:57:54.000Z',
+      counts: { new: 0, refreshed: 0, closed: 0 }, sources: { confirmed: 0, unconfirmed: 1142 } } };
+  const { page, context } = await openScreen(browser, 'career-insights.html', insights({ stats: SEARCHING, refresh }), DESKTOP);
+  try {
+    const status = page.getByText('Last successful pull unavailable. The last published run returned no readable sources.', { exact: true });
+    await status.waitFor({ timeout: 2500 });
+    assert.equal(await page.locator('#market-pull-status time').count(), 0);
+  } finally { await context.close(); }
+});
+
+
+test('Job market reports the verified native publication timestamp even without optional counters', async () => {
+  const publishedAt = '2026-12-01T07:01:00.000Z';
+  const refresh = { source: 'native-scheduler', observationAvailable: true, status: 'idle',
+    lastPublication: { publishedAt, counts: null, sources: null } };
+  const { page, context } = await openScreen(browser, 'career-insights.html', insights({ stats: SEARCHING, refresh }), DESKTOP);
+  try {
+    const time = page.locator('#market-pull-status time');
+    await time.waitFor();
+    assert.equal(await time.getAttribute('datetime'), publishedAt);
+  } finally { await context.close(); }
 });
