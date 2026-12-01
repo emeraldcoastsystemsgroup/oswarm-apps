@@ -47,6 +47,7 @@
 # 17 | maintainer@emeraldcoastsystemsgroup.com | 0.5.7: register actual STEP reader round-trip geometry and malformed-control acceptance; no engine or application runtime change.
 # 18 | maintainer@emeraldcoastsystemsgroup.com | 0.5.9: bind part actions before readiness and serialize background model refresh.
 # 19 | maintainer@emeraldcoastsystemsgroup.com | 0.5.10: Load engineering drawings on demand for the selected revision.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | 0.5.11: Recover the editor after a temporary module fetch failure.
 name: cad-studio
 suite: ai-engineering   # ADR-097: primary catalog shelf — exactly one
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -61,7 +62,7 @@ rating:
       degrade: disable
 displayName: CAD Studio
 description: "Build parametric CAD parts with selectable base and feature properties, native geometry rebuilds and STEP exports."
-version: 0.5.10
+version: 0.5.11
 status: active
 scope: person
 

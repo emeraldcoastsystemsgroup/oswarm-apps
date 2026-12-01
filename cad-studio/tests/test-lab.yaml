@@ -1,4 +1,5 @@
 # CHANGE LOG
+# 22 | maintainer@emeraldcoastsystemsgroup.com | Register recovery of the same CAD part after a temporary editor startup asset failure.
 # 21 | maintainer@emeraldcoastsystemsgroup.com | Register on-demand engineering drawings for the saved part.
 # 2026-11-05 | maintainer@emeraldcoastsystemsgroup.com | Run native first-use/readiness/owner-preserving UI regression beside the transport contract.
 # -----------------------------------------------------------------------------
@@ -202,6 +203,7 @@ cases:
       - MEDIA-CAD-POLL-BACKPRESSURE-001 allows one background read at a time and resumes refreshing once it settles.
       - MEDIA-CAD-STEP-BUSY-001 keeps the open part when its saved STEP link returns 503 and lets the user retry the same revision.
       - MEDIA-CAD-DRAWINGS-DEMAND-001 requests engineering drawings only when opened and reuses the same saved drawings on reopen.
+      - MEDIA-CAD-EDITOR-BOOT-001 reopens the exact part after a transient editor module failure and offers a visible retry after a second failure, without writing a part.
       - A late response for another part or retired revision cannot replace the selected part or its preview.
       - Deletion clears the selected preview while late deletion replies cannot hide another part.
       - Background refresh preserves newer unsaved feature input.

@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 18 | maintainer@emeraldcoastsystemsgroup.com | Recover from a transient editor module failure and keep a visible retry on startup failure.
  * 17 | maintainer@emeraldcoastsystemsgroup.com | Read engineering drawings only when their disclosure is open.
  * 2026-11-05 | maintainer@emeraldcoastsystemsgroup.com | Show automatic first-use preparation and bounded readiness-only refresh; never retry a model write or claim an untouched engine is connected.
  * -----------------------------------------------------------------------------
@@ -812,16 +813,38 @@
     $('mesh-upload').addEventListener('change', (ev) => { uploadMesh(ev.target.files[0]); ev.target.value = ''; });
     $('save-settings').addEventListener('click', saveSettings);
   }
-  async function boot() {
-    wirePartActions();
-    window.addEventListener('pagehide', stopEnginePoll);
-    const {bindCadFoundation}=await import('/api/cad-studio/assets/editor-foundation-adapter.mjs');
+  async function loadEditorModule() {
+    const url = BASE + '/assets/editor-foundation-adapter.mjs';
+    try { return await import(url); }
+    catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      return import(url + '?retry=' + Date.now());
+    }
+  }
+  function showEditorStartupFailure() {
+    $('engine-pill').textContent = 'Editor unavailable';
+    $('part-menu').disabled = true;
+    $('export-model').hidden = true;
+    $('cancel-rebuild').hidden = true;
+    $('empty-panel').replaceChildren(
+      el('p', { role: 'status', text: 'The CAD editor could not load. Retry to open the same page.' }),
+      el('button', { class: 'primary', type: 'button', text: 'Retry opening CAD Studio', onclick: () => location.reload() }),
+    );
+  }
+  async function bindEditor() {
+    const {bindCadFoundation}=await loadEditorModule();
     editorFoundation=await bindCadFoundation({state,createPart:()=>createModel(),dirty:()=>featureDraft()||densityDirty(),prepare:prepareDocumentHandoff,selectBase:()=>{if(featureDraft())return toast('Save or cancel the feature form before selecting the base.','error');endEdit();editorFoundation.refresh();},changeProperty:async(key,value)=>{
       const intent=selection(),m=state.model,feature=m.features.find(f=>f.id===state.editing);let path='/models/'+m.model_id,body;
       if(feature){body=key==='label'?{label:value}:key==='enabled'?{enabled:value}:{params:{[key.slice(6)]:typeof feature.params[key.slice(6)]==='object'?JSON.parse(value):value}};path+='/features/'+feature.id;}
       else body=key==='title'?{title:value}:key==='density'?{settings:{densityGcm3:value}}:{base:{...m.base,[key.slice(5)]:value}};
       const out=await api(path,{method:'PATCH',json:body,rebuilds:intent.modelId});if(!applyResponse(out,intent))throw new Error('The part changed while rebuilding.');if(out.build&&out.build.ok===false)throw new Error(buildWords(out.build));if(feature){const latest=state.model.features.find(f=>f.id===feature.id);if(latest)beginEdit(latest);}
     }});
+  }
+  async function boot() {
+    wirePartActions();
+    window.addEventListener('pagehide', stopEnginePoll);
+    try { await bindEditor(); }
+    catch { showEditorStartupFailure(); return; }
     viewportTools = window.CadViewportTools ? window.CadViewportTools.initCadViewportTools(window.CadStudioApp) : null;
     $('views').closest('details')?.addEventListener('toggle', (event) => {
       if (event.currentTarget.open && state.model) renderViews(state.model);

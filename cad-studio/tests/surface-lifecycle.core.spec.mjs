@@ -11,6 +11,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | CAD controls respond during a delayed readiness check and background detail reads stay serial.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Keep the CAD editor open when a saved artifact returns the gateway busy response.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Check that hidden engineering drawings do not compete with the selected part preview or export.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Recover an existing part after an editor module fetch fails.
  */
 import { test, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -329,3 +330,24 @@ test('MEDIA-CAD-DRAWINGS-DEMAND-001 defers closed engineering views and reuses t
   await frames();
   assert.equal(requests().length, keys.length, 'opening the same saved views keeps the existing images');
 });
+
+for (const refusals of [1, 2]) {
+  test(`MEDIA-CAD-EDITOR-BOOT-001 opens the original part after ${refusals} failed editor asset reads`, async () => {
+    let reads = 0;
+    const opening = await context.newPage();
+    await opening.route(url => url.pathname.endsWith('/editor-foundation-adapter.mjs'), route => {
+      return ++reads <= refusals ? route.fulfill({ status: 502, body: 'Temporary gateway failure' }) : route.fallback();
+    });
+    await opening.goto(f.origin + '/api/cad-studio/app?model=' + IDS[0]);
+    if (refusals === 2) {
+      const retry = opening.getByRole('button', { name: 'Retry opening CAD Studio', exact: true });
+      await retry.waitFor({ timeout: 4000 });
+      assert.equal(await opening.getByRole('status').filter({ hasText: 'The CAD editor could not load' }).count(), 1);
+      await retry.click();
+    }
+    await opening.locator('#model-heading').filter({ hasText: 'Alpha part' }).waitFor({ timeout: 5000 });
+    assert.equal(reads, refusals + 1);
+    assert.deepEqual(f.requests.filter(request => request.method !== 'GET'), []);
+    assert.ok(f.requests.some(request => request.path.endsWith('/models/' + IDS[0])));
+  });
+}

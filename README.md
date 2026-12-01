@@ -162,7 +162,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 |---|---|---|---|---|
 | **Aero Lab** | [`aero-lab/`](aero-lab/) | 1.4.7 | ready | Persistent-flight design lab — shape a solar-endurance aircraft with real sliders (span, area, aspect ratio, battery, cells, buoyancy fraction, site, season), run it through the validated aerosim engine (wing polar, 24 h energy limit cycle, admissibility screen), read the verdict with real plots (SOC trace, polar, drag buildup, margins), and download the build package (STL / DXF / BOM). |
 | **AI Bake-Off** | [`bake-off/`](bake-off/) | 1.1.9 | ready | Race one job across every AI lane you already have — each bot x harness x provider pairing — grade every output on the shared quality judge against your own rubric, and get one recommendation: the cheapest lane that still clears your quality bar, and what switching saves per month. |
-| **CAD Studio** | [`cad-studio/`](cad-studio/) | 0.5.10 | ready | Build parametric CAD parts with selectable base and feature properties, native geometry rebuilds and STEP exports. |
+| **CAD Studio** | [`cad-studio/`](cad-studio/) | 0.5.11 | ready | Build parametric CAD parts with selectable base and feature properties, native geometry rebuilds and STEP exports. |
 | **Capability Ideator** | [`capability-ideator/`](capability-ideator/) | 1.1.9 | ready | Discover sourced tools and integration opportunities for business processes, grounded in installed applications and explicit connection requirements. |
 | **Circuit Lab** | [`circuit-lab/`](circuit-lab/) | 0.9.6 | ready | A local circuit and mechanism lab the swarm can drive. |
 | **Cloud** | [`cloud/`](cloud/) | 1.3.1 | ready | Inspect and operate your Google Cloud by chat. |
