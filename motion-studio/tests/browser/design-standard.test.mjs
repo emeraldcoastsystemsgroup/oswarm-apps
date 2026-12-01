@@ -6,6 +6,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | The concierge each case opens is asserted by its address (the coordinator's rule after Roger's 2026-11-17 02:22Z report, where a concierge opened as another application's): the one chat window, /api/jarvis/?concierge=motion-studio&bot=motion-editor, read with scripts/one-chat-window/today-host.mjs windowAddress.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Replay the original browser Undo after the source committed and its reply was lost.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Verify that the phone export uses the saved work area and offers the full composition.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Keep render receipts with the composition that created them.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -123,6 +124,47 @@ test('Motion export sends the saved work area or an explicitly selected full com
  assert.notEqual(fullBody.requestKey, limitedBody.requestKey);
  assert.equal(Object.hasOwn(fullBody, 'startTick'), false);
  assert.equal(Object.hasOwn(fullBody, 'endTick'), false);
+});
+
+test('Motion Export shows only the selected composition’s render', async t => {
+ const { page, press } = await open(t, { viewport: { width: 1400, height: 1000 } });
+ await addText(page, press);
+ const exportDialog = page.getByRole('dialog', { name: 'Export' });
+ const projectMenu = page.getByRole('button', { name: /^Composition:/ });
+ const jobId = '00000000-0000-4000-8000-000000000023';
+ let source;
+ await page.route('**/render-jobs', route => {
+  source = route.request().postDataJSON();
+  return route.fulfill({ json: { render: {
+   id: jobId, project: source.project, revision: source.revision, compId: source.compId,
+   documentSha256: 'f'.repeat(64), format: 'mp4', state: 'failed',
+   frames: 3, completedFrames: 0, maxSide: 320, error: 'motion_export_timeout',
+  } } });
+ });
+ const openExport = () => press(page.getByRole('button', { name: 'Render', exact: true }));
+ const closeExport = () => press(exportDialog.getByRole('button', { name: 'Done', exact: true }));
+ await openExport();
+ await press(exportDialog.getByRole('button', { name: 'Start render', exact: true }));
+ await exportDialog.getByText(new RegExp(jobId)).waitFor();
+ assert.match(await exportDialog.getByRole('link', { name: 'Open rendered source revision' }).getAttribute('href'), new RegExp(source.project));
+ await closeExport();
+ await press(projectMenu);
+ await press(page.getByRole('menuitem', { name: 'New', exact: true }));
+ await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Independent export');
+ await addText(page, press);
+ await openExport();
+ assert.equal(await exportDialog.getByText(new RegExp(jobId)).count(), 0);
+ assert.equal(await exportDialog.getByRole('link', { name: 'Open rendered source revision' }).count(), 0);
+ assert.equal(await exportDialog.getByRole('button', { name: 'Start render', exact: true }).isEnabled(), true);
+ assert.equal(await exportDialog.getByRole('button', { name: 'Refresh render', exact: true }).isEnabled(), false);
+ await closeExport();
+ await press(projectMenu);
+ await press(page.getByRole('menuitem', { name: 'Open…', exact: true }));
+ await press(page.getByRole('button', { name: 'Untitled composition', exact: true }));
+ await page.locator('#revision').filter({ hasText: 'Untitled composition · revision 2' }).waitFor();
+ await press(page.getByRole('dialog', { name: 'Your compositions' }).getByRole('button', { name: 'Done', exact: true }));
+ await openExport();
+ await exportDialog.getByText(new RegExp(jobId)).waitFor();
 });
 
 test('with a composition saved the first screen is the list, newest first, with one + New that opens a blank composition',{timeout:180000},async t=>{

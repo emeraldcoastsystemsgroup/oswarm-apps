@@ -7,6 +7,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | The refusal copy names the installation's fact (no Uber rail, no Uber connector exists here) and never says a connection can be added; the pin helpers the surface now sends with each request load with it.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | estimate() first settles the field lookups still in flight (the first-tap race, tests/rides-geocode-race.test.js), so the shipped `geocodes` state and settleGeocodes load with it.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.5.9: the page has no chat of its own (the Rides Concierge is the kernel's one chat window, whose turns the kernel answers), so sendChat and its stubs leave this suite; the refused estimate and hand-off are still said as not connected.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Read the current fare refusal from the estimate message.
  *
  * Dependency-free `node --test` suite (the store-CI contract: plain node, no install).
  */
@@ -65,9 +66,9 @@ test('a refused fare estimate says Uber is not connected, not that an address di
   const page = surface(html, NAMES, () => REFUSED, stubs());
   await page.fns.estimate();
   assert.match(page.el('#options').innerHTML, /no Uber rail \(no Uber connector exists here\)/);
-  assert.match(page.el('#mapHelp').textContent, /Unavailable/);
-  assert.doesNotMatch(page.el('#mapHelp').textContent, /connection is added|\/utilities|connect it/i);
-  assert.doesNotMatch(page.el('#mapHelp').textContent, /did not resolve/);
+  assert.match(page.el('#estimateIssue').textContent, /Unavailable/);
+  assert.doesNotMatch(page.el('#estimateIssue').textContent, /connection is added|\/utilities|connect it/i);
+  assert.doesNotMatch(page.el('#estimateIssue').textContent, /did not resolve/);
 });
 
 test('a refused hand-off says it was refused here', async () => {

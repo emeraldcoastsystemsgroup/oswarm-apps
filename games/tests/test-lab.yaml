@@ -1,0 +1,24 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register the installed Games launcher’s existing readiness smoke.
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed Games launcher readiness
+    purpose: Check the immutable package identity of the launcher used to open D&D or Game Show.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - CATALOG-GAMES-LAUNCHER-001. The service-authenticated readiness route identifies the installed Games package and its declared version.
+      - Match creation, initiative and scoring are exercised by the D&D and Game Show suites.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke

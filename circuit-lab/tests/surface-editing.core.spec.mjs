@@ -49,6 +49,7 @@
  *                     |                             | the design is saved and solved; clicking one pin then another
  *                     |                             | wires them; Delete removes the selected wire; the inspector
  *                     |                             | edits a property and the run count advances; no page errors.
+ * 12 | maintainer@emeraldcoastsystemsgroup.com | Rename the open circuit with the keyboard and keep the stored name on cancel.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | A setup that fails part-way no longer hangs the suite to its time limit: teardown is null-safe and closes the fake engine it did start. In the Test Lab sandbox a missing catalog file failed setup after the engine was listening, and the open socket held the run for 120 s.
  *
  * FRAMEWORK-COUPLED: needs a core checkout for express and playwright. Not part of the store-CI
@@ -85,6 +86,48 @@ test('an example opens: parts drawn, wires drawn, readings from the solver', asy
   assert.match(await page.locator('table.readings').innerText(), /D1 \(led\)\s+3\.1 mA · lit/);
   assert.match(await state(), /run 1/);
   assert.equal(fixture.engine.seen[0].cmd, 'simulate');
+});
+
+test('rename stays inside the lab and saves only when submitted', async () => {
+  const heading = page.locator('#design-heading');
+  const originalName = design().title;
+  const nativeDialogs = [];
+  const patches = [];
+  const dismissNative = async (dialog) => { nativeDialogs.push(dialog.type()); await dialog.dismiss(); };
+  const notePatch = (request) => {
+    if (request.method() === 'PATCH' && request.url().endsWith('/designs/' + design().design_id)) patches.push(request.postDataJSON());
+  };
+  page.on('dialog', dismissNative);
+  page.on('request', notePatch);
+  try {
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+    assert.deepEqual(nativeDialogs, []);
+    const dialog = page.getByRole('dialog', { name: 'Rename circuit' });
+    await dialog.waitFor({ state: 'visible', timeout: 3000 });
+    const name = dialog.getByRole('textbox', { name: 'Circuit name' });
+    assert.equal(await name.inputValue(), originalName);
+    assert.equal(await name.evaluate((input) => input === document.activeElement), true);
+    await name.fill('Cancel me');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+    await name.fill('Escape me');
+    await name.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(design().title, originalName);
+    assert.deepEqual(patches, []);
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+    await name.fill('Review DC loop');
+    await name.press('Enter');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await heading.textContent(), 'Review DC loop');
+    assert.equal(design().title, 'Review DC loop');
+    assert.deepEqual(patches, [{ title: 'Review DC loop' }]);
+    assert.equal(await page.getByRole('button', { name: 'Rename', exact: true }).evaluate((button) => button === document.activeElement), true);
+  } finally {
+    page.off('dialog', dismissNative);
+    page.off('request', notePatch);
+  }
 });
 
 test('a part dragged from the palette lands where it is dropped, snapped, and the design is saved and solved', async () => {

@@ -27,6 +27,7 @@
 # 24 | maintainer@emeraldcoastsystemsgroup.com | Register discoverability of saved layer names and opacity keyframe counts through their actual read routes.
 # 25 | maintainer@emeraldcoastsystemsgroup.com | Register bounded render status polling and smallest-size recovery.
 # 26 | maintainer@emeraldcoastsystemsgroup.com | Register one-read saved layer name and opacity key count.
+# 27 | maintainer@emeraldcoastsystemsgroup.com | Register render receipts scoped to their selected composition.
 version: 1
 cases:
   - id: storage-busy-retry
@@ -1466,6 +1467,7 @@ cases:
       - Add layer opens + Add with Text, Shape, Solid, Photo…, Video…, Audio… and Camera or light… all live without RP-MOT-01 placeholders; the sheet stays clear of the bottom bar; Text saves an untitled 1920×1080 composition whose layer is a timeline row, with Render the one primary and Play live.
       - The phone's Back closes an open sheet and the app stays; with the Composition row chosen the panel shows 1920 × 1080, 30 fps, 10 s, the work area and live Motion blur without RP-MOT-02 placeholders, never "No object selected".
       - MEDIA-MOTION-RENDER-RANGE-001 verifies that a saved 0.5–0.6 second work area supplies the exact start and end ticks to the render request. Full composition still requests the entire same saved revision.
+      - MEDIA-MOTION-RENDER-SCOPE-001. Switching to a second composition clears the first render receipt and disables its refresh and download. Returning to the original composition restores its exact receipt and link.
       - A diamond on the Position row adds a key at the current time and opens its editor; Undo removes it, Redo brings it back and is then disabled; Delete composition asks in a page sheet and Cancel keeps it; no browser alert, confirm or prompt opens.
       - MEDIA-MOTION-HISTORY-RETRY-001. After the reply to a committed Undo is lost, the editor explains how to retry. The same request key recovers the already saved revision and enables Redo.
       - After a reload the first screen lists the saved composition with one + New, which opens a blank composition; Open… in the document menu reopens the saved one.

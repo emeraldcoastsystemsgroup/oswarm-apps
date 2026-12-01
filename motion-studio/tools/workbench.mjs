@@ -18,6 +18,7 @@
  * 18 | maintainer@emeraldcoastsystemsgroup.com | Retry an unconfirmed history restore with its original idempotency key.
  * 17 | maintainer@emeraldcoastsystemsgroup.com | Give render polling backpressure and recovery advice for the smallest size.
  * 19 | maintainer@emeraldcoastsystemsgroup.com | Render the saved work area by default while keeping the full composition available.
+ * 20 | maintainer@emeraldcoastsystemsgroup.com | Keep render receipts and polling with their selected project and composition.
  */
 import {bindMotionFoundation} from './editor-foundation-adapter.mjs';
 import {createInspectorDrafts} from './editor-handoff.mjs';
@@ -522,15 +523,55 @@ $('bundleSaveFile').onclick=guard(()=>bundleWork('export',async(signal,current)=
  $('bundleStatus').textContent='Verified bundle saved to file.';bundleReceipt(bundles.exportRecord.transfer);
 }));
 $('bundleCancel').onclick=guard(async()=>{bundleAbort?.abort();bundleEpoch++;bundleAbort=null;await bundles.cancel(bundleKind||'export');$('bundleReceipt').hidden=true;$('bundleProgress').hidden=true;$('bundleDownload').hidden=true;$('bundleCancel').hidden=true;$('bundleStatus').textContent='Transfer cancelled. Saved compositions are unchanged.';});
-const renders=new RenderClient(render=>{
- if($('error').textContent==='The render is updating. Retrying shortly.')$('error').hidden=true;
- $('renderStatus').textContent = renderStatus(render);
- $('renderProgress').max=render.downloadedBytes?render.bytes:render.frames;$('renderProgress').value=render.downloadedBytes??render.completedFrames;
- $('renderReceipt').textContent='Render '+render.id+' · source revision '+render.revision+' · '+render.documentSha256;
- $('renderSource').hidden=false;$('renderSource').href=base+'/app?project='+render.project+'&revision='+render.revision+'&compId='+render.compId;
- renderControls();
-});
-function renderControls(){const allowed=!!state.permissions.export;$('renderStart').textContent=renders.record&&['failed','cancelled'].includes(renders.record.state)?'Retry render':'Start render';$('renderCancel').textContent=renders.record?.state==='ready'?'Discard rendered file':'Cancel render';$('renderStart').disabled=!allowed||!state.project||!state.comp||state.busy;$('renderRefresh').disabled=!allowed||!renders.record&&!renders.pendingId;$('renderCancel').disabled=!allowed||!renders.record||['cancelled','failed'].includes(renders.record.state);$('renderDownload').disabled=!allowed||renders.record?.state!=='ready';$('renderSaveFile').hidden=typeof window.showSaveFilePicker!=='function';$('renderSaveFile').disabled=$('renderDownload').disabled;}
+const renderClients = new Map();
+const initialRenderStatus = $('renderStatus').textContent;
+let displayedRenderKey;
+
+function renderKey() {
+ return state.project && state.comp != null ? state.project.id + '/' + state.comp : null;
+}
+
+function renderClient() {
+ const key = renderKey();
+ if (!renderClients.has(key)) {
+  renderClients.set(key, new RenderClient(render => {
+   if (key !== renderKey()) return;
+   if ($('error').textContent === 'The render is updating. Retrying shortly.') $('error').hidden = true;
+   paintRender(render);
+   renderControls();
+  }));
+ }
+ return renderClients.get(key);
+}
+
+function paintRender(render) {
+ $('renderStatus').textContent = render ? renderStatus(render) : initialRenderStatus;
+ $('renderProgress').max = render?.downloadedBytes ? render.bytes : render?.frames ?? 1;
+ $('renderProgress').value = render?.downloadedBytes ?? render?.completedFrames ?? 0;
+ $('renderReceipt').textContent = render ? 'Render ' + render.id + ' · source revision ' + render.revision + ' · ' + render.documentSha256 : '';
+ $('renderSource').hidden = !render;
+ if (render) $('renderSource').href = base + '/app?project=' + render.project + '&revision=' + render.revision + '&compId=' + render.compId;
+ else $('renderSource').removeAttribute('href');
+}
+
+function renderControls() {
+ const key = renderKey();
+ const client = renderClient();
+ const record = client.record;
+ const allowed = !!state.permissions.export;
+ if (displayedRenderKey !== key) {
+  displayedRenderKey = key;
+  paintRender(record);
+ }
+ $('renderStart').textContent = ['failed', 'cancelled'].includes(record?.state) ? 'Retry render' : 'Start render';
+ $('renderCancel').textContent = record?.state === 'ready' ? 'Discard rendered file' : 'Cancel render';
+ $('renderStart').disabled = !allowed || !state.project || !state.comp || state.busy;
+ $('renderRefresh').disabled = !allowed || !record && !client.pendingId;
+ $('renderCancel').disabled = !allowed || !record || ['cancelled', 'failed'].includes(record.state);
+ $('renderDownload').disabled = !allowed || record?.state !== 'ready';
+ $('renderSaveFile').hidden = typeof window.showSaveFilePicker !== 'function';
+ $('renderSaveFile').disabled = $('renderDownload').disabled;
+}
 $('renderStart').onclick=guard(async()=>{
  const options={
   project:state.project.id,
@@ -544,17 +585,34 @@ $('renderStart').onclick=guard(async()=>{
   options.startTick=String(startTick);
   options.endTick=String(endTick);
  }
- await renders.start(options);
+ await renderClient().start(options);
 });
-$('renderRefresh').onclick=guard(()=>renders.status());$('renderCancel').onclick=guard(()=>renders.cancel());
-$('renderDownload').onclick=guard(async()=>{const blob=await renders.download();const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='motion-render.'+(renders.record.format==='mp4'?'mp4':'tar');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
-$('renderSaveFile').onclick=guard(async()=>{const ext=renders.record.format==='mp4'?'mp4':'tar';const handle=await window.showSaveFilePicker({suggestedName:'motion-render.'+ext});await renders.download({writable:await handle.createWritable()});});
+$('renderRefresh').onclick = guard(() => renderClient().status());
+$('renderCancel').onclick = guard(() => renderClient().cancel());
+$('renderDownload').onclick = guard(async () => {
+ const client = renderClient();
+ const format = client.record.format;
+ const blob = await client.download();
+ const url = URL.createObjectURL(blob), a = document.createElement('a');
+ a.href = url;
+ a.download = 'motion-render.' + (format === 'mp4' ? 'mp4' : 'tar');
+ a.click();
+ setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+$('renderSaveFile').onclick = guard(async () => {
+ const client = renderClient();
+ const ext = client.record.format === 'mp4' ? 'mp4' : 'tar';
+ const handle = await window.showSaveFilePicker({ suggestedName: 'motion-render.' + ext });
+ await client.download({ writable: await handle.createWritable() });
+});
 setInterval(() => {
- const active = renders.pendingId || ['queued', 'rendering'].includes(renders.record?.state);
+ const key = renderKey();
+ const client = renderClient();
+ const receipt = client.record;
+ const active = client.pendingId || ['queued', 'rendering'].includes(receipt?.state);
  if (document.hidden || !active || !state.permissions.export) return;
- const receipt = renders.record;
- void renders.poll().catch(error => {
-  if (renders.record === receipt) $('renderStatus').textContent = error.message;
+ void client.poll().catch(error => {
+  if (key === renderKey() && client.record === receipt) $('renderStatus').textContent = error.message;
  });
 }, 4000);
 // The native workbench keeps its exact model, immediate revisions and draft ledger.
@@ -562,7 +620,7 @@ setInterval(() => {
 function closeProject(){stopPlayback();resetHistory();state.epoch++;state.project=null;state.historical=false;clearKey();state.comp=null;state.layer=null;state.checked.clear();state.time=0;$('preview').hidden=true;$('empty').hidden=true;$('projects').value='';show();}
 try{editorFoundation=await bindMotionFoundation({state,layer,comp,layerHasAudio,apply,patchProperties,tick:currentTick,closeProject,canRedo:redoable,shownRevision,canEdit:()=>Boolean(state.project&&state.permissions.change&&!state.historical&&!state.busy&&!handoffBusy),listRevisions:()=>api('/projects/'+encodeURIComponent(state.project.id)+'/revisions'),restoreRevision,setAsk:fn=>{ask=fn;},selectLayer,chooseKey:ref=>chooseKey(ref),propertiesCurrent:()=>state.propertiesStamp===propertiesStamp(),textCurrent:()=>state.textStamp===textStamp(),text:()=>document.getElementById('textEdit').elements.content.value,textCommand:value=>textReplacementCommand(state.textInfo,value),hasDraft:()=>!!state.project&&inspectorDrafts.has(state.project.id),prepare:prepareDocumentHandoff,problem});controls();}catch(error){problem(error);}
 
-await guard(async()=>{state.permissions=(await api('/permissions')).permissions;const contract=await api('/editing-contract');state.ticks=contract.engine.ticksPerSecond;if(!Number.isSafeInteger(state.ticks)||state.ticks<=0)throw new Error('The engine returned an invalid timeline unit.');state.ready=true;state.catalog=contract.engine.commands;state.effects=contract.engine.effects;state.fonts=contract.engine.fonts;effectChoices();$('commands').replaceChildren(...state.catalog.map(entry=>new Option(entry.label||entry.id,entry.id)));commandFields();show();await refresh();const project=new URLSearchParams(location.search).get('project');if(project){await open(project,new URLSearchParams(location.search).get('revision'));const requested=new URLSearchParams(location.search).get('compId');if(requested){const chosen=Object.values(state.project.document.items).find(item=>item.kind.type==='Comp'&&String(item.id)===requested);if(!chosen)throw new Error('The source composition is unavailable.');state.comp=chosen.id;state.layer=null;show();await preview();}}const job=new URLSearchParams(location.search).get('renderJob');if(job)await renders.status(job);const prepared=new URLSearchParams(location.search).get('bundleTransfer');if(prepared){const transfer=await bundles.useExport(prepared);bundleKind='export';bundleReceipt(transfer);$('bundleDownload').hidden=false;$('bundleStatus').textContent='Prepared bundle ready to download.';bundleControls();}})();// Bootstrap is access-gated and never assumes a provisioned engine.
+await guard(async()=>{state.permissions=(await api('/permissions')).permissions;const contract=await api('/editing-contract');state.ticks=contract.engine.ticksPerSecond;if(!Number.isSafeInteger(state.ticks)||state.ticks<=0)throw new Error('The engine returned an invalid timeline unit.');state.ready=true;state.catalog=contract.engine.commands;state.effects=contract.engine.effects;state.fonts=contract.engine.fonts;effectChoices();$('commands').replaceChildren(...state.catalog.map(entry=>new Option(entry.label||entry.id,entry.id)));commandFields();show();await refresh();const project=new URLSearchParams(location.search).get('project');if(project){await open(project,new URLSearchParams(location.search).get('revision'));const requested=new URLSearchParams(location.search).get('compId');if(requested){const chosen=Object.values(state.project.document.items).find(item=>item.kind.type==='Comp'&&String(item.id)===requested);if(!chosen)throw new Error('The source composition is unavailable.');state.comp=chosen.id;state.layer=null;show();await preview();}}const job=new URLSearchParams(location.search).get('renderJob');if(job)await renderClient().status(job);const prepared=new URLSearchParams(location.search).get('bundleTransfer');if(prepared){const transfer=await bundles.useExport(prepared);bundleKind='export';bundleReceipt(transfer);$('bundleDownload').hidden=false;$('bundleStatus').textContent='Prepared bundle ready to download.';bundleControls();}})();// Bootstrap is access-gated and never assumes a provisioned engine.
 
 // Exact native inspection supplies evaluated geometry; the same native commands edit at the supplied Tick.
 function maskGroups(){return property(layer(),'masks')?.children?.filter(g=>g.kind?.kind==='Mask')??[];}

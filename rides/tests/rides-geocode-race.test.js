@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | The first Show rides tap after typing an address priced the trip and then wiped it: the field's blur started a /geocode lookup on the same tap, /estimate answered first and drew the fares, and the lookup's late answer moved the pin through setPoint, whose invalidateEstimate replaced the list with "Route changed — press Show rides to price it" and disabled the hand-off (live at 412x915, geocode answered 8 ms after estimate). This suite EXECUTES the shipped surface functions (setPoint, invalidateEstimate, geocodeField, lookupAddress, settleGeocodes, estimate, renderOptions, pinParams) in a sandbox whose network the test answers in a chosen order: a lookup in flight at the tap lands its pin before /estimate and /estimate carries it; a lookup that outlasts the bounded wait answers after /estimate and the options stay drawn; a lookup started after the estimate still moves the pin and retracts the old fare. Red on the previous surface (the first two cases end on "Route changed").
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.5.6: estimate() writes the fare basis through showFareBasis (one line under the fares); it is run with it.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | A successful estimate replaces the previous unresolved warning.
  *
  * Dependency-free `node --test` suite (the store-CI contract: plain node, no install).
  */
@@ -69,7 +70,7 @@ function loadSurface({ waitImmediately = false } = {}) {
   const net = manualNetwork();
   const els = {};
   for (const id of ['#pickup', '#dropoff', '#options', '#requestBtn', '#distanceRow', '#distanceLabel',
-    '#mapHelp', '#pickupLabel', '#dropoffLabel', '#orderSubtitle']) els[id] = element();
+    '#mapHelp', '#estimateIssue', '#pickupLabel', '#dropoffLabel', '#orderSubtitle']) els[id] = element();
   els['#pickup'].value = 'Destin, FL';
   const sandbox = {
     Number, String, Object, Promise, URLSearchParams, encodeURIComponent, Array, JSON,
@@ -159,4 +160,25 @@ test('a lookup started after the estimate still moves the pin and retracts the o
   assert.equal(sandbox.osm.points.dropoff.lat, 30.42, 'the new address did not move the pin');
   assert.match(els['#options'].innerHTML, /Route changed/, 'a fare for the old destination is still shown');
   assert.equal(els['#requestBtn'].disabled, true);
+});
+
+test('a priced retry clears the previous unresolved fare warning', async () => {
+  const { api, els, net } = loadSurface();
+  els['#dropoff'].value = 'Pensacola International Airport';
+  const warning = () => [els['#mapHelp'], els['#estimateIssue']].map(el => el.textContent).join(' ');
+  const first = api.estimate();
+  await flush();
+  net.answer('/api/rides/estimate', {
+    basis: 'unresolved', rail: 'keyless', note: 'No fare: one of these places did not resolve.',
+    options: [{ type: 'uberx', label: 'UberX', fareLow: null, fareHigh: null }],
+  });
+  await first;
+  assert.match(warning(), /No fare/);
+  const retry = api.estimate();
+  await flush();
+  net.answer('/api/rides/estimate', ESTIMATE);
+  await retry;
+  assert.match(els['#options'].innerHTML, /\$94-120/);
+  assert.equal(els['#distanceRow'].hidden, false);
+  assert.doesNotMatch(warning(), /No fare/);
 });

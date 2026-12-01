@@ -16,6 +16,7 @@
 # 12 | maintainer@emeraldcoastsystemsgroup.com | 1.5.6 (UX audit 2026-11-06): register trips-view (?view=history opens Trips, Ride again fills and prices the planner, Swap re-prices, the fare basis line, one assistant entry, the page follows its theme); recent-distinct re-described for the three-place Search list.
 # 13 | maintainer@emeraldcoastsystemsgroup.com | 1.5.9: register one-chat-window (the Rides Concierge is the kernel's one chat window, told the screen before each turn, its hand-off card approved in the window); commerce-bridge, surface-mobile-commerce, not-connected and audience-view expect a page with no chat of its own.
 # 14 | maintainer@emeraldcoastsystemsgroup.com | Name Tier-B API tool ask-rides-concierge on its backing POST /api/rides/chat case chat-proposal-handoff (AGY-24).
+# 15 | maintainer@emeraldcoastsystemsgroup.com | Verify a successful fare clears the earlier unresolved route warning.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -240,6 +241,7 @@ cases:
     expected:
       - The first Show rides tap after typing an address leaves the priced options drawn and the hand-off enabled.
       - A newly typed destination still moves the pin and retracts the fare for the old one.
+      - CATALOG-RIDES-ESTIMATE-RECOVERY-001. If the first route cannot be resolved and a later estimate returns measured fares, the old No fare warning disappears.
     prerequisites:
       - runner:node-test
     sideEffects: none

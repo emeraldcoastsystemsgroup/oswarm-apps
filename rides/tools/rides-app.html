@@ -14,7 +14,8 @@
        The concierge prices a trip (estimate-ride) and makes the Uber link with an approval card (prepare-ride-booking);
        an approved card reloads Recent trips. Its replies no longer fill the fields or move the pins: the form, the map
        and Open Uber handoff price and hand off a trip as before. A plan-ride brief from another application goes into
-       the window's message box. The pickup and destination fields carry their names (aria-label). -->
+       the window's message box. The pickup and destination fields carry their names (aria-label).
+     2 | maintainer@emeraldcoastsystemsgroup.com | Clear a failed fare message when pricing a new route. -->
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
 <script src="/shared/ui/js/surface-theme.js"></script>
 <!-- Audience view (ADR-164 D6). The Home shell opens this page with ?audience=family: the household's planned rides
@@ -454,6 +455,7 @@
     font-size: 12px;
     line-height: 1.45;
   }
+  #estimateIssue:empty { display: none; }
   .option-list {
     min-height: 0;
     overflow: auto;
@@ -830,6 +832,7 @@
         <!-- The status line lives INSIDE the legend. As two absolutely-positioned panels they
              overlapped at common widths and the distance readout was the thing that got covered. -->
         <div class="map-help" id="mapHelp">Drag a pin or tap the map to set a point.</div>
+        <div class="map-help" id="estimateIssue" role="status"></div>
       </div>
     </section>
 
@@ -1102,6 +1105,7 @@ async function setPoint(kind, point, opts = {}) {
 
 /** Withdraw a fare/distance readout that no longer matches the pins on the map. */
 function invalidateEstimate() {
+  $('#estimateIssue').textContent = '';
   if (!state.options.length && $('#distanceRow')?.hidden !== false) return;
   state.options = [];
   state.selected = null;
@@ -1512,6 +1516,8 @@ function showFareBasis(result) {
 }
 
 async function estimate() {
+  const estimateIssue = $('#estimateIssue');
+  estimateIssue.textContent = '';
   updateLabels();
   if (!state.dropoff) {
     toast('Search a destination first');
@@ -1531,7 +1537,7 @@ async function estimate() {
     if (providerRefused(result)) {
       state.options = [];
       $('#options').innerHTML = `<div class="empty" role="status">${escapeHtml(NOT_CONNECTED)}</div>`;
-      $('#mapHelp').textContent = NOT_CONNECTED;
+      estimateIssue.textContent = NOT_CONNECTED;
       return;
     }
     if (result.error) toast(result.error);
@@ -1544,10 +1550,9 @@ async function estimate() {
     // The keyless rail says how the fare was made (modelled from the pins; no Uber connector here): one line under the
     // fares, with the full explanation on hover, instead of a paragraph over the map (UX audit 2026-11-06).
     showFareBasis(result);
-    if (result.basis === 'unresolved') {
-      $('#mapHelp').textContent = result.note
-        || 'One of these addresses did not resolve to a location, so no fare is shown. Add a street number or a city.';
-    }
+    estimateIssue.textContent = result.basis === 'unresolved'
+      ? result.note || 'One of these addresses did not resolve to a location, so no fare is shown. Add a street number or a city.'
+      : '';
     renderOptions(result.options || []);
     refreshRoute();
   } catch {
@@ -1589,7 +1594,7 @@ async function requestRide() {
 // request used to carry (the pickup and destination fields, both map pins, the priced options) reaches it with the rest of
 // the screen: the distance, the selected ride, the places offered and the controls that price and hand a trip off.
 const SCREEN_PANELS = ['.topbar', '.phone-where', '.builder', '.map-panel', '.order'];
-const SCREEN_PARTS = '#connTxt, button, input, .panel-head h1, .panel-head h2, .panel-head p, .section-title, .empty, .legend-row, #mapHelp, .ride-card, #fareBasis, #bridgeOptions p, .order-footer .note';
+const SCREEN_PARTS = '#connTxt, button, input, .panel-head h1, .panel-head h2, .panel-head p, .section-title, .empty, .legend-row, #mapHelp, #estimateIssue, .ride-card, #fareBasis, #bridgeOptions p, .order-footer .note';
 
 /** The words an element shows, spaces collapsed (laid-out text, so a fare and its "estimate" stay two words). */
 function shownWords(el) {

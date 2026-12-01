@@ -57,6 +57,7 @@
  *                     |                             | when the kit renders no view, or when it is absent.
  * 11 | maintainer@emeraldcoastsystemsgroup.com  | Demo sweep 1: the engine-down banner and toasts showed the person the kernel's failure text three times with the host's install command. They now say the circuit engine is not answering on this installation (banner once, a short toast), never the address or install command; a solver refusal is still quoted.
  * 12 | maintainer@emeraldcoastsystemsgroup.com  | Shared document handoff: the open circuit registers with /shared/ui/js/document-handoff.js. Before Jarvis or the concierge reads, prepare() saves every pending edit through the lab's own routes (the autosave PUT, an inspector field not yet applied, a run setting not yet committed, an in-flight board PUT) and returns the design's id and updated_at as its revision; it refuses when a save was refused. After the turn refresh() re-reads GET /designs/:id and redraws a newer save, but keeps an edit the person is still making and says so in a toast. The poll no longer redraws over an unapplied inspector field.
+ * 13 | maintainer@emeraldcoastsystemsgroup.com  | Rename in the editor with keyboard focus, cancellation and a visible write result.
  */
 (function () {
   'use strict';
@@ -740,10 +741,48 @@
   }
   ['sim-stop', 'sim-step', 'sim-rest', 'sim-reltol', 'sim-gmin', 'sim-method'].forEach((id) => $(id).addEventListener('change', saveSim));
   ['input', 'change'].forEach((type) => $('props-form').addEventListener(type, () => { state.inspectorDirty = true; }));
-  $('rename-design').addEventListener('click', async () => {
+  const renameDialog = $('rename-dialog');
+  const renameInput = $('rename-name');
+  const renameCancel = $('rename-cancel');
+  const renameSave = $('rename-save');
+  const renameError = $('rename-error');
+  let renameDesignId;
+  $('rename-design').addEventListener('click', () => {
     if (!state.design) return;
-    const title = window.prompt('Circuit name', state.design.title); if (!title) return;
-    try { await adopt(await api('/designs/' + state.design.design_id, { method: 'PATCH', json: { title } })); } catch (e) { toast(e.message, 'error'); }
+    renameDesignId = state.design.design_id;
+    renameInput.value = state.design.title;
+    renameInput.setCustomValidity('');
+    renameError.hidden = true;
+    renameDialog.showModal();
+    renameInput.select();
+  });
+  renameInput.addEventListener('input', () => renameInput.setCustomValidity(''));
+  renameDialog.addEventListener('keydown', (event) => event.stopPropagation());
+  renameDialog.addEventListener('cancel', (event) => { if (renameSave.disabled) event.preventDefault(); });
+  renameCancel.addEventListener('click', () => renameDialog.close());
+  $('rename-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (renameSave.disabled) return;
+    const title = renameInput.value.trim();
+    if (!title) {
+      renameInput.setCustomValidity('Enter a circuit name.');
+      renameInput.reportValidity();
+      return;
+    }
+    renameError.hidden = true;
+    renameSave.disabled = renameCancel.disabled = renameInput.readOnly = true;
+    renameSave.textContent = 'Saving…';
+    try {
+      await track(api('/designs/' + renameDesignId, { method: 'PATCH', json: { title } }).then((out) => adopt(out)));
+      renameDialog.close();
+    } catch (error) {
+      renameError.textContent = 'Could not rename the circuit. ' + error.message;
+      renameError.hidden = false;
+      renameInput.focus();
+    } finally {
+      renameSave.disabled = renameCancel.disabled = renameInput.readOnly = false;
+      renameSave.textContent = 'Save name';
+    }
   });
   $('delete-design').addEventListener('click', async () => {
     if (!state.design || !window.confirm('Delete "' + state.design.title + '" and its runs?')) return;

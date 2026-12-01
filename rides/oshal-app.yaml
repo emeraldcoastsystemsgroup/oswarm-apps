@@ -12,6 +12,7 @@
 # 8 | maintainer@emeraldcoastsystemsgroup.com | Release 1.5.8 (concierge audit batch 2a; Roger, 2026-11-10: "make sure it holds the existing pattern that was designated in Create"): the side-chat bot runs inline and its persona follows Create's create-editor: the plain-prose answer rule, the ```tool_call fence when the package offers route tools, and runtime harness claude-code (metadata; the kernel takes inference from the installation).
 # 9 | maintainer@emeraldcoastsystemsgroup.com | 1.5.9 (Roger, 2026-11-16: every concierge is the core Jarvis chat window, with its model menu): Get a Ride's builder panel no longer draws a chat of its own over POST /api/rides/chat. In the same place it holds the kernel's one chat window as the Rides Concierge (rides-concierge), with its model menu, New conversation, Recent conversations, Files, Tap to talk and Keep trying; before each turn it is told the screen (context.screen_state: the pickup and destination fields, both map pins, the distance, the priced options with the selected one and the controls). The concierge prices a trip with estimate-ride and makes the Uber link with the prepare-ride-booking approval card, whose approval reloads Recent trips; its replies no longer fill the form or move the pins, which price and hand off a trip as before. ribbon.hideAssistant stays: the window is this app's one assistant entry. Routes, tools and bindings are unchanged. Needs a kernel with /shared/ui/js/jarvis-chat-frame.js (00c62f98 or later). Guard: rides/tests/rides-one-chat-window.test.js.
 # 10 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 1.5.10: replace an unresolved fare warning when the next estimate succeeds.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — rides ("Get a Ride" Uber Rides Concierge)
@@ -80,7 +81,7 @@ description: >-
   AI Uber Rides concierge on a real map — set pickup and destination by pin or address, see the
   measured distance, compare ride types with labelled fare estimates, and hand off a ready deep
   link you confirm and pay in your own Uber app.
-version: 1.5.9
+version: 1.5.10
 status: active
 
 source:
