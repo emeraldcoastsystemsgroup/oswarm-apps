@@ -1,5 +1,6 @@
 /** CHANGE LOG
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Give the original render writer a bounded five-second commit wait under native contention.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Reuse the authenticated revision check that loads source assets and remove duplicate checks adjoining PDF engine exchanges.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Original four-part identity, immutable SQL history/assets and separately held, fenced render publication.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | get() answers rendered so the workbench asks for page previews only when they exist.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 0.4.0: create() takes an optional size for blank publications.
@@ -62,12 +63,30 @@ export class PublishingStore{
  async job(jobId){return this.tx('job.read',false,async(c,o)=>receipt(await this.jobRow(c,o,jobId)));}
  async cancel(jobId){return this.tx('job.manage',true,async(c,o)=>{const j=await this.jobRow(c,o,jobId);await c.query(`SELECT * FROM publishing_revisions WHERE ${where} AND document_id=$2 AND revision=$3`,[...o,j.document_id,j.revision]);await c.query(`UPDATE publishing_jobs SET state='cancelled',result=NULL,error=NULL,details=NULL WHERE ${where} AND id=$2 AND state IN('queued','rendering')`,[...o,jobId]);return receipt(await this.jobRow(c,o,jobId));});}
  async abandon(jobId){return this.tx('render',true,async(c,o)=>{const j=await this.jobRow(c,o,jobId);await c.query(`SELECT * FROM publishing_revisions WHERE ${where} AND document_id=$2 AND revision=$3`,[...o,j.document_id,j.revision]);await c.query(`UPDATE publishing_jobs SET state='failed',error='publishing_continuation_unavailable' WHERE ${where} AND id=$2 AND state='queued'`,[...o,jobId]);return receipt(await this.jobRow(c,o,jobId));});}
- async current(jobId){return this.tx('render',false,async(c,o)=>{const job=await this.jobRow(c,o,jobId);if(job.state!=='rendering'||expired(job))fail(409,'publishing_job_not_active');const source=await this.getRow(c,o,job.document_id,job.revision);if(source.row.current_revision!==job.revision||source.saved.sha256!==job.source_sha256)fail(409,'publishing_revision_conflict');await this.assets(c,o,source.model.assets);return{job,source};});}
+ async current(jobId,includeAssetData=false){
+  return this.tx('render',false,async(c,o)=>{
+   const job=await this.jobRow(c,o,jobId);
+   if(job.state!=='rendering'||expired(job))fail(409,'publishing_job_not_active');
+   const source=await this.getRow(c,o,job.document_id,job.revision);
+   if(source.row.current_revision!==job.revision||source.saved.sha256!==job.source_sha256)fail(409,'publishing_revision_conflict');
+   return this.assets(c,o,source.model.assets,includeAssetData);
+  });
+ }
  async produce(jobId){let token,claimed=false;try{
   const snapshot=await this.tx('render',true,async(c,o)=>{const job=await this.jobRow(c,o,jobId);if(job.state!=='queued'||expired(job))fail(409,'publishing_job_not_active');const source=await this.getRow(c,o,job.document_id,job.revision);if(source.row.current_revision!==job.revision||source.saved.sha256!==job.source_sha256)fail(409,'publishing_revision_conflict');const changed=await c.query(`UPDATE publishing_jobs SET state='rendering' WHERE ${where} AND id=$2 AND state='queued' RETURNING id`,[...o,jobId]);if(!changed.rows.length)fail(409,'publishing_job_not_active');return{job,source};});claimed=true;
-  const current=()=>this.current(jobId);await current();const data=await this.tx('render',false,(c,o)=>this.assets(c,o,snapshot.source.model.assets,true));await current();token=await upload(this.ctx,'render',snapshot.source.model.assets,data,current);await current();const started=await engine(this.ctx,'render',{op:'render',token,model:snapshot.source.model});if(started.state!=='rendering')fail(503,'publishing_engine_invalid_response');await current();let result;
+  const current=()=>this.current(jobId);
+  const data=await this.current(jobId,true);
+  token=await upload(this.ctx,'render',snapshot.source.model.assets,data,current);
+  await current();
+  const started=await engine(this.ctx,'render',{op:'render',token,model:snapshot.source.model});
+  if(started.state!=='rendering')fail(503,'publishing_engine_invalid_response');
+  let result;
   for(;;){await current();const status=await engine(this.ctx,'render',{op:'status',token});await current();if(status.state==='ready'){result=status.receipt;break;}if(status.state==='failed')fail(400,/^publishing_[a-z0-9_]+$/.test(status.error??'')?status.error:'publishing_render_failed',status.details);if(status.state!=='rendering')fail(503,'publishing_engine_invalid_response');await new Promise(done=>setTimeout(done,100));}
-  if(!result||result.pages!==snapshot.source.model.pages.length||!result.preflight?.clean||!Array.isArray(result.outputs)||result.outputs.length!==result.pages+1||Buffer.byteLength(JSON.stringify(result))>LIMITS.requestResultBytes)fail(503,'publishing_output_invalid');const expected=['publication.pdf',...snapshot.source.model.pages.map((_,i)=>`preview-${i+1}.png`)];if(result.outputs.some((item,i)=>item.name!==expected[i]))fail(503,'publishing_output_invalid');const outputs=[];for(const descriptor of result.outputs){await current();const bytes=await output(this.ctx,'render',token,descriptor,current);await current();outputs.push({descriptor,data:bytes});}
+  if(!result||result.pages!==snapshot.source.model.pages.length||!result.preflight?.clean||!Array.isArray(result.outputs)||result.outputs.length!==result.pages+1||Buffer.byteLength(JSON.stringify(result))>LIMITS.requestResultBytes)fail(503,'publishing_output_invalid');const expected=['publication.pdf',...snapshot.source.model.pages.map((_,i)=>`preview-${i+1}.png`)];if(result.outputs.some((item,i)=>item.name!==expected[i]))fail(503,'publishing_output_invalid');const outputs=[];
+  for(const descriptor of result.outputs){
+   const bytes=await output(this.ctx,'render',token,descriptor,current);
+   outputs.push({descriptor,data:bytes});
+  }
   return await this.tx('render',true,async(c,o)=>{const job=await this.jobRow(c,o,jobId);if(job.state!=='rendering'||expired(job))fail(409,'publishing_job_not_active');const source=await this.getRow(c,o,job.document_id,job.revision);if(source.row.current_revision!==job.revision||source.saved.sha256!==job.source_sha256)fail(409,'publishing_revision_conflict');await this.assets(c,o,source.model.assets);for(const item of outputs){const blob=await this.putBlob(c,o,item.data,'render');await c.query('INSERT INTO publishing_outputs(job_id,owner_key,name,blob_id,mime) VALUES($2,$1,$3,$4,$5)',[...o,jobId,item.descriptor.name,blob,item.descriptor.mime]);}if(Date.parse(job.run_until)<=Date.now())fail(409,'publishing_job_not_active');const final={...result,revision:job.revision,sourceSha256:job.source_sha256,engineHash:engineIdentity.buildHash};const done=(await c.query(`UPDATE publishing_jobs SET state='ready',result=$3::jsonb,error=NULL,details=NULL WHERE ${where} AND id=$2 AND state='rendering' RETURNING *`,[...o,jobId,encoded(final)])).rows[0];if(!done)fail(409,'publishing_job_not_active');return receipt(done);});
  }catch(error){if(claimed)for(const permission of ['render','job.manage']){try{await this.tx(permission,true,async(c,o)=>{const j=await this.jobRow(c,o,jobId);await c.query(`SELECT * FROM publishing_revisions WHERE ${where} AND document_id=$2 AND revision=$3`,[...o,j.document_id,j.revision]);const details=error.details&&Buffer.byteLength(JSON.stringify(error.details))<=65536?JSON.stringify(error.details):null;await c.query(`UPDATE publishing_jobs SET state='failed',error=$3,details=$4::jsonb,result=NULL WHERE ${where} AND id=$2 AND state IN('queued','rendering')`,[...o,jobId,/^publishing_[a-z0-9_]+$/.test(error.code??'')?error.code:'publishing_render_failed',details]);});break;}catch{}}throw error;
  }finally{if(token)for(const permission of ['render','job.manage']){try{await engine(this.ctx,permission,{op:'close',token});break;}catch{}}}}

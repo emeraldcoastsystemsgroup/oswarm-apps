@@ -296,6 +296,7 @@ cases:
         - tests/project-store.test.mjs
     expected:
       - Required source assertions pass with genuine declared prerequisites; no skip or fallback.
+      - MEDIA-PUBLISHING-PDF-ROUNDTRIPS-001. Real Typst generates a readable one-page PDF while each engine exchange keeps its revision fence without duplicate SQL job reads.
     prerequisites:
       - runner:node
       - runtime:typst-pinned

@@ -67,6 +67,7 @@
 # 34 | maintainer@emeraldcoastsystemsgroup.com | 2.20.14: implement Meeting Recap (docs/meeting-recap-spec.md) — 7-stage local recording pipeline (intake/chunked upload, 16 kHz mono WAV extraction, local-only STT/transcript parsing, RGB colour-space scene detection with privacy camera-strip crop, timeline.md, text-only end-to-end summary.md with verbatim timestamped quotes, image+text review.pptx with zero charts, explicit ADR-108 Save to Files), owner-scoped oshal_presentation_recaps forced-RLS migration, and Recap a meeting surface bound under existing permissions.
 # 35 | maintainer@emeraldcoastsystemsgroup.com | 2.20.16: preserve PDF Unicode with fixed covering font subsets and per-export Unicode maps; verify real fonts/pixels and all Office kinds with Poppler, refuse missing glyphs, and preserve astral workbook characters.
 # 36 | maintainer@emeraldcoastsystemsgroup.com | 2.20.17: receive connected briefs while Office loads and open the draft in its editor.
+# 37 | maintainer@emeraldcoastsystemsgroup.com | 2.20.18: register the connected brief receiver before the cockpit iframe load event.
 name: presentations
 suite: ai-productivity   # ADR-097: primary catalog shelf (tools keep their own category:)
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -91,7 +92,7 @@ rating:
       degrade: template
 displayName: AI Office
 description: "Edit PowerPoint slides, Word documents and Excel workbooks in place, with selectable content, typed properties, revision history, real Office exports and a pinned Concierge."
-version: 2.20.17
+version: 2.20.18
 chatBot: deck-builder
 lastingStorage: true
 testing:

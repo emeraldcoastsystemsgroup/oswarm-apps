@@ -22,13 +22,14 @@
 # 9 | maintainer@emeraldcoastsystemsgroup.com | 0.5.8: Explain refused revision saves and how to recover.
 # 10 | maintainer@emeraldcoastsystemsgroup.com | 0.5.9: Explain expired PDF renders and allow a clear retry.
 # 11 | maintainer@emeraldcoastsystemsgroup.com | 0.5.10: Recover uncertain render starts without duplicate jobs.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 0.5.11: Cut duplicate PDF render checks and allow bounded native settlement.
 name: publishing-studio
 suite: ai-creative
 displayName: Publishing Studio
 description: >-
   Original-owned bounded English print and animated layouts, starter templates, linked stories,
   styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output.
-version: 0.5.10
+version: 0.5.11
 runtime: process
 lastingStorage: true
 status: active

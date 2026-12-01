@@ -616,7 +616,7 @@
       "suite": "ai-productivity",
       "displayName": "AI Office",
       "description": "Edit PowerPoint slides, Word documents and Excel workbooks in place, with selectable content, typed properties, revision history, real Office exports and a pinned Concierge.",
-      "version": "2.20.17",
+      "version": "2.20.18",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],
@@ -3909,7 +3909,7 @@
       "suite": "ai-creative",
       "displayName": "Publishing Studio",
       "description": "Original-owned bounded English print and animated layouts, starter templates, linked stories, styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output.",
-      "version": "0.5.10",
+      "version": "0.5.11",
       "theme": "midnight",
       "dependencies": {
         "apps": [],

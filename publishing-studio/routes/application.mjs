@@ -7,6 +7,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 0.4.0: POST /documents takes an optional size for blank publications and serves publishing-shell.mjs.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 0.5.0: wire templates, cutout, resize, brand kit, comments, social scheduling/posting, and MP4 video timeline export (RP-PUB-01..08).
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 0.5.6: advertise move-page, create-master, replace-image schemas, accept asset path/body match on asset routes, and serve publishing-parity.mjs.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Keep a short settlement allowance beyond the immutable render job's processing deadline.
  */
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
@@ -73,7 +74,8 @@ function scheduleBackgroundJob(fixtureRuns,packageCtx,jobId,abandonFn,produceFn)
  let runs;
  try{runs=fixtureRuns??require('@/shared/package-runs');}catch{runs=null;}
  if(!runs)return abandonFn(jobId).catch(()=>{}).then(()=>fail(503,'publishing_continuation_unavailable'));
- return runs.keepRunAlive(jobId,300,'engine').then(()=>{
+ // The saved job still has five minutes to produce output. Keep its process alive long enough to close the stage and settle.
+ return runs.keepRunAlive(jobId,345,'engine').then(()=>{
   setImmediate(()=>{void runs.run(jobId,async()=>produceFn(new PublishingStore(bindRequest(packageCtx)),jobId)).then(()=>runs.runFinished(jobId,0),()=>runs.runFinished(jobId,1)).catch(()=>{});});
  },async()=>{await abandonFn(jobId).catch(()=>{});fail(503,'publishing_continuation_unavailable');});
 }

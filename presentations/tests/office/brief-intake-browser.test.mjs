@@ -1,5 +1,6 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Offer a connected brief through the real same-origin shell helper while Office permissions are still loading.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Delay the receiver module at the frame-load boundary with the production HTML asset version stamp.
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,13 +28,27 @@ document.querySelector('button').onclick = () => {
 };
 </script>`;
 
-test('connected brief received during startup opens and saves an editable Word draft', async t => {
+test('a cold receiver takes the connected brief on iframe load and saves an editable Word draft', async t => {
  const app = await fixture({http:true, extend:server=>server.get('/fixture-office-handoff', (_req,res)=>res.type('html').send(shell))});
  t.after(()=>app.close());
  const original = (await app.context('alice').store.create({kind:'docx', title:'Existing fixture document', requestKey:randomUUID()})).document;
  const browser = await chromium.launch({headless:true});
  t.after(()=>browser.close());
  const page = await browser.newPage({viewport:{width:1440,height:900}});
+ await page.goto(app.origin+'/fixture-office-handoff');
+ await page.route('**/api/presentations/editor/app', async route => {
+  const response = await route.fetch();
+  const html = (await response.text()).replace(
+   'src="/cockpit/js/app-handoff.js"', 'src="/cockpit/js/app-handoff.js?v=fixture-platform"',
+  );
+  await route.fulfill({response, body:html});
+ });
+ let moduleRequested = false;
+ await page.route(/\/cockpit\/js\/app-handoff\.js$/, async route => {
+  moduleRequested = true;
+  await new Promise(resolve=>setTimeout(resolve, 750));
+  await route.continue();
+ });
  let release;
  const permissions = new Promise(resolve=>{release=resolve;});
  t.after(()=>release());
@@ -42,11 +57,11 @@ test('connected brief received during startup opens and saves an editable Word d
   await route.continue();
  });
  try {
-  await page.goto(app.origin+'/fixture-office-handoff');
   const reading = page.waitForRequest('**/api/presentations/editor/permissions',{timeout:8000});
   await page.getByRole('button',{name:'Offer the brief'}).click();
   await page.getByText('Receiving frame loaded',{exact:true}).waitFor({timeout:8000});
   await reading;
+  assert.equal(moduleRequested, true, 'the uncached receiver module was requested');
  } finally {
   release();
  }

@@ -9,6 +9,7 @@
  * 8 | maintainer@emeraldcoastsystemsgroup.com | 2.20.7: leaving the page no longer throws. The pagehide cleanup called assistant.destroy(), but `assistant` is a block-scoped const inside start()'s concierge branch, so every page leave threw "assistant is not defined" (and skipped the editor foundation's destroy after it); the two-person sharing browser test failed on it. The cleanup destroys state.assistant, the concierge start() keeps there, and none when the framing page hosts the assistant (?assistant=host).
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 2.20.12 (CREATE-TOOL-PRESENTATIONS-08): bind `#slide-notes` edits through the undoable atomic `page` patch operation so speaker notes persist across slide switches, undo/redo, save/reopen and `.pptx` export.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Start connected brief intake alongside the editor startup.
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | Register connected brief intake synchronously during module startup.
  */
 import{initial,uid,clone,plain,coordinates,address,paragraph,validate}from'./model.mjs';
 import{diffText}from'./collab.mjs';
@@ -71,7 +72,7 @@ async function start(){bindRenderer({select,page:id=>void page(id).catch(error=>
  const fitObserver=new ResizeObserver(fit);fitObserver.observe($('document-canvas'));window.addEventListener('pagehide',()=>fitObserver.disconnect(),{once:true});
  $('office-root').addEventListener('editor-foundation:draft',notify);const{registerDocumentSession}=await import('/shared/ui/js/document-handoff.js');const release=registerDocumentSession({app:'presentations',prepare:prepareDocumentHandoff,refresh:refreshDocumentHandoff});window.addEventListener('pagehide',()=>{release();state.assistant?.destroy();state.foundation.destroy();},{once:true});try{const permRes=await api('/permissions');state.permissions=permRes.permissions;if(permRes.actorSub)state.actorSub=permRes.actorSub;notify();await refreshDocuments();const id=new URL(location.href).searchParams.get('document');if(id){await openDocument(id,undefined,{discard:false});state.reading=window.innerWidth<=800;}else if(await acceptFileLink()){}else if(await acceptStarter()){}else{const requested=new URL(location.href).searchParams.get('kind');if(!requested&&await hasDocuments())await state.design.showHome();else status(state.model.kind==='docx'?'New document':'New '+formatName(state.model.kind));}}catch(error){status(error.message,true);}finally{state.busy=false;document.documentElement.dataset.officeReady='true';notify();if(window.innerWidth<=800&&state.model.kind==='docx')fit();if(!state.id&&$('office-root').dataset.officeView==='document')state.design.focusFirstLine();}}
 const ready = start();
-void bindIntegrations(ready);
+bindIntegrations(ready);
 void ready.catch(error => {
  console.error('Office editor could not initialize.');
  $('office-status').textContent = error.message;

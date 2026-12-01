@@ -27,5 +27,5 @@
 </div>
 <input id="office-file" type="file" accept=".pptx,.docx,.xlsx,.json" hidden><input id="image-file" type="file" accept="image/png,image/jpeg" hidden>
 <dialog id="import-review" data-ds-sheet><h2>Review Office import</h2><p id="import-summary"></p><ul id="import-findings"></ul><label id="conversion-choice"><input id="accept-conversion" type="checkbox">Create an editable conversion with these findings. Keep the exact original separately.</label><div class="office-dialog-actions"><button id="cancel-import" type="button">Cancel</button><button id="confirm-import" class="primary" type="button">Import editable copy</button></div></dialog>
-<script type="module" src="/cockpit/js/app-handoff.js"></script>
+<!-- The controller installs the connected brief receiver before the cockpit iframe finishes loading. -->
 <script type="module" src="/api/presentations/editor/assets/controller.mjs"></script></body></html>

@@ -2,6 +2,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Actual forced-RLS PostgreSQL, genuine Typst output and atomic owner/history/job/retry fences. Grants, delivery pauses and failed acknowledgements are named Source seams.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Verify complete history replay with original CAS, immutable source, asset ownership and switched-document fences.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | get().rendered follows the exact revision's ready render: false before it, true after, false for a newer revision (0.3.7, so the workbench asks for previews only when they exist).
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Measure revision fences between genuine engine exchanges for a one-page PDF.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -29,6 +30,34 @@ test('four-part original identity, forced RLS, immutable revisions/assets, CAS a
  const uploaded=await alice.store.upload({title:'Image',data:brochureImage(),mime:'image/png',requestKey:requestKey()});assert.match(uploaded.asset.id,/^asset_[a-f0-9]{32}$/);assert.equal((await alice.store.assetContent(uploaded.asset.id)).sha256,digest(brochureImage()));await assert.rejects(bob.store.assetContent(uploaded.asset.id),/publishing_asset_missing/);await assert.rejects(alice.store.upload({title:'Wrong MIME',data:brochureImage(),mime:'image/jpeg',requestKey:requestKey()}),/publishing_asset_mime_mismatch/);
  const client=await f.pool.connect();try{await client.query('BEGIN');await client.query("SELECT set_config('publishing_studio.owner_key',$1,true)",[ownerKey({issuer:bob.state.identity.issuer,sub:bob.state.identity.sub,principalId:bob.state.identity.principalId,tenant:bob.state.identity.tenantIds[0]})]);assert.equal((await client.query('SELECT * FROM publishing_documents')).rows.length,0);await client.query('ROLLBACK');await client.query('BEGIN');await client.query("SELECT set_config('publishing_studio.owner_key',$1,true)",[alice.store.owner]);await assert.rejects(client.query("UPDATE publishing_revisions SET model='{}'::jsonb"),/immutable/);await client.query('ROLLBACK');}finally{client.release();}
  await alice.store.remove(document);await assert.rejects(alice.store.create(input),/publishing_request_deleted/);await alice.store.assetRemove(uploaded.asset.id);assert.equal((await alice.store.assetList()).assets.length,0);
+});
+
+test('one-page PDF keeps the revision fence without repeating identical background reads',async t=>{
+ const f=await fixture();
+ t.after(()=>f.close());
+ const alice=f.context('alice');
+ const {document}=await alice.store.create({title:'Desk label holder',pageCount:1,requestKey:requestKey()});
+ const {job}=await alice.store.begin(document.id,{revision:1,requestKey:requestKey()});
+ const exchanges=[];
+ let jobReads=0;
+ alice.state.sqlHook=async sql=>{if(sql.startsWith('SELECT * FROM publishing_jobs WHERE owner_key=$1 AND id=$2'))jobReads++;};
+ alice.state.hook=async args=>{exchanges.push({op:args.op,name:args.name,jobReads});jobReads=0;};
+ const ready=await alice.store.produce(job.id);
+ alice.state.sqlHook=null;
+ alice.state.hook=null;
+ assert.equal(ready.state,'ready');
+ assert.equal(ready.revision,1);
+ assert.equal(exchanges.find(x=>x.op==='open').jobReads,2,'claim plus one source fence before opening the engine');
+ assert.equal(exchanges.find(x=>x.op==='status').jobReads,1,'one source fence between render and the first status read');
+ const reads=exchanges.filter(x=>x.op==='read');
+ assert.deepEqual(new Set(reads.map(x=>x.name)),new Set(['publication.pdf','preview-1.png']));
+ for(const [index,read] of reads.entries()){
+  const previous=reads[index-1];
+  const completedOutput=previous&&previous.name!==read.name;
+  assert.equal(read.jobReads,completedOutput?3:2,'preserve both chunk fences and one check across complete outputs');
+ }
+ const pdf=await alice.store.content(document.id,1,'pdf');
+ assert.equal(pdf.data.subarray(0,5).toString(),'%PDF-');
 });
 
 test('actual four-page output preserves source, export/read distinction and preflight failures publish no outputs',async t=>{

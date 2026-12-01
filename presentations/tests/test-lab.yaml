@@ -659,7 +659,7 @@ cases:
       scope: package
       files: [tests/office/brief-intake-browser.test.mjs]
     expected:
-      - The offered brief opens in the editable document workspace after permissions load, including when Office has a saved document.
+      - MEDIA-OFFICE-HANDOFF-FRAME-LOAD-001. The real shell delivers on iframe load even with a cold receiver module and a versioned HTML asset. The brief opens after permissions load, including when Office has a saved document.
       - The transferred title and content are exact. Saving creates a new owned revision and preserves the existing document.
     prerequisites: [runner:node, runtime:chromium, service:postgres-disposable-35689]
     sideEffects: fixture-write

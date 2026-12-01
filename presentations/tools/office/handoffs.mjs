@@ -3,7 +3,9 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Existing Create starters, owned artifact files and connected research briefs become editable structured drafts.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 2.19.0 (docs/ux/design-standard.md §4.4, DS-30): replacing an unsaved draft asks in the page, so the replace check is awaited.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Receive an offered brief before startup reads finish and open it as a visible editable draft.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Bind the receiver before iframe load with a static dependency; keep draft application behind Office startup.
  */
+import{receiveHandoff}from'/cockpit/js/app-handoff.js';
 import{initial,uid,paragraph,style,validate}from'./model.mjs';
 import{newObject}from'./operations.mjs';
 import{state,adopt,status,parseCell}from'./state.mjs';
@@ -36,14 +38,9 @@ async function openBrief(context) {
  status('Research brief opened as an editable draft.');
  if (model.kind === 'docx') state.design.focusFirstLine();
 }
-export async function bindIntegrations(ready) {
- try {
-  const {receiveHandoff} = await import('/cockpit/js/app-handoff.js');
-  const contract = {app:'presentations', action:'prepare-brief', contextType:'research-brief', version:1, fields:['title','notes','sourceUrl']};
-  receiveHandoff(contract, context => {
-   void ready.then(() => openBrief(context)).catch(error => status(error.message, true));
-  });
- } catch {
-  console.warn('Connected application handoffs are unavailable in this workspace.');
- }
+export function bindIntegrations(ready) {
+ const contract = {app:'presentations', action:'prepare-brief', contextType:'research-brief', version:1, fields:['title','notes','sourceUrl']};
+ receiveHandoff(contract, context => {
+  void ready.then(() => openBrief(context)).catch(error => status(error.message, true));
+ });
 }
