@@ -1,3 +1,4 @@
+# CHANGE LOG: 50 | maintainer@emeraldcoastsystemsgroup.com | 1.62.9: register quant-enrich-index (`tests/native-quant-enrich-index.test.js`) and paper-tick-retention (`tests/paper-tick-retention.test.js`).
 # CHANGE LOG: 49 | maintainer@emeraldcoastsystemsgroup.com | Review of 1.62.8 (S1295): assignment-borrowing-rule runs every case against the shipped route and against the route compiled from its TypeScript source, and covers a version 2 strategy saved above 100%.
 # CHANGE LOG: 48 | maintainer@emeraldcoastsystemsgroup.com | 1.62.8: register assignment-borrowing-rule (`tests/native-portfolio-assignment-rule.test.js`).
 # CHANGE LOG: 47 | maintainer@emeraldcoastsystemsgroup.com | 1.62.7 review: strategy-lookup-brief states the saved-only accountClass with the borrowing rule for older strategies, the kept Congress caveat, the measured last fallbacks, the refused id given twice or not at all, and 120-character CJK names; strategy-concierge states the lookup's account words.
@@ -2326,5 +2327,34 @@ cases:
     prerequisites: [runner:node-test, dependency:express, runtime:store-pinned-toolchain]
     sideEffects: fixture-write
     isolation: { mode: disposable, cleanup: Close synthetic fixture servers and discard the in-memory store double. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: quant-enrich-index
+    name: The enrich pass reads one summary per kind and chooses the same stale names
+    purpose: Verify the Quant desk's enrich pass reads one by-id summary per kind instead of listing every company and fund record, and chooses exactly the stale names the list chose (1.62.9).
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-enrich-index.test.js] }
+    expected:
+      - Over 5,585 records (fresh, old, failed, failed with an empty error, malformed dates and missing names) the summary gives the list's names, on the pass that builds it and after.
+      - After passes that write records, no kind is listed and every read is one record by id, and the names equal the list's.
+      - A missing summary is rebuilt from the list.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Discard the in-memory store double. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: paper-tick-retention
+    name: A paper tick keeps the newest 100 tick rows of its owner and book
+    purpose: Verify writeTick keeps its owner's (and a named book's) newest 100 tick rows and removes older ones in its own transaction, so every reader still sees the same newest 20 with their daily anchor (1.62.9).
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/paper-tick-retention.test.js] }
+    expected:
+      - After 130 ticks the owner keeps exactly the newest 100; the newest 20 read after every tick are the same rows with the same daily anchor; another owner's rows are untouched; a window already ticked is still refused.
+      - The bound book statements keep and remove within one book_ref only.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Discard the in-memory SQL double. }
     limits: { timeoutMs: 60000 }
     installation: never

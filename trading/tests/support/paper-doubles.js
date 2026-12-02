@@ -6,6 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com   | Initial: test doubles for the native paper engine. An in-memory SQL double that implements exactly the statements routes/paper/store.js declares (any other text is refused, so a new statement cannot slip past the tests) over ONE shared set of tables for every person, with BEGIN/COMMIT/ROLLBACK snapshots; and a recording kernel-intent double that answers prices.latest / prices.series from a synthetic market and refuses every other intent name. No database, kernel, broker or network is reached.
  * 2 | maintainer@emeraldcoastsystemsgroup.com   | Implement ACCOUNT_BUMP (arm and disarm move the account version), and read the day-bucket window up to the kernel's own 365-day cap instead of 200, so a test sees what the real price view can serve.
  * 3 | maintainer@emeraldcoastsystemsgroup.com   | DECISION_GET and ORDER_FOR_DECISION for the manual paper orders.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | TICKS_KEEP and TICKS_PRUNE: the newest kept tick windows of an owner, and the removal of older ones (1.62.9).
  */
 'use strict';
 
@@ -104,6 +105,11 @@ function statementHandlers(db) {
       return ok([{ tick_window: window }]);
     }],
     [SQL.TICKS_RECENT, ([sub]) => ok(mine('ticks', sub).sort((a, b) => (a.tick_window < b.tick_window ? 1 : -1)).slice(0, 20))],
+    [SQL.TICKS_KEEP, ([sub]) => ok(mine('ticks', sub).sort((a, b) => (a.tick_window < b.tick_window ? 1 : -1)).slice(0, 100).map((r) => ({ tick_window: r.tick_window })))],
+    [SQL.TICKS_PRUNE, ([sub, window]) => {
+      const before = db.ticks.length; db.ticks = db.ticks.filter((r) => !(r.user_sub === sub && r.tick_window < window));
+      return ok([], before - db.ticks.length);
+    }],
     [SQL.ORDER_INSERT, ([orderId, sub, window, decisionId, symbol, side, qty, price, notional, reason, realized, quoteAt, at]) => {
       if (db.orders.some((r) => r.order_id === orderId || (r.user_sub === sub && r.tick_window === window && r.symbol === symbol && r.side === side))) {
         throw new Error('duplicate key value violates unique constraint');

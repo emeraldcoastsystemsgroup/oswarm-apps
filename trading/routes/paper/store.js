@@ -3,6 +3,7 @@
  * -----------------------------------------------------------------------------
  * SEQ                 | AUTHOR                      | DESCRIPTION
  * -----------------------------------------------------------------------------
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.62.9: a tick keeps its owner's (and, bound, its book's) newest 100 tick rows and removes older ones in its own transaction (TICKS_KEEP, TICKS_PRUNE). The native kernel loads the whole tick table for every statement inside this transaction and for every TICKS_RECENT read; on production that was 3,492 and 4,171 rows and growing. Every reader takes the newest 20, so nothing any tick decides changes.
  * 1 | maintainer@emeraldcoastsystemsgroup.com   | Initial: every statement the native paper book runs, declared once as a constant over the tables of migrations/002-native-paper.sql, with the reads and the one transactional tick write built on them. Every statement filters or stamps user_sub with the caller's own subject, so person B can never read or write person A's book. A tick commits all of its fills, decisions, positions, account and equity snapshot together, after claiming its five-minute window (ON CONFLICT DO NOTHING RETURNING) and checking the account version the plan was computed from; a window already claimed, or a book that moved under the plan, rolls the whole tick back.
  * 2 | maintainer@emeraldcoastsystemsgroup.com   | Review fix: arming and disarming now bump the account version in the same transaction as the configuration change (ACCOUNT_BUMP). Before, a disarm (or a re-arm with tighter guardrails) that landed while a tick was in flight left the version alone, so the tick's optimistic check passed and it still traded on the old configuration; now that tick rolls back as book_changed.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Read all daily report fills in the original owner/book scope with an explicit coverage bound.
@@ -38,6 +39,8 @@ const SQL = Object.freeze({
   TICK_CLAIM: `INSERT INTO trading_paper_ticks (user_sub, tick_window, trigger_kind, run_id, outcome, order_count, equity, summary, created_at)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (user_sub, tick_window) DO NOTHING RETURNING tick_window`,
   TICKS_RECENT: 'SELECT tick_window, trigger_kind, outcome, order_count, equity, summary, created_at FROM trading_paper_ticks WHERE user_sub = $1 ORDER BY tick_window DESC LIMIT 20',
+  TICKS_KEEP: 'SELECT tick_window FROM trading_paper_ticks WHERE user_sub = $1 ORDER BY tick_window DESC LIMIT 100',
+  TICKS_PRUNE: 'DELETE FROM trading_paper_ticks WHERE user_sub = $1 AND tick_window < $2',
   ORDER_INSERT: `INSERT INTO trading_paper_orders (order_id, user_sub, tick_window, decision_id, symbol, side, qty, fill_price, notional, reason, realized_pl, status, quote_at, created_at)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'filled', $12, $13)`,
   ORDERS_LIST: 'SELECT order_id, tick_window, decision_id, symbol, side, qty, fill_price, notional, reason, realized_pl, status, quote_at, created_at FROM trading_paper_orders WHERE user_sub = $1 ORDER BY created_at DESC LIMIT 200',
@@ -175,6 +178,7 @@ async function writeTick(pool, sub, write) {
     await writeFills(client, sub, write);
     await writePositions(client, sub, write);
     await client.query(SQL.EQUITY_UPSERT, [sub, write.sessionDate, write.plan.equity, write.plan.cash, write.at]);
+    await pruneTicks(client, sub);
     await client.query('COMMIT');
     return { written: true };
   } catch (err) {
@@ -183,6 +187,20 @@ async function writeTick(pool, sub, write) {
   } finally {
     client.release();
   }
+}
+
+/** Tick rows kept per owner (and per book): five times what any reader takes (TICKS_RECENT, 20). */
+const TICKS_KEPT = 100;
+
+/**
+ * @description Remove the owner's tick rows older than the newest TICKS_KEPT, inside the tick's transaction (the kernel has already loaded the table for it).
+ * @param {object} client - Transaction client.
+ * @param {string} sub - Owner.
+ * @returns {Promise<void>}
+ */
+async function pruneTicks(client, sub) {
+  const kept = (await client.query(SQL.TICKS_KEEP, [sub])).rows;
+  if (kept.length >= TICKS_KEPT) await client.query(SQL.TICKS_PRUNE, [sub, kept[TICKS_KEPT - 1].tick_window]);
 }
 
 /**

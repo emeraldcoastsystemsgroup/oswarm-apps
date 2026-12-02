@@ -106,7 +106,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Finance** | [`finance/`](finance/) | 1.8.7 | ready | Your household money in one place. |
 | **Finance** | [`finance-experience/`](finance-experience/) | 1.0.1 | ready | Opens Finance as one application, with your money, trades, markets and world events and the work running on them. |
 | **Futures Research** | [`futures-research/`](futures-research/) | 1.2.0 | ready | Walk-forward CME and Micro futures study reviews, proposal review queue, and forward-call grading with explicit adoption in Intelligent Trades and zero order execution. |
-| **Intelligent Trades** | [`trading/`](trading/) | 1.62.8 | ready | Your stock portfolio and trading desk. |
+| **Intelligent Trades** | [`trading/`](trading/) | 1.62.9 | ready | Your stock portfolio and trading desk. |
 | **Kalshi Prediction Markets** | [`kalshi/`](kalshi/) | 1.10.5 | ready | Browse Kalshi's open event contracts with a verdict on every one, and ask the quant why a bet is bad or good. |
 | **Payroll** | [`payroll/`](payroll/) | 2.4.0 | ready | Run payroll for your team, ADP-style, then pay, file and RECONCILE from the same place. |
 | **Sports Edge** | [`sports-edge/`](sports-edge/) | 0.12.6 | ready | Follow a team and really know its next game. |
