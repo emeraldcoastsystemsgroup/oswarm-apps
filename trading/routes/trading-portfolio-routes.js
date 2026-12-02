@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.62.7: GET /portfolio/research?view=brief answers the bot-sized research read and ?view=strategy&id= one saved strategy in full (trading-portfolio-research-brief), both within 48,000 bytes as the kernel wraps a tool answer; without a view the answer is unchanged.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Mount the separately declared continuity monitor without changing legacy order authority or schedules.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.53.5: ensure the default portfolio research window spans at least 252 NYSE sessions within the 370-day bound without altering orderAuthority modules.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Expose daily research presets and validation while enforcing account class before historical studies.
@@ -20,6 +21,7 @@ const trading_congress_candidates_1 = require("./trading-congress-candidates");
 const trading_portfolio_plan_routes_1 = require("./trading-portfolio-plan-routes");
 const trading_native_management_1 = require("./trading-native-management");
 const trading_portfolio_calendar_1 = require("./trading-portfolio-calendar");
+const trading_portfolio_research_brief_1 = require("./trading-portfolio-research-brief");
 const running = new Set();
 const accountValues = require('./trading-account-values');
 const continuity = require('../routes/live/continuity/monitor');
@@ -99,7 +101,10 @@ function registerTradingPortfolioRoutes(router, ctx, options = {}) {
         await accountValues.recordAccountValues(ctx, owner, snapshot.native);
         return snapshot.report;
     });
-    route('get', '/portfolio/research', async (_req, owner, at) => {
+    route('get', '/portfolio/research', async (req, owner, at) => {
+        const view = (0, trading_portfolio_research_brief_1.researchView)(req.query);
+        if (view.kind === 'strategy')
+            return (0, trading_portfolio_research_brief_1.strategyDetail)(await (0, trading_portfolio_store_1.getRecord)(ctx, owner, 'strategy', view.id), await (0, trading_portfolio_store_1.listRecords)(ctx, owner, 'run'), require('./strategy/policies').PRESETS);
         const [strategies, runs, records, profiles] = await Promise.all([(0, trading_portfolio_store_1.listRecords)(ctx, owner, 'strategy'), (0, trading_portfolio_store_1.listRecords)(ctx, owner, 'run'), (0, trading_portfolio_store_1.listRecords)(ctx, owner, 'review'), (0, trading_portfolio_store_1.listRecords)(ctx, owner, 'profile')]);
         const approvals = new Map(records.filter(row => row.status === 'research-approved' && row.reviewId).map(row => [row.reviewId, row]));
         const reviews = records.filter(row => !row.reviewId).map(row => {
@@ -108,7 +113,8 @@ function registerTradingPortfolioRoutes(router, ctx, options = {}) {
                 { ...row, status: at.getTime() >= Date.parse(row.expiresAt) ? 'expired' : row.status };
         });
         const accounts = profiles.map(p => ({ accountId: p.accountId, connectionKey: p.connectionKey, label: p.label, strategyId: p.strategyId ?? null }));
-        return { strategyPresets:require('./strategy/policies').PRESETS,strategies, runs: runs.slice(0, 100).map(({ history, result, ...row }) => ({ ...row, metrics: result?.metrics, window: result?.window, costs: result?.costs, maintenanceTriggered: result?.maintenanceTriggered, validation: result?.validation })), reviews, accounts, liveExecutionAvailable: false };
+        const research = { strategyPresets:require('./strategy/policies').PRESETS,strategies, runs: runs.slice(0, 100).map(({ history, result, ...row }) => ({ ...row, metrics: result?.metrics, window: result?.window, costs: result?.costs, maintenanceTriggered: result?.maintenanceTriggered, validation: result?.validation })), reviews, accounts, liveExecutionAvailable: false };
+        return view.kind === 'brief' ? (0, trading_portfolio_research_brief_1.researchBrief)(research, runs) : research;
     });
     route('post', '/portfolio/profiles', async (req, owner, at) => {
         const b = req.body || {}, current = await selected(ctx, owner, b, at), reg = (0, trading_portfolio_model_1.registration)(b.registration);

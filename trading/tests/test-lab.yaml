@@ -1,3 +1,5 @@
+# CHANGE LOG: 47 | maintainer@emeraldcoastsystemsgroup.com | 1.62.7 review: strategy-lookup-brief states the saved-only accountClass with the borrowing rule for older strategies, the kept Congress caveat, the measured last fallbacks, the refused id given twice or not at all, and 120-character CJK names; strategy-concierge states the lookup's account words.
+# CHANGE LOG: 46 | maintainer@emeraldcoastsystemsgroup.com | 1.62.7: register strategy-lookup-brief (`tests/native-portfolio-research-brief.test.js`) and concierge-lookup-sizes (`tests/native-concierge-lookup-sizes.test.js`); strategy-concierge states the brief read and the one-strategy read the concierge's tools pin.
 # CHANGE LOG: 45 | maintainer@emeraldcoastsystemsgroup.com | 1.62.3: register approvals-readonly-guard (`tests/native-approvals-readonly.test.js`).
 # CHANGE LOG: 44 | maintainer@emeraldcoastsystemsgroup.com | 1.62.2: quant-library states the persona's source line (copied from the passage's own line, a summary said as one, the last lines of the answer, only for what this turn recalled) and the one citation grade the live proof and the bot-fast replay share, which the persona's line passes for every shelf work.
 # CHANGE LOG: 43 | maintainer@emeraldcoastsystemsgroup.com | 1.62.1 (1.61.4 renumbered after 1.62.0): quant-lab no longer states a process copy of archived prices; the copy is removed because it never hit (a caller who can write gets a fresh process for every non-GET call). quant-lab-playbook states that every options question starts with trading_quant_options.
@@ -1682,6 +1684,8 @@ cases:
     runner: { kind: node-test, scope: package, files: [tests/native-strategy-concierge.test.js] }
     expected:
       - The strategy tools read, save and backtest through the research routes only; no tool assigns a strategy, activates authority or touches orders.
+      - trading_strategies says accountClass is the saved class of a daily strategy and an older strategy's accountRule is stated, never that it suits a cash retirement account; both personas say the same.
+      - trading_strategies reads GET /api/trading/portfolio/research?view=brief with no input and names trading_strategy_detail, which reads ?view=strategy&id={input.id} with id required; both are reads, authorized for the concierge and the analyst, and the application declares at most the kernel's 64 route tools.
       - The analyst is authorized for them, saves only after the owner agrees, compares with the assigned strategy and SPY, and names the owner's Strategies steps.
       - The research read names each owner account's assigned strategy and no other owner's accounts.
       - Every module that submits or manages broker orders is inside the literal-require closure of the declared order sources; pages, research routes and the persona are not.
@@ -2271,4 +2275,37 @@ cases:
     sideEffects: none
     isolation: { mode: disposable, cleanup: Discard in-memory source mutations. }
     limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: strategy-lookup-brief
+    name: The bot's strategy lookup fits what a bot can read
+    purpose: Verify the research read's brief and one-strategy views stay within 48,000 bytes as the kernel wraps a tool answer, keep what the concierge must copy exactly, stay owner-scoped, and leave the full read the screens use unchanged (1.62.7; production answered 259,518 bytes and the kernel shows a bot at most 64 KiB).
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-portfolio-research-brief.test.js] }
+    expected:
+      - With 12 saved strategies and 20 runs shaped like real ones (full answer over 200,000 bytes), view=brief wrapped as {"status":200,"body":...} is at most 48,000 bytes; strategyPresets deep-equals PRESETS, accounts and reviews equal the full answer's, every strategy id and name is listed, and no run carries its strategy, account or profile copy.
+      - 300 strategies with 100 runs, and 500 strategies with 120-character names, stay within 48,000 bytes; trimmed states the runs and strategy details kept and left out, every id is listed or counted, and the note names trading_strategy_detail.
+      - Without a view the research read is byte for byte today's answer for the same records, reviews and approvals included.
+      - view=strategy answers one saved strategy as saved with its own runs; an unknown id and another owner's id answer 404 record_not_found; no id or an id given twice answers 400 record_required; an unknown view answers 400 view_invalid; a strategy whose filing evidence alone is over the budget is summarized with a note.
+      - accountClass is a daily strategy's saved class and null otherwise; a version 1 or 2 strategy carries borrowing (over 100% gross) and accountRule; a Congress basket's summary keeps its source, read time, symbols and caveat; 300 names of 120 CJK characters stay within the budget.
+      - The last fallbacks are measured: past every cut the brief lists ids and names with a note, then refuses with 413 answer_too_large; one strategy too large in every form is refused the same way.
+    prerequisites: [runner:node-test, dependency:express]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close synthetic fixture servers and discard the in-memory store double. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: concierge-lookup-sizes
+    name: The concierge lookup measure reports sizes and never a body or token
+    purpose: Verify ops/measure/concierge_lookup_sizes.py calls only the manifest's no-input GET tools, measures each as the kernel's observation does, exits 1 over 60,000 bytes or when a tool cannot be reached, and prints neither the token nor any answer body (1.62.7).
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-concierge-lookup-sizes.test.js] }
+    expected:
+      - Only no-input GET tools are called, with the given bearer token; an absent optional query input is left out as the kernel renders it; tools with a path or required input and writes are not called.
+      - Each line's byte count equals compact JSON {"status":..,"body":..} in UTF-8; an answer over 65,536 bytes is named over the bound and the run exits 1.
+      - All answers within 60,000 bytes exit 0; an unreachable tool exits 1; the output never holds the token or a body and no file is written.
+    prerequisites: [runner:node-test, runtime:python3]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close the local server and remove the scratch folder. }
+    limits: { timeoutMs: 60000 }
     installation: never

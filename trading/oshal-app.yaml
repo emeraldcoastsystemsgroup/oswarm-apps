@@ -124,6 +124,8 @@
 
 # CHANGE LOG: 69 | maintainer@emeraldcoastsystemsgroup.com | 1.62.4: declare separate version-two continuity execution authority, retain the exact approved version-one closure, and leave candidate execution refused without explicit native admission. No existing account adoption or schedule change.
 # CHANGE LOG: 70 | maintainer@emeraldcoastsystemsgroup.com | 1.62.5: retire dead legacy CLI tools trading_autopilot, trading_scan, and trading_trade (pointed at nonexistent /app/scripts/oshal-trade-ops.js; the native kernel offers only executorType api tools). No route, schedule, migration, grant, or orderAuthority change.
+# CHANGE LOG: 71 | maintainer@emeraldcoastsystemsgroup.com | 1.62.7: the bot's strategy lookup fits what a bot can read. trading_strategies read GET /api/trading/portfolio/research, which answered 259,518 bytes on production (embedded strategy copies and account snapshots in every run, Congress filing evidence in saved strategies); the kernel shows a bot at most 64 KiB of one tool answer, so the concierge saw only "exceeded the observation bound". It now reads ?view=brief (presets, accounts and reviews whole, one row per saved strategy with every chosen setting, the newest 20 runs' numbers, held to 48,000 bytes as the kernel wraps it, saying what it left out), and the new read-only trading_strategy_detail reads one saved strategy in full with its runs (?view=strategy&id=). The answer without a view, which the screens read, is unchanged. ops/measure/concierge_lookup_sizes.py measures every no-input lookup against the bound. No schedule, migration, grant, egress or orderAuthority change (closure unchanged, 34 files).
+# CHANGE LOG: 72 | maintainer@emeraldcoastsystemsgroup.com | 1.62.7 review (same version): trading_strategies' words say accountClass is the saved account class of a daily strategy and that an older strategy carries its borrowing rule (borrowing, accountRule), never a class it suits; the brief no longer computes a class for older models.
 name: intelligent-trades
 suite: ai-finance   # ADR-097: primary catalog shelf (tools keep their own category:)
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -168,7 +170,7 @@ description: >-
   against the S&P 500; research stocks; and test strategies in a separate paper book,
   with a decision trail from signals to orders. Trading actions follow the connected
   account's supported controls. Cash equities. No crypto.
-version: 1.62.6
+version: 1.62.7
 lastingStorage: true
 status: active
 
@@ -613,18 +615,51 @@ tools:
     type: api
     category: trading
     description: >-
-      The caller's saved portfolio strategies (id, name, model and assets), their completed account
-      backtests (total return, max drawdown, the SPY return over the same days and the excess return),
-      the versioned strategyPresets for saving a new model, and each account's assigned strategy
-      (accountId, connectionKey, label, strategyId). Read-only and
-      owner-scoped. Input: {}.
-    executor: { executorType: api, apiEndpoint: "GET /api/trading/portfolio/research" }
+      The caller's saved portfolio strategies, one row each (id, name, when saved, model and version; for a
+      daily model its accountClass, the saved account class of a daily strategy, and the preset it was recorded
+      from; for an older model its borrowing rule as borrowing and accountRule; and its config: assets with
+      weights and every chosen setting), the newest 20 account backtests (status, window, metrics with total return, max
+      drawdown, the SPY return over the same days and the excess return, costs, validation) with runsTotal,
+      the complete versioned strategyPresets for saving a new model, and each account's assigned strategy
+      (accountId, connectionKey, label, strategyId). Held to what a bot can read: when the records outgrow it,
+      fewer runs and then fewer strategy details are shown, and `trimmed` says how many were kept and left out.
+      Read-only and owner-scoped. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/portfolio/research?view=brief" }
     defaultAuthMode: auto
     requiresApproval: false
     inputSchema:
       type: object
       properties: {}
-    usageInstructions: Call first to see what exists and which strategy each account runs before proposing or comparing one.
+    usageInstructions: >-
+      Call first to see what exists and which strategy each account runs before proposing or comparing one.
+      Copy a preset's fixed settings from strategyPresets exactly. accountClass is the saved account class of a
+      daily strategy; an older strategy has none: state its accountRule, and never say it suits or is for a
+      cash retirement account. For one strategy's full saved record and all
+      of its backtests, or when `trimmed` says a strategy's settings were left out, call trading_strategy_detail
+      with its id.
+    routingTags: [trading, strategy, backtest, research]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_strategy_detail
+    displayName: One Saved Strategy
+    type: api
+    category: trading
+    description: >-
+      One of the caller's saved portfolio strategies in full (name, when saved, its complete config, the
+      strategy it revises, and for a Congress basket its filing evidence) with every backtest run of it, newest
+      first (window, metrics, costs, validation) and runsTotal. Held to what a bot can read: very large filing
+      evidence is summarized and the oldest runs left out, and `trimmed` says so. Read-only and owner-scoped.
+      Input: {"id":"<a saved strategy id from trading_strategies>"}. An unknown id answers not found.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/portfolio/research?view=strategy&id={input.id}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string, description: "a saved strategy id from trading_strategies or trading_strategy_save" }
+    usageInstructions: Call with a strategy id from trading_strategies when the person asks about one strategy's settings or backtests, or before revising it.
     routingTags: [trading, strategy, backtest, research]
     skills: [trading]
     tags: [intelligent-trades]

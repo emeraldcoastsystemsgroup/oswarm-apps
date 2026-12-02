@@ -1375,7 +1375,7 @@
       "suite": "ai-creative",
       "displayName": "Video Studio",
       "description": "Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor.",
-      "version": "1.14.13",
+      "version": "1.14.14",
       "theme": "graphite",
       "dependencies": {
         "apps": [],
@@ -1585,7 +1585,7 @@
       "suite": "ai-finance",
       "displayName": "Intelligent Trades",
       "description": "Your stock portfolio and trading desk. Connect your brokerage account (Charles Schwab) to see its positions, day change and how it performed over a week, a month or a year against the S&P 500; research stocks; and test strategies in a separate paper book, with a decision trail from signals to orders. Trading actions follow the connected account's supported controls. Cash equities. No crypto.",
-      "version": "1.62.6",
+      "version": "1.62.7",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],

@@ -29,6 +29,7 @@
 # 28 | maintainer@emeraldcoastsystemsgroup.com | Update editor-live-acceptance and editor-acceptance-loopback for native oshal video.editor chunked media uploads, native artifact download, and native test slot invocation, and bump install pin to video 1.14.9.
 # 29 | maintainer@emeraldcoastsystemsgroup.com | Register video-editing-contract, video-list-projects, video-list-renders, video-render-status, video-cancel-render, and video-import-motion-render on editor-postgres, editor-export-postgres, and editor-motion-lineage.
 # 30 | maintainer@emeraldcoastsystemsgroup.com | Register existing season, brand, failure, show and real-media RP suites plus independent uploaded-speech caption acceptance; quarantine the demonstrated word mismatch.
+# 31 | maintainer@emeraldcoastsystemsgroup.com | Register signed-in native handoff of an Audio Studio WAV into a saved Video timeline.
 version: 1
 cases:
   - id: package-readiness
@@ -457,6 +458,36 @@ cases:
     limits:
       timeoutMs: 240000
       maxMemoryMb: 256
+    installation: never
+
+  - id: audio-studio-wav-handoff
+    name: Audio Studio WAV in a reopened native Video timeline
+    purpose: >-
+      Export a one-second 48 kHz stereo mix panned right using the Audio Studio installed workflow
+      and give its WAV to video/tests/audio-wav-handoff-acceptance.mjs --execute. Set
+      OSHAL_VIDEO_WAV_HANDOFF_INPUT, OSHAL_VIDEO_WAV_HANDOFF_OUTPUT, OSHAL_VIDEO_WAV_HANDOFF_BASE,
+      OSHAL_VIDEO_WAV_HANDOFF_SUBJECT, OSHAL_VIDEO_WAV_HANDOFF_PASSWORD, STORE_CI_TOOLCHAIN, and
+      OSHAL_VIDEO_WAV_HANDOFF_DISPOSABLE=1. Use a fresh native installation on a private
+      numeric loopback port with its scheduler off and a disposable administrator whose
+      subject starts with qa-media-video-wav-. The case assigns the three own-scope
+      Video roles inside that fixture and signs in through the native password page.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/audio-wav-handoff-acceptance.mjs
+    expected:
+      - MEDIA-AUDIO-VIDEO-WAV-001 imports the exact WAV through Add media, keeps its SHA-256 after save and reopen, and plays it in the browser timeline.
+      - The exported MP4 has 60 frames at 1280 by 720 pixels, with 48 kHz stereo audio matching both channels of the source at the saved 40 percent volume and a silent tail after the source ends.
+    prerequisites: [runner:node, browser:chromium, runtime:ffmpeg-ffprobe, runtime:disposable-native-kernel, fixture:audio-studio-stereo-wav]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the dedicated Chromium context, stop the private native process, and remove its unique database and package data. Only explicit proof outputs are retained.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
     installation: never
 
   - id: agent-editing-contract

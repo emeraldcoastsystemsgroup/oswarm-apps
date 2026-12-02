@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | 1.62.7: GET /portfolio/research?view=brief answers the bot-sized research read and ?view=strategy&id= one saved strategy in full (trading-portfolio-research-brief), both within 48,000 bytes as the kernel wraps a tool answer; without a view the answer is unchanged.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Mount the separately declared continuity monitor without changing legacy order authority or schedules.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.53.5: ensure the default portfolio research window spans at least 252 NYSE sessions within the 370-day bound without altering orderAuthority modules.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Expose daily research presets and validation while enforcing account class before historical studies.
@@ -23,6 +24,7 @@ import {registerPortfolioPlanRoutes,type PlanRouteRegister} from './trading-port
 import {registerNativeManagementRoutes} from './trading-native-management';
 import {validDay,sessionDates,portfolioResearchWindow} from './trading-portfolio-calendar';
 import {recordAccountValues,registerAccountValueRoutes} from './trading-account-values';
+import {researchView,researchBrief,strategyDetail} from './trading-portfolio-research-brief';
 const continuity=require('../routes/live/continuity/monitor') as {registerContinuityRoutes:(route:PlanRouteRegister,ctx:AppContext,deps:{clock:()=>Date;selected:(owner:string,binding:Data,at:Date)=>Promise<Data>})=>void};
 const running=new Set<string>();
 function portfolioWindow(now:Date) {
@@ -77,7 +79,9 @@ export function registerTradingPortfolioRoutes(router:Router,ctx:AppContext,opti
  continuity.registerContinuityRoutes(route,ctx,{clock,selected:(owner:string,binding:Data,now:Date)=>selected(ctx,owner,binding,now)});
  registerAccountValueRoutes(route,ctx,{selected:(owner:string,binding:Data,now:Date)=>selected(ctx,owner,binding,now)});
  route('get','/portfolio',async(_req,owner,at)=>{const snapshot=await portfolioSnapshot(ctx,owner,at);await recordAccountValues(ctx,owner,snapshot.native);return snapshot.report;});
- route('get','/portfolio/research',async(_req,owner,at)=>{
+ route('get','/portfolio/research',async(req,owner,at)=>{
+  const view=researchView(req.query);
+  if(view.kind==='strategy')return strategyDetail(await getRecord(ctx,owner,'strategy',view.id),await listRecords(ctx,owner,'run'),require('./strategy/policies').PRESETS);
   const [strategies,runs,records,profiles]=await Promise.all([listRecords(ctx,owner,'strategy'),listRecords(ctx,owner,'run'),listRecords(ctx,owner,'review'),listRecords(ctx,owner,'profile')]);
   const approvals=new Map(records.filter(row=>row.status==='research-approved'&&row.reviewId).map(row=>[row.reviewId,row]));
   const reviews=records.filter(row=>!row.reviewId).map(row=>{
@@ -86,7 +90,8 @@ export function registerTradingPortfolioRoutes(router:Router,ctx:AppContext,opti
     {...row,status:at.getTime()>=Date.parse(row.expiresAt)?'expired':row.status};
   });
   const accounts=profiles.map(p=>({accountId:p.accountId,connectionKey:p.connectionKey,label:p.label,strategyId:p.strategyId??null}));
-  return {strategyPresets:require('./strategy/policies').PRESETS,strategies,runs:runs.slice(0,100).map(({history,result,...row})=>({...row,metrics:result?.metrics,window:result?.window,costs:result?.costs,maintenanceTriggered:result?.maintenanceTriggered,validation:result?.validation})),reviews,accounts,liveExecutionAvailable:false};
+  const research={strategyPresets:require('./strategy/policies').PRESETS,strategies,runs:runs.slice(0,100).map(({history,result,...row})=>({...row,metrics:result?.metrics,window:result?.window,costs:result?.costs,maintenanceTriggered:result?.maintenanceTriggered,validation:result?.validation})),reviews,accounts,liveExecutionAvailable:false};
+  return view.kind==='brief'?researchBrief(research,runs):research;
  });
  route('post','/portfolio/profiles',async(req,owner,at)=>{
   const b=req.body||{},current=await selected(ctx,owner,b,at),reg=registration(b.registration);

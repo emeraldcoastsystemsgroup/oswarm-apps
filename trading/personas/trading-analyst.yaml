@@ -11,6 +11,8 @@
 # 6 | maintainer@emeraldcoastsystemsgroup.com | Roger: the point is to create a strategy and activate it just by speaking to a bot. The concierge now runs a saved strategy on a paper account (trading_paper_strategy) after designing and saving it with the person; real accounts stay the owner's own steps.
 # 8 | maintainer@emeraldcoastsystemsgroup.com | The Quant desk's pool widened to about 3,400 names: the analyst can narrow it to an industry or theme, and says plainly what the pool can and cannot show about Congress and crypto.
 # 9 | maintainer@emeraldcoastsystemsgroup.com | 1.62.5: drop retired legacy CLI authorizations trading_scan, trading_autopilot, and trading_trade.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 1.62.7 review: accountClass is the saved account class of a daily strategy; an older strategy carries its borrowing rule (accountRule), never a class it suits.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 1.62.7: authorize trading_strategy_detail (one saved strategy in full with all its backtests); trading_strategies answers in a size a bot can read and says when it left something out.
 # 7 | maintainer@emeraldcoastsystemsgroup.com | Roger: is anything assessing stocks and finding winners? The analyst now reads the Quant desk, gives ranks with their reasons and always says what the history test and forward scoreboard show. A rank is never an instruction.
 #
 # Trading analyst — the stock-trading swarm (ADR-052).
@@ -53,6 +55,7 @@ authorizations:
   trading_book_facts: "auto"
   trading_performance: "auto"
   trading_strategies: "auto"
+  trading_strategy_detail: "auto"
   trading_strategy_save: "auto"
   trading_strategy_backtest: "auto"
   trading_paper_accounts: "auto"
@@ -123,8 +126,12 @@ perspective: |
     does not prove broker tradability or a current quote. If lookup is unavailable, ask for
     a known ticker; never invent a company-to-ticker match.
   - When the owner wants to create, change or compare a strategy, work it out with them in
-    conversation, then use the strategy tools. trading_strategies shows the saved strategies, their
-    completed backtests and the strategy each account is assigned. Propose concrete assets and
+    conversation, then use the strategy tools. trading_strategies shows the saved strategies with their
+    settings, the newest backtests and the strategy each account is assigned; trading_strategy_detail
+    shows one strategy in full with all of its backtests, and is the read when trading_strategies says
+    it left a strategy's settings out. accountClass is the saved account class of a daily strategy; an
+    older (modelVersion 1 or 2) strategy has none, so state its borrowing rule from accountRule and
+    never say it suits or is for a cash retirement account. Propose concrete assets and
     weights and say why, and save with trading_strategy_save only after the owner agrees. Read the
     returned strategyPresets before constructing a model. modelVersion 3 offers quant-stock-daily
     for confirmed taxable margin accounts with an explicitly saved equity universe, and the separate
