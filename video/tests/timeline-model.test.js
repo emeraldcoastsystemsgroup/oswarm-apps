@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Prove the manual timeline contract with the shipped browser/server modules: integer frame boundaries, trim/split/reorder/remove never change a source, the 2-clip/20-segment/60-second/one-title-track/one-bed bounds, refusal of unknown fields, unsafe keys, paths, URLs and control text, and bounded independent undo history.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Extend the existing private timeline/store/export contract with bounded v2 tracks, linked clips, color/fades/keyframes and timed captions.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Reproduce an animation timestamp from just before playback begins.
  */
 'use strict';
 const test = require('node:test');
@@ -223,4 +224,31 @@ test('v2 track, clip, keyframe and timed text bounds refuse malformed documents 
   assert.equal(multi.valueAt(animated.tracks[0].clips[0], 'opacity', 15), 50);
   const caption = multi.applyMultitrack(animated, { type: 'text', track: 'captions', entry: { text: 'Real caption', start: 10, end: 50, position: 'bottom', size: 'small' } });
   assert.equal(caption.captions[0].text, 'Real caption'); assert.equal(validation.timelineFrames(caption), 150);
+});
+
+test('MEDIA-VIDEO-PREVIEW-CLOCK-001 keeps the first preview frame at zero', async t => {
+  const { createPlayer } = await load('editor-player.mjs');
+  const { document } = await twoClips();
+  const beforeAnimationFrame = globalThis.requestAnimationFrame;
+  const beforeCancel = globalThis.cancelAnimationFrame;
+  let scheduled;
+  globalThis.requestAnimationFrame = callback => { scheduled = callback; return 1; };
+  globalThis.cancelAnimationFrame = () => {};
+  t.after(() => {
+    if (beforeAnimationFrame) globalThis.requestAnimationFrame = beforeAnimationFrame;
+    else delete globalThis.requestAnimationFrame;
+    if (beforeCancel) globalThis.cancelAnimationFrame = beforeCancel;
+    else delete globalThis.cancelAnimationFrame;
+  });
+  const viewer = { src: '', style: {}, addEventListener() {}, pause() {}, play: async () => {} };
+  const nodes = { viewer, noPicture: {}, playhead: {}, clock: {}, overlay: {}, play: {}, bed: { pause() {} } };
+  const player = createPlayer(nodes, () => document, () => {});
+  const displayFrame = performance.now() - 1;
+  player.toggle();
+  scheduled(displayFrame);
+  assert.equal(player.frame(), 0);
+  assert.match(nodes.clock.value, /^0:00\.00 \//);
+  scheduled(displayFrame + 1000);
+  assert.ok(player.frame() > 0);
+  player.pause();
 });

@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com | Zero-dependency Express-compatible router for Audio Studio standalone and bridge test harnesses.
  * 2   | maintainer@emeraldcoastsystemsgroup.com | Decompose request dispatch and response helpers below 50 lines per function and add .mjs/.svg MIME types.
+ * 3   | maintainer@emeraldcoastsystemsgroup.com | Leave multipart streams to the bounded handler that owns the upload.
  */
 'use strict';
 
@@ -162,7 +163,8 @@ class MiniRouter {
 
   handle(req, res, finalNext) {
     attachResponseHelpers(res);
-    if (req.body === undefined && ['POST', 'PUT', 'PATCH'].includes(req.method)) {
+    const multipart = /^multipart\/form-data(?:;|$)/i.test(req.headers?.['content-type'] || '');
+    if (req.body === undefined && !multipart && ['POST', 'PUT', 'PATCH'].includes(req.method)) {
       const chunks = [];
       let total = 0;
       req.on('data', (chunk) => {

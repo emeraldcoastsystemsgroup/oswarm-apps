@@ -10,6 +10,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Follow Audio 1.2.3 readiness while retaining actual DSP, storage and refusal proofs.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Follow Audio 1.2.4 readiness for the published tool-route catalog; retain DSP, storage and refusal assertions.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Pin readiness to Audio Studio 1.2.5.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Pin readiness to Audio Studio 1.2.6.
  */
 'use strict';
 
@@ -133,11 +134,11 @@ test.after(async () => {
   fs.rmSync(testVault, { recursive: true, force: true });
 });
 
-test('1. Package readiness smoke probe returns version 1.2.5 and connected storage', async () => {
+test('1. Package readiness smoke probe returns version 1.2.6 and connected storage', async () => {
   const res = await request('GET', '/api/audio/_smoke');
   assert.equal(res.status, 200);
   assert.equal(res.json.package, 'audio');
-  assert.equal(res.json.version, '1.2.5');
+  assert.equal(res.json.version, '1.2.6');
   assert.equal(res.json.status, 'ready');
 });
 

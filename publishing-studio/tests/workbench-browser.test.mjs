@@ -9,6 +9,7 @@
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Prove a lost render admission reply can be retried against the same job and download real PDF bytes.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Prove upload refusal retains the saved page and images and accepts a replacement file.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Recover a durable queued PDF after commit acknowledgement is lost before continuation capture.
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | Download the saved PDF from its protected revision URL at phone width.
  * Bot/controller responses are explicit transport seams here, not installed/provider proof.
  */
 import test from 'node:test';
@@ -317,6 +318,49 @@ test('MEDIA-PUBLISHING-PDF-LOCK-001: a committed job without a continuation resu
   assert.equal(starts[0].revision,1);
   const ready = (await f.db.query('SELECT id,state FROM publishing_jobs WHERE document_id=$1',[document.id])).rows;
   assert.deepEqual(ready,[{id:queued[0].id,state:'ready'}]);
+ } finally {
+  await browser.close();
+  await f.close();
+ }
+});
+
+test('MEDIA-PUBLISHING-PDF-DOWNLOAD-001: the phone downloads the exact protected saved revision', {timeout:90000}, async () => {
+ const f=await fixture({http:true,extend:mountSharedEditor});
+ const browser=await chromium.launch({headless:true});
+ try {
+  const title='Phone PDF download';
+  const document=await createPublication(f,{title,size:'letter'});
+  const page=await browser.newPage({acceptDownloads:true,viewport:{width:390,height:844}});
+  await openStudio(page,f.url,document.id);
+  await page.getByRole('button',{name:'Image',exact:true}).click();
+  await page.getByLabel('A PNG or JPEG from your device').setInputFiles({
+   name:'phone-proof.png',mimeType:'image/png',buffer:brochureImage()
+  });
+  await page.getByRole('button',{name:'Upload and place',exact:true}).click();
+  await page.locator('#status').filter({hasText:'Image placed on the page.'}).waitFor();
+  await page.getByRole('button',{name:'Done',exact:true}).click();
+  await page.getByRole('toolbar',{name:'Publication'}).getByRole('button',{name:'More',exact:true}).last().click();
+  await page.getByRole('menuitem',{name:'Save revision',exact:true}).click();
+  await page.locator('#status').filter({hasText:'Saved revision 2'}).waitFor();
+  await openStudio(page,f.url,document.id,2);
+  const download=page.getByRole('button',{name:'Download PDF',exact:true});
+  const activity=[];
+  page.on('pageerror',error=>activity.push(error.message));
+  page.on('response',response=>{
+   if(/\/(render|jobs|export|content)(\?|$|\/)/.test(response.url())){
+    activity.push(response.request().method()+' '+new URL(response.url()).pathname+' '+response.status());
+   }
+  });
+  const [file]=await Promise.all([page.waitForEvent('download',{timeout:15000}),download.click()])
+   .catch(async error=>{throw new Error((await page.locator('#status').textContent())+' '+JSON.stringify(activity),{cause:error});});
+  const path='/api/publishing-studio/documents/'+document.id+'/revisions/2/content?format=pdf';
+  assert.equal(file.url(),f.url+path);
+  assert.equal(file.suggestedFilename(),'Phone_PDF_download.pdf');
+  const response=await page.request.get(f.url+path);
+  assert.equal(response.status(),200);
+  assert.match(response.headers()['content-type'],/^application\/pdf/);
+  assert.deepEqual(await readFile(await file.path()),await response.body());
+  assert.equal(await page.locator('#revision').textContent(),'Revision 2');
  } finally {
   await browser.close();
   await f.close();

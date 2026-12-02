@@ -1,3 +1,4 @@
+# CHANGE LOG: 48 | maintainer@emeraldcoastsystemsgroup.com | 1.62.8: register assignment-borrowing-rule (`tests/native-portfolio-assignment-rule.test.js`).
 # CHANGE LOG: 47 | maintainer@emeraldcoastsystemsgroup.com | 1.62.7 review: strategy-lookup-brief states the saved-only accountClass with the borrowing rule for older strategies, the kept Congress caveat, the measured last fallbacks, the refused id given twice or not at all, and 120-character CJK names; strategy-concierge states the lookup's account words.
 # CHANGE LOG: 46 | maintainer@emeraldcoastsystemsgroup.com | 1.62.7: register strategy-lookup-brief (`tests/native-portfolio-research-brief.test.js`) and concierge-lookup-sizes (`tests/native-concierge-lookup-sizes.test.js`); strategy-concierge states the brief read and the one-strategy read the concierge's tools pin.
 # CHANGE LOG: 45 | maintainer@emeraldcoastsystemsgroup.com | 1.62.3: register approvals-readonly-guard (`tests/native-approvals-readonly.test.js`).
@@ -2307,5 +2308,20 @@ cases:
     prerequisites: [runner:node-test, runtime:python3]
     sideEffects: none
     isolation: { mode: disposable, cleanup: Close the local server and remove the scratch folder. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: assignment-borrowing-rule
+    name: A borrowing strategy is assigned only to a confirmed taxable margin account
+    purpose: Verify POST /portfolio/profiles applies the backtest's borrowing rule to version 1 and 2 strategies, keeps every other assignment and the daily models' own rule, and never changes an existing refused pairing silently (1.62.8).
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-portfolio-assignment-rule.test.js] }
+    expected:
+      - A version 1 strategy at 150% assigned to an IRA, a 401k cash account, a taxable cash account or an unconfirmed account answers 422 retirement_or_cash_leverage_refused with the backtest's words "Borrowing scenarios require a confirmed taxable margin account." and saves nothing; on a confirmed taxable margin account it is assigned.
+      - Strategies at or under 100% are assigned to cash and retirement accounts, removing an assignment works, and daily models keep their own account rule.
+      - A save that keeps an existing borrowing assignment on an account that cannot borrow answers 409 assigned_strategy_borrowing_refused with why and what to do, and the saved profile is unchanged; removing that assignment is allowed.
+    prerequisites: [runner:node-test, dependency:express]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close synthetic fixture servers and discard the in-memory store double. }
     limits: { timeoutMs: 60000 }
     installation: never

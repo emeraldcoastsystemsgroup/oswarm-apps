@@ -1375,7 +1375,7 @@
       "suite": "ai-creative",
       "displayName": "Video Studio",
       "description": "Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor.",
-      "version": "1.14.14",
+      "version": "1.14.15",
       "theme": "graphite",
       "dependencies": {
         "apps": [],
@@ -1585,7 +1585,7 @@
       "suite": "ai-finance",
       "displayName": "Intelligent Trades",
       "description": "Your stock portfolio and trading desk. Connect your brokerage account (Charles Schwab) to see its positions, day change and how it performed over a week, a month or a year against the S&P 500; research stocks; and test strategies in a separate paper book, with a decision trail from signals to orders. Trading actions follow the connected account's supported controls. Cash equities. No crypto.",
-      "version": "1.62.7",
+      "version": "1.62.8",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],
@@ -3909,7 +3909,7 @@
       "suite": "ai-creative",
       "displayName": "Publishing Studio",
       "description": "Original-owned bounded English print and animated layouts, starter templates, linked stories, styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output.",
-      "version": "0.5.14",
+      "version": "0.5.15",
       "theme": "midnight",
       "dependencies": {
         "apps": [],
@@ -4019,7 +4019,7 @@
       "suite": "ai-creative",
       "displayName": "Audio Studio",
       "description": "Multitrack audio workstation, stem isolation, DSP effects, dynamic mixing, and mastering with Jarvis and concierge voice assistant.",
-      "version": "1.2.5",
+      "version": "1.2.6",
       "theme": "deep-space",
       "dependencies": {
         "apps": [],

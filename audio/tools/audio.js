@@ -7,6 +7,8 @@
  * 2   | maintainer@emeraldcoastsystemsgroup.com | Wire real CAS stem WAV reload, full 5-stage channel strip persistence, stereo Web Audio playback, file import, slice/loop/filler tools, Kokoro TTS, mic capture, and Cockpit concierge handoff.
  * 3   | maintainer@emeraldcoastsystemsgroup.com | Persist explicit track removals, clear empty/new sessions, preserve the first saved draft and zero reverb.
  * 4   | maintainer@emeraldcoastsystemsgroup.com | Explain refused audio beside the picker, allow a same-path retry and bind the phone save action.
+ * 5   | maintainer@emeraldcoastsystemsgroup.com | Keep concierge actions on the saved revision and stop if the current draft was refused.
+ * 6   | maintainer@emeraldcoastsystemsgroup.com | Relay the Audio question to Cockpit with its registered saved document context.
  */
 'use strict';
 
@@ -479,7 +481,7 @@
   async function runConciergeInstruction(instructionText) {
     const instruction = String(instructionText || el('concierge-input')?.value || '').trim();
     if (!instruction) return;
-    await saveCurrentProjectRevision();
+    if (!await saveCurrentProjectRevision()) return;
     const res = await fetch('/api/audio/editor/concierge', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -611,7 +613,24 @@
     for (const [id, key] of macroBindings) el(id)?.addEventListener('click', () => applyClientMacro(key));
   }
 
+  function registerStudioHandoff() {
+    return Promise.all([
+      import('/api/audio/editor-handoff.mjs'),
+      import('/shared/ui/js/document-handoff.js'),
+    ]).then(([studio, handoff]) => {
+      studio.connectAudioEditorHandoff({
+        getState: () => ({ project: StudioState.currentProject, tracks: StudioState.tracks, masterGainDb: StudioState.masterGainDb }),
+        isDirty: () => StudioState.isDirty,
+        saveProject: saveCurrentProjectRevision,
+        loadProject: loadProjectById,
+        registerSession: handoff.registerDocumentSession,
+      });
+      return true;
+    }).catch(() => false);
+  }
+
   function bindNavigationAndSurfaceBridge() {
+    const handoffReady = registerStudioHandoff();
     el('btn-nav-create-home')?.addEventListener('click', () => {
       try { window.parent.postMessage({ type: 'app-navigate', tool: 'create-home' }, '*'); } catch {}
     });
@@ -620,10 +639,14 @@
       el('concierge-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
     el('btn-cockpit-ask')?.addEventListener('click', async () => {
-      const prompt = el('concierge-input')?.value?.trim() || 'Inspect my current Audio Studio mix and suggest mastering improvements.';
-      await saveCurrentProjectRevision();
-      try { window.parent.postMessage({ type: 'oshal-cockpit-ask', app: 'audio', prompt }, '*'); } catch {}
-      setStatus('Sent active session context to Cockpit Concierge.');
+      if (window.parent === window || !await handoffReady) {
+        setStatus('Open Audio Studio in Cockpit to use its concierge.', true);
+        return;
+      }
+      const text = el('concierge-input')?.value?.trim() || 'Inspect my current Audio Studio mix and suggest mastering improvements.';
+      if (!await saveCurrentProjectRevision()) return;
+      window.parent.postMessage({ type: 'app-ask', app: 'audio', text }, window.location.origin);
+      setStatus('Sent the question to Cockpit Concierge.');
     });
     document.querySelectorAll('.pane-tab').forEach((btn) => {
       btn.addEventListener('click', () => setMobilePane(btn.dataset.paneTarget || 'center'));
@@ -631,16 +654,6 @@
     window.addEventListener('message', (event) => {
       if (event?.data?.channel === 'oshal-surface-bridge') applySurfaceBridgeDirective(event.data);
     });
-    import('/api/audio/editor-handoff.mjs')
-      .then((mod) => {
-        mod.connectAudioEditorHandoff?.({
-          getState: () => ({ project: StudioState.currentProject, tracks: StudioState.tracks, masterGainDb: StudioState.masterGainDb }),
-          isDirty: () => StudioState.isDirty,
-          saveProject: () => saveCurrentProjectRevision(),
-          loadProject: (id) => loadProjectById(id),
-        });
-      })
-      .catch(() => {});
   }
 
   function bindTransportAndSessionControls() {

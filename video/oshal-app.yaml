@@ -62,6 +62,7 @@
 # 41 | maintainer@emeraldcoastsystemsgroup.com | 1.14.12: Open the editable Idea step directly after a brief handoff.
 # 42 | maintainer@emeraldcoastsystemsgroup.com | 1.14.13: Caption owned uploaded media through the local speech recognizer.
 # 43 | maintainer@emeraldcoastsystemsgroup.com | 1.14.14: Register the native Audio Studio WAV import, reopen, playback and decoded export workflow.
+# 44 | maintainer@emeraldcoastsystemsgroup.com | 1.14.15: Keep timeline preview playback and its clock within the first frame.
 name: video
 suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -91,7 +92,7 @@ rating:
       degrade: disable
 displayName: Video Studio
 description: "Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor."
-version: 1.14.14
+version: 1.14.15
 status: active
 lastingStorage: true
 chatBot: video-editor

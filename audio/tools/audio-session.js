@@ -1,6 +1,7 @@
 /**
  * CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Isolate saved Audio session loading and revision operations, including explicit removals and empty project boundaries.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Save WAV stems as files and keep the draft on a refused upload.
  */
 'use strict';
 window.AudioSession = class AudioSession {
@@ -110,21 +111,32 @@ window.AudioSession = class AudioSession {
     }
 
     async persistUnsavedStems(projectId) {
-      for (const trk of this.state.tracks) {
-        if (trk.persisted && trk.blobHash) continue;
-        const b64 = window.AudioUIHelpers.encodeTrackToWavBase64(trk, this.state.sampleRate);
-        const res = await fetch(`/api/audio/editor/projects/${encodeURIComponent(projectId)}/stems`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: projectId, name: trk.name, trackName: trk.role, audioBase64: b64, mimeType: 'audio/wav' }),
-        });
-        if (res.ok) {
+      const pending = this.state.tracks.filter(track => !track.persisted || !track.blobHash);
+      for (const track of pending) {
+        try {
+          const wav = window.AudioUIHelpers.encodeTrackToWav(track, this.state.sampleRate);
+          if (wav.byteLength > 8 * 1024 * 1024) {
+            this.setStatus(`Could not save "${track.name}". Shorten the WAV stem to 8 MiB or less and try again.`, true);
+            return false;
+          }
+          const form = new FormData();
+          form.set('name', track.name);
+          form.set('trackName', track.role);
+          form.set('audio', new Blob([wav], { type: 'audio/wav' }), 'stem.wav');
+          const res = await fetch(`/api/audio/editor/projects/${encodeURIComponent(projectId)}/stems`, {
+            method: 'POST', body: form,
+          });
+          if (!res.ok) throw new Error('Stem upload refused');
           const out = await res.json();
-          trk.id = out.stem.id;
-          trk.blobHash = out.blobHash;
-          trk.persisted = true;
+          track.id = out.stem.id;
+          track.blobHash = out.blobHash;
+          track.persisted = true;
+        } catch {
+          this.setStatus(`Could not save "${track.name}". Your tracks are still in the editor. Try Save Revision again.`, true);
+          return false;
         }
       }
+      return true;
     }
 
     pendingTrackRemovals(project) {
@@ -133,10 +145,14 @@ window.AudioSession = class AudioSession {
         .map(trackId => ({ type: 'removeTrack', trackId }));
     }
 
-    async saveCurrentProjectRevision() {
+    saveCurrentProjectRevision() {
+      this.saving ||= this.commitRevision().finally(() => { this.saving = null; });
+      return this.saving;
+    }
+
+    async commitRevision() {
       let proj = this.state.currentProject || await this.createNewProject({ preserveDraft: true });
-      if (!proj) return false;
-      await this.persistUnsavedStems(proj.id);
+      if (!proj || !await this.persistUnsavedStems(proj.id)) return false;
       const freshRes = await fetch(`/api/audio/editor/projects/${encodeURIComponent(proj.id)}`);
       if (freshRes.ok) proj = (await freshRes.json()).project || proj;
 

@@ -8,6 +8,7 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Live browser preview for v1 and v2 timelines: pitch-preserved speed, color looks, stabilization margin, chroma-key/remove-bg RGBA compositing over lower video tracks, SVG sticker overlays, timed captions and multitrack audio clips.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Sync #previewScreen aspect ratio and #compositeCanvas dimensions with the project's aspectRatio (16:9, 9:16, 1:1).
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Keep title preview font size and single-line fitting proportional to the rendered canvas, including resize.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Keep the first preview callback within the timeline when its timestamp predates the play action.
  */
 import { PROFILE, aspectDimensions, resolveAspectRatio, timelineFrames } from './timeline-validation.mjs';
 import { locateFrame } from './timeline-model.mjs';
@@ -174,7 +175,7 @@ export function createPlayer(nodes, documentOf, onFrame) {
     nodes.bed.play().catch(() => undefined);
   }
   function tick(now) {
-    const next = Math.floor(((now - started) / 1000) * PROFILE.fps);
+    const next = Math.max(0, Math.floor(((now - started) / 1000) * PROFILE.fps));
     if (next >= total()) { pause(); seek(total()); return; }
     if (next !== frame) { frame = next; show(frame); onFrame(frame); }
     else drawMatteFrame(nodes, activeTop()?.clip, nodes.viewer.style.filter, nodes.viewer.style.transform);

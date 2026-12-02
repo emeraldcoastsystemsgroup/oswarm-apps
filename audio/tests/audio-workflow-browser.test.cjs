@@ -2,6 +2,8 @@
  * CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Reproduce saved-stem removal and empty-session display through the real Audio page, routes, SQLite and CAS.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Verify that a phone exposes audio import refusal and allows a corrected file at the same path.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Load, save and reopen all five demo stems and retry an interrupted upload.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Drive the real Cockpit question relay and observe the saved mix at the Audio concierge door.
  */
 'use strict';
 const test = require('node:test');
@@ -135,6 +137,96 @@ test('an oversized revision is refused without silently dropping the last track 
   const after = (await call('GET', '/api/audio/editor/projects/' + project.id)).body.project;
   assert.equal(after.revision, before.revision); assert.equal(after.stems.at(-1).gainDb, before.stems.at(-1).gainDb);
   assert.equal(await page.locator('.trk-gain').last().inputValue(), '2.0');
+});
+
+test('MEDIA-AUDIO-STARTER-SAVE-001 saves every demo WAV and reopens the five-stem arrangement', { timeout: 60000 }, async t => {
+  const { page } = await open(t);
+  const uploads = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/stems')) {
+      uploads.push(request.headers()['content-type']);
+    }
+  });
+  await page.getByRole('button', { name: 'Load 5-Stem Mix' }).click();
+  assert.equal(await page.locator('.track-card').count(), 5);
+  await page.getByRole('textbox', { name: 'Project Title' }).fill('Media Review Audio starter fixture');
+  const project = await save(page);
+  assert.equal(uploads.length, 5);
+  for (const type of uploads) assert.match(type, /^multipart\/form-data; boundary=/);
+  assert.deepEqual(project.stems.map(stem => stem.name),
+    ['Drums & Kit', 'Sub & Analog Bass', 'Rhythm Guitar', 'Lead Guitar', 'Lead Vocal Stem']);
+  assert.ok(project.stems.every(stem => stem.blobHash && stem.durationSeconds === 6 && stem.channels === 2));
+  await page.reload();
+  await page.locator('#status').filter({ hasText: /^Loaded/ }).waitFor();
+  assert.equal(await page.locator('.track-card').count(), 5);
+});
+
+test('a failed stem upload retains the whole draft and retries without duplicating saved stems', { timeout: 60000 }, async t => {
+  const { page, call } = await open(t);
+  const capture = '**/api/audio/editor/projects/*/stems';
+  let uploads = 0;
+  await page.route(capture, route => ++uploads === 2 ? route.abort() : route.continue());
+  await page.getByRole('button', { name: 'Load 5-Stem Mix' }).click();
+  await page.getByRole('textbox', { name: 'Project Title' }).fill('Media Review Audio retry starter fixture');
+  await page.getByRole('button', { name: 'Save Revision' }).first().click();
+  await page.locator('#status').filter({ hasText: /Could not save "Sub & Analog Bass"/ }).waitFor();
+  assert.equal(await page.locator('.track-card').count(), 5);
+  const listing = await call('GET', '/api/audio/editor/projects');
+  const id = listing.body.projects[0].id;
+  const partial = (await call('GET', '/api/audio/editor/projects/' + id)).body.project;
+  assert.deepEqual(partial.stems.map(stem => stem.name), ['Drums & Kit']);
+  await page.unroute(capture);
+  const saved = await save(page);
+  assert.equal(saved.id, id);
+  assert.equal(saved.stems.length, 5);
+  assert.equal(saved.stems[0].id, partial.stems[0].id);
+  assert.equal(new Set(saved.stems.map(stem => stem.id)).size, 5);
+});
+
+test('MEDIA-AUDIO-CONCIERGE-RELAY-001 sends the saved mix to the Audio bot door', { timeout: 60000 }, async t => {
+  const { base, page, call } = await open(t);
+  const { kernelPlatform, windowAsset, windowKernel } = await import('../../scripts/one-chat-window/kernel-window.mjs');
+  const platform = kernelPlatform(process.env.STORE_CI_KERNEL_PLATFORM);
+  const bot = 'e404b2de-81f6-44c9-bad5-b4c042b7c4d7';
+  const door = '/api/swarm/bots/' + bot + '/ask';
+  const kernel = windowKernel();
+  const host = `<!doctype html><iframe id="studio" src="/api/audio/ui" width="1050" height="810"></iframe>
+    <div id="chatPanel" hidden><iframe id="chatWorkspaceFrame" title="Audio Chat"></iframe></div>
+    <script type="module">
+      import { CockpitEmbeddedChatPanelController } from '/cockpit/js/embedded-chat-panel-controller.js';
+      new CockpitEmbeddedChatPanelController({
+        getSelectedAgentId: () => '${bot}', getSelectedAgentLabel: () => 'Audio Studio concierge',
+        showPanel: show => { document.getElementById('chatPanel').hidden = !show; }
+      });
+    </script>`;
+  await page.route(base + '/**', async route => {
+    const request = route.request(), url = new URL(request.url());
+    if (url.pathname === '/audio-concierge-test') return route.fulfill({ contentType: 'text/html', body: host });
+    const asset = await windowAsset(platform, url.pathname);
+    if (asset) return route.fulfill({ status: asset.status, contentType: asset.type, body: asset.body });
+    const answer = kernel.handle({ method: request.method(), url, body: request.postData() || '', headers: request.headers() });
+    if (answer) return route.fulfill({ status: answer.status, json: answer.json });
+    return route.continue();
+  });
+  await page.goto(base + '/audio-concierge-test?app=audio');
+  const studio = page.frameLocator('#studio');
+  const message = 'Read the track names and saved revision of this mix.';
+  await studio.getByRole('textbox', { name: 'Project Title' }).fill('Media Review Audio concierge fixture');
+  await studio.getByRole('textbox', { name: 'Mixing recipe or Cockpit prompt' }).fill(message);
+  const [turn] = await Promise.all([
+    page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === door),
+    studio.getByRole('button', { name: 'Open Cockpit Chat' }).click(),
+  ]);
+  const body = turn.postDataJSON();
+  assert.equal(body.message, message);
+  assert.equal(body.context.app, 'audio');
+  assert.equal(body.context.surface, 'audio-studio');
+  assert.equal(body.context.fields.trackCount, '5');
+  const { project } = (await call('GET', '/api/audio/editor/projects/' + body.context.recordId)).body;
+  assert.equal(project.title, 'Media Review Audio concierge fixture');
+  assert.equal(Number(body.context.fields.revision), project.revision);
+  assert.equal(project.stems.length, 5);
+  await page.locator('#chatWorkspaceFrame').waitFor({ state: 'visible' });
 });
 
 test('desktop and touch-phone editing produce independently decoded WAV and MP3 artifacts', { timeout: 90000 }, async t => {

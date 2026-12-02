@@ -30,6 +30,7 @@
 # 29 | maintainer@emeraldcoastsystemsgroup.com | Register video-editing-contract, video-list-projects, video-list-renders, video-render-status, video-cancel-render, and video-import-motion-render on editor-postgres, editor-export-postgres, and editor-motion-lineage.
 # 30 | maintainer@emeraldcoastsystemsgroup.com | Register existing season, brand, failure, show and real-media RP suites plus independent uploaded-speech caption acceptance; quarantine the demonstrated word mismatch.
 # 31 | maintainer@emeraldcoastsystemsgroup.com | Register signed-in native handoff of an Audio Studio WAV into a saved Video timeline.
+# 32 | maintainer@emeraldcoastsystemsgroup.com | Register first-frame preview clock protection.
 version: 1
 cases:
   - id: package-readiness
@@ -111,6 +112,7 @@ cases:
       - Two video clips of at most 30 seconds, one audio bed, 20 segments and 60 seconds in total are enforced; titles sit on one ordered non-overlapping track and refit when the timeline shortens.
       - Fractions, text numbers, unknown fields, unsafe keys, paths, URLs, accessors, class instances and control or bidirectional-override text are refused.
       - Undo history keeps bounded independent snapshots, records a no-op commit as nothing and drops the redo branch on a new edit.
+      - MEDIA-VIDEO-PREVIEW-CLOCK-001 keeps preview at frame zero when the first animation timestamp precedes Play, then advances normally.
     prerequisites:
       - runner:node-test
     sideEffects: none

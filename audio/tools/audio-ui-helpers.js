@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com | Audio Studio UI helper module for waveform rendering, stem binary I/O, file decoding, and ADR-208 formula presets.
+ * 2   | maintainer@emeraldcoastsystemsgroup.com | Expose raw encoded WAV for multipart stem uploads.
  */
 'use strict';
 
@@ -20,12 +21,15 @@
     return btoa(parts.join(''));
   };
 
-  UIHelpers.encodeTrackToWavBase64 = function (track, sampleRate) {
+  UIHelpers.encodeTrackToWav = function (track, sampleRate) {
     const sr = track.sampleRate || sampleRate || 48000;
     const left = track.rawPcm || new Float32Array(sr);
     const right = track.rawPcmRight || left;
-    const wavBuf = root.DSPEngine.encodeWav([left, right], sr);
-    return UIHelpers.arrayBufferToBase64(wavBuf);
+    return root.DSPEngine.encodeWav([left, right], sr);
+  };
+
+  UIHelpers.encodeTrackToWavBase64 = function (track, sampleRate) {
+    return UIHelpers.arrayBufferToBase64(UIHelpers.encodeTrackToWav(track, sampleRate));
   };
 
   UIHelpers.fetchStemPcm = async function (stem, targetSampleRate) {

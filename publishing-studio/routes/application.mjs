@@ -9,6 +9,7 @@
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 0.5.6: advertise move-page, create-master, replace-image schemas, accept asset path/body match on asset routes, and serve publishing-parity.mjs.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Keep a short settlement allowance beyond the immutable render job's processing deadline.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Resume a queued PDF after its database commit outlived the original request.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Name downloaded PDFs after the exact saved revision.
  */
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
@@ -133,7 +134,17 @@ export function createPublishingRoutes(packageCtx,fixtureRuns){
  router.get('/video-jobs/:job',run('job.read',async(req,store)=>({job:await videoJob(store,id(req.params.job))})));
  router.post('/video-jobs/:job/cancel',run('job.manage',async(req,store)=>{exact(pathBody(req,'job'),[]);return{job:await cancelVideoJob(store,id(req.params.job))};},{body:true}));
  router.get('/documents/:document/revisions/:revision/preview/:page',run('read',async(req,store)=>{const saved=await store.content(id(req.params.document),integer(Number(req.params.revision),1,100),'preview',integer(Number(req.params.page),1,8),'read');return{send:res=>res.type(saved.mime).send(saved.data)};}));
- router.get('/documents/:document/revisions/:revision/content',run('export',async(req,store)=>{const{kind,page}=contentSelection(req.query),saved=await store.content(id(req.params.document),integer(Number(req.params.revision),1,100),kind,page,'export'),ext=kind==='layout'?'json':kind==='pdf'?'pdf':kind==='mp4'?'mp4':'png';return{send:res=>{res.setHeader('Content-Disposition',`attachment; filename="publication.${ext}"`);res.type(saved.mime).send(saved.data);}};},{queries:['format','page']}));
+ router.get('/documents/:document/revisions/:revision/content',run('export',async(req,store)=>{
+  const {kind,page}=contentSelection(req.query);
+  const document=id(req.params.document),revision=integer(Number(req.params.revision),1,100);
+  const saved=await store.content(document,revision,kind,page,'export');
+  const extension={layout:'json',pdf:'pdf',mp4:'mp4',preview:'png'}[kind];
+  const filename=kind==='pdf'?String(saved.title||'publication').replace(/[^A-Za-z0-9_-]/g,'_'):'publication';
+  return{send:res=>{
+   res.setHeader('Content-Disposition',`attachment; filename="${filename}.${extension}"`);
+   res.type(saved.mime).send(saved.data);
+  }};
+ },{queries:['format','page']}));
  router.post('/documents/:document/export',run('export',async(req,store)=>{const body=pathBody(req,'document');exact(body,['revision','format'],['page']);const{kind,page}=contentSelection(body),revision=integer(body.revision,1,100),document=id(req.params.document),saved=await store.content(document,revision,kind,page,'export');return{document,revision,format:kind,page:page??null,bytes:saved.bytes??saved.data.length,sha256:saved.sha256??digest(saved.data),contentUrl:contentUrl(document,revision,kind,page),requiresCurrentExport:true};},{body:true}));
  router.delete('/documents/:document',run('delete',(req,store)=>{exact(pathBody(req,'document'),[]);return store.remove(id(req.params.document));},{body:true}));
  return router;

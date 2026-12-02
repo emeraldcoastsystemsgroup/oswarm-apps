@@ -126,6 +126,7 @@
 # CHANGE LOG: 70 | maintainer@emeraldcoastsystemsgroup.com | 1.62.5: retire dead legacy CLI tools trading_autopilot, trading_scan, and trading_trade (pointed at nonexistent /app/scripts/oshal-trade-ops.js; the native kernel offers only executorType api tools). No route, schedule, migration, grant, or orderAuthority change.
 # CHANGE LOG: 71 | maintainer@emeraldcoastsystemsgroup.com | 1.62.7: the bot's strategy lookup fits what a bot can read. trading_strategies read GET /api/trading/portfolio/research, which answered 259,518 bytes on production (embedded strategy copies and account snapshots in every run, Congress filing evidence in saved strategies); the kernel shows a bot at most 64 KiB of one tool answer, so the concierge saw only "exceeded the observation bound". It now reads ?view=brief (presets, accounts and reviews whole, one row per saved strategy with every chosen setting, the newest 20 runs' numbers, held to 48,000 bytes as the kernel wraps it, saying what it left out), and the new read-only trading_strategy_detail reads one saved strategy in full with its runs (?view=strategy&id=). The answer without a view, which the screens read, is unchanged. ops/measure/concierge_lookup_sizes.py measures every no-input lookup against the bound. No schedule, migration, grant, egress or orderAuthority change (closure unchanged, 34 files).
 # CHANGE LOG: 72 | maintainer@emeraldcoastsystemsgroup.com | 1.62.7 review (same version): trading_strategies' words say accountClass is the saved account class of a daily strategy and that an older strategy carries its borrowing rule (borrowing, accountRule), never a class it suits; the brief no longer computes a class for older models.
+# CHANGE LOG: 73 | maintainer@emeraldcoastsystemsgroup.com | 1.62.8: POST /api/trading/portfolio/profiles checked the account only for daily (version 3) strategies, so a version 1 or 2 strategy above 100% gross exposure could be assigned to a cash or retirement account that the backtest, the research review and the planning preview all refuse it on. Nothing could trade it (every live path needs a completed backtest and a cash-funded 100% monthly model, routes/live/management.js boundStudy), but the screens and the concierge showed the pairing. Assignment now applies the backtest's rule and words ("Borrowing scenarios require a confirmed taxable margin account."); a save that would keep such an existing pairing is refused with why and what to do, so it is never changed silently. Route declaration, tool, schedule, migration, grant, egress and orderAuthority unchanged (closure unchanged, 34 files).
 name: intelligent-trades
 suite: ai-finance   # ADR-097: primary catalog shelf (tools keep their own category:)
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -170,7 +171,7 @@ description: >-
   against the S&P 500; research stocks; and test strategies in a separate paper book,
   with a decision trail from signals to orders. Trading actions follow the connected
   account's supported controls. Cash equities. No crypto.
-version: 1.62.7
+version: 1.62.8
 lastingStorage: true
 status: active
 

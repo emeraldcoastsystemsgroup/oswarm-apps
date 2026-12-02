@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 12 | maintainer@emeraldcoastsystemsgroup.com | 1.62.8: assigning a version 1 or 2 strategy above 100% gross exposure to an account that is not a confirmed taxable margin account is refused with the backtest's rule and words; a save that would keep such an existing pairing is refused with why and what to do, so it is never changed silently. Daily models keep their own check.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | 1.62.7: GET /portfolio/research?view=brief answers the bot-sized research read and ?view=strategy&id= one saved strategy in full (trading-portfolio-research-brief), both within 48,000 bytes as the kernel wraps a tool answer; without a view the answer is unchanged.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Mount the separately declared continuity monitor without changing legacy order authority or schedules.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.53.5: ensure the default portfolio research window spans at least 252 NYSE sessions within the 370-day bound without altering orderAuthority modules.
@@ -98,7 +99,8 @@ export function registerTradingPortfolioRoutes(router:Router,ctx:AppContext,opti
   const strategyId=Object.hasOwn(b,'strategyId')?(b.strategyId||null):(current.profile?.strategyId||null);
   const active=(await listRecords(ctx,owner,'watch')).find(w=>accountKey(w)===accountKey(current.account)&&w.automatedTrading);
   if(active&&strategyId!==active.strategyId)throw new PortfolioError(409,'active_strategy_assignment_locked','Stop this account’s active automatic strategy before changing its assignment. Backtests can review another saved strategy without assigning it.');
-  if(strategyId){const strategy=await getRecord(ctx,owner,'strategy',strategyId);if(strategy.config?.modelVersion===3)require('./strategy/policies').assertAccount(normalizePortfolioStrategy(strategy.config),current.account,reg);}
+  if(strategyId){const strategy=await getRecord(ctx,owner,'strategy',strategyId);if(strategy.config?.modelVersion===3)require('./strategy/policies').assertAccount(normalizePortfolioStrategy(strategy.config),current.account,reg);
+   else if(Number(strategy.config?.grossExposurePct)>100&&!accountConstraints(current.account,reg).leverageSimulationAllowed)throw strategyId===current.profile?.strategyId?new PortfolioError(409,'assigned_strategy_borrowing_refused',"This account's assigned strategy borrows (over 100% gross exposure), and borrowing scenarios require a confirmed taxable margin account. Choose a strategy at or under 100% for this account or remove its strategy, or confirm the account as taxable on a margin account, then save again."):new PortfolioError(422,'retirement_or_cash_leverage_refused','Borrowing scenarios require a confirmed taxable margin account.');}
   const profile={accountId:current.account.accountId,connectionKey:current.account.connectionKey,registration:reg,label:label(b.label,'Account label'),strategyId};
   return {profile:await saveRecord(ctx,owner,'profile',profile,selector(b)),strategyAppliedToBroker:false};
  });

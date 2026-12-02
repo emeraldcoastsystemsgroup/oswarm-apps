@@ -106,7 +106,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Finance** | [`finance/`](finance/) | 1.8.7 | ready | Your household money in one place. |
 | **Finance** | [`finance-experience/`](finance-experience/) | 1.0.1 | ready | Opens Finance as one application, with your money, trades, markets and world events and the work running on them. |
 | **Futures Research** | [`futures-research/`](futures-research/) | 1.2.0 | ready | Walk-forward CME and Micro futures study reviews, proposal review queue, and forward-call grading with explicit adoption in Intelligent Trades and zero order execution. |
-| **Intelligent Trades** | [`trading/`](trading/) | 1.62.7 | ready | Your stock portfolio and trading desk. |
+| **Intelligent Trades** | [`trading/`](trading/) | 1.62.8 | ready | Your stock portfolio and trading desk. |
 | **Kalshi Prediction Markets** | [`kalshi/`](kalshi/) | 1.10.5 | ready | Browse Kalshi's open event contracts with a verdict on every one, and ask the quant why a bet is bad or good. |
 | **Payroll** | [`payroll/`](payroll/) | 2.4.0 | ready | Run payroll for your team, ADP-style, then pay, file and RECONCILE from the same place. |
 | **Sports Edge** | [`sports-edge/`](sports-edge/) | 0.12.6 | ready | Follow a team and really know its next game. |
@@ -117,7 +117,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | App | Folder | Version | Status | What it is |
 |---|---|---|---|---|
 | **Animatronics** | [`animatronics/`](animatronics/) | 0.2.9 | ready | The motion layer for a Halloween prop or any servo animatronic. |
-| **Audio Studio** | [`audio/`](audio/) | 1.2.5 | pending | Multitrack audio workstation, stem isolation, DSP effects, dynamic mixing, and mastering with Jarvis and concierge voice assistant. |
+| **Audio Studio** | [`audio/`](audio/) | 1.2.6 | pending | Multitrack audio workstation, stem isolation, DSP effects, dynamic mixing, and mastering with Jarvis and concierge voice assistant. |
 | **Brand Graphics** | [`brand-graphics/`](brand-graphics/) | 1.4.6 | ready | Edit and save brand briefs with an AI partner, render motion clips in your brand kit or the Open Swarm look, preview and download MP4s, and hand source into document and video editing. |
 | **Camera Ops** | [`camera/`](camera/) | 1.2.7 | ready | Remote camera control — connect to a GoPro (and other Wi-Fi/USB cameras) and drive it: start/stop recording, take photos, switch modes, change settings, and run a low-latency preview. |
 | **Create** | [`create/`](create/) | 1.20.9 | ready | Generate a picture from a sentence, or draw one in editable layers. |
@@ -129,10 +129,10 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Motion Studio** | [`motion-studio/`](motion-studio/) | 0.4.15 | ready | Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos. |
 | **PDF Workbench** | [`pdf-workbench/`](pdf-workbench/) | 0.4.6 | pending | Select and edit actual PDF text, images and shapes in a shared document workspace. |
 | **Portrait Studio** | [`portrait-studio/`](portrait-studio/) | 1.17.12 | ready | Turn your own photo of a person or a pet into a portrait worth framing: a professional headshot, a character portrait with the face in a themed costume and scene, or one group scene with every face from a single photo. |
-| **Publishing Studio** | [`publishing-studio/`](publishing-studio/) | 0.5.14 | pending | Original-owned bounded English print and animated layouts, starter templates, linked stories, styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output. |
+| **Publishing Studio** | [`publishing-studio/`](publishing-studio/) | 0.5.15 | pending | Original-owned bounded English print and animated layouts, starter templates, linked stories, styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output. |
 | **Pumpkin** | [`pumpkin/`](pumpkin/) | 1.4.5 | ready | Animated talking jack-o'-lantern Halloween prop - project a glowing procedural pumpkin face into an inflatable, with a lip-syncing mouth. |
 | **Scene Studio** | [`scene-studio/`](scene-studio/) | 0.4.11 | ready | Edit Blender objects, materials and keyframes, and Godot scene-node transforms, within saved native projects. |
-| **Video Studio** | [`video/`](video/) | 1.14.14 | ready | Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor. |
+| **Video Studio** | [`video/`](video/) | 1.14.15 | ready | Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor. |
 | **Vids Studio** | [`vids/`](vids/) | 1.6.10 | ready | Saved editable video briefs with native AI source operations, recorded clip preview and handoff to the Video editor. |
 
 ### AI Home & Lifestyle

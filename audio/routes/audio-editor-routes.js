@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com | Multitrack editor, CAS stem ingestion, optimistic revision operations, stereo mixdown rendering, and side-by-side concierge routes.
  * 2   | maintainer@emeraldcoastsystemsgroup.com | Replace synthetic/raw-buffer stubs with real WAV/FFmpeg stem decoding, 5-stage ADR-208 multitrack DSP rendering, WAV/MP3 export, and two-arm owner isolation.
+ * 3   | maintainer@emeraldcoastsystemsgroup.com | Accept one bounded multipart WAV through the existing authorized stem route.
  */
 'use strict';
 
@@ -241,7 +242,53 @@ async function renderProjectMixdownToCas(repo, blobStore, actor, project, option
   return { mixdown, downloadUrl: `/api/audio/blobs/${mixBlob.hash}` };
 }
 
-async function ingestStemPayload(repo, blobStore, actor, project, body) {
+// A full stem must also fit the native response when the Studio reopens it.
+const MAX_STEM_WAV_BYTES = 8 * 1024 * 1024;
+const MAX_STEM_FORM_BYTES = MAX_STEM_WAV_BYTES + 64 * 1024;
+
+function stemUploadError(status, code, message) {
+  return Object.assign(new Error(message), { status, code });
+}
+
+function stemUploadTooLarge() {
+  return stemUploadError(413, 'stem_upload_too_large', 'A WAV stem must be 8 MiB or smaller.');
+}
+
+async function readStemFormBytes(req) {
+  if (Buffer.isBuffer(req.body)) {
+    if (req.body.length > MAX_STEM_FORM_BYTES) throw stemUploadTooLarge();
+    return req.body;
+  }
+  if (Number(req.headers['content-length']) > MAX_STEM_FORM_BYTES) throw stemUploadTooLarge();
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of req) {
+    length += chunk.length;
+    if (length > MAX_STEM_FORM_BYTES) throw stemUploadTooLarge();
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, length);
+}
+
+async function readStemUpload(req) {
+  const type = req.headers?.['content-type'] || '';
+  if (!/^multipart\/form-data(?:;|$)/i.test(type)) return { fields: req.body };
+  const bytes = await readStemFormBytes(req);
+  const form = await new Response(bytes, { headers: { 'content-type': type } }).formData().catch(() => {
+    throw stemUploadError(400, 'invalid_stem_upload', 'Choose one WAV file for the stem.');
+  });
+  const file = form.get('audio');
+  const name = form.get('name');
+  const trackName = form.get('trackName');
+  if ([...form.keys()].length !== 3 || typeof name !== 'string' || typeof trackName !== 'string' ||
+      !file || typeof file === 'string' || file.type !== 'audio/wav' || !file.size) {
+    throw stemUploadError(400, 'invalid_stem_upload', 'Choose one WAV file for the stem.');
+  }
+  if (file.size > MAX_STEM_WAV_BYTES) throw stemUploadTooLarge();
+  return { fields: { name, trackName, mimeType: 'audio/wav' }, wav: Buffer.from(await file.arrayBuffer()) };
+}
+
+async function ingestStemPayload(repo, blobStore, actor, project, body, wav) {
   const { name, trackName, audioBase64, mimeType, instrument } = body || {};
   if (!name || typeof name !== 'string') {
     const err = new Error('Stem name is required');
@@ -252,9 +299,8 @@ async function ingestStemPayload(repo, blobStore, actor, project, body) {
   const sr = project.sampleRate || 48000;
   let blob;
   let decoded;
-  if (audioBase64) {
-    const cleanB64 = String(audioBase64).replace(/^data:[^;]+;base64,/, '');
-    const rawBuf = Buffer.from(cleanB64, 'base64');
+  if (wav || audioBase64) {
+    const rawBuf = wav || Buffer.from(String(audioBase64).replace(/^data:[^;]+;base64,/, ''), 'base64');
     decoded = decodeAudioBuffer(rawBuf, sr);
     blob = blobStore.put(rawBuf, mimeType || 'audio/wav');
     await repo.upsertBlob(actor, blob);
@@ -469,7 +515,8 @@ function createAudioEditorRoutes(ctx) {
     const project = await repo.getProject(actor, req.params.id);
     if (!project) return res.status(404).json({ error: 'project_not_found' });
     try {
-      const out = await ingestStemPayload(repo, blobStore, actor, project, req.body);
+      const { fields, wav } = await readStemUpload(req);
+      const out = await ingestStemPayload(repo, blobStore, actor, project, fields, wav);
       res.status(201).json({ stem: out.stem, blobHash: out.blobHash, byteSize: out.byteSize });
     } catch (err) {
       res.status(err.status || 422).json({ error: err.code || 'stem_ingest_failed', message: err.message });
