@@ -9,6 +9,7 @@
  *   (428 until confirm:true) and records every control call, serves the kernel's REAL /cockpit/js/app-workflows.js (its
  *   mountConnectedActions offers nothing today) or a stand-in that offers one action, and the shell's shared UI and theme
  *   stylesheets from the kernel checkout when present (empty stand-ins otherwise). Never reaches a camera or a model.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Exercise the native empty-fleet availability marker.
  */
 'use strict';
 const fs = require('node:fs');
@@ -49,7 +50,7 @@ function sendOrEmpty(res, file, type) {
 
 /**
  * @description Start the fixture.
- * @param {{ fleet?: object[], offer?: boolean }} opts fleet: what GET /fleet lists; offer: serve the offering module.
+ * @param {{ fleet?: object[], offer?: boolean, nativeUnavailable?: boolean }} opts fleet: what GET /fleet lists; offer: serve the offering module.
  * @returns {Promise<{ server: object, base: string, controls: object[] }>} The server, its base URL and the control calls.
  */
 async function serve(opts = {}) {
@@ -57,7 +58,14 @@ async function serve(opts = {}) {
   const app = express();
   app.use(express.json());
   app.get('/camera', (_req, res) => res.sendFile(PAGE));
-  app.get('/api/camera/fleet', (_req, res) => res.json(fleet.length ? { fleet } : { fleet: [], detail: 'No camera node is registered with this native runtime.' }));
+  app.get('/api/camera/fleet', (_req, res) => {
+    if (opts.nativeUnavailable) {
+      res.json({ fleet: [], native: true, configured: false, reason: 'no_camera_node',
+        detail: 'Remote camera capture is unavailable on this installation. The browser camera is available where permitted.' });
+      return;
+    }
+    res.json(fleet.length ? { fleet } : { fleet: [], detail: 'No camera node is registered with this native runtime.' });
+  });
   app.get('/api/camera/state', (req, res) => res.json({ telemetry: (fleet.find((f) => f.cameraId === req.query.cameraId) || {}).telemetry || null }));
   app.get('/api/camera/captures', (_req, res) => res.json({ captures: [] }));
   app.get('/api/camera/events', (_req, res) => res.json({ events: [] }));

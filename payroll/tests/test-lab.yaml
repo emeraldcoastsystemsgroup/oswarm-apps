@@ -13,6 +13,7 @@
 # 9 | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 3): register payroll-flsa-records (workweek placement, split-workweek overtime, the earnings route, the 29 CFR 516.2 record and its route).
 # -----------------------------------------------------------------------------
 # 10 | maintainer@emeraldcoastsystemsgroup.com | Register original settings persistence and scoped cockpit export regressions in the existing Payroll suites.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Register the direct Pay stubs regression with a deliberately delayed first run-list response.
 version: 1
 cases:
   - id: package-readiness
@@ -503,6 +504,7 @@ cases:
       - CATALOG-PAYROLL-DRAFT-FIELDS-002 gives every editable field a distinct accessible name.
       - CATALOG-PAYROLL-ACH-DOWNLOAD-003 opens an exact scoped standalone export before generation.
       - CATALOG-PAYROLL-EFW2-SETTINGS-004 preserves the selected reporting year in the exact standalone export.
+      - CATALOG-PAYROLL-COLD-PAY-STUBS-005 fills both pickers after the initial run list arrives, without requiring a visit to Run payroll.
     prerequisites:
       - runner:node-test
     sideEffects: none

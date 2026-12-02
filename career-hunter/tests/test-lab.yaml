@@ -179,6 +179,7 @@
 # 170 | maintainer@emeraldcoastsystemsgroup.com | Register the Job market progress checks over the served page and compiled board route.
 # 169 | maintainer@emeraldcoastsystemsgroup.com | Register per-employer browser containment, unreadable-pull failure and Job market freshness.
 # 173 | maintainer@emeraldcoastsystemsgroup.com | Register build 4 of the Career assessment of 2026-12-01 (recruiters, first slice): recruiters-found.
+# 176 | maintainer@emeraldcoastsystemsgroup.com | Register plan 2026-12-01 sections 4.1 and 4.2 (recruiter messages reach Career): recruiter-messages.
 version: 1
 cases:
   - id: keyword-search-relevance
@@ -2032,8 +2033,24 @@ cases:
       - A pasted list of 20 goes in once - 15 added, 2 people already kept gain what they lacked and keep what they had, 3 repeated lines merged - and a second import adds nothing.
       - Entries kept before these fields read June list, also after they are written again; an imported entry reads the list's name; a person's saved job at a firm is linked to its recruiter.
       - Marking a recruiter Contacted records today and sets a follow-up 7 days on that Home names on its day; a date given is kept.
-      - Keeping an agency adds it once from the job list. The page shows the agencies with the posting each came from and the June list; Home says 2 new recruiters for your kind of role.
+      - Keeping an agency adds it once from the job list. The page shows the agencies with the posting each came from and the June list; Home says 2 new recruiters in your area.
       - Recruiters is its own section of the bar, next to My jobs.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close Chromium and remove the temporary store root."}
+    limits: {timeoutMs: 120000, maxMemoryMb: 768}
+    installation: never
+  - id: recruiter-messages
+    name: Recruiter messages from LinkedIn's mail and from people reach Recruiters as leads, and the LinkedIn export's messages go in once
+    purpose: CAR-RECRUITER-MESSAGES-001 runs the real mail check over a scripted mailbox (every call a GET) and the real compiled recruiter routes on a real per-person SQLite store, then the shipped Recruiters page in Chromium.
+    level: integration
+    runner: {kind: node-test, scope: package, files: [tests/career-recruiter-messages.test.mjs]}
+    expected:
+      - A LinkedIn message mail that LinkedIn signed (DKIM and DMARC pass for linkedin.com) and that links to a conversation becomes a lead whose link is the conversation only, with no tracking or token; a look-alike domain and a LinkedIn job alert do not.
+      - A recruiter's own mail about a role and a call becomes a lead; a job board's alert, a no-reply sender and a reply to the person's application do not, and the application reply still moves its job as before.
+      - A second check files nothing twice. Add to my list keeps a lead once as To contact with its source; Not a lead sets one aside; Today counts only the new ones.
+      - New this week shows each message with Open in LinkedIn or Open in Gmail at phone and desktop widths.
+      - The LinkedIn export's messages file puts the last year's conversations that read as a recruiter's in once, with their profile address; an older one, a friend's and a file that is not the export do not.
     prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Close Chromium and remove the temporary store root."}

@@ -3,6 +3,7 @@
 # SEQ | AUTHOR                                    | DESCRIPTION
 # -----------------------------------------------------------------------------
 # 207 | maintainer@emeraldcoastsystemsgroup.com | Unreleased (lane CAREER-LOCATION): career_resume_patch sets a job's location
+# 262 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27 (CHANGELOG.md 262); entries 166 to 211 (1.67.0 to 1.76.4) archived verbatim in CHANGELOG.md, within the 112 KiB budget
 # 259 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24 (CHANGELOG.md 259)
 # 206 | maintainer@emeraldcoastsystemsgroup.com | Unreleased (lane CAREER-CONCURRENT) (CHANGELOG.md, manifest 206)
 # 254 | maintainer@emeraldcoastsystemsgroup.com | 1.80.18 (CHANGELOG.md 254)
@@ -42,44 +43,6 @@
 # 229 | maintainer@emeraldcoastsystemsgroup.com | 1.77.5: a confirmation naming no job; BrassRing's signature line (CHANGELOG.md 229)
 # 230 | maintainer@emeraldcoastsystemsgroup.com | 1.77.6 (CHANGELOG.md 230)
 # 231 | maintainer@emeraldcoastsystemsgroup.com | 1.78.0: applications that improve themselves (CHANGELOG.md 231)
-# 211 | maintainer@emeraldcoastsystemsgroup.com | 1.76.4 (CHANGELOG.md 211)
-# 210 | maintainer@emeraldcoastsystemsgroup.com | 1.76.3 (CHANGELOG.md 210)
-# 209 | maintainer@emeraldcoastsystemsgroup.com | 1.76.2 (CHANGELOG.md 209)
-# 208 | maintainer@emeraldcoastsystemsgroup.com | 1.76.1 (CHANGELOG.md 208)
-# 207 | maintainer@emeraldcoastsystemsgroup.com | 1.76.0 (CHANGELOG.md 207)
-# 206 | maintainer@emeraldcoastsystemsgroup.com | 1.75.2 (CHANGELOG.md 206)
-# 205 | maintainer@emeraldcoastsystemsgroup.com | 1.75.1 (CHANGELOG.md 205)
-# 204 | maintainer@emeraldcoastsystemsgroup.com | 1.75.0: Generate again for many jobs, with Select all with older documents (CHANGELOG.md 204)
-# 203 | maintainer@emeraldcoastsystemsgroup.com | 1.74.0: fill in several in a row; Go on fills in again from memory (CHANGELOG.md 203)
-# 202 | maintainer@emeraldcoastsystemsgroup.com | 1.73.0: how Career fills in a form, and Submit after approval (CHANGELOG.md 202)
-# 201 | maintainer@emeraldcoastsystemsgroup.com | 1.72.0: a résumé for upload forms, labelled for parsers (CHANGELOG.md 201)
-# 200 | maintainer@emeraldcoastsystemsgroup.com | 1.71.0: Fill it in on my Chrome on any employer site and engine (CHANGELOG.md 200)
-# 199 | maintainer@emeraldcoastsystemsgroup.com | 1.70.0: Fill it in on my Chrome, stopping at Review (CHANGELOG.md 199)
-# 198 | maintainer@emeraldcoastsystemsgroup.com | 1.69.3: Send gives Word, RTF and PDF, named for the job (CHANGELOG.md 198)
-# 197 | maintainer@emeraldcoastsystemsgroup.com | 1.69.2: old screen addresses open My jobs on their stage (CHANGELOG.md 197)
-# 196 | maintainer@emeraldcoastsystemsgroup.com | 1.69.1: a role or engagement whose record has " - " is written once
-# 195 | maintainer@emeraldcoastsystemsgroup.com | 1.69.0: on a phone New matches is a swipe deck (Pass, Save, a real Undo, More), and /mobile opens it (notes in CHANGELOG.md).
-# 194 | maintainer@emeraldcoastsystemsgroup.com | 1.68.25: a job read never says ready before its documents can be read
-# 193 | maintainer@emeraldcoastsystemsgroup.com | 1.68.24: Work history has Years by skill (CHANGELOG.md 193)
-# 192 | maintainer@emeraldcoastsystemsgroup.com | 1.68.23: career total held to the roles' dates (CHANGELOG.md 192)
-# 191 | maintainer@emeraldcoastsystemsgroup.com | 1.68.22: résumés state the person's own years by skill (CHANGELOG.md 191)
-# 182 | maintainer@emeraldcoastsystemsgroup.com | 1.68.13 (CHANGELOG.md 182)
-# 181 | maintainer@emeraldcoastsystemsgroup.com | 1.68.12 (CHANGELOG.md 181)
-# 180 | maintainer@emeraldcoastsystemsgroup.com | 1.68.11 (CHANGELOG.md 180)
-# 179 | maintainer@emeraldcoastsystemsgroup.com | 1.68.10 (CHANGELOG.md 179)
-# 178 | maintainer@emeraldcoastsystemsgroup.com | 1.68.9 (CHANGELOG.md 178)
-# 177 | maintainer@emeraldcoastsystemsgroup.com | 1.68.8 (CHANGELOG.md 177)
-# 176 | maintainer@emeraldcoastsystemsgroup.com | 1.68.7: saved portfolio (`oss_portfolio`) Edit form with revision-checked main-résumé save and Undo (full notes in CHANGELOG.md).
-# 175 | maintainer@emeraldcoastsystemsgroup.com | 1.68.6 (CHANGELOG.md 175)
-# 174 | maintainer@emeraldcoastsystemsgroup.com | 1.68.5 (CHANGELOG.md 174)
-# 173 | maintainer@emeraldcoastsystemsgroup.com | 1.68.4 (CHANGELOG.md 173)
-# 172 | maintainer@emeraldcoastsystemsgroup.com | 1.68.1 (CHANGELOG.md 172)
-# 171 | maintainer@emeraldcoastsystemsgroup.com | 1.68.0 (CHANGELOG.md 171)
-# 170 | maintainer@emeraldcoastsystemsgroup.com | 1.67.4 (CHANGELOG.md 170)
-# 169 | maintainer@emeraldcoastsystemsgroup.com | 1.67.3 (CHANGELOG.md 169)
-# 168 | maintainer@emeraldcoastsystemsgroup.com | 1.67.2 (CHANGELOG.md 168)
-# 167 | maintainer@emeraldcoastsystemsgroup.com | 1.67.1 (CHANGELOG.md 167)
-# 166 | maintainer@emeraldcoastsystemsgroup.com | 1.67.0 (CHANGELOG.md 166)
 # Earlier entries: see career-hunter/CHANGELOG.md.
 # -----------------------------------------------------------------------------
 name: career-hunter
@@ -149,7 +112,7 @@ description: >-
   Your main résumé is one record: edit it as a Word document on the My résumé page or job by job on Work history, and each shows what the other saved. Work history also holds your expanded experience: the client engagements you did under each job, and your client accounts.
   One concierge on every page, and through Jarvis, reads and changes anything in Career for you: your saved jobs and applications, your résumé and work history, your settings, the companies you want and your recruiters. A change to your résumé, and anything that spends or sends, waits for your approval, with Undo.
   The Download my data page lists every role, bullet, skill and history record Career keeps for you, with Download and Print.
-version: 1.80.24
+version: 1.80.27
 
 localEditing:
   itemId: master

@@ -10,6 +10,8 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Show saved interview dates in Today and stop no-reply reminders after a manually recorded outcome or a move beyond Applied.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Review the exact actionable match set instead of treating dated score updates as available new matches.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Read the complete past-seven-day application count from original-owner progress; missing progress is unknown rather than the first tracked page.
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27, review of Store 1300: the new recruiters step says "in your area", not "for your kind of role": the agencies are counted from the shared job list's tracked roles (target_role), which are the installation's lane, not the person's own record.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27, plan 2026-12-01 sections 4.1 and 4.2: "2 new messages from recruiters", the LinkedIn message mails and people's own mail about a role the mail check filed (GET /recruiter-leads), opening Recruiters on New this week.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01: "3 new recruiters for your kind of role", the staffing agencies with a role in the person's area first seen this week that the person has not kept yet (GET /recruiter-agencies), opening Recruiters on New this week, beside the follow-ups due.
  */
 (function (root) {
@@ -79,7 +81,10 @@
 
   function followSteps(input, now) {
     var steps = [], due = dueRecruiters(input.recruiters, now), silent = silentApplications(input.applied, now), fresh = newRecruiters(input.agencies);
-    if (fresh.length) steps.push({ id: 'new-recruiters', kind: 'people', title: plural(fresh.length, 'new recruiter', 'new recruiters') + ' for your kind of role',
+    var messages = input.leads && Array.isArray(input.leads.leads) ? input.leads.leads.filter(function (lead) { return lead && lead.state === 'new'; }) : [];
+    if (messages.length) steps.push({ id: 'recruiter-messages', kind: 'mail', title: plural(messages.length, 'new message', 'new messages') + ' from recruiters',
+      detail: messages.slice(0, 3).map(function (lead) { return lead.name; }).join(', '), action: { label: 'Read them', view: 'recruiters', query: 'view=new' } });
+    if (fresh.length) steps.push({ id: 'new-recruiters', kind: 'people', title: plural(fresh.length, 'new recruiter', 'new recruiters') + ' in your area',
       detail: fresh.slice(0, 3).map(function (a) { return a.firm; }).join(', '), action: { label: 'See them', view: 'recruiters', query: 'view=new' } });
     if (due.length) steps.push({ id: 'recruiters', kind: 'people', title: plural(due.length, 'recruiter follow-up is', 'recruiter follow-ups are') + ' due',
       detail: due.slice(0, 3).map(function (r) { return r.firm; }).filter(Boolean).join(', '), action: { label: 'Open Recruiters', view: 'recruiters' } });

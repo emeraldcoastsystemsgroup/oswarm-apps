@@ -11,6 +11,7 @@
   5   | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 7): Employees gains a Garnishment orders panel per employee (the orders link on the roster): each order with what it is, its amount or percentage, the date served and its place in priority, and a form that asks for exactly the facts its limit and priority depend on (support percentage and entry date, a levy's Statement of Exemptions and Filing Status, the order of priority between non-support orders); the single Garnishment field is labelled as replaced once orders are on file.
   6   | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 3): the register's Hours by day editor records an hourly employee's hours on each workday of the period (overtime is then worked out per workweek, counting an earlier check's share of a split workweek); Reports gains the FLSA payroll record (29 CFR 516.2) per employee and date range, naming any item not on file; the employee form asks for title, occupation and home address; Settings asks the day and time the workweek begins.
   7   | maintainer@emeraldcoastsystemsgroup.com | Show prepared Payroll files in a focused signed-in export tab, keep paid and draft summaries fresh, and name the editable fields.
+  8   | maintainer@emeraldcoastsystemsgroup.com | Populate Pay stubs when the initial run list arrives and hold View stub until a run and employee are available.
   -----------------------------------------------------------------------------
   Payroll surface — run an ADP-style payroll over your own roster. Self-contained
   iframe page served by createPayrollRoutes at /api/payroll/. All work is
@@ -510,7 +511,7 @@
       <div class="row">
         <label class="field" style="min-width:260px"><span>Pay run</span><select id="stubRun"></select></label>
         <label class="field" style="min-width:220px"><span>Employee</span><select id="stubEmp"></select></label>
-        <button class="btn primary" onclick="loadStub()">View stub</button>
+        <button id="stubView" class="btn primary" onclick="loadStub()" disabled>View stub</button>
         <button class="btn ghost" onclick="window.print()">Print</button>
       </div>
       <div id="stubPrint" style="margin-top:16px"></div>
@@ -1313,6 +1314,7 @@ async function loadRuns() {
   const r = await api('/runs');
   state.runs = r.runs;
   state.runsLoaded = true;
+  if ($('tab-stubs').getAttribute('aria-selected') === 'true') fillStubSelectors();
   if ($('tab-filing').getAttribute('aria-selected') === 'true') fillFilingSelectors();
   $('runList').innerHTML = !r.runs.length
     ? '<div class="muted">No pay runs yet.</div>'
@@ -1494,8 +1496,14 @@ async function discardRun(id) {
 
 /* ── stubs ────────────────────────────────────────────────────────────── */
 function fillStubSelectors() {
-  $('stubRun').innerHTML = state.runs.map((r) => `<option value="${r.run_id}">${fmtD(r.period_start)} → ${fmtD(r.period_end)} (${esc(r.status)})</option>`).join('');
-  $('stubEmp').innerHTML = state.employees.map((e) => `<option value="${e.employee_id}">${esc(e.first_name)} ${esc(e.last_name)}</option>`).join('');
+  const run = $('stubRun'), employee = $('stubEmp');
+  const selectedRun = run.value, selectedEmployee = employee.value;
+  run.innerHTML = state.runs.map((r) => `<option value="${r.run_id}">${fmtD(r.period_start)} → ${fmtD(r.period_end)} (${esc(r.status)})</option>`).join('')
+    || `<option value="">${state.runsLoaded ? 'No pay runs yet' : 'Loading pay runs…'}</option>`;
+  employee.innerHTML = state.employees.map((e) => `<option value="${e.employee_id}">${esc(e.first_name)} ${esc(e.last_name)}</option>`).join('');
+  if (state.runs.some((r) => r.run_id === selectedRun)) run.value = selectedRun;
+  if (state.employees.some((e) => e.employee_id === selectedEmployee)) employee.value = selectedEmployee;
+  $('stubView').disabled = !state.runs.length || !state.employees.length;
 }
 async function loadStub() {
   $('stubPrint').innerHTML = '';

@@ -1,4 +1,5 @@
 # CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Bind original-owner per-press evidence reads to career.read.
+# 38 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27 (plan 2026-12-01 sections 4.1 and 4.2): bind GET /recruiter-leads, the caller's own read of the recruiter messages the mail check filed, to career.read; POST /recruiter-leads/:id (add one to the caller's list or set it aside) and POST /recruiter-import-linkedin (the caller's own LinkedIn export's messages file into their list) to career.change, as their neighbours are.
 # 37 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 (recruiters, first slice): bind GET /recruiter-agencies, the caller's own read of the staffing agencies in the shared job list and their area, to career.read, and POST /recruiter-import, a list going into the caller's own tracker, to career.change, as their neighbours GET /recruiters and POST /recruiters are.
 # 36 | maintainer@emeraldcoastsystemsgroup.com | Bind the original owner's choice for a stored application email to career.change.
 # 32 | maintainer@emeraldcoastsystemsgroup.com | 1.78.0, applications that improve themselves: bind POST /apply-batch/tick (the career-apply-queue schedule's step, which moves the queue on as /apply-batch/advance does) to career.execute, as advance is, and POST /apply-runs/:id/record-answers (the person's page hands the waiting cards it read; Career keeps their questions and says which its record settles) to career.change, as /apply-runs/:id/kept is. No new permission and no role change.
@@ -249,6 +250,9 @@ bindings:
     - { id: recruiters, method: GET, path: /recruiters, allOf: [career.read] }
     - { id: recruiter-agencies, method: GET, path: /recruiter-agencies, allOf: [career.read] }
     - { id: recruiter-import, method: POST, path: /recruiter-import, allOf: [career.change] }
+    - { id: recruiter-leads, method: GET, path: /recruiter-leads, allOf: [career.read] }
+    - { id: recruiter-lead-settle, method: POST, path: /recruiter-leads/:id, allOf: [career.change] }
+    - { id: recruiter-import-linkedin, method: POST, path: /recruiter-import-linkedin, allOf: [career.change] }
     - { id: recruiter-create, method: POST, path: /recruiters, allOf: [career.change] }
     - { id: recruiter-update, method: POST, path: /recruiters/:id, allOf: [career.change] }
     - { id: recruiter-delete, method: DELETE, path: /recruiters/:id, allOf: [career.change] }

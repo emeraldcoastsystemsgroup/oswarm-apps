@@ -21,7 +21,7 @@ function ensureColumns(db) {
 }
 
 /**
- * @description Staffing agencies in the shared job list, each with its open roles in the person's kind of work, how
+ * @description Staffing agencies in the shared job list, each with its open roles in the roles the job list follows (target_role), how
  * many are in the person's area, the titles it places most and the newest in-area posting Career found it through.
  * @param {object} corpus - A read handle with the shared corpus attached as `corpus`.
  * @param {string|null} areaSql - The person's search area as a predicate on alias p, or null when none is saved.

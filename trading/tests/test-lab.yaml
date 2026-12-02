@@ -1,3 +1,4 @@
+# CHANGE LOG: 51 | maintainer@emeraldcoastsystemsgroup.com | 1.62.10: register paper-tick-replay (`tests/paper-tick-replay.test.js`).
 # CHANGE LOG: 50 | maintainer@emeraldcoastsystemsgroup.com | 1.62.9: register quant-enrich-index (`tests/native-quant-enrich-index.test.js`) and paper-tick-retention (`tests/paper-tick-retention.test.js`).
 # CHANGE LOG: 49 | maintainer@emeraldcoastsystemsgroup.com | Review of 1.62.8 (S1295): assignment-borrowing-rule runs every case against the shipped route and against the route compiled from its TypeScript source, and covers a version 2 strategy saved above 100%.
 # CHANGE LOG: 48 | maintainer@emeraldcoastsystemsgroup.com | 1.62.8: register assignment-borrowing-rule (`tests/native-portfolio-assignment-rule.test.js`).
@@ -2356,5 +2357,19 @@ cases:
     prerequisites: [runner:node-test]
     sideEffects: none
     isolation: { mode: disposable, cleanup: Discard the in-memory SQL double. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: paper-tick-replay
+    name: The same strategy ticks decide the same with and without tick pruning, and an old window is refused
+    purpose: Verify that three sessions of daily-strategy ticks give the same result on every tick, three daily decisions included, and leave the same account, holdings, orders, decisions, equity and newest ticks whether the 1.62.9 pruning runs or not, and that writeTick refuses a window older than every kept tick row (1.62.10).
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/paper-tick-replay.test.js] }
+    expected:
+      - 231 ticks over three sessions give equal results tick by tick with the pruning on and off; the third session's decision comes after the pruning has started; the books left behind are equal.
+      - After 120 ticks a pruned window answers window_too_old and writes nothing; the oldest kept window still answers already_ticked.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Discard the in-memory SQL doubles. }
     limits: { timeoutMs: 60000 }
     installation: never

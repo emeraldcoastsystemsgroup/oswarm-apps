@@ -14,6 +14,7 @@
   7 | maintainer@emeraldcoastsystemsgroup.com | Show full recorded application progress for the past seven days and an optional personal goal, retaining input on refused saves and earning encouragement from the actual count only.
   8 | maintainer@emeraldcoastsystemsgroup.com | Refresh progress after confirmed goal persistence, keep a saved target distinct from an unavailable count, and let the latest server goal win without repeating a write.
   9 | maintainer@emeraldcoastsystemsgroup.com | Paint independent Career facts as they arrive and enrich Today from admitted optional apps without holding the résumé, jobs, progress or navigation.
+  13 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27: Today also reads the recruiter messages the mail check filed (GET /recruiter-leads) for its "new messages from recruiters" line.
   12 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01: Today also reads the staffing agencies in the person's area (GET /recruiter-agencies) for its "new recruiters" line when the person can open Recruiters.
 -->
 <html lang="en" data-theme="midnight" data-career-surface="home" data-ds-category="dashboard" data-ds-first-action="type">
@@ -442,7 +443,7 @@
   }
   /** Optional apps are read only after this person's fresh admitted entries arrive. */
   function enrichDay(entries, input, paint) {
-    const reads = [['recruiters', '/api/career-hunter/recruiters', 'recruiters'], ['recruiters', '/api/career-hunter/recruiter-agencies', 'agencies'],
+    const reads = [['recruiters', '/api/career-hunter/recruiters', 'recruiters'], ['recruiters', '/api/career-hunter/recruiter-agencies', 'agencies'], ['recruiters', '/api/career-hunter/recruiter-leads', 'leads'],
       ['profile-studio', '/api/career-hunter/profile-studio/plan', 'plan'],
       ['portrait-studio', '/api/portrait-studio/readiness', 'portrait'], ['social-workspace', '/api/social/content/drafts', 'drafts']];
     for (const [view, path, key] of reads) if (entries.some((entry) => entry.view === view)) {

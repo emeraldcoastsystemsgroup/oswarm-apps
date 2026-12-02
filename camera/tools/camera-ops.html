@@ -26,6 +26,7 @@
        carry data-no-glass: the portal's glass layer marked them as glass in light-blue, so the confirm showed the screen
        through it and the live camera sat on a pale card instead of black.
      4 | maintainer@emeraldcoastsystemsgroup.com | Pace remote fleet reads, pause in hidden tabs and keep old camera replies out of a new selection.
+     5 | maintainer@emeraldcoastsystemsgroup.com | Show confirmed remote availability on the local capture screen when the Cameras tab is hidden.
 -->
 <!-- Audience view (ADR-164 D6). The Home shell opens this page with ?audience=family: the household's cameras (online,
      recording or offline, battery, mode), the photos and videos they reported since Camera Ops last started, and the
@@ -467,6 +468,7 @@
         <span class="transport-side" id="localSide"></span>
       </div>
       <p class="guide" id="localStatus" role="status"></p>
+      <p class="hint" id="remoteAvailability" role="status" hidden></p>
       <section class="strip-box" aria-label="Captures">
         <h2>Captures</h2>
         <div class="strip" id="localStrip"></div>
@@ -984,6 +986,10 @@ async function pollFleet() {
     const r = await getJson('/api/camera/fleet');
     fleet = Array.isArray(r.fleet) ? r.fleet : [];
     fleetDetail = typeof r.detail === 'string' ? r.detail : '';
+    const notice = $('remoteAvailability');
+    const detail = r.native === true && r.configured === false && !fleet.length ? fleetDetail : '';
+    if (notice.textContent !== detail) notice.textContent = detail;
+    notice.hidden = !detail;
     fleetRead = true;
     if (!fleet.some((f) => f.cameraId === selCam)) selectCam(fleet[0]?.cameraId ?? null, false);
     renderFleet();
@@ -1313,10 +1319,14 @@ function renderShutter(live) {
     b.disabled = busy;
   }
 }
-function renderStrip() {
+function renderStrip(live) {
   const box = $('localStrip');
   box.replaceChildren();
-  if (!localCaptures.length) { box.appendChild(mk('p', 'muted', 'No captures yet. Press the shutter.')); return; }
+  if (!localCaptures.length) {
+    const guidance = live ? 'Press the shutter.' : 'Turn on the camera to get started.';
+    box.appendChild(mk('p', 'muted', 'No captures yet. ' + guidance));
+    return;
+  }
   for (const c of localCaptures) {
     const a = mk('a', 'strip-item');
     a.href = c.url; a.download = c.name; a.title = c.name + (c.sizeKB ? ' · ' + c.sizeKB + ' KB' : '');
@@ -1335,7 +1345,7 @@ function renderLocal() {
   $('localDeviceSel').hidden = localCams.length < 2;
   $('localSide').textContent = live ? (localCaptures.length ? localCaptures.length + ' saved' : '') : '';
   renderShutter(live);
-  renderStrip();
+  renderStrip(live);
   renderMore();
 }
 /** A camera already allowed turns on by itself; a refused one says how to allow it before anything is pressed. */

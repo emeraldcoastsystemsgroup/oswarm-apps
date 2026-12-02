@@ -1,6 +1,7 @@
 /**
  * CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Build 4 of the Career assessment of 2026-12-01, first slice: the real compiled recruiter routes over a real per-person SQLite store and a real SQLite job list with the nine staffing agencies the assessment named, an in-house employer and roles inside and outside the person's area. Agencies come with their in-area roles and the posting each was found through; a pasted list of 20 goes in once with duplicates merged; entries kept before these fields read "June list"; marking one Contacted sets a follow-up 7 days on that Home shows when due; the page and Home show it in Chromium.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Review of Store 1300: Home says "2 new recruiters in your area" and an agency card "of 3 in the roles the job list follows"; neither claims the job list's tracked roles are the person's own kind of role.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -116,7 +117,7 @@ test('the nine staffing agencies in the job list come with their roles in the pe
   assert.equal(body.area, 'Destin, FL, 80 miles, remote included');
   for (const agency of body.agencies) {
     assert.equal(agency.inArea, 2, `${agency.firm}: the remote and near roles, not Seattle, not the warehouse`);
-    assert.equal(agency.roles, 3, `${agency.firm}: open roles in the person's kind of work anywhere`);
+    assert.equal(agency.roles, 3, `${agency.firm}: open roles in the roles the job list follows, anywhere`);
     assert.match(agency.found.url, /^https:\/\/jobs\.example\.test\/\d+$/);
     assert.equal(agency.found.title, 'Cloud Platform Engineer', 'the newest in-area posting');
     assert.deepEqual(agency.places, ['Cloud Platform Engineer', 'DevSecOps Engineer']);
@@ -206,7 +207,7 @@ for (const [device, size] of [['phone', PHONE], ['desktop', DESKTOP]]) {
       const card = screen.page.locator('article[data-agency]').filter({ hasText: 'Insight Global' });
       await card.waitFor({ timeout: 6000 });
       assert.equal(await screen.page.locator('article[data-agency]').count(), 9);
-      assert.match(await card.innerText(), /2 open roles in your area \(2 remote\) of 3 in your kind of work/);
+      assert.match(await card.innerText(), /2 open roles in your area \(2 remote\) of 3 in the roles the job list follows/);
       assert.equal(await card.getByRole('link', { name: 'Cloud Platform Engineer' }).count(), 1, 'the posting it was found through');
       await screen.page.getByRole('button', { name: 'Your list' }).click();
       await screen.page.getByText('From: June list').first().waitFor();
@@ -216,7 +217,7 @@ for (const [device, size] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     try {
       const step = home.page.locator('#today li[data-step="new-recruiters"]');
       await step.waitFor({ timeout: 6000 });
-      assert.match(await step.innerText(), /2 new recruiters for your kind of role/);
+      assert.match(await step.innerText(), /2 new recruiters in your area/);
     } finally { await home.context.close(); }
   });
 }

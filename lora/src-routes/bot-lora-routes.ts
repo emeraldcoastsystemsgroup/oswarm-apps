@@ -20,6 +20,7 @@
  * 15 | maintainer@emeraldcoastsystemsgroup.com | RP-LORA-01: serve GET /ui/photo-upload.mjs (app.open) for the studio's Step 2 multi-photo device uploader with interactive crop and per-photo captioning.
  * 16 | maintainer@emeraldcoastsystemsgroup.com | 1.10.4: LORA_DIRECTOR_AGENT_ID is lora-director's own id a0000000-0000-0000-0000-000000000065 (oshal-app.yaml bots, personas/lora-director.yaml agent_id). Store PR #47 (2026-08-02) moved lora-director off a0...0049, which belongs to intelligent-trades' trading-research-analyst, but this constant kept 049, so the studio's lora-train tickets (train, validate, improve, overnight, dataset import and caption) named the Trades analyst's id as their assignee and scripts/check-store-bots.mjs listed the routes as calling a bot this package neither declares nor imports.
  * 17 | maintainer@emeraldcoastsystemsgroup.com | 1.10.6 (CREATE-TOOL-LORA-01, CREATE-TOOL-LORA-02): delegate character and model list reads to lora-read-queries so GET /characters includes datasetCount, activeModelVersion, and trainingState/activeRunState, and GET /models lists all owned versions newest-first when subject is omitted.
+ * 18 | maintainer@emeraldcoastsystemsgroup.com | Return the explicit worker runtime availability from the signed-in status route.
  */
 
 /**
@@ -42,7 +43,7 @@
  */
 
 import {captionSchemaStatements,CAPTION_REQUIREMENTS,datasetCaptionReadiness,assertEditorCharacterOwner} from './lora-caption-editor';
-import {guardTrainingDataset,hasEdgeWorker} from './lora-train-dispatch';
+import {guardTrainingDataset,edgeWorkerStatus} from './lora-train-dispatch';
 import { Router, type Request, type Response } from 'express';
 import * as path from 'path';
 import { createChildLogger } from '@/shared/logger';
@@ -438,7 +439,7 @@ export function createBotLoraRoutes(ctx: AppContext): Router {
   /** GET /worker — whether a GPU edge worker is online now (no side effect). The studio withholds its training actions otherwise. */
   router.get('/worker', (req: Request, res: Response) => {
     if (!callerSub(req)) { res.status(401).json({ error: 'not_authenticated' }); return; }
-    res.json({ gpuWorker: hasEdgeWorker() });
+    res.json(edgeWorkerStatus());
   });
 
   /**

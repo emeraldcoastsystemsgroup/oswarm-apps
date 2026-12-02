@@ -8,6 +8,7 @@
  *   switch rows, supported-state select matching the compiled tax engine, blur validation, hidden Termination date on new
  *   hires, and 4-step Add employee sheet/dialog saving an employee.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 2.3.8: scope lede names the product Open Swarm.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Exercise the Pay stubs tab opened directly while the initial pay runs are still loading.
  */
 
 import { test } from 'node:test';
@@ -112,7 +113,7 @@ function seedPayrollDom(getEl, nodes) {
   return { tabIds, tabEls, phoneTabEls, moreTabEls, stepBtnEls };
 }
 
-function createPayrollFetch(employees, calls) {
+function createPayrollFetch(employees, calls, { initialRuns, waitForRuns }) {
   return async (url, opts = {}) => {
     const method = (opts.method || 'GET').toUpperCase();
     const body = opts.body ? JSON.parse(opts.body) : null;
@@ -135,12 +136,15 @@ function createPayrollFetch(employees, calls) {
       employees.push(created);
       return { ok: true, status: 200, json: async () => ({ employee: created }) };
     }
-    if (url === '/api/payroll/runs') return { ok: true, status: 200, json: async () => ({ runs: [] }) };
+    if (url === '/api/payroll/runs') {
+      if (waitForRuns) await waitForRuns;
+      return { ok: true, status: 200, json: async () => ({ runs: initialRuns }) };
+    }
     return { ok: true, status: 200, json: async () => ({}) };
   };
 }
 
-function bootPayroll({ initialEmployees = [], embedded = false } = {}) {
+function bootPayroll({ initialEmployees = [], initialRuns = [], waitForRuns, embedded = false } = {}) {
   const nodes = {};
   const getEl = (id) => { if (!nodes[id]) nodes[id] = makeElement(id); return nodes[id]; };
   const { tabIds, tabEls, phoneTabEls, moreTabEls, stepBtnEls } = seedPayrollDom(getEl, nodes);
@@ -166,7 +170,7 @@ function bootPayroll({ initialEmployees = [], embedded = false } = {}) {
       addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
       createElement: (tag) => makeElement(tag, tag),
     },
-    fetch: createPayrollFetch(employees, calls),
+    fetch: createPayrollFetch(employees, calls, { initialRuns, waitForRuns }),
     setTimeout: () => 0, clearTimeout() {},
     Set, Array, Object, Number, String, Math, Date, RangeError, Error, Promise, encodeURIComponent,
     console: { log() {}, error() {} },
@@ -177,6 +181,30 @@ function bootPayroll({ initialEmployees = [], embedded = false } = {}) {
 }
 
 const settle = () => new Promise((r) => setImmediate(r));
+
+test('CATALOG-PAYROLL-COLD-PAY-STUBS-005: direct Pay stubs populates after the cold run list resolves', async () => {
+  let returnRuns;
+  const waitForRuns = new Promise((resolve) => { returnRuns = resolve; });
+  const { nodes, tabEls, calls } = bootPayroll({
+    initialEmployees: [{ employee_id: 'employee-one', first_name: 'Synthetic', last_name: 'Payroll' }],
+    initialRuns: [{ run_id: 'draft-one', period_start: '2026-11-15', period_end: '2026-11-28', status: 'draft' }],
+    waitForRuns,
+  });
+  await settle();
+  assert.equal(calls.filter((call) => call.url === '/api/payroll/runs').length, 1);
+  tabEls[2].dispatch('click');
+  assert.equal(tabEls[2].getAttribute('aria-selected'), 'true');
+  assert.match(nodes.stubRun.innerHTML, /Loading pay runs/);
+  assert.equal(nodes.stubView.disabled, true);
+
+  returnRuns();
+  await settle();
+  assert.match(nodes.stubRun.innerHTML, /value="draft-one".*\(draft\)/);
+  assert.match(nodes.stubEmp.innerHTML, /value="employee-one">Synthetic Payroll/);
+  assert.equal(nodes.stubView.disabled, false);
+  assert.equal(tabEls[2].getAttribute('aria-selected'), 'true');
+  assert.equal(calls.filter((call) => call.url === '/api/payroll/runs').length, 1);
+});
 
 test('payroll: static structure has semantic tablist, phone 4+More bar, 44px W-4 switches, engine states, and 1-sentence lede', () => {
   assert.match(HTML, /<p class="sub" id="payrollLede">Open Swarm records payroll from the <span id="taxYear">2026<\/span> tax engine; it never moves money or files returns\.<\/p>/);

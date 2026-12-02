@@ -23,6 +23,8 @@
 # 16 | maintainer@emeraldcoastsystemsgroup.com | 1.10.8: Show the required hero image reference in the new character form.
 # 17 | maintainer@emeraldcoastsystemsgroup.com | 1.10.10: show the reason a queued image import still prevents caption editing, and retain the draft.
 # 18 | maintainer@emeraldcoastsystemsgroup.com | 1.10.11: report saved captions separately from confirmed worker captions in the editor and read tools.
+# 19 | maintainer@emeraldcoastsystemsgroup.com | 1.10.12: Show when the native installation cannot sync a worker or run GPU training.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | 1.10.12: Explain the original import prerequisite for editing a staged photo caption.
 # -----------------------------------------------------------------------------
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — lora ("LoRA Studio")
@@ -78,7 +80,7 @@ displayName: LoRA Studio
 description: >-
   Owned character identity and dataset captions with in-place editing, worker-confirmed
   synchronization and guarded training.
-version: 1.10.11
+version: 1.10.12
 status: active
 
 source:

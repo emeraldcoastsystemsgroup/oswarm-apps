@@ -17,6 +17,8 @@
   13 | maintainer@emeraldcoastsystemsgroup.com | 1.10.6 (CREATE-TOOL-LORA-02, CREATE-TOOL-LORA-13): surface per-character datasetCount and trainingState badges on #chars and #phoneChars, and add an inline-confirmed Delete version button (with explicit active-version warning, no native browser confirm dialog) on every version card in #vers.
   14 | maintainer@emeraldcoastsystemsgroup.com | Page title names the product Open Swarm (CLAUDE.md Naming); identifiers unchanged.
   15 | maintainer@emeraldcoastsystemsgroup.com | Show the required hero image reference in Identity and explain where the file must already exist.
+  16 | maintainer@emeraldcoastsystemsgroup.com | Explain when installed GPU training and caption sync have no native worker executor.
+  17 | maintainer@emeraldcoastsystemsgroup.com | Distinguish an initial caption from edits to a photo still waiting for import.
 -->
 <html lang="en" data-theme="light-blue" data-ds-category="studio" data-ds-first-action="tap">
 <head>
@@ -359,6 +361,7 @@
                 <button class="btn ghost sm" data-no-glass id="refreshDatasetBtn" type="button">Refresh dataset</button>
               </div>
             </div>
+            <p class="hint" id="datasetWorkerNotice" role="status" hidden>You can save a photo with an initial caption. Worker sync is unavailable on this installation. You can edit the saved caption after the original finishes importing.</p>
             <p class="hint" id="artifactHint">Upload PNG, JPEG, or WebP reference photos from this device (or drag and drop them here) to crop and caption each training pair, or send an image from Portrait Studio.</p>
             <label class="hint" style="display:grid;gap:4px">Caption for the training pair
               <textarea id="datasetCaption" data-no-glass maxlength="2048" placeholder="Leave blank to use this character's trigger word."></textarea>
@@ -368,6 +371,7 @@
           </div>
         </section>
         <section class="lora-panel" data-step-panel="train" id="stepTrain" hidden>
+          <p class="hint" id="workerRuntimeNotice" role="status" hidden>GPU training and worker sync are unavailable on this installation.</p>
           <div id="trainActions" hidden>
             <div class="bar">
               <button class="btn" data-no-glass id="trainBtn" onclick="act('train')">⚙️ Train new version</button>
@@ -430,7 +434,7 @@ if (window.top && window.top !== window) document.documentElement.classList.add(
 const $ = (id) => document.getElementById(id);
 let CHARS = [], SEL = null;
 let loraEditor, creationDraft=false;
-let STEP='identity', HOME=true, GPU_WORKER=null, DISCARD_ARMED='';
+let STEP='identity', HOME=true, GPU_WORKER=null, WORKER_RUNTIME_UNAVAILABLE=false, DISCARD_ARMED='';
 const characterDraft='character-draft:'+crypto.randomUUID();
 let identitySource = null, captionObject = null, datasetObjects = [], sourceBusy = false, identityLoad = 0, datasetLoad = 0, loraAssistant = null, sourceSelectionEpoch = 0, modelDispatchBusy = false, currentModels = [], sourceUnavailableReason = "";
 function sourceSelection() { return { kind: creationDraft || !SEL ? 'character draft' : captionObject ? 'dataset image' : 'character', ids: [creationDraft || !SEL ? characterDraft : captionObject?.id ?? identitySource?.characterId ?? SEL] }; }
@@ -466,7 +470,9 @@ function paintCaptionSource() { if (!$('savedCaptionEditor'))
     const confirmed = Number.isInteger(workerRevision);
     const workerReceipt = confirmed ? 'applied ' + workerRevision : 'No worker caption confirmed';
     const captionStatus = captionObject.caption_status ?? 'unknown';
-    const importMessage = captionObject.status === 'queued'
+    const importMessage = WORKER_RUNTIME_UNAVAILABLE
+        ? 'The original has not finished importing. Worker sync is unavailable, so you can’t save edits to this caption yet.'
+        : captionObject.status === 'queued'
         ? 'Waiting for the original image import.'
         : 'The worker has not confirmed the original image import.';
     $('appliedCaption').textContent = confirmed ? (captionObject.applied_caption ?? '') : importMessage;
@@ -536,7 +542,8 @@ async function saveCaptionSource(retry = false) { await loraEditor?.flushPending
         paintCaptionSource();
         if (newerDraft)
             $('editSavedCaption').value = liveDraft;
-        sourceMessage(j.dispatch?.status === 'queued' ? 'Caption source saved. Waiting for the GPU worker to apply this revision.' : j.dispatch?.status === 'permission-required' ? 'Caption source saved; worker synchronization requires execution access.' : 'Caption source saved; worker synchronization failed. Retry this saved revision when a worker is available.');
+        if (WORKER_RUNTIME_UNAVAILABLE) sourceMessage('Caption source saved. Worker sync is unavailable on this installation.');
+        else sourceMessage(j.dispatch?.status === 'queued' ? 'Caption source saved. Waiting for the GPU worker to apply this revision.' : j.dispatch?.status === 'permission-required' ? 'Caption source saved; worker synchronization requires execution access.' : 'Caption source saved; worker synchronization failed. Retry this saved revision when a worker is available.');
         await loadDataset(subject);
     }
 }
@@ -759,10 +766,22 @@ function showStep(step){
 }
 /* Train, Validate, Improve and Overnight run only on a GPU worker: they are withheld (not disabled) unless the one
    GET /worker read says a worker is registered. A failed read withholds them too; the capability is untouched. */
-function paintWorker(){ $('trainActions').hidden=GPU_WORKER!==true; }
+function paintWorker(){
+  $('trainActions').hidden=GPU_WORKER!==true;
+  $('workerRuntimeNotice').hidden=!WORKER_RUNTIME_UNAVAILABLE;
+  $('datasetWorkerNotice').hidden=!WORKER_RUNTIME_UNAVAILABLE;
+  if ($('retrySavedCaption')) $('retrySavedCaption').hidden=WORKER_RUNTIME_UNAVAILABLE;
+}
 async function readWorker(){
-  try{ const {ok,j}=await api('/worker'); GPU_WORKER=ok&&j.gpuWorker===true; }catch(error){ GPU_WORKER=false; }
-  paintWorker(); if(SEL&&!currentModels.length&&$('vers').querySelector('.empty')) $('vers').innerHTML='<div class="empty">'+esc(noVersionsText())+'</div>';
+  WORKER_RUNTIME_UNAVAILABLE=false;
+  try{
+    const {ok,j}=await api('/worker');
+    GPU_WORKER=ok&&j.gpuWorker===true;
+    WORKER_RUNTIME_UNAVAILABLE=ok&&j.workerRuntimeAvailable===false;
+  }catch(error){ GPU_WORKER=false; }
+  paintWorker();
+  $('datasetRows').querySelectorAll('[data-worker-status]').forEach(badge=>{badge.textContent=datasetStatusText(badge.dataset.workerStatus);});
+  if(SEL&&!currentModels.length&&$('vers').querySelector('.empty')) $('vers').innerHTML='<div class="empty">'+esc(noVersionsText())+'</div>';
 }
 function noVersionsText(){ return GPU_WORKER?'No trained versions yet. Train the first version from the existing dataset to start the loop.':'No trained versions yet.'; }
 function openLatestScorecard(subject){
@@ -827,7 +846,11 @@ function showCharacterConfig(c){
     fields.map(([label,value])=>'<dt>'+esc(label)+'</dt><dd>'+esc(value||'Not configured')+'</dd>').join('')+'</dl>';
 }
 
-function datasetStatusText(status){ return status==='ready'?'ready on worker':status==='failed'?'worker write failed':'queued for worker'; }
+function datasetStatusText(status){
+  if(status==='ready') return 'ready on worker';
+  if(status==='failed') return 'worker write failed';
+  return WORKER_RUNTIME_UNAVAILABLE?'worker sync unavailable':'queued for worker';
+}
 
 async function loadDataset(subject){
   const generation=++datasetLoad;
@@ -841,17 +864,17 @@ async function loadDataset(subject){
     const bytes=Number(row.byte_size);
     const size=Number.isFinite(bytes)?' · '+Math.round(bytes/1024)+' KiB':'';
     const thumb=row.has_preview?'<img class="lora-ds-thumb" src="/api/lora/dataset/'+encodeURIComponent(row.id)+'/preview?subject='+encodeURIComponent(subject)+'" alt="" loading="lazy" />':'';
-    return '<div class="card"><div class="lora-ds-item">'+thumb+'<div style="flex:1;min-width:0"><div><button type="button" class="btn ghost sm" data-no-glass data-dataset-id="'+esc(row.id)+'">Edit '+esc(row.filename)+'</button> <span class="badge '+(status==='ready'?'scored':status)+'">'+esc(datasetStatusText(status))+'</span><span class="hint"> caption '+esc(row.caption_status??'applied')+' · r'+Number(row.caption_revision??0)+'</span></div><div class="hint">'+esc(row.caption||'')+esc(size)+'</div></div></div></div>';
+    return '<div class="card"><div class="lora-ds-item">'+thumb+'<div style="flex:1;min-width:0"><div><button type="button" class="btn ghost sm" data-no-glass data-dataset-id="'+esc(row.id)+'">Edit '+esc(row.filename)+'</button> <span class="badge '+(status==='ready'?'scored':status)+'" data-worker-status="'+status+'">'+esc(datasetStatusText(status))+'</span><span class="hint"> caption '+esc(row.caption_status??'applied')+' · r'+Number(row.caption_revision??0)+'</span></div><div class="hint">'+esc(row.caption||'')+esc(size)+'</div></div></div></div>';
   }).join(''):'<div class="hint">No curated images recorded yet.</div>';
 }
 
 async function importIncomingArtifact(){
   if(!SEL||!ARTIFACT_REF) return;
   $('importArtifactBtn').disabled=true;
-  showResult('warn','Queueing the owner-bound image for '+SEL+'…');
+  showResult('warn',(WORKER_RUNTIME_UNAVAILABLE?'Staging the owner-bound image for ':'Queueing the owner-bound image for ')+SEL+'…');
   const caption=$('datasetCaption').value.trim();
   const {ok,j}=await api('/dataset/import',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({ref:ARTIFACT_REF,subject:SEL,caption})});
-  if(ok){ showResult('ok',j.message||'Image queued for the GPU worker.'); $('datasetCaption').value=''; await loadChars(); await loadDataset(SEL); }
+  if(ok){ showResult('ok',WORKER_RUNTIME_UNAVAILABLE?'Image staged. Worker sync is unavailable on this installation.':j.message||'Image queued for the GPU worker.'); $('datasetCaption').value=''; await loadChars(); await loadDataset(SEL); }
   else { showResult(j.status===503?'warn':'err',j.message||j.error||'Image import failed.'); $('importArtifactBtn').disabled=false; }
 }
 

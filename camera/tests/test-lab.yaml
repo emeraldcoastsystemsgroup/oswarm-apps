@@ -14,6 +14,8 @@
 # 9 | maintainer@emeraldcoastsystemsgroup.com | Register installed native desktop/touch generated-camera acceptance with independent download decoding and exact session revocation.
 # 10 | maintainer@emeraldcoastsystemsgroup.com | Register slow fleet reads and visibility-aware remote discovery in the Camera browser suite.
 # 11 | maintainer@emeraldcoastsystemsgroup.com | Render the registered regression expectation as a string in the installed Test Lab.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Register the read-only remote availability notice on the local Camera screen.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | Verify empty capture guidance with the local shutter disabled.
 version: 1
 cases:
   - id: installed-generated-capture
@@ -176,6 +178,8 @@ cases:
         - tests/camera-capture-screen.test.cjs
     expected:
       - With no camera node no Fleet, Control, Telemetry, Event log, Connect, Disconnect or inline Concierge is shown, and the Cameras tab is withheld.
+      - MEDIA-CAMERA-NATIVE-REMOTE-STATUS-001 verifies the visible Camera screen shows the unavailable remote capture notice and keeps the browser camera control available.
+      - MEDIA-CAMERA-EMPTY-CAPTURE-GUIDANCE-002 verifies that an empty capture strip points to camera activation while the shutter is disabled, including after a mode change or reload.
       - MEDIA-CAMERA-FLEET-POLL-001 verifies that one slow fleet read blocks subsequent polls. Discovery pauses while hidden and refreshes when visible again. No control request is sent.
       - The live preview takes the width; one round shutter of at least 64px sits centred below it; Photo, Video and Timelapse are beside it; every control is at least 44px.
       - A photo, a video and a timelapse each save a non-empty file to this computer and land in the captures strip, newest first.

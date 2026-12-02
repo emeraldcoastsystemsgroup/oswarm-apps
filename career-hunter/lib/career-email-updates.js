@@ -5,11 +5,13 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.77.5 (production, 2026-11-27: six applications, all six employers confirmed within two seconds, and two confirmations were linked to nothing, because every link needed the job title). A Workday-hosted confirmation ("Thank you for your job application with us!", "We just wanted to confirm that we have received it") read as nothing; a SmartRecruiters-hosted one read as an acknowledgement but named the employer and no job. (1) Those Workday words (RECEIPT) read as an acknowledgement and, unlike CONFIRMS, never set the rejection words aside, so no message that read as a rejection reads otherwise. (2) An acknowledgement that names an employer and no submitted job is linked to the person's one application at that employer dated from an hour before the message to five minutes after it; two or more wait for review. A rejection, an interview and an offer still need the title. (3) A state the earlier rules wrote reads again, once (readerRevision, beside version 1, which the earlier reader requires and the job board reads), the newest fifty messages they read and linked to nothing, in the room a check's own reading leaves of its two messages; it records only acknowledgements, so it changes no status, and passes over a message deleted since.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.80.2 (production, 2026-11-28: an employer's Greenhouse receipt, "Thank you for applying to <employer> - <role>!", opening "your application has been received!" and then a "What to Expect" section about the hiring stages, moved its job from applied to interview). The interview words were tested before the receipt words, anywhere in the text, so a receipt that describes its interviews read as an invitation. Now a message whose subject or opening carries the receipt words (CONFIRMS or RECEIPT) is a receipt, and in a receipt an interview or an offer needs words that ask this person (INVITED, OFFERED: an invitation to interview, a request to choose a time or share availability, an offer made to them) in what a sentence states, a calendar invitation or a link to a scheduling page, or the subject's own words; what its body says about later stages does not count, so a receipt keeps its job applied. In any other message the interview and offer words count anywhere, as before, and so do those signals.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Resume deadline-bounded mailbox scans, file replies by their own established thread, resolve stored candidates by owner choice, and correct mistaken historical interviews.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27, plan 2026-12-01 sections 4.1 M6 and 4.2 (a): after the application pass, and within the same time, the check reads recruiter messages from its list of sources (lib/career-inbound-mail.js) into the person's Recruiters as leads; a message that fits an application is never a lead. Sends nothing.
  */
 'use strict';
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const boardState=require('./career-board-state');
 const scan=require('./career-email-scan');
+const inbound=require('./career-inbound-mail');
 const FILE='application-email-state.json';
 /** The slack between a message's date and a job's applied_at, in milliseconds. A message up to five minutes before applied_at is still that application's mail; one earlier than five minutes after it cannot be its rejection. */
 const SLACK=300000;
@@ -408,6 +410,8 @@ async function runCheck(dir,db,fetcher,now,monotonic,deadline){
     }else{
       delete state.window;delete state.pendingIds;delete state.pageToken;
     }
+    // Replies to applications come first: recruiter messages are read only once this check has caught up with them.
+    if(!state.window)await inbound.readSources({dir,fs,path,api,content,mailbox:state.mailbox,now,isApplicationReply:message=>Boolean(match(message,jobs))});
     state.status='connected';state.error=null;
   }catch(error){
     const pause=error===scan.OUT_OF_TIME;

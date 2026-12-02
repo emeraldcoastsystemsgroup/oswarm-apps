@@ -18,6 +18,7 @@
  * 12 | maintainer@emeraldcoastsystemsgroup.com | Export hasEdgeWorker(): whether pickEdgeClient would find an online GPU edge worker right now, for the studio's one read-only GET /worker. The studio withholds Train, Validate, Improve and Overnight where none is registered (UX audit 2026-11-06), from the same selection the dispatch uses, so the page never offers an action the dispatch would refuse as box_required.
  * 13 | maintainer@emeraldcoastsystemsgroup.com | 1.10.2: LORA_CONTROLLER_URL has no default (open-work audit 2026-11-10: the default named a house LAN address); a command that needs the callback address refuses in words until the installation sets it.
  * 14 | maintainer@emeraldcoastsystemsgroup.com | 1.10.4: LORA_DIRECTOR_AGENT_ID is lora-director's own id a0000000-0000-0000-0000-000000000065 (oshal-app.yaml bots, personas/lora-director.yaml agent_id). Store PR #47 (2026-08-02) moved lora-director off a0...0049, which belongs to intelligent-trades' trading-research-analyst, but this constant kept 049, so the box tasks' fromAgentId and the ingest review ticket's assignee named the Trades analyst and scripts/check-store-bots.mjs listed the routes as calling a bot this package neither declares nor imports.
+ * 15 | maintainer@emeraldcoastsystemsgroup.com | Distinguish a missing native executor from an offline GPU worker.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.MAX_DATASET_IMAGE_BYTES = exports.LORA_DIRECTOR_AGENT_ID = void 0;
@@ -39,6 +40,7 @@ exports.buildCaptionWriteFragment = buildCaptionWriteFragment;
 exports.buildCaptionUpdateCommand = buildCaptionUpdateCommand;
 exports.guardTrainingDataset = guardTrainingDataset;
 exports.hasEdgeWorker = hasEdgeWorker;
+exports.edgeWorkerStatus = edgeWorkerStatus;
 /**
  * LoRA Studio — ticket-gated box dispatch. Training and validation run on the GPU edge box; per the
  * ADR-070 privilege rule, the box is reached ONLY through the queue/worker path on an authorized
@@ -155,6 +157,13 @@ function pickEdgeClient() {
  */
 function hasEdgeWorker() {
     return pickEdgeClient() !== null;
+}
+/** Report whether the installation can use its worker registry alongside the current worker state. */
+function edgeWorkerStatus() {
+    const registry = remote_client_routes_1.remoteClientRegistry;
+    return registry.availability?.reason === 'native_worker_executor_unavailable'
+        ? { gpuWorker: false, workerRuntimeAvailable: false }
+        : { gpuWorker: hasEdgeWorker() };
 }
 /** A bare box-script python invocation (kohya venv interpreter, double-quoted for $env expansion). */
 function pyScript(script, args) {

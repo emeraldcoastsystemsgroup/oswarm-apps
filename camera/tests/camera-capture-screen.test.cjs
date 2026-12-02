@@ -18,6 +18,8 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | The brief sheet and the delete confirm are checked in light-blue after the glass
  *   layer re-marks the page: neither is marked as glass and the sheet's background is opaque (red without data-no-glass).
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Hold a fleet read across multiple ticks and verify no overlap or hidden polling.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Verify the native remote status on the visible Camera screen.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Verify useful empty capture guidance with no live camera.
  */
 'use strict';
 const test = require('node:test');
@@ -140,6 +142,38 @@ test('no camera node: only This device, with a live preview, a 64px shutter at t
     assert.deepEqual(dialogs, []);
     await ctx.close();
   }
+});
+
+test('MEDIA-CAMERA-NATIVE-REMOTE-STATUS-001 shows remote availability on the local Camera screen', async (t) => {
+  const { fx, browser } = await launch(t, { nativeUnavailable: true }, []);
+  const { page, dialogs } = await open(browser, fx.base, { viewport: { width: 390, height: 844 } });
+  const notice = page.getByRole('status').filter({ hasText: 'Remote camera capture is unavailable on this installation.' });
+  await notice.waitFor({ state: 'visible', timeout: 3000 });
+  assert.equal(await page.getByRole('button', { name: 'Turn on camera' }).isVisible(), true);
+  assert.equal(await page.locator('#screenCameras').isVisible(), false);
+  assert.deepEqual(fx.controls, []);
+  assert.deepEqual(dialogs, []);
+});
+
+test('MEDIA-CAMERA-EMPTY-CAPTURE-GUIDANCE-002 guides an empty capture strip while the camera is off', async (t) => {
+  const { fx, browser } = await launch(t, { nativeUnavailable: true }, []);
+  const { page, dialogs } = await open(browser, fx.base, { viewport: { width: 390, height: 844 } });
+  const strip = page.locator('#localStrip p');
+  const shutter = page.locator('#btnShutter');
+  const guidance = 'No captures yet. Turn on the camera to get started.';
+  await strip.waitFor({ state: 'visible' });
+  assert.equal(await shutter.isDisabled(), true);
+  assert.equal(await strip.textContent(), guidance);
+  await page.getByRole('button', { name: 'Timelapse', exact: true }).click();
+  assert.equal(await shutter.isDisabled(), true);
+  assert.equal(await strip.textContent(), guidance);
+  await page.reload();
+  await strip.waitFor({ state: 'visible' });
+  assert.equal(await page.getByRole('button', { name: 'Photo', exact: true }).getAttribute('aria-pressed'), 'true');
+  assert.equal(await shutter.isDisabled(), true);
+  assert.equal(await strip.textContent(), guidance);
+  assert.deepEqual(fx.controls, []);
+  assert.deepEqual(dialogs, []);
 });
 
 test('this device: a photo, a video and a timelapse save to this computer and land in the strip; clearing it confirms in the page', async (t) => {

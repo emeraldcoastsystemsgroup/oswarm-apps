@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27: the scripted mailbox answers the check's recruiter-message searches (LinkedIn senders, role words) with no messages, so these cases still count the application pass's own reads exactly.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | An employer's automatic confirmation was recorded as a rejection and its job set to rejected (production, 2026-11-26: "Thank you for applying to <employer>!" three seconds after the application, and "Hello from <employer>! We have your application." five seconds before Career's own record of it). The reader now takes a confirmation as an acknowledgement, a rejection only from a statement, and nothing dated within five minutes of applied_at as a rejection of that application; the next read relabels a stored wrong event and puts its job back. Real SQLite with the engine's schema, the real state files, a scripted mailbox; the employers and the person are made up.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.77.5 (production, 2026-11-27: six applications, all six employers confirmed within two seconds, two confirmations linked to nothing): a Workday-hosted confirmation whose words did not read as one, and a SmartRecruiters-hosted one that named the employer and no job. Both shapes link to the one application at that employer from that hour; two applications there leave the confirmation for review; a confirmation three hours later, and a rejection, interview or offer that names only the employer, link to nothing; the receipt words never turn a rejection into an acknowledgement; and the first check after the change reads again, once, the newest fifty messages it had linked to nothing, in the room its own reading leaves. The mailbox answers 404 for a message it does not hold, as Gmail does for a deleted one, and a fixture message may carry a From header (the reader does not read it).
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.80.2 (production, 2026-11-28: an employer's Greenhouse-hosted receipt, "your application has been received!" followed by a "What to Expect" section about the hiring stages, moved its job from applied to interview). Made-up person, employer and role, with the receipt's subject and opening in the words it had and its stages written for this test; receipts in the wording patterns of Lever, Ashby, Workday and SmartRecruiters with stages of their own; real invitations (an invitation to interview, a request to choose a time or share availability, a scheduling link, a calendar invitation with its .ics part, a next step named outside a receipt); a receipt read through the real check and then an invitation two days later. A fixture message may carry other parts whole.
@@ -210,6 +211,7 @@ function mailbox(messages,calls=[]){
   return async(url,options)=>{
     calls.push([url,options]);let data;
     if(url.endsWith('/profile'))data={emailAddress:'applicant@example.test'};
+    else if(/from%3Alinkedin\.com|%7Brole%20position/.test(url))data={messages:[]}; // This mailbox holds no recruiter messages (career-recruiter-messages.test.mjs reads those).
     else if(url.includes('/messages/')){
       data=messages.find(m=>m.id===decodeURIComponent(url.split('/messages/')[1].split('?')[0]));
       if(!data)return {ok:false,status:404,json:async()=>({error:{code:404}})};
@@ -527,7 +529,9 @@ function recordedMailbox(records,{latency=0}={}){
     const ok=data=>({ok:true,status:200,json:async()=>data});
     if(part==='profile')return ok({emailAddress:'applicant@example.test'});
     if(part!=='messages'){reads.push(part);return ok(byId.get(part));}
-    const q=page.get('q'),after=Number(/after:(\d+)/.exec(q)[1]),before=Number(/before:(\d+)/.exec(q)[1]);
+    const q=page.get('q');
+    if(!/before:\d+/.test(q))return ok({messages:[]}); // The recruiter-message searches: this mailbox holds none.
+    const after=Number(/after:(\d+)/.exec(q)[1]),before=Number(/before:(\d+)/.exec(q)[1]);
     const search=q.includes('{application ');
     windows.push({after,before,search});
     const listed=records.filter(({mail,keyword})=>Number(mail.internalDate)>after*1000

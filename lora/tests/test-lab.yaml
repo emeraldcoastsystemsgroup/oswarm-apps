@@ -25,6 +25,8 @@
 # 22 | maintainer@emeraldcoastsystemsgroup.com | Verify the required Hero image is visible and described before Advanced.
 # 24 | maintainer@emeraldcoastsystemsgroup.com | Register APP-LORA-QUEUED-CAPTION-001 using the real owner-scoped caption route.
 # 25 | maintainer@emeraldcoastsystemsgroup.com | Register APP-LORA-CAPTION-CONFIRMATION-001 in the shared dataset tool and real editor browser case.
+# 26 | maintainer@emeraldcoastsystemsgroup.com | Register MEDIA-LORA-NATIVE-WORKER-STATUS-001 in the browser workspace case.
+# 27 | maintainer@emeraldcoastsystemsgroup.com | Register the queued-caption import prerequisite in the browser workspace case.
 version: 1
 cases:
   - id: character-required-fields
@@ -351,6 +353,8 @@ cases:
       - Create character posts once with the Subject slug made from the Name and continues at 2 Dataset; an empty Hero image receives focus and sends nothing.
       - A phone opens on the character list (versions, best score) with one + New character at the bottom right, and a tap opens the character.
       - Train, Validate, Improve and Overnight are withheld unless GET /worker reports a GPU worker, and offered when it does.
+      - MEDIA-LORA-NATIVE-WORKER-STATUS-001 explains unavailable native GPU training and sync while leaving device photo uploads available.
+      - MEDIA-LORA-QUEUED-CAPTION-GUIDANCE-002 distinguishes saving the initial photo caption from editing it after the original finishes importing.
       - Shared properties edit the actual source controls without horizontal overflow or provider calls.
     prerequisites: [runner:node, browser:chromium, source:core-dependencies, source:kernel-shared-ui]
     sideEffects: fixture-write

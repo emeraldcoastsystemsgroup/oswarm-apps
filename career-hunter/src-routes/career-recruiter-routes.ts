@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com   | Extracted caller-scoped recruiter tracker CRUD routes from the route composition root.
  * 2 | maintainer@emeraldcoastsystemsgroup.com   | The tracker opens the caller's own database alone (recruiters never read the shared corpus), and the first write creates it with the engine's own per-user schema (engine/jobhunter/db.py USER_SCHEMA). Add recruiter answered 404 {error:'no data'} for anyone who had not ingested a resume, because openUserDb returns null until the corpus AND the per-user database exist. Guard: tests/career-recruiter-first-write.test.mjs.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27, plan 2026-12-01 sections 4.1 M6 and 4.2 (a) and (c): GET /recruiter-leads lists the recruiter messages the mail check filed (LinkedIn message mails and people's own mail about a role), POST /recruiter-leads/:id adds one to the list or sets it aside (Not a lead); POST /recruiter-import-linkedin takes the messages file of the person's LinkedIn data export once and keeps the conversations that read as recruiters as past contacts. Nothing is sent, nothing on LinkedIn is opened.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01 (first slice): GET /recruiter-agencies lists the staffing agencies in the shared job list with their roles in the person's area and the posting each was found through; POST /recruiter-import takes a pasted or uploaded list once, duplicates merged by firm and e-mail; an entry carries where it came from (one kept before reads as its month's list, "June list"), what it places and the person's own jobs at that firm; marking one Contacted sets a follow-up 7 days on unless a date is given. Nothing is sent.
  * 3 | maintainer@emeraldcoastsystemsgroup.com   | UX audit 2026-11-06 (grade F): after a status change every list answered 500 "unable to open database file" (production journal 05:24:25Z-05:24:47Z, principal admin) and the screen showed 0 of 18 firms. The tracker was the one Career reader that opened a person's store plainly read-only: a store whose header still says WAL (the engine writes in WAL and only switches back at exit) cannot create its -shm on the kernel's read pin. Reads now open it the way openUserDb does (immutable when the owner mount holds no pending WAL), and a tracker write leaves the file in rollback-journal mode so the generation it publishes opens anywhere. Guard: tests/career-recruiter-read-after-write.test.mjs.
  */
@@ -24,6 +25,8 @@ import { jobSearchScopeSql, readJobSearchScope } from './career-search-scope';
 
 const sources = require('../lib/career-recruiter-sources');
 const store = require('../lib/career-recruiter-store');
+const inbound = require('../lib/career-inbound-mail');
+const exported = require('../lib/career-linkedin-messages');
 const logger = createChildLogger({ module: 'career-recruiter-routes' });
 const RECRUITER_FIELDS = new Set([
   'firm', 'bucket', 'website', 'contact_name', 'contact_role', 'contact_link', 'channel',
@@ -270,6 +273,71 @@ function importRecruiters(req: Request, res: Response): void {
   } finally { leavePortable(db); try { db.close(); } catch (err) { logger.warn({ err }, 'recruiter database close failed'); } }
 }
 
+/** GET /recruiter-leads: the recruiter messages the mail check filed for the caller, newest first. */
+function listLeads(req: Request, res: Response): void {
+  const userSub = callerSub(req);
+  if (!userSub) { res.status(401).json({ error: 'unauthorized' }); return; }
+  try {
+    const leads = inbound.publicLeads(inbound.readLeads(fs, path.join(userPaths(userSub).userDir, inbound.FILE)));
+    res.json({ leads, newCount: leads.filter((lead: { state: string }) => lead.state === 'new').length });
+  } catch (err) {
+    logger.error({ err, userSub }, 'career recruiter leads read failed');
+    res.status(500).json({ error: 'The messages could not be read.' });
+  }
+}
+
+/** POST /recruiter-leads/:id {action:'add'|'dismiss'}: keep a lead in the list, or set it aside. Sends nothing. */
+function settleLead(req: Request, res: Response): void {
+  const userSub = callerSub(req);
+  if (!userSub) { res.status(401).json({ error: 'unauthorized' }); return; }
+  const action = String(req.body?.action || '');
+  if (!['add', 'dismiss'].includes(action)) { res.status(400).json({ error: 'Choose Add to my list or Not a lead.' }); return; }
+  const file = path.join(userPaths(userSub).userDir, inbound.FILE), state = inbound.readLeads(fs, file);
+  const lead = state.leads.find((row: { id: string }) => row.id === String(req.params.id));
+  if (!lead) { res.status(404).json({ error: 'That message is not in your list.' }); return; }
+  if (lead.state !== 'new') { res.json({ ok: true, state: lead.state }); return; }
+  let db: any = null;
+  try {
+    if (action === 'add') {
+      db = openRecruiterDb(userSub, true);
+      store.ensureColumns(db);
+      db.prepare(`INSERT INTO recruiter_firms (firm, contact_name, contact_email, contact_link, notes, status, source, source_label, source_url,
+        source_date, sort_order, updated_at) VALUES (?,?,?,?,?, 'To contact', ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order),0)+1 FROM recruiter_firms), datetime('now'))`)
+        .run(lead.firm || lead.name, lead.name, lead.email || null, lead.link || null, lead.subject || null,
+          lead.source === 'linkedin' ? 'linkedin-message' : 'mail', lead.label, lead.link || null, String(lead.date).slice(0, 10));
+    }
+    lead.state = action === 'add' ? 'added' : 'dismissed';
+    inbound.writeLeads(fs, file, state);
+    res.json({ ok: true, state: lead.state });
+  } catch (err) {
+    logger.error({ err, userSub }, 'career recruiter lead could not be settled');
+    res.status(500).json({ error: 'That message could not be saved.' });
+  } finally { if (db) { leavePortable(db); db.close(); } }
+}
+
+/** POST /recruiter-import-linkedin: the messages file of the caller's LinkedIn data export, read once into Recruiters. */
+function importLinkedInMessages(req: Request, res: Response): void {
+  const userSub = callerSub(req);
+  if (!userSub) { res.status(401).json({ error: 'unauthorized' }); return; }
+  let found: any;
+  try { found = exported.conversations(req.body?.text, Date.now()); } catch (err: any) {
+    res.status(err?.status || 400).json({ error: err?.message || 'That file could not be read.' }); return;
+  }
+  let db: any;
+  try { db = openRecruiterDb(userSub, true); } catch (err) {
+    logger.error({ err, userSub }, 'career recruiter store could not be opened');
+    res.status(500).json({ error: 'your Career store could not be opened' }); return;
+  }
+  try {
+    const parsed = { entries: found.recruiters.map(exported.entry), duplicates: 0, unreadable: 0 };
+    const result = store.importEntries(db, parsed, 'LinkedIn messages export', new Date().toISOString().slice(0, 10));
+    res.json({ ok: true, conversations: found.conversations, recruiters: found.recruiters.length, added: result.added, merged: result.merged });
+  } catch (err) {
+    logger.error({ err, userSub }, 'career LinkedIn messages import failed');
+    res.status(500).json({ error: 'import failed' });
+  } finally { leavePortable(db); try { db.close(); } catch (err) { logger.warn({ err }, 'recruiter database close failed'); } }
+}
+
 function deleteRecruiter(req: Request, res: Response): void {
   const userSub = callerSub(req);
   if (!userSub) { res.status(401).json({ error: 'unauthorized' }); return; }
@@ -296,6 +364,9 @@ export function registerCareerRecruiterRoutes(router: Router): void {
   router.get('/recruiters', listRecruiters);
   router.get('/recruiter-agencies', listAgencies);
   router.post('/recruiter-import', importRecruiters);
+  router.get('/recruiter-leads', listLeads);
+  router.post('/recruiter-leads/:id', settleLead);
+  router.post('/recruiter-import-linkedin', importLinkedInMessages);
   router.post('/recruiters', addRecruiter);
   router.post('/recruiters/:id', updateRecruiter);
   router.delete('/recruiters/:id', deleteRecruiter);

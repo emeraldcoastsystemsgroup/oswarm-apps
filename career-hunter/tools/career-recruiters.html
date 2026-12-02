@@ -9,6 +9,8 @@
   3 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (grade F): a failed list showed "All 0 · No recruiters in this view" over 18 saved firms. A list that does not answer 200 now shows "Couldn't load your recruiters" with Retry (role=alert, DS-41) and never the empty state. The add form has labels above its fields with the required mark in the label, and on a phone it is an "Add recruiter" sheet with one primary Add. Status selects are 44px, the row's Delete moved into its ⋯ menu with an in-page confirm (no window.confirm), a search field appears past 10 firms, and the status chips are the kit's segmented control (the selected one is ink, not a second accent button). Guard: tests/career-recruiters-screen.test.mjs.
   4 | maintainer@emeraldcoastsystemsgroup.com | Career opens as its own application: load the page frame (career-frame.js and its stylesheet), which draws Career's top bar and takes the whole window when the page is the top window or the cockpit frames it.
   2 | maintainer@emeraldcoastsystemsgroup.com | Sweep 10: in a fresh conversation the concierge answered "Which recruiter did I just add?" with "not visible in the current view" while the row sat at the end of a long list, beyond what its screen snapshot carries, and nothing on the screen said which row was new (the "Added" toast lasts two seconds). The All view names the latest added recruiter and its bucket above the list (the highest id, so it survives a reload). Guard: tests/recruiters-latest.test.cjs.
+  12 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27, review of Store 1300: an agency card says "of N in the roles the job list follows", not "in your kind of work": the count is the shared job list's tracked roles (target_role), the installation's lane, not the person's own record.
+  8 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27, plan 2026-12-01 sections 4.1 and 4.2: New this week starts with the recruiter messages the mail check filed (GET /recruiter-leads): "LinkedIn message from <name>" with Open in LinkedIn, or "E-mail from <name>" with Open in Gmail, each with Add to my list and Not a lead. Import a list also takes the messages file of the person's LinkedIn data export. Nothing is sent.
   7 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01 (first slice): the page opens on New this week, then Agencies and Your list (?view=new|agencies|list). Agencies are the staffing agencies in the shared job list (GET /recruiter-agencies), each with what it places, its open roles in the person's area and the posting Career found it through, and Keep in my list. Import a list takes pasted text or a file once (POST /recruiter-import) and says how many were added and merged. Each entry says where it came from ("June list"), its follow-up date and the person's own jobs at that firm. Nothing is sent.
   5 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, change 1: a new person's list opened on eighteen firms they never added, under a form. The engine no longer seeds any (db.py 19), so the page opens on "No recruiters yet" with what the list is for and one filled button, Add a recruiter, which reveals the form (a sheet on a phone, in the page on a computer); a store with no firm in it shows that same empty state instead of "All 0 · No recruiters in this view". "Bucket" reads "Type" in every label (the stored field keeps its name), and the type example is an ordinary one. Guard: tests/career-recruiters-screen.test.mjs.
 -->
@@ -94,6 +96,7 @@
     <label class="ck-field"><span>Paste a list: one recruiter a line, with firm, name, e-mail, phone or link in any order, or a spreadsheet's rows with a header</span><textarea id="importText"></textarea></label>
     <label class="ck-field"><span>Or choose a file (.csv, .tsv or .txt)</span><input id="importFile" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain"></label>
     <label class="ck-field"><span>Call this list</span><input id="importLabel" placeholder="e.g. Recruiters from a friend"></label>
+    <label class="ck-field"><span>Or the messages file of your LinkedIn data export (messages.csv): the conversations of the last year that read as a recruiter's go in</span><input id="importLinkedIn" type="file" accept=".csv,text/csv"></label>
     <div class="formacts"><button class="ck-primary" type="submit">Import</button><button class="ck-tertiary" type="button" id="cancelImport">Cancel</button></div>
   </form>
   <form class="addform" id="addForm" autocomplete="off" hidden>
@@ -232,16 +235,22 @@ listEl.addEventListener('click',e=>{ if(e.target.closest('[data-open-add]')) ope
 const asked=new URLSearchParams(location.search).get('view');
 /** An address that names a view keeps it; otherwise the page opens on Your list and moves to New this week once something is new. */
 let view=['new','agencies','list'].includes(asked)?asked:'list',chosen=view===asked;
-let agencyData=null;
+let agencyData=null,leadData=null;
 const DAY=86400000;
 function agencyCard(a){
   const found=a.found?`<p>Found through <a href="${esc(a.found.url)}" target="_blank" rel="noopener">${esc(a.found.title)}</a>${a.found.firstSeen?' · first seen '+esc(a.found.firstSeen.slice(0,10)):''}</p>`:'<p>No open role in your area right now.</p>';
   const keep=a.trackedId?'<span class="src">In your list</span>':`<button type="button" class="ck-btn" data-keep="${a.companyId}">Keep in my list</button>`;
-  return `<article class="card" data-agency="${a.companyId}"><h3>${esc(a.firm)}</h3><p>Staffing agency · ${a.inArea} open role${a.inArea===1?'':'s'} in your area${a.remote?' ('+a.remote+' remote)':''} of ${a.roles} in your kind of work</p>
+  return `<article class="card" data-agency="${a.companyId}"><h3>${esc(a.firm)}</h3><p>Staffing agency · ${a.inArea} open role${a.inArea===1?'':'s'} in your area${a.remote?' ('+a.remote+' remote)':''} of ${a.roles} in the roles the job list follows</p>
     ${a.places.length?`<p>Places: ${a.places.map(esc).join(', ')}</p>`:''}${found}<div class="acts">${keep}</div></article>`;
 }
 function entryCard(r){
   return `<article class="card"><h3>${esc(r.firm)}</h3><p>${esc(r.contact_name||'')}${r.contact_email?' · '+esc(r.contact_email):''}</p><p>From: ${esc(r.source_label||'Your list')}${r.source_date?' · '+esc(r.source_date):''}</p></article>`;
+}
+function leadCard(l){
+  const title=l.source==='linkedin'?`LinkedIn message from ${esc(l.name)}`:`E-mail from ${esc(l.name)}${l.firm?' ('+esc(l.firm)+')':''}`;
+  const open=l.link?`<a class="ck-btn" href="${esc(l.link)}" target="_blank" rel="noopener">${l.source==='linkedin'?'Open in LinkedIn':'Open in Gmail'}</a>`:'';
+  return `<article class="card" data-lead="${esc(l.id)}"><h3>${title}</h3><p>${esc(l.subject||'')}</p><p>${esc(l.preview||'')}</p><p class="src">${esc(String(l.date).slice(0,10))}</p>
+    <div class="acts">${open}<button type="button" class="ck-btn" data-lead-add="${esc(l.id)}">Add to my list</button><button type="button" class="ck-tertiary" data-lead-dismiss="${esc(l.id)}">Not a lead</button></div></article>`;
 }
 function renderFound(){
   const el=$('found'), agencies=agencyData?.agencies||[];
@@ -250,7 +259,8 @@ function renderFound(){
   const area=agencyData.area?`<p class="sub">Your area: ${esc(agencyData.area)}</p>`:'<p class="sub">Save your area in Settings to see the roles near you.</p>';
   if(view==='agencies'){ el.innerHTML=area+(agencies.map(agencyCard).join('')||'<div class="ck-empty"><h2>No staffing agencies in the job list yet</h2></div>'); return; }
   const fresh=agencies.filter(a=>a.isNew&&!a.trackedId), added=rows.filter(r=>r.source_date&&Date.now()-Date.parse(r.source_date)<=7*DAY);
-  el.innerHTML=area+(fresh.map(agencyCard).join('')+added.map(entryCard).join('')||'<div class="ck-empty"><h2>Nothing new this week</h2><p>Agencies shows every staffing agency in the job list; Your list holds the recruiters you keep.</p></div>');
+  const leads=(leadData?.leads||[]).filter(l=>l.state==='new');
+  el.innerHTML=area+(leads.map(leadCard).join('')+fresh.map(agencyCard).join('')+added.map(entryCard).join('')||'<div class="ck-empty"><h2>Nothing new this week</h2><p>Agencies shows every staffing agency in the job list; Your list holds the recruiters you keep.</p></div>');
 }
 function showView(){
   $('views').querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
@@ -264,6 +274,17 @@ async function loadAgencies(){
   if(!chosen&&(agencyData?.agencies||[]).some(a=>a.isNew&&!a.trackedId)){ view='new'; chosen=true; showView(); }
   if(view!=='list') renderFound();
 }
+async function loadLeads(){
+  try { const r=await fetch('/api/career-hunter/recruiter-leads',{cache:'no-store'}); leadData=r.ok?await r.json():null; } catch(e){ leadData=null; }
+  if(!chosen&&leadData?.newCount>0){ view='new'; chosen=true; showView(); }
+  if(view==='new') renderFound();
+}
+async function settleLead(id,action){
+  try { const r=await fetch('/api/career-hunter/recruiter-leads/'+encodeURIComponent(id),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
+    const out=await r.json(); if(!r.ok) throw new Error(out.error||'HTTP '+r.status);
+    toast(action==='add'?'Added to your list':'Set aside'); await loadLeads(); if(action==='add') load();
+  } catch(e){ toast('Couldn’t save: '+e.message,true); }
+}
 async function keepAgency(id){
   const a=(agencyData?.agencies||[]).find(x=>String(x.companyId)===String(id)); if(!a) return;
   try { const r=await fetch('/api/career-hunter/recruiters',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({firm:a.firm,kind:'agency',source:'job-list',
@@ -272,7 +293,14 @@ async function keepAgency(id){
   } catch(e){ toast('Couldn’t keep it: '+e.message,true); }
 }
 $('views').addEventListener('click',e=>{ const b=e.target.closest('[data-view]'); if(!b) return; view=b.dataset.view; chosen=true; history.replaceState(null,'','?view='+view); showView(); });
-$('found').addEventListener('click',e=>{ const k=e.target.closest('[data-keep]'); if(k) keepAgency(k.dataset.keep); });
+$('found').addEventListener('click',e=>{ const k=e.target.closest('[data-keep]'); if(k) keepAgency(k.dataset.keep);
+  const a=e.target.closest('[data-lead-add]'); if(a) settleLead(a.dataset.leadAdd,'add');
+  const d=e.target.closest('[data-lead-dismiss]'); if(d) settleLead(d.dataset.leadDismiss,'dismiss'); });
+$('importLinkedIn').addEventListener('change',async e=>{ const f=e.target.files[0]; if(!f) return;
+  try { const r=await fetch('/api/career-hunter/recruiter-import-linkedin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:await f.text()})});
+    const out=await r.json(); if(!r.ok) throw new Error(out.error||'HTTP '+r.status);
+    $('importForm').hidden=true; toast(`Read ${out.conversations} conversations; ${out.recruiters} read as recruiters: ${out.added} added, ${out.merged} already in your list`); load();
+  } catch(err){ toast('Couldn’t import: '+err.message,true); } });
 $('openImport').onclick=()=>{ $('importForm').hidden=false; $('importText').focus(); };
 $('cancelImport').onclick=()=>{ $('importForm').hidden=true; };
 $('importFile').addEventListener('change',async e=>{ const f=e.target.files[0]; if(f){ $('importText').value=await f.text(); if(!$('importLabel').value) $('importLabel').value=f.name.replace(/\.[^.]+$/,''); } });
@@ -283,6 +311,6 @@ $('importForm').addEventListener('submit',async e=>{ e.preventDefault();
     toast(`Imported ${out.label}: ${out.added} added, ${out.merged} already in your list`+(out.duplicates?`, ${out.duplicates} repeated in the list`:'')); load();
   } catch(err){ toast('Couldn’t import: '+err.message,true); }
 });
-showView(); load(); loadAgencies();
+showView(); load(); loadAgencies(); loadLeads();
 </script>
 </body></html>

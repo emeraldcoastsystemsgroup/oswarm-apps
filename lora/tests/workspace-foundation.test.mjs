@@ -6,6 +6,8 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | RP-LORA-01: serve photo-upload.mjs + upload/preview fixture routes and exercise multi-photo upload with crop aspect/zoom and per-photo captions in Step 2 Dataset.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.10.5: LoRA Studio carries its own concierge (the kernel's one Jarvis chat window as lora-director), starting closed at every width so New character step 1 keeps the work area while Today's bar Concierge and the phone's bottom bar open LoRA Studio's own window instead of Create's.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Keep the required hero image visible, described and focusable on the identity step.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Verify the native worker availability notice leaves the saved source tools usable.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Check that staging captions and editing saved captions have distinct unavailable-worker guidance.
  */
 import {test,before,after} from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {fileURLToPath} from 'node:url';import {resolve} from 'node:path';
 const root=fileURLToPath(new URL('../',import.meta.url)),core=process.env.OSHAL_CORE_ROOT,platform=process.env.OSHAL_PLATFORM_ROOT;assert.ok(core&&platform,'Matching core and platform roots required.');
@@ -19,9 +21,13 @@ async function fixture(t,width=1280,metadata=true,worker=null){
  app.use('/shared/ui',express.static(resolve(platform,'src/shared/ui')));app.use('/cockpit',express.static(resolve(platform,'src/pages/cockpit')));
  app.get('/api/lora/characters/:subject/editor',(req,res)=>metadata?res.json({subject:req.params.subject,characterId:'11111111-1111-4111-8111-111111111111',displayName:character.display_name,revision:0,canConfigure:true,canExecute:false}):res.status(403).json({error:'Fixture source editor unavailable; saved evidence remains readable.'}));
  app.get('/api/lora/characters',(_req,res)=>res.json({characters:[character]}));app.get('/api/lora/models',(_req,res)=>res.json({models:[]}));app.get('/api/lora/dataset',(_req,res)=>res.json({images:dataset}));
- app.post('/api/lora/dataset/upload',(req,res)=>{uploads.push(req.body);const created=(req.body.photos||[]).map((p,idx)=>{const id=`00000000-0000-4000-8000-00000000000${dataset.length+idx+1}`;const bytes=Buffer.from(String(p.dataBase64||'').replace(/^data:[^,]+,/,''),'base64');const row={id,filename:`${p.name||'photo'}.png`,media_type:'image/png',byte_size:bytes.length,caption:p.caption,status:'queued',has_preview:true,caption_revision:0,applied_revision:0,caption_status:'applied',_bytes:bytes};dataset.unshift(row);return{id,filename:row.filename,caption:row.caption,status:'queued'};});res.status(201).json({status:'staged',count:created.length,photos:created,message:`${created.length} photos staged.`});});
+ app.post('/api/lora/dataset/upload',(req,res)=>{uploads.push(req.body);const created=(req.body.photos||[]).map((p,idx)=>{const id=`00000000-0000-4000-8000-00000000000${dataset.length+idx+1}`;const bytes=Buffer.from(String(p.dataBase64||'').replace(/^data:[^,]+,/,''),'base64');const row={id,filename:`${p.name||'photo'}.png`,media_type:'image/png',byte_size:bytes.length,caption:p.caption,status:'queued',has_preview:true,caption_revision:0,applied_revision:null,caption_status:'queued',_bytes:bytes};dataset.unshift(row);return{id,filename:row.filename,caption:row.caption,status:'queued'};});res.status(201).json({status:'staged',count:created.length,photos:created,message:`${created.length} photos staged.`});});
+ app.get('/api/lora/dataset/:imageId/caption',(req,res)=>{
+  const row=dataset.find(item=>item.id===req.params.imageId);
+  return row?res.json({image:row}):res.status(404).end();
+ });
  app.get('/api/lora/dataset/:imageId/preview',(req,res)=>{const hit=dataset.find(r=>r.id===req.params.imageId);if(!hit)return res.status(404).end();res.type('image/png').send(hit._bytes);});
- if(worker!==null)app.get('/api/lora/worker',(_req,res)=>res.json({gpuWorker:worker}));
+ if(worker!==null)app.get('/api/lora/worker',(_req,res)=>res.json(typeof worker==='boolean'?{gpuWorker:worker}:worker));
  app.post('/api/lora/characters',(req,res)=>{writes.push(req.body);res.json({subject:character.subject,message:'Fixture character saved; no training.'});});
  app.use((_req,res)=>res.status(404).json({error:'outside_fixture'}));const server=app.listen(0,'127.0.0.1');await new Promise(done=>server.once('listening',done));
  const context=await browser.newContext(width<800?{viewport:{width,height:915},isMobile:true,hasTouch:true}:{viewport:{width,height:900}});t.after(async()=>{await context.close();server.closeAllConnections();await new Promise(done=>server.close(done));});
@@ -97,5 +103,28 @@ test('Step 2 Upload photos crops, captions, and saves multiple device photos int
  assert.equal(await page.locator('#datasetRows .lora-ds-thumb').count(),2);
  assert.match(await page.locator('#datasetRows').textContent(),/studio front pose/);
  assert.match(await page.locator('#datasetRows').textContent(),/profile pose/);
+ assert.deepEqual(errors,[]);
+});
+
+test('MEDIA-LORA-NATIVE-WORKER-STATUS-001 names the missing native executor and keeps the dataset available',async t=>{
+ const {page,writes,errors}=await fixture(t,1440,true,{gpuWorker:false,workerRuntimeAvailable:false});
+ await page.locator('[data-char-index]').filter({hasText:'Test character'}).click();
+ await page.locator('[data-step="train"]').click();
+ await page.getByText('GPU training and worker sync are unavailable on this installation.',{exact:true}).waitFor({timeout:3000});
+ assert.equal(await page.locator('#trainBtn').isVisible(),false);
+ await page.locator('[data-step="dataset"]').click();
+ assert.equal(await page.getByRole('button',{name:'Upload photos',exact:true}).isVisible(),true);
+ assert.equal(await page.locator('#datasetWorkerNotice').isVisible(),true);
+ assert.match(await page.locator('#datasetWorkerNotice').textContent(),/initial caption.*after the original finishes importing/);
+ assert.equal(await page.locator('#retrySavedCaption').getAttribute('hidden'),'');
+ await page.locator('#uploadPhotosInput').setInputFiles({name:'saved-ref.png',mimeType:'image/png',buffer:PNG_2X2});
+ await page.locator('#photoCaptionInput').fill('Saved synthetic reference');
+ await page.locator('#photoUploadSaveBtn').click();
+ await page.locator('#datasetRows [data-worker-status]').filter({hasText:'worker sync unavailable'}).waitFor();
+ await page.getByRole('button',{name:'Edit saved-ref.png',exact:true}).click();
+ await page.getByText('The original has not finished importing. Worker sync is unavailable, so you can’t save edits to this caption yet.',{exact:true}).waitFor();
+ assert.match(await page.locator('#captionReceipt').textContent(),/Source revision 0 · No worker caption confirmed · queued/);
+ assert.equal(await page.locator('#editSavedCaption').inputValue(),'Saved synthetic reference');
+ assert.equal(writes.length,0);
  assert.deepEqual(errors,[]);
 });

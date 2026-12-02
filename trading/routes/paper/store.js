@@ -3,6 +3,7 @@
  * -----------------------------------------------------------------------------
  * SEQ                 | AUTHOR                      | DESCRIPTION
  * -----------------------------------------------------------------------------
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.62.10 (review S1302): writeTick refuses a window older than every kept tick row (window_too_old) before claiming it, so the duplicate guard holds by construction after pruning, not only because callers tick the current window.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.62.9: a tick keeps its owner's (and, bound, its book's) newest 100 tick rows and removes older ones in its own transaction (TICKS_KEEP, TICKS_PRUNE). The native kernel loads the whole tick table for every statement inside this transaction and for every TICKS_RECENT read; on production that was 3,492 and 4,171 rows and growing. Every reader takes the newest 20, so nothing any tick decides changes.
  * 1 | maintainer@emeraldcoastsystemsgroup.com   | Initial: every statement the native paper book runs, declared once as a constant over the tables of migrations/002-native-paper.sql, with the reads and the one transactional tick write built on them. Every statement filters or stamps user_sub with the caller's own subject, so person B can never read or write person A's book. A tick commits all of its fills, decisions, positions, account and equity snapshot together, after claiming its five-minute window (ON CONFLICT DO NOTHING RETURNING) and checking the account version the plan was computed from; a window already claimed, or a book that moved under the plan, rolls the whole tick back.
  * 2 | maintainer@emeraldcoastsystemsgroup.com   | Review fix: arming and disarming now bump the account version in the same transaction as the configuration change (ACCOUNT_BUMP). Before, a disarm (or a re-arm with tighter guardrails) that landed while a tick was in flight left the version alone, so the tick's optimistic check passed and it still traded on the old configuration; now that tick rolls back as book_changed.
@@ -167,6 +168,9 @@ async function writeTick(pool, sub, write) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // A window older than every kept tick row lost its row to pruning: refuse it rather than claim it again.
+    const kept = (await client.query(SQL.TICKS_KEEP, [sub])).rows;
+    if (kept.length >= TICKS_KEPT && write.window < kept[TICKS_KEPT - 1].tick_window) { await client.query('ROLLBACK'); return { written: false, reason: 'window_too_old' }; }
     const outcome = write.plan.fills.length ? 'traded' : 'no_trade';
     const claim = await client.query(SQL.TICK_CLAIM, [sub, write.window, write.trigger, write.runId, outcome, write.plan.fills.length,
       write.plan.equity, JSON.stringify(write.plan.summary), write.at]);
