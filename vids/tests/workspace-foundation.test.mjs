@@ -1,17 +1,19 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Verify the actual rendered Vids surface keeps source drafts on refusal and distinguishes unavailable rendered exports.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.6.5: verify single brief form (#prompt without duplicate Properties), withheld #go with Help disclosure when worker is offline, and retained brief on online worker refusal.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Verify that an unavailable native generator leaves brief editing available without promising worker setup.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Check finished-export actions against the signed-in person's existing execution permission.
  */
 import {test,before,after} from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {readFileSync} from 'node:fs';import {fileURLToPath} from 'node:url';import {resolve} from 'node:path';
 const root=fileURLToPath(new URL('../',import.meta.url)),core=process.env.OSHAL_CORE_ROOT,platform=process.env.OSHAL_PLATFORM_ROOT;assert.ok(core&&platform,'Matching core and platform roots required.');
 const requireCore=createRequire(resolve(core,'package.json')),express=requireCore('express'),{chromium}=requireCore('playwright');
 const source=readFileSync(resolve(root,'routes/vids-routes.js'),'utf8').match(/`(<!doctype html>[\s\S]*?<\/html>)`/i)[1],html=new Function('return `'+source+'`;')();let browser;
 before(async()=>{browser=await chromium.launch({headless:true});});after(async()=>{await browser?.close();});
-async function fixture(t,{width=1280,worker='online',finished=false,exported=false}={}){
+async function fixture(t,{width=1280,worker='online',finished=false,exported=false,workerRuntimeAvailable,queued=false,canManageExports=true,attachAvailable=false}={}){
  const app=express(),writes=[],job={job_id:'11111111-1111-4111-8111-111111111111',idea:'A recorded rendered clip',status:'done',orientation:'Landscape',created_at:new Date().toISOString()};
  app.use(express.json());app.get('/api/vids/app',(_req,res)=>res.type('html').send(html));app.use('/shared/ui',express.static(resolve(platform,'src/shared/ui')));app.use('/cockpit',express.static(resolve(platform,'src/pages/cockpit')));
- app.get('/api/vids/jobs',(_req,res)=>res.json({workers:[{name:'Fixture worker',status:worker}],jobs:finished?[job]:[]}));
- app.get('/api/vids/jobs/:job/artifact',(_req,res)=>res.json(exported?{artifact:{previewUrl:'/api/vids/jobs/'+job.job_id+'/artifact/video.mp4',publicUrl:null},attach:{available:true}}:{artifact:null,attach:{available:false,detail:'No finished export is attached.'}}));
+ app.get('/api/vids/jobs',(_req,res)=>res.json({workers:workerRuntimeAvailable===false?[]:[{name:'Fixture worker',status:worker}],jobs:[...(finished?[job]:[]),...(queued?[{...job,job_id:'22222222-2222-4222-8222-222222222222',idea:'A formerly queued brief',status:'queued'}]:[])],workerRuntimeAvailable,canManageExports}));
+ app.get('/api/vids/jobs/:job/artifact',(_req,res)=>res.json(exported?{artifact:{previewUrl:'/api/vids/jobs/'+job.job_id+'/artifact/video.mp4',publicUrl:null},attach:{available:true}}:{artifact:null,attach:{available:attachAvailable,detail:'No finished export is attached.'}}));
  app.get('/api/vids/jobs/:job/artifact/video.mp4',(_req,res)=>res.type('video/mp4').sendFile(resolve(root,'tests/fixtures/source-preview.mp4')));
  app.post('/api/vids/jobs',(req,res)=>{writes.push(req.body);res.status(503).json({error:'Fixture worker unavailable. Your brief is unchanged.'});});
  app.use((_req,res)=>res.status(404).json({error:'outside_fixture'}));const server=app.listen(0,'127.0.0.1');await new Promise(done=>server.once('listening',done));
@@ -34,4 +36,47 @@ test('an offline worker withholds Generate clip, puts setup in Help, and offers 
 
 test('a real rendered MP4 plays as immutable evidence with an explicit clip editing handoff',async t=>{
  const{page,writes,errors}=await fixture(t,{finished:true,exported:true});const video=page.getByLabel('Selected rendered video',{exact:true});await video.waitFor();await video.evaluate(async video=>{video.muted=true;await video.play();});await page.waitForFunction(()=>{const video=document.querySelector('video[aria-label="Selected rendered video"]');return video&&video.readyState>=2&&video.videoWidth===320;});await video.evaluate(video=>{video.pause();video.dataset.retainedProof='yes';});await page.locator('[data-select-job]').first().click();assert.equal(await video.getAttribute('data-retained-proof'),'yes');assert.equal(await video.evaluate(video=>video.duration),1);assert.equal(await page.getByRole('button',{name:'Edit or send clip…',exact:true}).isEnabled(),true);assert.equal(writes.length,0);assert.deepEqual(errors,[]);await saveReviewScreens(page,'vids');
+});
+
+test('MEDIA-VIDS-NATIVE-WORKER-STATUS-001 keeps brief editing and saved video available on a native installation without generation', async t => {
+  const {page, writes, errors} = await fixture(t, {width:390, workerRuntimeAvailable:false, finished:true, exported:true, queued:true});
+  await page.getByRole('status').filter({hasText:'Video generation is unavailable on this installation.'}).waitFor();
+  await page.getByLabel('Selected rendered video', {exact:true}).waitFor();
+  assert.equal(await page.locator('#workerHelp').isVisible(), false);
+  assert.equal(await page.locator('#go').isVisible(), false);
+  assert.equal(await page.locator('#brandIntroBtn').isVisible(), false);
+  assert.equal(await page.locator('#storyToggleBtn').isVisible(), false);
+  await page.locator('#prompt').fill('Continue editing the saved brief');
+  assert.equal(await page.locator('#prompt').inputValue(), 'Continue editing the saved brief');
+  await page.locator('.ef-tools').getByRole('button',{name:'Navigation',exact:true}).click();
+  const stalled = page.getByRole('row').filter({hasText:'A formerly queued brief'});
+  assert.equal(await stalled.locator('.st').textContent(), 'Generation unavailable');
+  assert.equal(writes.length, 0);
+  assert.deepEqual(errors, []);
+});
+
+test('MEDIA-VIDS-FINISHED-EXPORT-PERMISSION-001 source editors get useful finished export guidance on a phone', async t => {
+  const {page,writes,errors}=await fixture(t,{width:390,finished:true,attachAvailable:true,canManageExports:false});
+  await page.locator('.ef-tools').getByRole('button',{name:'Properties',exact:true}).click();
+  const actions=page.locator('#selectedExportActions');
+  await actions.getByText('A Vids administrator can attach the finished MP4.',{exact:true}).waitFor({timeout:2000});
+  assert.equal(await page.getByLabel('Attach finished MP4',{exact:true}).count(),0);
+  assert.equal(writes.length,0);
+  assert.deepEqual(errors,[]);
+});
+
+test('a source editor can still open the already attached private clip in another editor', async t => {
+  const {page,writes,errors}=await fixture(t,{finished:true,exported:true,canManageExports:false});
+  await page.getByLabel('Selected rendered video',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Edit or send clip…',exact:true}).isEnabled(),true);
+  assert.equal(await page.getByRole('button',{name:'Publish',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Remove',exact:true}).count(),0);
+  assert.equal(writes.length,0);
+  assert.deepEqual(errors,[]);
+});
+
+test('an authorized administrator can attach a finished MP4 when storage is ready', async t => {
+  const {page,errors}=await fixture(t,{finished:true,attachAvailable:true});
+  await page.locator('#selectedExportActions').getByLabel('Attach finished MP4',{exact:true}).waitFor();
+  assert.deepEqual(errors,[]);
 });

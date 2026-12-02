@@ -48,10 +48,6 @@
     "code": "link.download = filename"
   },
   {
-    "path": "dnd/ui/table-playback.js",
-    "code": "link.download = filename"
-  },
-  {
     "path": "little-monsters/tools/files.html",
     "code": "a.download = name"
   },

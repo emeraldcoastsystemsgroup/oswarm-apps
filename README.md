@@ -122,7 +122,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Camera Ops** | [`camera/`](camera/) | 1.2.7 | ready | Remote camera control — connect to a GoPro (and other Wi-Fi/USB cameras) and drive it: start/stop recording, take photos, switch modes, change settings, and run a low-latency preview. |
 | **Create** | [`create/`](create/) | 1.20.10 | ready | Generate a picture from a sentence, or draw one in editable layers. |
 | **Creative Studio** | [`creative-studio/`](creative-studio/) | 1.5.3 | ready | Edit and save story briefs and selectable storyboard scenes, with revision history, an AI partner and real editing handoffs. |
-| **Dungeon Master** | [`dnd/`](dnd/) | 0.22.12 | ready | Play D&D with an AI Dungeon Master on a cinematic shared board: claimed heroes and visible AI companions follow an explicit move, action, target, dice, result, and advance loop with natural narration, saved characters, multiplayer join codes, playback, and rewind. |
+| **Dungeon Master** | [`dnd/`](dnd/) | 0.22.13 | ready | Play D&D with an AI Dungeon Master on a cinematic shared board: claimed heroes and visible AI companions follow an explicit move, action, target, dice, result, and advance loop with natural narration, saved characters, multiplayer join codes, playback, and rewind. |
 | **Game Show** | [`game-show/`](game-show/) | 0.13.3 | ready | AI game night that plays like the real TV show. |
 | **Games** | [`games/`](games/) | 1.1.3 | ready | A focused cockpit toolbar with direct launchers for the AI Dungeon Master and Game Show. |
 | **LoRA Studio** | [`lora/`](lora/) | 1.10.11 | ready | Owned character identity and dataset captions with in-place editing, worker-confirmed synchronization and guarded training. |
@@ -133,7 +133,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Pumpkin** | [`pumpkin/`](pumpkin/) | 1.4.5 | ready | Animated talking jack-o'-lantern Halloween prop - project a glowing procedural pumpkin face into an inflatable, with a lip-syncing mouth. |
 | **Scene Studio** | [`scene-studio/`](scene-studio/) | 0.4.11 | ready | Edit Blender objects, materials and keyframes, and Godot scene-node transforms, within saved native projects. |
 | **Video Studio** | [`video/`](video/) | 1.14.15 | ready | Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor. |
-| **Vids Studio** | [`vids/`](vids/) | 1.6.10 | ready | Saved editable video briefs with native AI source operations, recorded clip preview and handoff to the Video editor. |
+| **Vids Studio** | [`vids/`](vids/) | 1.6.11 | ready | Saved editable video briefs with native AI source operations, recorded clip preview and handoff to the Video editor. |
 
 ### AI Home & Lifestyle
 

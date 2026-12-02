@@ -4,6 +4,8 @@
  * SEQ | AUTHOR                                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com     | 1.6.8 tool parity verification (CREATE-TOOL-VIDS-03, -05, -07, -08): proves case-insensitive orientation normalization on POST /jobs and POST /story, Brand intro/Brand graphic/Story screen controls and concierge schemas, finished-export status/publish/revoke/remove route-tool parity, owner-scoped POST /jobs/:id/cancel and POST /jobs/:id/retry (including worker cancel notification and box_required retry refusal preserving original failed jobs), and live Chromium UI flows at 1440x900 and 412x915 with zero page errors and zero native dialogs.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Verify native availability on the shipped job list and refusal routes.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Check that the job list exposes the current permission for editing a finished export.
  */
 'use strict';
 const test = require('node:test');
@@ -57,7 +59,7 @@ function chain(handlers, req, res, done) {
   step();
 }
 
-function createHarness() {
+function createHarness({ availability, authorization } = {}) {
   const state = {
     workers: [],
     enqueued: [],
@@ -69,6 +71,7 @@ function createHarness() {
     '@/shared/logger': { createChildLogger: () => ({ debug() {}, info() {}, warn() {}, error() {} }) },
     '@/app/routes/remote-client-routes': {
       remoteClientRegistry: {
+        availability,
         listClients: () => state.workers,
         enqueueTask: async (clientId, task) => { state.enqueued.push({ clientId, task }); return { taskId: task.taskId }; },
         getCompletedResult: async () => null,
@@ -138,7 +141,7 @@ function createHarness() {
       return { rows: [] };
     },
   };
-  const router = mod.createVidsRoutes({ pool });
+  const router = mod.createVidsRoutes({ pool, authorization });
   function call(method, url, { body = {}, query = {}, sub = 'owner-a' } = {}) {
     return new Promise((resolve) => {
       const res = {
@@ -156,6 +159,47 @@ function createHarness() {
   }
   return { state, call };
 }
+
+test('the job list checks exact export authority and stays readable if that check fails', async () => {
+  const original = { authorize: async operation => {
+    assert.deepEqual(operation, {permission: 'legacy.execute'});
+    return {allowed: true};
+  } };
+  assert.equal((await createHarness({authorization: original}).call('GET', '/jobs')).body.canManageExports, true);
+  const unavailable = { authorize: async () => { throw new Error('fixture authorization unavailable'); } };
+  const response = await createHarness({authorization: unavailable}).call('GET', '/jobs');
+  assert.equal(response.status, 200);
+  assert.equal(response.body.canManageExports, false);
+});
+
+test('MEDIA-VIDS-NATIVE-WORKER-STATUS-001 distinguishes unavailable native execution on the job list and refusals', async () => {
+  const legacy = createHarness();
+  assert.deepEqual((await legacy.call('GET', '/jobs')).body, {jobs: [], workers: [], canManageExports: false});
+  const native = createHarness({availability: {reason: 'native_worker_executor_unavailable'}});
+  const listed = await native.call('GET', '/jobs');
+  assert.equal(listed.status, 200);
+  assert.deepEqual(listed.body, {jobs: [], workers: [], canManageExports: false, workerRuntimeAvailable: false});
+
+  const message = 'Video generation is unavailable on this installation.';
+  const clip = await native.call('POST', '/jobs', {body: {prompt: 'Synthetic brief'}});
+  assert.equal(clip.status, 503);
+  assert.equal(clip.body.error, message);
+  for (const [route, body] of [
+    ['/brand', {brief: 'Synthetic brand', confirm: true}],
+    ['/story', {script: 'Synthetic story'}],
+  ]) {
+    const refused = await native.call('POST', route, {body});
+    assert.equal(refused.status, 503);
+    assert.equal(refused.body.error, message);
+  }
+
+  const count = native.state.jobs.size;
+  const retry = await native.call('POST', '/jobs/' + clip.body.job_id + '/retry');
+  assert.equal(retry.status, 503);
+  assert.equal(retry.body.message, message);
+  assert.equal(native.state.jobs.size, count);
+  assert.equal(native.state.enqueued.length, 0);
+});
 
 test('CREATE-TOOL-VIDS-03: lowercase portrait/landscape/square normalize cleanly on /jobs and /story without 400', async () => {
   const h = createHarness();

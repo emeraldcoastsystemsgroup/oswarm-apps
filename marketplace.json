@@ -1421,7 +1421,7 @@
       "suite": "ai-creative",
       "displayName": "Vids Studio",
       "description": "Saved editable video briefs with native AI source operations, recorded clip preview and handoff to the Video editor.",
-      "version": "1.6.10",
+      "version": "1.6.11",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],
@@ -1661,7 +1661,7 @@
       "suite": "ai-creative",
       "displayName": "Dungeon Master",
       "description": "Play D&D with an AI Dungeon Master on a cinematic shared board: claimed heroes and visible AI companions follow an explicit move, action, target, dice, result, and advance loop with natural narration, saved characters, multiplayer join codes, playback, and rewind. Open SRD 5.1 (CC-BY).",
-      "version": "0.22.12",
+      "version": "0.22.13",
       "dependencies": {
         "apps": [],
         "tools": [],

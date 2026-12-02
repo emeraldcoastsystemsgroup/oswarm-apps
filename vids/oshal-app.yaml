@@ -17,6 +17,7 @@
 # 10 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
 # 11 | maintainer@emeraldcoastsystemsgroup.com | 1.6.9: Keep saved video job refreshes bounded and clear a recovered read error.
 # 12 | maintainer@emeraldcoastsystemsgroup.com | 1.6.10: retain private finished clips on the native lasting mount.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 1.6.11: Distinguish unavailable native generation from a supported worker registry with no worker.
 # -----------------------------------------------------------------------------
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — vids ("Vids Studio")
@@ -74,7 +75,7 @@ displayName: Vids Studio
 description: >-
   Saved editable video briefs with native AI source operations, recorded clip preview and
   handoff to the Video editor.
-version: 1.6.10
+version: 1.6.11
 lastingStorage: true
 authorization:
   version: 1

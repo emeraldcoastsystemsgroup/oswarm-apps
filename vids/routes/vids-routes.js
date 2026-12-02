@@ -18,6 +18,8 @@
  * 13 | maintainer@emeraldcoastsystemsgroup.com | 1.6.8 (tool parity): normalize case-insensitive orientation on /jobs and /story (CREATE-TOOL-VIDS-03), add Brand intro/Brand graphic/Story controls on the page (CREATE-TOOL-VIDS-05), and add owner-scoped POST /jobs/:id/cancel and POST /jobs/:id/retry routes plus Cancel/Retry UI buttons with inline feedback (CREATE-TOOL-VIDS-08).
  * 14 | maintainer@emeraldcoastsystemsgroup.com | Serialize bounded saved-jobs reads and clear a recovered read failure.
  * 15 | maintainer@emeraldcoastsystemsgroup.com | Use the owned bounded MP4 source when sending a finished clip to Video Studio.
+ * 16 | maintainer@emeraldcoastsystemsgroup.com | Explain unavailable native generation while retaining saved briefs and finished video.
+ * 17 | maintainer@emeraldcoastsystemsgroup.com | Match finished export controls to the current signed-in export authority.
  */
 /*
  * CHANGE LOG
@@ -98,6 +100,17 @@ function isVidsWorker(c) {
     const caps = Array.isArray(c.capabilities) ? c.capabilities : [];
     const tags = Array.isArray(c.tags) ? c.tags : [];
     return caps.includes('vids.generate') || caps.includes('content.next') || caps.includes('content.produce') || tags.includes('vids') || tags.includes('creative');
+}
+function workerRuntimeUnavailable() {
+    const registry = remote_client_routes_1.remoteClientRegistry;
+    return registry.availability?.reason === 'native_worker_executor_unavailable';
+}
+function unavailableWorkerMessage(includeSetup = false) {
+    if (workerRuntimeUnavailable())
+        return 'Video generation is unavailable on this installation.';
+    return includeSetup
+        ? 'No Vids worker is registered. Start one on a machine with a screen: `oshal-vids worker`.'
+        : 'No Vids worker is registered.';
 }
 /** Pick a registered Vids worker, preferring an online/healthy one. */
 function findVidsWorker() {
@@ -222,6 +235,7 @@ function createVidsRoutes(ctx) {
     (0, vids_job_controls_1.registerVidsJobControlRoutes)(router, ctx, {
         callerSub,
         findVidsWorker,
+        workerUnavailableMessage: () => unavailableWorkerMessage(true),
         enqueueVidsTask,
         watchTask,
         stopWatcher,
@@ -252,7 +266,7 @@ function createVidsRoutes(ctx) {
         const jobId = (await ctx.pool.query(`INSERT INTO vids_jobs (user_sub, client_id, status, idea, insert_mode, outcome)
        VALUES ($1, $2, $3, $4, 'brand', $5::jsonb) RETURNING job_id`, [userSub, worker?.clientId ?? null, worker ? 'queued' : 'failed', brief, JSON.stringify({ kind: 'brand', brandMode: mode })])).rows[0].job_id;
         if (!worker) {
-            res.status(503).json({ error: 'No Vids worker is registered.', job_id: jobId });
+            res.status(503).json({ error: unavailableWorkerMessage(), job_id: jobId });
             return;
         }
         const tool = mode === 'graphic' ? 'brand.graphic' : 'brand.intro';
@@ -310,7 +324,7 @@ function createVidsRoutes(ctx) {
         if (!worker) {
             await ctx.pool.query(`UPDATE vids_jobs SET outcome = $2::jsonb, updated_at = now() WHERE job_id = $1 AND user_sub = $3`, [jobId, JSON.stringify({ error: 'no Vids worker registered' }), userSub]);
             res.status(503).json({
-                error: 'No Vids worker is registered. Start one on a machine with a screen: `oshal-vids worker`.',
+                error: unavailableWorkerMessage(true),
                 job_id: jobId,
             });
             return;
@@ -378,7 +392,7 @@ function createVidsRoutes(ctx) {
         const jobId = inserted.job_id;
         if (!worker) {
             await ctx.pool.query(`UPDATE vids_jobs SET outcome = $2::jsonb, updated_at = now() WHERE job_id = $1 AND user_sub = $3`, [jobId, JSON.stringify({ error: 'no Vids worker registered', kind: 'story' }), userSub]);
-            res.status(503).json({ error: 'No Vids worker is registered. Start one on a machine with a screen: `oshal-vids worker`.', job_id: jobId });
+            res.status(503).json({ error: unavailableWorkerMessage(true), job_id: jobId });
             return;
         }
         const taskId = await enqueueVidsTask(ctx, worker, jobId, userSub, { name: toolName, arguments: args }, 'story');
@@ -432,7 +446,16 @@ function createVidsRoutes(ctx) {
                 queueDepth: r.taskQueueDepth ?? 0,
             };
         });
-        res.json({ jobs: rows, workers });
+        let canManageExports = false;
+        try {
+            canManageExports = (await ctx.authorization?.authorize({ permission: 'legacy.execute' }))?.allowed === true;
+        }
+        catch {
+            // Keep the owned job list readable if the effective write permission cannot be checked.
+        }
+        res.set('Cache-Control', 'private, no-store').json({
+            jobs: rows, workers, canManageExports, ...(workerRuntimeUnavailable() ? { workerRuntimeAvailable: false } : {}),
+        });
     });
     // GET /api/vids/app — embedded job-queue surface for the cockpit tile.
     router.get('/app', (_req, res) => {
@@ -637,6 +660,7 @@ const SURFACE_HTML = `<!doctype html>
         <button type="button" class="primary" id="storyBtn" data-vids-action="story">Generate story</button>
       </div>
     </div>
+    <p id="workerRuntimeNotice" role="status" hidden>Video generation is unavailable on this installation. You can still edit briefs and open saved videos.</p>
     <details class="worker-help" id="workerHelp" hidden>
       <summary>Help</summary>
       <p class="sub" id="whint">No Vids worker is registered. A Vids worker is a computer with a screen and Chrome signed in to Google Vids, started by an administrator with <code>npx oshal-vids worker</code>; it shows here as online once it registers with this installation.</p>
@@ -700,6 +724,21 @@ const SURFACE_HTML = `<!doctype html>
   function fmt(ts){ try { return new Date(ts).toLocaleTimeString(); } catch(e){ return ts; } }
   function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
   function statusKey(v){ return ['done','failed','running','queued','cancelled'].indexOf(v)>=0?v:'unknown'; }
+  function finishedExportControls(jobId, record, canManage){
+    var artifact=record&&record.artifact, attach=record&&record.attach, id=esc(jobId);
+    if(!artifact){
+      if(attach&&attach.available===false)return '<span class="unkept" title="'+esc(attach.detail||'')+'">Exports cannot be kept on this installation yet</span>';
+      if(!canManage)return '<span class="unkept">A Vids administrator can attach the finished MP4.</span>';
+      return '<input type="file" accept="video/mp4" data-artifact="attach" data-job="'+id+'" aria-label="Attach finished MP4">';
+    }
+    var links='<a href="'+esc(artifact.previewUrl)+'" target="_blank" rel="noreferrer">Preview</a>';
+    if(artifact.publicUrl)links+='<a href="'+esc(artifact.publicUrl)+'" target="_blank" rel="noreferrer">Public link</a>';
+    if(!canManage)return links;
+    return links+(artifact.publicUrl
+      ? '<button data-artifact="unpublish" data-job="'+id+'">Revoke</button>'
+      : '<button data-artifact="publish" data-job="'+id+'">Publish</button>')+
+      '<button data-artifact="remove" data-job="'+id+'">Remove</button>';
+  }
   var refreshingJobs=false;
   var jobsRefreshError='Saved video jobs could not be refreshed.';
   async function refresh(){
@@ -711,12 +750,14 @@ const SURFACE_HTML = `<!doctype html>
       if(!r.ok)throw new Error('Saved jobs request failed');
       var d=await r.json();
       if(!Array.isArray(d.jobs)||!Array.isArray(d.workers))throw new Error('Saved jobs reply was incomplete');
-      var w = (d.workers||[]).find(function(x){return x.status==='online'||x.healthy;});
+      var runtimeUnavailable = d.workerRuntimeAvailable === false;
+      var w = !runtimeUnavailable && d.workers.find(function(x){return x.status==='online'||x.healthy;});
       var dot = document.getElementById('wdot'), txt = document.getElementById('wtxt');
       if (w){ dot.className='dot on'; txt.textContent = (w.name||w.clientId)+' · online'; go.hidden=false; go.disabled=dispatching; }
-      else { dot.className='dot'; txt.textContent='no worker registered'; go.hidden=true; go.disabled=true; }
-      // Withhold Generate clip when no worker is registered, and keep worker setup instructions in Help.
-      document.getElementById('workerHelp').hidden = !!w;
+      else { dot.className='dot'; txt.textContent=runtimeUnavailable?'generation unavailable':'no worker registered'; go.hidden=true; go.disabled=true; }
+      document.getElementById('workerHelp').hidden = runtimeUnavailable || !!w;
+      document.getElementById('workerRuntimeNotice').hidden = !runtimeUnavailable;
+      document.getElementById('vidsModes').hidden = runtimeUnavailable;
       var tb = document.getElementById('rows');
       if(document.getElementById('vidsStatus')?.textContent===jobsRefreshError)vidsStatus('');
       if (!d.jobs.length){ listedJobs=[];listedArtifacts=[];selectedJob=null;exportActions={};tb.innerHTML='<tr><td colspan="6" class="empty">No jobs yet.</td></tr>';showSelectedJob();return; }
@@ -736,17 +777,13 @@ const SURFACE_HTML = `<!doctype html>
       if(!listedJobs.some(function(job){return job.job_id===selectedJob;}))selectedJob=listedJobs[0]?.job_id||null;
       tb.innerHTML = d.jobs.map(function(j,index){
         var status=statusKey(j.status);
-        var rec=artifacts[index], a=rec&&rec.artifact, attach=rec&&rec.attach, artifact='—';
+        var stalled=runtimeUnavailable && (status==='queued' || status==='running');
+        var artifact='—';
         if (status==='queued' || status==='running') artifact='<button type="button" data-job-action="cancel" data-job="'+esc(j.job_id)+'">Cancel</button>';
-        else if (status==='failed' || status==='cancelled') artifact='<button type="button" data-job-action="retry" data-job="'+esc(j.job_id)+'">Retry</button>';
-        else if (status==='done' && !a && attach && attach.available===false) artifact='<span class="unkept" title="'+esc(attach.detail||'')+'">Exports cannot be kept on this installation yet</span>';
-        else if (status==='done') artifact=a
-          ? '<a href="'+esc(a.previewUrl)+'" target="_blank" rel="noreferrer">Preview</a>'+
-            (a.publicUrl ? '<a href="'+esc(a.publicUrl)+'" target="_blank" rel="noreferrer">Public link</a><button data-artifact="unpublish" data-job="'+esc(j.job_id)+'">Revoke</button>' : '<button data-artifact="publish" data-job="'+esc(j.job_id)+'">Publish</button>')+
-            '<button data-artifact="remove" data-job="'+esc(j.job_id)+'">Remove</button>'
-          : '<input type="file" accept="video/mp4" data-artifact="attach" data-job="'+esc(j.job_id)+'" aria-label="Attach finished MP4">';
+        else if (!runtimeUnavailable && (status==='failed' || status==='cancelled')) artifact='<button type="button" data-job-action="retry" data-job="'+esc(j.job_id)+'">Retry</button>';
+        else if (status==='done') artifact=finishedExportControls(j.job_id,artifacts[index],d.canManageExports===true);
         exportActions[j.job_id]=artifact;
-        return '<tr><td><button data-select-job="'+esc(j.job_id)+'" title="Review this recorded video">Open</button><span class="st '+status+'">'+esc(j.status)+'</span></td>'+
+        return '<tr><td><button data-select-job="'+esc(j.job_id)+'" title="Review this recorded video">Open</button><span class="st '+status+'">'+esc(stalled?'Generation unavailable':j.status)+'</span></td>'+
           '<td class="idea">'+esc(j.idea)+'</td>'+
           '<td>'+esc(j.orientation)+'</td>'+
           '<td>'+esc(j.client_id)+'</td>'+

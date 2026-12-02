@@ -4,6 +4,7 @@
  * SEQ | AUTHOR | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Guard continuous board-revision capture, cutaway correlation in playback, sanitized Markdown/HTML/JSON recap export, authorization, and zero-write export behavior.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Check protected binary recap downloads preserve all three sanitized formats and the same refusal.
  */
 
 'use strict';
@@ -66,14 +67,15 @@ async function getRoute(pool, sub, url) {
   const router = createDndRoutes({ pool, appPackageDir: ROOT });
   const headers = {};
   let body = '';
+  let binary = false;
   const req = { method: 'GET', url, oidc: { user: { sub, name: sub } } };
   const res = {
     statusCode: 0,
     setHeader(name, value) { headers[String(name).toLowerCase()] = value; },
-    end(value) { body = String(value || ''); },
+    end(value) { binary = Buffer.isBuffer(value); body = String(value || ''); },
   };
   await router(req, res, () => { throw new Error('route unexpectedly fell through'); });
-  return { status: res.statusCode, headers, body };
+  return { status: res.statusCode, headers, body, binary };
 }
 
 /** @description Read-only pool double holding exact revisions, legacy beats, cutaways, and manual saves. */
@@ -235,5 +237,28 @@ test('GET /replay-export serves md/html/json read-only, strips hidden tokens for
   const outsider = await getRoute(pool, 'outsider', '/replay-export?campaignId=camp-1&format=md');
   assert.equal(outsider.status, 403);
   assert.equal(JSON.parse(outsider.body).code, 'NO_ACCESS');
+  assert.equal(pool.queries.some(({ sql }) => /^\s*(INSERT|UPDATE|DELETE)\b/i.test(sql)), false);
+});
+
+
+test('explicit recap downloads use native binary delivery while retaining the same access checks', async () => {
+  const pool = new ReplayExportPool();
+  for (const format of ['md', 'html', 'json']) {
+    const url = '/replay-export?campaignId=camp-1&format=' + format;
+    const attachment = await getRoute(pool, 'guest', url + '&download=1');
+    const typed = await getRoute(pool, 'guest', url);
+    assert.equal(attachment.status, 200);
+    assert.equal(attachment.binary, true);
+    assert.equal(typed.binary, false);
+    assert.equal(attachment.headers['content-type'], 'application/octet-stream');
+    assert.equal(attachment.headers['content-disposition'], typed.headers['content-disposition']);
+    assert.equal(attachment.headers['cache-control'], 'private, no-store');
+    const stable = (value) => value.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, '');
+    assert.equal(stable(attachment.body), stable(typed.body));
+    assert.doesNotMatch(attachment.body, /Hidden Scout|_easeX|ABC123/);
+  }
+  const refused = await getRoute(pool, 'outsider', '/replay-export?campaignId=camp-1&format=json&download=1');
+  assert.equal(refused.status, 403);
+  assert.equal(refused.binary, false);
   assert.equal(pool.queries.some(({ sql }) => /^\s*(INSERT|UPDATE|DELETE)\b/i.test(sql)), false);
 });

@@ -4,6 +4,7 @@
  * SEQ                 | AUTHOR                                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.6.8: case-insensitive orientation normalization (CREATE-TOOL-VIDS-03) and owner-scoped job cancel/retry controls (CREATE-TOOL-VIDS-08).
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Use the same generation availability message when retrying a Vids job.
  */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -123,7 +124,7 @@ async function handleRetryJob(req, res, ctx, deps) {
     if (!worker) {
         res.status(503).json({
             error: 'box_required',
-            message: 'No Vids worker is registered. Start one on a machine with a screen: `oshal-vids worker`.',
+            message: deps.workerUnavailableMessage(),
             original_job_id: found.job_id,
         });
         return;

@@ -9,6 +9,7 @@
  * 2026-11-25 14:20:00 | maintainer@emeraldcoastsystemsgroup.com     | Display correlated cutaway previews, board-revision coverage metrics, and read-only Markdown/HTML/JSON recap export controls inside Timeline Playback.
  * 2026-11-25 15:15:00 | maintainer@emeraldcoastsystemsgroup.com     | Resolve scene.mapId for playback map backgrounds on multi-chapter arcs sharing bundled map art.
  * 2026-11-25 18:00:00 | maintainer@emeraldcoastsystemsgroup.com     | Display per-campaign cutaway art budget alongside coverage counts in the Timeline Playback header.
+ * 2026-12-02 07:13:00 | maintainer@emeraldcoastsystemsgroup.com | Route each recap through an exact protected attachment link for native cockpit downloads.
  */
 
 'use strict';
@@ -154,32 +155,20 @@ function leaveTimelinePlayback() {
   if (typeof back === 'function') back(); else closeOverlay();
 }
 
-/** @description Download a sanitized read-only recap in the chosen format without mutating state. */
-async function exportPlaybackRecap(format) {
-  if (!timelinePlaybackSession || !['md', 'html', 'json'].includes(format)) return false;
-  const campaignId = timelinePlaybackSession.campaignId;
-  const url = `${API}/replay-export?campaignId=${encodeURIComponent(campaignId)}&format=${encodeURIComponent(format)}`;
-  try {
-    const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
-    if (!response.ok) { banner('Could not export campaign recap.'); return false; }
-    const blob = await response.blob();
-    const header = response.headers && response.headers.get ? String(response.headers.get('content-disposition') || '') : '';
-    const match = /filename="([^"]+)"/i.exec(header);
-    const filename = match ? match[1] : `campaign-recap.${format}`;
-    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && document.createElement) {
-      const objectUrl = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = objectUrl;
-      link.download = filename;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-    }
-    banner(`Exported recap (.${format})`);
-    return true;
-  } catch (_error) {
-    banner('Could not export campaign recap.');
-    return false;
-  }
+/** @description Render exact same-origin attachments for the open, authorized campaign. */
+function playbackExportBar(campaignId) {
+  const formats = [
+    ['Md', 'md', 'Markdown (.md)'],
+    ['Html', 'html', 'Shareable HTML (.html)'],
+    ['Json', 'json', 'JSON (.json)'],
+  ];
+  const path = API + '/replay-export?campaignId=' + encodeURIComponent(campaignId);
+  const links = formats.map(([id, format, label]) => {
+    const href = path + '&format=' + format + '&download=1';
+    return `<a class="playback-export-btn" id="playbackExport${id}" href="${esc(href)}" download="campaign-recap.${format}">${label}</a>`;
+  });
+  return '<div class="playback-export-bar" role="group" aria-label="Export campaign recap"><span>Export Recap</span>' +
+    links.join('') + '</div>';
 }
 
 /** @description Bind playback navigation, selection, speed, export, save, and exit controls. */
@@ -194,9 +183,6 @@ function bindTimelinePlaybackControls() {
   document.querySelectorAll('[data-playback-index]').forEach((button) => {
     button.onclick = () => { stopTimelinePlayback(); selectPlaybackFrame(button.dataset.playbackIndex); };
   });
-  if ($('playbackExportMd')) $('playbackExportMd').onclick = () => { void exportPlaybackRecap('md'); };
-  if ($('playbackExportHtml')) $('playbackExportHtml').onclick = () => { void exportPlaybackRecap('html'); };
-  if ($('playbackExportJson')) $('playbackExportJson').onclick = () => { void exportPlaybackRecap('json'); };
   if ($('playbackSave')) $('playbackSave').onclick = savePlaybackMoment;
   if ($('playbackLeaveTable')) $('playbackLeaveTable').onclick = () => { stopTimelinePlayback(); void quitToGameMenu(); };
 }
@@ -223,7 +209,7 @@ function renderTimelinePlayback() {
   const save = canSave ? '<button class="big ghost" id="playbackSave">Save Current Board</button>' : '';
   const leave = session.options.table ? '<button class="big ghost" id="playbackLeaveTable">Quit to My Games</button>' : '';
   const backLabel = esc(session.options.backLabel || 'Return to Game');
-  const exportBar = '<div class="playback-export-bar" role="group" aria-label="Export campaign recap"><span>Export Recap</span><button type="button" class="playback-export-btn" id="playbackExportMd" data-playback-export="md">Markdown (.md)</button><button type="button" class="playback-export-btn" id="playbackExportHtml" data-playback-export="html">Shareable HTML (.html)</button><button type="button" class="playback-export-btn" id="playbackExportJson" data-playback-export="json">JSON (.json)</button></div>';
+  const exportBar = playbackExportBar(session.campaignId);
   overlay(`<div class="playback-title"><div><h1>Timeline Playback</h1><p><b>Read-only.</b> Selecting, scrubbing, stepping, playing, or exporting never changes the campaign. Restore is a separate confirmed action.</p><p class="playback-coverage-line" id="playbackCoverage">${esc(playbackCoverageSummary(coverage, data.cutawayBudget))}</p></div><div class="playback-title-actions"><span>${Number(coverage.exactBoards) || 0} exact board frames<br>${Number(coverage.cutaways) || 0} cutaways · ${Number(coverage.archiveEntries) || 0} beats</span><button type="button" class="playback-close" id="playbackClose">← ${backLabel}</button></div></div><div class="playback-controls"><button id="playbackPrev">Previous</button><button id="playbackToggle">Play</button><button id="playbackNext">Next</button><label>Speed <select id="playbackSpeed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label><b id="playbackPosition"></b></div>${exportBar}<input id="playbackScrubber" class="playback-scrubber" type="range" min="0" max="${frames.length - 1}" value="${session.index}" aria-label="Timeline position"><div class="playback-layout"><div class="playback-events">${items}</div><div class="playback-frame" id="playbackFrame"></div></div><div class="playback-actions">${save}<button class="big ghost" id="playbackBack">${backLabel}</button>${leave}</div>`, 'playback');
   $('overlayCard').classList.add('playback-wide');
   bindTimelinePlaybackControls(); selectPlaybackFrame(session.index);

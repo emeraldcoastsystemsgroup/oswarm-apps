@@ -10,6 +10,8 @@
 # 8 | maintainer@emeraldcoastsystemsgroup.com | 1.6.8: register vids-tool-parity covering orientation normalization, Brand/Story controls, export tools, and job cancel/retry.
 # 9 | maintainer@emeraldcoastsystemsgroup.com | Register vids-source-list, vids-source-contract, and vids-source-read on source-editor-authority and bounded-source-contract.
 # 10 | maintainer@emeraldcoastsystemsgroup.com | Register the saved-jobs refresh lifecycle.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Register MEDIA-VIDS-NATIVE-WORKER-STATUS-001 in the workspace and tool-parity cases.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | Register the finished-export permission controls in the phone workspace case.
 version: 1
 cases:
   - id: package-readiness
@@ -154,6 +156,8 @@ cases:
     runner: {kind: node-test, scope: package, files: [tests/workspace-foundation.test.mjs]}
     expected:
       - Shared properties edit the actual source controls and preserve the native domain command path.
+      - MEDIA-VIDS-NATIVE-WORKER-STATUS-001 explains unavailable native generation on the phone while briefs and finished video remain available.
+      - MEDIA-VIDS-FINISHED-EXPORT-PERMISSION-001 explains who may attach a finished clip and keeps private playback and handoff available when the owner cannot change the export.
       - Phone navigation and inspector remain usable without horizontal overflow or provider calls.
     prerequisites: [runner:node, browser:chromium, source:core-dependencies, source:kernel-shared-ui]
     sideEffects: fixture-write
@@ -226,6 +230,7 @@ cases:
     level: browser
     runner: {kind: node-test, scope: package, files: [tests/vids-tool-parity.test.cjs]}
     expected:
+      - MEDIA-VIDS-NATIVE-WORKER-STATUS-001 distinguishes unavailable native execution from an empty supported registry and preserves operator refusal status.
       - "Lowercase portrait, landscape, and square normalize cleanly on POST /api/vids/jobs and POST /api/vids/story without 400 while invalid values return 400."
       - "Owned queued or running jobs cancel cleanly and notify registered workers; failed or cancelled jobs retry cleanly when a worker is online and return box_required preserving the original row when offline."
       - "Brand intro, Brand graphic, Story, Cancel, and Retry controls work in Chromium at 1440x900 and 412x915 with zero page errors and zero native dialogs."

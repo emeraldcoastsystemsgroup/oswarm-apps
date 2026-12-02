@@ -28,6 +28,7 @@
 # 24 | maintainer@emeraldcoastsystemsgroup.com | 0.22.9: register cutaway-beats (unit) and cutaway-beats-browser (browser) for big combat beat classification, cheap local transitions, enforced per-campaign cutaway cap, and visible Art X/20 budget indicator.
 # 25 | maintainer@emeraldcoastsystemsgroup.com | 0.22.10: register tabletop-runtime (unit) for game-neutral TabletopRuntime contract validation, zero-D&D-leakage guard, D&D 5e SRD pack execution, synthetic starship-skirmish second pack proof, and read-only GET /api/dnd/runtime.
 # 26 | maintainer@emeraldcoastsystemsgroup.com | Register native-compatible join admission and distinguish same-title saved campaigns in the browser UX case.
+# 27 | maintainer@emeraldcoastsystemsgroup.com | Under replay-export, check exact protected binary transfers for readable Markdown, HTML and JSON.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -371,6 +372,7 @@ cases:
       - "captureBoardRevision strips transient media keys, deduplicates consecutive identical states at the same archive_seq, and keeps GET /snapshots free of internal rev:* rows."
       - "GET /playback attaches matching current-branch board revisions as exact-board, preserves honest archive-only labeling for legacy beats, and correlates safe cutaway artwork links."
       - "GET /replay-export serves sanitized md, html (script-free, HTML-escaped, safe URL allowlist), and json attachments with zero DB writes, strips hidden tokens for non-owners, rejects invalid formats with 400, and refuses outsiders with 403."
+      - CATALOG-DND-RECAP-ATTACHMENTS-001 preserves the sanitized recap and access refusal on all three native attachment links.
     prerequisites:
       - runner:node-test
     sideEffects: none

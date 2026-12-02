@@ -39,6 +39,7 @@
  * 2026-11-25 15:15:00 | maintainer@emeraldcoastsystemsgroup.com     | Include SRD 5.1 leveling progression table (Levels 2-5) in GET /content so the tabletop displays live XP progress and thresholds.
  * 2026-11-25 18:00:00 | maintainer@emeraldcoastsystemsgroup.com     | Serve cutaway-beats.js and table-cutaway-beats.js, expose read-only GET /cutaway-budget, and include live cutawayBudget on GET /state.
  * 2026-11-26 01:55:00 | maintainer@emeraldcoastsystemsgroup.com     | Compose game-neutral TabletopRuntime with the D&D 5e SRD ruleset pack and expose authenticated read-only GET /runtime under /api/dnd.
+ * 2026-12-02 07:13:00 | maintainer@emeraldcoastsystemsgroup.com | Represent explicitly requested native recap downloads as protected binary responses.
  */
 
 'use strict';
@@ -382,12 +383,13 @@ async function getReplayExport(env, sub, res, parsed) {
   const sheets = await env.campaign.sheetsOf(campaignId);
   const adventure = env.adventureById(feed.campaign && feed.campaign.adventure_id);
   const doc = exportReplayDocument(feed, format, { adventure, sheets });
+  const download = parsed.searchParams.get('download') === '1';
   res.statusCode = 200;
-  res.setHeader('content-type', doc.contentType);
+  res.setHeader('content-type', download ? 'application/octet-stream' : doc.contentType);
   res.setHeader('content-disposition', `attachment; filename="${doc.filename}"`);
   res.setHeader('cache-control', 'private, no-store');
   res.setHeader('x-content-type-options', 'nosniff');
-  res.end(doc.body);
+  res.end(download ? Buffer.from(doc.body, 'utf8') : doc.body);
 }
 
 /** @description Dispatch authenticated read endpoints. */
