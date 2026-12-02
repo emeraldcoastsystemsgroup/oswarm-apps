@@ -1,0 +1,84 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.sendBladeAttachment = sendBladeAttachment;
+/** CHANGE LOG
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Admit only the filename derived from the validated blade and format.
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Serve fixed-size Blade Studio exports from the same geometry used by the signed-in surface.
+ */
+// The package serves this exact module in the browser. Node receives its CommonJS export.
+const { BladeStudioGL: geometry } = require('../tools/blade-studio-gl.js');
+const bounds = {
+    tipRadiusM: [0.04, 0.4], hubFrac: [0.1, 0.45], bladeCount: [2, 7],
+    rootChordM: [0.008, 0.09], tipChordM: [0.004, 0.06], rootTwistDeg: [-5, 45],
+    tipTwistDeg: [-10, 25], pitchDeg: [-10, 15], rootThickness: [0.1, 0.3],
+};
+const extensions = ['stl', 'obj', 'scad', 'dxf'];
+function bounded(value, min, max) {
+    if (typeof value !== 'string' || !value || value.length > 32 || !/^-?\d+(?:\.\d+)?$/.test(value)) {
+        throw new Error('Enter a finite blade parameter.');
+    }
+    const number = Number(value);
+    if (number < min || number > max)
+        throw new Error('A blade parameter is outside the studio limits.');
+    return number;
+}
+function readDesign(query) {
+    const values = Object.fromEntries(Object.entries(bounds).map(([key, [min, max]]) => [key, bounded(query[key], min, max)]));
+    const { twistLaw, naca } = query;
+    if (!Number.isInteger(values.bladeCount) || typeof naca !== 'string' || !/^\d{1,4}$/.test(naca) ||
+        typeof twistLaw !== 'string' || !['hyperbolic', 'linear', 'cosine'].includes(twistLaw)) {
+        throw new Error('Choose a supported blade count, section and twist interpolation.');
+    }
+    return { ...values, twistLaw, naca };
+}
+function render(format, design, name, designCp) {
+    const blade = geometry.buildBlade(design);
+    if (format === 'dxf')
+        return Buffer.from(geometry.toDxfR12(geometry.stationProfiles(blade)));
+    const mesh = geometry.bladeToMesh(blade, geometry.DEFAULT_SECTION_STATIONS);
+    if (format === 'stl')
+        return Buffer.from(geometry.toStlBinary(mesh, 1000));
+    if (format === 'obj')
+        return Buffer.from(geometry.toObj(mesh, name, 1000));
+    return Buffer.from(geometry.toOpenScad(mesh, { name, scale: 1000, parameters: {
+            tip_radius_mm: blade.tipRadiusM * 1000, hub_radius_mm: blade.hubRadiusM * 1000,
+            blade_count: blade.bladeCount, collective_pitch_deg: blade.pitchDeg,
+            root_chord_mm: blade.stations[0].chordM * 1000,
+            tip_chord_mm: blade.stations[blade.stations.length - 1].chordM * 1000,
+            root_twist_deg: blade.stations[0].twistDeg, tip_twist_deg: blade.stations[blade.stations.length - 1].twistDeg,
+            aerofoil: 'NACA ' + design.naca, design_cp: designCp,
+        } }));
+}
+/** Use fixed station and facet counts and derive the file name entirely from the validated design. */
+function sendBladeAttachment(req, res) {
+    const format = req.query.format;
+    if (!extensions.includes(format)) {
+        res.status(400).json({ error: 'Choose STL, OBJ, OpenSCAD or DXF.' });
+        return;
+    }
+    let design;
+    let designCp = 0;
+    try {
+        design = readDesign(req.query);
+        if (format === 'scad')
+            designCp = bounded(req.query.designCp, -100, 100);
+    }
+    catch (error) {
+        res.status(400).json({ error: error.message });
+        return;
+    }
+    const name = `oshal_blade_R${Math.round(design.tipRadiusM * 1000)}mm_B${design.bladeCount}`;
+    const filename = `${name}${format === 'dxf' ? '-stations' : ''}.${format}`;
+    if (req.params.filename !== filename) {
+        res.status(404).json({ error: 'Blade file name does not match this design.' });
+        return;
+    }
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (req.method === 'HEAD')
+        res.end();
+    else
+        res.send(render(format, design, name, designCp));
+}

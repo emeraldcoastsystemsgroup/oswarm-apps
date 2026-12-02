@@ -26,6 +26,7 @@
  *                     |                             | stays, with its reason restated: the SITE this budget integrates
  *                     |                             | is a seawater tidal channel, so a rotor solved in another fluid
  *                     |                             | would be harvesting a site that does not carry that fluid.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Serve the Blade Studio download script at the authenticated rotor asset alias.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ROTOR_EXPORT_FORMATS = exports.RotorSolutionError = exports.RotorInputError = exports.ROTOR_LIMITS = void 0;
@@ -914,7 +915,7 @@ function rotorRoute(operation, handler) {
  * `blade-studio.js` leaves the surface just as unbootable as no mount at all — the loader gives up
  * on the first file and never asks for the second.
  */
-const BLADE_STUDIO_SCRIPTS = ['blade-studio-gl.js', 'blade-studio.js'];
+const BLADE_STUDIO_SCRIPTS = ['blade-studio-gl.js', 'blade-studio.js', 'blade-studio-download.js'];
 /**
  * @description Builds the router that serves the blade studio's engine scripts, as its OWN factory
  * so the same implementation can be mounted at more than one path without a second copy.
@@ -924,7 +925,7 @@ const BLADE_STUDIO_SCRIPTS = ['blade-studio-gl.js', 'blade-studio.js'];
  * package path. Serving both from one factory is what stops that from becoming two implementations
  * that drift; it costs one extra `router.use`.
  * @param opts - Package directory (for bundled assets) and the optional guard.
- * @returns Express router serving `blade-studio-gl.js` and `blade-studio.js`.
+ * @returns Express router serving the Blade Studio scripts.
  */
 function createBladeStudioAssetRoutes(opts = {}) {
     const router = (0, express_1.Router)();

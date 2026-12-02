@@ -15,6 +15,8 @@
  *                     |                             | requiresAuth mount so nothing escapes the guard. The record's
  *                     |                             | store is the framework's GUC-stamped pool from the AppContext;
  *                     |                             | mounted without one, the record routes answer 503 by name.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Serve the Blade Studio download helper through the existing authenticated asset mount.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Provide the guarded read-only Blade Studio attachment below the existing Ocean Lab mount.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.createOceanLabRoutes = createOceanLabRoutes;
@@ -22,12 +24,13 @@ const express_1 = require("express");
 const logger_1 = require("@/shared/logger");
 const harvest_routes_1 = require("./harvest-routes");
 const rotor_routes_1 = require("./rotor-routes");
+const blade_attachment_1 = require("./blade-attachment");
 const surface_files_1 = require("./surface-files");
 const vehicle_routes_1 = require("./vehicle-routes");
 const logger = (0, logger_1.createChildLogger)({ module: 'ocean-lab-routes' });
 /** The engine scripts both bundled pages load, served from one mount so a page-relative
  * `assets/<file>` and an absolute `/api/ocean-lab/assets/<file>` reach the same bytes. */
-const SURFACE_SCRIPTS = ['harvest-console.js', 'blade-studio.js', 'blade-studio-gl.js', 'explorer.js'];
+const SURFACE_SCRIPTS = ['harvest-console.js', 'blade-studio.js', 'blade-studio-gl.js', 'blade-studio-download.js', 'explorer.js'];
 /**
  * @description Build the `/api/ocean-lab` router.
  *
@@ -57,6 +60,9 @@ function createOceanLabRoutes(arg = {}) {
     router.get('/app', (0, surface_files_1.serveSurfaceFile)(harvestConsole, 'html'));
     router.get('/harvest-console', (0, surface_files_1.serveSurfaceFile)(harvestConsole, 'html'));
     router.get('/blade-studio', (0, surface_files_1.serveSurfaceFile)(bladeStudio, 'html'));
+    const bladeGuard = opts.requiresAuth ?? surface_files_1.passthrough;
+    router.head('/blade-studio/download/:filename', bladeGuard, blade_attachment_1.sendBladeAttachment);
+    router.get('/blade-studio/download/:filename', bladeGuard, blade_attachment_1.sendBladeAttachment);
     router.get('/explorer', (0, surface_files_1.serveSurfaceFile)(explorer, 'html'));
     const assets = (0, express_1.Router)();
     for (const file of SURFACE_SCRIPTS) {

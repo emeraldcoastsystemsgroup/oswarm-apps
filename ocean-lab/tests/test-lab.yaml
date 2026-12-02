@@ -18,9 +18,28 @@
 # 14 | maintainer@emeraldcoastsystemsgroup.com | 1.3.6: register harvest-phone-first-screen (lane mobilesweep2).
 # 15 | maintainer@emeraldcoastsystemsgroup.com | Reconcile live acceptance install pins to current ocean-lab 1.3.6 and embodied 0.20.6.
 # 16 | maintainer@emeraldcoastsystemsgroup.com | Register ocean-lab-capabilities, ocean-lab-sites, ocean-lab-simulate, ocean-lab-rotor-solve, ocean-lab-cp-curve, ocean-lab-rotor-harvest, and ocean-lab-export on routes-http and harvest-console-crosscheck.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | Verify all four cockpit downloads against the standalone geometry exports.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
+  - id: blade-browser-exports
+    name: Blade Studio cockpit and standalone file downloads
+    purpose: Edit the same Blade Studio design in a phone-width cockpit frame and on desktop, then verify the four guarded attachments.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/blade-browser-exports.test.cjs]
+    expected:
+      - MEDIA-OCEAN-BLADE-ATTACHMENTS-001 preserves the edited 160 mm blade bytes in STL, OBJ, OpenSCAD and DXF. Both entry points download from the guarded native attachment.
+      - A refused preflight keeps the export sheet open and confirms that no file is ready. Retrying with access downloads the same edited design.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the owned loopback HTTP server and Chromium context, including the temporary artifact downloads.
+    limits: {timeoutMs: 60000, maxMemoryMb: 768}
+    installation: never
   - id: package-readiness
     name: Installed package readiness
     purpose: Verify the existing metadata-only readiness probe without provider or user-data access.

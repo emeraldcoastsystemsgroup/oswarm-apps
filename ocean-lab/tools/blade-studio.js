@@ -20,6 +20,8 @@
  *                     |                             | under a percent and they are exactly why the server's
  *                     |                             | verdict is shown beside the local one instead of instead
  *                     |                             | of it.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Prepare the displayed blade as an exact file for a standalone browser download.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Download the same solved blade through the guarded native attachment.
  */
 
 /* global window, document, fetch */
@@ -1340,37 +1342,17 @@
    * @returns Nothing.
    */
   function wireExports(getModel) {
-    var jobs = {
-      'x-stl': function (m) { V.download(m.name + '.stl', V.toStlBinary(m.mesh, 1000), 'model/stl'); },
-      'x-obj': function (m) { V.download(m.name + '.obj', V.toObj(m.mesh, m.name, 1000), 'text/plain'); },
-      'x-scad': function (m) {
-        V.download(m.name + '.scad', V.toOpenScad(m.mesh, {
-          name: m.name, scale: 1000,
-          parameters: {
-            tip_radius_mm: m.blade.tipRadiusM * 1000, hub_radius_mm: m.blade.hubRadiusM * 1000,
-            blade_count: m.blade.bladeCount, collective_pitch_deg: m.blade.pitchDeg,
-            root_chord_mm: m.blade.stations[0].chordM * 1000,
-            tip_chord_mm: m.blade.stations[m.blade.stations.length - 1].chordM * 1000,
-            root_twist_deg: m.blade.stations[0].twistDeg,
-            tip_twist_deg: m.blade.stations[m.blade.stations.length - 1].twistDeg,
-            aerofoil: 'NACA ' + m.naca, design_cp: Number(m.rotor.cp.toFixed(4))
-          }
-        }), 'text/plain');
-      },
-      'x-dxf': function (m) { V.download(m.name + '-stations.dxf', V.toDxfR12(V.stationProfiles(m.blade)), 'image/vnd.dxf'); }
-    };
-    Object.keys(jobs).forEach(function (id) {
-      var btn = document.getElementById(id);
-      if (!btn) return;
-      btn.addEventListener('click', function () {
+    ['stl', 'obj', 'scad', 'dxf'].forEach(function (format) {
+      var button = document.getElementById('x-' + format);
+      if (!button) return;
+      button.addEventListener('click', function () {
         var model = getModel();
-        if (!model) return;
-        try {
-          jobs[id](model);
-        } catch (err) {
-          surfaceWarn('export failed', { format: id, error: err.message });
-        }
+        if (model) void global.BladeStudioDownload.prepare(format, model);
       });
+    });
+    document.getElementById('export').addEventListener('close', global.BladeStudioDownload.reset);
+    document.querySelectorAll('input[name="export-kind"]').forEach(function (control) {
+      control.addEventListener('change', global.BladeStudioDownload.reset);
     });
   }
 
@@ -1501,7 +1483,7 @@
         Math.PI * blade.tipRadiusM * blade.tipRadiusM);
     });
     return {
-      state: state, blade: blade, naca: state.naca, curve: curve, rotor: rotor, peak: peak,
+      state: Object.assign({}, state), blade: blade, naca: state.naca, curve: curve, rotor: rotor, peak: peak,
       station75: station75, mesh: mesh, extent: extent, series: series,
       name: 'oshal_blade_R' + Math.round(blade.tipRadiusM * 1000) + 'mm_B' + blade.bladeCount,
       sizeMm: (bounds.size.x * 1000).toFixed(1) + ' × ' + (bounds.size.y * 1000).toFixed(1)

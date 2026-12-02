@@ -1,9 +1,8 @@
 <!doctype html>
 <!--
   Blade Studio — a parametric rotor blade designer with live blade-element momentum theory, a
-  hand-rolled WebGL2 viewer and one-click CAD export. A self-contained cockpit surface: all physics
-  is mirrored client-side in blade-studio.js, so the page is fully usable with the API absent (the
-  server is a cross-check, never a dependency) and the mode badge says which one is in play.
+  hand-rolled WebGL2 viewer and native CAD attachment. Blade Studio solves and previews the design
+  locally. The authenticated Ocean Lab route downloads the displayed blade settings.
   Consumes the framework theme tokens READ-ONLY; every rule below either reads a framework token or
   defines a surface-local alias. (.html is exempt from the CHANGE LOG header and the file-size rules.)
   UX audit 2026-11-06 (ocean-lab--ocean-lab-blade-studio): two views, Blade studio (parameters, the 3-D blade, the Cp
@@ -238,7 +237,7 @@
 </style>
 </head>
 <body>
-<div class="page">
+<div class="page" id="blade-workbench">
 
   <header class="hero">
     <div class="hero-row">
@@ -256,8 +255,7 @@
   </header>
 
   <div class="callout" id="boot-error" hidden>
-    The studio engine could not be loaded from any known path, so nothing below will render. Both
-    <code>blade-studio-gl.js</code> and <code>blade-studio.js</code> must be served next to this page.
+    The Blade Studio scripts could not load. Reopen Blade Studio and try again.
   </div>
 
   <!-- Two views, one job each (UX audit 2026-11-06, SPLIT): the studio, and the analysis behind it. -->
@@ -461,6 +459,8 @@
       <button class="btn" id="x-scad" type="button">Export OpenSCAD</button>
       <button class="btn" id="x-dxf" type="button">Export DXF station drawing</button></div>
     <button type="button" class="btn primary" id="export-go">Export</button>
+    <p id="blade-export-status" role="status"></p>
+    <a class="btn" id="blade-download-tab" hidden></a>
   </dialog>
 
   <dialog id="help" aria-labelledby="help-title">
@@ -619,7 +619,7 @@
   dlg('help-open', 'help-close', 'help'); dlg('brief-open', 'brief-close', 'brief'); dlg('export-open', 'export-close', 'export');
   document.querySelectorAll('[data-help]').forEach(function (b) { b.addEventListener('click', function () { $('help').showModal(); }); });
   // One Export: the chosen format runs the same export the four buttons ran (they stay, hidden, as the bound targets).
-  $('export-go').addEventListener('click', function () { var pick = document.querySelector('input[name="export-kind"]:checked'); if (pick) $(pick.value).click(); $('export').close(); });
+  $('export-go').addEventListener('click', function () { var pick = document.querySelector('input[name="export-kind"]:checked'); if (pick) $(pick.value).click(); });
   // Reset blade also puts the NACA section back.
   var naca = $('c-naca'), nacaDefault = naca ? naca.value : null;
   $('reset-blade').addEventListener('click', function () { if (naca && naca.value !== nacaDefault) { naca.value = nacaDefault; naca.dispatchEvent(new Event('input', { bubbles: true })); naca.dispatchEvent(new Event('change', { bubbles: true })); } });
@@ -654,8 +654,10 @@
         document.head.appendChild(s);
       }());
     }
-    load('blade-studio-gl.js', 'BladeStudioGL', function () {
-      load('blade-studio.js', 'BladeStudio', function () { /* BladeStudio boots itself on load. */ });
+    load('blade-studio-download.js', 'BladeStudioDownload', function () {
+      load('blade-studio-gl.js', 'BladeStudioGL', function () {
+        load('blade-studio.js', 'BladeStudio', function () { /* BladeStudio boots itself on load. */ });
+      });
     });
   }());
 </script>

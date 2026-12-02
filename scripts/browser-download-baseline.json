@@ -60,10 +60,6 @@
     "code": "a.download = 'motion-render.' + (format === 'mp4' ? 'mp4' : 'tar')"
   },
   {
-    "path": "ocean-lab/tools/blade-studio-gl.js",
-    "code": "a.download = filename"
-  },
-  {
     "path": "payroll/tools/payroll.html",
     "code": "a.download = `payroll-${runId.slice(0, 8)}${prenote ? '-prenote' : ''}.ach`"
   },

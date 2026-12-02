@@ -14,13 +14,16 @@
  *                     |                             | requiresAuth mount so nothing escapes the guard. The record's
  *                     |                             | store is the framework's GUC-stamped pool from the AppContext;
  *                     |                             | mounted without one, the record routes answer 503 by name.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Serve the Blade Studio download helper through the existing authenticated asset mount.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Provide the guarded read-only Blade Studio attachment below the existing Ocean Lab mount.
  */
 
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import { createChildLogger } from '@/shared/logger';
 import { HARVEST_LIMITS, createHarvestRoutes } from './harvest-routes';
 import { ROTOR_LIMITS, createRotorRoutes } from './rotor-routes';
-import { serveSurfaceFile, surfaceFile } from './surface-files';
+import { sendBladeAttachment } from './blade-attachment';
+import { passthrough, serveSurfaceFile, surfaceFile } from './surface-files';
 import { createVehicleRoutes } from './vehicle-routes';
 import type { Pool } from './vehicle-store';
 
@@ -28,7 +31,7 @@ const logger = createChildLogger({ module: 'ocean-lab-routes' });
 
 /** The engine scripts both bundled pages load, served from one mount so a page-relative
  * `assets/<file>` and an absolute `/api/ocean-lab/assets/<file>` reach the same bytes. */
-const SURFACE_SCRIPTS = ['harvest-console.js', 'blade-studio.js', 'blade-studio-gl.js', 'explorer.js'] as const;
+const SURFACE_SCRIPTS = ['harvest-console.js', 'blade-studio.js', 'blade-studio-gl.js', 'blade-studio-download.js', 'explorer.js'] as const;
 
 /** Optional overrides for specs, plus the framework's per-package context. */
 export interface OceanLabRouteOpts {
@@ -70,6 +73,9 @@ export function createOceanLabRoutes(arg: OceanLabRouteOpts | Record<string, unk
   router.get('/app', serveSurfaceFile(harvestConsole, 'html'));
   router.get('/harvest-console', serveSurfaceFile(harvestConsole, 'html'));
   router.get('/blade-studio', serveSurfaceFile(bladeStudio, 'html'));
+  const bladeGuard = opts.requiresAuth ?? passthrough;
+  router.head('/blade-studio/download/:filename', bladeGuard, sendBladeAttachment);
+  router.get('/blade-studio/download/:filename', bladeGuard, sendBladeAttachment);
   router.get('/explorer', serveSurfaceFile(explorer, 'html'));
 
   const assets = Router();
