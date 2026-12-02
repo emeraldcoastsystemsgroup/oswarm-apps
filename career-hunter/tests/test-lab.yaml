@@ -178,6 +178,7 @@
 # 73 | maintainer@emeraldcoastsystemsgroup.com | Guard persistent owner-only pick dismissal and truthful retained application history through the actual existing board browser suite.
 # 170 | maintainer@emeraldcoastsystemsgroup.com | Register the Job market progress checks over the served page and compiled board route.
 # 169 | maintainer@emeraldcoastsystemsgroup.com | Register per-employer browser containment, unreadable-pull failure and Job market freshness.
+# 173 | maintainer@emeraldcoastsystemsgroup.com | Register build 4 of the Career assessment of 2026-12-01 (recruiters, first slice): recruiters-found.
 version: 1
 cases:
   - id: keyword-search-relevance
@@ -2020,6 +2021,23 @@ cases:
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Remove synthetic owner stores and corpus files."}
     limits: {timeoutMs: 60000, maxMemoryMb: 128}
+    installation: never
+  - id: recruiters-found
+    name: Recruiters lists the staffing agencies in the job list and takes a list in once
+    purpose: CAR-RECRUITERS-001 drives the real compiled recruiter routes over a real per-person SQLite store and a real SQLite job list with the nine staffing agencies the assessment named, then the shipped Recruiters page and Home in Chromium at phone and desktop widths.
+    level: integration
+    runner: {kind: node-test, scope: package, files: [tests/career-recruiters-found.test.mjs, tests/career-frame.test.mjs]}
+    expected:
+      - The nine agencies come with their open roles in the person's area (not a city 2,000 miles away, not an out-of-lane role), what they place and the newest in-area posting with its link and the day it was first seen; three first seen this week are new.
+      - A pasted list of 20 goes in once - 15 added, 2 people already kept gain what they lacked and keep what they had, 3 repeated lines merged - and a second import adds nothing.
+      - Entries kept before these fields read June list, also after they are written again; an imported entry reads the list's name; a person's saved job at a firm is linked to its recruiter.
+      - Marking a recruiter Contacted records today and sets a follow-up 7 days on that Home names on its day; a date given is kept.
+      - Keeping an agency adds it once from the job list. The page shows the agencies with the posting each came from and the June list; Home says 2 new recruiters for your kind of role.
+      - Recruiters is its own section of the bar, next to My jobs.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close Chromium and remove the temporary store root."}
+    limits: {timeoutMs: 120000, maxMemoryMb: 768}
     installation: never
   - id: employer-detail-guard
     name: The Career rail reads only the employer detail shapes it names

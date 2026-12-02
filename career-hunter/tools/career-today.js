@@ -10,6 +10,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Show saved interview dates in Today and stop no-reply reminders after a manually recorded outcome or a move beyond Applied.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Review the exact actionable match set instead of treating dated score updates as available new matches.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Read the complete past-seven-day application count from original-owner progress; missing progress is unknown rather than the first tracked page.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01: "3 new recruiters for your kind of role", the staffing agencies with a role in the person's area first seen this week that the person has not kept yet (GET /recruiter-agencies), opening Recruiters on New this week, beside the follow-ups due.
  */
 (function (root) {
   'use strict';
@@ -70,8 +71,16 @@
     return null;
   }
 
+  /** @description Staffing agencies with a role in the person's area first seen this week, not kept yet. */
+  function newRecruiters(agencies) {
+    var list = agencies && Array.isArray(agencies.agencies) ? agencies.agencies : [];
+    return list.filter(function (a) { return a && a.isNew && !a.trackedId; });
+  }
+
   function followSteps(input, now) {
-    var steps = [], due = dueRecruiters(input.recruiters, now), silent = silentApplications(input.applied, now);
+    var steps = [], due = dueRecruiters(input.recruiters, now), silent = silentApplications(input.applied, now), fresh = newRecruiters(input.agencies);
+    if (fresh.length) steps.push({ id: 'new-recruiters', kind: 'people', title: plural(fresh.length, 'new recruiter', 'new recruiters') + ' for your kind of role',
+      detail: fresh.slice(0, 3).map(function (a) { return a.firm; }).join(', '), action: { label: 'See them', view: 'recruiters', query: 'view=new' } });
     if (due.length) steps.push({ id: 'recruiters', kind: 'people', title: plural(due.length, 'recruiter follow-up is', 'recruiter follow-ups are') + ' due',
       detail: due.slice(0, 3).map(function (r) { return r.firm; }).filter(Boolean).join(', '), action: { label: 'Open Recruiters', view: 'recruiters' } });
     if (silent.length) steps.push({ id: 'silent', kind: 'clock', title: plural(silent.length, 'application has', 'applications have') + ' had no reply for a week',
@@ -149,7 +158,7 @@
     };
   }
 
-  var exported = { plan: plan, week: week, recentReplies: recentReplies, silentApplications: silentApplications, dueRecruiters: dueRecruiters, firstRun: firstRun };
+  var exported = { plan: plan, week: week, recentReplies: recentReplies, silentApplications: silentApplications, dueRecruiters: dueRecruiters, newRecruiters: newRecruiters, firstRun: firstRun };
   if (root) root.CareerToday = exported;
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
 })(typeof window !== 'undefined' ? window : null);

@@ -6,6 +6,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com   | Extracted caller-scoped recruiter tracker CRUD routes from the route composition root.
  * 2 | maintainer@emeraldcoastsystemsgroup.com   | The tracker opens the caller's own database alone (recruiters never read the shared corpus), and the first write creates it with the engine's own per-user schema (engine/jobhunter/db.py USER_SCHEMA). Add recruiter answered 404 {error:'no data'} for anyone who had not ingested a resume, because openUserDb returns null until the corpus AND the per-user database exist. Guard: tests/career-recruiter-first-write.test.mjs.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01 (first slice): GET /recruiter-agencies lists the staffing agencies in the shared job list with their roles in the person's area and the posting each was found through; POST /recruiter-import takes a pasted or uploaded list once, duplicates merged by firm and e-mail; an entry carries where it came from (one kept before reads as its month's list, "June list"), what it places and the person's own jobs at that firm; marking one Contacted sets a follow-up 7 days on unless a date is given. Nothing is sent.
  * 3 | maintainer@emeraldcoastsystemsgroup.com   | UX audit 2026-11-06 (grade F): after a status change every list answered 500 "unable to open database file" (production journal 05:24:25Z-05:24:47Z, principal admin) and the screen showed 0 of 18 firms. The tracker was the one Career reader that opened a person's store plainly read-only: a store whose header still says WAL (the engine writes in WAL and only switches back at exit) cannot create its -shm on the kernel's read pin. Reads now open it the way openUserDb does (immutable when the owner mount holds no pending WAL), and a tracker write leaves the file in rollback-journal mode so the generation it publishes opens anywhere. Guard: tests/career-recruiter-read-after-write.test.mjs.
  */
 var __importDefault = (this && this.__importDefault) || function (mod) {
@@ -15,6 +16,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.engineUserSchema = engineUserSchema;
 exports.readSource = readSource;
 exports.leavePortable = leavePortable;
+exports.followUpWhenContacted = followUpWhenContacted;
 exports.registerCareerRecruiterRoutes = registerCareerRecruiterRoutes;
 /**
  * Caller-owned recruiter tracker routes.
@@ -26,11 +28,17 @@ const url_1 = require("url");
 const better_sqlite3_1 = __importDefault(require("better-sqlite3"));
 const logger_1 = require("@/shared/logger");
 const career_user_store_1 = require("./career-user-store");
+const career_search_scope_1 = require("./career-search-scope");
+const sources = require('../lib/career-recruiter-sources');
+const store = require('../lib/career-recruiter-store');
 const logger = (0, logger_1.createChildLogger)({ module: 'career-recruiter-routes' });
 const RECRUITER_FIELDS = new Set([
     'firm', 'bucket', 'website', 'contact_name', 'contact_role', 'contact_link', 'channel',
     'status', 'date_contacted', 'followup_date', 'next_action', 'notes',
+    'kind', 'places', 'area', 'source_url', 'source_date', 'contact_email', 'contact_phone',
 ]);
+/** What a new entry may say about where it came from: added by hand, or tracked from the job list. */
+const ADD_SOURCES = new Set(['manual', 'job-list']);
 /** The engine module that owns the per-user store schema. */
 const ENGINE_DB_MODULE = path_1.default.resolve(__dirname, '..', 'engine', 'jobhunter', 'db.py');
 /**
@@ -134,6 +142,11 @@ function listRecruiters(req, res) {
         const buckets = db.prepare("SELECT DISTINCT bucket FROM recruiter_firms WHERE bucket IS NOT NULL AND bucket<>'' ORDER BY bucket").all().map((row) => row.bucket);
         const byStatus = db.prepare("SELECT COALESCE(NULLIF(status,''),'(none)') AS status, COUNT(*) AS n " +
             "FROM recruiter_firms GROUP BY COALESCE(NULLIF(status,''),'(none)') ORDER BY n DESC").all();
+        const jobs = ownJobs(userSub);
+        for (const row of recruiters) {
+            row.source_label = sources.sourceLabel(row);
+            row.jobs = jobs.get(sources.firmKey(row.firm)) || [];
+        }
         res.json({ recruiters, buckets, byStatus });
     }
     catch (err) {
@@ -147,6 +160,24 @@ function listRecruiters(req, res) {
         catch (err) {
             logger.warn({ err }, 'recruiter database close failed');
         }
+    }
+}
+/** The caller's own jobs by firm, or none when the store or the job list cannot be read now. */
+function ownJobs(userSub) {
+    let db = null;
+    try {
+        db = (0, career_user_store_1.openUserDb)(userSub, true);
+        return db ? store.ownJobsByFirm(db) : new Map();
+    }
+    catch (err) {
+        logger.warn({ err, userSub }, 'recruiter job links unavailable');
+        return new Map();
+    }
+    finally {
+        try {
+            db?.close();
+        }
+        catch { /* a read handle that will not close holds nothing */ }
     }
 }
 function addRecruiter(req, res) {
@@ -170,10 +201,14 @@ function addRecruiter(req, res) {
         return;
     }
     try {
+        store.ensureColumns(db);
+        const text = (key) => String(req.body?.[key] || '').trim().slice(0, 2000);
+        const source = ADD_SOURCES.has(text('source')) ? text('source') : 'manual';
         const info = db.prepare(`INSERT INTO recruiter_firms
-         (firm, bucket, website, contact_name, contact_link, status, sort_order, updated_at)
-       VALUES (?,?,?,?,?,?,
-         (SELECT COALESCE(MAX(sort_order),0)+1 FROM recruiter_firms), datetime('now'))`).run(firm, String(req.body?.bucket || 'Other').trim(), String(req.body?.website || '').trim(), String(req.body?.contact_name || '').trim(), String(req.body?.contact_link || '').trim(), String(req.body?.status || 'To contact').trim());
+         (firm, bucket, website, contact_name, contact_link, status, source, kind, places, area, source_url, source_date,
+          contact_email, sort_order, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,
+         (SELECT COALESCE(MAX(sort_order),0)+1 FROM recruiter_firms), datetime('now'))`).run(firm, text('bucket') || (text('kind') === 'agency' ? 'Agency' : 'Other'), text('website'), text('contact_name'), text('contact_link'), text('status') || 'To contact', source, text('kind') === 'agency' ? 'agency' : text('kind') === 'in-house' ? 'in-house' : null, text('places') || null, text('area') || null, text('source_url') || null, text('source_date') || null, text('contact_email') || null);
         res.status(201).json({ ok: true, id: info.lastInsertRowid });
     }
     catch (err) {
@@ -213,6 +248,9 @@ function updateRecruiter(req, res) {
     }
     const db = openRecruiterDb(userSub, true);
     try {
+        store.ensureColumns(db);
+        store.keepOrigin(db, id);
+        followUpWhenContacted(updates);
         const setSql = `${updates.map(([key]) => `${key}=?`).join(', ')}, updated_at=datetime('now')`;
         const values = updates.map(([, value]) => (value == null ? null : String(value)));
         const info = db.prepare(`UPDATE recruiter_firms SET ${setSql} WHERE id=?`).run(...values, id);
@@ -221,6 +259,110 @@ function updateRecruiter(req, res) {
     catch (err) {
         logger.error({ err, userSub, id }, 'career recruiter update failed');
         res.status(500).json({ error: 'update failed' });
+    }
+    finally {
+        leavePortable(db);
+        try {
+            db.close();
+        }
+        catch (err) {
+            logger.warn({ err }, 'recruiter database close failed');
+        }
+    }
+}
+/**
+ * @description Marking a recruiter Contacted records today and sets the follow-up FOLLOW_UP_DAYS on, so Home reminds
+ * the person; a date the request gives is kept.
+ * @param updates - The request's field changes, extended in place.
+ * @returns Nothing.
+ */
+function followUpWhenContacted(updates) {
+    const status = updates.find(([key]) => key === 'status');
+    if (String(status?.[1] || '') !== 'Contacted')
+        return;
+    const today = new Date().toISOString().slice(0, 10);
+    if (!updates.some(([key]) => key === 'date_contacted'))
+        updates.push(['date_contacted', today]);
+    if (!updates.some(([key]) => key === 'followup_date'))
+        updates.push(['followup_date', sources.dayAfter(today, store.FOLLOW_UP_DAYS)]);
+}
+/** GET /recruiter-agencies: staffing agencies in the shared job list, in the caller's area, and whether each is kept. */
+function listAgencies(req, res) {
+    const userSub = (0, career_user_store_1.callerSub)(req);
+    if (!userSub) {
+        res.status(401).json({ error: 'unauthorized' });
+        return;
+    }
+    let corpus = null;
+    try {
+        const { userDir } = (0, career_user_store_1.userPaths)(userSub);
+        const scope = (0, career_search_scope_1.readJobSearchScope)(userDir);
+        corpus = (0, career_user_store_1.openCorpusDb)(true);
+        if (!corpus) {
+            res.json({ agencies: [], area: scope?.near || null, unavailable: 'The job list is not ready yet.' });
+            return;
+        }
+        const kept = keptFirms(userSub);
+        const agencies = store.agencies(corpus, scope ? (0, career_search_scope_1.jobSearchScopeSql)(scope, 'p') : null, Date.now())
+            .map((agency) => ({ ...agency, trackedId: kept.get(sources.firmKey(agency.firm)) ?? null }));
+        res.json({ agencies, area: scope ? `${scope.near}, ${scope.radiusMiles} miles${scope.includeRemote ? ', remote included' : ''}` : null,
+            newThisWeek: agencies.filter((agency) => agency.isNew && !agency.trackedId).length });
+    }
+    catch (err) {
+        logger.error({ err, userSub }, 'career recruiter agencies failed');
+        res.status(500).json({ error: 'The agencies could not be read.' });
+    }
+    finally {
+        try {
+            corpus?.close();
+        }
+        catch { /* nothing to release */ }
+    }
+}
+/** The caller's kept firms by key, with the id of the entry. */
+function keptFirms(userSub) {
+    const db = openRecruiterDb(userSub, false);
+    if (!db)
+        return new Map();
+    try {
+        return new Map(db.prepare('SELECT id, firm FROM recruiter_firms').all()
+            .map((row) => [sources.firmKey(row.firm), row.id]));
+    }
+    finally {
+        db.close();
+    }
+}
+/** POST /recruiter-import: a pasted or uploaded list goes in once, duplicates merged by firm and e-mail. */
+function importRecruiters(req, res) {
+    const userSub = (0, career_user_store_1.callerSub)(req);
+    if (!userSub) {
+        res.status(401).json({ error: 'unauthorized' });
+        return;
+    }
+    let parsed;
+    try {
+        parsed = sources.parseList(req.body?.text);
+    }
+    catch (err) {
+        res.status(err?.status || 400).json({ error: err?.message || 'That list could not be read.' });
+        return;
+    }
+    const label = String(req.body?.label || '').trim().slice(0, 80) || `Imported ${new Date().toISOString().slice(0, 10)}`;
+    let db;
+    try {
+        db = openRecruiterDb(userSub, true);
+    }
+    catch (err) {
+        logger.error({ err, userSub }, 'career recruiter store could not be opened');
+        res.status(500).json({ error: 'your Career store could not be opened' });
+        return;
+    }
+    try {
+        res.json({ ok: true, label, ...store.importEntries(db, parsed, label, new Date().toISOString().slice(0, 10)) });
+    }
+    catch (err) {
+        logger.error({ err, userSub }, 'career recruiter import failed');
+        res.status(500).json({ error: 'import failed' });
     }
     finally {
         leavePortable(db);
@@ -274,6 +416,8 @@ function deleteRecruiter(req, res) {
  */
 function registerCareerRecruiterRoutes(router) {
     router.get('/recruiters', listRecruiters);
+    router.get('/recruiter-agencies', listAgencies);
+    router.post('/recruiter-import', importRecruiters);
     router.post('/recruiters', addRecruiter);
     router.post('/recruiters/:id', updateRecruiter);
     router.delete('/recruiters/:id', deleteRecruiter);

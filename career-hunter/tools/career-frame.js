@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 16 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01 (recruiters sat under Profile & contacts, beside the LinkedIn profile and photo, far from the person's jobs): Recruiters is its own section of the bar, next to My jobs.
  * 15 | maintainer@emeraldcoastsystemsgroup.com | The Job market frame requests the pipeline counts used by its progress chip without counting New matches.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Shared concierge on Career pages and the native shell; hide the retired host rail and its unformatted application bar, while the résumé document keeps its own assistant.
  * -----------------------------------------------------------------------------
@@ -67,9 +68,10 @@
     ['Home', ['home']],
     ['Find jobs', ['search']],
     ['My jobs', ['board'], 'view=saved', 'jobs'],
+    ['Recruiters', ['recruiters']],
     ['Applications', ['board'], 'view=status', 'applications'],
     ['Résumé', ['resume-studio', 'work-history', 'experience-library', 'strengthen']],
-    ['Profile & contacts', ['profile-studio', 'portrait-studio', 'social-workspace', 'recruiters']],
+    ['Profile & contacts', ['profile-studio', 'portrait-studio', 'social-workspace']],
   ];
   /** The phone's bottom bar: view, the word under its icon, then the query, side and icon of a section that has them. */
   var BOTTOM = [['home', 'Home'], ['search', 'Find jobs'], ['board', 'My jobs', 'view=saved', 'jobs'], ['board', 'Applications', 'view=status', 'applications', 'applications']];

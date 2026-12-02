@@ -9,6 +9,7 @@
   3 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (grade F): a failed list showed "All 0 · No recruiters in this view" over 18 saved firms. A list that does not answer 200 now shows "Couldn't load your recruiters" with Retry (role=alert, DS-41) and never the empty state. The add form has labels above its fields with the required mark in the label, and on a phone it is an "Add recruiter" sheet with one primary Add. Status selects are 44px, the row's Delete moved into its ⋯ menu with an in-page confirm (no window.confirm), a search field appears past 10 firms, and the status chips are the kit's segmented control (the selected one is ink, not a second accent button). Guard: tests/career-recruiters-screen.test.mjs.
   4 | maintainer@emeraldcoastsystemsgroup.com | Career opens as its own application: load the page frame (career-frame.js and its stylesheet), which draws Career's top bar and takes the whole window when the page is the top window or the cockpit frames it.
   2 | maintainer@emeraldcoastsystemsgroup.com | Sweep 10: in a fresh conversation the concierge answered "Which recruiter did I just add?" with "not visible in the current view" while the row sat at the end of a long list, beyond what its screen snapshot carries, and nothing on the screen said which row was new (the "Added" toast lasts two seconds). The All view names the latest added recruiter and its bucket above the list (the highest id, so it survives a reload). Guard: tests/recruiters-latest.test.cjs.
+  7 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01 (first slice): the page opens on New this week, then Agencies and Your list (?view=new|agencies|list). Agencies are the staffing agencies in the shared job list (GET /recruiter-agencies), each with what it places, its open roles in the person's area and the posting Career found it through, and Keep in my list. Import a list takes pasted text or a file once (POST /recruiter-import) and says how many were added and merged. Each entry says where it came from ("June list"), its follow-up date and the person's own jobs at that firm. Nothing is sent.
   5 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, change 1: a new person's list opened on eighteen firms they never added, under a form. The engine no longer seeds any (db.py 19), so the page opens on "No recruiters yet" with what the list is for and one filled button, Add a recruiter, which reveals the form (a sheet on a phone, in the page on a computer); a store with no firm in it shows that same empty state instead of "All 0 · No recruiters in this view". "Bucket" reads "Type" in every label (the stored field keeps its name), and the type example is an ordinary one. Guard: tests/career-recruiters-screen.test.mjs.
 -->
 
@@ -32,7 +33,7 @@
   .addform { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)) auto; gap:12px; align-items:end; margin:10px 0 18px;
     padding:14px; border:1px solid var(--ds-edge); border-radius:var(--ds-radius-l); background:var(--ds-surface); }
   .req { color:var(--ds-bad); }
-  .wrap.adding #openAdd, .wrap.adding [data-open-add], .wrap.is-empty > #openAdd { display:none; }
+  .wrap.adding #openAdd, .wrap.adding [data-open-add], .wrap.is-empty #openAdd { display:none; }
   .addform[hidden] { display:none; }
   .addform .formacts { display:flex; gap:8px; align-items:center; }
   .row { display:flex; align-items:center; gap:12px; background:var(--ds-surface); border:1px solid var(--ds-edge); border-radius:var(--ds-radius-m); padding:10px 14px; margin-bottom:8px; }
@@ -46,11 +47,18 @@
   .row .ck-confirm { flex-basis:100%; }
   .latest { font-size:14px; color:var(--ds-ink-2); margin:0 0 12px; overflow-wrap:anywhere; } .latest b { color:var(--ds-ink); }
   .grp { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--ds-ink-2); margin:16px 0 8px; }
+  #views { margin:0 0 12px; }
+  .card { background:var(--ds-surface); border:1px solid var(--ds-edge); border-radius:var(--ds-radius-m); padding:12px 14px; margin-bottom:10px; overflow-wrap:anywhere; }
+  .card h3 { margin:0 0 4px; font-size:16px; } .card p { margin:4px 0; font-size:14px; color:var(--ds-ink-2); } .card a { color:var(--ds-accent-ink); }
+  .card .acts { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; } .card .acts button { min-height:44px; }
+  .row .src, .row .due, .row .ownjobs { font-size:13px; color:var(--ds-ink-2); overflow-wrap:anywhere; }
+  .importform { display:grid; gap:10px; margin:10px 0 18px; padding:14px; border:1px solid var(--ds-edge); border-radius:var(--ds-radius-l); background:var(--ds-surface); }
+  .importform[hidden] { display:none; } .importform textarea { min-height:140px; font:inherit; font-size:14px; padding:8px; border:1px solid var(--ds-line-control); border-radius:var(--ds-radius-m); background:var(--ds-surface); color:var(--ds-ink); }
   .toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--ds-surface); border:1px solid var(--ds-edge); border-radius:9px; padding:9px 15px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; } .toast.show { opacity:1; } .toast.err { border-color:var(--ds-bad); color:var(--ds-bad); }
   @media (max-width:640px){
     .wrap { padding:14px 12px 48px; }
     #openAdd, [data-open-add] { width:100%; }
-    .wrap > .addform { display:none; }
+    #listView > .addform { display:none; }
     dialog .addform #cancelAdd { display:none; }
     dialog .addform { display:flex; flex-direction:column; align-items:stretch; border:0; padding:0; margin:0; }
     dialog .addform .formacts, dialog .addform .ck-primary { width:100%; }
@@ -69,11 +77,25 @@
 <div class="wrap">
   <h1>Recruiters</h1>
   <p class="sub">The recruiters and firms you are in touch with: where each one stands and what to do next.</p>
+  <div class="ck-seg" id="views" role="toolbar" aria-label="Recruiters">
+    <button type="button" class="tab" data-view="new" aria-pressed="false">New this week</button>
+    <button type="button" class="tab" data-view="agencies" aria-pressed="false">Agencies</button>
+    <button type="button" class="tab" data-view="list" aria-pressed="false">Your list</button>
+  </div>
+  <section id="found" aria-live="polite" hidden></section>
+  <div id="listView">
   <div class="toolbar">
     <div class="ck-seg" id="tabs" role="toolbar" aria-label="Filter by status"></div>
     <input id="search" type="search" placeholder="Search firms" aria-label="Search firms" hidden>
   </div>
   <button class="ck-primary" id="openAdd" type="button">Add a recruiter</button>
+  <button class="ck-btn" id="openImport" type="button">Import a list</button>
+  <form class="importform" id="importForm" hidden>
+    <label class="ck-field"><span>Paste a list: one recruiter a line, with firm, name, e-mail, phone or link in any order, or a spreadsheet's rows with a header</span><textarea id="importText"></textarea></label>
+    <label class="ck-field"><span>Or choose a file (.csv, .tsv or .txt)</span><input id="importFile" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain"></label>
+    <label class="ck-field"><span>Call this list</span><input id="importLabel" placeholder="e.g. Recruiters from a friend"></label>
+    <div class="formacts"><button class="ck-primary" type="submit">Import</button><button class="ck-tertiary" type="button" id="cancelImport">Cancel</button></div>
+  </form>
   <form class="addform" id="addForm" autocomplete="off" hidden>
     <label class="ck-field"><span>Firm or recruiter <span class="req" aria-hidden="true">*</span><span class="sr-only"> (required)</span></span><input id="firm" required></label>
     <label class="ck-field"><span>Type</span><input id="bucket" placeholder="e.g. Staffing agency"></label>
@@ -83,6 +105,7 @@
   </form>
   <p class="latest" id="latest" hidden></p>
   <div id="list"></div>
+  </div>
 </div>
 <dialog class="ck-sheet" id="addSheet" aria-labelledby="addSheetTitle">
   <header><h2 id="addSheetTitle">Add a recruiter</h2><button class="ck-icon" type="button" id="closeAdd" aria-label="Close">✕</button></header>
@@ -103,8 +126,10 @@ function row(r){
   const site=r.website?`<a href="${esc(r.website)}" target="_blank" rel="noopener">${esc(r.firm)}</a>`:esc(r.firm);
   const contact=r.contact_name?(r.contact_link?`<a href="${esc(r.contact_link)}" target="_blank" rel="noopener">${esc(r.contact_name)}</a>`:esc(r.contact_name)):'';
   return `<div class="row" data-id="${r.id}">
-    <div class="who"><div class="firm">${site}</div><div class="bucket">${esc(r.bucket||'')}</div></div>
-    <div class="contact">${contact}${r.contact_role?` · ${esc(r.contact_role)}`:''}</div>
+    <div class="who"><div class="firm">${site}</div><div class="bucket">${esc(r.bucket||'')}</div><div class="src">From: ${esc(r.source_label||'Your list')}</div></div>
+    <div class="contact">${contact}${r.contact_role?` · ${esc(r.contact_role)}`:''}${r.contact_email?`<div>${esc(r.contact_email)}</div>`:''}${r.contact_phone?`<div>${esc(r.contact_phone)}</div>`:''}
+      ${r.followup_date?`<div class="due">Follow up by ${esc(String(r.followup_date).slice(0,10))}</div>`:''}
+      ${(r.jobs||[]).length?`<div class="ownjobs">Your jobs here: ${r.jobs.map(j=>`<a href="/api/career-hunter/board-native?application=${Number(j.id)}">${esc(j.title)}</a>`).join(', ')}</div>`:''}</div>
     <input class="note" value="${esc(r.next_action||'')}" placeholder="Next action" aria-label="Next action for ${esc(r.firm)}" data-field="next_action">
     <div class="rowtail"><select aria-label="Status of ${esc(r.firm)}" data-field="status">${opts}</select>
     <button class="ck-icon" type="button" aria-haspopup="menu" aria-label="More for ${esc(r.firm)}" data-menu="${r.id}">⋯</button></div>
@@ -203,6 +228,61 @@ sheet.addEventListener('close',()=>{ formHome.insertBefore(form,formNext); putAw
 sheet.addEventListener('click',e=>{ if(e.target===sheet) closeAdd(); });
 $('openAdd').onclick=openAdd; $('closeAdd').onclick=closeAdd; $('cancelAdd').onclick=closeAdd;
 listEl.addEventListener('click',e=>{ if(e.target.closest('[data-open-add]')) openAdd(); });
-load();
+/** The view the page shows: New this week, Agencies or Your list. */
+const asked=new URLSearchParams(location.search).get('view');
+/** An address that names a view keeps it; otherwise the page opens on Your list and moves to New this week once something is new. */
+let view=['new','agencies','list'].includes(asked)?asked:'list',chosen=view===asked;
+let agencyData=null;
+const DAY=86400000;
+function agencyCard(a){
+  const found=a.found?`<p>Found through <a href="${esc(a.found.url)}" target="_blank" rel="noopener">${esc(a.found.title)}</a>${a.found.firstSeen?' · first seen '+esc(a.found.firstSeen.slice(0,10)):''}</p>`:'<p>No open role in your area right now.</p>';
+  const keep=a.trackedId?'<span class="src">In your list</span>':`<button type="button" class="ck-btn" data-keep="${a.companyId}">Keep in my list</button>`;
+  return `<article class="card" data-agency="${a.companyId}"><h3>${esc(a.firm)}</h3><p>Staffing agency · ${a.inArea} open role${a.inArea===1?'':'s'} in your area${a.remote?' ('+a.remote+' remote)':''} of ${a.roles} in your kind of work</p>
+    ${a.places.length?`<p>Places: ${a.places.map(esc).join(', ')}</p>`:''}${found}<div class="acts">${keep}</div></article>`;
+}
+function entryCard(r){
+  return `<article class="card"><h3>${esc(r.firm)}</h3><p>${esc(r.contact_name||'')}${r.contact_email?' · '+esc(r.contact_email):''}</p><p>From: ${esc(r.source_label||'Your list')}${r.source_date?' · '+esc(r.source_date):''}</p></article>`;
+}
+function renderFound(){
+  const el=$('found'), agencies=agencyData?.agencies||[];
+  if(!agencyData){ el.innerHTML='<p class="sub" aria-busy="true">Reading the job list…</p>'; return; }
+  if(agencyData.error){ el.innerHTML=`<div class="ck-alert" role="alert"><p>${esc(agencyData.error)}</p></div>`; return; }
+  const area=agencyData.area?`<p class="sub">Your area: ${esc(agencyData.area)}</p>`:'<p class="sub">Save your area in Settings to see the roles near you.</p>';
+  if(view==='agencies'){ el.innerHTML=area+(agencies.map(agencyCard).join('')||'<div class="ck-empty"><h2>No staffing agencies in the job list yet</h2></div>'); return; }
+  const fresh=agencies.filter(a=>a.isNew&&!a.trackedId), added=rows.filter(r=>r.source_date&&Date.now()-Date.parse(r.source_date)<=7*DAY);
+  el.innerHTML=area+(fresh.map(agencyCard).join('')+added.map(entryCard).join('')||'<div class="ck-empty"><h2>Nothing new this week</h2><p>Agencies shows every staffing agency in the job list; Your list holds the recruiters you keep.</p></div>');
+}
+function showView(){
+  $('views').querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
+  $('listView').hidden=view!=='list'; $('found').hidden=view==='list';
+  if(view!=='list') renderFound();
+}
+async function loadAgencies(){
+  try { const r=await fetch('/api/career-hunter/recruiter-agencies',{cache:'no-store'}); const data=await r.json();
+    agencyData=r.ok?data:{error:data.error||'The agencies could not be read.'}; }
+  catch(e){ agencyData={error:'The agencies could not be read. Try again in a moment.'}; }
+  if(!chosen&&(agencyData?.agencies||[]).some(a=>a.isNew&&!a.trackedId)){ view='new'; chosen=true; showView(); }
+  if(view!=='list') renderFound();
+}
+async function keepAgency(id){
+  const a=(agencyData?.agencies||[]).find(x=>String(x.companyId)===String(id)); if(!a) return;
+  try { const r=await fetch('/api/career-hunter/recruiters',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({firm:a.firm,kind:'agency',source:'job-list',
+      places:a.places.join(', '),area:agencyData.area||'',source_url:a.found?.url||'',source_date:(a.found?.firstSeen||'').slice(0,10)})});
+    const out=await r.json(); if(!r.ok) throw new Error(out.error||'HTTP '+r.status); a.trackedId=out.id; toast('Kept '+a.firm); renderFound(); load();
+  } catch(e){ toast('Couldn’t keep it: '+e.message,true); }
+}
+$('views').addEventListener('click',e=>{ const b=e.target.closest('[data-view]'); if(!b) return; view=b.dataset.view; chosen=true; history.replaceState(null,'','?view='+view); showView(); });
+$('found').addEventListener('click',e=>{ const k=e.target.closest('[data-keep]'); if(k) keepAgency(k.dataset.keep); });
+$('openImport').onclick=()=>{ $('importForm').hidden=false; $('importText').focus(); };
+$('cancelImport').onclick=()=>{ $('importForm').hidden=true; };
+$('importFile').addEventListener('change',async e=>{ const f=e.target.files[0]; if(f){ $('importText').value=await f.text(); if(!$('importLabel').value) $('importLabel').value=f.name.replace(/\.[^.]+$/,''); } });
+$('importForm').addEventListener('submit',async e=>{ e.preventDefault();
+  try { const r=await fetch('/api/career-hunter/recruiter-import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('importText').value,label:$('importLabel').value})});
+    const out=await r.json(); if(!r.ok) throw new Error(out.error||'HTTP '+r.status);
+    $('importForm').hidden=true; $('importText').value='';
+    toast(`Imported ${out.label}: ${out.added} added, ${out.merged} already in your list`+(out.duplicates?`, ${out.duplicates} repeated in the list`:'')); load();
+  } catch(err){ toast('Couldn’t import: '+err.message,true); }
+});
+showView(); load(); loadAgencies();
 </script>
 </body></html>

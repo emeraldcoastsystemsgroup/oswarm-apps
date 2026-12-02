@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01: Recruiters is its own section of the bar, next to My jobs (was under Profile & contacts).
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Both host shells yield their retired rail to the shared in-app concierge, scoped only to the exact Career frame.
  * -----------------------------------------------------------------------------
  * SEQ | AUTHOR                                  | DESCRIPTION
@@ -68,9 +69,10 @@ test('the bar follows a job search in a job seeker\'s words, and everything else
     ['Home', 'home', ['home']],
     ['Find jobs', 'search', ['search']],
     ['My jobs', 'board', ['board']],
+    ['Recruiters', 'recruiters', ['recruiters']],
     ['Applications', 'board', ['board']],
     ['Résumé', 'resume-studio', ['resume-studio', 'strengthen']],
-    ['Profile & contacts', 'profile-studio', ['profile-studio', 'portrait-studio', 'recruiters']],
+    ['Profile & contacts', 'profile-studio', ['profile-studio', 'portrait-studio']],
   ]);
   assert.deepEqual(layout.more.map((entry) => entry.view), ['insights', 'social-accounts', 'settings'], 'the activity page is in no menu');
   assert.deepEqual(layout.primary.filter((part) => part.lead.view === 'board').map((part) => [part.label, part.query, part.side]), [['My jobs', 'view=saved', 'jobs'], ['Applications', 'view=status', 'applications']]);

@@ -3,7 +3,8 @@
 # SEQ | AUTHOR                                    | DESCRIPTION
 # -----------------------------------------------------------------------------
 # 207 | maintainer@emeraldcoastsystemsgroup.com | Unreleased (lane CAREER-LOCATION): career_resume_patch sets a job's location
-# 206 | maintainer@emeraldcoastsystemsgroup.com | Unreleased (lane CAREER-CONCURRENT): staticFiles lists tools/career-pending-writes.js, the door every Career page's changes go through, so a change made while a résumé is written waits and saves by itself
+# 259 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24 (CHANGELOG.md 259)
+# 206 | maintainer@emeraldcoastsystemsgroup.com | Unreleased (lane CAREER-CONCURRENT) (CHANGELOG.md, manifest 206)
 # 254 | maintainer@emeraldcoastsystemsgroup.com | 1.80.18 (CHANGELOG.md 254)
 # 252 | maintainer@emeraldcoastsystemsgroup.com | 1.80.16 (CHANGELOG.md 252)
 # 251 | maintainer@emeraldcoastsystemsgroup.com | 1.80.15 (CHANGELOG.md 251)
@@ -148,7 +149,7 @@ description: >-
   Your main résumé is one record: edit it as a Word document on the My résumé page or job by job on Work history, and each shows what the other saved. Work history also holds your expanded experience: the client engagements you did under each job, and your client accounts.
   One concierge on every page, and through Jarvis, reads and changes anything in Career for you: your saved jobs and applications, your résumé and work history, your settings, the companies you want and your recruiters. A change to your résumé, and anything that spends or sends, waits for your approval, with Undo.
   The Download my data page lists every role, bullet, skill and history record Career keeps for you, with Download and Print.
-version: 1.80.21
+version: 1.80.24
 
 localEditing:
   itemId: master
