@@ -345,6 +345,28 @@ test('TENANT ISOLATION: every payroll query BINDS user_sub to the caller', async
   assert.deepEqual(offenders, [], `queries missing tenant scoping:\n${offenders.join('\n')}`);
 });
 
+test('company filing and settlement settings reach the owner-scoped update as normalized values', async () => {
+  const pool = makePool((sql) => /payroll_company/.test(sql)
+    ? { rows: [{ user_sub: 'user-1' }], rowCount: 1 } : { rows: [], rowCount: 0 });
+  const result = await call(pool, 'put', '/company', { ...AUTHED, body: {
+    bankName: 'Fixture Savings', bsoUserId: ' test0001 ', contactName: 'Fixture Operator',
+    contactPhone: '(202) 555-0142', contactEmail: 'fixture@example.test',
+    kindOfEmployer: 'N', employmentCode: 'R', unexpectedColumn: 'forbidden',
+  } });
+  assert.equal(result.statusCode, 200);
+  const write = pool.calls.find(({ sql }) => /^UPDATE payroll_company SET/.test(sql));
+  assert.ok(write);
+  const fields = [...write.sql.matchAll(/([a-z_]+) = \$([0-9]+)/g)];
+  const values = Object.fromEntries(fields.map(([, field, position]) => [field, write.params[Number(position) - 1]]));
+  assert.deepEqual(Object.fromEntries(Object.entries(values).filter(([field]) =>
+    /^(bank_name|bso_user_id|contact_(name|phone|email)|kind_of_employer|employment_code|user_sub)$/.test(field))), {
+    bank_name: 'Fixture Savings', bso_user_id: 'TEST0001', contact_name: 'Fixture Operator',
+    contact_phone: '2025550142', contact_email: 'fixture@example.test',
+    kind_of_employer: 'N', employment_code: 'R', user_sub: 'user-1',
+  });
+  assert.ok(!write.sql.includes('unexpectedColumn'));
+});
+
 test('GET /company auto-creates the settings row for a new caller', async () => {
   const pool = makePool((sql) => /INSERT INTO payroll_company/.test(sql)
     ? { rows: [{ user_sub: 'user-1', company_name: 'My Company', pay_frequency: 'biweekly' }], rowCount: 1 }

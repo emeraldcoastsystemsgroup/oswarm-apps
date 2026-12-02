@@ -14,6 +14,7 @@
   2026-09-26     | maintainer@emeraldcoastsystemsgroup.com   | Little Monsters design system: the shared theme bootstrap (classroom default), package stylesheet and page frame replace the parent-frame theme reader, the glass sheet and the web font; hero, tabs, lists, cards, forms and callouts come from the system and every colour is a token. Role truth: the Manage tab, recording, roster and share approvals show only to an admin or the teacher who teaches the class (what the routes accept); everyone else gets a calm read-only note on the new Info tab; the stale not-yet-available sharing copy is gone because sharing, approve and deny are live. Host messages go through window.LM (openClass, classesChanged); toasts replace alerts for notices, confirms stay for deletes; tab and detail-tab selection use data attributes instead of label text.
   2026-10-18     | maintainer@emeraldcoastsystemsgroup.com | Class page: Textbooks & materials tab with the Training Textbook Library, a Summary/PowerPoint/Flashcard topic pack, PowerPoint download for a lecture, and quick links to the flashcard builder and practice quiz.
   2026-11-16     | maintainer@emeraldcoastsystemsgroup.com | The Topic Study Pack refreshes the class's flashcard sets with loadFlashcardSets. It called loadFlashcards, which is not defined: after a pack was saved the page reported "Could not generate Topic Study Pack: loadFlashcards is not defined" and the Flashcards tab kept its old list. Guard: tests/lm-flashcard-study-opens.test.cjs
+  2026-12-02     | maintainer@emeraldcoastsystemsgroup.com | Play and download the retained authorized lecture audio even while its transcript is pending.
   ---------------------------------------------------------------------------
 -->
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
@@ -33,6 +34,7 @@
   .lm-tab-count:empty { display: none; }
   .tab-panel { display: none; }
   .tab-panel.is-active { display: block; animation: lm-fade-in 0.25s ease both; }
+  #detailAudio { display: block; max-width: 100%; }
   .detail-content { white-space: pre-wrap; line-height: 1.7; font-size: 14.5px; max-height: 60vh; overflow: auto; }
   .tutor-frame { width: 100%; height: calc(100vh - 140px); min-height: 480px; border: 0; border-radius: var(--lm-radius-lg); background: var(--lm-card); }
   .mat-uploadbar { border-style: dashed; border-color: var(--lm-line-strong); }
@@ -117,6 +119,11 @@
             <button type="button" class="lm-btn lm-btn-soft" id="detailPptxBtn" onclick="downloadCurrentLecturePptx()">⬇ PowerPoint (.pptx)</button>
             <button type="button" class="lm-btn lm-btn-ghost" onclick="speakDetail()">🔊 Read aloud</button>
           </div>
+        </div>
+        <div class="lm-card lm-mb-md lm-hide" id="detailRecording">
+          <h3 class="lm-section-head">Lecture recording</h3>
+          <audio controls preload="metadata" id="detailAudio" aria-label="Lecture recording"></audio>
+          <a class="lm-btn lm-btn-ghost lm-mt-sm" id="detailAudioDownload">Download recording</a>
         </div>
         <div class="lm-card detail-content" id="detailContent">Loading…</div>
       </div>
@@ -306,6 +313,7 @@ var LM = window.LM;
 var esc = LM.esc;
 var classId = new URLSearchParams(window.location.search).get('classId');
 var classData = null, classInfo = null, currentLecture = null, ME = null;
+var lectureDetailRequest = 0;
 var CAN_MANAGE = false;      // an admin, or the teacher who teaches this class — what the class, roster, lecture and approval routes accept
 var IS_TEACHER_HERE = false; // the same gate, kept under the name the materials controls use
 
@@ -750,23 +758,47 @@ function openPresentation(lectureId) {
   window.open('/api/education/presentation?lectureId=' + encodeURIComponent(lectureId) + '&classId=' + encodeURIComponent(classId), '_blank', 'noopener');
 }
 
+function showLectureRecording(lectureId, available) {
+  var audio = document.getElementById('detailAudio');
+  var link = document.getElementById('detailAudioDownload');
+  document.getElementById('detailRecording').classList.toggle('lm-hide', !available);
+  if (available) {
+    var source = '/api/education/lectures/' + encodeURIComponent(lectureId) + '/audio';
+    audio.src = source;
+    link.href = source + '?download=1';
+  } else {
+    audio.removeAttribute('src');
+    audio.load();
+    link.removeAttribute('href');
+  }
+}
+
 async function openLecture(lectureId) {
+  var request = ++lectureDetailRequest;
+  currentLecture = null;
+  showLectureRecording(null, false);
   document.getElementById('lectureList').classList.add('lm-hide');
   document.getElementById('lectureDetail').classList.remove('lm-hide');
   document.getElementById('detailContent').textContent = 'Loading…';
   try {
     var resp = await fetch('/api/education/lectures/' + encodeURIComponent(lectureId));
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
-    currentLecture = await resp.json();
+    var detail = await resp.json();
+    if (request !== lectureDetailRequest) return;
+    currentLecture = detail;
+    showLectureRecording(lectureId, Boolean(detail.has_audio));
     var d = localDate(currentLecture.lecture_date);
     document.getElementById('detailTitle').textContent = 'Lecture — ' + (isNaN(d) ? (currentLecture.lecture_date || '') : d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }));
     showDetailTab('transcript');
   } catch (e) {
+    if (request !== lectureDetailRequest) return;
     document.getElementById('detailContent').textContent = 'This lecture could not be loaded (' + e.message + ').';
   }
 }
 
 function closeLectureDetail() {
+  lectureDetailRequest += 1;
+  showLectureRecording(null, false);
   document.getElementById('lectureDetail').classList.add('lm-hide');
   document.getElementById('lectureList').classList.remove('lm-hide');
   currentLecture = null;

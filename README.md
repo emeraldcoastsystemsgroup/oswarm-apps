@@ -108,7 +108,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Futures Research** | [`futures-research/`](futures-research/) | 1.2.0 | ready | Walk-forward CME and Micro futures study reviews, proposal review queue, and forward-call grading with explicit adoption in Intelligent Trades and zero order execution. |
 | **Intelligent Trades** | [`trading/`](trading/) | 1.62.9 | ready | Your stock portfolio and trading desk. |
 | **Kalshi Prediction Markets** | [`kalshi/`](kalshi/) | 1.10.6 | ready | Browse Kalshi's open event contracts with a verdict on every one, and ask the quant why a bet is bad or good. |
-| **Payroll** | [`payroll/`](payroll/) | 2.4.0 | ready | Run payroll for your team, ADP-style, then pay, file and RECONCILE from the same place. |
+| **Payroll** | [`payroll/`](payroll/) | 2.4.1 | ready | Run payroll for your team, ADP-style, then pay, file and RECONCILE from the same place. |
 | **Sports Edge** | [`sports-edge/`](sports-edge/) | 0.12.6 | ready | Follow a team and really know its next game. |
 | **Venture Plan** | [`venture-plan/`](venture-plan/) | 1.5.8 | ready | Turn an idea into the venture document set a real decision needs — bill of materials, landed cost, channel margin, profit, cash and working capital, schedule, org, funding ask. |
 
@@ -128,7 +128,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **LoRA Studio** | [`lora/`](lora/) | 1.10.11 | ready | Owned character identity and dataset captions with in-place editing, worker-confirmed synchronization and guarded training. |
 | **Motion Studio** | [`motion-studio/`](motion-studio/) | 0.4.16 | ready | Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos. |
 | **PDF Workbench** | [`pdf-workbench/`](pdf-workbench/) | 0.4.6 | pending | Select and edit actual PDF text, images and shapes in a shared document workspace. |
-| **Portrait Studio** | [`portrait-studio/`](portrait-studio/) | 1.17.12 | ready | Turn your own photo of a person or a pet into a portrait worth framing: a professional headshot, a character portrait with the face in a themed costume and scene, or one group scene with every face from a single photo. |
+| **Portrait Studio** | [`portrait-studio/`](portrait-studio/) | 1.17.13 | ready | Turn your own photo of a person or a pet into a portrait worth framing: a professional headshot, a character portrait with the face in a themed costume and scene, or one group scene with every face from a single photo. |
 | **Publishing Studio** | [`publishing-studio/`](publishing-studio/) | 0.5.17 | pending | Original-owned bounded English print and animated layouts, starter templates, linked stories, styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output. |
 | **Pumpkin** | [`pumpkin/`](pumpkin/) | 1.4.5 | ready | Animated talking jack-o'-lantern Halloween prop - project a glowing procedural pumpkin face into an inflatable, with a lip-syncing mouth. |
 | **Scene Studio** | [`scene-studio/`](scene-studio/) | 0.4.11 | ready | Edit Blender objects, materials and keyframes, and Godot scene-node transforms, within saved native projects. |
@@ -147,7 +147,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Home** | [`home-experience/`](home-experience/) | 1.0.7 | ready | Your schedule, shopping list, household updates and explicitly connected applications in the established Home layout. |
 | **Jarvis** | [`jarvis-experience/`](jarvis-experience/) | 1.1.7 | ready | Your assistant briefing, conversations, agenda and admitted applications. |
 | **Life** | [`life/`](life/) | 1.0.2 | ready | One desk for everything lifestyle: movies & TV, music, food delivery, rides, shopping, travel, payments, and the weekly AI Bake-Off — each already its own app, gathered here so you don't have to hunt the full catalog for them. |
-| **Little Monsters** | [`little-monsters/`](little-monsters/) | 1.9.7 | ready | SAT and ACT Study Lab with a shared question bank, private answer and timing history, progress dashboard, saved topic training, monster-taught lesson videos and a Jarvis study coach, plus class lectures, flashcards and tutoring. |
+| **Little Monsters** | [`little-monsters/`](little-monsters/) | 1.9.8 | ready | SAT and ACT Study Lab with a shared question bank, private answer and timing history, progress dashboard, saved topic training, monster-taught lesson videos and a Jarvis study coach, plus class lectures, flashcards and tutoring. |
 | **Movies & TV** | [`movies/`](movies/) | 1.1.9 | ready | AI movies & TV concierge — search films and shows, see where they're streaming, watch trailers, get recommendations, build a watchlist, and find showtimes. |
 | **Get a Ride** | [`rides/`](rides/) | 1.5.11 | ready | AI Uber Rides concierge on a real map — set pickup and destination by pin or address, see the measured distance, compare ride types with labelled fare estimates, and hand off a ready deep link you confirm and pay in your own Uber app. |
 | **Spaces** | [`spaces/`](spaces/) | 0.10.2 | ready | Turn a real space into an explorable 3D scene. |

@@ -12,6 +12,7 @@
 # 8 | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 7): register payroll-garnish (Publication 1494, cumulative federal ceilings, levy and support priority, refusals, both engines, order routes and approval).
 # 9 | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 3): register payroll-flsa-records (workweek placement, split-workweek overtime, the earnings route, the 29 CFR 516.2 record and its route).
 # -----------------------------------------------------------------------------
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Register original settings persistence and scoped cockpit export regressions in the existing Payroll suites.
 version: 1
 cases:
   - id: package-readiness
@@ -366,6 +367,7 @@ cases:
     expected:
       - Anonymous access and missing irreversible-action confirmation stop before database calls.
       - Owner predicates and paid-run immutability hold; shipped inline scripts parse.
+      - CATALOG-PAYROLL-EFW2-SETTINGS-004 preserves normalized filing settings in the existing owner-scoped store.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -497,6 +499,10 @@ cases:
       - Phone (<600px) moves module navigation to Employees, Run payroll, Pay stubs, Reports, and More (Pay & file, Settlement, Settings).
       - Work state offers the verified payroll-state-tax supportedStates() options, W-4 checkboxes render as 44px switches, and Termination date is withheld on new hires.
       - The 4-step Add employee sheet/dialog checks required fields on blur and saves an employee from step 4.
+      - CATALOG-PAYROLL-DRAFT-TOTAL-001 refreshes the saved draft history after an hours edit.
+      - CATALOG-PAYROLL-DRAFT-FIELDS-002 gives every editable field a distinct accessible name.
+      - CATALOG-PAYROLL-ACH-DOWNLOAD-003 opens an exact scoped standalone export before generation.
+      - CATALOG-PAYROLL-EFW2-SETTINGS-004 preserves the selected reporting year in the exact standalone export.
     prerequisites:
       - runner:node-test
     sideEffects: none

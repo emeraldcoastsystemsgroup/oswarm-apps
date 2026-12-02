@@ -1,0 +1,14 @@
+[
+  {
+    "path": "intelligent-operations/experience/monitor-enroll.js",
+    "code": "link.download=FILE",
+    "reason": "The confirmed enrolment is a one-time response containing a credential. The existing browser download saves that response without adding a separately addressable credential file.",
+    "evidence": "intelligent-operations:monitor-enroll-screen and combined-media-release-20261202/isolated-operations-enrolment-browser-editor-engine.json"
+  },
+  {
+    "path": "intelligent-operations/prototype/prototype.js",
+    "code": "link.download=`operations-demo-revision-${revision}.json`",
+    "reason": "This separately documented static prototype exports a synthetic manifest assembled locally. The installed experience does not mount this page.",
+    "evidence": "intelligent-operations/prototype/README.md and combined-media-release-20261202/operations-static-prototype-download.json"
+  }
+]

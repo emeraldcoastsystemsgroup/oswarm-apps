@@ -12,6 +12,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Add class-authorized lecture reads/exports, fixed response projections, and fail-closed persisted artifact containment.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | POST /lectures/:lectureId/summary-pdf: the lecture's notes (or its transcript) rendered by education-notes-pdf and saved to the caller's files beside the lecture decks, answering the download link, so a student can ask Jarvis for the lecture summary as a PDF. Read authorization is the lecture's own (class access); the route binding is lecture.export.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Stream class-authorized recordings with native byte ranges and an explicit attachment route.
  * -----------------------------------------------------------------------------
  *
  * @module education-lecture-read-routes
@@ -22,6 +23,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.createEducationLectureReadRoutes = createEducationLectureReadRoutes;
 const fs_1 = __importDefault(require("fs"));
+const path_1 = __importDefault(require("path"));
 const express_1 = require("express");
 const logger_1 = require("@/shared/logger");
 const storage_target_1 = require("@/app/routes/storage-target");
@@ -32,6 +34,10 @@ const education_lecture_security_1 = require("./education-lecture-security");
 const logger = (0, logger_1.createChildLogger)({ module: 'education-lecture-read-routes' });
 const MAX_TEXT_ARTIFACT_BYTES = 5 * 1024 * 1024;
 const MAX_SLIDES_ARTIFACT_BYTES = 2 * 1024 * 1024;
+const RECORDING_TYPES = {
+  '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.webm': 'audio/webm',
+  '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.flac': 'audio/flac',
+};
 /** Read a bounded UTF-8 artifact only after containment was proven. */
 function readArtifact(classId, storedPath, maxBytes) {
     const safePath = (0, education_lecture_security_1.resolvePersistedLectureFile)(classId, storedPath);
@@ -233,8 +239,23 @@ async function streamLectureAudio(ctx, req, res) {
         if (!lecture.audio_path)
             throw new education_lecture_security_1.LectureRouteError('No recording saved for this lecture', 404);
         const safePath = (0, education_lecture_security_1.resolvePersistedLectureFile)(lecture.class_id, lecture.audio_path);
+        const download = req.query.download === '1';
+        const extension = path_1.default.extname(safePath).toLowerCase();
+        const filename = 'lecture-recording' + extension;
+        res.setHeader('content-type', RECORDING_TYPES[extension] || 'application/octet-stream');
+        const reply = res;
+        const dataDir = process.env.OSHAL_PACKAGE_DATA_DIR;
+        if (dataDir && typeof reply.lastingFile === 'function') {
+            const relative = path_1.default.relative(fs_1.default.realpathSync(dataDir), safePath);
+            reply.lastingFile(relative, { filename, inline: !download });
+        }
+        else if (download) {
+            res.download(safePath, filename);
+        }
+        else {
+            res.sendFile(safePath);
+        }
         logger.info({ lectureId: lecture.lecture_id, ms: Date.now() - startedAt }, 'Lecture recording streamed');
-        res.sendFile(safePath);
     }
     catch (error) {
         logger.error({ err: error, ms: Date.now() - startedAt }, 'Failed to stream lecture recording');

@@ -6,6 +6,7 @@
 # 2 | maintainer@emeraldcoastsystemsgroup.com | 1.17.10: register portrait-tool-parity and portrait-gallery-parity test suites covering CREATE-TOOL-PORTRAIT-01, -02, -03, and -09.
 # 3 | maintainer@emeraldcoastsystemsgroup.com | Name Tier-B API tool portrait-studio-source-list on its backing durable-source-projects case (AGY-24).
 # 4 | maintainer@emeraldcoastsystemsgroup.com | Register real browser recovery for unreadable photos while keeping an existing crop.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Check that the phone toolbar cannot clip a wrapped photo warning.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -276,6 +277,7 @@ cases:
       - The stepper is numbered circles with the current step filled; Step 1 names the next two steps; each step bar is marked data-ef-floating; the native kernel's asleep answer shows the line beside Generate.
       - A press whose first answer only woke the image model waits for it and sends the same portrait once more, removing the empty record the wake left.
       - APP-PORTRAIT-PHOTO-DECODE-001 names invalid PNG and HEIC files, keeps an existing crop and makes no generation request.
+      - APP-PORTRAIT-PHOTO-REFUSAL-VISIBLE-001 keeps every line of a wrapped refusal above the phone toolbar at 390 by 844 pixels, and opens the same chooser via its visible retry action.
       - "Uploading landscape or tall portrait photos keeps Step 1's crop canvas bounded (<=460x340px) with Next: Style on screen, and Step 3 pairs a live cropped/generated preview beside a two-column minor-adjustment grid with Generate on screen."
     prerequisites: [runner:node, browser:chromium, source:core-dependencies, source:kernel-shared-ui]
     sideEffects: none
@@ -310,6 +312,7 @@ cases:
     runner: {kind: node-test, scope: package, files: [tests/source-projects-browser.test.mjs]}
     expected:
       - Focused edits save and reopen with stable source object IDs and immutable revisions, covering portrait-studio-source-list.
+      - APP-PORTRAIT-SAVED-SOURCE-OPEN-001 opens and focuses Saved photo sources from a fresh phone editor, reopens the exact revision, and keeps Reload saved for the open source.
       - Assistant edits refresh the same document while concurrent browser drafts remain untouched.
       - The document session Portrait Studio's own concierge reads carries the actual saved identity, revision and selection; the page carries one concierge pane and sends no ask itself.
       - Original grants and owner isolation remain enforced; generation is never invoked by saving source.

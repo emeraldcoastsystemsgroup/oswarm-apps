@@ -4,6 +4,7 @@
  * SEQ                 | AUTHOR                                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Decide what a store gate run has to run for one change (Roger, 2026-11-14: "we ran the full suite today, we dont need to do it every time"). Every push ran all of store-ci, about 140 checks, so a one-package change waited for every other package and failed on their unrelated timeouts. This module places every check as one that always runs (the publish wall and the structural rules) or one that belongs to a package, places every changed path in a package or says the gate itself changed, and follows the declared dependencies and the tests that read a sibling package to the packages a change reaches. Anything it cannot place makes the run a full one: it may run more than it had to, never less.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Keep the whole-store browser download check in every scoped run.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -23,6 +24,7 @@ export const ALWAYS_JOBS = [
   'attribution', // no model attribution and no house identifiers in tracked files
   'public-snapshot', // the public store cut clears its publish gates
   'test-discovery', // every package test command resolves to a non-empty file set
+  'browser-downloads', // package download links and their exact reviewed exceptions
   'catalog-parity', // catalog, manifests, README, connector and concierge declarations, cross-package edges, group concierge, rating ledger
   'service-activations', // every scheduled service declares the principal it runs as
   'engine-container-pattern', // package-owned engine containers follow the documented pattern

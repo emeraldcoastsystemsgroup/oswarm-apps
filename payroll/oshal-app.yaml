@@ -12,6 +12,7 @@
 # 8 | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 7): garnishment orders through one allocator with cumulative federal ceilings (support at its own percentage, agency orders per 31 CFR 285.11, the federal levy against the 2026 Publication 1494 exempt amount), support before a levy only when entered before it, refusals where priority is state law; approval keeps earning-row lines on their engine and settles each order's balance; Employees > orders; migration 002 adds the order facts.
 # 9 | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 3): hours by the workday on earning rows with the workweek from the employer's fixed workweek; a workweek two checks split is paid over the whole workweek; Reports > FLSA payroll record (29 CFR 516.2) from stored rows with keep-until dates; migration 003 adds the work date, the workweek start time and the employee's occupation and title.
 # 10 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 2.4.1 restores scoped ACH and EFW2 downloads, retains company filing settings and keeps the draft register and history in sync.
 # -----------------------------------------------------------------------------
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — payroll ("Payroll")
@@ -54,7 +55,7 @@ description: >-
   a failed deposit is visible instead of silent. Deterministic: no LLM computes a dollar, and
   every tax constant cites the primary IRS/SSA document it was verified against.
   Open Swarm computes and produces; your bank and the agencies execute. It transmits nothing.
-version: 2.4.0
+version: 2.4.1
 status: active
 
 theme: ocean

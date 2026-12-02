@@ -81,7 +81,7 @@
       "suite": "ai-home",
       "displayName": "Little Monsters",
       "description": "SAT and ACT Study Lab with a shared question bank, private answer and timing history, progress dashboard, saved topic training, monster-taught lesson videos and a Jarvis study coach, plus class lectures, flashcards and tutoring.",
-      "version": "1.9.7",
+      "version": "1.9.8",
       "theme": "little-monsters",
       "dependencies": {
         "apps": [
@@ -710,7 +710,7 @@
       "suite": "ai-creative",
       "displayName": "Portrait Studio",
       "description": "Turn your own photo of a person or a pet into a portrait worth framing: a professional headshot, a character portrait with the face in a themed costume and scene, or one group scene with every face from a single photo. It keeps your original photos and saved projects, where you can edit each face crop and the generation settings, and hands finished portraits to the image editor.",
-      "version": "1.17.12",
+      "version": "1.17.13",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],
@@ -2014,7 +2014,7 @@
       "suite": "ai-finance",
       "displayName": "Payroll",
       "description": "Run payroll for your team, ADP-style, then pay, file and RECONCILE from the same place. Earnings codes with FLSA overtime computed per workweek; typed deductions with garnishment priority; encrypted SSN/EIN; gross-up; void corrections. Produces the NACHA ACH file your own bank executes, printable checks, Form 941/940 and Florida RT-6 worksheets, issuable W-2s and the SSA EFW2 submission, then reads your bank's returns and notifications of change back in so a failed deposit is visible instead of silent. Deterministic: no LLM computes a dollar, and every tax constant cites the primary IRS/SSA document it was verified against. Open Swarm computes and produces; your bank and the agencies execute. It transmits nothing.",
-      "version": "2.4.0",
+      "version": "2.4.1",
       "theme": "ocean",
       "dependencies": {
         "apps": [],

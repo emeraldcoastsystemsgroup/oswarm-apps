@@ -25,6 +25,8 @@
 # 24 | maintainer@emeraldcoastsystemsgroup.com | Quote the case lm-concierge-and-tutor-layout purpose in single quotes. The plain value held ": " and " #" (the #chatPanel rest of the line would have been read as a comment), so the kernel's serde_yaml refused the whole catalog ("the catalog is not valid YAML") and this package's Test Lab showed no case; js-yaml and PyYAML refused it too. The text is unchanged and no case was added or removed.
 # 25 | maintainer@emeraldcoastsystemsgroup.com | Register APP-LM-READER-CONTENT-001 for the book reader and its draft-preservation workflow.
 # 26 | maintainer@emeraldcoastsystemsgroup.com | Register APP-LM-FLASHCARD-LOADING-001 in the real Study browser workflow.
+# 27 | maintainer@emeraldcoastsystemsgroup.com | Record original-owner lecture ticket intake retained failed uploads and protected audio playback in lm-lecture-security.
+# 28 | maintainer@emeraldcoastsystemsgroup.com | Register the browser case for the interrupted lecture's recovered audio.
 version: 1
 cases:
   - id: lm-reader-preserves-note
@@ -701,6 +703,8 @@ cases:
       - >-
         The existing package security or documentation contract passes using only synthetic records and local
         fixtures.
+      - CATALOG-LM-LECTURE-UPLOAD-OWNER-001 preserves the signed-in private class owner in the ticket request and marks a refused intake failed while retaining the recording.
+      - CATALOG-LM-LECTURE-RECORDING-002 streams only a class-authorized retained recording and uses explicit inline or attachment delivery.
     prerequisites:
       - runner:node-test
     sideEffects: fixture-write
@@ -709,6 +713,26 @@ cases:
       cleanup: >-
         Tests own only synthetic memory and temporary fixture directories; their cleanup hooks close and
         remove those fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: lm-recorder-crash-recovery
+    name: Little Monsters recovered recording download
+    purpose: Confirm that a local interrupted recording remains available from the phone cockpit.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-ux-recorder.test.cjs
+    expected:
+      - CATALOG-LM-CRASH-AUDIO-RECOVERY-003 opens the recorder in its own tab and downloads the exact recovered audio bytes.
+    prerequisites: [runner:node-test, browser:chromium, runtime:store-pinned-toolchain]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the local server and Chromium profile holding the synthetic draft and file.
     limits:
       timeoutMs: 60000
       maxMemoryMb: 512

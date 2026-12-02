@@ -11,6 +11,7 @@
  * SEQ                 | AUTHOR                                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Add authorization-first lecture/audio uploads with content sniffing, random exclusive files, and contained class workspaces.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Admit lecture tickets under the verified caller and retain a failed state if intake never queues.
  * -----------------------------------------------------------------------------
  *
  * @module education-lecture-upload-routes
@@ -134,6 +135,7 @@ async function createLectureTicket(
   classInfo: WritableLectureClass,
   audioPath: string,
   transcription: SynchronousTranscriptionResult,
+  ownerSub: string,
 ): Promise<{ ticketId: string }> {
   const description = buildLectureTicketDescription({
     className: classInfo.name, subject: classInfo.subject, date: input.date,
@@ -152,7 +154,7 @@ async function createLectureTicket(
       transcriptStatus: transcription.status,
     },
   });
-  return ctx.ticketService.createTicket(ticketInput);
+  return ctx.ticketService.createTicket({ ...ticketInput, ownerSub });
 }
 
 /** Build the stable client contract without exposing workspace paths. */
@@ -209,7 +211,7 @@ async function transcribeOnly(
 async function processLecture(ctx: AppContext, req: Request, res: Response): Promise<void> {
   const startedAt = Date.now();
   let sourcePath: string | null = null;
-  let rowInserted = false;
+  let retained: { lectureId: string; classId: string } | null = null;
   logger.info({ route: 'process-lecture' }, 'Lecture upload entered');
   try {
     const input = processLectureInput(req);
@@ -222,15 +224,38 @@ async function processLecture(ctx: AppContext, req: Request, res: Response): Pro
     const lectureId = randomUUID();
     sourcePath = saveLectureAudio(input, lectureId);
     await insertProcessingLecture(ctx, lectureId, input, sourcePath);
-    rowInserted = true;
+    retained = { lectureId, classId: input.classId };
     const transcription = await transcribeLecture(ctx, input, lectureId, classInfo, sourcePath);
-    const ticket = await createLectureTicket(ctx, input, lectureId, classInfo, sourcePath, transcription);
+    const ticket = await createLectureTicket(ctx, input, lectureId, classInfo, sourcePath, transcription, actor.ownerSub);
     logger.info({ lectureId, classId: input.classId, ms: Date.now() - startedAt }, 'Lecture upload completed');
     res.status(201).json(processLectureResponse(input, lectureId, ticket.ticketId, transcription));
   } catch (error) {
-    if (sourcePath && !rowInserted) removeFailedRecording(sourcePath);
+    if (sourcePath && !retained) removeFailedRecording(sourcePath);
     logger.error({ err: error, ms: Date.now() - startedAt }, 'Lecture upload failed');
+    if (retained && await markLectureIntakeFailed(ctx, retained.lectureId, retained.classId)) {
+      res.status(503).json({
+        error: 'The recording was saved, but processing could not start. You can find it in your class.',
+        lectureId: retained.lectureId,
+        status: 'failed',
+      });
+      return;
+    }
     if (!sendLectureRouteError(res, error)) res.status(500).json({ error: 'Lecture processing failed' });
+  }
+}
+
+/** Leave the audio available with an accurate status if no processing ticket was confirmed. */
+async function markLectureIntakeFailed(ctx: AppContext, lectureId: string, classId: string): Promise<boolean> {
+  try {
+    const updated = await ctx.pool.query(
+      `UPDATE lm_lectures SET status = 'failed'
+       WHERE lecture_id = $1 AND class_id = $2 AND status = 'processing'`,
+      [lectureId, classId],
+    );
+    return updated.rowCount === 1;
+  } catch (error) {
+    logger.error({ err: error, lectureId }, 'Could not mark failed lecture intake');
+    return false;
   }
 }
 

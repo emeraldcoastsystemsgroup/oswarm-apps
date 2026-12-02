@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (lm-recorder, FIX-BROKEN). With no microphone the timer ran and the page said 'Nice!'. Drives the shipped recorder in Chromium with getUserMedia stubbed three ways: refused, a silent stream and a stream with sound. Refused and silent stop the recording with role="alert" 'No microphone sound — allow the microphone and try again' and never 'Nice!'; with sound the level meter moves, Pause holds the take and Finish brings up the sticky 'Make the study materials'. Also: no hero and no '← Back', the record button is the one primary on the first screen, and Recent lectures lists GET /lectures/recent.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Reopen and download the exact recovered audio bytes from the phone cockpit.
  * -----------------------------------------------------------------------------
  *
  * Needs the store toolchain (express, playwright, chromium).
@@ -13,6 +14,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const { readFile } = require('node:fs/promises');
 
 const PKG = path.resolve(__dirname, '..');
 const TOOLS = path.join(PKG, 'tools');
@@ -25,6 +27,10 @@ const NO_MIC = 'No microphone sound — allow the microphone and try again';
 /** @description Serve the recorder with a teacher identity, one class and one recent lecture. @returns {Promise<object>} */
 function serve() {
   const app = express();
+  app.get('/recorder-cockpit', (_req, res) => res.type('html').send(
+    '<iframe title="Lecture recorder" src="/api/education/recorder" ' +
+    'sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>',
+  ));
   app.get('/api/education/recorder', (_req, res) => res.sendFile(path.join(TOOLS, 'lecture-recorder.html')));
   app.get('/api/education/education.css', (_req, res) => res.sendFile(path.join(TOOLS, 'education.css')));
   app.get('/api/education/mascot.js', (_req, res) => res.sendFile(path.join(TOOLS, 'lm-mascot.js')));
@@ -108,6 +114,47 @@ test('recorder: refused or silent microphone stops with the alert, never "Nice!"
     assert.equal(await page.locator('#genBar').evaluate((el) => getComputedStyle(el).position), 'sticky');
     assert.equal(await page.locator('#recControls.hide').count(), 1);
     await page.close();
+  } finally {
+    await browser.close();
+    close();
+  }
+});
+
+
+/** @description Store one synthetic interrupted recording in this test's isolated browser. */
+function seedInterruptedAudio(bytes) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('lm-recorder', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('chunks', { autoIncrement: true });
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const database = request.result;
+      const transaction = database.transaction('chunks', 'readwrite');
+      transaction.onerror = () => reject(transaction.error);
+      transaction.oncomplete = () => { database.close(); resolve(); };
+      const blob = new Blob([new Uint8Array(bytes)], { type: 'audio/webm' });
+      transaction.objectStore('chunks').add({ sess: 'synthetic-interrupted', ts: Date.now(), blob });
+    };
+  });
+}
+
+test('CATALOG-LM-CRASH-AUDIO-RECOVERY-003 opens the owned draft in a downloadable tab', async () => {
+  const { base, close } = await serve();
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+    const bytes = Buffer.alloc(21_000, 0x5b);
+    await page.goto(`${base}/api/education/recorder`);
+    await page.evaluate(seedInterruptedAudio, [...bytes]);
+    await page.goto(`${base}/recorder-cockpit`);
+    const frame = page.frameLocator('iframe[title="Lecture recorder"]');
+    const open = frame.getByRole('link', { name: 'Open recovered audio in new tab' });
+    const [recovery] = await Promise.all([page.waitForEvent('popup', { timeout: 8000 }), open.click({ timeout: 5000 })]);
+    assert.equal(new URL(recovery.url()).pathname, '/api/education/recorder');
+    const link = recovery.getByRole('link', { name: /Download audio/ });
+    const [file] = await Promise.all([recovery.waitForEvent('download', { timeout: 8000 }), link.click({ timeout: 5000 })]);
+    assert.equal(file.suggestedFilename(), 'lecture-recovered.webm');
+    assert.deepEqual(await readFile(await file.path()), bytes);
   } finally {
     await browser.close();
     close();

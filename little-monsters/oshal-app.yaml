@@ -59,6 +59,7 @@
 # 43  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.5: Restore the Little Monsters Concierge panel (`ribbon.hideChatPanel: false`; page frame keeps `#chatPanel` and `.panel-resize-handle` visible without forcing `body.zen-mode`), style `.jarvis-chat` and `--text-on-accent` in `ui/little-monsters.css` so both the Concierge and Tutor inherit Little Monsters' look (or user theme preference), and make the Class Tutor page full-bleed desktop width with a single slim class-grounding bar and native starter prompts inside `#tutorChatWindow` (no 980px box or duplicate headers/controls). Guard: tests/lm-concierge-and-tutor-layout.test.cjs.
 # 44  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.6: fix the phone browser test to wait for fetched book contents and register APP-LM-READER-CONTENT-001.
 # 45  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.7 keeps flashcard actions disabled during loading and lets focused links and buttons handle Enter.
+# 46  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.8 admits lecture-upload tickets under the original signed-in actor and reports failed intake without losing the recording.
 # -----------------------------------------------------------------------------
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL App Package — Little Monsters
@@ -108,7 +109,7 @@ description: >-
   SAT and ACT Study Lab with a shared question bank, private answer and timing history, progress
   dashboard, saved topic training, monster-taught lesson videos and a Jarvis study coach, plus
   class lectures, flashcards and tutoring.
-version: 1.9.7
+version: 1.9.8
 lastingStorage: true
 chatBot: class-tutor # Concierge the cockpit offers beside this application's screens.
 

@@ -17,6 +17,8 @@ CHANGE LOG
 14 | maintainer@emeraldcoastsystemsgroup.com | 1.17.8: Roger, 2026-11-17 (production): "portrait has a jarvis ball that opens create-editor not a concierge". With no concierge of its own (entry 8 left it to the shell's), Create's Portrait screen opened Create's concierge, because inside Create the shell's concierge is Create's. Every studio now carries its own concierge, the one window: the editor is built with Portrait Studio's (createRegisteredEditorAssistant, the kernel's one Jarvis chat window as portrait-artist, reading the photo source through the document session this page registers, saved before each message), so Today hides its ball and its bar's Concierge opens this pane, alone or inside Create. It starts closed at every width. Your portraits hides the studio where the pane lives, so opening the concierge there brings the studio forward with it open, a phone keeps the editor's bottom bar with Concierge alone there, and leaving the studio for Your portraits closes the concierge.
 15 | maintainer@emeraldcoastsystemsgroup.com | 1.17.10 (CREATE-TOOL-PORTRAIT-03): add Run again button on every finished and failed gallery row calling POST /portraits/:id/rerun with inline #galleryStatus feedback (no alert/confirm) and gallery refresh.
 16 | maintainer@emeraldcoastsystemsgroup.com | Explain unreadable photo files next to the picker while retaining the active crop.
+17 | maintainer@emeraldcoastsystemsgroup.com | Open the saved-source library from a fresh editor and preserve reload for an open source.
+17 | maintainer@emeraldcoastsystemsgroup.com | Show the full recovery message and retry action in the sticky Photo step bar.
 
   Portrait Studio — upload a photo, crop the head, generate a portrait.
   Three modes: Professional (studio headshot), Character (the fun side:
@@ -260,7 +262,10 @@ CHANGE LOG
   #generateBtn:disabled { opacity: .45; cursor: not-allowed; }
   #genStatus, #galleryStatus { margin-top: 10px; font-size: 13px; color: var(--dim); min-height: 18px; }
   #genStatus.err, #galleryStatus.err { color: var(--err); }
-  #photoStatus:not(:empty) { margin-top: 10px; font-size: 13px; color: var(--err); }
+  #stepPhoto .step-nav { flex-wrap: wrap; }
+  #photoStatus { flex: 1 0 100%; font-size: 13px; color: var(--err); }
+  #photoStatus:empty { position: absolute; }
+  #photoStatus:empty + #retryPhoto { display: none; }
   #galleryStatus { margin: 0 0 10px; }
 
   /* Gallery */
@@ -443,8 +448,11 @@ CHANGE LOG
         <div class="photo-strip" id="photoStrip"></div>
         <div class="hint" id="cropHint">Drag the box over the face/head (include a little space above the head). Drag corners to resize.</div>
       </div>
-      <div id="photoStatus" role="status" aria-live="polite"></div>
-      <div class="step-nav" data-ef-floating><button type="button" class="step-next" data-step-go="2">Next: Style</button></div>
+      <div class="step-nav" data-ef-floating>
+        <div id="photoStatus" role="status" aria-live="polite"></div>
+        <button type="button" id="retryPhoto" class="step-back">Choose another photo</button>
+        <button type="button" class="step-next" data-step-go="2">Next: Style</button>
+      </div>
     </section>
 
     <section class="step-pane" id="stepStyle" data-step-pane="2" aria-label="Step 2, Style">
@@ -770,7 +778,24 @@ if (!window.AppView || !AppView.active()) (function () {
   function sourceDirty() { return JSON.stringify(sourceDraft()) !== portraitSourceBaseline || Boolean(portraitEditor?.hasPending()); }
   async function sourceRequest(path, options) { var response = await fetch(API + path, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, options)); var body = await response.json().catch(function () { return {}; }); if (!response.ok) throw Error(body.error || 'Source request refused (' + response.status + ').'); return body; }
   function sourceEditable() { return canCreateSource() || Boolean(portraitSourceId && can('change')); }
-  function sourceNotify() { $('studioComposer').hidden = !canCreateSource() && !portraitSourceId; document.querySelector('.mode-toggle').hidden = !canCreateSource() && !portraitSourceId; $('stepper').hidden = !canCreateSource() && !portraitSourceId; if (portraitPhotoPanel) portraitPhotoPanel.hidden = !canCreateSource() && !portraitSourceId; if (portraitSettingsPanel) portraitSettingsPanel.hidden = !canCreateSource() && !portraitSourceId; $('generateBtn').hidden = false; if (portraitSourceTitle) portraitSourceTitle.disabled = !sourceEditable(); if (portraitSourceName && portraitSourceTitle) portraitSourceName.textContent = portraitSourceTitle.value.trim() || 'Portrait source'; portraitEditor?.refresh(); refreshPortraitConcierge(); if (portraitSourceSaveButton) portraitSourceSaveButton.disabled = portraitSourceBusy || !(portraitSourceId ? can('change') : canCreateSource()); }
+  function sourceNotify() {
+    var hideComposer = !canCreateSource() && !portraitSourceId;
+    $('studioComposer').hidden = hideComposer;
+    document.querySelector('.mode-toggle').hidden = hideComposer;
+    $('stepper').hidden = hideComposer;
+    if (portraitPhotoPanel) portraitPhotoPanel.hidden = hideComposer;
+    if (portraitSettingsPanel) portraitSettingsPanel.hidden = hideComposer;
+    $('generateBtn').hidden = false;
+    if (portraitSourceTitle) portraitSourceTitle.disabled = !sourceEditable();
+    if (portraitSourceName && portraitSourceTitle) portraitSourceName.textContent = portraitSourceTitle.value.trim() || 'Portrait source';
+    portraitEditor?.refresh();
+    refreshPortraitConcierge();
+    if (portraitSourceSaveButton) portraitSourceSaveButton.disabled = portraitSourceBusy || !(portraitSourceId ? can('change') : canCreateSource());
+    if (portraitSourceOpenButton) {
+      portraitSourceOpenButton.textContent = portraitSourceId ? 'Reload saved' : 'Open saved photo sources';
+      portraitSourceOpenButton.disabled = portraitSourceBusy || !can('read');
+    }
+  }
   async function listSources() { if (!portraitSourceLibrary) return; try { var data = await sourceRequest('/source-projects'); portraitSourceLibrary.replaceChildren(); data.projects.forEach(function (project) { var button = document.createElement('button'); button.type = 'button'; button.textContent = project.title + ' · revision ' + project.revision; button.onclick = function () { showView('studio'); openSource(project.id).catch(function (error) { setStatus(error.message, true); }); }; portraitSourceLibrary.append(button); }); if (!data.projects.length) portraitSourceLibrary.textContent = 'No saved photo sources yet.'; } catch (error) { portraitSourceLibrary.textContent = 'Saved photo sources unavailable: ' + error.message; } }
   async function saveSource(copy) {
     if (portraitSourceBusy || state.generating) throw Error('Wait for the current source operation.');
@@ -817,15 +842,41 @@ if (!window.AppView || !AppView.active()) (function () {
     } finally { portraitSourceBusy = false; sourceNotify(); }
   }
   function newSource() { if (portraitSourceBusy || state.generating || !sourceReplaceAllowed()) return; portraitEditor?.discardPending(); ++photoLoadEpoch; faceFinder?.cancel(); closeCamera(); $('photoStatus').textContent = ''; portraitSourceId = null; portraitSourceRevision = 0; emptyPortraitDraft = 'portrait-draft:' + crypto.randomUUID(); portraitSourcePending = null; state.photos = []; state.img = null; state.crops = []; state.active = 0; state.photo = 0; portraitSourceTitle.value = 'Portrait source'; $('notes').value = ''; $('cropStage').style.display = 'none'; dz.style.display = ''; renderPhotoStrip(); updateGenerateBtn(); portraitSourceBaseline = JSON.stringify(sourceDraft()); sourceNotify(); }
-  var portraitSourceSaveButton, portraitSourceName;
+  var portraitSourceSaveButton, portraitSourceName, portraitSourceOpenButton, portraitSourceLibraryHeading;
+  function openSavedPhotoSource() {
+    if (portraitSourceId) return openSource(portraitSourceId);
+    showView('portraits');
+    portraitSourceLibraryHeading.focus();
+  }
   async function mountPortraitSource() {
     // The source document's commands live in ONE document menu in the app row, named by the source (§5.1, DS-27),
     // not as a title field and four buttons above the work.
     var header = document.querySelector('.wrap header'), row = document.createElement('div'), menu = document.createElement('details'), summary = document.createElement('summary'); row.className = 'crop-history-actions source-actions doc-menu-panel';
     menu.className = 'doc-menu'; menu.id = 'sourceMenu'; portraitSourceName = document.createElement('span'); portraitSourceName.className = 'doc-name'; portraitSourceName.textContent = 'Portrait source'; summary.append(portraitSourceName, document.createTextNode(' ▾')); menu.append(summary, row);
     var label = document.createElement('label'); label.textContent = 'Source title'; portraitSourceTitle = document.createElement('input'); portraitSourceTitle.maxLength = 120; portraitSourceTitle.value = 'Portrait source'; portraitSourceTitle.addEventListener('input', sourceNotify); label.append(portraitSourceTitle); row.append(label);
-    [['New source', newSource], ['Save source', function () { return saveSource(false); }], ['Save copy', function () { return saveSource(true); }], ['Reload saved', function () { if (portraitSourceId) return openSource(portraitSourceId); }]].forEach(function (entry) { var button = document.createElement('button'); button.type = 'button'; button.textContent = entry[0]; if (entry[0] === 'Save source') portraitSourceSaveButton = button; button.onclick = function () { menu.open = false; Promise.resolve().then(entry[1]).catch(function (error) { setStatus(error.message, true); }); }; row.append(button); }); header.querySelector('h1').after(menu);
-    var library = document.createElement('section'), heading = document.createElement('h3'); heading.textContent = 'Saved photo sources'; portraitSourceLibrary = document.createElement('div'); library.className = 'source-library'; portraitSourceLibrary.className = 'source-row'; library.append(heading, portraitSourceLibrary); $('galleryEmpty').after(library); portraitSourceBaseline = JSON.stringify(sourceDraft()); sourceNotify(); await listSources();
+    [['New source', newSource], ['Save source', function () { return saveSource(false); }],
+      ['Save copy', function () { return saveSource(true); }], ['Open saved photo sources', openSavedPhotoSource]].forEach(function (entry) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = entry[0];
+      if (entry[1] === openSavedPhotoSource) portraitSourceOpenButton = button;
+      if (entry[0] === 'Save source') portraitSourceSaveButton = button;
+      button.onclick = function () { menu.open = false; Promise.resolve().then(entry[1]).catch(function (error) { setStatus(error.message, true); }); };
+      row.append(button);
+    });
+    header.querySelector('h1').after(menu);
+    var library = document.createElement('section');
+    portraitSourceLibraryHeading = document.createElement('h3');
+    portraitSourceLibraryHeading.textContent = 'Saved photo sources';
+    portraitSourceLibraryHeading.tabIndex = -1;
+    portraitSourceLibrary = document.createElement('div');
+    library.className = 'source-library';
+    portraitSourceLibrary.className = 'source-row';
+    library.append(portraitSourceLibraryHeading, portraitSourceLibrary);
+    $('galleryEmpty').after(library);
+    portraitSourceBaseline = JSON.stringify(sourceDraft());
+    sourceNotify();
+    await listSources();
     var handoff = await import('/shared/ui/js/document-handoff.js'); portraitSourceSession = { app: 'portrait-studio', prepare: async function () { portraitHandingOver = true; try { for (var attempt = 0; attempt < 3 && (!portraitSourceId || sourceDirty()); attempt++) await saveSource(); } finally { portraitHandingOver = false; } if (sourceDirty() || !portraitSourceId) throw Error('Finish your source edit before asking the assistant.'); return { app: 'portrait-studio', selection: portraitContext().selection, screen: 'source-editor', surface: 'portrait-source', title: sourceDraft().title, recordId: portraitSourceId, digest: 'Owned original photo/crop source. Use the typed source tools and current revision. Generated portraits remain separate outputs.', can: [], customOps: [], fields: { available: true, readOnly: !can('change'), revision: portraitSourceRevision, saved: true, draft: false, cropId: cur() ? portraitIdentity(cur(), cropIdentities) : null } }; }, refresh: async function (expected) { if (expected?.recordId && expected.recordId !== portraitSourceId) return; if (portraitSourceId) await openSource(portraitSourceId, true); } }; handoff.registerDocumentSession(portraitSourceSession); refreshPortraitConcierge();
     document.querySelector('.wrap').addEventListener('editor-foundation:draft', sourceNotify); window.addEventListener('beforeunload', function (event) { if (sourceDirty()) { event.preventDefault(); event.returnValue = ''; } });
   }
@@ -1094,7 +1145,7 @@ if (!window.AppView || !AppView.active()) (function () {
   fi.onchange = function () { if (fi.files[0]) loadFile(fi.files[0]); fi.value = ''; };
   ci.onchange = function () { if (ci.files[0]) loadFile(ci.files[0]); ci.value = ''; };
   $('pickFileBtn').onclick = function (e) { e.stopPropagation(); fi.click(); };
-  $('changePhoto').onclick = function () { fi.click(); };
+  $('changePhoto').onclick = $('retryPhoto').onclick = function () { fi.click(); };
   $('resetCrop').onclick = function () { if (state.img) { defaultCrop(); drawCrop(); } };
 
   function loadFile(file, name) {

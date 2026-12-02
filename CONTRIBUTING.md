@@ -106,6 +106,16 @@ plus the publish wall, and only when the tree is unchanged and every failure was
 ran and went red. A structural failure, a missing service or a changed tree runs the whole plan again.
 `OSHAL_STORE_CI_LOCAL=0` skips the store CI gate as before; the attribution checks run regardless.
 
+The browser download check runs in every scope. Fetch `origin/main` before running the gate. It rejects
+new package download controls that save through a Blob or object URL, a path that can silently lose the
+file in the cockpit. Use the normal signed-in transfer and verify that a file actually arrives.
+Remove the exact fixed occurrence from `scripts/browser-download-baseline.json` in the same change.
+The check compares paths and expressions with `origin/main` and rejects additions or entries with no
+matching code. The separate exception file records reviewed browser behavior and its evidence.
+The native export pins these JSON files by SHA-256 in `scripts/security/native-catalog-assets.json`.
+Refresh the exact digest when a reviewed inventory or allowance file changes.
+Preview-only object URLs and ordinary protected attachments are outside the check.
+
 ### The scheduled full run
 
 `bash scripts/store-full-run.sh` runs every store-ci job on a clean checkout of `origin/main` (it

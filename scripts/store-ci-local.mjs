@@ -241,6 +241,7 @@ const POLICY = [
   { match: /^node\s+scripts\/check-service-activations\.mjs$/, kind: 'check' },
   { match: /^node\s+scripts\/check-connector-declarations\.mjs$/, kind: 'check' },
   { match: /^node\s+scripts\/check-concierge-coverage\.mjs$/, kind: 'check' },
+  { match: /^node\s+scripts\/check-browser-downloads\.mjs$/, kind: 'check' },
   { match: /^node\s+scripts\/check-forced-rls\.mjs$/, kind: 'check' },
   { match: /^node\s+scripts\/check-medium-properties\.mjs$/, kind: 'check' },
   { match: /^node\s+scripts\/check-adr160-contract\.mjs$/, kind: 'check' },

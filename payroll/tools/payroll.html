@@ -10,6 +10,7 @@
   4   | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 8): Pay & file gains a Federal tax deposits panel (each deposit period's amount and due date with the rule, holiday allowance, draft-calendar warning or refusal, any forced switch to semiweekly, and the $2,500 pay-with-return line per quarter); Settings gains a lookback helper that works out monthly or semiweekly from the four Form 941 line 12 amounts and fills Depositor status for the person to save.
   5   | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 7): Employees gains a Garnishment orders panel per employee (the orders link on the roster): each order with what it is, its amount or percentage, the date served and its place in priority, and a form that asks for exactly the facts its limit and priority depend on (support percentage and entry date, a levy's Statement of Exemptions and Filing Status, the order of priority between non-support orders); the single Garnishment field is labelled as replaced once orders are on file.
   6   | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 3): the register's Hours by day editor records an hourly employee's hours on each workday of the period (overtime is then worked out per workweek, counting an earlier check's share of a split workweek); Reports gains the FLSA payroll record (29 CFR 516.2) per employee and date range, naming any item not on file; the employee form asks for title, occupation and home address; Settings asks the day and time the workweek begins.
+  7   | maintainer@emeraldcoastsystemsgroup.com | Show prepared Payroll files in a focused signed-in export tab, keep paid and draft summaries fresh, and name the editable fields.
   -----------------------------------------------------------------------------
   Payroll surface — run an ADP-style payroll over your own roster. Self-contained
   iframe page served by createPayrollRoutes at /api/payroll/. All work is
@@ -560,8 +561,8 @@
         wants accounts validated before a live run.</div>
       <div class="row" style="margin-top:10px">
         <label class="field" style="min-width:280px"><span>Paid run</span><select id="achRun"></select></label>
-        <button class="btn primary" onclick="buildAch(false, this)">Download .ach file</button>
-        <button class="btn ghost" onclick="buildAch(true, this)">Prenote (zero dollar)</button>
+        <button class="btn primary" id="downloadAch" onclick="buildAch(false, this)">Download .ach file</button>
+        <button class="btn ghost" id="downloadPrenote" onclick="buildAch(true, this)">Prenote (zero dollar)</button>
       </div>
       <div id="achOut"></div>
     </div>
@@ -600,7 +601,7 @@
         guessed: tax year 2026 adds Box 12 codes TT and TP, which have no field in the 2025 layout.</div>
       <div class="row" style="margin-top:10px">
         <label class="field" style="width:110px"><span>Tax year</span><input id="efwYear" type="number" value="2025" /></label>
-        <button class="btn primary" onclick="buildEfw2(this)">Download W2REPORT</button>
+        <button class="btn primary" id="downloadEfw2" onclick="buildEfw2(this)">Download W2REPORT</button>
       </div>
       <div id="efwOut" style="margin-top:12px"></div>
     </div>
@@ -756,7 +757,7 @@
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
-const state = { company: null, employees: [], runs: [], editingEmp: null, currentRun: null, empStep: 1, supportedStates: ['AK','FL','IL','KY','MO','NH','NV','PA','SD','TN','TX','WA','WY'] };
+const state = { company: null, employees: [], runs: [], runsLoaded: false, editingEmp: null, currentRun: null, empStep: 1, supportedStates: ['AK','FL','IL','KY','MO','NH','NV','PA','SD','TN','TX','WA','WY'] };
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const fmt$ = (c) => (Number(c || 0) / 100).toLocaleString('en-US', { style:'currency', currency:'USD' });
@@ -1311,6 +1312,8 @@ async function removeOrder(id) {
 async function loadRuns() {
   const r = await api('/runs');
   state.runs = r.runs;
+  state.runsLoaded = true;
+  if ($('tab-filing').getAttribute('aria-selected') === 'true') fillFilingSelectors();
   $('runList').innerHTML = !r.runs.length
     ? '<div class="muted">No pay runs yet.</div>'
     : `<table><thead><tr><th>Period</th><th>Pay date</th><th>Status</th><th class="num">Employees</th><th class="num">Gross</th><th class="num">Net</th><th></th></tr></thead><tbody>` +
@@ -1379,8 +1382,10 @@ async function openRun(id) {
       <th class="num">Tips $</th><th class="num">Reimb $</th><th class="num">Gross</th><th class="num">FIT</th><th class="num">SS</th>
       <th class="num">Medicare</th><th class="num">State</th><th class="num">Net</th></tr></thead><tbody>` +
     r.lines.map((l) => {
+      const labels = { hours: 'Hours', otHours: 'Overtime hours', bonus: 'Bonus in dollars', tips: 'Tips in dollars', reimb: 'Reimbursement in dollars' };
+      const employeeName = esc(l.first_name + ' ' + l.last_name);
       const inp = (f, v, dis) => draft && !dis
-        ? `<input class="cell" data-emp="${l.employee_id}" data-f="${f}" value="${v}" onchange="lineChanged(this)">` : esc(v);
+        ? `<input class="cell" aria-label="${labels[f]} for ${employeeName}" inputmode="decimal" data-emp="${l.employee_id}" data-f="${f}" value="${v}" onchange="lineChanged(this)">` : esc(v);
       const hourly = l.comp_type === 'hourly';
       const byDay = l.uses_earning_rows === true;
       return `<tr>
@@ -1430,7 +1435,7 @@ async function lineChanged(el) {
       hours: toNum(row.hours), otHours: toNum(row.otHours),
       bonusCents: toC(row.bonus), tipsCents: toC(row.tips), reimbursementCents: toC(row.reimb),
       proratePct: row.prorate === undefined ? 100 : toNum(row.prorate) }) });
-    await openRun(runId);
+    await Promise.all([loadRuns(), openRun(runId)]);
   } catch (e) { msg(e.message, true); }
 }
 async function approveRun(id, btn) {
@@ -1611,10 +1616,12 @@ async function loadW2() {
 
 /* ── pay & file ───────────────────────────────────────────────────────── */
 function fillFilingSelectors() {
+  const selectedRun = $('achRun').value;
   const paid = state.runs.filter((r) => r.status === 'paid' && r.kind !== 'void');
   $('achRun').innerHTML = paid.length
     ? paid.map((r) => `<option value="${r.run_id}">${fmtD(r.pay_date)} — ${fmt$(r.total_net_cents)}</option>`).join('')
-    : '<option value="">(no paid runs yet)</option>';
+    : '<option value="">' + (state.runsLoaded ? '(no paid runs yet)' : 'Loading paid runs…') + '</option>';
+  if (paid.some((run) => run.run_id === selectedRun)) $('achRun').value = selectedRun;
   $('w2DocEmp').innerHTML = state.employees.map((e) => `<option value="${e.employee_id}">${esc(e.first_name)} ${esc(e.last_name)}</option>`).join('');
   if (!$('fYear').value) $('fYear').value = $('taxYear').textContent;
   if (!$('depYear').value) $('depYear').value = $('taxYear').textContent;
@@ -1681,9 +1688,58 @@ function useLookbackStatus(status) {
   msg('Depositor status set to ' + (status === 'semiweekly' ? 'Semiweekly' : 'Monthly') + '. Press Save settings to keep it.');
 }
 
+const payrollExportUrls = new Map();
+window.addEventListener('pagehide', () => {
+  for (const url of payrollExportUrls.values()) URL.revokeObjectURL(url);
+  payrollExportUrls.clear();
+});
+
+function showPayrollExportLink(output, format, fields, label) {
+  const params = new URLSearchParams({ export: format, ...fields });
+  const link = document.createElement('a');
+  link.className = 'btn primary';
+  link.href = '/api/payroll/?' + params;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  link.textContent = label;
+  output.replaceChildren(link);
+}
+
+function offerPayrollFile(output, link, label) {
+  if (payrollExportUrls.has(output)) URL.revokeObjectURL(payrollExportUrls.get(output));
+  payrollExportUrls.set(output, link.href);
+  link.className = 'btn primary';
+  link.textContent = label;
+  output.append(link);
+}
+
+function openPayrollExportRequest() {
+  if (window.self !== window.top) return;
+  const params = new URLSearchParams(location.search);
+  const format = params.get('export');
+  if (format === 'ach' || format === 'prenote') {
+    selectModule('filing', false);
+    const runId = params.get('run');
+    if (Array.from($('achRun').options).some((option) => option.value && option.value === runId)) {
+      $('achRun').value = runId;
+      $(format === 'ach' ? 'downloadAch' : 'downloadPrenote').focus();
+    } else msg('The selected paid run is unavailable. Select an owned paid run.', true);
+  }
+  if (format === 'efw2') {
+    selectModule('filing', false);
+    if (/^\d{4}$/.test(params.get('year') || '')) $('efwYear').value = params.get('year');
+    $('downloadEfw2').focus();
+  }
+}
+
 async function buildAch(prenote, btn) {
   const runId = $('achRun').value;
   if (!runId) { msg('No paid run selected.', true); return; }
+  if (window.self !== window.top) {
+    showPayrollExportLink($('achOut'), prenote ? 'prenote' : 'ach', { run: runId },
+      prenote ? 'Open prenote export in new tab' : 'Open ACH export in new tab');
+    return;
+  }
   await once('ach:' + runId, btn, async () => {
     $('achOut').innerHTML = '';
     const label = prenote
@@ -1702,17 +1758,14 @@ async function buildAch(prenote, btn) {
         return;
       }
       const text = await r.text();
-      const blob = new Blob([text], { type: 'text/plain' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `payroll-${runId.slice(0, 8)}${prenote ? '-prenote' : ''}.ach`;
-      a.click();
-      URL.revokeObjectURL(a.href);
       const lines = text.split('\n').filter(Boolean);
       $('achOut').innerHTML = `<div class="notice"><b class="ok">File generated</b> — ${lines.length} records,
         every one 94 characters, blocked to a multiple of 10. Upload it to your bank's ACH portal.
         ${prenote ? 'This is a PRENOTE: zero dollars, accounts only.' : ''}</div>`;
-      msg('ACH file downloaded.');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }));
+      a.download = `payroll-${runId.slice(0, 8)}${prenote ? '-prenote' : ''}.ach`;
+      offerPayrollFile($('achOut'), a, prenote ? 'Save prenote file' : 'Save ACH file');
     } catch (e) { msg(e.message, true); }
   });
 }
@@ -1802,6 +1855,10 @@ async function loadFormRt6() {
 
 async function buildEfw2(btn) {
   const year = Number($('efwYear').value);
+  if (window.self !== window.top) {
+    showPayrollExportLink($('efwOut'), 'efw2', { year: String(year) }, 'Open W2REPORT export in new tab');
+    return;
+  }
   await once('efw2:' + year, btn, async () => {
     $('efwOut').innerHTML = '';
     if (!window.confirm(`Produce the EFW2 submission for ${year}?\n\nThis decrypts every employee's Social Security number. The read is recorded on the audit trail.`)) return;
@@ -1817,15 +1874,13 @@ async function buildEfw2(btn) {
         return;
       }
       const text = await r.text();
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-      a.download = `W2REPORT-${year}.txt`;
-      a.click();
-      URL.revokeObjectURL(a.href);
       $('efwOut').innerHTML = `<div class="notice"><b class="ok">File generated</b> —
         ${text.split(/\r\n/).filter(Boolean).length} records of 512 characters. Validate it with
         AccuWage Online, then upload to SSA Business Services Online. Nothing has been submitted.</div>`;
-      msg('EFW2 file downloaded — this read is on the audit trail.');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }));
+      a.download = `W2REPORT-${year}.txt`;
+      offerPayrollFile($('efwOut'), a, 'Save W2REPORT');
     } catch (e) { msg(e.message, true); }
   });
 }
@@ -1980,7 +2035,7 @@ async function loadHolidays(btn) {
 /* ── boot ─────────────────────────────────────────────────────────────── */
 // The full page only: under an audience view the shared kit paints instead (see the head script).
 if (!window.AppView || !AppView.active()) (async () => {
-  try { await syncSupportedStates(); await loadCompany(); await loadEmployees(); await loadRuns(); }
+  try { await syncSupportedStates(); await loadCompany(); await loadEmployees(); await loadRuns(); openPayrollExportRequest(); }
   catch (e) { msg(e.status === 401 ? 'Sign in to use Payroll.' : e.message, true); }
 })();
 </script>

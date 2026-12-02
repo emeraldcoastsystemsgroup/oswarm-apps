@@ -26,6 +26,7 @@
  * 2026-08-01 10:15:00 | maintainer@emeraldcoastsystemsgroup.com | Initial — carved the schema/queries out of payroll-routes.ts and added v1.1 storage: prior-YTD onboarding columns (mid-year switch from another payroll system), birth_date for the 402(g) catch-up tier, hire/termination dates, explicit k401/health/roth/supplemental-FIT line columns (W-2 box 12 + honest stubs), per-line proration and bonus method, engine warnings persisted per line, and run kind/corrects_run_id/approved_by/approved_at for void runs and an approval audit trail.
  * 2                   | maintainer@emeraldcoastsystemsgroup.com | Backlog item 7: an hours-and-rate line applies the employee's garnishment orders through payroll-garnish and records each order's deduction row; approval recomputes a line built from earning rows with the earning-row engine (it used to recompute every line from hours and rate, replacing the earning rows and the deduction elections), refuses a run whose garnishment facts are missing (GarnishmentRefusalError), and moves each election's balance after the run is marked paid.
  * 3                   | maintainer@emeraldcoastsystemsgroup.com | Backlog item 3: an employee's occupation, the title that may stand for sex on payroll records (Mr., Mrs., Miss, Ms.) and home address are editable through the employee form (29 CFR 516.2(a)(2) and (4)), each written only when sent.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Persist the fixed settlement and filing columns already sanitized by the company settings route.
  *
  * @module payroll-store
  */
@@ -154,6 +155,7 @@ const COMPANY_COLUMNS = Object.freeze([
     'company_name', 'pay_frequency', 'state_code', 'suta_rate_pct', 'suta_wage_base_cents', 'shift_pay_date',
     'futa_credit_reduction_pct', 'ach_odfi_routing', 'ach_odfi_name', 'ach_company_id',
     'ach_entry_description',
+    'bank_name', 'bso_user_id', 'contact_name', 'contact_phone', 'contact_email', 'kind_of_employer', 'employment_code',
 ]);
 /** Non-negative integer cents from arbitrary input. */
 function money(v, fallback = 0) {

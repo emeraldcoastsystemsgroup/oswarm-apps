@@ -16,6 +16,7 @@
   2026-09-26     | maintainer@emeraldcoastsystemsgroup.com     | Little Monsters design system: shared theme bootstrap (classroom default), package stylesheet and page frame replace the per-page theme reader, cockpit theme links and glass; hero, step cards, draft callout, tabs, result lists and the upload zone use the system with tokens only. Role truth: lecture writes are teacher/admin only, so a student sees a calm "your teacher records the lecture" state with a dashboard button instead of a record button that the routes would refuse; the false "audio stays on your device" wording is gone (the recording is uploaded to the lecture); exit goes through the page frame
   2026-10-18     | maintainer@emeraldcoastsystemsgroup.com     | A student records into a class they own (their private class); the routes admit the class owner. Without live captions (a browser with no speech recognition, or captions that never arrive) the audio is still recorded, and "Make the study materials" first transcribes it on the kernel's local speech recognition (POST /process-lecture with transcribeOnly) and then makes the materials from that text.
   2026-11-06     | maintainer@emeraldcoastsystemsgroup.com     | UX audit 2026-11-06 (lm-recorder): the hero block and the orphan '← Back' are gone (the bottom bar is the way back); the class picker is one row at the top and the round record button is the one primary on the first screen. While recording: a live input-level meter, Pause and Finish; after Finish 'Make the study materials' is the sticky bottom primary. FIX-BROKEN: with no microphone the timer ran and the page said 'Nice!'; now a refused getUserMedia, or no sound within 2 s, stops the recording and shows role="alert" 'No microphone sound — allow the microphone and try again'. An optional lesson title (default: class + date) names the generated lecture; Recent lectures lists GET /lectures/recent below the recorder; the audio-file upload is a closed disclosure under the record button. Guarded by tests/lm-ux-recorder.test.cjs.
+  2026-12-02     | maintainer@emeraldcoastsystemsgroup.com     | Open recovered audio in the standalone recorder when the cockpit embeds it.
   ---------------------------------------------------------------------------
 -->
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
@@ -321,9 +322,16 @@ async function checkOrphanAudio() {
   var info = document.getElementById('draftInfo');
   var mins = Math.round(rows.length * 10 / 60);
   var a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'lecture-recovered.webm';
-  a.textContent = '🎧 Download audio (~' + (mins || 1) + ' min)';
+  if (window.self === window.top) {
+    a.href = URL.createObjectURL(blob);
+    a.download = 'lecture-recovered.webm';
+    a.textContent = '🎧 Download audio (~' + (mins || 1) + ' min)';
+  } else {
+    a.href = location.pathname + location.search;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = 'Open recovered audio in new tab';
+  }
   info.appendChild(document.createTextNode(' '));
   info.appendChild(a);
   banner.classList.remove('hide');
@@ -426,10 +434,11 @@ async function uploadRecording(lectureId) {
     var resp = await fetch('/api/education/lectures/' + encodeURIComponent(lectureId) + '/audio', { method: 'POST', body: fd });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     var url = '/api/education/lectures/' + encodeURIComponent(lectureId) + '/audio';
+    var downloadUrl = url + '?download=1';
     // ADR-139 standard tag on the download anchor: a saved lecture recording is a sendable
     // artifact (the shared component adds the chip + right-click).
     el.innerHTML = '🎧 Recording saved (' + Math.round(blob.size / 1024 / 102.4) / 10 + ' MB) — ' +
-      '<a href="' + url + '" target="_blank">listen</a> · <a href="' + url + '" download="lecture.webm"' +
+      '<a href="' + url + '" target="_blank" rel="noopener">listen</a> · <a href="' + downloadUrl + '"' +
       ' data-artifact-source="' + url + '" data-artifact-type="audio/webm" data-artifact-name="lecture.webm">download</a>';
     clearChunks();
   } catch (e) {
@@ -794,11 +803,20 @@ async function uploadAudioFile(file) {
   formData.append('lectureDate', new Date().toISOString().split('T')[0]);
   try {
     var resp = await fetch('/api/education/process-lecture', { method: 'POST', body: formData });
-    if (!resp.ok) throw new Error('Upload failed: ' + resp.status);
-    var data = await resp.json();
-    setUploadStatus('Uploaded! Processing in the background (ticket ' + (data.ticketId || '—') + '). Check the class page in a few minutes.');
-  } catch (err) {
-    setUploadStatus('Upload failed: ' + err.message, true);
+    var data = await resp.json().catch(function () { return {}; });
+    if (!resp.ok) {
+      setUploadStatus(data.error || ('Upload failed (HTTP ' + resp.status + ').'), true);
+      return;
+    }
+    if (typeof data.ticketId !== 'string' || !data.ticketId) {
+      setUploadStatus('Unable to confirm the processing ticket. Check your class before trying again.', true);
+      return;
+    }
+    var transcriptMessage = data.transcript && data.transcript.message;
+    setUploadStatus('Recording saved. ' + (transcriptMessage ? transcriptMessage + '. ' : '') +
+      'Processing ticket ' + data.ticketId + '. Check your class for updates.');
+  } catch (_err) {
+    setUploadStatus('Unable to confirm the upload. Check your class before trying again.', true);
   }
 }
 

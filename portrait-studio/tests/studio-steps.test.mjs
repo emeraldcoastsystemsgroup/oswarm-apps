@@ -7,6 +7,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Roger, 2026-11-06 (1.17.4): prove Step 1's cropper stays bounded (<=460x340px with Next: Style on screen) for both landscape and tall portrait photos, and Step 3 pairs a live cropped/generated preview (#step3Preview) with a two-column minor-adjustment grid (#tuneOpts) while keeping Generate on the first screen.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.17.8 (Roger, 2026-11-17, production: Create's Portrait screen opened Create's concierge): the page carries Portrait Studio's own concierge, the one chat window, in the shared editor. With no portraits the studio still opens on Step 1 with Add a photo in the top third; the concierge is there, closed on a desktop so the work keeps its width and off screen on a phone until its bottom bar's Concierge is pressed, and it reads the same registered document session.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Report actual decode refusals at the photo picker and keep the previously selected crop.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Verify unreadable-photo feedback stays fully visible on a phone and leaves the crop retryable.
  */
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -328,4 +329,39 @@ test('APP-PORTRAIT-PHOTO-DECODE-001 the real picker reports malformed PNG and HE
   assert.equal(await crop.inputValue(),width);
   assert.deepEqual(posts,[]);
   assert.deepEqual(errors,[]);
+});
+
+
+test('APP-PORTRAIT-PHOTO-REFUSAL-VISIBLE-001 all lines stay visible above the phone toolbar', async t => {
+  const permissions = {view:true,read:true,create:false,'source.create':true,change:true,export:true};
+  const {page,posts,errors} = await fixture(t, {width:390,height:844,permissions});
+  const portrait = await sharp({create:{width:360,height:300,channels:3,background:'#4488aa'}}).png().toBuffer();
+  await page.locator('#fileInput').setInputFiles({name:'original.png',mimeType:'image/png',buffer:portrait});
+  const differentPhoto = page.getByRole('button',{name:'Different photo',exact:true});
+  const chooser = page.waitForEvent('filechooser');
+  await differentPhoto.click();
+  await (await chooser).setFiles({name:'damaged.png',mimeType:'image/png',buffer:Buffer.from('Synthetic non-PNG')});
+  const message = page.locator('#photoStatus').filter({hasText:/damaged\.png.*Choose a readable JPEG/});
+  await message.waitFor();
+  const visible = await message.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return [...range.getClientRects()].map(line => {
+      const hit = document.elementFromPoint((line.left + line.right) / 2, (line.top + line.bottom) / 2);
+      return hit === el || el.contains(hit);
+    });
+  });
+  assert.ok(visible.length > 1, 'the message wraps at phone width');
+  assert.ok(visible.every(Boolean), `every warning line must be visible, received ${visible}`);
+  assert.equal(await page.locator('#cropStage').isVisible(), true);
+  const retryPhoto = page.getByRole('button',{name:'Choose another photo',exact:true});
+  const retry = page.waitForEvent('filechooser');
+  await retryPhoto.click();
+  await (await retry).setFiles({name:'replacement.png',mimeType:'image/png',buffer:tallPhoto});
+  await page.waitForFunction(() => document.querySelector('#photoStatus').textContent === '');
+  assert.equal(await retryPhoto.isVisible(), false);
+  await page.getByRole('button',{name:'Next: Style',exact:true}).click();
+  await page.locator('#stepStyle').waitFor();
+  assert.deepEqual(posts, []);
+  assert.deepEqual(errors, []);
 });

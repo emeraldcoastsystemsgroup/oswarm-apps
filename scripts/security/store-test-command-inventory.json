@@ -13,7 +13,8 @@
     "10 | maintainer@emeraldcoastsystemsgroup.com | Register scan-to-print/tests/routes.core.test.js in job scan-to-print (BACKLOG B6) using the pinned store toolchain (express, multer, sharp).",
     "11 | maintainer@emeraldcoastsystemsgroup.com | Register the engineering shelf's role contract and the check that its Engineer role gives exactly what Design Studio's four steps need (job design-studio).",
     "12 | maintainer@emeraldcoastsystemsgroup.com | Register the strict catalog YAML check's mutation suite (job test-catalogs): libyaml and js-yaml over every package Test Lab catalog, with no framework checkout.",
-    "13 | maintainer@emeraldcoastsystemsgroup.com | Register scripts/check-person-facing-brand.test.mjs (job store-bots, BRAND-4)."
+    "13 | maintainer@emeraldcoastsystemsgroup.com | Register scripts/check-person-facing-brand.test.mjs (job store-bots, BRAND-4).",
+    "14 | maintainer@emeraldcoastsystemsgroup.com | Register the Store browser download structural suite."
   ],
   "commands": [
     ".|node --test scripts/check-catalog.test.mjs",
@@ -23,6 +24,7 @@
     ".|node --test scripts/role-template-coverage.test.mjs",
     ".|node --test scripts/check-connector-declarations.test.mjs",
     ".|node --test scripts/check-concierge-coverage.test.mjs",
+    ".|node --test scripts/check-browser-downloads.test.mjs",
     ".|node --test scripts/ai-usage-ledger.test.mjs",
     ".|node --test scripts/check-engine-container-pattern.test.mjs",
     ".|node --test scripts/check-forced-rls.test.mjs",

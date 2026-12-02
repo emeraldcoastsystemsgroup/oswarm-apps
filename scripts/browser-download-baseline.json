@@ -1,0 +1,106 @@
+[
+  {
+    "path": "audio/tools/audio.js",
+    "code": "a.download = 'studio_master.wav'"
+  },
+  {
+    "path": "cad-studio/tools/cad-studio.js",
+    "code": "download: fileName(model.title, key)"
+  },
+  {
+    "path": "camera/tools/camera-ops.html",
+    "code": "a.download = name"
+  },
+  {
+    "path": "career-hunter/tools/career-application.js",
+    "code": "link.download=name"
+  },
+  {
+    "path": "career-hunter/tools/career-companies.html",
+    "code": "'<li><strong>' + esc(brief.reader) + ' reader</strong><div class=\"sub\">' + esc((PULL_REASONS[brief.reason] || 'The read ended with the code ' + brief.reason + '.') + ' ' + n(brief.employers?.count) + ' employers, ' + n(brief.employers?.jobs) + ' open jobs stored.') + '</div><div class=\"rowactions\">' + '<button type=\"button\" class=\"quiet copy-brief\" data-brief=\"' + esc(brief.id) + '\">Copy brief</button>' + '<a class=\"download\" download=\"brief-' + esc(word(brief.reader)) + '-' + esc(word(brief.reason)) + '.md\" href=\"' + esc(BRIEF_LINKS[index]) + '\">Download</a>' + '</div><div class=\"msg\" hidden></div></li>'"
+  },
+  {
+    "path": "career-hunter/tools/career-master-record.html",
+    "code": "download: name"
+  },
+  {
+    "path": "career-hunter/tools/career-resume-downloads.js",
+    "code": "link.download = result.filename"
+  },
+  {
+    "path": "career-hunter/tools/career-submit.js",
+    "code": "a.download='career-browser-worker.json'"
+  },
+  {
+    "path": "create/specs/functional-gaps/prototypes/motion-studio/tools/workbench.mjs",
+    "code": "a.download='composition.ecproj'"
+  },
+  {
+    "path": "create/specs/functional-gaps/prototypes/motion-studio/tools/workbench.mjs",
+    "code": "a.download='composition.motionbundle.tar'"
+  },
+  {
+    "path": "create/specs/functional-gaps/prototypes/motion-studio/tools/workbench.mjs",
+    "code": "a.download='motion-render.'+(renders.record.format==='mp4'?'mp4':'tar')"
+  },
+  {
+    "path": "create/tools/editor/editor-files.mjs",
+    "code": "link.download = filename"
+  },
+  {
+    "path": "dnd/ui/table-playback.js",
+    "code": "link.download = filename"
+  },
+  {
+    "path": "little-monsters/tools/files.html",
+    "code": "a.download = name"
+  },
+  {
+    "path": "little-monsters/tools/lecture-recorder.html",
+    "code": "a.download = 'lecture-recovered.webm'"
+  },
+  {
+    "path": "little-monsters/tools/lecture-recorder.html",
+    "code": "'\u26a0\ufe0f Could not save the recording to the server \u2014 <a href=\"' + dl + '\" download=\"lecture.webm\">download it here</a> so it isn\\'t lost.'"
+  },
+  {
+    "path": "motion-studio/tools/workbench.mjs",
+    "code": "a.download='composition.motionbundle.tar'"
+  },
+  {
+    "path": "motion-studio/tools/workbench.mjs",
+    "code": "a.download = 'motion-render.' + (format === 'mp4' ? 'mp4' : 'tar')"
+  },
+  {
+    "path": "ocean-lab/tools/blade-studio-gl.js",
+    "code": "a.download = filename"
+  },
+  {
+    "path": "payroll/tools/payroll.html",
+    "code": "a.download = `payroll-${runId.slice(0, 8)}${prenote ? '-prenote' : ''}.ach`"
+  },
+  {
+    "path": "payroll/tools/payroll.html",
+    "code": "a.download = `W2REPORT-${year}.txt`"
+  },
+  {
+    "path": "phone-control/tools/session-collab.js",
+    "code": "link.download = fileName"
+  },
+  {
+    "path": "presentations/tools/office/files.mjs",
+    "code": "link.download=name"
+  },
+  {
+    "path": "publishing-studio/tools/workbench.mjs",
+    "code": "a.download=filename"
+  },
+  {
+    "path": "trading/tools/ui/native-paper-books.js",
+    "code": "a.download='oshal-report-'+LOCAL_REPORT.sessionDate+'.json'"
+  },
+  {
+    "path": "trading/tools/ui/view-accounts.js",
+    "code": "a.download = 'schwab-executions-' + model.accountMasked.replace(/[^0-9]/g,'') + '.csv'"
+  }
+]

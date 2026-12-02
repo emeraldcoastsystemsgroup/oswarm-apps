@@ -14,6 +14,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Resolve the principal issuer through education-access resolveSessionIssuer (verified idTokenClaims first) instead of a private user.iss read: real browser sessions carry no iss on req.oidc.user, so every lecture read returned 401 and this reader could drift from the identity reader
  * 3 | maintainer@emeraldcoastsystemsgroup.com | The education workspace root is OSHAL_PACKAGE_DATA_DIR when the native kernel sets it, else the process directory.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | authorizeLectureClassWrite admits the class's owner whatever their school role: a student recording a lecture into their own private class was refused "Teacher access required" although the catalog grants students lecture.create and the query already requires teacher_student_id = caller (or a tenant admin). A student still cannot write lectures to a class someone else owns.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Carry the verified request subject with the lecture actor for native ticket admission.
  * -----------------------------------------------------------------------------
  *
  * @module education-lecture-security
@@ -321,7 +322,7 @@ function authenticatedPrincipal(req: Request): { issuer: string; subject: string
  * @param pool - database pool
  * @returns existing tenant-bound student/teacher/admin identity
  */
-export async function resolveLectureActor(req: Request, pool: Pool): Promise<AuthedStudent> {
+export async function resolveLectureActor(req: Request, pool: Pool): Promise<AuthedStudent & { ownerSub: string }> {
   const principal = authenticatedPrincipal(req);
   const result = await pool.query(
     `SELECT student_id, email, name, role, tenant_id
@@ -345,6 +346,7 @@ export async function resolveLectureActor(req: Request, pool: Pool): Promise<Aut
   }
   const role = row.role === 'teacher' || row.role === 'admin' ? row.role : 'student';
   return {
+    ownerSub: principal.subject,
     studentId: row.student_id,
     email: row.email || null,
     name: row.name || 'Student',

@@ -73,6 +73,7 @@ function makeElement(id, tag = 'div', dataset = {}) {
     close() { this.open = false; this.removeAttribute('open'); },
     scrollIntoView() {},
     insertAdjacentHTML() {},
+    replaceChildren(...children) { this.children = children; },
   };
 }
 
@@ -139,7 +140,7 @@ function createPayrollFetch(employees, calls) {
   };
 }
 
-function bootPayroll({ initialEmployees = [] } = {}) {
+function bootPayroll({ initialEmployees = [], embedded = false } = {}) {
   const nodes = {};
   const getEl = (id) => { if (!nodes[id]) nodes[id] = makeElement(id); return nodes[id]; };
   const { tabIds, tabEls, phoneTabEls, moreTabEls, stepBtnEls } = seedPayrollDom(getEl, nodes);
@@ -148,7 +149,10 @@ function bootPayroll({ initialEmployees = [] } = {}) {
   const docListeners = {};
   const sandbox = {
     AppView: { active: () => false },
-    window: { AppView: { active: () => false }, confirm: () => true, prompt: () => 'test' },
+    window: { AppView: { active: () => false }, confirm: () => true, prompt: () => 'test',
+      addEventListener() {}, self: null, top: embedded ? {} : null },
+    location: { search: '' },
+    URLSearchParams,
     document: {
       getElementById: getEl,
       querySelectorAll(sel) {
@@ -290,4 +294,57 @@ test('payroll: 4-step Add employee sheet/dialog validates on blur, hides Termina
   // Editing an existing employee reveals Termination date
   sandbox.openEmpForm('existing-1');
   assert.equal(nodes.f_term.hidden, false, 'Termination date shown when editing an existing employee');
+});
+
+
+test('cockpit filing actions prepare exact standalone links and perform no generation before confirmation', async () => {
+  const { sandbox, nodes, calls } = bootPayroll({ embedded: true });
+  await settle();
+  sandbox.selectModule('filing', false);
+  nodes.achRun.value = 'synthetic-run';
+  sandbox.document.getElementById('efwYear').value = '2025';
+  await sandbox.buildAch(false, {});
+  await sandbox.buildEfw2({});
+  for (const [output, href] of [
+    [nodes.achOut, '/api/payroll/?export=ach&run=synthetic-run'],
+    [nodes.efwOut, '/api/payroll/?export=efw2&year=2025'],
+  ]) {
+    assert.deepEqual(output.children.map(({ tagName, target, rel }) => [tagName, target, rel]), [
+      ['A', '_blank', 'noopener'],
+    ]);
+    assert.equal(output.children[0].href, href);
+  }
+  assert.ok(calls.every(({ method }) => method === 'GET'));
+});
+
+
+test('draft edits refresh history and each payroll field carries its employee and purpose', async () => {
+  const { sandbox, nodes } = bootPayroll();
+  await settle();
+  const run = { run_id: 'draft-run', period_start: '2026-11-15', period_end: '2026-11-28',
+    pay_date: '2026-12-04', status: 'draft', kind: 'regular', line_count: 1 };
+  const line = { employee_id: 'synthetic', first_name: 'Synthetic', last_name: 'Payroll',
+    comp_type: 'hourly', hours: 80, gross_cents: 160000 };
+  sandbox.fetch = async (url, opts = {}) => {
+    if (opts.method === 'PUT') {
+      assert.equal(url, '/api/payroll/runs/draft-run/lines/synthetic');
+      assert.equal(JSON.parse(opts.body).hours, 75);
+      line.hours = 75;
+      line.gross_cents = 150000;
+    }
+    const body = url === '/api/payroll/runs'
+      ? { runs: [{ ...run, total_gross_cents: line.gross_cents, total_net_cents: 128910 }] }
+      : { run, lines: [line] };
+    return { ok: true, status: 200, json: async () => body };
+  };
+  await sandbox.openRun('draft-run');
+  for (const label of ['Hours', 'Overtime hours', 'Bonus in dollars', 'Tips in dollars', 'Reimbursement in dollars']) {
+    assert.ok(nodes.runDetail.innerHTML.includes('aria-label="' + label + ' for Synthetic Payroll"'));
+  }
+  const originalQuery = sandbox.document.querySelectorAll;
+  sandbox.document.querySelectorAll = (selector) => selector === 'input.cell[data-emp="synthetic"]'
+    ? [{ dataset: { f: 'hours', emp: 'synthetic' }, value: '75' }] : originalQuery(selector);
+  await sandbox.lineChanged({ dataset: { emp: 'synthetic' } });
+  assert.ok(nodes.runList.innerHTML.includes('$1,500.00'));
+  assert.ok(nodes.runDetail.innerHTML.includes('$1,500.00'));
 });
