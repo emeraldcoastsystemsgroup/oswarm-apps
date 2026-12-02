@@ -7,6 +7,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Add Continuous Profile Learning & Eavesdrop Business Cards controller (/api/person-model/profile-cards, /api/person-model/recall) merged with ambient person endpoints.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.2.5 (lane mobilesweep1): opening a tab keeps it on screen in the phone's one sideways-scrolling tab row.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Complete the installation root’s authorized legacy profile import before rendering the private card view.
  */
 
 window.__OSHAL_SCREEN_CONTRACT__ = {
@@ -190,12 +191,16 @@ function mergeAmbientPeopleIntoCards(cards, ambientCards, ambientPeople) {
 
 async function loadProfileCards() {
   try {
-    const [pkgRes, kernelCardsRes, peopleRes] = await Promise.all([
+    const [profileResponse, kernelCardsRes, peopleRes] = await Promise.all([
       getJson('/profile-cards', PKG_API),
       getJson('/business-cards', API).catch(() => ({ ok: false, body: {} })),
       getJson('/people', API).catch(() => ({ ok: false, body: {} })),
     ]);
-    if (!pkgRes.ok) return;
+    if (!profileResponse.ok) return;
+    const pkgRes = profileResponse.body.legacyImportAvailable
+      ? await postJson('/profile-cards', { action: 'import_legacy' }, PKG_API)
+      : profileResponse;
+    if (!pkgRes.ok) throw new Error('The saved profile could not be imported. Please try again.');
     const selfProfile = pkgRes.body.selfProfile;
     const mergedCards = mergeAmbientPeopleIntoCards(
       pkgRes.body.cards || [],

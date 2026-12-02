@@ -6,6 +6,7 @@
 # 2 | maintainer@emeraldcoastsystemsgroup.com | Document Continuous Profile Learning and Eavesdrop Business Cards verification in ambient-recall-surface e2e case.
 # 3 | maintainer@emeraldcoastsystemsgroup.com | Set ambient-recall-surface level to browser to satisfy the closed Test Lab level enum.
 # 4 | maintainer@emeraldcoastsystemsgroup.com | 1.2.5: register phone-first-screen (lane mobilesweep1): the page in a stand-in Today at 412x915, 390x844, 360x780 and 1440x900.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Register two-person isolation and installation-root-only migration for profile facts and cards.
 version: 1
 cases:
   - id: package-readiness
@@ -66,4 +67,23 @@ cases:
       cleanup: Close the loopback server, the headless browser and the temporary dataDir.
     limits:
       timeoutMs: 90000
+    installation: never
+
+  - id: private-profile-ownership
+    name: Own profile, cards and legacy migration
+    purpose: Exercise the real profile and recall routes with separate synthetic callers and an explicit scoped kernel-store fixture.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/person-model-surface.test.cjs]
+    expected:
+      - PERSON-MODEL-PRIVATE-001 keeps a taught fact, card list and recall result in the acting person's private store. A second person cannot change the first person's fact.
+      - PERSON-MODEL-PRIVATE-002 restricts the former shared data import to the installation root and makes retries idempotent.
+    prerequisites: [runner:node, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Drop the request-scoped test store and remove its private synthetic legacy file and browser.
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
     installation: never

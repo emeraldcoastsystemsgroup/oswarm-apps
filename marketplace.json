@@ -3985,7 +3985,7 @@
       "suite": "ai-knowledge",
       "displayName": "Ambient Recall",
       "description": "Ask what someone said across your own ambient transcripts, maintain your continuously learned personal profile (identity, address, contact details, preferences, and household facts), and build Eavesdrop Business Cards for people in your conversations \u2014 exact counts, verbatim quoted receipts with assistant-voice playback, open asks and commitments beside their source quotes, per-person consent controls, and weekly topic trends. Opt-in, owner-private, no audio stored.",
-      "version": "1.2.6",
+      "version": "1.2.7",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],

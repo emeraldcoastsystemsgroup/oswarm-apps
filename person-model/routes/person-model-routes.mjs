@@ -7,12 +7,13 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Add Continuous Profile Learning and Eavesdrop Business Cards endpoints (GET/POST /api/person-model/profile-cards, GET/POST /api/person-model/recall) backed by OSHAL_PACKAGE_DATA_DIR.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.2.3: no house identifier in the defaults (open-work audit 2026-11-10): the owner's address comes only from OSHAL_OWNER_ADDRESS (no address fact without it), and the sample household facts and cards name no street address, no LAN address, no room device name and no real phone number. Guarded store-wide by scripts/no-house-identifiers.test.mjs.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Use the kernel person store for profile cards and recall, with a root-only legacy import.
  */
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { createProfileStore, emptyProfile, ownProfileActor } from './profile-store.mjs';
 
 const require = createRequire(import.meta.url);
 const express = require('express');
@@ -30,14 +31,6 @@ function resolvePackageRoot(ctx) {
     return fs.realpathSync(ctx.appPackageDir);
   }
   return fs.realpathSync(path.resolve(import.meta.dirname, '..'));
-}
-
-function resolveDataFile(ctx) {
-  const baseDir = (ctx && typeof ctx.dataDir === 'string' && ctx.dataDir.trim())
-    || (process.env.OSHAL_PACKAGE_DATA_DIR && process.env.OSHAL_PACKAGE_DATA_DIR.trim())
-    || path.join(os.tmpdir(), 'oshal-person-model-data');
-  fs.mkdirSync(baseDir, { recursive: true });
-  return path.join(baseDir, 'person-model-cards.json');
 }
 
 function readToolAsset(packageRoot, fileName) {
@@ -60,116 +53,6 @@ function validQuery(query) {
     return false;
   }
   return true;
-}
-
-function defaultSelfProfile() {
-  const stamp = '2026-11-08T06:00:00Z';
-  const fullName = process.env.OSHAL_OWNER_FULL_NAME || 'Workspace Owner';
-  const address = process.env.OSHAL_OWNER_ADDRESS || '';
-  const email = process.env.OSHAL_OWNER_EMAIL || 'maintainer@emeraldcoastsystemsgroup.com';
-  const phone = process.env.OSHAL_OWNER_PHONE || '(850) 555-0142';
-  return {
-    profileId: 'self-owner',
-    fullName,
-    address,
-    email,
-    phone,
-    role: 'Founder / Program Manager & SRE Lead',
-    organization: 'Emerald Coast Systems Group',
-    clearance: 'Verified Workspace Operator',
-    education: 'BS Computer Science & Computer Engineering · MBA',
-    continuousLearningEnabled: true,
-    updatedAt: stamp,
-    facts: [
-      ...(address ? [{ id: 'fact-address', category: 'identity', text: `Primary residence and mailing address: ${address}`, source: 'continuous-learning', learnedAt: stamp }] : []),
-      { id: 'fact-contact', category: 'contact', text: `Primary contact: ${email} · ${phone}`, source: 'continuous-learning', learnedAt: stamp },
-      { id: 'fact-org', category: 'work', text: 'Founder of Emerald Coast Systems Group (Verified Workspace Operator)', source: 'continuous-learning', learnedAt: stamp },
-      { id: 'fact-dev', category: 'preference', text: 'Prefers high-effort reasoning in Blue Developer mode with 30-minute thinking ceiling and instant <100ms Blue/Green promotion', source: 'continuous-learning', learnedAt: stamp },
-      { id: 'fact-invariant', category: 'architecture', text: 'Core platform invariant: Every workflow is a ticket, and every ticket is a workflow', source: 'continuous-learning', learnedAt: stamp },
-      { id: 'fact-home', category: 'household', text: 'Smart Home devices include a refrigerator with an inside camera and a TV with the Open Swarm app', source: 'continuous-learning', learnedAt: stamp },
-    ],
-  };
-}
-
-function defaultBusinessCards() {
-  return [
-    {
-      cardId: 'card-ella',
-      profileId: 'voice-ella',
-      name: 'Ella',
-      role: 'Family · Student Athlete',
-      organization: 'Household',
-      email: '',
-      phone: '',
-      relationship: 'Family',
-      source: 'eavesdrop',
-      utterances: 14,
-      lastHeardAt: '2026-11-07T21:15:00Z',
-      topics: ['volleyball', 'school trip', 'weekend practice', 'grocery snacks'],
-      openCommitments: ['Confirm Saturday volleyball tournament carpool time', 'Sign school trip permission slip'],
-      recentQuotes: [{ quote: 'Do we have practice before the volleyball match on Saturday?', capturedAt: '2026-11-07T21:15:00Z' }],
-      notes: 'Built automatically from household ambient voice diarization and transcript topics.',
-      updatedAt: '2026-11-07T21:15:00Z',
-    },
-    {
-      cardId: 'card-sam',
-      profileId: 'voice-sam',
-      name: 'Sam',
-      role: 'Family · Household Member',
-      organization: 'Household',
-      email: '',
-      phone: '',
-      relationship: 'Family',
-      source: 'eavesdrop',
-      utterances: 9,
-      lastHeardAt: '2026-11-07T19:40:00Z',
-      topics: ['school trip', 'movie night', 'family tv'],
-      openCommitments: ['Check itinerary for the upcoming school trip'],
-      recentQuotes: [{ quote: 'Can we put the game show on the TV tonight?', capturedAt: '2026-11-07T19:40:00Z' }],
-      notes: 'Built automatically from household ambient voice diarization and transcript topics.',
-      updatedAt: '2026-11-07T19:40:00Z',
-    },
-    {
-      cardId: 'card-ops-partner',
-      profileId: 'voice-ops-partner',
-      name: 'Defense Capture & Program Partner',
-      role: 'Capture Lead · Federal Programs',
-      organization: 'Agentic Federal / Partner Network',
-      email: 'maintainer@emeraldcoastsystemsgroup.com',
-      phone: '(850) 555-0199',
-      relationship: 'Colleague',
-      source: 'eavesdrop',
-      utterances: 22,
-      lastHeardAt: '2026-11-07T18:05:00Z',
-      topics: ['federal proposals', 'swarm deployment', 'trial consent perimeter', 'smart home automation'],
-      openCommitments: ['Review 30-day SaaS trial onboarding flow on trial.oswarm.ai'],
-      recentQuotes: [{ quote: 'Every workflow is a ticket, and every ticket is a workflow across the swarm.', capturedAt: '2026-11-07T18:05:00Z' }],
-      notes: 'Synthesized from engineering and program review transcripts.',
-      updatedAt: '2026-11-07T18:05:00Z',
-    },
-  ];
-}
-
-function loadStore(dataFile) {
-  try {
-    if (fs.existsSync(dataFile)) {
-      const parsed = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
-      if (parsed && typeof parsed === 'object' && parsed.selfProfile && Array.isArray(parsed.cards)) {
-        return parsed;
-      }
-    }
-  } catch {
-    // Fall back to fresh default store if corrupted
-  }
-  const initial = { selfProfile: defaultSelfProfile(), cards: defaultBusinessCards() };
-  saveStore(dataFile, initial);
-  return initial;
-}
-
-function saveStore(dataFile, store) {
-  const tmpFile = `${dataFile}.${process.pid}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(store, null, 2), 'utf8');
-  fs.renameSync(tmpFile, dataFile);
 }
 
 function parseListInput(val) {
@@ -302,6 +185,17 @@ function applyDeleteCard(store, body) {
   return { ok: true, action: 'delete_card' };
 }
 
+function applyProfileAction(action, state, body, now) {
+  switch (action) {
+    case 'teach_fact': return applyTeachFact(state, body, now);
+    case 'delete_fact': return applyDeleteFact(state, body, now);
+    case 'update_self': return applyUpdateSelf(state, body, now);
+    case 'upsert_card': return applyUpsertCard(state, body, now);
+    case 'delete_card': return applyDeleteCard(state, body);
+    default: return { error: 'unsupported_profile_action' };
+  }
+}
+
 function inferProfileAction(body) {
   if (typeof body.action === 'string' && body.action.trim()) return body.action.trim();
   if (body.fact || body.text) return 'teach_fact';
@@ -363,7 +257,7 @@ function formatRecallSummary(selfProfile, selfMatches, cardMatches, query) {
 export function createPersonModelSurfaceRoutes(ctx = {}) {
   const router = Router();
   const packageRoot = resolvePackageRoot(ctx);
-  const dataFile = resolveDataFile(ctx);
+  const profiles = createProfileStore(ctx);
 
   router.use(express.json({ limit: '256kb' }));
 
@@ -393,42 +287,54 @@ export function createPersonModelSurfaceRoutes(ctx = {}) {
     res.type(item.type).send(content);
   });
 
-  router.get('/profile-cards', (req, res) => {
-    const store = loadStore(dataFile);
-    const q = String(req.query?.q || '').trim().toLowerCase();
-    const cards = q
-      ? store.cards.filter((c) => JSON.stringify(c).toLowerCase().includes(q))
-      : store.cards;
+  const owned = handler => async (req, res) => {
+    const actor = ownProfileActor(req);
     res.setHeader('Cache-Control', 'private, no-store');
-    res.json({ ok: true, selfProfile: store.selfProfile, cards, stats: buildStoreStats(store) });
-  });
-
-  router.post('/profile-cards', (req, res) => {
-    const store = loadStore(dataFile);
-    const body = req.body && typeof req.body === 'object' ? req.body : {};
-    const action = inferProfileAction(body);
-    const nowIso = new Date().toISOString();
-    let outcome;
-    if (action === 'teach_fact') outcome = applyTeachFact(store, body, nowIso);
-    else if (action === 'delete_fact') outcome = applyDeleteFact(store, body, nowIso);
-    else if (action === 'update_self') outcome = applyUpdateSelf(store, body, nowIso);
-    else if (action === 'upsert_card') outcome = applyUpsertCard(store, body, nowIso);
-    else if (action === 'delete_card') outcome = applyDeleteCard(store, body);
-    else outcome = { error: 'unsupported_profile_action' };
-    if (outcome.error) {
-      res.status(400).json({ ok: false, error: outcome.error });
-      return;
+    if (!actor) return res.status(403).json({ error: 'person_model_owner_required' });
+    try {
+      await handler(req, res, actor);
+    } catch {
+      res.status(503).json({ error: 'person_model_private_store_unavailable' });
     }
-    saveStore(dataFile, store);
-    res.json({ ...outcome, selfProfile: store.selfProfile, cards: store.cards, stats: buildStoreStats(store) });
-  });
-
-  const handleRecall = (req, res) => {
-    const store = loadStore(dataFile);
-    const q = req.body?.q ?? req.body?.query ?? req.query?.q ?? req.query?.query ?? '';
-    res.json(runRecallSearch(store, q));
   };
 
+  router.get('/profile-cards', owned(async (req, res, actor) => {
+    const current = await profiles.own();
+    const state = current || emptyProfile();
+    const q = String(req.query?.q || '').trim().toLowerCase();
+    const cards = q ? state.cards.filter(card => JSON.stringify(card).toLowerCase().includes(q)) : state.cards;
+    const legacyImportAvailable = !current && profiles.legacyAvailable(actor);
+    res.json({ ok: true, selfProfile: state.selfProfile, cards, stats: buildStoreStats(state), legacyImportAvailable });
+  }));
+
+  router.post('/profile-cards', owned(async (req, res, actor) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const action = inferProfileAction(body);
+    if (action === 'import_legacy' && actor.kind !== 'root') {
+      return res.status(403).json({ error: 'person_model_root_required' });
+    }
+    await profiles.serialize(actor, async () => {
+      const current = await profiles.own();
+      if (action === 'import_legacy') {
+        const migration = current || profiles.legacy(actor);
+        if (!migration) return res.status(404).json({ error: 'person_model_legacy_profile_absent' });
+        if (!current) await profiles.put(migration);
+        return res.json({ ok: true, action, ...migration, stats: buildStoreStats(migration) });
+      }
+      const state = current || profiles.legacy(actor) || emptyProfile();
+      const nowIso = new Date().toISOString();
+      const outcome = applyProfileAction(action, state, body, nowIso);
+      if (outcome.error) return res.status(400).json({ ok: false, error: outcome.error });
+      await profiles.put(state);
+      return res.json({ ...outcome, ...state, stats: buildStoreStats(state) });
+    });
+  }));
+
+  const handleRecall = owned(async (req, res) => {
+    const state = await profiles.own() || emptyProfile();
+    const q = req.body?.q ?? req.body?.query ?? req.query?.q ?? req.query?.query ?? '';
+    res.json(runRecallSearch(state, q));
+  });
   router.get('/recall', handleRecall);
   router.post('/recall', handleRecall);
 
