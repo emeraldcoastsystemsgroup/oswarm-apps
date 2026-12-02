@@ -8,19 +8,22 @@
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Keep the required hero image visible, described and focusable on the identity step.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Verify the native worker availability notice leaves the saved source tools usable.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Check that staging captions and editing saved captions have distinct unavailable-worker guidance.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Verify the protected scorecard image action from the phone and report expired cells.
  */
 import {test,before,after} from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {fileURLToPath} from 'node:url';import {resolve} from 'node:path';
 const root=fileURLToPath(new URL('../',import.meta.url)),core=process.env.OSHAL_CORE_ROOT,platform=process.env.OSHAL_PLATFORM_ROOT;assert.ok(core&&platform,'Matching core and platform roots required.');
 const requireCore=createRequire(resolve(core,'package.json')),express=requireCore('express'),{chromium}=requireCore('playwright');let browser;
 const PNG_2X2=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mNk+M9QzwAEjDAGACCKAoFF72hGAAAAAElFTkSuQmCC','base64');
 before(async()=>{browser=await chromium.launch({headless:true});});after(async()=>{await browser?.close();});
-async function fixture(t,width=1280,metadata=true,worker=null){
+async function fixture(t,width=1280,metadata=true,worker=null,scorecard=null){
  const app=express(),writes=[],uploads=[],dataset=[],character={subject:'test-character',display_name:'Test character',trigger_word:'testcharacter',hero_image:'hero.png',ident_prompt:'A blue test character',storage_key:'owned-test'};
- app.use(express.json({limit:'8mb'}));app.get('/api/lora/ui',(_req,res)=>res.sendFile(resolve(root,'tools/lora.html')));
+ app.use(express.json({limit:'8mb'}));
+ scorecard?.install(app);
+ app.get('/api/lora/ui',(_req,res)=>res.sendFile(resolve(root,'tools/lora.html')));
  app.get('/api/lora/ui/photo-upload.mjs',(_req,res)=>res.type('application/javascript').sendFile(resolve(root,'tools/lora-photo-upload.mjs')));
  app.use('/shared/ui',express.static(resolve(platform,'src/shared/ui')));app.use('/cockpit',express.static(resolve(platform,'src/pages/cockpit')));
  app.get('/api/lora/characters/:subject/editor',(req,res)=>metadata?res.json({subject:req.params.subject,characterId:'11111111-1111-4111-8111-111111111111',displayName:character.display_name,revision:0,canConfigure:true,canExecute:false}):res.status(403).json({error:'Fixture source editor unavailable; saved evidence remains readable.'}));
- app.get('/api/lora/characters',(_req,res)=>res.json({characters:[character]}));app.get('/api/lora/models',(_req,res)=>res.json({models:[]}));app.get('/api/lora/dataset',(_req,res)=>res.json({images:dataset}));
+ app.get('/api/lora/characters',(_req,res)=>res.json({characters:[character]}));app.get('/api/lora/models',(_req,res)=>res.json({models:scorecard?.models??[]}));app.get('/api/lora/dataset',(_req,res)=>res.json({images:dataset}));
  app.post('/api/lora/dataset/upload',(req,res)=>{uploads.push(req.body);const created=(req.body.photos||[]).map((p,idx)=>{const id=`00000000-0000-4000-8000-00000000000${dataset.length+idx+1}`;const bytes=Buffer.from(String(p.dataBase64||'').replace(/^data:[^,]+,/,''),'base64');const row={id,filename:`${p.name||'photo'}.png`,media_type:'image/png',byte_size:bytes.length,caption:p.caption,status:'queued',has_preview:true,caption_revision:0,applied_revision:null,caption_status:'queued',_bytes:bytes};dataset.unshift(row);return{id,filename:row.filename,caption:row.caption,status:'queued'};});res.status(201).json({status:'staged',count:created.length,photos:created,message:`${created.length} photos staged.`});});
  app.get('/api/lora/dataset/:imageId/caption',(req,res)=>{
   const row=dataset.find(item=>item.id===req.params.imageId);
@@ -126,5 +129,53 @@ test('MEDIA-LORA-NATIVE-WORKER-STATUS-001 names the missing native executor and 
  assert.match(await page.locator('#captionReceipt').textContent(),/Source revision 0 · No worker caption confirmed · queued/);
  assert.equal(await page.locator('#editSavedCaption').inputValue(),'Saved synthetic reference');
  assert.equal(writes.length,0);
+ assert.deepEqual(errors,[]);
+});
+
+test('MEDIA-LORA-SCORECARD-IMAGE-HANDOFF-004 sends a hosted cell from a phone through its protected source',async t=>{
+ const minted=[], types=[];
+ let expired=false;
+ const scorecard={
+  models:[{version:3,status:'scored',overall:0.8}],
+  install(app){
+   app.get('/api/lora/scorecard',(_req,res)=>res.json({
+    scorecard:{cells:[
+     {cell:'front | soft',score:0.8},
+     {cell:'side | soft',score:0.6,image:'/not-a-hosted-source'},
+     {cell:'back | soft',score:0.7},
+    ]},
+    hostedCells:[0,2],
+   }));
+   app.get('/api/lora/cell-image',(req,res)=>{
+    const {subject,version,cell}=req.query;
+    if(subject!=='test-character'||version!=='3'||(cell!=='0'&&(cell!=='2'||expired))) return res.status(404).end();
+    res.set('cache-control','private,no-store').type('image/png').send(PNG_2X2);
+   });
+   app.get('/api/artifacts/send-to.js',(_req,res)=>res.sendFile('src/pages/cockpit/js/components/send-to.js',{root:platform}));
+   app.get('/api/artifacts/actions',(req,res)=>{
+    types.push(req.query.type);
+    res.json({actions:[{app:'create',id:'image-layer',label:'Add image layer in Create',mode:'open'}]});
+   });
+   app.post('/api/artifacts/handles',(req,res)=>{minted.push(req.body);res.status(201).json({ref:'art_scorecardfixture'});});
+   app.get('/cockpit/',(_req,res)=>res.send('<title>Create receiver fixture</title>'));
+  },
+ };
+ const {page,errors}=await fixture(t,390,true,false,scorecard);
+ await page.locator('[data-home-index]').filter({hasText:'Test character'}).tap();
+ await page.locator('[data-step="scorecards"]').tap();
+ const gallery=page.locator('#gallery');
+ await gallery.getByText('Scorecard · v3 · 3 cells',{exact:true}).waitFor();
+ assert.equal(await gallery.getByText('no hosted image',{exact:true}).count(),1);
+ assert.equal(await gallery.getByRole('button',{name:/Send scorecard image/}).count(),2);
+ expired=true;
+ await gallery.getByRole('button',{name:'Send scorecard image 3 to…',exact:true}).tap();
+ await gallery.getByRole('status').filter({hasText:'This scorecard image is no longer available.'}).waitFor();
+ assert.deepEqual(types,[]);
+ assert.deepEqual(minted,[]);
+ await gallery.getByRole('button',{name:'Send scorecard image 1 to…',exact:true}).tap();
+ await page.getByRole('button',{name:'Add image layer in Create',exact:true}).tap();
+ await page.waitForURL('**/cockpit/?app=create&artifact=art_scorecardfixture&artifactAction=image-layer');
+ assert.deepEqual(types,['image/png']);
+ assert.deepEqual(minted,[{source:'/api/lora/cell-image?subject=test-character&version=3&cell=0',type:'image/png',name:'lora-v3-cell-1.png'}]);
  assert.deepEqual(errors,[]);
 });

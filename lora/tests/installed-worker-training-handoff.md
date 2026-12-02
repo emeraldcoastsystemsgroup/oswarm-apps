@@ -1,0 +1,11 @@
+# Train and validate an owned LoRA character
+
+Test Lab case `lora:installed-worker-training-handoff`. Evidence marker `MEDIA-LORA-INSTALLED-WORKER-TRAINING-003`.
+
+Start on the approved Blue installation. Record the exact kernel and package version and the selected GPU runtime, pinned base model, approved training profile and available capacity. Use a disposable ordinary `lora:trainer` and a separate ungranted fixture identity. Use a licensed synthetic character dataset. If native execution is unavailable or the worker lease is missing, record the exact notice and leave the live worker phases open.
+
+1. Open LoRA Studio and create one fictional character with the agreed base model. In **Dataset → Upload photos**, import and crop the synthetic set. Confirm one exact worker acknowledgement against the original image digest and its source revision. Edit that caption, save it, wait for the new applied worker revision, then reload the character and verify the exact changed text and revision in the dataset.
+2. Verify the worker is configured for the approved profile, then use **Train** once. Follow the exact owned training job from the matching worker claim to its terminal result. Verify the new artifact from the worker's declared output, its size and SHA-256, and inspect the Safetensors structure without executing the file. Record the model version and applied dataset revision beside the job.
+3. On that exact latest model version, use **Validate latest** once with the approved fixed validation inputs. Open the **Scorecards** gallery, reopen after reload, and independently decode a protected hosted image from the exact version. The separate ungranted identity must be refused on that image. Record the version, cell, seed when available, dimensions and digest.
+4. Use the offered receiving workflow for the exact hosted validation image. Save and reopen the receiving artifact, then compare its protected image to the verified scorecard image. Record any missing receiver control as an open handoff and retain the completed training and validation evidence separately.
+5. Retire only the new fixture character and version, its exact worker artifacts and test sessions using the supported controls. Verify the old dispatch grant and browser token are refused. Close only the fixture tabs and retain the named receipts.

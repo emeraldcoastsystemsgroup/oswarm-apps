@@ -8,9 +8,11 @@
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.17.8 (Roger, 2026-11-17, production: Create's Portrait screen opened Create's concierge): the page carries Portrait Studio's own concierge, the one chat window, in the shared editor. With no portraits the studio still opens on Step 1 with Add a photo in the top third; the concierge is there, closed on a desktop so the work keeps its width and off screen on a phone until its bottom bar's Concierge is pressed, and it reads the same registered document session.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Report actual decode refusals at the photo picker and keep the previously selected crop.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Verify unreadable-photo feedback stays fully visible on a phone and leaves the crop retryable.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Verify rejected and stalled wake-status requests release the preserved portrait draft for a manual retry.
  */
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
@@ -40,7 +42,7 @@ async function fixture(t,{width=412,height=915,phone=true,portraits=[],provider=
   app.get('/api/portrait-studio/catalog',(_q,res)=>res.json(clientCatalog()));
   app.get('/api/portrait-studio/portraits',(_q,res)=>res.json({portraits}));
   app.get('/api/portrait-studio/source-projects',(_q,res)=>res.json({projects:[]}));
-  app.post('/api/portrait-studio/portraits',multer({storage:multer.memoryStorage()}).single('photo'),(req,res)=>{posts.push({fields:req.body,bytes:req.file?.size||0});const [code,body]=answer?answer(posts.length):[202,{portraitId:'fake-'+posts.length,status:'queued'}];res.status(code).json(body);});
+  app.post('/api/portrait-studio/portraits',multer({storage:multer.memoryStorage()}).single('photo'),(req,res)=>{posts.push({fields:req.body,bytes:req.file?.size||0,sha256:req.file?createHash('sha256').update(req.file.buffer).digest('hex'):null});const [code,body]=answer?answer(posts.length):[202,{portraitId:'fake-'+posts.length,status:'queued'}];res.status(code).json(body);});
   app.get('/api/artifacts/picker.js',(_q,res)=>res.type('js').send('window.oshalArtifactPicker=undefined;'));
   app.use((_q,res)=>res.status(404).json({error:'outside_fixture'}));
   const server=app.listen(0,'127.0.0.1');await new Promise(done=>server.once('listening',done));
@@ -261,6 +263,53 @@ test('F15: one press makes the portrait when the first answer only woke the imag
   assert.equal(posts[0].fields.style,posts[1].fields.style);assert.equal(posts[0].bytes,posts[1].bytes);
   assert.equal(await page.locator('#generateBtn').isDisabled(),false);assert.deepEqual(errors,[]);
 });
+
+for(const failure of ['rejected','stalled']){
+  test('MEDIA-PORTRAIT-WAKE-TIMEOUT-005 preserves the draft after a '+failure+' wake status read',async t=>{
+    const {page,posts,errors}=await fixture(t,{width:390,height:844,
+      provider:{configured:true,provider:'fixture',detail:'the local image model is asleep; the first image wakes it'},
+      answer:n=>n===1?[503,{error:'portrait_generation_failed',detail:'the image model is starting'}]
+        :[201,{portraitId:'explicit-retry',status:'done'}]});
+    await toStepThree(page);
+    await page.locator('#notes').fill('Retain this portrait brief');
+    await page.clock.install();
+    const statusRead=Promise.withResolvers();
+    let wakeReads=0;
+    await page.route('**/api/portrait-studio/provider',async route=>{
+      if(!posts.length){ await route.continue(); return; }
+      wakeReads++;
+      if(failure==='rejected'){ await route.abort('failed'); statusRead.resolve(null); return; }
+      statusRead.resolve(route);
+    });
+    const generate=page.locator('#generateBtn');
+    const status=page.locator('#genStatus');
+    await generate.click();
+    await status.filter({hasText:'Waking the image model'}).waitFor();
+    const held=await statusRead.promise;
+    assert.equal(posts.length,1);
+    assert.equal(await generate.isDisabled(),true);
+    const aborted=held? page.waitForEvent('requestfailed',request=>request.url().endsWith('/provider')).catch(()=>null):null;
+    await page.clock.fastForward(180_100);
+    await status.filter({hasText:'The image model did not wake within 3 minutes.'}).waitFor({timeout:2000});
+    if(held){
+      assert.ok(await aborted,'the pending provider status read was cancelled');
+      await held.fulfill({json:{configured:true,ready:true}}).catch(()=>{});
+    }
+    const readsAtTimeout=wakeReads;
+    await page.clock.runFor(6000);
+    assert.equal(wakeReads,readsAtTimeout,'wake polling stops at the deadline');
+    assert.equal(posts.length,1,'an unavailable or late status must never resend after the deadline');
+    assert.equal(await page.locator('#notes').inputValue(),'Retain this portrait brief');
+    assert.equal(await generate.isEnabled(),true);
+    await page.unroute('**/api/portrait-studio/provider');
+    await generate.click();
+    await status.filter({hasText:'Done! Your portrait is in Your portraits.'}).waitFor();
+    assert.equal(posts.length,2);
+    assert.deepEqual({ ...posts[1].fields },{ ...posts[0].fields });
+    assert.equal(posts[1].sha256,posts[0].sha256);
+    assert.deepEqual(errors,[]);
+  });
+}
 
 test('1.17.4: Step 1 cropper stays bounded for landscape and tall portrait photos with Next: Style on screen',async t=>{
   for(const [width,phone] of [[412,true],[1440,false]]){

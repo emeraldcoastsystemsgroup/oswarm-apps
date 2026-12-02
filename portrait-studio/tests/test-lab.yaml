@@ -9,6 +9,7 @@
 # 5 | maintainer@emeraldcoastsystemsgroup.com | Check that the phone toolbar cannot clip a wrapped photo warning.
 # 6 | maintainer@emeraldcoastsystemsgroup.com | Register live local generation, protected PNG verification and the reopened Create image layer.
 # -----------------------------------------------------------------------------
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Register timeout recovery for rejected and stalled image model wake status checks.
 version: 1
 cases:
   - id: package-readiness
@@ -305,6 +306,7 @@ cases:
       - Generate is drawn, on screen and uncovered at Step 3 for everyone; without the create permission or without an image model it is disabled with one line beside it saying why and what makes it work (Roger, 2026-11-06, F15).
       - The stepper is numbered circles with the current step filled; Step 1 names the next two steps; each step bar is marked data-ef-floating; the native kernel's asleep answer shows the line beside Generate.
       - A press whose first answer only woke the image model waits for it and sends the same portrait once more, removing the empty record the wake left.
+      - MEDIA-PORTRAIT-WAKE-TIMEOUT-005 stops after three minutes when wake status rejects or stalls, preserves the draft and offers one manual retry.
       - APP-PORTRAIT-PHOTO-DECODE-001 names invalid PNG and HEIC files, keeps an existing crop and makes no generation request.
       - APP-PORTRAIT-PHOTO-REFUSAL-VISIBLE-001 keeps every line of a wrapped refusal above the phone toolbar at 390 by 844 pixels, and opens the same chooser via its visible retry action.
       - "Uploading landscape or tall portrait photos keeps Step 1's crop canvas bounded (<=460x340px) with Next: Style on screen, and Step 3 pairs a live cropped/generated preview beside a two-column minor-adjustment grid with Generate on screen."

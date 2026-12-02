@@ -27,8 +27,29 @@
 # 25 | maintainer@emeraldcoastsystemsgroup.com | Register APP-LORA-CAPTION-CONFIRMATION-001 in the shared dataset tool and real editor browser case.
 # 26 | maintainer@emeraldcoastsystemsgroup.com | Register MEDIA-LORA-NATIVE-WORKER-STATUS-001 in the browser workspace case.
 # 27 | maintainer@emeraldcoastsystemsgroup.com | Register the queued-caption import prerequisite in the browser workspace case.
+# 28 | maintainer@emeraldcoastsystemsgroup.com | Register an approved GPU training, worker-confirmed edit and owned validation handoff.
+# 29 | maintainer@emeraldcoastsystemsgroup.com | Register the protected hosted scorecard image handoff and expired source refusal.
 version: 1
 cases:
+  - id: installed-worker-training-handoff
+    name: Train and validate an owned LoRA character on an approved worker
+    purpose: >-
+      Follow the signed-in recipe for an approved native GPU worker, an actual caption
+      acknowledgement, one trained model version, an independently decoded scorecard
+      image and the offered receiving workflow.
+    level: live
+    runner: {kind: external, scope: package, files: [tests/installed-worker-training-handoff.md]}
+    expected:
+      - MEDIA-LORA-INSTALLED-WORKER-TRAINING-003 ties the saved caption edit and worker acknowledgement to the same original bytes and source revision after reopening.
+      - A single approved training claim produces a new model artifact for that applied dataset revision. Validation produces a decodable hosted scorecard image on the exact version.
+      - The offered receiving workflow saves and reopens the verified validation artifact. An ungranted fixture identity is refused on protected reads.
+    prerequisites: [install:lora, browser:chromium, credential:lora-acceptance-owner, device:approved-lora-gpu-worker, runtime:native-lora-executor, runtime:safetensors-inspector]
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: Retire only the fixture character, version, worker artifacts and sessions. Restore its dedicated worker lease and remove only the temporary local evidence copies.
+    limits: {timeoutMs: 3600000, maxMemoryMb: 1024}
+    installation: never
   - id: character-required-fields
     name: Save character names an empty required field
     purpose: Run the page's own requiredGaps and saveCharacter over a labelled form double.
@@ -355,6 +376,7 @@ cases:
       - Train, Validate, Improve and Overnight are withheld unless GET /worker reports a GPU worker, and offered when it does.
       - MEDIA-LORA-NATIVE-WORKER-STATUS-001 explains unavailable native GPU training and sync while leaving device photo uploads available.
       - MEDIA-LORA-QUEUED-CAPTION-GUIDANCE-002 distinguishes saving the initial photo caption from editing it after the original finishes importing.
+      - MEDIA-LORA-SCORECARD-IMAGE-HANDOFF-004 sends a hosted cell through the exact protected source path to Create and explains when the cell expires.
       - Shared properties edit the actual source controls without horizontal overflow or provider calls.
     prerequisites: [runner:node, browser:chromium, source:core-dependencies, source:kernel-shared-ui]
     sideEffects: fixture-write

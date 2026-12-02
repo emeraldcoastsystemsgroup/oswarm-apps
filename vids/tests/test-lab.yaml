@@ -12,8 +12,27 @@
 # 10 | maintainer@emeraldcoastsystemsgroup.com | Register the saved-jobs refresh lifecycle.
 # 12 | maintainer@emeraldcoastsystemsgroup.com | Register MEDIA-VIDS-NATIVE-WORKER-STATUS-001 in the workspace and tool-parity cases.
 # 13 | maintainer@emeraldcoastsystemsgroup.com | Register the finished-export permission controls in the phone workspace case.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | Register an approved provider clip, private finished export and reopened Video timeline.
 version: 1
 cases:
+  - id: installed-worker-render-handoff
+    name: Render one private Vids clip and reopen it in Video
+    purpose: >-
+      Save a synthetic brief in the installed app, render it on the approved signed-in
+      worker, verify the private finished MP4 and reopen the exact clip in Video.
+    level: live
+    runner: {kind: external, scope: package, files: [tests/installed-worker-render-handoff.md]}
+    expected:
+      - MEDIA-VIDS-INSTALLED-WORKER-RENDER-003 ties one approved worker claim and completed render to the exact owned brief and job.
+      - The private finished export plays and decodes in full. A separate ungranted identity is refused.
+      - The reopened Video timeline holds the same protected MP4 bytes and shows its actual duration.
+    prerequisites: [install:vids, install:video, browser:chromium, credential:vids-acceptance-owner, device:approved-vids-worker, provider:approved-google-vids, runtime:ffmpeg-ffprobe]
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: Retire the exact owned job, export and receiving project. Release the worker grant, revoke fixture sessions and close only the test tabs.
+    limits: {timeoutMs: 900000, maxMemoryMb: 1024}
+    installation: never
   - id: package-readiness
     name: Vids package readiness
     purpose: Read package metadata without starting a worker or accessing user artifacts.

@@ -19,6 +19,7 @@
   15 | maintainer@emeraldcoastsystemsgroup.com | Show the required hero image reference in Identity and explain where the file must already exist.
   16 | maintainer@emeraldcoastsystemsgroup.com | Explain when installed GPU training and caption sync have no native worker executor.
   17 | maintainer@emeraldcoastsystemsgroup.com | Distinguish an initial caption from edits to a photo still waiting for import.
+  18 | maintainer@emeraldcoastsystemsgroup.com | Share a hosted scorecard image through the owner-protected artifact path.
 -->
 <html lang="en" data-theme="light-blue" data-ds-category="studio" data-ds-first-action="tap">
 <head>
@@ -27,6 +28,7 @@
 <title>LoRA Studio · Open Swarm</title>
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
 <script src="/shared/ui/js/surface-theme.js"></script>
+<script src="/api/artifacts/send-to.js" defer></script>
 <!-- Audience view (ADR-164 D6). The Home shell opens this page with ?audience=family: the signed-in account's saved
      characters in plain words, from this package's own GET /api/lora/home-summary (owner-scoped and side-effect free:
      three counts and the three newest characters with their latest recorded version and score), painted by the shared
@@ -191,6 +193,7 @@
   .cell { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:8px; font-size:12px; }
   .cell .cs { font-weight:700; font-size:14px; } .cell .cm { color:var(--muted); margin-top:2px; }
   .cell img { width:100%; border-radius:10px; margin-bottom:6px; background:var(--panel2); }
+  .cell .cell-send { min-height:44px; width:100%; margin-top:6px; }
   .result { margin-top:12px; padding:10px 14px; border-radius:10px; font-size:14px; display:none; background:var(--panel); border:1px solid var(--ctrl-line); color:var(--text); }
   .result.ok { border-color:var(--accent2); display:block; }
   .result.err { border-color:var(--status-error,#dc2626); display:block; }
@@ -1044,21 +1047,57 @@ async function loadVersions(subject){
   renderVersions(subject);
 }
 
+async function shareScorecardImage(button, source, version, index){
+  const status=button.nextElementSibling;
+  status.textContent='';
+  if(typeof window.oshalSendTo!=='function'){
+    status.textContent='Image sharing is unavailable here.';
+    return;
+  }
+  button.disabled=true;
+  try{
+    const response=await fetch(source,{credentials:'same-origin',cache:'no-store',redirect:'error'});
+    const type=(response.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
+    void response.body?.cancel().catch(()=>{});
+    if(!response.ok||!['image/png','image/jpeg'].includes(type)){
+      status.textContent='This scorecard image is no longer available.';
+      return;
+    }
+    const extension=type==='image/jpeg'?'jpg':'png';
+    if(button.isConnected&&STEP==='scorecards') window.oshalSendTo({
+      source,type,name:'lora-v'+version+'-cell-'+(index+1)+'.'+extension,
+    },button);
+  }catch(error){
+    status.textContent='Could not open the image sharing menu. Try again.';
+  }finally{
+    button.disabled=false;
+  }
+}
+
 async function gallery(subject, version){
-  $('gallery').dataset.version=String(version);
-  $('gallery').innerHTML='<div class="spin">Loading scorecard…</div>';
+  const view=$('gallery');
+  view.dataset.version=String(version);
+  view.innerHTML='<div class="spin">Loading scorecard…</div>';
+  const loading=view.firstElementChild;
   const { ok, j } = await api('/scorecard?subject='+encodeURIComponent(subject)+'&version='+version);
+  if(SEL!==subject||view.firstElementChild!==loading) return;
   if(!ok){ empty('gallery',j.error||'No scorecard'); return; }
   const cells = Array.isArray(j.scorecard&&j.scorecard.cells)?j.scorecard.cells:[];
   const hosted = new Set((Array.isArray(j.hostedCells)?j.hostedCells:[]).map(safeInt).filter(i=>i!=null));
-  $('gallery').innerHTML = `<div class="lbl" style="margin-top:18px">Scorecard · v${version} · ${cells.length} cells</div>
+  view.innerHTML = `<div class="lbl" style="margin-top:18px">Scorecard · v${version} · ${cells.length} cells</div>
     <div class="cells">${cells.map((c,index)=>{ const image=hosted.has(index)?hostedCellImageUrl(subject,version,index):''; return `
       <div class="cell">
-        ${image?`<img src="${esc(image)}" loading="lazy" referrerpolicy="no-referrer" />`:'<div class="cm">no hosted image</div>'}
+        ${image?`<img src="${esc(image)}" alt="Scorecard image ${index+1}" loading="lazy" referrerpolicy="no-referrer" />`:'<div class="cm">no hosted image</div>'}
         <div class="cs">${fmt(c.score!=null?c.score:(0.6*c.identity+0.4*c.quality))}</div>
         <div class="cm">${esc(String(c.cell||'').replace(/\|/g,' · '))}</div>
         <div class="cm">id ${fmt(c.identity)} · q ${fmt(c.quality)}</div>
+        ${image?`<button type="button" class="btn ghost sm cell-send" data-no-glass data-cell-send="${index}" aria-label="Send scorecard image ${index+1} to…">Send to…</button><div class="cm" role="status"></div>`:''}
       </div>`;}).join('')}</div>`;
+  view.querySelectorAll('[data-cell-send]').forEach(button=>{
+    const index=Number(button.dataset.cellSend);
+    const source=hostedCellImageUrl(subject,version,index);
+    button.addEventListener('click',()=>void shareScorecardImage(button,source,version,index));
+  });
 }
 
 async function keepBest(subject, version){

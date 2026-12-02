@@ -25,6 +25,8 @@
 # 18 | maintainer@emeraldcoastsystemsgroup.com | 1.10.11: report saved captions separately from confirmed worker captions in the editor and read tools.
 # 19 | maintainer@emeraldcoastsystemsgroup.com | 1.10.12: Show when the native installation cannot sync a worker or run GPU training.
 # 20 | maintainer@emeraldcoastsystemsgroup.com | 1.10.12: Explain the original import prerequisite for editing a staged photo caption.
+# 21 | maintainer@emeraldcoastsystemsgroup.com | 1.10.13: Register approved GPU training and validation acceptance.
+# 22 | maintainer@emeraldcoastsystemsgroup.com | 1.10.14: Share hosted scorecard images through the existing owner-protected artifact registry.
 # -----------------------------------------------------------------------------
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — lora ("LoRA Studio")
@@ -80,7 +82,7 @@ displayName: LoRA Studio
 description: >-
   Owned character identity and dataset captions with in-place editing, worker-confirmed
   synchronization and guarded training.
-version: 1.10.12
+version: 1.10.14
 status: active
 
 source:

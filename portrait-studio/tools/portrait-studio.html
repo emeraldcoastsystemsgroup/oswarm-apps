@@ -19,6 +19,7 @@ CHANGE LOG
 16 | maintainer@emeraldcoastsystemsgroup.com | Explain unreadable photo files next to the picker while retaining the active crop.
 17 | maintainer@emeraldcoastsystemsgroup.com | Open the saved-source library from a fresh editor and preserve reload for an open source.
 17 | maintainer@emeraldcoastsystemsgroup.com | Show the full recovery message and retry action in the sticky Photo step bar.
+18 | maintainer@emeraldcoastsystemsgroup.com | Bound local model wake polling even when its status request rejects or stalls.
 
   Portrait Studio — upload a photo, crop the head, generate a portrait.
   Three modes: Professional (studio headshot), Character (the fun side:
@@ -1803,13 +1804,35 @@ if (!window.AppView || !AppView.active()) (function () {
     setStatus('Waking the image model. Your portrait starts by itself in about a minute.');
     if (wakeId && can('delete')) fetch(API + '/portraits/' + encodeURIComponent(wakeId), { method: 'DELETE' }).catch(function () { });
     var deadline = Date.now() + 180000;
-    (function check() {
-      fetch(API + '/provider', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
-        if (j.configured && !engineAsleep(j)) { setStatus('The image model is awake. Making your portrait…'); sendPortrait(fd, true); return; }
-        if (Date.now() > deadline) { state.generating = false; updateGenerateBtn(); refreshGallery(); setStatus('The image model did not wake within 3 minutes. Press Generate to try again.', true); return; }
-        setTimeout(check, 5000);
-      }).catch(function () { setTimeout(check, 5000); });
-    })();
+    var controller = new AbortController();
+    var retryTimer;
+    function wakeTimedOut() {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      clearTimeout(retryTimer);
+      state.generating = false;
+      updateGenerateBtn();
+      refreshGallery();
+      setStatus('The image model did not wake within 3 minutes. Press Generate to try again.', true);
+    }
+    var deadlineTimer = setTimeout(wakeTimedOut, deadline - Date.now());
+    async function check() {
+      var provider = null;
+      try {
+        var response = await fetch(API + '/provider', { cache: 'no-store', signal: controller.signal });
+        if (response.ok) provider = await response.json();
+      } catch (error) { /* Try the status read again within the original wake window. */ }
+      if (controller.signal.aborted) return;
+      if (Date.now() >= deadline) { wakeTimedOut(); return; }
+      if (provider && provider.configured && !engineAsleep(provider)) {
+        clearTimeout(deadlineTimer);
+        setStatus('The image model is awake. Making your portrait…');
+        sendPortrait(fd, true);
+        return;
+      }
+      retryTimer = setTimeout(check, 5000);
+    }
+    check();
   }
 
   // ── gallery ────────────────────────────────────────────────────────────────
