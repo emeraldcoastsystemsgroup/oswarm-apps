@@ -1278,7 +1278,7 @@
       "suite": "ai-creative",
       "displayName": "Create",
       "description": "Generate a picture from a sentence, or draw one in editable layers. Create is also the front door to the studios you already have: a single home page that shows what you were working on and one tap to pick up where you left off in each. The studios do their own work, not Create: AI Office makes decks, documents and workbooks, Portrait Studio portraits from your photos, Video Studio short videos, Creative Studio story episodes, LoRA Studio LoRA characters, Scan to Print 3D scans and Brand Graphics brand intro clips.",
-      "version": "1.20.9",
+      "version": "1.20.10",
       "theme": "create",
       "dependencies": {
         "apps": [],
@@ -1511,7 +1511,7 @@
       "suite": "ai-finance",
       "displayName": "Kalshi Prediction Markets",
       "description": "Browse Kalshi's open event contracts with a verdict on every one, and ask the quant why a bet is bad or good. Every open market is weighed the same way \u2014 its calibrated true probability (from settled-market history) versus price plus fees \u2014 and the markets with an edge are ranked with Kelly-sized stakes and explicit risk flags. Portfolio view and order placement ride the per-user connector, confirm-gated and demo-exchange-first (KALSHI_LIVE_ENABLED gates live money; every order and refusal is audited).",
-      "version": "1.10.5",
+      "version": "1.10.6",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],

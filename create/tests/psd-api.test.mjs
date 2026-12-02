@@ -73,7 +73,12 @@ test('real PSD original/image/project transactions, owner boundaries and indepen
     assert.equal(edit.status, 201, JSON.stringify(edit.body)); assert.equal(edit.body.project.revision, 2);
     const reopened = await api.call(`/projects/${imported.id}`); assert.equal(reopened.body.project.document.layers.find(l => l.id === 'psd-1').opacity, .25);
     assert.equal((await api.call(`/projects/${imported.id}/operations`, 'POST', { baseRevision: 1, operations: [{ type: 'update', id: 'psd-1', patch: { opacity: .8 } }] })).status, 409);
-    const response = await fetch(api.origin + `/api/create/projects/${imported.id}/psd-original`); assert.equal(response.status, 200); assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+    const original = api.origin + `/api/create/projects/${imported.id}/psd-original`;
+    const response = await fetch(original); assert.equal(response.status, 200); assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+    assert.match(response.headers.get('Content-Type'), /^image\/vnd\.adobe\.photoshop/);
+    const attachment = await fetch(original+'?download=1');
+    assert.equal(attachment.status, 200); assert.match(attachment.headers.get('Content-Type'), /^application\/octet-stream/);
+    assert.deepEqual(Buffer.from(await attachment.arrayBuffer()), bytes);
     const old = await api.call(`/projects/${imported.id}/revisions/1`); assert.equal(old.body.project.document.layers.find(l => l.id === 'psd-1').opacity, 1);
     const metadata = await api.call(`/projects/${imported.id}/psd-source`); assert.equal(metadata.body.source.sha256, digest(bytes)); assert.equal(metadata.body.source.importedRevision, 1);
     await assert.rejects(ownerSql('UPDATE create_psd_sources SET sha256=$1 WHERE project_id=$2', ['a'.repeat(64), imported.id]), /immutable/);

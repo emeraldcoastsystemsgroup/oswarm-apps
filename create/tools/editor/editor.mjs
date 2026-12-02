@@ -17,6 +17,7 @@
  * 16 | maintainer@emeraldcoastsystemsgroup.com | 1.20.3: bind Flip horizontal and Flip vertical toggle controls to validated undoable layer updates.
  * 17 | maintainer@emeraldcoastsystemsgroup.com | 1.20.5: bind Left/Center/Right text alignment buttons (#textAlignLeft, #textAlignCenter, #textAlignRight) to validated undoable text layer align updates.
  * 18 | maintainer@emeraldcoastsystemsgroup.com | Commit an image name explicitly with Enter or the normal field change.
+ * 19 | maintainer@emeraldcoastsystemsgroup.com | Open the standalone export menu on the exact prepared revision.
  */
 import { $, state, edit, notify, subscribe, handle, api, error, openDocument } from './editor-state.mjs';
 import { render, fitCanvas, paint } from './editor-view.mjs';
@@ -230,11 +231,23 @@ async function start() {
   void bindEditorHandoff().catch(failure => error(`The concierge cannot synchronize this document: ${failure.message}`));
   try {
     const result = await api('/permissions'); state.permissions = result.permissions || {};
-    const id = new URLSearchParams(location.search).get('project');
+    const query = new URLSearchParams(location.search);
+    const id = query.get('project'), exportRevision = query.get('exportRevision');
     if (id && /^[a-f0-9-]{36}$/i.test(id) && state.permissions.read) {
-      const { project } = await api(`/projects/${id}`); openDocument(project.document, project);
+      const { project } = await api(`/projects/${id}`);
+      if (exportRevision && String(project.revision) !== exportRevision) {
+        throw new Error('The saved revision changed. Prepare the export again from the Image menu.');
+      }
+      openDocument(project.document, project);
     }
-    state.loading = false; notify(); void loadRegionProvider(); await brandReady; acceptIncomingTemplate(); await acceptIncomingArtifact();
+    state.loading = false; notify();
+    if (exportRevision && state.id && state.permissions.export && !window.frameElement?.hasAttribute('sandbox')) {
+      const format = query.get('format');
+      const action = new Map([['image/png','exportPng'],['image/jpeg','exportJpeg'],['svg','exportSvg'],['json','exportJson']]).get(format);
+      $('exportMenu').open = true;
+      if (action) $(action)?.focus({preventScroll:true});
+    }
+    void loadRegionProvider(); await brandReady; acceptIncomingTemplate(); await acceptIncomingArtifact();
   } catch (failure) { state.loading = false; notify(); error(failure.message); }
 }
 start();

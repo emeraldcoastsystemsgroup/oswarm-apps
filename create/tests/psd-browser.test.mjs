@@ -1,6 +1,7 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Prove human PSD review/cancellation, editable pixels/history/save/reopen and original download in real desktop/phone Chromium.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06: automatic saving saves the edited PSD layers without a Save press, and PSD original and report is reached through the document menu.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Verify the original transfers as a protected HTTP attachment.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,7 +39,10 @@ test('real desktop and phone PSD controls retain editable pixels, history and im
       const saved=await api.call('/projects/'+record.id);assert.equal(saved.body.project.revision,2);assert.equal(saved.body.project.document.layers.find(l=>l.id==='psd-1').opacity,.25);
       await (await inMenu(page,'#psdSource')).click();await page.locator('#psdSourceDetails').waitFor({state:'visible'});
       assert.equal(await page.locator('#psdSourceDetails').evaluate(d=>d.scrollWidth<=d.clientWidth+1),true);
-      const downloading=page.waitForEvent('download');await page.locator('#psdDownloadOriginal').click();const download=await downloading;assert.deepEqual(await readFile(await download.path()),bytes);await page.getByRole('button',{name:'Close',exact:true}).click();
+      const downloading=page.waitForEvent('download');await page.locator('#psdDownloadOriginal').click();const download=await downloading;
+      assert.equal(new URL(download.url()).pathname,`/api/create/projects/${record.id}/psd-original`);
+      assert.equal(new URL(download.url()).search,'?download=1');
+      assert.deepEqual(await readFile(await download.path()),bytes);await page.getByRole('button',{name:'Close',exact:true}).click();
       const flat=makePsd({layers:[{tag:'TySh'}],color:[1,2,3]});await page.locator('#psdFile').setInputFiles({name:'unsupported.psd',mimeType:'image/vnd.adobe.photoshop',buffer:flat});await page.locator('#psdReview').waitFor({state:'visible'});
       const option=await page.locator('#psdMode option[value="editable"]').evaluate(e=>({disabled:e.disabled,html:e.outerHTML,report:document.getElementById('psdLossReport').textContent}));
       assert.equal(option.disabled,true,JSON.stringify(option));assert.match(await page.locator('#psdLossReport').innerText(),/Photoshop text/);

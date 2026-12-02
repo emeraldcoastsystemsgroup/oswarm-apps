@@ -6,6 +6,7 @@
 # 5 | maintainer@emeraldcoastsystemsgroup.com | Register create-concierge (1.9.1, concierge audit batch 2b): the side-chat quant follows Create's create-editor and still reads only.
 # 6 | maintainer@emeraldcoastsystemsgroup.com | Register phone-design (1.10.0, lane kalshiux1): the Markets tab at 412x915, 390x844, 360x780 and 1440x900 in Chromium inside a stand-in for Today's shell; home-layout's expectations follow the 1.10.0 page.
 # 7 | maintainer@emeraldcoastsystemsgroup.com | Register scan-refresh-browser and plain-words (1.10.2, lane kalshiux1, after @lane-qa1): Scan now and a newly landed scan refresh the Markets list; no person-facing string says hand, playable, monster or fold. The market-explainer case names the walkthrough's new lead words.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.10.6: register scan-and-grade-rows (tests/kalshi-scan-rows.test.js).
 version: 1
 cases:
   - id: package-readiness
@@ -455,4 +456,20 @@ cases:
     sideEffects: none
     isolation: { mode: none }
     limits: { timeoutMs: 15000 }
+    installation: never
+
+  - id: scan-and-grade-rows
+    name: A scan records and a run grades with few statements, and records, grades and gates the same
+    purpose: Verify on real PostgreSQL that a strategy's new predictions go in one insert of up to fifty rows with a concurrent duplicate still skipped, that a grading run writes its grades in one transaction with the same grades, and that the scan reads the scorecard once and gates the stake with the kernel's rule (1.10.6).
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-scan-rows.test.js] }
+    expected:
+      - 110 new predictions of two strategies go in three statements; recorded hands keep their first row.
+      - A row a concurrent scan stored refuses its batch; each row is then written alone, the duplicate skipped and counted out.
+      - 130 due markets grade in one transaction of two statements (YES, NO) with each prediction's grade equal to gradeOf; markets without a result stay ungraded.
+      - The gate of a strategy never scored is UNPROVEN with zero stakes; the scan reads the scorecard once.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database. }
+    limits: { timeoutMs: 120000 }
     installation: never

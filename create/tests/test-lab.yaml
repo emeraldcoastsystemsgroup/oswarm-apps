@@ -40,6 +40,7 @@
 # 34 | maintainer@emeraldcoastsystemsgroup.com | 1.20.5: register create-parity-1205 and editor-parity-1205-browser covering CREATE-TOOL-CREATE-02, -08, -10, -29 and CREATE-TOOL-BRAND-01..-03.
 # 35 | maintainer@emeraldcoastsystemsgroup.com | Register saved layer read discovery and the current editing contract before held changes.
 # 36 | maintainer@emeraldcoastsystemsgroup.com | Register APP-CREATE-COCKPIT-EXPORT-001 in the existing image editor browser case.
+# 37 | maintainer@emeraldcoastsystemsgroup.com | Register protected native image and PSD downloads.
 version: 1
 cases:
   - id: editor-foundation-adapter
@@ -188,6 +189,7 @@ cases:
     expected:
       - Review cancellation saves nothing; editable import preserves real pixels/groups, undo/redo and immutable save/reopen.
       - Original browser download is exact and unsupported text offers only explicit flattened conversion.
+      - MEDIA-CREATE-PSD-ATTACHMENT-003. Download the original from its current owner-checked route and compare its exact bytes.
       - Phone controls/dialogs remain within the viewport; uncertain transport retries preserve the sealed key.
     prerequisites: [runner:node-test, browser:chromium, harness:oshal-core-root, core:dependencies]
     sideEffects: fixture-write
@@ -766,7 +768,8 @@ cases:
         - tests/browser/create-editor-proof.mjs
     expected:
       - Manual layered edits save, reopen, export real pixels and import an editable project.
-      - The sandboxed cockpit offers a keyboard-operable download link on desktop and phone for the exact saved PNG.
+      - The sandboxed cockpit offers a keyboard-operable link on desktop and phone to download the exact saved PNG in the standalone editor.
+      - MEDIA-CREATE-NATIVE-ATTACHMENTS-002. The signed-in standalone view opens the exact owned revision with the requested export focused. The real browser delivers the expected PNG.
       - Conflicts, failed autosave, denied actions and pending reads preserve drafts.
       - Live portal themes and phone canvas controls retain a working editor.
       - A filter look and sliders are one undoable edit each, show neutral values for an unfiltered layer, and save, reopen and export unchanged.

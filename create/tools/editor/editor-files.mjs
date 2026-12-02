@@ -7,6 +7,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Bind reviewed PSD import/original controls alongside existing raster and native project files.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Preserve the saved source and expose a deliberate download for exports inside the sandboxed cockpit.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Open protected exact-revision exports in the standalone editor from the cockpit.
  */
 import { $, state, canEdit, dirty, api, edit, openDocument, notify, handle } from './editor-state.mjs';
 import { importVectorSvg, exportVectorSvg } from './vector-svg.mjs';
@@ -102,28 +103,29 @@ async function addArtifact(ref, name, current = imageTarget()) {
   catch (failure) { if (current()) throw failure; }
 }
 
-const EXPORT_LABELS = { '.png': 'PNG', '.jpg': 'JPEG', '.svg': 'SVG', '.create.json': 'editable project' };
+const EXPORT_LABELS = { 'image/png': 'PNG', 'image/jpeg': 'JPEG', svg: 'SVG', json: 'editable project' };
+const EXPORT_EXTENSIONS = { 'image/png': '.png', 'image/jpeg': '.jpg', svg: '.svg', json: '.create.json' };
 
 function clearPreparedDownload() {
-  const link = $('exportDownload'), url = link.getAttribute('href');
-  link.hidden = true; link.removeAttribute('href'); link.onclick = null;
-  if (url) URL.revokeObjectURL(url);
+  const link = $('exportDownload');
+  link.hidden = true; link.onclick = null;
+  for (const attribute of ['href','download','target','rel']) link.removeAttribute(attribute);
 }
 
-function download(blob, extension, current) {
-  if (!current()) throw new Error('The open image changed. Export the current image again.');
-  const embedded = window.frameElement?.hasAttribute('sandbox');
-  if (embedded) clearPreparedDownload();
-  const link = embedded ? $('exportDownload') : document.createElement('a');
+function downloadStandalone(blob, filename) {
+  const link = document.createElement('a');
   const url = URL.createObjectURL(blob);
-  link.href = url;
-  link.download = (state.project.name.replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 100) || 'image') + extension;
-  if (!embedded) {
-    link.click(); setTimeout(() => URL.revokeObjectURL(url), 30000);
-    $('exportMenu').open = false;
-    return;
-  }
-  link.textContent = 'Download ' + EXPORT_LABELS[extension];
+  link.href = url; link.download = filename; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  $('exportMenu').open = false;
+}
+
+function showStandaloneDownload(type, current) {
+  const link = $('exportDownload');
+  const query = new URLSearchParams({project:state.id,exportRevision:String(state.revision),format:type});
+  link.href = '/api/create/editor?' + query;
+  link.target = '_blank'; link.rel = 'noopener';
+  link.textContent = 'Open ' + EXPORT_LABELS[type] + ' download in new tab';
   link.hidden = false;
   link.onclick = handle(event => {
     if (current()) return;
@@ -142,11 +144,16 @@ async function exportFile(type) {
   const current = imageTarget();
   const { document } = await api(`/projects/${state.id}/export`);
   if (!current() || serializeProject(document) !== state.saved || dirty()) throw new Error('The saved project changed. Reopen it before exporting.');
+  if (window.frameElement?.hasAttribute('sandbox')) { showStandaloneDownload(type,current); return; }
+  const filename = (document.name.replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 100) || 'image') + EXPORT_EXTENSIONS[type];
   state.loading = true; notify();
   try {
-    if (type === 'json') download(new Blob([serializeProject(await makePortableProject(document))], { type: 'application/json' }), '.create.json', current);
-    else if (type === 'svg') download(new Blob([exportVectorSvg(document)], { type: 'image/svg+xml' }), '.svg', current);
-    else download(await exportProjectImage(document, { type }), type === 'image/png' ? '.png' : '.jpg', current);
+    let blob;
+    if (type === 'json') blob = new Blob([serializeProject(await makePortableProject(document))], { type: 'application/json' });
+    else if (type === 'svg') blob = new Blob([exportVectorSvg(document)], { type: 'image/svg+xml' });
+    else blob = await exportProjectImage(document, { type });
+    if (!current()) throw new Error('The open image changed. Export the current image again.');
+    downloadStandalone(blob,filename);
   } finally { state.loading = false; notify(); }
 }
 

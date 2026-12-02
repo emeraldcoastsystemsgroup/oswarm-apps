@@ -338,17 +338,25 @@ for (const width of [1440, 412]) test(`cockpit PNG export offers a real download
   await saved(value);
   await openExport();
   await value.surface.locator('#exportPng').click();
-  const link = value.surface.getByRole('link', { name: 'Download PNG', exact: true });
+  const link = value.surface.getByRole('link', { name: 'Open PNG download in new tab', exact: true });
   await link.waitFor({ timeout: 3000 });
   assert.ok((await link.boundingBox()).height >= 44);
+  const target = new URL(await link.getAttribute('href'),value.fixture.origin);
+  assert.equal(target.pathname,'/api/create/editor');
+  assert.equal(target.searchParams.get('project'),value.record.id);
+  assert.equal(target.searchParams.get('exportRevision'),'1');
+  assert.equal(target.searchParams.get('format'),'image/png');
   assert.equal(value.downloads.length, 0, 'the frame waits for the person to activate the link');
-  const [received] = await Promise.all([value.page.waitForEvent('download'), link.press('Enter')]);
+  const [standalone] = await Promise.all([value.page.context().waitForEvent('page'),link.press('Enter')]);
+  await standalone.locator('#exportPng').waitFor();
+  const [received] = await Promise.all([standalone.waitForEvent('download'),standalone.locator('#exportPng').click()]);
   assert.equal(received.suggestedFilename(), seed.name + '.png');
   const stream = await received.createReadStream(), chunks = [];
   for await (const chunk of stream) chunks.push(chunk);
   const png = Buffer.concat(chunks);
   assert.equal(png.toString('hex', 0, 8), '89504e470d0a1a0a');
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [320, 240]);
+  await standalone.close();
   if (width > 800) {
     await value.surface.locator('#exportMenu summary').click();
     await openExport();

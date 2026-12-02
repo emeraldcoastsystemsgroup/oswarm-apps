@@ -18,11 +18,14 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Initial: read what is past its close, look results up forty markets a request, write each grade as it is known, stop inside the kernel's 60-second call and say where the next run carries on. The formulas are the retired grader's, unchanged, so the Scorecard and Trends read the ledger as they always have.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | One write per result, not one per prediction. Live on 2026-11-11 a statement on a ledger of 4,800 rows took about 0.4 seconds on the native kernel (it reads the person's whole table), so the first scheduled run graded 100 of 4,544 predictions in its 35 seconds and the Scorecard's walk would have stopped at its call limit with most of them unasked. A lookup's markets that settled YES are graded by one statement and those that settled NO by another, with the scores and the paper result computed in the statement from the row's own columns (the same formulas, in exact decimals), so a lookup of forty markets costs two writes however many predictions it carries.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.10.6: a run writes its grades once, when it stops, in one transaction (every market that settled YES, then every one that settled NO, at most 200 a statement): on the native kernel each grading statement outside a transaction loaded the whole ledger (14,273 rows on production) twice for every forty markets. The same rows get the same grades.
  */
 
 /** The one pool method this module uses, so a test can hand in a real pool or the kernel's. */
 export interface GradePool {
   query(sql: string, params?: unknown[]): Promise<{ rows: Array<Record<string, unknown>>; rowCount?: number | null }>;
+  /** One client for a transaction; the kernel's pool and pg's have it. */
+  connect?(): Promise<{ query: GradePool['query']; release(): void }>;
 }
 
 /** Kalshi's public market reader: path and query under the API base, parsed JSON back. */
@@ -205,10 +208,44 @@ async function writeGrades(pool: GradePool, settledYes: boolean, tickers: string
   return typeof done.rowCount === 'number' ? done.rowCount : expected;
 }
 
+/** Markets one grading statement names at most. */
+const GRADE_STATEMENT_SIZE = 200;
+
 /**
- * @description Grade what is past its close. Asks Kalshi about the markets forty at a time, writes a lookup's grades
- * as soon as its results are known (two statements a lookup), and stops starting lookups once the budget is spent,
- * so a long list is finished by the runs that follow.
+ * @description Write a run's grades, every market that settled YES and then every one that settled NO, in one
+ * transaction where the pool has one: on the native kernel each grading statement outside a transaction loads the whole
+ * ledger, and a transaction loads it once for the run instead of twice for every forty markets.
+ * @param pool - The caller's ledger.
+ * @param settled - The markets that settled YES and NO.
+ * @param byTicker - The due predictions of each market.
+ * @returns How many rows were written.
+ */
+async function writeRun(pool: GradePool, settled: { yes: string[]; no: string[] }, byTicker: Map<string, DuePrediction[]>): Promise<number> {
+  const work: Array<[boolean, string[]]> = [];
+  for (const [yes, tickers] of [[true, settled.yes], [false, settled.no]] as Array<[boolean, string[]]>) {
+    for (let at = 0; at < tickers.length; at += GRADE_STATEMENT_SIZE) work.push([yes, tickers.slice(at, at + GRADE_STATEMENT_SIZE)]);
+  }
+  if (!work.length) return 0;
+  const client = pool.connect ? await pool.connect() : null;
+  const db: GradePool = client ?? pool;
+  try {
+    if (client) await client.query('BEGIN');
+    let written = 0;
+    for (const [yes, tickers] of work) written += await writeGrades(db, yes, tickers, tickers.reduce((n, t) => n + (byTicker.get(t)?.length ?? 0), 0));
+    if (client) await client.query('COMMIT');
+    return written;
+  } catch (err) {
+    if (client) await client.query('ROLLBACK').catch(() => undefined);
+    throw err;
+  } finally {
+    client?.release();
+  }
+}
+
+/**
+ * @description Grade what is past its close. Asks Kalshi about the markets forty at a time, stops starting lookups once
+ * the budget is spent, so a long list is finished by the runs that follow, and writes the run's grades once, in one
+ * transaction, when it stops.
  * @param pool - The caller's ledger.
  * @param reader - Kalshi's public market reader.
  * @param options - `after`: carry on after this ticker and stop at the end of the list (the Scorecard's walk);
@@ -232,8 +269,9 @@ export async function gradeDue(
   const first = walking ? tickers.findIndex((t) => t > (options.after as string)) : rotatingStart(tickers.length, startedAt);
   const order = first < 0 ? [] : walking ? tickers.slice(first) : [...tickers.slice(first), ...tickers.slice(0, first)];
   const run: GradeRun = { due: due.length, markets: tickers.length, checked: 0, graded: 0, waiting: 0, failedLookups: 0, lastTicker: options.after ?? null, done: false };
+  const settled = { yes: [] as string[], no: [] as string[] };
   for (let at = 0; at < order.length; at += GRADE_LOOKUP_SIZE) {
-    if (now() - startedAt >= budgetMs) return run;
+    if (now() - startedAt >= budgetMs) { run.graded += await writeRun(pool, settled, byTicker); return run; }
     const batch = order.slice(at, at + GRADE_LOOKUP_SIZE);
     let results: Map<string, boolean>;
     try { results = await settlementsOf(reader, batch); }
@@ -242,15 +280,12 @@ export async function gradeDue(
       if (run.checked === 0 && run.failedLookups === 1) { run.error = (err as Error).message; return run; }
       continue;
     }
-    for (const settledYes of [true, false]) {
-      const settled = batch.filter((ticker) => results.get(ticker) === settledYes);
-      const rows = settled.reduce((sum, ticker) => sum + (byTicker.get(ticker)?.length ?? 0), 0);
-      run.graded += await writeGrades(pool, settledYes, settled, rows);
-    }
+    for (const ticker of batch) if (results.has(ticker)) (results.get(ticker) ? settled.yes : settled.no).push(ticker);
     for (const ticker of batch) if (!results.has(ticker)) run.waiting += byTicker.get(ticker)?.length ?? 0;
     run.checked += batch.length;
     run.lastTicker = batch[batch.length - 1];
   }
+  run.graded += await writeRun(pool, settled, byTicker);
   run.done = run.failedLookups === 0;
   return run;
 }

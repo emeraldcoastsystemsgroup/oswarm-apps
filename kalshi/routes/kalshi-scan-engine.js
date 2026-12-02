@@ -50,6 +50,7 @@ exports.writeSettingsRow = writeSettingsRow;
 exports.resolveConfig = resolveConfig;
 exports.readSnapshot = readSnapshot;
 exports.writeSnapshot = writeSnapshot;
+exports.stakeGate = stakeGate;
 exports.recordPredictions = recordPredictions;
 exports.runScan = runScan;
 exports.alertedTickers = alertedTickers;
@@ -97,6 +98,7 @@ exports.lookupMarketLive = lookupMarketLive;
  * 9 | maintainer@emeraldcoastsystemsgroup.com | appIsActive answers true on the native kernel without a query: there is no swarm_applications registry there, the package's SQL namespace answered the query with zero rows, and every scheduled tick quit with app_inactive (live 2026-10-30, 41 ticks, no scan). The kernel ticks only an installed, active application with a standing activation. Off the kernel the Docker stack's registry check is unchanged. Guard: tests/kalshi-scan-schedule.test.js.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | The scan and the live lookup read the calibration table through readCalibration: the newest table the package rebuilt from Kalshi's tape (lib/kalshi-calibration-store.js), else the shipped one (T48).
  * 11 | maintainer@emeraldcoastsystemsgroup.com | The scan records its hands with one read of the tickers each strategy already holds and plain INSERTs of the new ones (recordPredictions), not one `INSERT ... ON CONFLICT (strategy, ticker) DO NOTHING` per hand: on the native kernel an ON CONFLICT insert loads the whole kalshi_predictions table, so each hand cost a full read of Roger's 13,785 rows and the background tick ran to its 300 s limit (2026-11-30, PackageScheduleRefused). The ledger keeps the first-seen row as before; a row a concurrent scan stored first is skipped.
+ * 12 | maintainer@emeraldcoastsystemsgroup.com | 1.10.6: a strategy's new predictions are written in one INSERT of up to 50 rows instead of one each (each INSERT read every stored row of its strategy for the (strategy, ticker) key on the native kernel: about 240,000-630,000 rows a scan on production); a refused statement falls back to one row at a time, so a duplicate is still skipped and a failure still logged. The scan reads the scorecard once and applies the kernel's stake rule to it (stakeGate) instead of reading the whole ledger twice.
  *
  * @module kalshi-scan-engine
  */
@@ -446,6 +448,30 @@ const PREDICTION_INSERT = `INSERT INTO kalshi_predictions
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`;
 /** Tickers one existence read names at most. */
 const PREDICTION_LOOKUP = 200;
+/** New rows one insert writes at most (eleven parameters a row). */
+const PREDICTION_BATCH = 50;
+/**
+ * @description The prediction insert for `rows` rows: the same columns, one VALUES tuple a row.
+ * @param rows - How many rows.
+ * @returns The statement.
+ */
+function predictionInsert(rows) {
+    const tuples = Array.from({ length: rows }, (_, r) => '(' + Array.from({ length: 11 }, (_, c) => '$' + String(r * 11 + c + 1)).join(',') + ')');
+    return PREDICTION_INSERT.replace('($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)', tuples.join(', '));
+}
+/**
+ * @description May this strategy size a stake now, from a scorecard already read: the kernel's mayStrategyStake rule
+ * (@/features/prediction-markets), without reading the whole ledger a second time. No for a strategy never scored.
+ * @param scores - The scorecard (an empty one when it could not be read: fail closed).
+ * @param strategy - Strategy name.
+ * @returns The gate and its reason.
+ */
+function stakeGate(scores, strategy) {
+    const s = Array.isArray(scores) ? scores.find((x) => x.strategy === strategy) : undefined;
+    if (!s)
+        return { mayStake: false, reason: `UNPROVEN \u2014 "${strategy}" has no graded predictions yet. Stakes are zero until it earns them.` };
+    return { mayStake: s.mayStake, reason: s.reason };
+}
 /** A refusal for a row the (strategy, ticker) key already holds. */
 function duplicatePrediction(err) {
     const e = err;
@@ -473,12 +499,42 @@ async function recordPredictions(pool, rows) {
                 held.add(strategy + '\u0000' + String(f.ticker));
         }
     }
-    let written = 0;
+    const fresh = new Map();
     for (const row of rows) {
         const key = row[0] + '\u0000' + row[1];
         if (held.has(key))
             continue;
         held.add(key);
+        fresh.set(row[0], [...(fresh.get(row[0]) ?? []), row]);
+    }
+    let written = 0;
+    for (const batch of fresh.values()) {
+        for (let at = 0; at < batch.length; at += PREDICTION_BATCH)
+            written += await insertPredictions(pool, batch.slice(at, at + PREDICTION_BATCH));
+    }
+    return written;
+}
+/**
+ * @description One statement for a strategy's new rows: on the native kernel each INSERT reads every stored row of its
+ * strategy for the (strategy, ticker) key, so one statement instead of one per row. When it is refused (a row a
+ * concurrent scan stored, or anything else) each row is written alone, as before: a duplicate is skipped, any other
+ * failure is logged and the scan carries on.
+ * @param pool - The caller's ledger.
+ * @param chunk - New rows of one strategy, at most PREDICTION_BATCH.
+ * @returns How many rows were written.
+ */
+async function insertPredictions(pool, chunk) {
+    if (chunk.length > 1) {
+        try {
+            await pool.query(predictionInsert(chunk.length), chunk.flat());
+            return chunk.length;
+        }
+        catch {
+            // One refused row refuses the whole statement; each row is tried alone below.
+        }
+    }
+    let written = 0;
+    for (const row of chunk) {
         try {
             await pool.query(PREDICTION_INSERT, row);
             written += 1;
@@ -550,10 +606,11 @@ async function runScan(pool, cfg, appPackageDir) {
     // Record BEFORE gating, so the prediction is judged on what the model actually believed.
     // The scan's own rows first, then the contrarian siblings, as before: one read per strategy, plain inserts.
     await recordPredictions(pool, [...scanPredictionRows(hands), ...contrarianPredictionRows(hands)]);
-    const gate = await (0, prediction_markets_1.mayStrategyStake)(pool, exports.SCAN_STRATEGY);
+    // One scorecard read serves the gate and the payload: each is a GROUP BY over the whole ledger on the native kernel.
+    const scorecard = await (0, prediction_markets_1.getScorecard)(pool).catch(() => []);
+    const gate = stakeGate(scorecard, exports.SCAN_STRATEGY);
     if (!gate.mayStake)
         hands = hands.map((h) => ({ ...h, stakeFraction: 0 }));
-    const scorecard = await (0, prediction_markets_1.getScorecard)(pool).catch(() => []);
     const scanMs = Date.now() - started;
     log.info({
         openPaged: walk.paged, evaluable: walk.markets.length, hands: hands.length,

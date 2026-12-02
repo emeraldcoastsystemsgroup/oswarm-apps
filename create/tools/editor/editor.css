@@ -90,6 +90,7 @@ dialog{width:min(680px,calc(100vw - 32px));max-height:80vh;padding:24px;border:1
 .app-row #saveProject{padding:6px 12px}
 .export-menu>.popover{min-width:210px}
 #exportDownload{display:flex;align-items:center;min-height:44px;padding:0 12px;color:var(--accent-primary);font-weight:600}
+#psdSourceDetails a#psdDownloadOriginal{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;color:var(--accent-primary);font-weight:600}
 #exportMenu.finishing>summary{background:var(--accent-primary);color:var(--text-on-accent,#fff);border-color:transparent;font-weight:700}
 #addPrimary{padding:8px 18px}
 @media(min-width:801px){#addPrimary{display:none}}

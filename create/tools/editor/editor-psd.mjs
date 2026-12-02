@@ -101,17 +101,16 @@ async function sourceDetails() {
   const dialog = node('dialog', '', { id: 'psdSourceDetails', className: 'project-dialog' });
   dialog.append(node('h2', 'Original PSD'), node('p', `Revision1 was imported as ${source.mode}. Later edits keep this original unchanged. ${source.bytes} bytes · SHA256 ${source.sha256}`));
   const report = node('ul', ''); for (const message of findings(source.report)) report.append(node('li', message)); dialog.append(report);
-  const download = node('button', 'Download PSD original', { type: 'button', disabled: !state.permissions.export }); download.id = 'psdDownloadOriginal';
-  download.onclick = handle(async () => {
-    if (state.id !== id) throw new Error('The selected project changed.');
-    const response = await fetch(`/api/create/projects/${id}/psd-original`, { credentials: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(20000) });
-    if (!response.ok) throw new Error('The original is unavailable under your current read/export permission.');
-    const reader = response.body.getReader(), parts = []; let size = 0;
-    try { for (;;) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > MAX) throw new Error('Invalid original size.'); parts.push(value); } }
-    finally { await reader.cancel(); }
-    const blob = new Blob(parts, { type: 'image/vnd.adobe.photoshop' }), hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map(n => n.toString(16).padStart(2, '0')).join('');
-    if (size !== source.bytes || hash !== source.sha256 || state.id !== id) throw new Error('The original could not be verified.');
-    const url = URL.createObjectURL(blob), link = node('a', '', { href: url, download: title(state.project.name) + '.psd' }); link.click(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+  const download = state.permissions.export
+    ? node('a', 'Download PSD original', {
+      href: `/api/create/projects/${id}/psd-original?download=1`, download: title(state.project.name) + '.psd',
+    })
+    : node('button', 'Download PSD original', { type: 'button', disabled: true });
+  download.id = 'psdDownloadOriginal';
+  download.onclick = handle(event => {
+    if (state.id === id) return;
+    event.preventDefault();
+    throw new Error('The selected project changed. Open its original PSD again.');
   });
   const close = node('button', 'Close', { type: 'button' }); close.onclick = () => { dialog.close(); dialog.remove(); };
   dialog.addEventListener('cancel', event => { event.preventDefault(); close.click(); }); dialog.append(download, close); document.body.append(dialog); dialog.showModal();

@@ -1,5 +1,6 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Require explicit PSD conversion review, current original-owner grants and immutable-source export authority.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Offer the validated immutable original as an explicit browser attachment.
  */
 import { AsyncResource } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
@@ -109,7 +110,8 @@ export function registerPsdRoutes(router:Router,env:Environment):void {
     void(async()=>{
       const owner=await requireProjectAccess(env.ctx,'read'),confirm=check(env,owner,false,content);await confirm();
       const result=await readPsdSource(env.store,owner,projectId(req.params.id),content,confirm);await confirm();
-      if(content)res.set('X-Content-Type-Options','nosniff').set('Content-Disposition','attachment; filename="original.psd"').type('image/vnd.adobe.photoshop').send(result.bytes);
+      if(content)res.set('X-Content-Type-Options','nosniff').set('Content-Disposition','attachment; filename="original.psd"')
+        .type(req.query.download==='1'?'application/octet-stream':'image/vnd.adobe.photoshop').send(result.bytes);
       else res.json({source:psdSourceMetadata(result.source)});
     })().catch(error=>env.guards.sendError(res,error)).finally(()=>complete(req,res));
   });

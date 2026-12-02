@@ -19,6 +19,7 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | On the native kernel a due tick scans: appIsActive sends no swarm_applications query there (the kernel is the authority that an installed, active application with a standing activation is being ticked) and the tick writes the snapshot; off the kernel zero registry rows still mean not installed. Live 2026-10-30 every scheduled tick had answered app_inactive in 0.2 s and the person's snapshot stayed at 10/13.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.10.0: the page names the table in plain words, "model from Jul 13, 126 days old" (the year only past 300 days), on the one line under the account that renderFreshLine draws; none installed reads "no model data installed".
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.10.4: the scan's ledger write sends no ON CONFLICT insert (on the native kernel each loaded the whole kalshi_predictions table, one hand at a time, and the background tick ran to its 300 s limit, 2026-11-30): one read per strategy of the tickers it holds, plain INSERTs of the rest only, a duplicate refused by a concurrent scan skipped, any other failure logged and the scan carried on.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.10.6: the ledger double takes a statement of several rows, and refuses all of them when one is refused, as PostgreSQL does: a strategy's new hands now go in one insert, and the same rows are recorded.
  */
 'use strict';
 
@@ -340,10 +341,13 @@ test('the scan ledger reads which hands are recorded once per strategy and inser
         return { rows: params[0] === 'calibration' ? [{ ticker: 'A' }] : [], rowCount: 0 };
       }
       if (/^INSERT INTO kalshi_predictions/.test(s)) {
-        if (params[1] === 'C') throw Object.assign(new Error('duplicate key value violates unique constraint "uq_kalshi_prediction"'), { code: '23505' });
-        if (params[1] === 'D') throw new Error('store unavailable');
-        inserted.push(params[0] + ':' + params[1]);
-        return { rows: [], rowCount: 1 };
+        // One statement may carry several rows (eleven parameters each); like PostgreSQL, one refused row refuses them all.
+        const rows = [];
+        for (let i = 0; i < params.length; i += 11) rows.push(params.slice(i, i + 11));
+        if (rows.some((r) => r[1] === 'C')) throw Object.assign(new Error('duplicate key value violates unique constraint "uq_kalshi_prediction"'), { code: '23505' });
+        if (rows.some((r) => r[1] === 'D')) throw new Error('store unavailable');
+        for (const r of rows) inserted.push(r[0] + ':' + r[1]);
+        return { rows: [], rowCount: rows.length };
       }
       throw new Error('unexpected statement ' + s);
     },
