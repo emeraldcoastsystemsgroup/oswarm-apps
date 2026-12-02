@@ -1135,6 +1135,7 @@ cases:
       - Human export/import preserves native caption/masked-photo pixels, independent ownership, saved edits and reopen after sender deletion.
       - Human Upload for agent supplies an actual own id; agent import is atomic and cancellation preserves the saved composition.
       - Agent-prepared links download verified chunks for the original owner and refuse another owner.
+      - MEDIA-MOTION-COCKPIT-ATTACHMENTS-001. The cockpit downloads exact editable JSON directly and opens a protected prepared bundle whose real file matches its digest.
       - Lost settled upload replies retry exact bytes; Reader controls and revoked downloads publish no file.
       - All64real near4MiB PNGs move through actual native export and human upload/import; no smaller envelope substitutes for full capacity.
       - Source seeding and role/admission seams remain explicit and do not establish installation or complete Adobe/upstream fidelity.
@@ -1474,6 +1475,7 @@ cases:
       - MEDIA-MOTION-RENDER-SCOPE-001. Switching to a second composition clears the first render receipt and disables its refresh and download. Returning to the original composition restores its exact receipt and link.
       - MEDIA-MOTION-QUICK-TEXT-001. A quick Text layer on a quick Solid has visible light pixels. The solid remains visible and the regular Add form retains its selected color.
       - MEDIA-MOTION-RENDER-RESUME-001. After a busy metadata read a direct render link opens its saved composition and the visible Export sheet, with Download render enabled.
+      - MEDIA-MOTION-COCKPIT-RENDER-002. A ready render links to its exact protected standalone receipt and reopens the saved composition’s Export sheet.
       - MEDIA-MOTION-RENDER-EXPIRED-001. Expired and removed render receipts explain how to start a new render. The original composition remains available from its list.
       - A diamond on the Position row adds a key at the current time and opens its editor; Undo removes it, Redo brings it back and is then disabled; Delete composition asks in a page sheet and Cancel keeps it; no browser alert, confirm or prompt opens.
       - MEDIA-MOTION-HISTORY-RETRY-001. After the reply to a committed Undo is lost, the editor explains how to retry. The same request key recovers the already saved revision and enables Redo.

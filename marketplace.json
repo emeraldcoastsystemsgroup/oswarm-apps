@@ -3842,7 +3842,7 @@
       "suite": "ai-creative",
       "displayName": "Motion Studio",
       "description": "Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos.",
-      "version": "0.4.15",
+      "version": "0.4.16",
       "dependencies": {
         "apps": [],
         "tools": [],

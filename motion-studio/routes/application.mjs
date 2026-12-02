@@ -18,6 +18,7 @@
  * 17 | maintainer@emeraldcoastsystemsgroup.com | 0.4.4 (CREATE-TOOL-MOTION-STUDIO-01, -04, -05, -09): mount bounded JSON preview-frame endpoint for motion-preview and serve canvas-overlay, timeline-drag and history-sheet modules.
  * 18 | maintainer@emeraldcoastsystemsgroup.com | Serve the typed native command-form helper through the existing guarded UI asset route.
  * 19 | maintainer@emeraldcoastsystemsgroup.com | Include the exact selected layer name and opacity key count at the existing saved properties endpoint.
+ * 20 | maintainer@emeraldcoastsystemsgroup.com | Give saved editable browser downloads an attachment type without changing their readable JSON representation.
  */
 import { mountPortableRoutes, binaryChunkParser } from './portable-http.mjs';
 import { mountRenderRoutes } from './render-http.mjs';
@@ -98,7 +99,13 @@ function mountCatalogAndReadRoutes(router, run, root) {
   router.get('/projects/:id/revisions/:revision/receipt', run('read', async (req, store) => ({ project: projectReceipt(await store.get(id(req.params.id), number(Number(req.params.revision), 1, LIMITS.revisions, true))) })));
   router.get('/projects/:id/inspection/:revision/:part/:node/:offset', run('read', async (req, store) => inspectProject(await store.get(id(req.params.id), number(Number(req.params.revision), 1, LIMITS.revisions, true)), { part: req.params.part, node: req.params.node, offset: number(Number(req.params.offset), 0, Number.MAX_SAFE_INTEGER, true) })));
   router.get('/projects/:id/export-receipt', run('export', async (req, store) => exportReceipt(await store.export(id(req.params.id)))));
-  router.get('/projects/:id/revisions/:revision/export', run('export', async (req, store) => { const project = await store.export(id(req.params.id), number(Number(req.params.revision), 1, LIMITS.revisions, true)); return { send: res => res.type('application/json').setHeader('Content-Disposition', 'attachment; filename="composition.ecproj"').send(stringifyNative(project.document)) }; }));
+  router.get('/projects/:id/revisions/:revision/export', run('export', async (req, store) => {
+    const project = await store.export(id(req.params.id), number(Number(req.params.revision), 1, LIMITS.revisions, true));
+    const download = req.query.download === '1';
+    const document = stringifyNative(project.document);
+    const type = download ? 'application/octet-stream' : 'application/json';
+    return { send: res => res.type(type).setHeader('Content-Disposition', 'attachment; filename="composition.ecproj"').send(download ? Buffer.from(document) : document) };
+  }));
   router.get('/projects/:id', run('read', async (req, store) => ({ project: await store.get(id(req.params.id)) })));
   router.get('/projects/:id/revisions', run('read', async (req, store) => ({ revisions: await store.revisions(id(req.params.id)) })));
   router.get('/projects/:id/revisions/:revision', run('read', async (req, store) => ({ project: await store.get(id(req.params.id), number(Number(req.params.revision), 1, LIMITS.revisions, true)) })));

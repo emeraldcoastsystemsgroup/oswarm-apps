@@ -10,6 +10,7 @@
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Read actual compositor pixels after adding a solid and text from the quick menu.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | A direct render link reopens the visible Export sheet even after a busy metadata read.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | Explain an expired link while the original composition remains available to reopen.
+ * 12 | maintainer@emeraldcoastsystemsgroup.com | Verify that the embedded editor links its ready render to the exact standalone receipt.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -227,6 +228,30 @@ test('a direct render link reveals the receipt after a busy metadata read', asyn
  assert.match(await page.locator('#revision').textContent(), /Untitled composition · revision 2/);
  assert.equal(await exportDialog.getByRole('link', { name: 'Open rendered source revision' }).getAttribute('href'),
   '/api/motion-studio/app?project=' + project + '&revision=2&compId=' + compId);
+});
+
+test('MEDIA-MOTION-COCKPIT-RENDER-002 opens the ready receipt outside the cockpit frame', async t=>{
+ const {f,page,press}=await open(t,{viewport:{width:1440,height:900}});
+ await addText(page,press);
+ const project=await page.locator('#projects').inputValue(),compId=await page.locator('#comps').inputValue();
+ const jobId='00000000-0000-4000-8000-000000000026';
+ await page.context().route('**/render-jobs/'+jobId,route=>route.fulfill({json:{render:{
+  id:jobId,project,revision:2,compId,state:'ready',format:'mp4',bytes:521,
+  documentSha256:'f'.repeat(64),sha256:'e'.repeat(64),frames:3,completedFrames:3,maxSide:320,
+ }}}));
+ const source='/api/motion-studio/app?renderJob='+jobId;
+ await page.route('**/render-download-fixture',route=>route.fulfill({contentType:'text/html',
+  body:`<!doctype html><iframe title="Motion" width="100%" height="800" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads" src="${source}"></iframe>`}));
+ await page.goto(f.origin+'/render-download-fixture');
+ const frame=page.frameLocator('iframe');
+ await frame.getByRole('button',{name:'Download render',exact:true}).click();
+ const link=frame.getByRole('link',{name:'Open render download in new tab',exact:true});
+ assert.equal(await link.getAttribute('href'),source);
+ const [standalone]=await Promise.all([page.context().waitForEvent('page'),link.click()]);
+ const dialog=standalone.getByRole('dialog',{name:'Export',exact:true});
+ await dialog.getByRole('button',{name:'Download render',exact:true}).waitFor();
+ assert.match(await standalone.locator('#revision').textContent(),/revision 2/);
+ await standalone.close();
 });
 
 test('an expired render link explains how to return to the saved composition', async t => {

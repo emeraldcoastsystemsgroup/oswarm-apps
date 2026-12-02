@@ -21,6 +21,7 @@
  * 20 | maintainer@emeraldcoastsystemsgroup.com | Keep render receipts and polling with their selected project and composition.
  * 21 | maintainer@emeraldcoastsystemsgroup.com | Enable native media selection before an authorized new composition is saved.
  * 22 | maintainer@emeraldcoastsystemsgroup.com | Reopen a render receipt at its saved composition and display the Export sheet.
+ * 23 | maintainer@emeraldcoastsystemsgroup.com | Deliver editable compositions and prepare standalone verified bundle and render downloads in the cockpit.
  */
 import {bindMotionFoundation} from './editor-foundation-adapter.mjs';
 import {createInspectorDrafts} from './editor-handoff.mjs';
@@ -495,7 +496,14 @@ async function restoreTo(target,{mode}){
 async function restoreRevision(target){if(!state.project||state.busy||state.historical||!state.permissions.change)return;await restoreTo(target,{mode:'history'});}
 $('undo').onclick=guard(async()=>{if(shownRevision()>1)await restoreTo(shownRevision()-1,{mode:'undo'});});
 $('redo').onclick=guard(async()=>{if(redoable())await restoreTo(history.redo.at(-1),{mode:'redo'});});
-$('export').onclick=guard(async()=>{const response=await fetch(base+'/projects/'+state.project.id+'/revisions/'+state.project.revision+'/export',{credentials:'same-origin',redirect:'error'});if(!response.ok)throw new Error('Export is no longer permitted.');const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='composition.ecproj';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+$('export').onclick=guard(()=>{
+ const project=state.project;
+ if(!project||!state.permissions.export)throw new Error('Export is no longer permitted.');
+ const link=document.createElement('a');
+ link.href=base+'/projects/'+encodeURIComponent(project.id)+'/revisions/'+project.revision+'/export?download=1';
+ link.download='composition.ecproj';
+ document.body.append(link);link.click();link.remove();
+});
 $('delete').onclick=guard(async()=>{stopPlayback();if(!await ask('Delete this composition and its revision history?'))return;const id=state.project.id,epoch=state.epoch;await api('/projects/'+id,{method:'DELETE'});if(epoch!==state.epoch||state.project?.id!==id)return;state.project=null;state.epoch++;$('preview').hidden=true;$('empty').hidden=false;show();await refresh();});
 function commandFields(){const entry=state.catalog.find(item=>item.id===$('commands').value),properties=entry?.schema?.properties??{};$('params').replaceChildren(...Object.entries(properties).map(([key,schema])=>{const label=document.createElement('label');label.textContent=schema.description||key;const input=document.createElement(schema.type==='object'||schema.type==='array'?'textarea':'input');input.name=key;input.dataset.type=schema.type??'native';input.placeholder=key;if(!schema.type)input.title='Enter text or JSON. Put quotes around a numeric name.';label.append(input);return label;}));}
 $('commands').onchange=commandFields;$('advanced').onsubmit=guard(async()=>{const params=commandParams($('params').querySelectorAll('input,textarea'));await apply([{command:$('commands').value,params}]);});
@@ -503,7 +511,26 @@ const bundles=new BundleClient((label,value,total,receipt)=>{if(!bundleActive())
 let bundleAbort=null,bundleKind=null,bundleEpoch=0;
 function bundleActive(){return bundleAbort&&!bundleAbort.signal.aborted;}
 function bundleReceipt(receipt){$('bundleReceipt').hidden=false;$('bundleReceipt').textContent='Transfer '+receipt.id+' · '+receipt.state+' · '+receipt.received+' of '+receipt.bytes+' bytes';$('bundleReceipt').dataset.id=receipt.id;$('bundleCancel').hidden=false;}
-function bundleControls(){const upload=state.permissions.read&&state.permissions.create&&!state.busy;for(const field of $('importBundle').elements)field.disabled=!upload;$('bundleExport').disabled=!state.project||!state.permissions.export||state.busy;$('bundleDownload').disabled=!state.permissions.export||state.busy;$('bundleSaveFile').hidden=typeof window.showSaveFilePicker!=='function';$('bundleSaveFile').disabled=!state.permissions.export||state.busy||!state.project&&!bundles.exportRecord?.transfer;$('bundleCancel').disabled=false;}
+function inCockpit(){return window.frameElement?.hasAttribute('sandbox')===true;}
+function readyDownload(id,query,reference){
+ const link=$(id);
+ link.href=base+'/app?'+new URLSearchParams({[query]:reference});
+ link.hidden=false;
+}
+function clearReadyDownload(id){const link=$(id);link.hidden=true;link.removeAttribute('href');}
+function bundleControls(){
+ const upload=state.permissions.read&&state.permissions.create&&!state.busy;
+ const prepared=bundles.exportRecord?.transfer,project=state.project;
+ for(const field of $('importBundle').elements)field.disabled=!upload;
+ $('bundleExport').disabled=!project||!state.permissions.export||state.busy;
+ $('bundleDownload').disabled=!state.permissions.export||state.busy;
+ $('bundleSaveFile').hidden=typeof window.showSaveFilePicker!=='function';
+ $('bundleSaveFile').disabled=!state.permissions.export||state.busy||!project&&!prepared;
+ $('bundleCancel').disabled=false;
+ if(!state.permissions.export||project&&prepared&&(project.id!==prepared.project||project.revision!==prepared.revision)){
+  clearReadyDownload('bundleOpenDownload');
+ }
+}
 async function bundleWork(kind,work){const epoch=++bundleEpoch,controller=new AbortController();bundleAbort=controller;bundleKind=kind;const done=busy();$('bundleCancel').hidden=false;try{return await work(controller.signal,()=>epoch===bundleEpoch&&!controller.signal.aborted);}catch(error){if(error.name==='AbortError'){$('bundleStatus').textContent='Transfer stopped. Retry the same file or cancel its staged bytes.';return;}throw error;}finally{if(epoch===bundleEpoch)bundleAbort=null;done();}}
 $('importBundle').onsubmit=guard(()=>bundleWork('import',async(signal,current)=>{
  const form=$('importBundle').elements,epoch=state.epoch;await bundles.upload(form.bundle.files[0],form.title.value,{signal});if(!current())return;
@@ -511,8 +538,26 @@ $('importBundle').onsubmit=guard(()=>bundleWork('import',async(signal,current)=>
  state.epoch++;state.project=result.project;state.historical=false;clearKey();state.comp=null;state.layer=null;state.checked.clear();state.time=0;show();await refresh();await preview();$('bundleStatus').textContent='Imported editable composition.';bundleReceipt(bundles.importRecord.transfer);
 }));
 $('bundleStage').onclick=guard(()=>bundleWork('import',async(signal,current)=>{const form=$('importBundle').elements,transfer=await bundles.upload(form.bundle.files[0],form.title.value,{signal});if(current()){$('bundleStatus').textContent='Uploaded. Ask the agent to import this transfer.';bundleReceipt(transfer);}}));
-async function bundleSave(signal,current){const blob=await bundles.download({signal});if(!current())return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='composition.motionbundle.tar';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('bundleStatus').textContent='Verified bundle downloaded.';bundleReceipt(bundles.exportRecord.transfer);}
-$('bundleExport').onclick=guard(()=>bundleWork('export',async(signal,current)=>{const project=state.project;await bundles.prepare(project.id,project.revision,{signal});if(current())await bundleSave(signal,current);}));
+async function bundleSave(signal,current){
+ if(inCockpit()){
+  const transfer=bundles.exportRecord.transfer;
+  if(!current())return;
+  readyDownload('bundleOpenDownload','bundleTransfer',transfer.id);
+  $('bundleStatus').textContent='Prepared bundle is ready. Open its download in a new tab.';
+  bundleReceipt(transfer);
+  return;
+ }
+ const blob=await bundles.download({signal});if(!current())return;
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='composition.motionbundle.tar';
+ a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ $('bundleStatus').textContent='Verified bundle download requested.';bundleReceipt(bundles.exportRecord.transfer);
+}
+$('bundleExport').onclick=guard(()=>bundleWork('export',async(signal,current)=>{
+ clearReadyDownload('bundleOpenDownload');
+ const project=state.project;
+ await bundles.prepare(project.id,project.revision,{signal});
+ if(current()&&state.project?.id===project.id&&state.project.revision===project.revision)await bundleSave(signal,current);
+}));
 $('bundleDownload').onclick=guard(()=>bundleWork('export',bundleSave));
 $('bundleSaveFile').onclick=guard(()=>bundleWork('export',async(signal,current)=>{
  // Choose during the actual click's activation, before any request or source production.
@@ -525,7 +570,7 @@ $('bundleSaveFile').onclick=guard(()=>bundleWork('export',async(signal,current)=
  await bundles.download({signal,writable});if(!current())return;
  $('bundleStatus').textContent='Verified bundle saved to file.';bundleReceipt(bundles.exportRecord.transfer);
 }));
-$('bundleCancel').onclick=guard(async()=>{bundleAbort?.abort();bundleEpoch++;bundleAbort=null;await bundles.cancel(bundleKind||'export');$('bundleReceipt').hidden=true;$('bundleProgress').hidden=true;$('bundleDownload').hidden=true;$('bundleCancel').hidden=true;$('bundleStatus').textContent='Transfer cancelled. Saved compositions are unchanged.';});
+$('bundleCancel').onclick=guard(async()=>{bundleAbort?.abort();bundleEpoch++;bundleAbort=null;await bundles.cancel(bundleKind||'export');clearReadyDownload('bundleOpenDownload');$('bundleReceipt').hidden=true;$('bundleProgress').hidden=true;$('bundleDownload').hidden=true;$('bundleCancel').hidden=true;$('bundleStatus').textContent='Transfer cancelled. Saved compositions are unchanged.';});
 const renderClients = new Map();
 const initialRenderStatus = $('renderStatus').textContent;
 let displayedRenderKey;
@@ -596,6 +641,7 @@ function renderControls() {
  const allowed = !!state.permissions.export;
  if (displayedRenderKey !== key) {
   displayedRenderKey = key;
+  clearReadyDownload('renderOpenDownload');
   paintRender(record);
  }
  $('renderStart').textContent = ['failed', 'cancelled'].includes(record?.state) ? 'Retry render' : 'Start render';
@@ -606,6 +652,7 @@ function renderControls() {
  $('renderDownload').disabled = !allowed || record?.state !== 'ready';
  $('renderSaveFile').hidden = typeof window.showSaveFilePicker !== 'function';
  $('renderSaveFile').disabled = $('renderDownload').disabled;
+ if ($('renderDownload').disabled) clearReadyDownload('renderOpenDownload');
 }
 $('renderStart').onclick=guard(async()=>{
  const options={
@@ -626,13 +673,17 @@ $('renderRefresh').onclick = guard(() => renderClient().status());
 $('renderCancel').onclick = guard(() => renderClient().cancel());
 $('renderDownload').onclick = guard(async () => {
  const client = renderClient();
+ if(inCockpit()){
+  readyDownload('renderOpenDownload','renderJob',client.record.id);
+  return;
+ }
  const format = client.record.format;
  const blob = await client.download();
  const url = URL.createObjectURL(blob), a = document.createElement('a');
  a.href = url;
  a.download = 'motion-render.' + (format === 'mp4' ? 'mp4' : 'tar');
  a.click();
- setTimeout(() => URL.revokeObjectURL(url), 1000);
+ setTimeout(() => URL.revokeObjectURL(url), 30000);
 });
 $('renderSaveFile').onclick = guard(async () => {
  const client = renderClient();
@@ -689,6 +740,7 @@ await guard(async () => {
   $('bundleDownload').hidden = false;
   $('bundleStatus').textContent = 'Prepared bundle ready to download.';
   bundleControls();
+  await editorFoundation?.openBundle();
  }
 })();
 

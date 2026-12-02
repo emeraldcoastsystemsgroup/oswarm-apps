@@ -126,7 +126,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Game Show** | [`game-show/`](game-show/) | 0.13.3 | ready | AI game night that plays like the real TV show. |
 | **Games** | [`games/`](games/) | 1.1.3 | ready | A focused cockpit toolbar with direct launchers for the AI Dungeon Master and Game Show. |
 | **LoRA Studio** | [`lora/`](lora/) | 1.10.11 | ready | Owned character identity and dataset captions with in-place editing, worker-confirmed synchronization and guarded training. |
-| **Motion Studio** | [`motion-studio/`](motion-studio/) | 0.4.15 | ready | Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos. |
+| **Motion Studio** | [`motion-studio/`](motion-studio/) | 0.4.16 | ready | Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos. |
 | **PDF Workbench** | [`pdf-workbench/`](pdf-workbench/) | 0.4.6 | pending | Select and edit actual PDF text, images and shapes in a shared document workspace. |
 | **Portrait Studio** | [`portrait-studio/`](portrait-studio/) | 1.17.12 | ready | Turn your own photo of a person or a pet into a portrait worth framing: a professional headshot, a character portrait with the face in a themed costume and scene, or one group scene with every face from a single photo. |
 | **Publishing Studio** | [`publishing-studio/`](publishing-studio/) | 0.5.17 | pending | Original-owned bounded English print and animated layouts, starter templates, linked stories, styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output. |

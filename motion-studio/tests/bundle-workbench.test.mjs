@@ -1,5 +1,7 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Prove actual human portable workflows through genuine native runner/SQL replies, including source isolation and complete large libraries.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Verify cockpit browser export and standalone ready bundle routing.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Save reported editable downloads locally before checking bytes from a remote browser connection.
  */
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,8 +23,44 @@ after(async()=>{await server?.close();if(ended)assert.equal((await ended).code,0
 async function call(path,options={},status=200){const result=await http.native.call(path,options);assert.equal(result.status,status,JSON.stringify(result.body));return result.body;}
 async function page(t,actor='alice',query='') {const context=await browser.newContext({acceptDownloads:true,viewport:{width:412,height:915},extraHTTPHeaders:{'x-fixture-user':actor}});t.after(()=>context.close());await context.route('**/*',r=>new URL(r.request().url()).origin===http.origin?r.continue():r.abort());const p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(20000);await p.goto(http.origin+'/api/motion-studio/app'+query);await p.locator('#status').filter({hasText:query.includes('project=')?'Saved':'Ready'}).waitFor();return {p,context,errors};}
 async function seed(title,{photo=true}={}){let p=readProject((await call('/projects',{method:'POST',body:{title,width:160,height:90,duration:5,frameRate:30,requestKey:key()}})).project);p=readProject((await call('/projects/'+p.id+'/operations',{method:'POST',body:{baseRevision:1,requestKey:key(),commands:[{command:'layer.newText',params:{name:'Caption',text:'Editable bundle',font:'Inter',size:24,fill:'#ff0000'}}]}})).project);let asset;if(photo){const bytes=await http.native.sharp({create:{width:16,height:8,channels:4,background:{r:255,g:0,b:0,alpha:.5}}}).png().toBuffer(),form=new FormData();form.append('file',new Blob([bytes],{type:'image/png'}),'Owned photo.png');const req=new Request('http://fixture.invalid/',{method:'POST',body:form});asset=(await call('/assets',{method:'POST',body:Buffer.from(await req.arrayBuffer()).toString('base64'),bodyEncoding:'base64',headers:{'content-type':req.headers.get('content-type')}})).asset;p=readProject((await call('/projects/'+p.id+'/operations',{method:'POST',body:{baseRevision:p.revision,requestKey:key(),commands:[{command:'asset.import',params:{assetId:asset.id,name:'Owned photo'}},{command:'layer.addMask',params:{layer:'#1',shape:'rect',rect:[0,0,8,8]}}]}})).project);}return {project:p,asset};}
-async function download(p,button='#bundleExport',timeout=60000){const event=p.waitForEvent('download',{timeout}),refusal=p.locator('#error').waitFor({state:'visible',timeout}).then(async()=>{throw new Error(await p.locator('#error').innerText());});const result=Promise.race([event,refusal]);result.catch(()=>{});await p.locator(button).click();const d=await result,path=join(dir,key()+'.motionbundle.tar');await d.saveAs(path);assert.equal(await d.failure(),null);await p.locator('#bundleStatus').filter({hasText:'Verified bundle downloaded'}).waitFor();return path;}
+async function download(p,button='#bundleExport',timeout=60000){const event=p.waitForEvent('download',{timeout}),refusal=p.locator('#error').waitFor({state:'visible',timeout}).then(async()=>{throw new Error(await p.locator('#error').innerText());});const result=Promise.race([event,refusal]);result.catch(()=>{});await p.locator(button).click();const d=await result,path=join(dir,key()+'.motionbundle.tar');await d.saveAs(path);assert.equal(await d.failure(),null);await p.locator('#bundleStatus').filter({hasText:'Verified bundle download requested'}).waitFor();return path;}
 async function cancelled(p){await p.locator('#bundleCancel').click();await p.locator('#bundleStatus').filter({hasText:'Transfer cancelled'}).waitFor();}
+
+test('MEDIA-MOTION-COCKPIT-ATTACHMENTS-001 delivers protected editable JSON and a prepared bundle',async t=>{
+ const {project}=await seed('Cockpit source',{photo:false});
+ const {p,context}=await page(t);
+ const editor='/api/motion-studio/app?project='+project.id;
+ await p.route('**/bundle-download-fixture',route=>route.fulfill({contentType:'text/html',
+  body:`<!doctype html><iframe title="Motion" width="100%" height="800" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads" src="${editor}"></iframe>`}));
+ await p.goto(http.origin+'/bundle-download-fixture');
+ const frame=p.frameLocator('iframe');
+ await frame.locator('#status').filter({hasText:'Saved'}).waitFor();
+ const menu=frame.getByRole('button',{name:/^Composition:/});
+ const adapted=await menu.isVisible();
+ if(adapted)await menu.click();
+ const exportAction=adapted?frame.getByRole('menuitem',{name:'Export editable JSON',exact:true}):frame.locator('#export');
+ const [editable]=await Promise.all([p.waitForEvent('download'),exportAction.click()]);
+ const source='/api/motion-studio/projects/'+project.id+'/revisions/'+project.revision+'/export';
+ assert.equal(editable.url(),http.origin+source+'?download=1');
+ const editablePath=join(dir,key()+'.ecproj');
+ await editable.saveAs(editablePath);
+ assert.equal(await editable.failure(),null);
+ assert.deepEqual(await readFile(editablePath),await (await p.request.get(http.origin+source)).body());
+
+ if(adapted){await menu.click();await frame.getByRole('menuitem',{name:'Project files…',exact:true}).click();}
+ await frame.locator('#bundleExport').click();
+ const link=frame.getByRole('link',{name:'Open bundle download in new tab',exact:true});
+ await link.waitFor();
+ const prepared=await link.getAttribute('href');
+ const transferId=new URL(prepared,http.origin).searchParams.get('bundleTransfer');
+ assert.match(transferId,/^[0-9a-f-]{36}$/);
+ const [standalone]=await Promise.all([context.waitForEvent('page'),link.click()]);
+ await standalone.locator('#bundleStatus').filter({hasText:'Prepared bundle ready'}).waitFor();
+ const output=await download(standalone,'#bundleDownload');
+ assert.equal(sha(await readFile(output)),(await call('/bundle-exports/'+transferId)).transfer.sha256);
+ await cancelled(standalone);
+ await call('/projects/'+project.id,{method:'DELETE'});
+});
 
 test('human native caption/masked-photo export imports for another owner, reopens and remains manually editable',async t=>{
  const {project,asset}=await seed('Human original'),alice=await page(t,'alice','?project='+project.id),path=await download(alice.p),bytes=await readFile(path);

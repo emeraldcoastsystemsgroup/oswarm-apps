@@ -350,13 +350,14 @@ function wireMenusAndActions(ctx) {
       { label: 'New', run: () => { stateFlags.setDraft(true); adapter.closeProject(); stateFlags.refresh(); }, disabled: !p.create },
       { label: 'Open…', run: () => sheet('Your compositions', [], [...stateFlags.compositionRows()]), disabled: !stateFlags.saved().length },
       { label: 'Revision history…', run: () => openHistorySheet(), disabled: !adapter.state.project || !p.read },
-      { label: 'Import document…', run: () => sheet('Import document', [$('importDocument'), $('bundlePanel')]), disabled: !p.create },
+      { label: 'Project files…', run: openBundle, disabled: !p.create&&!p.export },
       { label: 'Duplicate', run: () => $('duplicate').click(), disabled: $('duplicate').disabled },
       { label: 'Export editable JSON', run: () => $('export').click(), disabled: $('export').disabled }, '-',
       { label: 'Delete composition', danger: true, run: () => $('delete').click(), disabled: $('delete').disabled }
     ], docMenu);
   });
   const openRender = () => sheet('Export', [$('renderPanel')]);
+  const openBundle = () => sheet('Project files', [$('importDocument'), $('bundlePanel')]);
   renderButton.onclick = act(openRender);
   layerMenu.onclick = act(() => menu('Layer', [
     { label: 'Move up', run: () => $('layerUp').click(), disabled: $('layerUp').disabled },
@@ -364,7 +365,7 @@ function wireMenusAndActions(ctx) {
     { label: 'Duplicate', run: () => $('duplicateLayer').click(), disabled: $('duplicateLayer').disabled }, '-',
     { label: 'Delete layer', danger: true, run: () => $('deleteLayer').click(), disabled: $('deleteLayer').disabled }
   ], layerMenu));
-  return { tools, canAdd, openRender };
+  return { tools, canAdd, openRender, openBundle };
 }
 
 function wireConfirmAsk(adapter, layers) {
@@ -430,10 +431,10 @@ export async function bindMotionFoundation(adapter) {
   const openSaved = async id => { draft = false; $('projects').value = id; $('projects').dispatchEvent(new Event('change')); };
   const compositionRows = () => saved().map(option => { const entry = make('button', 'motion-home-row'); entry.type = 'button'; entry.append(make('span', 'motion-home-title', option.textContent)); entry.onclick = act(() => openSaved(option.value)); return entry; });
   newButton.onclick = () => { draft = true; adapter.closeProject(); refresh(); };
-  const { tools, canAdd, openRender } = wireMenusAndActions({ $, adapter, layers, sheet, act, wide, root, navigation, side, assistant, getFoundation: () => foundation, dom: { ...dom, docMenu, renderButton, row }, stateFlags: { saved, compositionRows, setDraft: v => { draft = v; }, refresh: () => refresh() } });
+  const { tools, canAdd, openRender, openBundle } = wireMenusAndActions({ $, adapter, layers, sheet, act, wide, root, navigation, side, assistant, getFoundation: () => foundation, dom: { ...dom, docMenu, renderButton, row }, stateFlags: { saved, compositionRows, setDraft: v => { draft = v; }, refresh: () => refresh() } });
   const decorateDiamonds = setupKeyframeDiamonds({ $, root, adapter, act });
   const { syncOverlays } = setupStageOverlays({ $, adapter, stage: dom.stage, wide, getFoundation: () => foundation });
   refresh = createRefresh({ $, root, adapter, dom, home, homeList, newButton, docMenu, docName, renderButton, tools, canAdd, compositionRows, saved, getStateFlags: () => ({ listed, draft, shownProject }), setShown: id => { shownProject = id; draft = false; }, foundation, assistant, decorateDiamonds, syncOverlays });
   new MutationObserver(() => { listed = true; refresh(); }).observe($('projects'), { childList: true });
-  return { ...foundation, destroy: () => { assistant.destroy(); foundation.destroy(); }, refresh, layers, openRender };
+  return { ...foundation, destroy: () => { assistant.destroy(); foundation.destroy(); }, refresh, layers, openRender, openBundle };
 }

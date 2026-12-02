@@ -1,13 +1,24 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Expose real native runner replies to owned browser fixtures without replacing application routes, SQL or original-principal intents.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Serve the real shared document handoff module for prepared downloads opened in a separate page.
  */
 import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
 import {startNativeSqlFixture} from './native-sql-fixture.mjs';
 export async function startBundleHttpFixture(){
+ const platform=process.env.OSHAL_PLATFORM_ROOT||resolve(import.meta.dirname,'../../../oshal-kernel/platform');
+ const workbenchHandoff=await readFile(resolve(platform,'src/shared/ui/js/document-handoff.js'));
  const native=await startNativeSqlFixture(),requests=[],prefix='/api/motion-studio';
  const server=createServer(async(req,res)=>{
   try{
-   const url=new URL(req.url,'http://fixture.invalid');if(!url.pathname.startsWith(prefix+'/')){res.writeHead(404);res.end();return;}
+   const url=new URL(req.url,'http://fixture.invalid');
+   if(req.method==='GET'&&url.pathname==='/shared/ui/js/document-handoff.js'){
+    res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});
+    res.end(workbenchHandoff);
+    return;
+   }
+   if(!url.pathname.startsWith(prefix+'/')){res.writeHead(404);res.end();return;}
    const pieces=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>10*1024*1024+65536)throw new Error('fixture_input_bound');pieces.push(chunk);}
    const bytes=Buffer.concat(pieces),type=req.headers['content-type']||'',binary=!!bytes.length&&!type.startsWith('application/json');
    let body=bytes.length?binary?bytes.toString('base64'):JSON.parse(bytes.toString('utf8')):{};
