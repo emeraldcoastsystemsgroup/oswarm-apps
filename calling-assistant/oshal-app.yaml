@@ -10,7 +10,7 @@
 name: calling-assistant
 displayName: Calling Assistant
 description: Configurable phone tasks with a reusable tool, operator bot, workflow, audio tests and call reports.
-version: 0.1.14
+version: 0.1.15
 suite: ai-productivity
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
 # After editing, run `node scripts/ai-usage-ledger.mjs --write` (ledger + README section).

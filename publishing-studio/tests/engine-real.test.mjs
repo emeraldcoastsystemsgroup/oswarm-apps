@@ -1,3 +1,6 @@
+/** CHANGE LOG
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Prove non-square image pixels are not stretched when placed in a square frame in the native PDF.
+ */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync, spawn } from 'node:child_process';
@@ -30,6 +33,36 @@ test('genuine four-page linked stories, exact boxes, master numbers, fonts, text
  // Independent decoder recreates the exact previews from exported bytes.
  const preview=spawnSync('/usr/bin/pdftoppm',['-f','1','-l','1','-singlefile','-r','96','-png',pdf,join(root,'same-preview')],{encoding:'utf8',timeout:10_000});assert.equal(preview.status,0);assert.deepEqual(readFileSync(join(root,'same-preview.png')),readFileSync(join(root,'output','preview-1.png')));
  const repeat=run(root,reopened,assets,'repeat');assert.equal(repeat.ok,true);assert.deepEqual(readFileSync(join(root,'repeat','publication.pdf')),bytes,'Fixed renderer timestamp and immutable inputs yield same export after reopen');
+});
+
+test('a square PDF frame keeps the original image aspect ratio', t => {
+  const root = fixture(t);
+  const { model, assets } = brochure();
+  Object.assign(model.pages[0].objects[0], { width: 100, height: 100 });
+  const result = run(root, model, assets);
+  assert.equal(result.ok, true, JSON.stringify(result));
+
+  const pdf = join(root, 'output', 'publication.pdf');
+  const probe = spawnSync('/usr/bin/pdfimages', ['-list', pdf], { encoding: 'utf8', timeout: 10_000 });
+  assert.equal(probe.status, 0, probe.stderr);
+  const raster = probe.stdout.split('\n').map(line => line.trim().split(/\s+/))
+    .find(fields => fields[0] === '1' && fields[2] === 'image');
+  assert.ok(raster, 'The first page includes the actual placed image.');
+  assert.deepEqual(raster.slice(3, 5).map(Number), [600, 300]);
+  assert.deepEqual(raster.slice(-4, -2).map(Number), [216, 216],
+    'Both source axes use the same print scale even though the editor frame is square.');
+
+  const bitmap = join(root, 'square-image');
+  const preview = spawnSync('/usr/bin/pdftoppm', ['-f', '1', '-l', '1', '-singlefile', '-r', '72', pdf, bitmap],
+    { encoding: 'utf8', timeout: 10_000 });
+  assert.equal(preview.status, 0, preview.stderr);
+  const page = decodePPM(readFileSync(bitmap + '.ppm'));
+  const x = 12;
+  const y = 565;
+  const [leftRed, , leftBlue] = page.pixel(x + 47, y);
+  const [rightRed, , rightBlue] = page.pixel(x + 53, y);
+  assert.ok(leftRed > leftBlue && rightBlue > rightRed, 'The centre of the source sits at the centre of the frame.');
+  assert.deepEqual(page.pixel(x + 103, y), [255, 255, 255], 'The excess image is clipped to the frame.');
 });
 
 test('native page flow refuses overset and styled-run unbreakable overflow without a clean output',t=>{

@@ -70,8 +70,8 @@ description: >-
   On a saved Android or Fire TV it plays a show or film by its name in Prime Video, resuming where the
   person left off, opens a title's link in its streaming app, and says what the TV is playing.
   It also says which streaming apps a saved Android or Fire TV has, among Netflix, Prime Video,
-  Disney+, Max, Hulu, YouTube and the oshal TV app, and keeps them in the person's device inventory.
-version: 1.20.4
+  Disney+, Max, Hulu, YouTube and the Open Swarm TV app, and keeps them in the person's device inventory.
+version: 1.20.5
 status: active
 scope: person
 chatBot: device-concierge
@@ -877,7 +877,7 @@ tools:
       required:
         - serialOrIp
       additionalProperties: false
-    usageInstructions: Pass serialOrIp (for example "192.168.1.42" or "192.168.1.42:5555") to generate the zero-touch ADB APK installation and auto-sign-in command for the enrolled Linux computer. Leave serverUrl out so the device signs in to this installation. If the answer is server_required, ask the person which address they open oshal at and call again with it as serverUrl; never make one up.
+    usageInstructions: Pass serialOrIp (for example "192.168.1.42" or "192.168.1.42:5555") to generate the zero-touch ADB APK installation and auto-sign-in command for the enrolled Linux computer. Leave serverUrl out so the device signs in to this installation. If the answer is server_required, ask the person which address they open Open Swarm at and call again with it as serverUrl; never make one up.
     routingTags:
       - phone
       - tv
@@ -946,7 +946,7 @@ tools:
     displayName: Open a Link on a TV
     type: api
     category: operations
-    description: Prepare a command to open a film's or show's link on a saved Android or Fire TV, inside its streaming app (netflix, prime, disney, max, hulu, youtube) when named, or a Marquee page in the oshal TV app (oshal). The person's computer must run the returned plan before the TV is woken or the link opened.
+    description: Prepare a command to open a film's or show's link on a saved Android or Fire TV, inside its streaming app (netflix, prime, disney, max, hulu, youtube) when named, or a Marquee page in the Open Swarm TV app (app "oshal"). The person's computer must run the returned plan before the TV is woken or the link opened.
     executor:
       executorType: api
       apiEndpoint: POST /api/phone-control/devices/{input.id}/open-link
@@ -1007,7 +1007,7 @@ tools:
     displayName: What a TV can play
     type: api
     category: operations
-    description: Say which streaming apps a saved Android or Fire TV has installed, among Netflix, Prime Video, Disney+, Max, Hulu, YouTube and the oshal TV app, read from the TV's app list without pressing anything on it. Its answer is a plan for the TV's own computer; record what the computer answers with phone-control-tv-apps-record.
+    description: Say which streaming apps a saved Android or Fire TV has installed, among Netflix, Prime Video, Disney+, Max, Hulu, YouTube and the Open Swarm TV app, read from the TV's app list without pressing anything on it. Its answer is a plan for the TV's own computer; record what the computer answers with phone-control-tv-apps-record.
     executor:
       executorType: api
       apiEndpoint: POST /api/phone-control/devices/{input.id}/apps

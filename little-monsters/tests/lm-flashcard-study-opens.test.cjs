@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Study opens the chosen set (Roger's phone, 2026-11-16): on Flashcards, Study on a set opened "No flashcards yet. Pick a set in My flashcards" and its only button went back to the list, in circles. The page asks GET /flashcards/sets/:setId/cards?includePrefs=1; the route read the learner's Shuffle/Term-first choice from lm_flashcard_study_prefs in the same request, and the installation's relationship policy (installed before 1.9.0 added that table) refuses any SQL on it ("refused: SQL table is outside installed relationship policy"), so the route answered 500 for the whole request and the page showed a failed read as "no cards". Drives the shipped hub and study pages in Chromium at 412x915 over the REAL compiled flashcard route (education-study-flashcard-routes.js) with a pool that refuses that table exactly as the kernel does: Study shows the set's first card, the card flips to its back, Got it! moves to the next card, and ← My flashcards returns to the list. A set whose read fails says so and Try again opens it. The class page's Topic Study Pack refreshes the class's sets with the function that exists (it called loadFlashcards, which is not defined, and reported a saved pack as failed) and its Study Flashcards link opens the new set.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Verify the loading screen ignores early card actions and recovery stays keyboard-operable.
  * -----------------------------------------------------------------------------
  *
  * Needs the store toolchain (express, playwright, chromium). The kernel's SQL interpreter is replaced by a pool
@@ -66,10 +67,10 @@ function rows(list) { return { rows: list, rowCount: list.length }; }
  * @description A pool double for the statements the flashcard route sends on the native kernel. Any statement naming
  *   lm_flashcard_study_prefs is refused with the kernel's own words, as an installation whose relationship policy
  *   predates that table answers it.
- * @param {object} options failCardReads: how many card reads fail first with a database error.
+ * @param {object} options Failed-card-read count and an optional hold before the read completes.
  * @returns {object} The pool and the statements it saw.
  */
-function policyPool({ failCardReads = 0 } = {}) {
+function policyPool({ failCardReads = 0, beforeCardRead } = {}) {
   const seen = [];
   let cardFailures = failCardReads;
   const pool = {
@@ -88,6 +89,7 @@ function policyPool({ failCardReads = 0 } = {}) {
         return rows(/fs\.class_id = \$1 AND/.test(s) && params[0] !== CLASS_ID ? [] : [SET_ROW]);
       }
       if (/^SELECT fs\.set_id AS authorized_set_id/.test(s)) {
+        await beforeCardRead?.();
         if (cardFailures > 0) { cardFailures -= 1; throw new Error('connection reset by the database'); }
         return rows(params[0] === SET_ID ? CARDS.map((card) => ({ authorized_set_id: SET_ID, set_id: SET_ID, card_type: 'concept', topic: 'Physics', hints: [], created_at: null, ...card })) : []);
       }
@@ -203,6 +205,43 @@ test('Study on a set opens its first card, the card flips, Got it! moves on, and
   }
 });
 
+test('a pending deck cannot be flipped or graded before the first card opens', async () => {
+  const pending = Promise.withResolvers();
+  const requested = Promise.withResolvers();
+  const srv = await serve({ beforeCardRead: () => {
+    requested.resolve();
+    return pending.promise;
+  } });
+  const browser = await chromium.launch();
+  try {
+    const page = await phone(browser, `${srv.base}/api/education/flashcards?setId=${SET_ID}`);
+    await requested.promise;
+    assert.equal(await page.textContent('#deckTitle'), 'Loading deck…');
+    const card = page.locator('#cardContainer');
+    const bounds = await card.boundingBox();
+    assert.ok(bounds, 'the card placeholder is visible');
+    await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await page.keyboard.press('Space');
+    await page.keyboard.press('3');
+    assert.equal(await page.locator('#cardInner.flipped').count(), 0);
+    assert.equal(await page.isHidden('#answerBtns'), true);
+    assert.deepEqual(page.pageErrors, []);
+
+    pending.resolve();
+    await settled(page);
+    await card.press('Enter');
+    assert.equal(await page.textContent('#cardBack'), CARDS[0].back);
+    assert.equal(await page.isVisible('#answerBtns'), true);
+    assert.equal(await page.textContent('#progressText'), '0/3');
+    assert.equal(srv.calls.some(call => call.startsWith('POST /api/education/flashcards/review')), false);
+    assert.deepEqual(page.pageErrors, []);
+  } finally {
+    pending.resolve();
+    await browser.close();
+    srv.close();
+  }
+});
+
 test('a set whose read fails says so and offers Try again instead of the "Pick a set" screen; Try again opens it', async () => {
   appLog.errors.length = 0;
   const srv = await serve({ failCardReads: 1 });
@@ -216,7 +255,7 @@ test('a set whose read fails says so and offers Try again instead of the "Pick a
     assert.equal(await page.isVisible('#retryBtn'), true, 'Try again is offered');
     assert.equal(await page.locator('#emptyActions a[href="/api/education/flashcards-hub"]').count(), 1, 'the way back to the list stays');
 
-    await page.locator('#retryBtn').tap();
+    await page.locator('#retryBtn').press('Enter');
     await page.waitForFunction((front) => document.getElementById('cardFront').textContent === front, CARDS[0].front);
     assert.equal(await page.isHidden('#emptyState'), true);
     assert.equal(await page.isVisible('#cardContainer'), true);

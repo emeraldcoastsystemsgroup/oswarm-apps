@@ -75,6 +75,7 @@
 # 41 | maintainer@emeraldcoastsystemsgroup.com | 1.20.4: CREATE-TOOL-CREATE-04 text styling (italic, underline, lineHeight, letterSpacing, outline stroke/strokeWidth, shadow) on screen and via concierge create-apply-edits plus double-click in-place canvas typing, surviving save/reopen and PNG/SVG exports. No route, permission, migration or catalog change.
 # 42 | maintainer@emeraldcoastsystemsgroup.com | 1.20.5: CREATE-TOOL-CREATE-02 text alignment buttons on screen, CREATE-TOOL-CREATE-08 concierge revision list/restore undo, CREATE-TOOL-CREATE-10 & CREATE-TOOL-BRAND-01..-03 concierge brand kit read/update/apply-brand + on-screen Apply my brand single-undo action, and CREATE-TOOL-CREATE-29 8192 px canvas size parity; route/tool bindings use existing permissions only.
 # 43 | maintainer@emeraldcoastsystemsgroup.com | 1.20.7: Describe saved layer reads and keep the full editing contract at its existing read route.
+# 44 | maintainer@emeraldcoastsystemsgroup.com | 1.20.9 adds a direct download link for the original saved export inside the cockpit.
 name: create
 suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -106,7 +107,7 @@ description: >-
   documents and workbooks, Portrait Studio portraits from your photos, Video
   Studio short videos, Creative Studio story episodes, LoRA Studio LoRA
   characters, Scan to Print 3D scans and Brand Graphics brand intro clips.
-version: 1.20.7
+version: 1.20.9
 testing:
   version: 1
   catalog: tests/test-lab.yaml

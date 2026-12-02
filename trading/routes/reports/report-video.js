@@ -2,6 +2,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | The OSHAL report as videos: the report-video schedule ticks this module, which feeds the saved daily report to the package's report studio engine over the kernel's engine.exchange relay; the engine renders one video per connected account into the lasting directory and this module keeps the owner-scoped index rows the page lists and the stream route checks. No broker call, no external upload, no model spend.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.51.1: a press without a session films the newest saved daily report when today's is not saved yet (the session rolls at midnight Eastern, 11 pm Central, so a late press found nothing), and a report with no connected accounts says so instead of reporting films ready.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.51.0: the films render inside Trading itself (report-film.js: the installation's ffmpeg, the kernel's voice.speak, the package's own lasting storage), one account per call so every pass stays inside the kernel's call limit. No engine container, link or host setting; an installation that has Trading has the films. A file already complete on disk is indexed, never filmed twice.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 'use strict';
 const { createHash } = require('node:crypto');
@@ -131,7 +132,7 @@ async function reportToFilm(pool, owner, body, now) {
 async function tickVideos(deps, owner, body, now) {
  const { session, saved } = await reportToFilm(deps.pool, owner, body, now);
  if (!saved) return { status: 200, body: { ok: true, session, waiting: 'report', videos: [],
-  message: 'No saved OSHAL report yet. The daily report schedule saves it at 5:05 pm Central; this job films it afterwards.' } };
+  message: 'No saved Open Swarm report yet. The daily report schedule saves it at 5:05 pm Central; this job films it afterwards.' } };
  const report = JSON.parse(saved.payload);
  if (!(report.live || []).length) return { status: 200, body: { ok: true, session, waiting: 'accounts', videos: [],
   message: 'This report has no connected accounts, so there is nothing to film. Local paper accounts stay in the briefing.' } };

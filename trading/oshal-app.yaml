@@ -168,7 +168,7 @@ description: >-
   against the S&P 500; research stocks; and test strategies in a separate paper book,
   with a decision trail from signals to orders. Trading actions follow the connected
   account's supported controls. Cash equities. No crypto.
-version: 1.62.5
+version: 1.62.6
 lastingStorage: true
 status: active
 
@@ -1309,8 +1309,8 @@ schedules:
     method: POST
     body: {}
     timeoutSeconds: 120
-    description: Save your private OSHAL report from current account snapshots, local simulated results and assigned research. No publication, generation spend or broker orders.
-    offer: Prepare my private OSHAL report after the market closes.
+    description: Save your private Open Swarm report from current account snapshots, local simulated results and assigned research. No publication, generation spend or broker orders.
+    offer: Prepare my private Open Swarm report after the market closes.
   - id: report-video
     cron: "20-55/5 17 * * 1-5"
     timezone: America/Chicago
@@ -1320,8 +1320,8 @@ schedules:
     method: POST
     body: {}
     timeoutSeconds: 60
-    description: Film the saved OSHAL report inside Trading - one video per connected account, with the day's fills, positions and strategy, narrated by the installation's own voice beside your silent presenter clip; each pass films the next account. No broker call, no external upload, no model spend.
-    offer: Film my OSHAL report after each close, one video per account.
+    description: Film the saved Open Swarm report inside Trading - one video per connected account, with the day's fills, positions and strategy, narrated by the installation's own voice beside your silent presenter clip; each pass films the next account. No broker call, no external upload, no model spend.
+    offer: Film my Open Swarm report after each close, one video per account.
   - id: portfolio-watcher
     cron: "* * * * *"
     timezone: America/New_York

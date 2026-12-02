@@ -6,6 +6,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Roger, 2026-11-06 (F15): a person without the create permission (every trial visitor) reached Step 3 and found Back alone, because Generate was hidden. Generate is on screen at Step 3 for everyone, uncovered, disabled with the reason beside it when it cannot run: no create access, no image model. The stepper is numbered with the current step in ink, Step 1 names the next two steps, each step bar is data-ef-floating, the native kernel's asleep answer (no ready field) shows the line, and a press whose first answer only woke the model makes the portrait without a second press.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Roger, 2026-11-06 (1.17.4): prove Step 1's cropper stays bounded (<=460x340px with Next: Style on screen) for both landscape and tall portrait photos, and Step 3 pairs a live cropped/generated preview (#step3Preview) with a two-column minor-adjustment grid (#tuneOpts) while keeping Generate on the first screen.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.17.8 (Roger, 2026-11-17, production: Create's Portrait screen opened Create's concierge): the page carries Portrait Studio's own concierge, the one chat window, in the shared editor. With no portraits the studio still opens on Step 1 with Add a photo in the top third; the concierge is there, closed on a desktop so the work keeps its width and off screen on a phone until its bottom bar's Concierge is pressed, and it reads the same registered document session.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Report actual decode refusals at the photo picker and keep the previously selected crop.
  */
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -296,4 +297,35 @@ test('1.17.4: Step 3 pairs a live image preview with a two-column minor-adjustme
     assert.match(layout.title,/Roman Soldier/);assert.match(layout.meta,/Roman Legion Armor/);
     assert.deepEqual(errors,[]);
   }
+});
+
+
+test('APP-PORTRAIT-PHOTO-DECODE-001 the real picker reports malformed PNG and HEIC while the current crop stays editable', async t => {
+  const {page,posts,errors}=await fixture(t);
+  const file=page.getByRole('button',{name:/This device/});
+  const malformed=Buffer.from('Synthetic text, not a photo');
+  const pngMessage='Could not read "malformed.png". Choose a readable JPEG, PNG or WebP photo and try again.';
+  const first=Promise.race([
+    page.waitForEvent('pageerror',{timeout:4000}).then(error=>error.message),
+    page.getByText(pngMessage,{exact:true}).waitFor({timeout:4000}).then(()=>pngMessage)
+  ]);
+  let chooser=page.waitForEvent('filechooser');
+  await file.click();
+  await (await chooser).setFiles({name:'malformed.png',mimeType:'image/png',buffer:malformed});
+  assert.equal(await first,pngMessage);
+  assert.equal(await file.isVisible(),true);
+  chooser=page.waitForEvent('filechooser');
+  await file.click();
+  await (await chooser).setFiles({name:'synthetic.png',mimeType:'image/png',buffer:photo});
+  await page.locator('#cropStage').waitFor();
+  const crop=page.locator('[data-editor-property="crop-w"]');
+  const width=await crop.inputValue();
+  chooser=page.waitForEvent('filechooser');
+  await page.getByRole('button',{name:'Different photo',exact:true}).click();
+  await (await chooser).setFiles({name:'malformed.HEIC',mimeType:'image/heic',buffer:malformed});
+  await page.getByText('This browser could not open "malformed.HEIC". Export the photo as JPEG and try again.',{exact:true}).waitFor();
+  assert.equal(await page.locator('#cropStage').isVisible(),true);
+  assert.equal(await crop.inputValue(),width);
+  assert.deepEqual(posts,[]);
+  assert.deepEqual(errors,[]);
 });

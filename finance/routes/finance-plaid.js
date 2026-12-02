@@ -1,3 +1,10 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ */
 "use strict";
 /**
  * Finance — Plaid client + aggregate builder (the cheap, deterministic data-access half).
@@ -85,7 +92,7 @@ async function plaidRequest(pathname, body) {
 async function createLinkToken(userSub) {
     const body = {
         user: { client_user_id: userSub },
-        client_name: 'OSHAL Finance',
+        client_name: 'Open Swarm Finance',
         products: ['transactions'],
         optional_products: ['investments'],
         country_codes: ['US'],

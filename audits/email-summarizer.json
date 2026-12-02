@@ -1,7 +1,7 @@
 {
   "profileVersion": 1,
   "app": "email-summarizer",
-  "version": "1.8.3",
+  "version": "1.8.4",
   "sourceSha": "0000000000000000000000000000000000000000",
   "status": "pending",
   "auditedAt": null,

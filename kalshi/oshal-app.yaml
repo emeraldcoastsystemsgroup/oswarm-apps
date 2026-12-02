@@ -138,7 +138,7 @@ description: >-
 # under "Scanned just now" until a reload. Settings, the Jarvis briefing and alert, the Why walkthrough and the question
 # put to the quant, the Home card and the page say Big edge, Good edge, Small edge, No edge, No estimate and "markets
 # with an edge" (they still said hands, playable, monster and fold). Ids, setting keys and rating values are unchanged.
-version: 1.10.4
+version: 1.10.5
 status: active
 # This package owns deterministic surfaces and routes; its own quant owns the right rail (ADR-083 inline concierge).
 chatBot: kalshi-quant

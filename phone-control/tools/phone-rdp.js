@@ -10,6 +10,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.5.1: Connect in console stays hidden until an RDP session backend exists (nothing implements /api/rdp/sessions; the page marks the button and its sign-in fields hidden), so the Any RDP Host steps and the Check RDP port refusal no longer send the person to it. The session viewer below is kept for that backend.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.5.4: a device waiting to pair with OSHAL-KB is asked about here (renderPairingQuestion: its name, the end of its address, the number when it has one, Allow / Reject through ble-pair-answer), the window is read every 2 s while it is open, and a device paired before oshal asked has Keep (ble-keep) instead of Add.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.14.0 (T83): the server a pushed oshal app is told to sign in to is the page's own origin (installationOrigin); the fixed installation address it fell back to is gone.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 import { bytesToBase64, installationOrigin, isAndroidNode, isTvNode, sha256Hex, swipeFromDrag, tapPoint, workHref } from '/api/phone-control/ui/computer-link.js';
@@ -427,7 +428,7 @@ function renderTvBleTable(ctx, phones, saveAndOpenPhone, openBleRemoveDialog) {
   body.replaceChildren(...phones.map((item) => {
     const row = document.createElement('tr');
     const before = item.paired && item.allowed === false;
-    const state = `${item.paired ? 'paired' : 'not paired'}, ${item.connected ? 'connected' : 'not connected'}${before ? ', paired before oshal asked' : ''}`;
+    const state = `${item.paired ? 'paired' : 'not paired'}, ${item.connected ? 'connected' : 'not connected'}${before ? ', paired before Open Swarm asked' : ''}`;
     for (const text of [`${item.name} (${item.address})`, state]) {
       const cell = document.createElement('td');
       cell.textContent = text;
@@ -562,18 +563,18 @@ async function installAndroidCompanionFromConnect(ctx, saveAndOpenPhone) {
   }
   const staged = await stageCompanionApk({ apk, bridge: ctx.bridge, nodeName: ctx.nodeName(), onProgress: (m) => ctx.say('androidStatus', m) });
   const serverUrl = installationOrigin();
-  ctx.say('androidStatus', `Installing oshal Orbit (${apk.file}) on ${serial}…`);
+  ctx.say('androidStatus', `Installing Orbit (${apk.file}) on ${serial}…`);
   const installed = await ctx.bridge('adb-install-apk', {
     serial, stageId: staged.stageId, sha256: staged.sha256, preferAndroid: true,
     launchPackage: 'com.oshal.remote', serverUrl
   }, 180000);
-  await ctx.remember('install apk', `Install oshal Orbit on ${serial}`, installed);
+  await ctx.remember('install apk', `Install Orbit on ${serial}`, installed);
   if (!installed.ok) { ctx.fail('androidStatus', 'android_apk', installed); return; }
   ctx.concierge.clearProblem();
   const info = await ctx.bridge('adb-info', { serial }, 30000);
   const name = info.ok && info.model ? `${info.manufacturer ? `${info.manufacturer} ` : ''}${info.model}` : serial;
   const device = await saveAndOpenPhone(ctx, 'android', serial, name);
-  ctx.say('androidStatus', `Installed oshal Orbit on ${device.name}.`);
+  ctx.say('androidStatus', `Installed Orbit on ${device.name}.`);
   await ctx.readStatus();
 }
 
@@ -597,7 +598,7 @@ export function mountRdpAndTvBle(ctx, saveAndOpenPhone, openBleRemoveDialog) {
     void ctx.run(() => connectRdpSession(ctx), 'rdpStatus', 'Connecting RDP');
   });
   $('pushAndroidApkBtn').addEventListener('click', () => {
-    void ctx.run(() => installAndroidCompanionFromConnect(ctx, saveAndOpenPhone), 'androidStatus', 'Installing oshal Companion');
+    void ctx.run(() => installAndroidCompanionFromConnect(ctx, saveAndOpenPhone), 'androidStatus', 'Installing Open Swarm Companion');
   });
   $('stagePushApkBtn').addEventListener('click', () => {
     void provisionStageAndroidApk(ctx);

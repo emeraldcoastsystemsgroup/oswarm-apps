@@ -1058,7 +1058,7 @@ function renderProviders() {
   if (open) html += '</div>';
   if (!shown.length) html = '<div class="empty-card">No connections match this search or filter.</div>';
   const connected = allProviders.filter((p) => p.connected).length;
-  html += `<div class="foot">Showing ${shown.length} of ${rows.length}. ${connected} of ${allProviders.length} providers connected. Open launches a provider in a new tab; Reconnect and Set up run the consent flow. OSHAL stores authorization metadata for your bots without displaying secrets.</div>`;
+  html += `<div class="foot">Showing ${shown.length} of ${rows.length}. ${connected} of ${allProviders.length} providers connected. Open launches a provider in a new tab; Reconnect and Set up run the consent flow. Open Swarm stores authorization metadata for your bots without displaying secrets.</div>`;
   main.innerHTML = html;
   if (moreButton) moreButton.hidden = rows.length <= shown.length;
   wire(main);
@@ -1156,7 +1156,7 @@ async function load() {
     html += `<div class="cat">${esc(label)}</div><div class="grid">${cards}</div>`;
   }
   const connected = providers.filter((p) => p.connected).length;
-  html += `<div class="foot">${connected} of ${providers.length} providers connected. “Open” launches the provider in a new tab; “Reconnect”/“Connect” run their consent flow. OSHAL stores the authorization so your bots can act for you — it never shows you the secret.</div>`;
+  html += `<div class="foot">${connected} of ${providers.length} providers connected. “Open” launches the provider in a new tab; “Reconnect”/“Connect” run their consent flow. Open Swarm stores the authorization so your bots can act for you — it never shows you the secret.</div>`;
   main.innerHTML = html;
   wire(main);
 }

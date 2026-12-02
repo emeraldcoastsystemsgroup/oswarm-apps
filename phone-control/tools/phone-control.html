@@ -131,7 +131,7 @@
               <div id="iosStageGuide" class="pc-ios-stage-guide" role="region" aria-labelledby="iosStageGuideTitle" hidden>
                 <p id="iosStageGuideTitle" class="pc-ios-guide-title">Connect your iPhone live (no iPhone app install needed!)</p>
                 <ol class="pc-ios-guide-steps">
-                  <li><strong>Step 1 (See Screen):</strong> Press <strong>Start mirroring</strong> in the top bar (if not already running), then swipe down <strong>Control Center → Screen Mirroring → <span id="iosMirrorTargetName">OSHAL Mirror</span></strong>.</li>
+                  <li><strong>Step 1 (See Screen):</strong> Press <strong>Start mirroring</strong> in the top bar (if not already running), then swipe down <strong>Control Center → Screen Mirroring → <span id="iosMirrorTargetName">Open Swarm Mirror</span></strong>.</li>
                   <li><strong>Step 2 (Connect Controls):</strong> Open <strong>Settings → Bluetooth → tap OSHAL-KB</strong> (or press <strong>Sync</strong> above).</li>
                   <li><strong>Step 3 (Tap &amp; Swipe):</strong> Turn ON <strong>Settings → Accessibility → Touch → AssistiveTouch</strong> — tap and drag anywhere in this frame as a live touchpad!</li>
                 </ol>
@@ -338,7 +338,7 @@
             <button type="button" class="ks-btn" id="refreshScreen">Refresh screen</button>
           </div>
           <div class="pc-pair-row" data-android-only>
-            <button type="button" class="ks-btn" id="installSessionApkBtn" data-android-only data-not-tv>Install oshal Companion APK</button>
+            <button type="button" class="ks-btn" id="installSessionApkBtn" data-android-only data-not-tv>Install Open Swarm Companion APK</button>
           </div>
         </div>
 
@@ -622,7 +622,7 @@
         </section>
 
         <div id="deviceKindGuide" class="ks-card pc-device-guide" hidden>
-          <p class="ks-help"><strong>Choosing iPhone vs Android:</strong> iPhones never need Developer Mode or a 6-digit pairing code — use <strong>Pair an iPhone</strong> (Bluetooth <strong>OSHAL-KB</strong> + AirPlay <strong>OSHAL Mirror</strong>). Android phones use <strong>Pair an Android phone</strong> next to it.</p>
+          <p class="ks-help"><strong>Choosing iPhone vs Android:</strong> iPhones never need Developer Mode or a 6-digit pairing code — use <strong>Pair an iPhone</strong> (Bluetooth <strong>OSHAL-KB</strong> + AirPlay <strong>Open Swarm Mirror</strong>). Android phones use <strong>Pair an Android phone</strong> next to it.</p>
         </div>
 
         <div class="pc-connect-grid">
@@ -638,7 +638,7 @@
               </div>
             </div>
             <ol class="pc-guide-steps">
-              <li><strong>Step 1 (See Screen):</strong> Press <strong>Start mirroring</strong>, then on your iPhone swipe down <strong>Control Center → Screen Mirroring → OSHAL Mirror</strong> on the same Wi-Fi (no iPhone app install needed!).</li>
+              <li><strong>Step 1 (See Screen):</strong> Press <strong>Start mirroring</strong>, then on your iPhone swipe down <strong>Control Center → Screen Mirroring → Open Swarm Mirror</strong> on the same Wi-Fi (no iPhone app install needed!).</li>
               <li><strong>Step 2 (Connect Controls):</strong> Press <strong>Pair an iPhone</strong> (opens a 2-minute window), then open <strong>Settings → Bluetooth → tap OSHAL-KB</strong> under Other Devices, tap <strong>Pair</strong>, and press <strong>Add</strong> below.</li>
               <li><strong>Step 3 (Tap &amp; Swipe):</strong> Turn ON <strong>Settings → Accessibility → Touch → AssistiveTouch</strong> so pointer taps and swipes work live.</li>
             </ol>
@@ -676,7 +676,7 @@
               <button type="submit" class="ks-btn" id="connectSend">Connect</button>
             </form>
             <div class="pc-pair-row pc-top-gap">
-              <button type="button" class="ks-btn" id="pushAndroidApkBtn">Install oshal Companion APK</button>
+              <button type="button" class="ks-btn" id="pushAndroidApkBtn">Install Open Swarm Companion APK</button>
             </div>
             <p id="androidStatus" class="ks-help" role="status" aria-live="polite"></p>
             <div class="table-scroll">
@@ -691,7 +691,7 @@
             <div class="ks-card-head">
               <div>
                 <h2 id="tvHeading">Connect a TV (Fire TV / Android TV)</h2>
-                <p class="ks-help">Enter your Fire Stick IP (or scan Wi-Fi) and press Load oshal TV — connects, waits for Allow, installs the signed oshal TV app and launches it in one step.</p>
+                <p class="ks-help">Enter your Fire Stick IP (or scan Wi-Fi) and press Load Open Swarm TV — connects, waits for Allow, installs the signed Open Swarm TV app and launches it in one step.</p>
               </div>
               <div class="ks-actions">
                 <button type="button" class="ks-btn" id="scanTvBtn">Find TVs on Wi-Fi</button>
@@ -699,17 +699,17 @@
             </div>
             <ol class="pc-guide-steps">
               <li>Using your remote <strong>or the Fire TV phone remote app</strong>: <strong>Settings → My Fire TV → About → tap Fire TV Stick 7 times → Back → Developer Options → turn ADB Debugging ON</strong> (and note IP Address under <strong>About → Network</strong>).</li>
-              <li>Press <strong>Find TVs on Wi-Fi</strong> (or enter the Fire Stick IP below) and press <strong>Load oshal TV</strong>.</li>
+              <li>Press <strong>Find TVs on Wi-Fi</strong> (or enter the Fire Stick IP below) and press <strong>Load Open Swarm TV</strong>.</li>
               <li>When the TV asks <strong>Allow USB debugging?</strong>, tap <strong>Allow</strong> using your remote or the Fire TV phone remote app — installation continues automatically.</li>
             </ol>
             <div id="tvCandidates" class="pc-chip-row" role="group" aria-label="Discovered TVs on Wi-Fi" hidden></div>
             <form id="tvForm" class="ks-form pc-row-form">
               <div class="ks-field"><label for="tvAddress">TV address</label><input id="tvAddress" type="text" inputmode="url" autocomplete="off" placeholder="192.168.1.60 (port 5555 is added)" /></div>
-              <button type="submit" class="ks-btn" id="tvSend">Load oshal TV</button>
+              <button type="submit" class="ks-btn" id="tvSend">Load Open Swarm TV</button>
             </form>
             <div class="pc-pair-row pc-top-gap">
               <button type="button" class="ks-btn" id="tvConnectOnlyBtn">Connect only (already installed)</button>
-              <button type="button" class="ks-btn" id="pushTvApkBtn">Re-push oshal TV app</button>
+              <button type="button" class="ks-btn" id="pushTvApkBtn">Re-push Open Swarm TV app</button>
             </div>
             <p id="tvStatus" class="ks-help" role="status" aria-live="polite"></p>
             <details id="tvPushScriptDrawer" class="pc-drawer pc-top-gap">

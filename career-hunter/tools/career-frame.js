@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 15 | maintainer@emeraldcoastsystemsgroup.com | The Job market frame requests the pipeline counts used by its progress chip without counting New matches.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Shared concierge on Career pages and the native shell; hide the retired host rail and its unformatted application bar, while the résumé document keeps its own assistant.
  * -----------------------------------------------------------------------------
  * SEQ | AUTHOR | DESCRIPTION
@@ -286,6 +287,7 @@
     var w = win, doc = w.document, kind = hostKind(w), cache = { app: '', entries: null, user: null, stats: null }, loading = null, mounted = null, disposed = false, freshProfile = false;
     var off = doc.documentElement.getAttribute('data-career-frame') === 'off' || new URLSearchParams(w.location.search).get('frame') === 'off';
     var on = !off && kind !== 'other';
+    var statsPath = doc.documentElement.getAttribute('data-career-surface') === 'insights-ui' ? STATS_PATH + '?includeMatches=0' : STATS_PATH;
 
     function getJson(path) {
       return w.fetch(path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal: w.AbortSignal.timeout(8000) })
@@ -331,7 +333,7 @@
           return cache;
         });
         void getJson(USER_PATH).then(function (value) { metadata('user', value); });
-        void getJson(STATS_PATH).then(function (value) { metadata('stats', value); });
+        void getJson(statsPath).then(function (value) { metadata('stats', value); });
       }
       return loading;
     }
@@ -547,7 +549,7 @@
      */
     function refresh() {
       if (!on || !mounted || disposed) return Promise.resolve(null);
-      return load().then(function () { return getJson(STATS_PATH); }).then(function (stats) {
+      return load().then(function () { return getJson(statsPath); }).then(function (stats) {
         if (disposed) return null;
         if (stats) cache.stats = stats;
         draw(mounted, cache);

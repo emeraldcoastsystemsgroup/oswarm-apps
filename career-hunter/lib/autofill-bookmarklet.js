@@ -6,6 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Generate a bounded per-user offline application autofill bookmarklet with conservative ATS field matching and no submit or network capability.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Refuse unknown and lookalike hosts before decoding PII, reject hidden/off-screen honeypots, and state the field-event boundary accurately.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.70.0: read the address a record keeps in application_contact (profile.application_contact, or at the top of the record): address1, city, state, state_abbrev, postal_code and country, ahead of the city and state guessed from the location line. The normalised profile also carries stateAbbrev. The Apply Profile overlay still wins over the record, so the autofill helper, the Send step's approval and Fill it in on my Chrome all type the street, the postal code and the country a person's record holds.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 'use strict';
@@ -327,8 +328,8 @@ function runtimeAutofill(profile, definitions, selectors, family) {
     else if (outcome === 'existing') outcomes.existing.push(definition.label);
   }
   const site = family[0].toUpperCase() + family.slice(1);
-  alert(`OSHAL offline autofill (${site}): filled ${outcomes.filled.length} field(s). `
-    + 'Review every answer. OSHAL did not directly upload, click, navigate, call the network, or submit. '
+  alert(`Open Swarm offline autofill (${site}): filled ${outcomes.filled.length} field(s). `
+    + 'Review every answer. Open Swarm did not directly upload, click, navigate, call the network, or submit. '
     + 'The page can react to field-change events, so watch it and verify the final state.');
   return outcomes;
 }
@@ -358,7 +359,7 @@ function createAutofillBookmarklet(profile) {
   const selectors = JSON.stringify(DIRECT_SELECTORS);
   const coreFields = JSON.stringify(CORE_FIELDS);
   const payload = encodedPayload(fields);
-  return `javascript:(()=>{const CORE_FIELDS=${coreFields};${functions};const family=runtimeFamily(globalThis.location?.hostname);if(!family){alert('OSHAL offline autofill refused this unrecognized site. No profile data was decoded and no fields were changed.');return;}const bytes=Uint8Array.from(atob('${payload}'),c=>c.charCodeAt(0));const profile=JSON.parse(new TextDecoder().decode(bytes));void runtimeAutofill(profile,${definitions},${selectors},family);})()`;
+  return `javascript:(()=>{const CORE_FIELDS=${coreFields};${functions};const family=runtimeFamily(globalThis.location?.hostname);if(!family){alert('Open Swarm offline autofill refused this unrecognized site. No profile data was decoded and no fields were changed.');return;}const bytes=Uint8Array.from(atob('${payload}'),c=>c.charCodeAt(0));const profile=JSON.parse(new TextDecoder().decode(bytes));void runtimeAutofill(profile,${definitions},${selectors},family);})()`;
 }
 
 module.exports = { CORE_FIELDS, FIELD_DEFINITIONS, createAutofillBookmarklet, normalizeAutofillProfile };

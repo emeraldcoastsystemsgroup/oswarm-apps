@@ -1,3 +1,4 @@
+/* CHANGE LOG: 3 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4). */
 /* CHANGE LOG: 2 | maintainer@emeraldcoastsystemsgroup.com | 1.9.2: 401/403 refusal copy names the product Open Swarm; OSHAL Node component wording stays unchanged. */
 /* CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Your computers on the Connections page (kernel ADR-206): the signed-in person's own computers from the kernel's /api/computers, each with whether Jarvis can use it now, and Work on it, which opens the kernel's own page for that computer (Jarvis on it, its screen beside, a command line) in the top window. Operations holds no computer, no device token and no picture: the kernel does, for the owner alone. */
 'use strict';
@@ -23,7 +24,7 @@
     if(computer.can_control){const work=document.createElement('a');work.href=workHref(computer.id);work.target='_top';work.textContent='Work on it';action.append(work);}
     row.append(name,status,action);list.append(row);
    }
-   say(computers.length?'Your own computers. Nobody else can see or reach them.':'You have no computers connected yet. Install OSHAL Node on a computer, sign in there and press Allow when it asks whether Jarvis may control it.');
+   say(computers.length?'Your own computers. Nobody else can see or reach them.':'You have no computers connected yet. Install Orbit on a computer, sign in there and press Allow when it asks whether Jarvis may control it.');
   }
   async function load(){
    const mine=++generation;say('Reading your computers…');

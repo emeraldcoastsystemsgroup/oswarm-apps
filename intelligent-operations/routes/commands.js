@@ -1,3 +1,10 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ */
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.commandRun = commandRun;
@@ -46,7 +53,7 @@ function commandRun(input) {
     if (JSON.stringify(input.argv).match(/(AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|xox[abp]-|ghp_[A-Za-z0-9]{20,})/))
         fail(400, 'The command contains what looks like a credential; use your signed-in CLI profile instead.');
     return { tool: input.tool, argv: input.argv, where: input.where, goal: goal.trim(), proposal, target, output, outputSha256: output === null ? null : sha(output), outputBytes: output === null ? null : Buffer.byteLength(output), exitCode, outcome,
-        provenance: input.where === 'pod-exec' ? 'native-kubernetes-exec reported by the operator session' : input.where === 'aws-connection' ? 'native AWS-signed read through the operator\'s own connection, reported by the operator session' : input.where === 'gcp-connection' ? 'native Google Cloud read through the operator\'s own connection, reported by the operator session' : input.where === 'azure-connection' ? 'native Azure read through the operator\'s own connection, reported by the operator session' : input.where === 'ssh-connection' ? 'native SSH command on an administrator-pinned host with the operator\'s own key, reported by the operator session' : 'operator-pasted from their own ' + (input.where === 'oshal-node' ? 'OSHAL Node' : 'terminal'), verifiedByServer: false, executedByApplication: false };
+        provenance: input.where === 'pod-exec' ? 'native-kubernetes-exec reported by the operator session' : input.where === 'aws-connection' ? 'native AWS-signed read through the operator\'s own connection, reported by the operator session' : input.where === 'gcp-connection' ? 'native Google Cloud read through the operator\'s own connection, reported by the operator session' : input.where === 'azure-connection' ? 'native Azure read through the operator\'s own connection, reported by the operator session' : input.where === 'ssh-connection' ? 'native SSH command on an administrator-pinned host with the operator\'s own key, reported by the operator session' : 'operator-pasted from their own ' + (input.where === 'oshal-node' ? 'Orbit' : 'terminal'), verifiedByServer: false, executedByApplication: false };
 }
 /** @description Save one bounded command record under the caller; at most 200 are kept per person (oldest dropped). */
 async function recordCommand(pool, owner, input) {
@@ -60,5 +67,5 @@ async function recordCommand(pool, owner, input) {
 async function commandRecords(pool, owner) {
     requireOwner(owner);
     const rows = (await pool.query('SELECT record FROM operations_command_runs WHERE user_sub=$1 ORDER BY created_at DESC, id LIMIT 51', [owner])).rows.map(r => r.record);
-    return { items: rows.slice(0, 50), truncated: rows.length > 50, limit: 50, tools: TOOLS, where: WHERE, executionRails: { 'pod-exec': 'reviewed native Kubernetes exec through the operator\'s own connection', kubectl: 'operator\'s own terminal or OSHAL Node; no in-application execution rail', aws: 'caller identity and EKS cluster and node-group reads through your own AWS connection (signed by the kernel with your key); anything else in your own terminal or OSHAL Node', gcloud: 'GKE cluster and node-pool reads through your own Google Cloud connection; anything else in your own terminal or OSHAL Node', az: 'subscription and AKS reads through your own Azure connection; anything else in your own terminal or OSHAL Node', ssh: 'a reviewed command on an administrator-selected host with your own SSH key, one confirmation per run; or your own terminal' } };
+    return { items: rows.slice(0, 50), truncated: rows.length > 50, limit: 50, tools: TOOLS, where: WHERE, executionRails: { 'pod-exec': 'reviewed native Kubernetes exec through the operator\'s own connection', kubectl: 'operator\'s own terminal or Orbit; no in-application execution rail', aws: 'caller identity and EKS cluster and node-group reads through your own AWS connection (signed by the kernel with your key); anything else in your own terminal or Orbit', gcloud: 'GKE cluster and node-pool reads through your own Google Cloud connection; anything else in your own terminal or Orbit', az: 'subscription and AKS reads through your own Azure connection; anything else in your own terminal or Orbit', ssh: 'a reviewed command on an administrator-selected host with your own SSH key, one confirmation per run; or your own terminal' } };
 }

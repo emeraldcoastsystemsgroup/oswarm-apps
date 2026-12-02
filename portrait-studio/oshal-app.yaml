@@ -34,6 +34,7 @@
 # 12 | maintainer@emeraldcoastsystemsgroup.com | 1.17.8 (Roger, 2026-11-17, production: "portrait has a jarvis ball that opens create-editor not a concierge"): the page carries Portrait Studio's own concierge again, the kernel's one Jarvis chat window as portrait-artist in the shared editor, as every Create studio does, so Today hides its ball and its bar's Concierge opens Portrait's own window, alone or as Create's Portrait screen. Presentation only: no route, tool, bot, binding or permission changed. Guarded by tests/portrait-studio-one-chat-window.test.mjs (Test Lab case one-chat-window).
 # 13 | maintainer@emeraldcoastsystemsgroup.com | 1.17.9: enforce portrait.view and portrait.read before querying ps_portraits in routes/home-summary.js (preserving post-read revocation recheck), verify live Production 200 home-summary tile, and close BACKLOG.md Item E. Guarded by tests/home-summary-authz.test.cjs.
 # 14 | maintainer@emeraldcoastsystemsgroup.com | 1.17.10: tool parity (CREATE-TOOL-PORTRAIT-01, -02, -03, -09): concierge read tools (portrait-list, portrait-read, portrait-catalog, portrait-provider-status), approval-held portrait-create from owned photo references, Run again button + POST /portraits/:id/rerun + portrait-rerun on finished and failed gallery rows, and gallery tools (portrait-rename, portrait-delete, portrait-export, portrait-handoff) bound exclusively to existing permissions.
+# 1.17.12 | maintainer@emeraldcoastsystemsgroup.com | Report unreadable photos beside the File picker without replacing the current crop.
 name: portrait-studio
 suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -48,7 +49,7 @@ rating:
       degrade: disable
 displayName: Portrait Studio
 description: "Turn your own photo of a person or a pet into a portrait worth framing: a professional headshot, a character portrait with the face in a themed costume and scene, or one group scene with every face from a single photo. It keeps your original photos and saved projects, where you can edit each face crop and the generation settings, and hands finished portraits to the image editor."
-version: 1.17.10
+version: 1.17.12
 chatBot: portrait-artist
 status: active
 # Deployment-wide tile visibility (the little-monsters lesson: person-scope hid

@@ -1,3 +1,10 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ */
 "use strict";
 /**
  * CHANGE LOG
@@ -428,7 +435,7 @@ function count(v) { return v == null ? '&mdash;' : String(Number(v)); }
 
 // The rating method, stated with its own numbers: every rating on the page is oshal's own, observed.
 function ratingNote(m) {
-  return 'oshal rates every source from its own stored coverage. Lean is a source&rsquo;s sustained divergence from the other sources on the same subjects and days (above 0 reads more favourably than they do); reliability is how closely it tracks them. Ratings use the last '
+  return 'Open Swarm rates every source from its own stored coverage. Lean is a source&rsquo;s sustained divergence from the other sources on the same subjects and days (above 0 reads more favourably than they do); reliability is how closely it tracks them. Ratings use the last '
     + count(m.windowDays) + ' days; a source with fewer than ' + count(m.minComparisons) + ' compared subject-days or ' + count(m.minSubjects)
     + ' subjects shows insufficient data, never a number. Here: ' + count(m.rated) + ' rated, ' + count(m.insufficient) + ' insufficient. A naive average is misleading.';
 }
@@ -462,7 +469,7 @@ function sentimentCards(s, sent) {
     + '<span class="pill">consensus: '+esc(lean.consensus||'?')+'</span>'
     + '</div></div>';
   if (!sent.ratings) {
-    return head + '<div class="card"><h3>Outlet ratings</h3><div class="note">This server does not report observed outlet ratings, so no rating is shown. It needs a core build with oshal&rsquo;s own observed ratings (ADR-061, 2026-10-01).</div></div>';
+    return head + '<div class="card"><h3>Outlet ratings</h3><div class="note">This server does not report observed outlet ratings, so no rating is shown. It needs a core build with Open Swarm&rsquo;s own observed ratings (ADR-061, 2026-10-01).</div></div>';
   }
   const axes = '<div class="card"><h3>Bias-aware sentiment</h3>'
     + axis('Lean against the other sources (observed)', lean.byLean)

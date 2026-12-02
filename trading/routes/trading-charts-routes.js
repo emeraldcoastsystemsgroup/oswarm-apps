@@ -1,3 +1,10 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ */
 "use strict";
 /**
  * CHANGE LOG
@@ -78,7 +85,7 @@ async function archiveBars(ctx, res, symbol, tfKey) {
     try {
         const chart = await (0, trading_archive_quotes_1.archiveChart)(ctx, symbol, tfKey);
         if (!chart.line.length) {
-            res.status(404).json({ error: 'not_in_price_archive', message: `No market-data source is connected, and oshal's World price archive has no stored prices for ${symbol} (it tracks the default trading universe).` });
+            res.status(404).json({ error: 'not_in_price_archive', message: `No market-data source is connected, and Open Swarm's World price archive has no stored prices for ${symbol} (it tracks the default trading universe).` });
             return;
         }
         res.json({ symbol, timeframe: chart.timeframe, bars: [], line: chart.line, source: chart.source, note: chart.note });

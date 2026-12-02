@@ -23,8 +23,33 @@
 # 22 | maintainer@emeraldcoastsystemsgroup.com | Register lm-shared-window-adapter: Class Tutor mounts the kernel's one chat window over the same-origin transport adapter on POST /api/education/tutor-chat with closed model choice, single-pass image/doc attachments, per-tab class/grounding isolation, UUID thread lifecycle, and write-free model/persistence failure guards (1.9.4).
 # 23 | maintainer@emeraldcoastsystemsgroup.com | Register lm-concierge-and-tutor-layout: verify Concierge panel restoration (hideChatPanel: false, host frame keeps #chatPanel/.panel-resize-handle without zen-mode, ui/little-monsters.css styles .jarvis-chat with --text-on-accent) and full-bleed desktop/mobile Tutor layout without duplicate headers or clipped outer chips (1.9.5).
 # 24 | maintainer@emeraldcoastsystemsgroup.com | Quote the case lm-concierge-and-tutor-layout purpose in single quotes. The plain value held ": " and " #" (the #chatPanel rest of the line would have been read as a comment), so the kernel's serde_yaml refused the whole catalog ("the catalog is not valid YAML") and this package's Test Lab showed no case; js-yaml and PyYAML refused it too. The text is unchanged and no case was added or removed.
+# 25 | maintainer@emeraldcoastsystemsgroup.com | Register APP-LM-READER-CONTENT-001 for the book reader and its draft-preservation workflow.
+# 26 | maintainer@emeraldcoastsystemsgroup.com | Register APP-LM-FLASHCARD-LOADING-001 in the real Study browser workflow.
 version: 1
 cases:
+  - id: lm-reader-preserves-note
+    name: Opening a textbook preserves a draft note
+    purpose: >-
+      APP-LM-READER-CONTENT-001. Exercise the shipped textbook reader and note editor on a phone with an
+      isolated Chromium instance and synthetic book data.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-ux-files.test.cjs
+    expected:
+      - The reader shows the fetched paragraph before the draft-preservation workflow continues.
+      - Starting a note on that book and opening an ordinary file creates separate notes and leaves the original draft intact.
+      - Existing notes reopen, and the textbook shelf and reader show titles without exposing storage identifiers.
+    prerequisites: [runner:node-test, browser:chromium, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the temporary browser and loopback server. All notes and books belong to this fixture.
+    limits:
+      timeoutMs: 120000
+    installation: never
   - id: lm-concierge-and-tutor-layout
     name: Little Monsters Concierge restoration and full-bleed Class Tutor layout
     purpose: 'Verify manifest hideChatPanel: false and inline class-tutor binding, host frame preservation of cockpit #chatPanel, Little Monsters styling on .jarvis-chat with white on-accent contrast, and full-bleed desktop (1440x900, 1280x800) and mobile (390x844) Class Tutor geometry.'
@@ -263,7 +288,9 @@ cases:
     installation: never
   - id: lm-flashcard-study-opens
     name: Study opens the chosen flashcard set
-    purpose: Prove that Study on a set opens that set's cards even where the installation's relationship policy refuses the study-preferences table, that a failed read is not shown as an empty deck, and that the class page's Topic Study Pack refreshes the class's sets and opens the new set.
+    purpose: >-
+      APP-LM-FLASHCARD-LOADING-001. Study opens the chosen cards even when the relationship policy refuses study preferences.
+      Exercise actions during loading, recovery after a failed read, and opening a new Topic Study Pack from its class page.
     level: browser
     runner:
       kind: node-test
@@ -273,6 +300,7 @@ cases:
     expected:
       - At 412x915, Study on a set in My flashcards opens the set's first card over the compiled flashcard route while every statement on lm_flashcard_study_prefs is refused with the kernel's words; the cards read answers 200 and the refusal is logged.
       - The card flips to its back, Got it! moves to the next card face up, and ← My flashcards returns to the list.
+      - A pending deck ignores touch and card shortcuts. Enter flips the first card once it loads and activates the Try again button when that button has focus.
       - A set whose read fails says it could not be opened, keeps Back to my flashcards and offers Try again, which opens the set; it never shows No flashcards yet or Pick a set.
       - After a Topic Study Pack is saved, the class page reports it as ready with no script error, reads the class's flashcard sets again, and its Study Flashcards link opens the set on its first card.
     prerequisites:

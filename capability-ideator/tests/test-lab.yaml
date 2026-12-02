@@ -8,6 +8,7 @@
 # 4 | maintainer@emeraldcoastsystemsgroup.com | Register persona-screen (sweep 11): screen answers speak to "you" and give one count from the whole-screen line.
 # 5 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 split: register review-views (Brief by default with Develop this idea sending the brief to the concierge, the de-duplicated Capability directory with search and a suite filter).
 # -----------------------------------------------------------------------------
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Verify the standalone review carries its draft into the Cockpit.
 version: 1
 cases:
   - id: audience-view
@@ -93,6 +94,7 @@ cases:
     expected:
       - The page opens on Brief with the composer first and one primary per view; Reload on the directory keeps it.
       - Develop this idea posts the brief to the concierge (app-ask) and an empty brief is refused in words; Save draft keeps it on this device.
+      - APP-IDEATOR-STANDALONE-HANDOFF-001 preserves the exact brief, opens Cockpit and gives no false send receipt, including when browser storage is unavailable.
       - The directory lists each application once with de-duplicated action chips, filters by search and suite, and Use in a brief fills the composer and opens Brief.
     prerequisites:
       - runner:node-test

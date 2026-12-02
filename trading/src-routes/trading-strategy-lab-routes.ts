@@ -21,6 +21,7 @@
  *
  * @module trading-strategy-lab-routes
  * 2026-10-25 | maintainer@emeraldcoastsystemsgroup.com | Refuse legacy native Lab placeholders explicitly and direct callers to the implemented portfolio research surface.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 import { nativeSchwabReads } from './trading-native-reads';
@@ -110,7 +111,7 @@ const KNOBS_REFERENCE = {
 /** Prompt for the draft endpoint — the bot fills the SAME knobs the form exposes, nothing else. */
 function draftPrompt(text: string): string {
   return [
-    'You translate a trader\'s plain-English strategy description into the OSHAL Strategy Lab config.',
+    'You translate a trader\'s plain-English strategy description into the Open Swarm Strategy Lab config.',
     'Answer with EXACTLY ONE fenced json block, nothing else:',
     '```json',
     '{ "name": "short human name", "description": "one-sentence restatement",',

@@ -6,6 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com   | Vendored from the ocean-lab geometry slice: Wavefront OBJ. OBJ
  *                     |                             | indices are 1-BASED — the +1 lives in exactly one expression
  *                     |                             | here. Logger import dropped — pure engine.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 import type { TriMesh } from './geometry-types';
@@ -26,7 +27,7 @@ export function toObj(mesh: TriMesh, name = 'oshal_part'): string {
   const object = sanitizeSolidName(name, 'oshal_part');
   const normals = recomputeNormals(mesh);
   const lines: string[] = [
-    '# oshal scan-to-print OBJ export',
+    '# Open Swarm Scan to Print OBJ export',
     `# vertices ${mesh.vertices.length} triangles ${mesh.triangles.length}`,
     `o ${object}`,
   ];

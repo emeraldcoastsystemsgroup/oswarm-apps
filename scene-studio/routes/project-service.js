@@ -12,6 +12,7 @@
  *                     |                             | run are read-only and are recorded against the revision they
  *                     |                             | rendered. The engine is reached only through EngineClient.
  * 2026-11-04 | maintainer@emeraldcoastsystemsgroup.com | Keep typed native object inspection and edits under the existing owner lock and mandatory source CAS.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Refuse the empty 2-D starter preview before calling the 3-D engine.
  */
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
@@ -260,6 +261,9 @@ async function importModel(deps, sub, projectId, input) {
 /** @description Render a preview still (and glTF) of the current revision; recorded on the project. */
 async function renderPreview(deps, sub, projectId, opts) {
     const project = await requireProject(deps, sub, projectId);
+    if (project.kind === 'godot' && project.template === '2d' && project.revision === 1) {
+        throw new RequestError('The 2-D starter has no 3-D objects. Run the game or add a 3-D model before rendering a preview.', 'project');
+    }
     const files = await loadFiles(deps, sub, project);
     const reply = (await deps.engine.request('preview', { kind: project.kind, files, ...opts }, 300_000));
     const dir = (0, data_dir_1.ensureDir)((0, data_dir_1.artifactsDir)(deps.dataRoot, sub, project.project_id, project.revision));

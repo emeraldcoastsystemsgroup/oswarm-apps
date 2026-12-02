@@ -106,7 +106,7 @@ description: >-
   against a resolved signal before the canonical ticket is updated. Four monitoring desks over the
   same pipeline, App Ops, Sec Ops, Platform Ops and Dev Ops, each with its own alert rules, alert
   topic and role: what is firing in security, in the platform, in the applications or in releases.
-version: 1.9.15
+version: 1.9.16
 status: active
 scope: public
 theme: light-blue

@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Exercise real reconstruction and HTTP freshness boundaries with synthetic photos, isolated files and printer/process doubles; no live devices or database.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Require CAD contours to retire and refuse stale reads alongside every existing artifact.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Pass unreadable and mixed photo batches through the real decoder while retaining existing geometry.
  */
 'use strict';
 const test = require('node:test');
@@ -98,6 +99,23 @@ test('unchanged inputs and rejected invalid patches retain the exact current out
   assert.equal((await patch(id, { settings: { resolution: -1 } })).status, 400);
   assert.deepEqual((await stlExtent(id)).bytes, original.bytes);
   assert.equal((await f.call(`/jobs/${id}`)).body.job.state, 'reconstructed');
+});
+
+
+test('APP-SCAN-PHOTO-REFUSAL-001 invalid photo batches preserve the saved scan and byte-identical STL', async () => {
+  const { id, images } = await readyJob(f);
+  const original = await stlExtent(id);
+  const invalid = ['malformed.png', Buffer.from('Synthetic text, not a PNG')];
+  const valid = ['new.png', await photo(40, 20)];
+  for (const batch of [[invalid], [valid, invalid]]) {
+    const refused = await f.uploadPhotos(id, batch);
+    assert.equal(refused.status, 422, JSON.stringify(refused.body));
+    const detail = await f.call(`/jobs/${id}`);
+    assert.equal(detail.body.job.state, 'reconstructed');
+    assert.deepEqual(detail.body.images.map(image => image.image_id).sort(), images.map(image => image.image_id).sort());
+    assert.deepEqual((await stlExtent(id)).bytes, original.bytes);
+    assert.match(refused.body.message, /could not read.*malformed[.]png.*PNG or JPEG/i);
+  }
 });
 
 function boxPly() {

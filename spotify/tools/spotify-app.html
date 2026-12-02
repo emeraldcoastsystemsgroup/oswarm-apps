@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>OSHAL Spotify</title>
+<title>Spotify</title>
 <!-- CHANGE LOG
      1 | maintainer@emeraldcoastsystemsgroup.com | spotify 1.1.9 (lane CHATCORE3; Roger, 2026-11-16: every concierge is the core
        Jarvis chat window, with its model menu): the Music Concierge box under the tracks no longer draws a chat of its own over
@@ -292,7 +292,7 @@
     <div class="gate">
       <div class="logo" style="margin:0 auto;width:48px;height:48px;font-size:24px">♫</div>
       <h2>Connect your Spotify</h2>
-      <p>OSHAL searches your Spotify, shows what's playing, and builds playlists right on your account. Pressing play opens in your own Spotify app — OSHAL never touches your password or payment.</p>
+      <p>Open Swarm searches your Spotify, shows what's playing, and builds playlists right on your account. Pressing play opens in your own Spotify app — Open Swarm never touches your password or payment.</p>
       <a class="btn" id="connectSpotify" href="/api/connect/spotify/start?return=%2Fcockpit%2F%3Fapp%3Dspotify" target="_top">Connect Spotify</a>
       <p style="margin-top:14px;font-size:12px">Already connected? <button type="button" class="linkbtn" id="recheck">Refresh</button></p>
       <p style="font-size:12px;margin:0" id="recheckNote" role="status" aria-live="polite"></p>
@@ -401,7 +401,7 @@ function refreshBuilder(){
 }
 $('#clearSel').onclick=()=>{selected.clear();document.querySelectorAll('.card.sel').forEach(c=>{c.classList.remove('sel');const p=c.querySelector('.pick');p.classList.remove('on');p.textContent='+';});refreshBuilder();};
 $('#buildBtn').onclick=async()=>{
-  const name=$('#plName').value.trim()||'OSHAL Mix';
+  const name=$('#plName').value.trim()||'Open Swarm Mix';
   const uris=[...selected.values()].map(t=>t.uri).filter(Boolean);
   if(!uris.length){toast('Pick a few tracks first');return;}
   const b=$('#buildBtn');b.disabled=true;b.innerHTML='Creating… <span class="spin"></span>';

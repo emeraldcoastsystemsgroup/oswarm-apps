@@ -2,6 +2,7 @@
 # CHANGE LOG
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Independently open genuine PDF-converted Office artifacts and retain exact text, archive and rendered evidence.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | Bind acceptance to this package and verify actual rendered image colors with independent decoders.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Verify independently authored columns stay in reading order while the actual table and page break remain editable in Word.
 """On demand: pinned PDF Python tests/office-opening-acceptance.py --execute [--output proof-root]."""
 import argparse
 import hashlib
@@ -126,6 +127,72 @@ def rendered_image(output, fmt):
             "pass": any(page["redPixels"] > 5 and page["yellowPixels"] > 5 for page in pages)}
 
 
+
+def two_column_pdf(column_order=True):
+    writer = PdfWriter()
+    fonts = {}
+    for key, face in (("F1", "/Helvetica"), ("F2", "/Helvetica-Bold")):
+        fonts[key] = writer._add_object(dictionary(Type=NameObject("/Font"), Subtype=NameObject("/Type1"),
+                                                  BaseFont=NameObject(face)))
+    left = ["LEFT-ONE Measure the blank label.", "LEFT-TWO Cut the label from card stock.",
+            "LEFT-THREE Set the printed guide aside."]
+    right = ["RIGHT-ONE Fold the two scored edges.", "RIGHT-TWO Place it inside the holder.",
+             "RIGHT-THREE Align the card with the guide."]
+    table = [["Item", "Count", "Color"], ["Blank labels", "12", "Blue"], ["Spare holders", "3", "Amber"]]
+
+    def line(x, y, text, bold=False):
+        return f"BT /{'F2' if bold else 'F1'} {14 if bold else 10} Tf {x} {y} Td ({text}) Tj ET"
+
+    first = [line(48, 710, "Workshop Desk Label Guide", True)]
+    left_runs = [line(48, 650, "1. Prepare the label", True)]
+    right_runs = [line(326, 650, "2. Assemble the label", True)]
+    for i, (left_text, right_text) in enumerate(zip(left, right), 1):
+        left_runs.append(line(48, 650 - 24 * i, left_text))
+        right_runs.append(line(326, 650 - 24 * i, right_text))
+    first.extend(left_runs + right_runs if column_order else [run for row in zip(left_runs, right_runs) for run in row])
+    first.append(line(48, 535, "Material counts", True))
+    for i, cells in enumerate(table):
+        first.extend(line(x, 503 - 28 * i, text) for x, text in zip((60, 281, 400), cells))
+    for content in (first, [line(48, 700, "PAGE-TWO Finish the label.")]):
+        page = writer.add_blank_page(612, 792)
+        page[NameObject("/Resources")] = dictionary(Font=dictionary(**fonts))
+        stream = DecodedStreamObject()
+        stream.set_data("\n".join(content).encode("ascii"))
+        page[NameObject("/Contents")] = writer._add_object(stream)
+    output = io.BytesIO()
+    writer.write(output)
+    return output.getvalue(), left + right, table
+
+
+def check_word_column_order(convert):
+    word = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+    def word_body(source):
+        docx, _ = convert(source, "docx", "Two-column reading test")
+        with zipfile.ZipFile(io.BytesIO(docx)) as archive:
+            assert archive.testzip() is None
+            return ElementTree.fromstring(archive.read("word/document.xml")).find(word + "body")
+
+    source, columns, expected_table = two_column_pdf()
+    body = word_body(source)
+    text = lambda node: "".join(n.text or "" for n in node.iter(word + "t"))
+    paragraphs = [text(node) for node in body.findall(word + "p")]
+    actual_order = [para for para in paragraphs if para.startswith(("LEFT-", "RIGHT-"))]
+    assert actual_order == columns, "APP-PDF-WORD-COLUMNS-001: Word must read all left prose before right prose"
+    tables = body.findall(word + "tbl")
+    assert len(tables) == 1, "Independent prose must not become additional table rows"
+    actual_table = [[text(cell) for cell in row.findall(word + "tc")] for row in tables[0].findall(word + "tr")]
+    assert actual_table == expected_table
+    assert sum(break_.get(word + "type") == "page" for break_ in body.iter(word + "br")) == 1
+    assert "PAGE-TWO Finish the label." in paragraphs
+    rowwise, _, _ = two_column_pdf(column_order=False)
+    rowwise_tables = word_body(rowwise).findall(word + "tbl")
+    assert len(rowwise_tables) == 2, "Row-ordered runs must remain tabular"
+    return {"state": "pass", "paragraphs": actual_order, "tables": len(tables),
+            "dataCells": actual_table, "rowwiseTables": len(rowwise_tables)}
+
+
+
 def run_acceptance(directory):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine"))
     from ooxml_export import convert_pdf_to_ooxml
@@ -139,6 +206,7 @@ def run_acceptance(directory):
               "No native account, database, provider or native handoff.",
               "sourceSha256": hashlib.sha256(source).hexdigest(), "formats": []}
     try:
+        result["wordColumnOrder"] = check_word_column_order(convert_pdf_to_ooxml)
         for fmt in ("docx", "xlsx", "pptx"):
             item = inspect_format(directory, source, fmt, convert_pdf_to_ooxml)
             item["imagePixels"] = rendered_image(directory / fmt, fmt)

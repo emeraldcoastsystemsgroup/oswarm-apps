@@ -7,6 +7,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com   | ADR-136 D4: the protected-entry pin now passes notBefore (the fire time of a TIMED order) to createPinnedLotIntent — assertion updated to the new call shape.
  * 3 | maintainer@emeraldcoastsystemsgroup.com   | Nine handlers: GET /reports/congress joins the family (it 401-gates and fails through fail() like the rest). The congressional projection now also requires a recorded observedAt, so a legacy trade-day-keyed row can never be labelled "disclosed"; the fixture carries observedAt and a point without one is dropped.
  * 4 | maintainer@emeraldcoastsystemsgroup.com   | The calendar subject is the lower-case World subject.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com   | Update expected movers source label to Open Swarm universe + your watchlist (BRAND-4).
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
@@ -190,7 +191,7 @@ describe('symbols/search + reports/movers routes — auth + honest bounds (ADR-1
   });
 
   it('the movers source label states exactly what is in scope (no holdings) and carries the free-IEX lag note', () => {
-    expect(route).toContain("const MOVERS_SOURCE = 'oshal universe + your watchlist';");
+    expect(route).toContain("const MOVERS_SOURCE = 'Open Swarm universe + your watchlist';");
     expect(route).toMatch(/const MOVERS_NOTE = 'End-of-last-session daily closes on the free IEX feed/);
   });
 });

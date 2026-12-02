@@ -2,6 +2,7 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Include all connected accounts' broker execution recaps and separate daily local-paper fills; preserve explicit history and accounting gaps.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Preserve an optional private native Video clip reference per owner; external URLs are refused and footage remains separate from current narration.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Native evidence-backed OSHAL report, including local paper results and retained research. No desktop worker, publication, orders or model spend.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 'use strict';
 const {randomUUID}=require('node:crypto');
@@ -46,15 +47,15 @@ function composeReport({now,presenter,presenterVideoUrl=null,paper,live,errors=[
  const headlines=[`${live.length} connected real accounts · ${money(liveTotal)} current equity.`,`${activePaper.length} active local paper accounts · ${money(paperTotal)} simulated equity.`];
  const tradeRecap=live.map(r=>`${r.label}: ${r.activity?.status==='unavailable'||!r.activity?'broker trade history unavailable':`${r.activity.today.fills} executions across ${r.activity.today.orders} orders today; buys ${money(r.activity.today.buyGross)}, sells ${money(r.activity.today.sellGross)}, before fees. ${r.activity.status==='partial'?'History has exceptions.':''}`}`);
  headlines.push(`${live.reduce((n,r)=>n+(r.activity?.today?.fills||0),0)} reported real executions today across the connected accounts; paper executions are separate.`);
- const narration=[`This is the OSHAL report for ${sessionDate}. I'm ${presenter}.`,...headlines,
-  'Real trading activity across every connected account, including trades placed outside OSHAL:',...tradeRecap,
+ const narration=[`This is the Open Swarm report for ${sessionDate}. I'm ${presenter}.`,...headlines,
+  'Real trading activity across every connected account, including trades placed outside Open Swarm:',...tradeRecap,
   ...activePaper.map(r=>`${r.label}: ${money(r.equity)} simulated equity, ${pct(r.returnPct)} since its ${r.startedAt.slice(0,10)} start. Realized result ${money(r.realizedPl)}. ${r.halted?'The drawdown breaker has halted entries.':r.armed?'The simulation is armed; schedule activation and fresh prices are still required.':'The simulation is stopped.'}`),
   ...live.map(r=>`${r.label}: ${money(r.equity)} current equity. ${r.strategyName?'Assigned research: '+r.strategyName+'.':'No strategy assignment was found.'} ${r.authority==='active'?'Native strategy authority is active.':'Native strategy authority: '+r.authority+'.'} Watcher exit authority: ${r.protectionAuthority}.`),
   'Backtests are historical simulations, not live results or a forecast. A balance snapshot is not a measured investment return. Missing prices, stale checks and unavailable accounts remain exceptions.',
   ...errors].join('\n\n');
- return {version:2,title:'The OSHAL report',presenter,presenterVideoUrl,sessionDate,generatedAt:now.toISOString(),headlines,live,paper,errors,narration,
+ return {version:2,title:'The Open Swarm report',presenter,presenterVideoUrl,sessionDate,generatedAt:now.toISOString(),headlines,live,paper,errors,narration,
   private:true,published:false,ordersPlaced:false,
-  limitations:['Paper fills are simulated at observed prices; they do not reproduce broker queueing, slippage, dividends, taxes or borrowing.','Real executions include manual and OSHAL trades from the broker read. Its 60-day order-entry window can omit older standing orders; unavailable, complex or unreconciled executions remain explicit exceptions.','Real trade gross is before fees; tax-lot realized profit, contract multipliers and lifetime performance are unavailable. Live balances, deposits and withdrawals are not reconstructed into a total-return series.','Research metrics retain their exact test windows and costs. They do not establish future performance.'],
+  limitations:['Paper fills are simulated at observed prices; they do not reproduce broker queueing, slippage, dividends, taxes or borrowing.','Real executions include manual and Open Swarm trades from the broker read. Its 60-day order-entry window can omit older standing orders; unavailable, complex or unreconciled executions remain explicit exceptions.','Real trade gross is before fees; tax-lot realized profit, contract multipliers and lifetime performance are unavailable. Live balances, deposits and withdrawals are not reconstructed into a total-return series.','Research metrics retain their exact test windows and costs. They do not establish future performance.'],
   storyboard:[{title:'Market desk',text:headlines.join('\n')},{title:'All real-account trades',text:tradeRecap.join('\n')||'Real trade history unavailable.'},{title:'Local paper results',text:activePaper.map(r=>`${r.label}: ${money(r.equity)} · ${pct(r.returnPct)} since ${r.startedAt.slice(0,10)}; ${r.activity?.today?.fills||0} simulated executions today.`).join('\n')||'No local paper account has started.'},{title:'Real accounts and strategies',text:live.map(r=>`${r.label}: ${r.strategyName||'unassigned'} · strategy ${r.authority} · watcher exits ${r.protectionAuthority}`).join('\n')||'Real account reads unavailable.'},{title:'Checks and exceptions',text:errors.join('\n')||'Review the account checks, source timestamps and research windows below.'}]};
 }
 async function liveRows(ctx,owner,now){
@@ -81,7 +82,7 @@ async function generateReport(ctx,owner,now,{scheduled=false,readLive=liveRows}=
  if(scheduled){const row=(await ctx.pool.query(SQL.get,[owner,reportId])).rows[0];if(row)return {...JSON.parse(row.payload),reportId};}
  const [paper,prefs]=await Promise.all([paperRows(ctx,owner,now),ctx.pool.query(SQL.preferences,[owner])]);
  let live={rows:[],errors:[]};try{live=await readLive(ctx,owner,now);}catch{live.errors.push('Connected real-account evidence could not be read. No live results are inferred.');}
- const report=composeReport({now,presenter:prefs.rows[0]?.presenter_name||'OSHAL market desk',presenterVideoUrl:prefs.rows[0]?.presenter_video_url||null,paper,live:live.rows,errors:live.errors});
+ const report=composeReport({now,presenter:prefs.rows[0]?.presenter_name||'Open Swarm market desk',presenterVideoUrl:prefs.rows[0]?.presenter_video_url||null,paper,live:live.rows,errors:live.errors});
  await ctx.pool.query(SQL.insert,[owner,reportId,report.sessionDate,JSON.stringify(report),now.toISOString()]);
  return {...report,reportId};
 }
@@ -90,7 +91,7 @@ async function savePreferences(pool,owner,body,now){
  const name=String(body?.presenterName||'').trim();if(!name||name.length>80)throw Object.assign(new Error('Use a presenter name of at most 80 characters.'),{status:400,code:'presenter_invalid'});
  const current=(await pool.query(SQL.preferences,[owner])).rows[0];
  const url=body?.presenterVideoUrl===undefined?(current?.presenter_video_url||null):String(body.presenterVideoUrl||'').trim()||null;
- if(url&&!/^\/api\/video\/editor\/media\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(url))throw Object.assign(new Error('Choose a private OSHAL Video Studio clip link.'),{status:400,code:'presenter_media_invalid'});
+ if(url&&!/^\/api\/video\/editor\/media\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(url))throw Object.assign(new Error('Choose a private Open Swarm Video Studio clip link.'),{status:400,code:'presenter_media_invalid'});
  await pool.query(SQL.savePreferences,[owner,name,url,now.toISOString()]);return {ok:true,presenterName:name,presenterVideoUrl:url};
 }
 module.exports={SQL,paperRow,paperRows,composeReport,generateReport,listReports,savePreferences,liveRows};

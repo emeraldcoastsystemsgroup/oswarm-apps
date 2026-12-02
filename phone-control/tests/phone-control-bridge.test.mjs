@@ -7,6 +7,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.2.0: tv_address defaults port 5555 and refuses malformed hosts/ports, ANDROID_KEYS has OK and PLAY_PAUSE, and ble-remove answers ble_not_running without a bus.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.3.0: mirror-start, mirror-stop and mirror-frame validate SOI/EOI JPEGs, refuse partial writes and stopped receivers, parse SOF dimensions, and clean up background UxPlay processes.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0: validate adb-files, adb-push, adb-pull, adb-clipboard-get, and adb-clipboard-set arguments + real mock-adb transfers/clipboard refusals, and verify UxPlay -fps 8 -bt709 videoconvert pipeline.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Update expected AirPlay mirror receiver name prefix to Open Swarm Mirror (BRAND-4).
  */
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -156,7 +157,7 @@ test('mirror-start, mirror-frame and mirror-stop enforce valid JPEGs, -fps 8 -bt
   const started = bridgeWithEnv(mirrorEnv, 'mirror-start');
   try {
     assert.equal(started.ok, true, started.message);
-    assert.match(started.receiverName, /^OSHAL Mirror \(/);
+    assert.match(started.receiverName, /^Open Swarm Mirror \(/);
     const launchedArgs = JSON.parse(readFileSync(argvLog, 'utf8'));
     assert.ok(launchedArgs.includes('-fps') && launchedArgs[launchedArgs.indexOf('-fps') + 1] === '8');
     assert.ok(launchedArgs.includes('-bt709'));

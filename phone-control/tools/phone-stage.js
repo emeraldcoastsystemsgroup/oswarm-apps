@@ -13,6 +13,7 @@
  * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.6.0: the first screen's rows and their details moved to phone-home.js (a tree: each computer with its phones, TVs and programs under it); this file keeps the session.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.6.1 (Roger, 2026-11-11, a Fire TV on Prime Video: the page showed an old Marquee picture and the concierge said "The phone is not connected"): every command and every picture read goes through sendWithReconnect, so a TV or phone the computer's adb lost is reconnected once before anything is reported; a device still not connected is named with its kind, its computer and Sync; the device's stored picture is shown only with a note that it is not live, and it no longer clears the reason the live read failed.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | 1.20.3: preserve mounted iframe.jarvis-chat-frame state across render cycles by skipping redundant DOM reparenting when conciergeCard already sits in its target container.
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 import { readFrame, tapPoint, swipeFromDrag, createQueue, workHref, computerStanding, phoneReachable, setStoredRdp, isAndroidNode, isTvNode, sendWithReconnect, notConnectedWords, storedPictureNote } from '/api/phone-control/ui/computer-link.js';
@@ -424,7 +425,7 @@ function renderPhoneHead(ctx, phone) {
         ? 'Connected over Bluetooth (OSHAL-KB). Use the TV remote below or type on your keyboard.'
         : 'Allow control is off: nothing is sent to this TV.';
     } else if (phone.platform === 'ios') {
-      const rcv = app.state.reports.get(phone.computerNodeId)?.report?.mirror?.receiverName || 'OSHAL Mirror';
+      const rcv = app.state.reports.get(phone.computerNodeId)?.report?.mirror?.receiverName || 'Open Swarm Mirror';
       $('iosMirrorTargetName').textContent = rcv;
       $('screenNote').hidden = showIosGuide;
       $('screenNote').textContent = !phone.controlEnabled

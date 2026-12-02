@@ -42,6 +42,10 @@
 # 13 | maintainer@emeraldcoastsystemsgroup.com | Release 0.4.4 (concierge audit batch 1, store PR of 2026-11-12): the side-chat bot runs inline and its persona follows Create's create-editor (plain-prose rule, ```tool_call fence, runtime harness claude-code). This entry was missing from that release.
 # 14 | maintainer@emeraldcoastsystemsgroup.com | 0.4.5 (lane mobilesweep2, the phone first-screen sweep of 2026-11-16): the first screen's type cards started 280 px down a 915 px phone (31%) under the execution note and New's prompt. On a phone the cards (or the projects) come first and the execution note follows them; the prompt steps aside. Guard tests/scene-phone-first-screen.test.js. Presentation only; the desktop is unchanged.
 # 15 | maintainer@emeraldcoastsystemsgroup.com | 0.4.6 (B7): accept optional file on scene-render-preview and scene-export for non-default .blend files.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | 0.4.9: show distinct Blender source names and preserve the selected source through list refreshes.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | 0.4.10: replace person-facing OSHAL product references with Open Swarm (BRAND-4).
+# 18 | maintainer@emeraldcoastsystemsgroup.com | 0.4.11 opens the stock 2-D game on Run and keeps the 3-D preview for supported scenes.
+
 name: scene-studio
 suite: ai-creative   # ADR-097: primary catalog shelf — exactly one (games and models are creative deliverables)
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -56,7 +60,7 @@ rating:
       degrade: disable
 displayName: Scene Studio
 description: "Edit Blender objects, materials and keyframes, and Godot scene-node transforms, within saved native projects."
-version: 0.4.8
+version: 0.4.11
 status: active
 scope: person
 

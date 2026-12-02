@@ -19,6 +19,7 @@
  * 14 | maintainer@emeraldcoastsystemsgroup.com | 1.14.0 (T83): installationOrigin, the address a phone or TV is told to sign in to: the origin of the page the person opened, which is the installation they are on. The four places that push the oshal app to a device carried one installation's public address as a fallback; on another installation that would have sent the person's device to a server that is not theirs.
  * 15 | maintainer@emeraldcoastsystemsgroup.com | 1.20.0 (Lane TV1): the bridge carries oshal_phone_front.py (an application opened, listed and read in front on a Roku or a Samsung TV).
  * 16 | maintainer@emeraldcoastsystemsgroup.com | 1.20.3 (Roger, 2026-11-16/17: one concierge chat window everywhere): remove the bespoke conciergeTurn client method; Phone & Device Control's session and Connect concierges mount the kernel's one chat window (/shared/ui/js/jarvis-chat-frame.js) as device-concierge.
+ * 17 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 export const BRIDGE = '"$HOME/.local/share/oshal-phone-bridge/oshal_phone_bridge.py"';
@@ -556,19 +557,19 @@ export function computerStanding(computer) {
     return { text: 'Not connected', tone: 'tone-warn', usable: false,
       fix: android
         ? `${name} is not connected. Open the Open Swarm app on it and sign in; this list shows it as Connected within a few seconds.`
-        : `${name} is not connected. On it, open oshal Node and sign in; this list shows it as Connected within a few seconds.` };
+        : `${name} is not connected. On it, open Orbit and sign in; this list shows it as Connected within a few seconds.` };
   }
   if (!computer.can_control) {
     return { text: android ? 'Connected, control is off on that device' : 'Connected, control is off on that computer', tone: 'tone-warn', usable: false,
       fix: android
         ? `Control is off on ${name}. In the Open Swarm app on it, turn Touch Control on and enable Open Swarm in Android Settings → Accessibility.`
-        : `Control is off on ${name}. In oshal Node on it, press ⚙ Settings and tick Let Jarvis control this computer.` };
+        : `Control is off on ${name}. In Orbit on it, press ⚙ Settings and tick Let Jarvis control this computer.` };
   }
   const tools = Array.isArray(computer.tools) ? computer.tools : [];
   const takesCommands = tools.includes('shell.exec') || tools.includes('desktop.control') || tools.includes('app.open') || tools.includes('screen.capture');
   if (!takesCommands) {
     return { text: 'Connected, but it does not take commands', tone: 'tone-warn', usable: false,
-      fix: `${name} does not take commands. Update oshal Node on it from the Devices page, then sign in again.` };
+      fix: `${name} does not take commands. Update Orbit on it from the Devices page, then sign in again.` };
   }
   return { text: computer.busy ? 'Connected, busy' : 'Connected', tone: 'tone-ok', usable: true, fix: '' };
 }
@@ -584,7 +585,7 @@ export function desktopControlSupport(computer) {
   if (!computer.tools?.includes('desktop.control')) {
     return {
       ok: false,
-      text: `${computer.name || 'That computer'} does not advertise desktop.control. Update oshal Node or grant Accessibility / X11 input access on it.`
+      text: `${computer.name || 'That computer'} does not advertise desktop.control. Update Orbit or grant Accessibility / X11 input access on it.`
     };
   }
   return { ok: true, text: '' };
@@ -601,7 +602,7 @@ export function bridgeSupport(computer) {
   const label = platform === 'windows' ? 'Windows' : platform === 'macos' ? 'macOS' : platform;
   return { ok: false, text: `${computer?.name || 'This computer'} runs ${label}. The phone bridge runs on a Linux computer only for now: `
     + 'it gets Android and AirPlay tools with apt, and the iPhone keyboard needs Linux Bluetooth (BlueZ). Use a Linux computer on the same '
-    + `Wi-Fi as the phone or TV, with oshal Node signed in and control allowed. ${label} still shows its own screen under Devices.` };
+    + `Wi-Fi as the phone or TV, with Orbit signed in and control allowed. ${label} still shows its own screen under Devices.` };
 }
 
 /** How long the page waits before it tries again, by itself, to reconnect the same phone or TV. */
@@ -667,7 +668,7 @@ export function notConnectedWords(phone, computerName) {
  */
 export function storedPictureNote(phone, reason) {
   const tv = phone?.form === 'tv';
-  return `Not live: this is the last picture ${phone?.name || (tv ? 'the TV' : 'the phone')}'s own oshal app sent, not what is on the ${tv ? 'TV' : 'phone'} now.${reason ? ` ${reason}` : ''}`;
+  return `Not live: this is the last picture ${phone?.name || (tv ? 'the TV' : 'the phone')}'s own Open Swarm app sent, not what is on the ${tv ? 'TV' : 'phone'} now.${reason ? ` ${reason}` : ''}`;
 }
 
 /** @description Whether a phone is reachable now, from its computer's last bridge report. Pure. @param {object} phone A phone. @param {object|null} report The report. @returns {boolean} Reachable. */

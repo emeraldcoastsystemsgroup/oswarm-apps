@@ -11,6 +11,7 @@
  * 4   | maintainer@emeraldcoastsystemsgroup.com     | UX audit 2026-11-06: an absent engine reads "is not installed or not answering here", a failed read names the engine and what to do with no route path, and a reasoned phase closes with Mark done by hand.
  * 5   | maintainer@emeraldcoastsystemsgroup.com     | BACKLOG B3/B15: verify closed spider publishes plant.tickS and senses[].rateHz with missing: [], and verify Pi bay thermal solve brief option & honest reasoned-only phase closure banner/metadata in Chromium.
  * 6   | maintainer@emeraldcoastsystemsgroup.com     | 0.4.14: the B9 case re-reads the open product with Reload after it binds a strength result. It went to the address it was already on, which makes no new read, and timed out waiting for one (the case failed the same way on main).
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Withhold ordinary Design closure when the CAD mass target is exceeded or cannot be measured.
  *
  * FRAMEWORK-COUPLED: OSHAL_CORE_ROOT=$HOME/Documents/projects/oshal/src node --test tests/design-studio.spec.mjs
  */
@@ -638,6 +639,40 @@ test('B9: Design poster checks each joint\'s clearance in mm, blocks parts-compl
   assert.equal(await stage('design'), 'parts-complete');
   assert.equal(await page.locator('#design-strength-note').getAttribute('data-strength-status'), 'ok');
   assert.match(await text('#design-strength-note'), /safety factor 2\.35 \(18\.4 MPa \/ 43\.2 MPa\) measured by calculix-fea/);
+});
+
+test('an explicit CAD mass target withholds Design closure but keeps the prototype printable', async () => {
+  await open({ design: null, models: [], cadBox: { title: 'Desk label prototype' } });
+  const model = f.models[0];
+  model.features = [{ kind: 'hole' }];
+  model.report.massG = 104.21;
+  const made = await api('POST', '/projects', { name: 'Desk label holder', brief: {
+    what: 'A freestanding holder for a folded paper desk label', requirements: ['hold the paper upright'], targets: { massG: 50 },
+  } });
+  assert.equal(made.status, 201);
+  const id = made.json.project.id;
+  const bound = await api('POST', `/projects/${id}/bind`, {
+    phase: 'design', artifact: { engine: 'cad-studio', kind: 'cad-models', modelIds: [f.cadBoxId] },
+  });
+  assert.equal(bound.status, 201);
+  await goto(`#/product/${id}`);
+  assert.equal(await stage('design'), 'over-mass');
+  assert.match(await text('#design-stage'), /104\.21 g.*50 g target/);
+  assert.equal(await text('#act-design'), 'Open in CAD Studio');
+  assert.equal(await text('#act-fabricate'), 'Make the print set');
+  assert.equal(await page.locator('#act-fabricate').isEnabled(), true);
+
+  delete model.report.massG;
+  await reload();
+  assert.equal(await stage('design'), 'mass-unverified');
+  assert.match(await text('#design-stage'), /mass unavailable.*50 g target/);
+  assert.equal(await text('#act-design'), 'Open in CAD Studio');
+
+  model.report.massG = 50;
+  await reload();
+  assert.equal(await stage('design'), 'parts-complete');
+  assert.match(await text('#design-stage'), /50 g.*50 g target/);
+  assert.equal(await text('#act-design'), 'Close the phase');
 });
 
 test('B15: Pi bay thermal solve option in brief and honest reasoned-only phase closure banner/metadata in Chromium', async () => {

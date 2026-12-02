@@ -29,6 +29,7 @@
 # 25 | maintainer@emeraldcoastsystemsgroup.com | 1.5.5: register venture-compare and venture-compare-browser suites and update rebaseline-live-acceptance pin to venture-plan 1.5.5.
 # 26 | maintainer@emeraldcoastsystemsgroup.com | 1.5.6: register venture-fx-console and venture-fx-console-browser suites and update rebaseline-live-acceptance pin to venture-plan 1.5.6.
 # 27 | maintainer@emeraldcoastsystemsgroup.com | 1.5.7: register venture-quote-inbox and venture-quote-inbox-browser suites, expect 14 tables in schema-bootstrap-postgres, and update rebaseline-live-acceptance pin to venture-plan 1.5.7.
+# 28 | maintainer@emeraldcoastsystemsgroup.com | 1.5.8: register APP-VENTURE-DOCX-STABLE-SHARE-001 and update the live installation pin.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -822,7 +823,7 @@ cases:
   - id: rebaseline-live-acceptance
     name: The scheduled rebaseline on the installed package, dated
     purpose: >-
-      After venture-plan 1.5.7 is installed, its catalog adopted and the member role granted to both identities, walk
+      After venture-plan 1.5.8 is installed, its catalog adopted and the member role granted to both identities, walk
       the real routes and the real hourly schedule as the operator automation identity (OSHAL_VERIFY_OPERATOR_PAT, a swarm
       administrator, owner of the opted-in ventures) and a second caller (OSHAL_VERIFY_SECOND_PAT, owner of a disabled and
       a dry-run venture), tokens read by name and never printed. The walk spans two scheduled ticks (up to about two and a
@@ -844,7 +845,7 @@ cases:
       - runner:node
       - credential:operator-pat
       - credential:second-pat
-      - install:venture-plan-1.5.7
+      - install:venture-plan-1.5.8
     sideEffects: external-write
     isolation:
       mode: live
@@ -1141,6 +1142,29 @@ cases:
       cleanup: All records are synthetic in-memory fixtures; nothing is written outside the test process.
     limits:
       timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: venture-docx-stable-share
+    name: Unchanged Word exports retain their share digest
+    purpose: >-
+      APP-VENTURE-DOCX-STABLE-SHARE-001. The signed-in Venture Plan DOCX downloaded twice from the same saved
+      model had different Word properties and ZIP timestamps, so Send to rejected its own source on readback.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-docx-stamp.test.cjs
+    expected:
+      - Actual Word exports produced at two clocks match byte for byte after binding their timestamps to the saved computation.
+      - Content and relationships stay intact, and changing the plan content changes the resulting digest.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Actual ZIP and Word files are produced in memory only.
+    limits:
+      timeoutMs: 10000
       maxMemoryMb: 256
     installation: never
   - id: venture-compare-browser

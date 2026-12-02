@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>OSHAL Camera Ops</title>
+<title>Camera Ops</title>
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
 <script src="/shared/ui/js/surface-theme.js"></script>
 <!-- CHANGE LOG
@@ -1132,7 +1132,7 @@ async function refreshLocalDevices() {
   renderLocal();
 }
 async function localConnect(cameraId) {
-  if (!haveMedia()) { localFail('This browser cannot reach a camera from this page.', 'Open oshal over https:// (or http://localhost), then press Turn on camera again.'); return; }
+  if (!haveMedia()) { localFail('This browser cannot reach a camera from this page.', 'Load Open Swarm over https:// (or http://localhost), then press Turn on camera again.'); return; }
   if (localStarting) return;
   const target = localCams.find((c) => c.cameraId === cameraId);
   stopLocalStream(true);

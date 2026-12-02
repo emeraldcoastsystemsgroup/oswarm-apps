@@ -1,3 +1,10 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ */
 "use strict";
 /**
  * Strategy Lab routes (ADR-092) — /api/trading/lab. Persistent strategy variations, persisted
@@ -100,7 +107,7 @@ const KNOBS_REFERENCE = {
 /** Prompt for the draft endpoint — the bot fills the SAME knobs the form exposes, nothing else. */
 function draftPrompt(text) {
     return [
-        'You translate a trader\'s plain-English strategy description into the OSHAL Strategy Lab config.',
+        'You translate a trader\'s plain-English strategy description into the Open Swarm Strategy Lab config.',
         'Answer with EXACTLY ONE fenced json block, nothing else:',
         '```json',
         '{ "name": "short human name", "description": "one-sentence restatement",',

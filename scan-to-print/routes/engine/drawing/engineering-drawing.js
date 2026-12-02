@@ -1,3 +1,10 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ */
 "use strict";
 /**
  * CHANGE LOG
@@ -175,7 +182,7 @@ function titleBlock(input, scale) {
         ...cells,
         `<text x="${x + 2}" y="${y + exports.SHEET.titleHeight - 2}" class="tb"><tspan class="tbk">PROJECTION</tspan> THIRD ANGLE</text>`,
         projectionSymbol(x + 52, y + exports.SHEET.titleHeight - 4),
-        `<text x="${x + exports.SHEET.titleWidth - 2}" y="${y + exports.SHEET.titleHeight - 2}" class="tb" text-anchor="end">oshal scan-to-print</text>`,
+        `<text x="${x + exports.SHEET.titleWidth - 2}" y="${y + exports.SHEET.titleHeight - 2}" class="tb" text-anchor="end">Open Swarm Scan to Print</text>`,
     ].join('');
 }
 /** @description Numbered notes, bottom left, dimension provenance first. */

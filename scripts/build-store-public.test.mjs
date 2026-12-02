@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Prove the public store cut at push time. The nightly publish refused at gate A on a vendor-prefixed test fixture (2026-10-06 to 10-08) and, once that was renamed, at gate B on 127 lines where the experience packages name carved commercial members; nothing ran the publish gates before 01:00, so each defect surfaced only as a stale public store. In the trunk this runs scripts/build-store-public.sh itself over HEAD, with docker withheld, and requires every gate before the gitleaks sweep to pass and no package to go missing. A public cut ships without that script (step 2), so there it pins what step 2 guarantees instead: no publish toolchain and no internal coordination thread. Each side runs exactly one real case; neither skips.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Run gate C too whenever a docker engine answers. With gates A and B fixed, the first complete cut was refused by gitleaks on three random-looking claim-token fixtures in career-hunter's Python contracts (added 2026-09-27), which a docker-withheld run cannot see. With an engine the case now requires the whole build to succeed (every gate clean, a one-commit snapshot, every package kept); without one a case still proves gates A to B3 and a second, named case is SKIPPED for gate C, which the local gate grades PARTIAL rather than green.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Check native and historical exports before a source push. The native cut must keep the approved catalog, reject stale asset approvals and strip internal automation.
  */
 
 /**
@@ -21,7 +22,7 @@
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -122,13 +123,15 @@ function withheldDocker(work) {
 /**
  * @description Run the publish script into a scratch directory.
  * @param {string} work Scratch directory owned by the caller.
- * @param {string} [stubDir] A withheld-docker directory, or none to use the real engine.
+ * @param {string | undefined} stubDir A withheld-docker directory, or none to use the real engine.
+ * @param {boolean} native Whether to build the native catalog.
  * @returns {{status:number|null,log:string,out:string}} Exit status, combined output and the cut path.
  */
-function cut(work, stubDir) {
+function cut(work, stubDir, native) {
   const out = join(work, 'cut');
+  const env = { ...childEnv(stubDir), OSWARM_NATIVE_CATALOG: native ? '1' : '0' };
   const run = spawnSync('bash', [BUILD, out], {
-    cwd: ROOT, env: childEnv(stubDir), encoding: 'utf8', maxBuffer: 256 * 1024 * 1024,
+    cwd: ROOT, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024,
   });
   if (run.error) throw run.error;
   return { status: run.status, log: `${run.stdout ?? ''}${run.stderr ?? ''}`, out };
@@ -156,16 +159,43 @@ const refusalsIn = (log) => log.split(/\r?\n/).filter((line) => line.startsWith(
  * @description Cut HEAD into a fresh scratch directory and hand the result to a checker.
  * @param {boolean} useEngine True to run gate C on the real docker engine; false to withhold docker.
  * @param {(run: {status:number|null,log:string,out:string}) => void} check Assertions on the cut.
+ * @param {boolean} [native] Whether to build the native catalog.
  */
-function withCut(useEngine, check) {
+function withCut(useEngine, check, native = false) {
   const work = mkdtempSync(join(tmpdir(), 'oshal-public-cut-'));
   try {
-    const run = cut(work, useEngine ? undefined : withheldDocker(work));
-    assert.deepEqual(packagesOnDisk(run.out), packagesAtHead(), 'the cut must carry every package HEAD carries');
+    const run = cut(work, useEngine ? undefined : withheldDocker(work), native);
     check(run);
+    if (native) {
+      const frozen = execFileSync('git', ['show', 'HEAD:marketplace.json'], { cwd: ROOT, env: childEnv(), encoding: 'utf8' });
+      const expected = JSON.parse(frozen).apps.map((entry) => entry.source.path).sort();
+      const actual = JSON.parse(readFileSync(join(run.out, 'marketplace.json'), 'utf8'));
+      assert.deepEqual(packagesOnDisk(run.out), expected, 'native export keeps every approved catalog package');
+      assert.ok(actual.apps.every((entry) => entry.source.url === 'https://github.com/emeraldcoastsystemsgroup/oswarm-apps'));
+      assert.equal(existsSync(join(run.out, '.github')), false);
+    } else {
+      assert.deepEqual(packagesOnDisk(run.out), packagesAtHead(), 'the cut must carry every package HEAD carries');
+    }
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+}
+
+if (existsSync(BUILD)) {
+  test('HEAD clears the native export policy and all available publication gates', () => {
+    const engine = dockerEngine();
+    withCut(engine, ({ status, log }) => {
+      assertPrintedInOrder(log, engine ? [...CLEAN_GATES, ...COMPLETE_CUT] : CLEAN_GATES);
+      if (engine) {
+        assert.equal(status, 0, 'native export must succeed');
+      } else {
+        const refusals = refusalsIn(log);
+        assert.equal(refusals.length, 1, 'native export must reach only the missing Docker refusal');
+        assert.ok(refusals[0].startsWith(DOCKER_REFUSAL));
+        assert.equal(status, 1);
+      }
+    }, true);
+  });
 }
 
 if (existsSync(BUILD) && dockerEngine()) {

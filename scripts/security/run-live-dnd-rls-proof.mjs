@@ -5,6 +5,7 @@
  * SEQ                 | AUTHOR                                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Add an explicit disposable-PostgreSQL proof for D&D owner backfill, forced RLS, shared-member access, private-character isolation, bounded join-code admission, operator visibility, and cleanup.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Apply the D&D package setting migration twice, then verify legacy rollback access and narrow precedence under forced RLS.
  */
 
 import { randomBytes } from 'node:crypto';
@@ -136,7 +137,7 @@ function baseMigrationSql(storeRoot) {
 
 /** @description Repeat the owner migration so non-idempotent DDL fails the proof. */
 function ownerMigrationSql(storeRoot) {
-  return readMigrations(storeRoot, ['006-owner-rls.sql', '006-owner-rls.sql']);
+  return readMigrations(storeRoot, ['006-owner-rls.sql', '006-owner-rls.sql', '007-package-join-setting.sql', '007-package-join-setting.sql']);
 }
 
 /** @description Seed both owners and all six tables before owner_sub exists. */
@@ -315,16 +316,17 @@ SET LOCAL oshal.current_sub = 'dnd-new-member';
 SET LOCAL oshal.is_operator = 'off';
 SELECT public.dnd_proof_assert((SELECT count(*)=0 FROM dnd_campaigns), 'unarmed joiner sees no campaign');
 SELECT set_config('oshal.dnd_join_code','BBB222',true);
-SELECT public.dnd_proof_assert((SELECT count(*)=1 FROM dnd_campaigns), 'wrong campaign code exposes only its exact campaign');
+SELECT public.dnd_proof_assert((SELECT count(*)=1 FROM dnd_campaigns), 'legacy join setting exposes only its exact campaign');
 SELECT public.dnd_proof_assert((SELECT count(*)=0 FROM dnd_campaigns
   WHERE campaign_id='10000000-0000-4000-8000-000000000001'), 'wrong code cannot see target campaign');
-SELECT set_config('oshal.dnd_join_code','AAA111',true);
-SELECT public.dnd_proof_assert((SELECT count(*)=1 FROM dnd_campaigns), 'exact join capability is bounded to one campaign');
+SELECT set_config('dnd.join_code','AAA111',true);
+SELECT public.dnd_proof_assert((SELECT count(*)=1 FROM dnd_campaigns), 'package join setting overrides the legacy setting and is bounded to one campaign');
 SELECT public.dnd_proof_assert((SELECT count(*)=1 FROM dnd_encounters), 'joiner may inspect exact setup board');
 SELECT public.dnd_proof_assert((SELECT count(*)=1 FROM dnd_players), 'joiner may count exact campaign seats');
 INSERT INTO dnd_players (campaign_id,user_sub,display_name)
 VALUES ('10000000-0000-4000-8000-000000000001','dnd-new-member','New Member');
 SELECT set_config('oshal.dnd_join_code','',true);
+SELECT set_config('dnd.join_code','',true);
 SELECT public.dnd_proof_assert((SELECT count(*)=1 FROM dnd_campaigns), 'membership survives capability reset');
 SELECT public.dnd_proof_assert((SELECT count(*)=2 FROM dnd_players), 'members share the complete seat list');
 COMMIT;

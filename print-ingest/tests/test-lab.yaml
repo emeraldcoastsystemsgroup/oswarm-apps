@@ -8,6 +8,8 @@
 # 4 | maintainer@emeraldcoastsystemsgroup.com | 0.4.0 (T11): register printed-collect (POST /printed/collect over the real compiled router and a stand-in kernel queue) and printed-row (the page's printed row and its collect-then-list start).
 # 5 | maintainer@emeraldcoastsystemsgroup.com | 0.4.1: register phone-first-screen (lane mobilesweep2).
 # 6 | maintainer@emeraldcoastsystemsgroup.com | Register shelf-ops-undo: version-controlled publisher ops.mjs and undo.py require explicit receipt/tenant/publisher arguments, carry zero hardcoded UUIDs or home paths, and run dry-run plans safely.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Cover Send to text extraction in the native document intake case.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Register private filing and accurate handling of failed destinations.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -82,12 +84,13 @@ cases:
       timeoutMs: 15000
     installation: never
   - id: printed-collect
-    name: Documents printed to the owner's computers are taken into the inbox awaiting approval
+    name: Printed and shared documents reach the owner's inbox awaiting approval
     purpose: >-
       T11: POST /api/print-ingest/printed/collect over the package's real compiled router, with the kernel's
       print_jobs.list and print_jobs.take as a stand-in queue: each printed job is filed as the caller's own intake row
       awaiting approval with the computer it was printed to, the sending address, pages, size and time, and taken from
       the kernel only after its row exists.
+      The same native queue accepts document text from an owner-bound file handle.
     level: unit
     runner:
       kind: node-test
@@ -99,9 +102,31 @@ cases:
       - The same text filed before is a duplicate and is still taken; a failed insert takes nothing, so the jobs wait in the kernel for the next try (502 in words).
       - Seven waiting jobs are taken in two rounds of at most five; signed out is 401 and a kernel without intents 503, neither touching the queue.
       - authorization.yaml binds POST /api/print-ingest/printed/collect to app.open and intake.write.
+      - APP-PRINT-ARTIFACT-INTAKE-001 reads the original document handle through the native reader. Only readable text enters the caller's approval queue. Foreign or unreadable artifacts create no row.
     prerequisites:
       - runner:node-test
     sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: private-filing
+    name: Approving private filing writes only the owner's copy
+    purpose: Run the package's compiled destination planner and filing code with a synthetic document and a recording knowledge store.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/run.js
+    expected:
+      - APP-PRINT-PRIVATE-FILING-001 writes one owner-private copy when private is the only destination that was selected.
+      - Destinations that were not selected receive no copy. Selected copies carry the same document identity and preserve their respective visibility.
+      - A successful copy is ingested. Mixed results are partly ingested, and a failed write is reported as failed with its reason.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none outside the synthetic fixture
     isolation:
       mode: none
     limits:

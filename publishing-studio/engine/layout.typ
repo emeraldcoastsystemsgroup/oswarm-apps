@@ -38,7 +38,8 @@
         block(width: object.width * 1pt, height: object.height * 1pt,
           clip: true, paragraph(object.paragraph))
       } else if object.kind == "image" {
-        image(object.path, width: object.width * 1pt, height: object.height * 1pt, fit: "stretch")
+        // Match the editor canvas: centre-crop to the frame with one scale for both axes.
+        image(object.path, width: object.width * 1pt, height: object.height * 1pt, fit: "cover")
       } else if object.kind == "rect" {
         rect(width: object.width * 1pt, height: object.height * 1pt, fill: colored(object.color), stroke: none)
       }

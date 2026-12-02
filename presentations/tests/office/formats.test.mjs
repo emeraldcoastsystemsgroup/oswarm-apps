@@ -1,11 +1,31 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Check real DOCX, PDF, TXT and Chromium renderer paragraph indentation and bounded keep-with-next with unchanged legacy list defaults.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Require genuine bounded Word RTF with escaped Unicode, native lists, hierarchy, tables and inline pictures while refusing unsupported kinds.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Verify the editable Word import and export preserve the original core title with a safe fallback.
  */
 import{test}from'node:test';import assert from'node:assert/strict';import{createRequire}from'node:module';
 import{createServer}from'node:http';import{readFile}from'node:fs/promises';
 import{initial,paragraph}from'../../tools/office/model.mjs';import{applyOperations,newObject}from'../../tools/office/operations.mjs';import{renderOffice,dependencies,embeddedModel}from'../../routes/office-editor/formats.mjs';import{inspectOffice}from'../../routes/office-editor/importers.mjs';
 const{Zip,Excel}=dependencies();
+
+test('MEDIA-OFFICE-DOCX-TITLE-001 preserves a named external Word file and tolerates unusable optional titles', async () => {
+ const exported = await renderOffice(initial('docx', 'Workshop & Café'), 'docx');
+ const source = await Zip.loadAsync(exported);
+ source.remove('oshal/office.json');
+ const imported = await inspectOffice(await source.generateAsync({ type: 'nodebuffer' }));
+ assert.equal(imported.model.title, 'Workshop & Café');
+ const edited = await Zip.loadAsync(await renderOffice(imported.model, 'docx'));
+ assert.match(await edited.file('docProps/core.xml').async('string'), /Workshop &amp; Café/);
+
+ const wrap = value => `<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${value}</dc:title></cp:coreProperties>`;
+ for (const metadata of [null, wrap(' '), wrap('x'.repeat(121)), '<cp:coreProperties><dc:title>Unfinished']) {
+  if (metadata === null) source.remove('docProps/core.xml');
+  else source.file('docProps/core.xml', metadata);
+  const fallback = await inspectOffice(await source.generateAsync({ type: 'nodebuffer' }));
+  assert.equal(fallback.model.title, 'Imported document');
+  assert.equal(fallback.model.kind, 'docx');
+ }
+});
 function rtfDocument(){
  const model=initial('docx','Résumé {safe}');model.header='Header';model.footer='Footer';
  model.pages[0].blocks=[

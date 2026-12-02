@@ -13,6 +13,7 @@
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Phone width: the stacked grid column is minmax(0,1fr) and main may shrink below its content, so the by-source table (nowrap, ~1224px) scrolls inside its own box instead of widening the whole page to 1290px. Guard: scripts/phone-screens.browser.cjs (world).
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.4.7 (UX audit 2026-11-06): one window control (the select repeating the four pills is gone; the pills are buttons, 44px on a phone), names only (human() turns world:ticker:nvda into NVDA and outlet ids into words), a subject search, and By source shows 15 rows with Show more. Guard: tests/ux-controls.test.js.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | 1.4.8 (UX audit 2026-11-06): add asset filter chips above subjects, By source / Entity graph tabs under the KPI and lean cards, sortable Lean/Reliability/Sentiment column headers on By source, phone Subject picker collapsing the rail so KPI tiles appear first, and remove Pull-rate ops table from the analyst view.
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 /**
@@ -426,7 +427,7 @@ function count(v) { return v == null ? '&mdash;' : String(Number(v)); }
 
 // The rating method, stated with its own numbers: every rating on the page is oshal's own, observed.
 function ratingNote(m) {
-  return 'oshal rates every source from its own stored coverage. Lean is a source&rsquo;s sustained divergence from the other sources on the same subjects and days (above 0 reads more favourably than they do); reliability is how closely it tracks them. Ratings use the last '
+  return 'Open Swarm rates every source from its own stored coverage. Lean is a source&rsquo;s sustained divergence from the other sources on the same subjects and days (above 0 reads more favourably than they do); reliability is how closely it tracks them. Ratings use the last '
     + count(m.windowDays) + ' days; a source with fewer than ' + count(m.minComparisons) + ' compared subject-days or ' + count(m.minSubjects)
     + ' subjects shows insufficient data, never a number. Here: ' + count(m.rated) + ' rated, ' + count(m.insufficient) + ' insufficient. A naive average is misleading.';
 }
@@ -460,7 +461,7 @@ function sentimentCards(s, sent) {
     + '<span class="pill">consensus: '+esc(lean.consensus||'?')+'</span>'
     + '</div></div>';
   if (!sent.ratings) {
-    return head + '<div class="card"><h3>Outlet ratings</h3><div class="note">This server does not report observed outlet ratings, so no rating is shown. It needs a core build with oshal&rsquo;s own observed ratings (ADR-061, 2026-10-01).</div></div>';
+    return head + '<div class="card"><h3>Outlet ratings</h3><div class="note">This server does not report observed outlet ratings, so no rating is shown. It needs a core build with Open Swarm&rsquo;s own observed ratings (ADR-061, 2026-10-01).</div></div>';
   }
   const axes = '<div class="card"><h3>Bias-aware sentiment</h3>'
     + axis('Lean against the other sources (observed)', lean.byLean)

@@ -7,6 +7,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0: verify zero data-ds-not-yet / data-ds-backlog placeholders remain and all 13 Reference-Product session controls (RP-PHC-01..13) are wired inside #sessionSheet ahead of #endSessionBtn.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.4.1: verify AI Office-aligned 340px Controls | Concierge right rail and SVG-icon studio #sessionMirrorBtn label contract.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Setup copy identifies direct native Orbit first and the Linux bridge as optional, while retaining existing setup progression, polling and session guards.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Update expected person-facing copy to Orbit and Load Open Swarm TV while preserving OSHAL-KB peripheral identifier (BRAND-4).
  */
 'use strict';
 
@@ -98,9 +99,9 @@ test('direct native setup precedes the optional Linux bridge, preserving bridge 
     .replace(/export function downloadNodeLabel/, 'function downloadNodeLabel');
   const sandbox = { navigator: { platform: 'Linux x86_64' } };
   vm.runInNewContext(`${fnSource}\nglobalThis.fn = downloadNodeLabel;`, sandbox);
-  assert.equal(sandbox.fn('Win32'), 'Download oshal Node for Windows, macOS or Linux');
-  assert.equal(sandbox.fn('MacIntel'), 'Download oshal Node for macOS, Linux or Windows');
-  assert.equal(sandbox.fn('Linux x86_64'), 'Download oshal Node for Linux, macOS or Windows');
+  assert.equal(sandbox.fn('Win32'), 'Download Orbit for Windows, macOS or Linux');
+  assert.equal(sandbox.fn('MacIntel'), 'Download Orbit for macOS, Linux or Windows');
+  assert.equal(sandbox.fn('Linux x86_64'), 'Download Orbit for Linux, macOS or Windows');
 });
 
 test('session view separates Android bottom bar, 48px Session sheet handle, ships all 13 session controls with zero planned placeholders, End session last, and desktop 340px pane', () => {
@@ -139,7 +140,7 @@ test('session view separates Android bottom bar, 48px Session sheet handle, ship
   assert.match(controller, /view === 'session'[\s\S]*app\.closeSessionSheet\?\.\(true\)/);
 });
 
-test('iPhone card ships real Start mirroring replacing RP-PHC-14, explicit Bluetooth peripheral pairing guidance, and lowercase oshal Node', () => {
+test('iPhone card ships real Start mirroring replacing RP-PHC-14, explicit Bluetooth peripheral pairing guidance, and Orbit/Open Swarm naming', () => {
   const html = stripComments(read('tools/phone-control.html'));
   assert.doesNotMatch(html, /RP-PHC-14/, 'RP-PHC-14 is shipped as real AirPlay mirroring');
   assert.match(html, /id="toggleMirrorSetup"[^>]*>Start mirroring<\/button>/);
@@ -150,10 +151,10 @@ test('iPhone card ships real Start mirroring replacing RP-PHC-14, explicit Bluet
     'tools/phone-control.html', 'tools/phone-control.js', 'tools/phone-stage.js', 'tools/phone-concierge.js',
     'tools/phone-setup.js', 'tools/phone-rdp.js', 'tools/session-computer.js', 'tools/session-media.js', 'tools/session-collab.js'
   ]) {
-    assert.doesNotMatch(stripComments(read(file)), /OSHAL Node/, `${file} still says OSHAL Node`);
+    assert.doesNotMatch(stripComments(read(file)), /OSHAL Node/i, `${file} still says OSHAL Node`);
   }
   assert.match(html, /OSHAL-KB/);
   assert.match(html, /Fire TV phone remote app/);
-  assert.match(html, /id="tvSend"[^>]*>Load oshal TV<\/button>/);
+  assert.match(html, /id="tvSend"[^>]*>Load Open Swarm TV<\/button>/);
   assert.match(html, /id="rdpCard"[\s\S]*id="rdpSetupScript"/);
 });

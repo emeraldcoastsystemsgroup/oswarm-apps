@@ -37,6 +37,8 @@
  * 2026-11-07 01:12:00 | maintainer@emeraldcoastsystemsgroup.com     | UX audit 2026-11-06 (dnd-party): My Characters card ⋯ menu includes View sheet to inspect stats, spells, actions and inventory read-only before starting a game.
  * 2026-11-25 15:15:00 | maintainer@emeraldcoastsystemsgroup.com     | Resolve scene.mapId on intro title cards for multi-chapter arcs sharing bundled map art.
  * 2026-11-25 18:00:00 | maintainer@emeraldcoastsystemsgroup.com     | Synchronize live per-campaign cutaway budget indicators across campaign creation, resume, and menu exit.
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ * 2026-12-01 11:42:00 | maintainer@emeraldcoastsystemsgroup.com | Show the local creation date for same-title saved campaigns beside their Resume and More controls.
  */
 
 'use strict';
@@ -56,7 +58,7 @@ function playIntro(onDone) {
   const partyToks = board.tokens.filter((t) => t.kind === 'pc');
   const villains = [...new Set(board.tokens.filter((t) => t.kind === 'monster').map((t) => t.ref))];
   const cards = [];
-  cards.push({ html: introCard(`<div class="intro-kicker">${esc(content.adventure.theme && content.adventure.theme.label || 'An OSHAL Dungeon Master adventure')}</div><h1 class="intro-title">${esc(content.adventure.title)}</h1><div class="intro-sub">${esc(scene.objective || '')}</div>`, mapArtUrl(scene.mapId || scene.id)), say: content.adventure.title });
+  cards.push({ html: introCard(`<div class="intro-kicker">${esc(content.adventure.theme && content.adventure.theme.label || 'An Open Swarm Dungeon Master adventure')}</div><h1 class="intro-title">${esc(content.adventure.title)}</h1><div class="intro-sub">${esc(scene.objective || '')}</div>`, mapArtUrl(scene.mapId || scene.id)), say: content.adventure.title });
   partyToks.forEach((t) => {
     const h = boardSheets[t.slug] || sheetOf(t) || {};
     const ab = h.abilities ? `<div class="intro-stats">${['str','dex','con','int','wis','cha'].map((k) => `<span><b>${k.toUpperCase()}</b> ${h.abilities[k]}</span>`).join('')}</div>` : '';
@@ -198,6 +200,15 @@ function campaignPlace(row) {
   if (mode === 'defeat') return 'Party defeated · timeline available';
   return `${row.scene_title || row.scene_id || 'Adventure'}${row.round ? ` · round ${row.round}` : ''}`;
 }
+function campaignCreationLabel(value) {
+  const created = value && new Date(value);
+  if (!created || !Number.isFinite(created.getTime())) return '';
+  const local = created.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
+  return ` · Created <time datetime="${created.toISOString()}">${esc(local)}</time>`;
+}
+function campaignTitleKey(row) {
+  return String(row.name || 'Untitled campaign').trim().toLocaleLowerCase();
+}
 function campaignPlaybackOnly(row) {
   return row && (row.status === 'archived' || ['complete', 'defeat'].includes(String(row.mode || '')));
 }
@@ -207,13 +218,22 @@ async function showGameMenu() {
   const [gamesResult] = await Promise.all([api('/campaigns').catch(() => null), fetchSavedCharacters().catch(() => [])]);
   if (requestId !== menuRequest || campaign) return;
   const campaigns = (gamesResult && gamesResult.campaigns) || [];
+  const titles = new Map();
+  campaigns.forEach((row) => {
+    const title = campaignTitleKey(row);
+    titles.set(title, (titles.get(title) || 0) + 1);
+  });
   const rows = campaigns.length ? campaigns.map((row) => {
     const role = row.is_owner ? 'Host' : row.my_character ? `Playing ${row.my_character}` : 'Joined';
-    const primary = campaignPlaybackOnly(row) ? `<button data-playback="${esc(row.campaign_id)}">Playback</button>` : `<button data-resume="${esc(row.campaign_id)}">Resume</button>`;
+    const duplicate = titles.get(campaignTitleKey(row)) > 1;
+    const created = duplicate ? campaignCreationLabel(row.created_at) : '';
+    const descriptionId = `campaign-where-${esc(row.campaign_id)}`;
+    const description = created ? ` aria-describedby="${descriptionId}"` : '';
+    const primary = campaignPlaybackOnly(row) ? `<button${description} data-playback="${esc(row.campaign_id)}">Playback</button>` : `<button${description} data-resume="${esc(row.campaign_id)}">Resume</button>`;
     // Resume (or Playback) is the row's one action; the permanent one waits in the row's ⋯ menu, then confirms in the page.
     const name = esc(row.name || 'this campaign');
     const permanent = row.is_owner ? `<button class="leave" data-delete-campaign="${esc(row.campaign_id)}" data-name="${name}">Delete Campaign</button>` : `<button class="leave" data-leave="${esc(row.campaign_id)}" data-name="${name}">Leave Campaign</button>`;
-    return `<div class="campaign-row"><div><h2>${esc(row.name || 'Untitled campaign')}<span class="campaign-role">${esc(role)}</span></h2><p>${esc(campaignPlace(row))}${row.player_count ? ` · ${Number(row.player_count)} player${Number(row.player_count) === 1 ? '' : 's'}` : ''}</p></div><div class="campaign-actions">${primary}<details class="row-more"><summary aria-label="More for ${name}" title="More">⋯</summary><div class="row-more-menu" role="menu">${campaignPlaybackOnly(row) ? '' : `<button data-recap="${esc(row.campaign_id)}">⟲ Recap</button>`}${permanent}</div></details></div></div>`;
+    return `<div class="campaign-row"><div><h2>${esc(row.name || 'Untitled campaign')}<span class="campaign-role">${esc(role)}</span></h2><p id="${descriptionId}">${esc(campaignPlace(row))}${row.player_count ? ` · ${Number(row.player_count)} player${Number(row.player_count) === 1 ? '' : 's'}` : ''}${created}</p></div><div class="campaign-actions">${primary}<details class="row-more"><summary aria-label="More for ${name}" title="More"${description}>⋯</summary><div class="row-more-menu" role="menu">${campaignPlaybackOnly(row) ? '' : `<button data-recap="${esc(row.campaign_id)}">⟲ Recap</button>`}${permanent}</div></details></div></div>`;
   }).join('') : '<div class="library-empty">No campaigns yet. Start one, or join a friend with their six-character code.</div>';
   overlay(`<h1>My Games</h1><p style="margin-top:0">Choose what to play. Signing in never drops you into a campaign automatically.</p>
     <div class="campaign-list">${rows}</div>
@@ -356,7 +376,7 @@ function showImportCharacter(destination) {
   const abilityInputs = ['str','dex','con','int','wis','cha'].map((k) => `<label>${k.toUpperCase()}<input id="imp-${k}" type="number" min="1" max="30" value="10"></label>`).join('');
   overlay(`<h1>Import your character</h1>
     <p class="read"><b>D&amp;D Beyond:</b> open the character sheet, choose <b>Manage → Export to PDF</b>, then upload that PDF here. A JSON export is accepted too. Review imported stats before the quest starts.</p>
-    <div class="import-drop"><input id="importFile" type="file" accept=".pdf,.json,application/pdf,application/json"><button class="big" id="importUpload">Read Character File</button><small>PDF or JSON · 6 MB maximum · processed on your own OSHAL server</small></div>
+    <div class="import-drop"><input id="importFile" type="file" accept=".pdf,.json,application/pdf,application/json"><button class="big" id="importUpload">Read Character File</button><small>PDF or JSON · 6 MB maximum · processed on your own Open Swarm server</small></div>
     <div class="import-divider"><span>or enter the essentials</span></div>
     <div class="quick-character"><label class="wide">Character name<input id="imp-name" maxlength="60" placeholder="Aria Nightwind"></label><label>Race<input id="imp-race" maxlength="40" placeholder="Elf"></label><label>Class<input id="imp-class" maxlength="50" placeholder="Ranger"></label><label>Level<input id="imp-level" type="number" min="1" max="20" value="1"></label><label>Armor class<input id="imp-ac" type="number" min="1" max="30" value="14"></label><label>Max HP<input id="imp-hp" type="number" min="1" max="999" value="10"></label><label>Speed<input id="imp-speed" type="number" min="5" max="120" step="5" value="30"></label><label class="wide">Starter weapon<select id="imp-weapon"><option value="longsword">Longsword</option><option value="rapier">Rapier</option><option value="mace">Mace</option><option value="shortbow">Shortbow</option><option value="dagger">Dagger</option></select></label><div class="ability-inputs">${abilityInputs}</div></div>
     <p id="importErr" class="import-error"></p><footer class="sheet-foot"><button class="big" id="importManual">${forLibrary ? 'Save character' : 'Add character'}</button> <button class="big ghost" id="importBack">Back</button></footer>`, 'character-import');

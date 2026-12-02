@@ -11,6 +11,7 @@
  * -----------------------------------------------------------------------------
  * 2026-07-25 21:55:00 | roger.murphy@emeraldcoastsystemsgroup.com | Extracted studioPrompt/parseStudioReply from trading-strategy-lab-routes.ts; added the refinement block (current name+config fed back, change ONLY what was asked), the clarifying-question instruction (no mappable design -> plain-prose question, no json block), and stripBotFences so that question reads clean.
  * 2 | maintainer@emeraldcoastsystemsgroup.com   | ADR-136 D6 event playbooks: isEventIntent (an IPO / listing-day / single-event ask is NOT a rotation — the studio refused "the Anthropic IPO" because it only knew rotations), eventPlanPrompt (the analyst designs an EVENT PLAYBOOK grounded in the cited IPO findings: offer-price allocation is not something software can secure, Schwab's Conditional Offer to Purchase is a manual step, the automated part is EDGAR S-1/424B4 watch → first-trade limit at IPO price × (1 + premium cap) → take-profit/stop off the IPO "strike" → time stop; not backtestable), and parseEventPlanReply mirroring parseStudioReply with manualSteps.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 import { findingById, type ResearchFinding } from './trading-strategy-research';
@@ -36,7 +37,7 @@ export interface StudioCurrent {
 export function studioPrompt(message: string, findings: ResearchFinding[], current?: StudioCurrent): string {
   const refs = findings.map((f) => `- [${f.id}] ${f.name} — ${f.authors} (${f.year}), ${f.journal}: ${f.finding} Maps: ${f.maps.note}`).join('\n');
   return [
-    'You are a quantitative research analyst designing a TESTABLE OSHAL Strategy Lab strategy for a trader.',
+    'You are a quantitative research analyst designing a TESTABLE Open Swarm Strategy Lab strategy for a trader.',
     'Ground your design ONLY in the peer-reviewed findings below and CITE them by [id]. Never invent a citation or reference a paper not in this list.',
     '',
     'RESEARCH AVAILABLE:',

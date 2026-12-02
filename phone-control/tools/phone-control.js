@@ -12,6 +12,7 @@
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.4.1: gate rdp.list() on hasStoredRdp() to eliminate 404 console noise when no RDP session is active, and exit fullscreen stage on Escape before closing modal sheets.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.6.0: the line under the heading counts what the tree lists (a phone or TV that signed in with the Open Swarm app is a phone or TV, not a computer).
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.14.0 (T83): the line a page-only account reads says what it cannot do ("Your account cannot add or control devices here.") instead of naming the administrator; the 403 handling is unchanged.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 import { createComputerClient, createPackageClient, createRdpClient, hasStoredRdp } from '/api/phone-control/ui/computer-link.js';
@@ -92,7 +93,7 @@ const app = {
       app.state.computersRefused = '';
     } catch (error) {
       app.state.computerList = [];
-      app.state.computersRefused = error.status === 401 ? 'Sign in through oshal to see your computers.' : `Your computers could not be read: ${error.message}`;
+      app.state.computersRefused = error.status === 401 ? 'Sign in through Open Swarm to see your computers.' : `Your computers could not be read: ${error.message}`;
     }
     app.state.rdpSessions = hasStoredRdp() ? await app.rdp.list().catch(() => []) : [];
     app.state.loadedOnce = true;

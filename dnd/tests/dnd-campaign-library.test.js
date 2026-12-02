@@ -11,6 +11,7 @@
  * 2026-07-22 01:15:00 | roger.murphy@emeraldcoastsystemsgroup.com  | Keep multiple active and archived campaigns in the account library for explicit Resume or Playback.
  * 2026-08-06 02:43:35 | maintainer@emeraldcoastsystemsgroup.com     | Prove shared-table admission binds only a validated join code as a transaction-local RLS capability before campaign reads.
  * 2026-11-25 14:25:00 | maintainer@emeraldcoastsystemsgroup.com     | Accept lightweight board-revision snapshot reads and inserts during campaign creation.
+ * 2026-12-01 11:42:00 | maintainer@emeraldcoastsystemsgroup.com | Reject the old kernel-reserved setting in the join route fixture.
  */
 
 'use strict';
@@ -277,7 +278,7 @@ class JoinClient {
   async query(sql, params) {
     this.pool.queries.push({ sql, params });
     if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return rows([]);
-    if (/set_config\('oshal\.dnd_join_code'/.test(sql)) return rows([{ set_config: params[0] }]);
+    if (/set_config\('dnd\.join_code'/.test(sql)) return rows([{ set_config: params[0] }]);
     if (/JOIN dnd_encounters/.test(sql)) {
       const tokens = ['bram', 'della', 'pip', 'fenwick'].map((id) => ({ id, kind: 'pc' }));
       return params[0] === 'ABC123'
@@ -313,7 +314,7 @@ test('joining is locked to an open four-person setup lobby', async (t) => {
     assert.equal(result.body.code, 'QUEST_IN_PROGRESS');
     assert.equal(pool.players.length, 0);
     assert.deepEqual(pool.queries[1], {
-      sql: "SELECT set_config('oshal.dnd_join_code', $1, true)", params: ['ABC123'],
+      sql: "SELECT set_config('dnd.join_code', $1, true)", params: ['ABC123'],
     });
     assert.match(pool.queries.find((query) => /JOIN dnd_encounters/.test(query.sql)).sql, /FOR UPDATE OF c, e/);
   });

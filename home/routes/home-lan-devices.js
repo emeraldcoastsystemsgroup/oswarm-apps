@@ -1,3 +1,10 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ */
 "use strict";
 /**
  * CHANGE LOG
@@ -56,7 +63,7 @@ exports.MEDIA_TYPES = ['movie', 'episode', 'season', 'series', 'shortFormVideo',
 exports.ACTION_WORDS = {
     wake: 'Wake', off: 'Turn off', volume_up: 'Volume up', volume_down: 'Volume down', mute: 'Mute', up: 'Up',
     down: 'Down', left: 'Left', right: 'Right', select: 'OK', home: 'Home', back: 'Back', play_pause: 'Play or pause',
-    launch_url: 'Show Open Swarm', open_app: 'Open the oshal TV app', pair: 'Pair', install_app: 'Install the TV app',
+    launch_url: 'Show Open Swarm', open_app: 'Open the Open Swarm TV app', pair: 'Pair', install_app: 'Install the TV app',
     now_playing: 'What\'s playing', play: 'Play', pause: 'Pause', next: 'Next', previous: 'Previous', stop: 'Stop',
     launch_app: 'Open an application', list_apps: 'List the applications', active_app: 'What\'s in front',
 };
@@ -335,7 +342,7 @@ function notForWords(tv, action) {
         return `${tv.name} is a Roku, which cannot open a web page.`;
     if (tv.kind === 'roku' && action === 'pair')
         return `${tv.name} is a Roku: it needs no pairing.`;
-    return `${tv.name} is not an Android TV, so the oshal TV app cannot run on it. Use Show Open Swarm instead.`;
+    return `${tv.name} is not an Android TV, so the Open Swarm TV app cannot run on it. Use Show Open Swarm instead.`;
 }
 /**
  * @description The bridge's answer from what the page or Jarvis sent: the object, a run result's stdout, or the line.

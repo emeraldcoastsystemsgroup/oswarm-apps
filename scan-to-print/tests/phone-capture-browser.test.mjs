@@ -5,10 +5,11 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | A held creation cannot delay the photo chooser and no object is written before file selection.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | A slow saved-object list cannot delay the first selected photo upload.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Identify same-name objects in the phone picker and verify an exact selection.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Reject a malformed photo through the real picker while keeping the saved STL available.
  */
 import {test,before,after} from 'node:test';import assert from 'node:assert/strict';
 import fixtureModule from './routes-core.fixture.js';
-const{startFixture,json,photo,coreRequire}=fixtureModule;const{chromium}=coreRequire('playwright');let browser;
+const{startFixture,json,photo,readyJob,coreRequire}=fixtureModule;const{chromium}=coreRequire('playwright');let browser;
 before(async()=>{browser=await chromium.launch({headless:true});});after(async()=>{await browser?.close();});
 const PHONE={viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2.5};
 async function capture(page){const primary=page.locator('.ef-viewport .ef-start .ef-primary');await primary.waitFor();const chooser=page.waitForEvent('filechooser');await primary.tap();
@@ -173,4 +174,32 @@ test('same-name saved objects have distinguishable labels and open the exact obj
   await secondChoice.tap();
   assert.equal((await opened).status(), 200);
   await page.waitForFunction(() => document.querySelector('.ef-editor').dataset.editorPanel === '');
+});
+
+
+test('APP-SCAN-PHOTO-REFUSAL-001 the phone picker refuses a malformed PNG and keeps the existing STL', {timeout:45000}, async t => {
+  const fixture = await startFixture();
+  await readyJob(fixture);
+  const context = await browser.newContext(PHONE);
+  t.after(async () => { await context.close(); await fixture.close(); });
+  const page = await context.newPage();
+  await page.goto(fixture.base + '/app');
+  await page.locator('.ef-panes').getByRole('button', { name:'Objects', exact:true }).tap();
+  await page.locator('#job-list .job-item').filter({ hasText:'Synthetic box' }).tap();
+  const download = page.locator('#download-stl');
+  await download.waitFor();
+  const savedLink = await download.getAttribute('href');
+  const original = await fetch(new URL(savedLink, fixture.base));
+  assert.equal(original.status, 200);
+  const originalBytes = Buffer.from(await original.arrayBuffer());
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('label:has(#photos)').tap();
+  await (await chooser).setFiles({name:'malformed.png', mimeType:'image/png', buffer:Buffer.from('Synthetic text, not a PNG')});
+  await page.locator('#toast').filter({hasText: /Could not read "malformed[.]png" as a photo/}).waitFor();
+  assert.equal(await download.getAttribute('href'), savedLink);
+  assert.equal(await download.isVisible(), true);
+  const retained = await fetch(new URL(savedLink, fixture.base));
+  assert.equal(retained.status, 200);
+  assert.deepEqual(Buffer.from(await retained.arrayBuffer()), originalBytes);
+  assert.equal(await page.locator('#image-grid img').count(), 3);
 });

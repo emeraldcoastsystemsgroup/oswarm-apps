@@ -13,6 +13,7 @@
  * 8 | maintainer@emeraldcoastsystemsgroup.com | 0.1.2, production's first runs for LibreOffice Writer 24.2.7 (2026-11-13): attempts 1 and 2 were refused because the text quoted the request's own form "declared": "<id>"; a name that is not a verb-name shape (lowercase letters, digits and hyphens, starting with a letter, at most 64) is now not taken for a verb, and a verb-shaped name the bridge does not list is still refused. Attempt 3 lacked "part" in quotation marks: the request's list of required words is now a "use each of these words" list that says quotation marks are part of a word. retryText builds the second request when the package's own check refused the first answer.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 0.1.3 (Lane A4, T76 on Windows): the kernel keeps rows for the Windows 11 Notepad, Word and Excel, all through the windows-uia bridge, which had no entry here, so a Word text naming Word's own format-text was refused and its request said no declared verbs were known. lib/bridge-verbs.json now has windows-uia (Word's six edit verbs and Excel's seven spreadsheet verbs, as Orbit's Windows bridge declares them, and none for any other window) and lib/program-facts.json the three programs' measured facts; PROGRAM_KINDS reads winword.exe and excel.exe in a key, so Word's request lists only Word's verbs and Excel's only Excel's.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | 0.1.4 (Lane A5): the kernel keeps a row for PowerPoint (microsoft.office.powerpnt.exe.15) through windows-uia, and Orbit's Windows bridge declares six slide verbs for it (the Windows board's W10). PROGRAM_KINDS reads powerpnt.exe in a key as a presentation, so PowerPoint's request lists only its slide verbs; before it, no kind matched, the sheet's catch-all kind had none, and a text naming add-slide was refused.
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | Give the writer the exact heading from the version request, including on its retry.
  */
 
 'use strict';
@@ -209,7 +210,7 @@ function requestText(request, verbs = BRIDGE_VERBS, facts = PROGRAM_FACTS) {
     'Jarvis works inside the program through the tool `computer.app` only.',
     '',
     'Rules for the text:',
-    '- Markdown. The first line starts with "# " and names the program, the version and the platform.',
+    '- Use Markdown.',
     `- Name only these tools, each in backticks: ${tools.map((tool) => `\`${tool}\``).join(', ')}. Name no other tool.`,
     '- Write no other word that starts with "computer." anywhere in the text, in backticks or not.',
     `- Name only these actions, each written as "action": "<name>": ${actions.join(', ')}. Name no other action.`,
@@ -219,7 +220,9 @@ function requestText(request, verbs = BRIDGE_VERBS, facts = PROGRAM_FACTS) {
     `- At least ${min} bytes and under ${max} bytes of UTF-8.`,
     '- No web address and no file address: never write http://, https:// or file:/ anywhere.',
     '- No fenced block labelled tool_call or handoff. No control characters other than line breaks and tabs.',
-    '- Answer with the document only: no preamble, no closing remark, no code fence around the whole answer.'
+    '- Output the document only. No preamble, closing remark or outer code fence.',
+    'Copy this line exactly as the first line of the answer:',
+    `# ${subject.program} ${subject.version} (${subject.platform})`,
   ].join('\n');
   const bytes = Buffer.byteLength(text, 'utf8');
   if (bytes >= MAX_REQUEST_BYTES) throw unusable(`The instruction request would be ${bytes} bytes; it must stay under ${MAX_REQUEST_BYTES}.`);

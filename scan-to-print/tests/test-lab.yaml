@@ -42,6 +42,7 @@
 # 36 | maintainer@emeraldcoastsystemsgroup.com | 0.10.4: register engine-fiducial proving deterministic square fiducial detection, scale-anchor registration within 1 voxel without ruler entry, `dimensionSources` reporting `fiducial`, and zero-false-positive negative controls (B3).
 # 37 | maintainer@emeraldcoastsystemsgroup.com | Register safe recovery for slow or uncertain CAD creation and bounded outline reads.
 # 38 | maintainer@emeraldcoastsystemsgroup.com | Register exact selection of same-name objects in the phone object picker.
+# 39 | maintainer@emeraldcoastsystemsgroup.com | Register rejected photo batch output retention in HTTP, upload feedback and phone browser checks.
 version: 1
 cases:
   - id: package-readiness
@@ -594,6 +595,7 @@ cases:
       - Changing width from 60 to 80 mm retires all old artifacts; the next reconstructed STL has the updated extent.
       - Changed photos, views, settings and failed reconstruction retire old results; refused requests do not corrupt a current result.
       - Busy jobs reject conflicting work; stale or nonprintable models make no slicer or printer calls.
+      - APP-SCAN-PHOTO-REFUSAL-001 rejects malformed single and mixed batches without changing the saved image rows or STL bytes.
     prerequisites:
       - runner:node-test
       - fixture:core-checkout
@@ -970,6 +972,7 @@ cases:
     expected:
       - An 11 MiB .ply or a 42 MiB video is refused with its size, the 10 MiB limit and how to make it fit; nothing is sent and the outputs are not cleared.
       - Photos go in requests of at most 10 MiB and 12 files; an oversized photo is named and not sent; the note under Capture names the cap.
+      - APP-SCAN-PHOTO-REFUSAL-001 shows the photo refusal without reporting that the saved scan changed.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -1175,6 +1178,7 @@ cases:
       - MEDIA-SCAN-PHOTO-PICK-FIRST-001 opens Choose photos before any object write and creates exactly once after selection.
       - MEDIA-SCAN-UPLOAD-ORDER-001 attaches the selected photo to the exact new job even while the saved-object list read is delayed.
       - MEDIA-SCAN-DUPLICATE-OBJECT-LABEL-001 distinguishes same-name objects and opens the saved ID the person chose.
+      - APP-SCAN-PHOTO-REFUSAL-001 names the unreadable PNG after phone selection and leaves the original saved STL available with the same bytes.
       - "0.8.7 and 0.9.0: a 2 · Scale width field sits above Make 3D model, which waits for it; one width builds the model to Download STL; the app bar names the object, not the app; a reload reopens the object open in the tab; choosing an object closes the Objects sheet; removing a photo asks in an in-page sheet, never a native dialog."
     prerequisites:
       - runner:node
@@ -1183,7 +1187,7 @@ cases:
     sideEffects: fixture-write
     isolation:
       mode: disposable
-      cleanup: Remove only this run's unique fixture database, role, browser context and temporary paths; preserve the shared disposable PostgreSQL 35689.
+      cleanup: Close the owned Chromium context and loopback fixture and remove its temporary job files. The fixture uses a recording SQL adapter and no device.
     installation: never
     limits:
       timeoutMs: 120000

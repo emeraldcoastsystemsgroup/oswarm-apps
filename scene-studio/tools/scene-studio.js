@@ -41,6 +41,9 @@
  *                     |                             | confirm() and prompt() dialogs with an in-page sheet (#action-sheet) and wire popstate Back
  *                     |                             | dismissal across #new-sheet, #action-sheet, and header disclosures.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Pace background reads and reject a late project snapshot after a newer editor refresh.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Distinguish matching Blender titles and keep the import source selected by ID.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm (BRAND-4).
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Open the 2-D starter on Run and explain the 3-D preview requirement.
  */
 (function () {
   'use strict';
@@ -48,7 +51,7 @@
   const $ = (id) => document.getElementById(id);
   const state = { projects: [], project: null, detail: null, caps: null, viewer: null, filePath: '', epoch: 0, pollTimer: null, busy: false, acting: null, previewShown: '', fileBaseline: '', listed: false, pendingFirst: null };
   let projectRead = 0, appliedProjectRead = 0;
-  /** The three things New makes; each opens untitled and ready, with its first preview. */
+  /** The three things New makes. */
   const TYPES = [
     { key: 'scene3d', label: '3D scene', note: 'Ground, sun and camera, ready to build on', icon: 'scene', kind: 'godot', template: '3d', title: 'Untitled scene' },
     { key: 'game', label: 'Godot game', note: 'A 2-D Godot game with its camera', icon: 'game', kind: 'godot', template: '2d', title: 'Untitled game' },
@@ -127,14 +130,18 @@
   }
 
   const refusedRun = () => (state.caps || {}).access?.execute === false;
+  const is2dStarter = (p = state.project) => p?.kind === 'godot' && p.template === '2d' && p.revision === 1;
+  const starterPreviewHint = 'This starter has no 3-D model. Use Run in Script & build, or add a 3-D model to render here.';
+
 
   /** The engine actions need an open project and execution access; re-run whenever either changes. */
   function gateActions() {
     const refused = refusedRun(), none = !state.project;
     for (const id of ['run-godot-tool', 'run-blender', 'import-model', 'run-project', 'render-preview']) {
       const button = $(id);
-      button.disabled = refused || none;
-      button.title = refused ? 'Your current role permits source editing but does not permit running project code.' : none ? 'Open or create a project first.' : '';
+      const starterPreview = id === 'render-preview' && is2dStarter();
+      button.disabled = refused || none || starterPreview;
+      button.title = refused ? 'Your current role permits source editing but does not permit running project code.' : none ? 'Open or create a project first.' : starterPreview ? starterPreviewHint : '';
     }
     editorFoundation?.refresh();
   }
@@ -188,9 +195,24 @@
       return el('button', props, [el('span', { text: p.title }), el('span', { className: 'badge ' + p.kind, text: kindLabel(p.kind) + ' · r' + p.revision })]);
     }));
     renderHome();
-    const blenders = state.projects.filter((p) => p.kind === 'blender');
+    renderImportSources();
+  }
+
+  /** A project list refresh must not change the Blender project the person chose to import. */
+  function renderImportSources() {
+    const blenders = state.projects.filter(project => project.kind === 'blender');
     const from = $('import-from');
-    from.replaceChildren(...blenders.map((p) => el('option', { value: p.projectId, text: p.title })));
+    const chosen = from.options.length ? from.value : blenders[0]?.projectId;
+    const titleCounts = new Map();
+    for (const project of blenders) titleCounts.set(project.title, (titleCounts.get(project.title) ?? 0) + 1);
+    const options = blenders.map(project => {
+      const text = titleCounts.get(project.title) > 1
+        ? `${project.title} · r${project.revision} · #${project.projectId.slice(0, 8)}`
+        : project.title;
+      return el('option', { value: project.projectId, text });
+    });
+    from.replaceChildren(el('option', { value: '', text: 'Choose a Blender model' }), ...options);
+    from.value = blenders.some(project => project.projectId === chosen) ? chosen : '';
   }
 
   /** The first screen: the three types with nothing saved, else the projects newest first with one New. */
@@ -344,7 +366,8 @@
     if (!preview) {
       clearPreview();
       const first = state.project && state.pendingFirst === state.project.projectId;
-      $('preview-info').textContent = first ? 'Rendering the first preview…' : refusedRun() ? 'Previews need execution access.' : 'No preview yet — render one.';
+      const hint = is2dStarter() ? starterPreviewHint : 'No preview yet — render one.';
+      $('preview-info').textContent = first ? 'Rendering the first preview…' : refusedRun() ? 'Previews need execution access.' : hint;
       return;
     }
     const info = preview.info || {};
@@ -366,7 +389,7 @@
       const bytes = await res.arrayBuffer();
       if (!current(intent)) return;
       const viewerApi = window.OSHALStlViewer;
-      if (!viewerApi || viewerApi.apiVersion !== 1) throw new Error('this OSHAL core has no shared 3-D viewer');
+      if (!viewerApi || viewerApi.apiVersion !== 1) throw new Error('this Open Swarm core has no shared 3-D viewer');
       $('viewer').hidden = false;
       if (!state.viewer) state.viewer = viewerApi.mount($('viewer'));
       state.viewer.load(bytes);
@@ -379,6 +402,7 @@
   async function renderPreview() {
     const intent = selection();
     if (!intent.projectId) { status('Open or create a project first.', 'bad'); return; }
+    if (is2dStarter()) { status(starterPreviewHint); return; }
     await act('Rendering the preview', () => renderNow(intent));
   }
 
@@ -390,7 +414,7 @@
     status(doneText || 'Preview rendered.', 'ok');
   }
 
-  /** A new project renders its first preview at once, so its viewport never asks for one. */
+  /** Render the initial preview for templates that ship 3-D geometry. */
   async function firstPreview(created) {
     const intent = selection();
     const done = 'Created "' + created.title + '". Ask the Scene Studio director in the chat to build it, or edit it here.';
@@ -527,7 +551,11 @@
     const intent = selection();
     const fromProjectId = $('import-from').value;
     const name = $('import-name').value.trim().replace(/[^A-Za-z0-9_-]/g, '_');
-    if (!fromProjectId) { status('Create a Blender project first.', 'bad'); return; }
+    if (!fromProjectId) {
+      const nextStep = $('import-from').options.length > 1 ? 'Choose a Blender model to import.' : 'Create a Blender project first.';
+      status(nextStep, 'bad');
+      return;
+    }
     await act('Importing the model', async () => {
       const body = { fromProjectId, name };
       if ($('import-instance').checked) body.instance = { nodeName: name.replace(/[^A-Za-z0-9_-]/g, '_') || 'Model' };
@@ -595,19 +623,26 @@
     });
   }
 
-  /** New: one press makes an untitled project of the chosen type, opens it and renders its first preview. */
+  /** Start a project in the view its template supports. */
   async function createProject(type) {
     showNewSheet(false);
     let created = null;
     await act('Creating the project', async () => {
       const out = await api('POST', '/projects', { kind: type.kind, title: type.title, template: type.template });
-      state.pendingFirst = out.project.projectId;
+      state.pendingFirst = is2dStarter(out.project) ? null : out.project.projectId;
       await loadProjects();
       await openProject(out.project.projectId);
       created = out.project;
     });
-    if (created) await firstPreview(created);
-    else state.pendingFirst = null;
+    if (!created) { state.pendingFirst = null; return; }
+    if (is2dStarter(created)) {
+      if (selection().projectId === created.projectId) {
+        $('view-build').click();
+        status('Created "' + created.title + '". Use Run to check the 2-D game.', 'ok');
+      }
+      return;
+    }
+    await firstPreview(created);
   }
 
   async function renameProject() {

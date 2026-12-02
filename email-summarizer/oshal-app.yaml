@@ -96,7 +96,7 @@ description: >-
   mail is a single explicit-confirm gated action; every social publish goes out
   on the person's own connection through the kernel. The bot does the reasoning
   on its own harness/model with cost captured per user.
-version: 1.8.3
+version: 1.8.4
 testing:
   version: 1
   catalog: tests/test-lab.yaml

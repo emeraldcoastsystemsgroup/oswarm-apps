@@ -7,6 +7,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.4.2: add register_device action primitive, DPAD_UP/DPAD_DOWN/DPAD_LEFT/DPAD_RIGHT/DPAD_CENTER key alias normalization, and multi-step D-Pad/remote sequence planning (for example "move down one and select").
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.5.1: the Connection Concierge never offers Connect in console, which the page hides until an RDP session backend exists (nothing implements /api/rdp/sessions): connect_rdp is no longer an accepted action, so a model reply naming it is dropped, and an RDP question gets the setup scripts and Check RDP port (after Use this computer when none is chosen). sanitizeConnectAction is exported for its guard.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.20.3: use lib/router.js resolveRouter() for Express 5 / raw http.createServer compatibility.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 'use strict';
@@ -35,7 +36,7 @@ const COUNT_WORDS = Object.freeze({ one: 1, two: 2, three: 3, four: 4, five: 5 }
 const CONNECT_KINDS = Object.freeze({
   scan_tvs: 'Find TVs on Wi-Fi',
   connect_tv: 'Connect TV',
-  push_tv_apk: 'Push & open oshal TV app',
+  push_tv_apk: 'Push & open Open Swarm TV app',
   pair_tv_ble: 'Pair Fire TV over Bluetooth',
   open_ble_window: 'Open iPhone pairing window',
   probe_rdp: 'Check RDP port',
@@ -52,7 +53,7 @@ const APP_CATEGORIES = Object.freeze([
 ]);
 
 const PHONE_CONCIERGE_CONTRACT = [
-  'You are the specialized Phone Concierge inside oshal Phone & Device Control.',
+  'You are the specialized Phone Concierge inside Open Swarm Phone & Device Control.',
   'You operate ONLY on the connected phone or TV through its closed mobile action list — NEVER mention or use desktop computer screen/mouse tools.',
   'Always prefer open_app (Spotlight on iPhone, package launch on Android) to launch an app instead of hunting pages, UNLESS the user asks to organize Home Screen apps or tap something visible.',
   'For "Organize my applications" / "Organize my apps": first go Home and read_screen if screen items are empty; then group visible app labels by category, emit drag_icon moves using each item\'s iconNy (icon center above label) onto a peer icon\'s (nx, iconNy) to create tidy folders, and end with key "Home" to exit jiggle mode.',
@@ -65,7 +66,7 @@ const PHONE_CONCIERGE_CONTRACT = [
 ].join('\n');
 
 const CONNECT_CONCIERGE_CONTRACT = [
-  'You are the specialized Connection Concierge inside oshal Phone & Device Control.',
+  'You are the specialized Connection Concierge inside Open Swarm Phone & Device Control.',
   'Diagnose the exact computer, Android Wireless Debugging, Fire TV / Android TV (Bluetooth OSHAL-KB peripheral without Developer Options OR Wi-Fi ADB + APK push), iPhone Bluetooth (OSHAL-KB + AssistiveTouch + ble-calibrate) + AirPlay (UxPlay), or RDP (:3389 on Windows, Linux grdctl/xrdp, macOS FreeRDP) issue in plain English.',
   'Reply with ONLY a single JSON object: {"reply":"concise plain-English fix steps","done":true,"actions":[{"kind":"scan_tvs"|"connect_tv"|"push_tv_apk"|"pair_tv_ble"|"open_ble_window"|"probe_rdp"|"setup_adb"|"setup_mirror"|"check_computer","label":"Button label"}]}.'
 ].join('\n');
@@ -309,7 +310,7 @@ function planPhoneTurn(body) {
     reply: items.length
       ? `I see ${items.slice(0, 10).map((i) => i.text).join(', ')}. Ask me to open an app, ${isTv ? 'control playback, or send D-Pad keys' : 'tap a label, swipe pages, or organize your apps'}.`
       : (isTv
-        ? 'Tell me an app to open (for example "Open YouTube" or "Open oshal TV"), ask "What\'s on screen?", or say "Play/Pause".'
+        ? 'Tell me an app to open (for example "Open YouTube" or "Open Open Swarm TV"), ask "What\'s on screen?", or say "Play/Pause".'
         : 'Tell me an app to open (for example "Open Notes"), ask "What\'s on my screen?", or tap "Organize my apps".'),
     done: true, actions: []
   };
@@ -318,23 +319,23 @@ function planPhoneTurn(body) {
 function planTvConnectTurn(combined, ctx) {
   if (/unauthorized|allow usb debugging/i.test(combined)) {
     return {
-      reply: 'Your Fire TV or Android device is showing an "Allow USB debugging?" prompt on its screen right now. Use the TV remote to tick "Always allow from this computer" and press OK, then retry pushing the oshal TV app.',
+      reply: 'Your Fire TV or Android device is showing an "Allow USB debugging?" prompt on its screen right now. Use the TV remote to tick "Always allow from this computer" and press OK, then retry pushing the Open Swarm TV app.',
       done: true,
-      actions: [{ kind: 'connect_tv', label: 'Reconnect TV' }, { kind: 'push_tv_apk', label: 'Retry push & open oshal TV app' }]
+      actions: [{ kind: 'connect_tv', label: 'Reconnect TV' }, { kind: 'push_tv_apk', label: 'Retry push & open Open Swarm TV app' }]
     };
   }
   if (/fire\s*(?:tv|stick)|android\s*tv/i.test(combined) && /bluetooth|ble|oshal-kb|keyboard|mouse|physical\s+remote|phone\s+remote/i.test(combined)) {
     return {
-      reply: 'Fire OS requires a physical hardware remote to pair Bluetooth devices (Settings → Controllers & Bluetooth Devices → Other Bluetooth Devices → Add Bluetooth Devices → OSHAL-KB). If you use the Fire TV phone remote app without a physical remote, skip Bluetooth: enter your Fire Stick IP above and press Load oshal TV.',
+      reply: 'Fire OS requires a physical hardware remote to pair Bluetooth devices (Settings → Controllers & Bluetooth Devices → Other Bluetooth Devices → Add Bluetooth Devices → OSHAL-KB). If you use the Fire TV phone remote app without a physical remote, skip Bluetooth: enter your Fire Stick IP above and press Load Open Swarm TV.',
       done: true,
       actions: [{ kind: 'scan_tvs', label: 'Find TVs on Wi-Fi' }, { kind: 'pair_tv_ble', label: 'Pair Bluetooth (needs physical remote)' }]
     };
   }
   if (/connect_failed|refused|offline|5555|no route|timed? ?out/i.test(combined) && /tv|fire|adb|5555/i.test(combined)) {
     return {
-      reply: 'Port 5555 did not answer on that TV. Using your remote or the Fire TV phone remote app, open Settings → My Fire TV → About → tap Fire TV Stick 7 times → Back → Developer Options → turn ADB Debugging ON (check IP Address under About → Network), then press Find TVs on Wi-Fi and Load oshal TV.',
+      reply: 'Port 5555 did not answer on that TV. Using your remote or the Fire TV phone remote app, open Settings → My Fire TV → About → tap Fire TV Stick 7 times → Back → Developer Options → turn ADB Debugging ON (check IP Address under About → Network), then press Find TVs on Wi-Fi and Load Open Swarm TV.',
       done: true,
-      actions: [{ kind: 'scan_tvs', label: 'Find TVs on Wi-Fi' }, { kind: 'connect_tv', label: 'Load oshal TV' }]
+      actions: [{ kind: 'scan_tvs', label: 'Find TVs on Wi-Fi' }, { kind: 'connect_tv', label: 'Load Open Swarm TV' }]
     };
   }
   if (/no_tv_apk|apk/i.test(combined) && ctx.downloadsAvailable === false) {
@@ -360,7 +361,7 @@ function planConnectTurn(body) {
   }
   if (!ctx.selectedComputer) {
     return {
-      reply: 'Pick a Linux computer running oshal Node with "Let Jarvis control this computer" turned on under Your computers first — phones and Fire Sticks connect through that computer on your Wi-Fi.',
+      reply: 'Pick a Linux computer running Orbit with "Let Jarvis control this computer" turned on under Your computers first — phones and Fire Sticks connect through that computer on your Wi-Fi.',
       done: true, actions: []
     };
   }
@@ -374,11 +375,11 @@ function planConnectTurn(body) {
     };
   }
   return {
-    reply: 'For a Fire Stick (using your remote or the Fire TV phone remote app): 1) open Settings → My Fire TV → About → tap Fire TV Stick 7 times → Back → Developer Options → turn ADB Debugging ON, 2) press Find TVs on Wi-Fi or enter its IP, and 3) press Load oshal TV and tap Allow USB debugging on the TV.',
+    reply: 'For a Fire Stick (using your remote or the Fire TV phone remote app): 1) open Settings → My Fire TV → About → tap Fire TV Stick 7 times → Back → Developer Options → turn ADB Debugging ON, 2) press Find TVs on Wi-Fi or enter its IP, and 3) press Load Open Swarm TV and tap Allow USB debugging on the TV.',
     done: true,
     actions: [
       { kind: 'scan_tvs', label: 'Find TVs on Wi-Fi' },
-      { kind: 'connect_tv', label: 'Load oshal TV' },
+      { kind: 'connect_tv', label: 'Load Open Swarm TV' },
       { kind: 'check_computer', label: 'Check computer status' }
     ]
   };

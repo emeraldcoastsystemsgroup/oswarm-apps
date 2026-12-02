@@ -14,6 +14,7 @@
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.5.4: while the iPhone pairing window is open the page reads it every 2 s and asks about each device waiting to pair (Allow / Reject, renderPairingQuestion); a device paired before oshal asked shows Keep instead of Add.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | 1.14.0 (T83): the server the oshal TV app is told to sign in to, and the address in the copy-and-paste push script, are the page's own origin (installationOrigin); the fixed installation address is gone.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | Keep native Orbit install and exact enrolled-device links separate from optional Linux bridge setup; never offer Android or other non-Linux devices as bridge hosts.
+ * 12 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 import { bridgeMatches, bridgeSupport, computerStanding, installationOrigin } from '/api/phone-control/ui/computer-link.js';
@@ -33,9 +34,9 @@ const STEP_BUTTONS = [
 /** @description OS-ordered download label offering the visitor's system first. @param {string} [hint] Platform hint. @returns {string} Button label. */
 export function downloadNodeLabel(hint = '') {
   const raw = String(hint || globalThis.navigator?.userAgentData?.platform || globalThis.navigator?.platform || globalThis.navigator?.userAgent || '');
-  if (/win/i.test(raw)) return 'Download oshal Node for Windows, macOS or Linux';
-  if (/mac|iphone|ipad|ipod/i.test(raw)) return 'Download oshal Node for macOS, Linux or Windows';
-  return 'Download oshal Node for Linux, macOS or Windows';
+  if (/win/i.test(raw)) return 'Download Orbit for Windows, macOS or Linux';
+  if (/mac|iphone|ipad|ipod/i.test(raw)) return 'Download Orbit for macOS, Linux or Windows';
+  return 'Download Orbit for Linux, macOS or Windows';
 }
 
 /** @description Mount the Connect sheet inside Phone & Device Control. @param {object} app The page. @returns {void} */
@@ -273,7 +274,7 @@ function chooseComputer(ctx, id, scrollToSetup = true) {
 function refusalWords(ctx, error) {
   if (error?.status === 404) return 'That computer is not in your list any more. Reload this page.';
   if (error?.status === 504 || /timed? ?out|did not answer/i.test(error?.message || '')) {
-    return `${ctx.nodeName()} did not answer in time. Check that oshal Node is open and signed in on it, then press again.`;
+    return `${ctx.nodeName()} did not answer in time. Check that Orbit is open and signed in on it, then press again.`;
   }
   return error?.message || 'It did not work.';
 }
@@ -540,7 +541,7 @@ async function scanTvs(ctx) {
     btn.addEventListener('click', () => {
       ctx.$('tvAddress').value = item.host;
       refreshTvPushScript(ctx);
-      ctx.say('tvStatus', `Selected ${item.host}. Press Load oshal TV.`);
+      ctx.say('tvStatus', `Selected ${item.host}. Press Load Open Swarm TV.`);
     });
     return btn;
   }));
@@ -552,7 +553,7 @@ async function scanTvs(ctx) {
   ctx.concierge.clearProblem();
   ctx.$('tvAddress').value = candidates[0].host;
   refreshTvPushScript(ctx);
-  ctx.say('tvStatus', `Found ${candidates.length} TV${candidates.length === 1 ? '' : 's'} on Wi-Fi. Press Load oshal TV.`);
+  ctx.say('tvStatus', `Found ${candidates.length} TV${candidates.length === 1 ? '' : 's'} on Wi-Fi. Press Load Open Swarm TV.`);
 }
 
 async function waitForTvAuthorized(ctx, address, serial, initialReply) {
@@ -570,7 +571,7 @@ async function waitForTvAuthorized(ctx, address, serial, initialReply) {
     const retry = await ctx.bridge('adb-connect-tv', { address }, 25000);
     if (retry.ok && !(await checkNeedsAllow(retry))) return true;
   }
-  ctx.fail('tvStatus', 'tv_auth', 'Still waiting for Allow USB debugging on your TV. Tap Allow using your Fire TV phone remote, then press Load oshal TV again.', 'device_unauthorized');
+  ctx.fail('tvStatus', 'tv_auth', 'Still waiting for Allow USB debugging on your TV. Tap Allow using your Fire TV phone remote, then press Load Open Swarm TV again.', 'device_unauthorized');
   return false;
 }
 
@@ -579,7 +580,7 @@ async function finishSaveTv(ctx, serial, installedApk) {
   const info = await ctx.bridge('adb-info', { serial }, 30000);
   const name = info.ok && info.model ? `${info.manufacturer ? `${info.manufacturer} ` : ''}${info.model}` : `TV at ${serial}`;
   const device = await saveAndOpenPhone(ctx, 'android', serial, name, 'tv');
-  ctx.say('tvStatus', installedApk ? `Installed and opened oshal TV on ${device.name}.` : `${device.name} connected.`);
+  ctx.say('tvStatus', installedApk ? `Installed and opened Open Swarm TV on ${device.name}.` : `${device.name} connected.`);
   await ctx.readStatus();
 }
 
@@ -630,14 +631,14 @@ async function loadTvOneStep(ctx, requireApk = false) {
     serial, stageId: staged.stageId, sha256: staged.sha256,
     launchPackage: 'com.oshal.remote', serverUrl
   };
-  ctx.say('tvStatus', `Installing and launching oshal TV on ${serial}…`);
+  ctx.say('tvStatus', `Installing and launching Open Swarm TV on ${serial}…`);
   let installed = await ctx.bridge('adb-install-apk', installPayload, 180000);
   if (!installed.ok && installed.error === 'device_unauthorized') {
     if (!(await waitForTvAuthorized(ctx, address, serial, installed))) return;
     staged = await stageVerifiedApk(ctx, apk);
     installed = await ctx.bridge('adb-install-apk', { ...installPayload, stageId: staged.stageId, sha256: staged.sha256 }, 180000);
   }
-  await ctx.remember('install apk', `Push oshal TV app to ${serial}`, installed);
+  await ctx.remember('install apk', `Push Open Swarm TV app to ${serial}`, installed);
   if (!installed.ok) { ctx.fail('tvStatus', 'tv_apk', installed); return; }
   await finishSaveTv(ctx, serial, true);
 }
@@ -707,7 +708,7 @@ function renderBle(ctx, phones) {
   body.replaceChildren(...phones.map((phone) => {
     const row = document.createElement('tr');
     const before = phone.paired && phone.allowed === false;
-    const state = `${phone.paired ? 'paired' : 'not paired'}, ${phone.connected ? 'connected' : 'not connected'}${before ? ', paired before oshal asked' : ''}`;
+    const state = `${phone.paired ? 'paired' : 'not paired'}, ${phone.connected ? 'connected' : 'not connected'}${before ? ', paired before Open Swarm asked' : ''}`;
     for (const text of [`${phone.name} (${phone.address})`, state]) {
       const cell = document.createElement('td'); cell.textContent = text; row.append(cell);
     }
@@ -789,8 +790,8 @@ function runConciergeConnectAction(ctx, kind) {
     return;
   }
   if (kind === 'scan_tvs') void ctx.run(() => scanTvs(ctx), 'tvStatus', 'Scanning Wi-Fi for TVs');
-  else if (kind === 'connect_tv') void ctx.run(() => loadTvOneStep(ctx, false), 'tvStatus', 'Loading oshal TV');
-  else if (kind === 'push_tv_apk') void ctx.run(() => loadTvOneStep(ctx, true), 'tvStatus', 'Loading oshal TV');
+  else if (kind === 'connect_tv') void ctx.run(() => loadTvOneStep(ctx, false), 'tvStatus', 'Loading Open Swarm TV');
+  else if (kind === 'push_tv_apk') void ctx.run(() => loadTvOneStep(ctx, true), 'tvStatus', 'Loading Open Swarm TV');
   else if (kind === 'pair_tv_ble') void ctx.run(() => ctx.rdp.pairTvBle(), 'tvBleStatus', 'Opening TV Bluetooth pairing');
   else if (kind === 'probe_rdp') void ctx.run(() => ctx.rdp.probeRdp(), 'rdpStatus', 'Checking RDP port');
   else if (kind === 'open_ble_window') void ctx.run(() => pairIphone(ctx), 'iphoneStatus', 'Opening the pairing window');
@@ -813,9 +814,9 @@ function wireSetupHandlers(ctx) {
   $('pairForm').addEventListener('submit', (event) => { event.preventDefault(); void ctx.run(() => pairAndroid(ctx), 'androidStatus', 'Pairing'); });
   $('connectForm').addEventListener('submit', (event) => { event.preventDefault(); void ctx.run(() => connectAndroid(ctx), 'androidStatus', 'Connecting'); });
   $('scanTvBtn').addEventListener('click', () => void ctx.run(() => scanTvs(ctx), 'tvStatus', 'Scanning Wi-Fi for TVs'));
-  $('tvForm').addEventListener('submit', (event) => { event.preventDefault(); void ctx.run(() => loadTvOneStep(ctx, false), 'tvStatus', 'Loading oshal TV'); });
+  $('tvForm').addEventListener('submit', (event) => { event.preventDefault(); void ctx.run(() => loadTvOneStep(ctx, false), 'tvStatus', 'Loading Open Swarm TV'); });
   $('tvConnectOnlyBtn').addEventListener('click', () => void ctx.run(() => connectTvOnly(ctx), 'tvStatus', 'Connecting the TV'));
-  $('pushTvApkBtn').addEventListener('click', () => void ctx.run(() => loadTvOneStep(ctx, true), 'tvStatus', 'Loading oshal TV'));
+  $('pushTvApkBtn').addEventListener('click', () => void ctx.run(() => loadTvOneStep(ctx, true), 'tvStatus', 'Loading Open Swarm TV'));
   $('tvAddress').addEventListener('input', () => refreshTvPushScript(ctx));
   $('copyTvScriptBtn').addEventListener('click', async () => {
     refreshTvPushScript(ctx);

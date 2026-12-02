@@ -3,6 +3,8 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Position explicit paragraph text offsets in PDF and preserve logical indentation in plain text and bound keep-with-next chains to a page without changing legacy lists.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Render optional paragraph bottom hairlines (`borderBottom`) and single-line right tab stops (`tabRight`) in PDF output.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Render Unicode with covering embedded subsets, accurate fallback advances and independent per-export font state.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Position PDF text with the selected standard face's actual glyph advances.
  */
 import{createRequire}from'node:module';
 import{deflateSync}from'node:zlib';
@@ -17,23 +19,16 @@ const STANDARD_FONTS=[
  ['F9','Courier'],['F10','Courier-Bold'],['F11','Courier-Oblique'],['F12','Courier-BoldOblique']
 ];
 
-function fontKey(runStyle){
+function standardFont(runStyle){
  const fam=(runStyle.fontFamily??'Arial').toLowerCase();
  const base=/times|georgia|garamond|cambria|serif/.test(fam)&&!/sans/.test(fam)?4:/courier|consolas|monaco|menlo|mono/.test(fam)?8:0;
  const offset=(runStyle.bold?1:0)+(runStyle.italic?2:0);
- return STANDARD_FONTS[base+offset][0];
-}
-
-function charWidthFactor(ch,bold){
- if(ch===' ')return 0.28;
- if(/[ilI1.,:;|!'`]/.test(ch))return bold?0.32:0.28;
- if(/[mwMW@%]/.test(ch))return bold?0.82:0.78;
- if(/[A-Z0-9]/.test(ch))return bold?0.66:0.62;
- return bold?0.56:0.52;
+ return STANDARD_FONTS[base+offset];
 }
 
 function measureText(str,runStyle){
- return pdfTextWidth(str,runStyle,charWidthFactor);
+ const [,face]=standardFont(runStyle);
+ return pdfTextWidth(str,runStyle,face);
 }
 
 function rgbFloats(hexColor){
@@ -42,16 +37,25 @@ function rgbFloats(hexColor){
  return[((n>>16)&255)/255,((n>>8)&255)/255,(n&255)/255].map(v=>v.toFixed(4)).join(' ');
 }
 
+/** Keep the established omitted-indent list origin while measuring the typed text accurately. */
+function legacyListMarkerWidth(text,style){
+ const size=style.fontSize??12;
+ if(text===' ')return size*0.28;
+ if(text==='•')return size*(style.bold?0.56:0.52);
+ const narrow=style.bold?0.32:0.28, digit=style.bold?0.66:0.62;
+ return size*[...text].reduce((width,char)=>width+(char==='1'||char==='.'?narrow:digit),0);
+}
+
 function wrapRuns(values,maxWidth){
  const lines=[[]];let lineW=0;
  const tokens=[];
  for(const run of values){
   const parts=run.text.split(/(\n|\s+)/);
-  for(const part of parts)if(part)tokens.push({text:part,style:run.style});
+  for(const part of parts)if(part)tokens.push({text:part,style:run.style,legacyListMarker:run.legacyListMarker});
  }
  for(const tok of tokens){
   if(tok.text==='\n'){lines.push([]);lineW=0;continue;}
-  const w=measureText(tok.text,tok.style);
+  const w=tok.legacyListMarker?legacyListMarkerWidth(tok.text,tok.style):measureText(tok.text,tok.style);
   if(lineW>0&&lineW+w>maxWidth&&!/^\s+$/.test(tok.text)){lines.push([]);lineW=0;}
   if(lineW===0&&/^\s+$/.test(tok.text)&&lines.length>1)continue;
   lines.at(-1).push({text:tok.text,style:tok.style,width:w});
@@ -61,7 +65,7 @@ function wrapRuns(values,maxWidth){
 }
 
 function prefixedRuns(values,prefix){
- return prefix?[{text:prefix,style:values[0]?.style??{fontFamily:'Arial',fontSize:12,bold:false,italic:false,underline:false,color:'#172033',highlight:'transparent',align:'left'}},...values]:values;
+ return prefix?[{text:prefix,legacyListMarker:true,style:values[0]?.style??{fontFamily:'Arial',fontSize:12,bold:false,italic:false,underline:false,color:'#172033',highlight:'transparent',align:'left'}},...values]:values;
 }
 
 function drawWrappedRuns(ops,values,{x,yTop,width,pageHeight,lineMult=1.3,prefix=''}){
@@ -75,7 +79,7 @@ function drawWrappedRuns(ops,values,{x,yTop,width,pageHeight,lineMult=1.3,prefix
    if(seg.style.highlight&&seg.style.highlight!=='transparent'){
     ops.push(`q ${rgbFloats(seg.style.highlight)} rg ${curX.toFixed(2)} ${(baseline-line.height*0.22).toFixed(2)} ${seg.width.toFixed(2)} ${(line.height*1.08).toFixed(2)} re f Q`);
    }
-   ops.push(`BT ${rgbFloats(seg.style.color)} rg ${curX.toFixed(2)} ${baseline.toFixed(2)} Td ${pdfTextOps(seg.text,fontKey(seg.style),seg.style.fontSize)} ET`);
+   ops.push(`BT ${rgbFloats(seg.style.color)} rg ${curX.toFixed(2)} ${baseline.toFixed(2)} Td ${pdfTextOps(seg.text,standardFont(seg.style)[0],seg.style.fontSize)} ET`);
    if(seg.style.underline&&seg.text.trim()){
     ops.push(`q 0.6 w ${rgbFloats(seg.style.color)} RG ${curX.toFixed(2)} ${(baseline-1.5).toFixed(2)} m ${(curX+seg.width).toFixed(2)} ${(baseline-1.5).toFixed(2)} l S Q`);
    }
@@ -258,7 +262,7 @@ function layoutWorkbookPages(model){
     const cx=36+c*colW,by=h-(y+rowH);
     if(cell?.style?.fill&&cell.style.fill!=='#ffffff')ops.push(`q ${rgbFloats(cell.style.fill)} rg ${cx.toFixed(2)} ${by.toFixed(2)} ${colW.toFixed(2)} ${rowH} re f Q`);
     ops.push(`q 0.5 w 0.8627 0.8863 0.9216 RG ${cx.toFixed(2)} ${by.toFixed(2)} ${colW.toFixed(2)} ${rowH} re S Q`);
-    if(val!=='')ops.push(`BT ${rgbFloats(cell?.style?.color??'#172033')} rg ${(cx+4).toFixed(2)} ${(by+6).toFixed(2)} Td ${pdfTextOps([...String(val)].slice(0,32).join(''),fontKey(cell?.style??{}),10)} ET`);
+    if(val!=='')ops.push(`BT ${rgbFloats(cell?.style?.color??'#172033')} rg ${(cx+4).toFixed(2)} ${(by+6).toFixed(2)} Td ${pdfTextOps([...String(val)].slice(0,32).join(''),standardFont(cell?.style??{})[0],10)} ET`);
    }
    y+=rowH;
   }
@@ -284,7 +288,7 @@ async function assemblePdf(pages,images,title){
   const contentId=addObj(Buffer.concat([Buffer.from(`<< /Length ${stream.length} >>\nstream\n`,'latin1'),stream,Buffer.from('\nendstream','latin1')]));
   return addObj(`<< /Type /Page /Parent ${pagesRootId} 0 R /MediaBox [0 0 ${page.width.toFixed(2)} ${page.height.toFixed(2)}] /Resources << /Font ${fontDict}${xObjDict} >> /Contents ${contentId} 0 R >>`);
  });
- const infoId=addObj(`<< /Title ${pdfInfoString(title)} /Producer (oshal AI Office) >>`);
+ const infoId=addObj(`<< /Title ${pdfInfoString(title)} /Producer (Open Swarm AI Office) >>`);
  objects[catalogId-1]=Buffer.from(`<< /Type /Catalog /Pages ${pagesRootId} 0 R >>`,'latin1');
  objects[pagesRootId-1]=Buffer.from(`<< /Type /Pages /Count ${pageIds.length} /Kids [${pageIds.map(id=>`${id} 0 R`).join(' ')}] >>`,'latin1');
  const chunks=[Buffer.from('%PDF-1.7\n%\xff\xff\xff\xff\n','latin1')],offsets=[0];

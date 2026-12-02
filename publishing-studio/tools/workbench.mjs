@@ -13,6 +13,7 @@
  * 13 | maintainer@emeraldcoastsystemsgroup.com | Keep the render request key until the exact saved-revision receipt is confirmed.
  * 12 | maintainer@emeraldcoastsystemsgroup.com | Explain terminal PDF render receipts and space out background status reads.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | 0.5.6: support move-page, create-master, replace-image in localApply(), visual master canvas editing, Download page PNG, and parity UI hooks (CREATE-TOOL-PUBLISHING-STUDIO-06, -07, -15).
+ * 14 | maintainer@emeraldcoastsystemsgroup.com | Explain unreadable upload bytes in the image sheet while retaining the file and saved layout.
  */
 import {bindPublishingFoundation,publishingSelection} from './editor-foundation-adapter.mjs';
 let editorFoundation;
@@ -579,10 +580,45 @@ bind('master','change',()=>{
 bind('apply-master','click',()=>{const target=$('master-select')?.value||$('master').value;if(!target)throw new Error('Select a master first.');edit({op:'set-master',master:target,objects:JSON.parse($('master-objects').value)},fields.master);});
 bind('character-properties','submit',()=>edit({op:'set-character-style',name:$('character-style').value,values:{font:$('font').value,size:number('font-size'),weight:number('font-weight'),style:$('font-style').value,color:rgb($('font-color').value)}},fields.character));
 bind('paragraph-properties','submit',()=>edit({op:'set-paragraph-style',name:$('paragraph-style').value,values:{leading:number('leading'),spaceAfter:number('space-after'),indent:number('indent'),align:$('align').value}},fields.paragraph));
-bind('asset-upload','submit',async()=>{const file=$('asset-file').files[0];if(!file||file.size>4194304)throw new Error('Choose a PNG or JPEG up to 4 MiB.');const body=new FormData();body.append('file',file);body.append('title',$('asset-title').value);body.append('requestKey',crypto.randomUUID());const uploaded=await request('/assets/upload',{method:'POST',body});await refresh();
- // The Image tool's one step (C-DES-2): the uploaded picture is placed on the open page at once, and chosen.
- const id=uploaded.asset?.id;if(id&&state.assets.some(a=>a.id===id)){$('object-asset').value=id;$('asset-file').value='';$('asset-title').value='';await addItem('image');ui.placed?.();status('Image placed on the page.');}else status('Image uploaded.');});
-$('asset-file').addEventListener('change',()=>{const file=$('asset-file').files[0];if(file&&!$('asset-title').value)$('asset-title').value=file.name.replace(/\.[^.]+$/,'').slice(0,160);});
+function showImageUploadProblem(message){
+ const problem=$('asset-upload-error');
+ problem.hidden=!message;
+ problem.textContent=message;
+ $('asset-file').setAttribute('aria-invalid',String(Boolean(message)));
+}
+bind('asset-upload','submit',async()=>{
+ showImageUploadProblem('');
+ const file=$('asset-file').files[0];
+ if(!file||file.size>4194304)throw new Error('Choose a PNG or JPEG up to 4 MiB.');
+ const body=new FormData();
+ body.append('file',file);
+ body.append('title',$('asset-title').value);
+ body.append('requestKey',crypto.randomUUID());
+ let uploaded;
+ try{
+  uploaded=await request('/assets/upload',{method:'POST',body});
+ }catch(error){
+  if(error.code!=='publishing_asset_mime_mismatch')throw error;
+  showImageUploadProblem(`“${file.name}” could not be read as an image. Choose another PNG or JPEG and try again.`);
+  return;
+ }
+ await refresh();
+ // The Image tool uploads and places the picture in one step.
+ const id=uploaded.asset?.id;
+ if(id&&state.assets.some(asset=>asset.id===id)){
+  $('object-asset').value=id;
+  $('asset-file').value='';
+  $('asset-title').value='';
+  await addItem('image');
+  ui.placed?.();
+  status('Image placed on the page.');
+ }else status('Image uploaded.');
+});
+$('asset-file').addEventListener('change',()=>{
+ showImageUploadProblem('');
+ const file=$('asset-file').files[0];
+ if(file&&!$('asset-title').value)$('asset-title').value=file.name.replace(/\.[^.]+$/,'').slice(0,160);
+});
 bind('add-object','click',()=>{editable();const p=page(),kind=$('object-kind').value,id=uid(kind),style=$('story-paragraph-style').value,character=$('story-character-style').value;layout(m=>{const target=m.pages[state.page],geometry={id,x:p.margin,y:p.margin,width:Math.min(120,p.width-2*p.margin),height:Math.min(60,p.height-2*p.margin)};if(kind==='frame'){const storyId=uid('story');target.frames.push({...geometry,width:p.width-2*p.margin,height:Math.min(120,p.height-2*p.margin),storyId,nextFrame:null});m.stories.push({id:storyId,firstFrame:id,paragraphs:[{style,runs:[{text:'Your text here',style:character}]}]});}else{const object={...geometry,kind};if(kind==='image'){const asset=state.assets.find(a=>a.id===$('object-asset').value);if(!asset)throw new Error('Upload and select an image first.');object.assetId=asset.id;if(!m.assets.some(a=>a.id===asset.id))m.assets.push(Object.fromEntries(['id','sha256','bytes','mime'].map(k=>[k,asset[k]])));}if(kind==='rect')object.color=rgb($('object-color').value);if(kind==='text')object.paragraph={style,runs:[{text:$('object-text').value||'Text',style:character}]};if(kind==='number')object.style=character;target.objects.push(object);}},fields.object);if(!pendingFields.size)state.item=id;paint();});
 bind('remove-object','click',()=>{const item=selected();if(!item)throw new Error('Select an item.');if(!guardFields())return;layout(m=>{const p=m.pages[state.page];p.objects=p.objects.filter(o=>o.id!==item.id);p.frames=p.frames.filter(f=>f.id!==item.id);for(const f of m.pages.flatMap(p=>p.frames))if(f.nextFrame===item.id)f.nextFrame=item.nextFrame??null;const story=m.stories.find(s=>s.id===item.storyId);if(story?.firstFrame===item.id){if(item.nextFrame)story.firstFrame=item.nextFrame;else m.stories=m.stories.filter(s=>s.id!==story.id);}});});
 bind('add-page','click',()=>{editable();if(!guardFields())return;if(state.model.pages.length>=8)throw new Error('This profile supports up to eight pages.');layout(m=>{const p=copy(page());p.id=uid('page');p.objects=[];p.frames=[];m.pages.push(p);});state.page=state.model.pages.length-1;paint();});

@@ -57,6 +57,8 @@
 # 41  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.3: Study opens the chosen set (Roger's phone, 2026-11-16: "i pick the set it returns me to the pick a set selection screen"). GET /flashcards/sets/:setId/cards?includePrefs=1 read the learner's Shuffle/Term-first choice from lm_flashcard_study_prefs in the same request; an installation whose relationship policy was installed before 1.9.0 refuses every statement on that table ("SQL table is outside installed relationship policy"), so the route answered 500 for the cards too and the study page showed "No flashcards yet. Pick a set", whose only button led back to the list. The route now answers the cards with preferences null when they cannot be read (logged), and the page says a set could not be opened and offers Try again instead of the "Pick a set" screen. The class page's Topic Study Pack refreshes the class's sets with loadFlashcardSets (it called loadFlashcards, which is not defined, and reported a saved pack as failed). No contract change. Guard: tests/lm-flashcard-study-opens.test.cjs.
 # 42  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.4: Class Tutor mounts the kernel's one chat window over the bounded same-origin transport adapter (`tools/tutor-chat.html` `#tutorChatWindow` + `routes/education-tutor-routes.js`), preserving classroom UI, school-scoped `lm_tutor_threads` UUID history list/replay/delete, per-class textbook RAG grounding badge, server-deduped XP, optional closed `choice:{provider,model}`, single-pass image/document attachments, and truthful `AbortController` Stop. Guard: tests/lm-shared-window-adapter.test.cjs.
 # 43  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.5: Restore the Little Monsters Concierge panel (`ribbon.hideChatPanel: false`; page frame keeps `#chatPanel` and `.panel-resize-handle` visible without forcing `body.zen-mode`), style `.jarvis-chat` and `--text-on-accent` in `ui/little-monsters.css` so both the Concierge and Tutor inherit Little Monsters' look (or user theme preference), and make the Class Tutor page full-bleed desktop width with a single slim class-grounding bar and native starter prompts inside `#tutorChatWindow` (no 980px box or duplicate headers/controls). Guard: tests/lm-concierge-and-tutor-layout.test.cjs.
+# 44  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.6: fix the phone browser test to wait for fetched book contents and register APP-LM-READER-CONTENT-001.
+# 45  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.7 keeps flashcard actions disabled during loading and lets focused links and buttons handle Enter.
 # -----------------------------------------------------------------------------
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL App Package — Little Monsters
@@ -106,7 +108,7 @@ description: >-
   SAT and ACT Study Lab with a shared question bank, private answer and timing history, progress
   dashboard, saved topic training, monster-taught lesson videos and a Jarvis study coach, plus
   class lectures, flashcards and tutoring.
-version: 1.9.5
+version: 1.9.7
 lastingStorage: true
 chatBot: class-tutor # Concierge the cockpit offers beside this application's screens.
 

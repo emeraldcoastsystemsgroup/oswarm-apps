@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | The first screen's words (1.57.0), on invented accounts read through the shipped GET /paper/today: each card says whether the account runs and how much of its plan is the strategy's fallback, with the strategy's own rule; what was sent and filled today and why nothing was; and the change in value as two parts that add up. Every part names its source and the time of its record, a paper card always says its value counts prices only, an unreadable figure reads Unknown, a hostile label is escaped, each card has one button, and no sentence gives advice.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Regress observed activity, cycle completion, pause, approval-only, unknown checks and dated plan-only allocation through the actual saved reader and account story.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Update expected person-facing account story copy to Open Swarm (BRAND-4).
  */
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
@@ -81,7 +82,7 @@ test('today says what was sent and by whom, what filled, what is still open, and
   brokerOrder('9104','BUY','SPY',2,680,'2026-11-12T17:00:00.000Z',{status:'REJECTED'}),brokerOrder('9105','BUY','GLD',1,370,'2026-11-12T17:30:00.000Z',{status:'WORKING'})];
  const tickets=[{ticketId:'t1',orderId:'9101',status:'submitted',mandateId:'m'},{ticketId:'t2',orderId:'9102',status:'submitted',protectionMandateId:'p'},{ticketId:'t4',orderId:null,status:'unknown',mandateId:'m'}];
  const card=await connected({receipt:{brokerOrders:orders,nativeTickets:tickets,reportedCash:354.1}}),today=part(card,'Today');
- assert.deepEqual(today.lines,['4 orders sent today: 1 by the strategy, 1 by watcher exits, 2 placed outside OSHAL.',
+ assert.deepEqual(today.lines,['4 orders sent today: 1 by the strategy, 1 by watcher exits, 2 placed outside Open Swarm.',
   '2 fills today: Bought 16 BIL at $91.40 (Nov 12, 10:07 AM); Sold 4 GLD at $377.50 (Nov 12, 10:02 AM).','Of the orders sent today: 1 still working, 1 refused.']);
  assert.deepEqual(today.notes,['1 attempt with an uncertain result. Not counted as sent.']);
  assert.deepEqual(today.captions,[{source:'your broker\'s order list, read by the watcher',at:'2026-11-12T18:45:00.000Z'}]);
@@ -98,7 +99,7 @@ test('the value is the change and two parts that add up, each with its source an
  assert.deepEqual(value.sum,[['Prices of what it holds','-$14.90'],['Cash in or out, other than trades','+$2.50']]);
  assert.equal(value.notes[0],'Interest, dividends, fees, deposits and withdrawals are not listed one by one in saved records. They are inside the second line.');
  assert.match(value.notes[1],/^Since purchase, price only: BIL -\$3\.10 · SPY \+\$120\.44 · GLD -\$18\.02\. This counts price change on what is held now\. It leaves out closed trades and cash paid out\.$/);
- assert.deepEqual(value.captions,[{source:'your broker, read by the watcher',at:'2026-11-12T18:45:00.000Z'},{source:'OSHAL\'s saved daily record',at:'2026-11-12T04:55:00.000Z',past:true}]);
+ assert.deepEqual(value.captions,[{source:'your broker, read by the watcher',at:'2026-11-12T18:45:00.000Z'},{source:'Open Swarm\'s saved daily record',at:'2026-11-12T04:55:00.000Z',past:true}]);
  const noCash=part(await connected({receipt:{reportedCash:null}}),'Value');
  assert.deepEqual(noCash.sum,[]);assert.match(noCash.notes[0],/^The split is unknown: a cash figure is missing\.$/);
  const first=part(await connected({receipt:{observedAt:'2026-11-11T18:45:00.000Z'},watch:{lastGuardAt:'2026-11-11T18:49:00.000Z'}},{},new Date('2026-11-11T18:50:00.000Z')),'Value');
@@ -167,7 +168,7 @@ test('the drawn card names a source and a time for every part, has one button, e
  assert.match(paper,/This simulation counts prices only\./);assert.equal((paper.match(/<button/g)||[]).length,1);
  const late=Story.cardHtml(card,{...o,now:o.now+40*60000});
  assert.match(late,/<time datetime="2026-11-12T18:45:00\.000Z" class="warn">Nov 12, 1:45 PM \(45 minutes ago\)<\/time>/,'an old record is marked during market hours');
- assert.match(html,/Sources: your broker, read by the watcher · <time datetime="2026-11-12T18:45:00\.000Z">Nov 12, 1:45 PM<\/time>; OSHAL&#39;s saved daily record · <time datetime="2026-11-12T04:55:00\.000Z">Nov 11, 11:55 PM<\/time>/,
+ assert.match(html,/Sources: your broker, read by the watcher · <time datetime="2026-11-12T18:45:00\.000Z">Nov 12, 1:45 PM<\/time>; Open Swarm&#39;s saved daily record · <time datetime="2026-11-12T04:55:00\.000Z">Nov 11, 11:55 PM<\/time>/,
   'the earlier day\'s record is listed with its own time and is not marked as stale');
  assert.match(Story.headlineHtml(Story.headline([card],o)),/<span>Is it trading\?<\/span> <strong>No new orders recorded\.<\/strong>/);
 });

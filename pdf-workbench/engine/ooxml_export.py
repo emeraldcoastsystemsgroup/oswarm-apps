@@ -1,5 +1,6 @@
 """Standards-compliant OOXML (.docx, .xlsx, .pptx) export from extracted PDF page layout.
 CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Extract text runs, tabular grids and embedded images into valid Word, Excel and PowerPoint packages.
+CHANGE LOG: 2 | maintainer@emeraldcoastsystemsgroup.com | In Word, read strongly identified prose columns left to right before resuming normal page flow.
 """
 import io
 import math
@@ -45,7 +46,7 @@ def _extract_runs(page, textpage):
         except Exception:
             fname = "Helvetica"
         size = float(obj.get_font_size() or 12.0)
-        runs.append({"text": text, "rect": bounds, "size": max(6.0, min(size, 96.0)), "bold": "bold" in fname.lower()})
+        runs.append({"text": text, "rect": bounds, "size": max(6.0, min(size, 96.0)), "bold": "bold" in fname.lower(), "source_order": idx})
     if runs:
         return runs
     raw_text = BAD_XML.sub("", textpage.get_text_range() or "").strip()
@@ -54,6 +55,35 @@ def _extract_runs(page, textpage):
     width, height = page.get_size()
     return [{"text": line.strip(), "rect": [48.0, max(24.0, height - 48.0 - i * 18.0), max(96.0, width - 48.0), max(38.0, height - 32.0 - i * 18.0)],
              "size": 11.0, "bold": False} for i, line in enumerate(raw_text.splitlines()[:200]) if line.strip()]
+
+
+
+def _table_block(rows):
+    block = {"kind": "table", "rows": [[cell["text"] for cell in row] for row in rows]}
+    columns = _independent_prose(rows)
+    if columns:
+        block["word_columns"] = columns
+    return block
+
+
+def _independent_prose(rows):
+    """Use both the text and its original drawing order to distinguish ordinary columns from cells."""
+    if len(rows) < 3 or any(len(row) != 2 for row in rows):
+        return None
+    left, right = zip(*rows)
+    for column in (left, right):
+        heading, *lines = column
+        if not heading["bold"] or not re.match(r"^\d+[.)]\s+", heading["text"]):
+            return None
+        if any("source_order" not in run or abs(run["rect"][0] - heading["rect"][0]) > 7 for run in column):
+            return None
+        if any(len(run["text"].split()) < 4 or not run["text"].endswith((".", "!", "?")) for run in lines):
+            return None
+    if min(run["rect"][0] for run in right) - max(run["rect"][2] for run in left) < 12:
+        return None
+    if max(run["source_order"] for run in left) >= min(run["source_order"] for run in right):
+        return None
+    return left, right
 
 
 def _cluster_blocks(runs):
@@ -83,14 +113,14 @@ def _cluster_blocks(runs):
             pending_table.append(split_cells)
         else:
             if len(pending_table) >= 2:
-                blocks.append({"kind": "table", "rows": [[c["text"] for c in r] for r in pending_table]})
+                blocks.append(_table_block(pending_table))
             elif pending_table:
                 blocks.append({"kind": "para", "text": "  ".join(c["text"] for c in pending_table[0]), "size": pending_table[0][0]["size"], "bold": pending_table[0][0]["bold"]})
             pending_table = []
             only = split_cells[0]
             blocks.append({"kind": "para", "text": only["text"], "size": only["size"], "bold": only["bold"]})
     if len(pending_table) >= 2:
-        blocks.append({"kind": "table", "rows": [[c["text"] for c in r] for r in pending_table]})
+        blocks.append(_table_block(pending_table))
     elif pending_table:
         blocks.append({"kind": "para", "text": "  ".join(c["text"] for c in pending_table[0]), "size": pending_table[0][0]["size"], "bold": pending_table[0][0]["bold"]})
     return blocks, rows
@@ -205,6 +235,13 @@ def _write_docx_zip(body, sect, rels, media, title):
     return out.getvalue()
 
 
+def _word_paragraph(run):
+    hp = max(16, min(144, int(round(run["size"] * 2))))
+    bold = "<w:b/>" if run["bold"] or run["size"] >= 15 else ""
+    return (f'<w:p><w:r><w:rPr>{bold}<w:sz w:val="{hp}"/></w:rPr>'
+            f'<w:t xml:space="preserve">{_xml_text(run["text"])}</w:t></w:r></w:p>')
+
+
 def export_docx(pages, title):
     body, rels, media = [], ['<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'], []
     next_rel = 2
@@ -213,9 +250,9 @@ def export_docx(pages, title):
             body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
         for block in page["blocks"]:
             if block["kind"] == "para":
-                hp = max(16, min(144, int(round(block["size"] * 2))))
-                b_tag = "<w:b/>" if block["bold"] or block["size"] >= 15 else ""
-                body.append(f'<w:p><w:r><w:rPr>{b_tag}<w:sz w:val="{hp}"/></w:rPr><w:t xml:space="preserve">{_xml_text(block["text"])}</w:t></w:r></w:p>')
+                body.append(_word_paragraph(block))
+            elif block.get("word_columns"):
+                body.extend(_word_paragraph(run) for column in block["word_columns"] for run in column)
             else:
                 cols = max(len(r) for r in block["rows"])
                 trs = [f"<w:tr>{''.join(f'<w:tc><w:p><w:r><w:t xml:space=\"preserve\">{_xml_text(c)}</w:t></w:r></w:p></w:tc>' for c in (row + [''] * (cols - len(row))))}</w:tr>" for row in block["rows"]]

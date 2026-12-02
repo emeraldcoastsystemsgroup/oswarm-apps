@@ -13,6 +13,7 @@
 #   the Android media key, which the TV hands to the app that last played even when another app is in front, and the
 #   answer reads the sessions again so it says what the press did instead of assuming it.
 # 3 | maintainer@emeraldcoastsystemsgroup.com | 1.9.0 (T45 part 2; Roger, 2026-11-10: "plays it on any device in his connected devices"): app oshal opens a Marquee page of this installation (its own page and #/ screens, no query) in the oshal TV app as oshal://open?path=..., which shows it in the person's own session; not installed, and an app older than 0.8.6 (the link does not resolve), are said in words.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
 """Streaming apps on an Android TV or Fire TV: links that open a title inside its app (lan-control launch_url), and
 what is playing with the media keys that reach the app playing it, in front or not (now_playing, play, pause, ...)."""
 
@@ -54,15 +55,15 @@ def open_in_oshal(ctx, url, shell):
     """Open a Marquee page in the oshal TV app (0.8.6 or later), which shows it in the person's own session."""
     link = oshal_link(url)
     if not link:
-        raise ctx.Refusal('not_that_app', 'The oshal TV app opens only Marquee\'s own page.')
+        raise ctx.Refusal('not_that_app', 'The Open Swarm TV app opens only Marquee\'s own page.')
     if not shell('pm path ' + OSHAL_TV_APP).strip().startswith('package:'):
-        raise ctx.Refusal('not_installed', 'The oshal TV app is not installed on this TV. Install it from Smart Home, TVs and streaming sticks.')
+        raise ctx.Refusal('not_installed', 'The Open Swarm TV app is not installed on this TV. Install it from Smart Home, TVs and streaming sticks.')
     out = shell('am start -W -a android.intent.action.VIEW -d ' + ctx.device_quote(link) + ' ' + OSHAL_TV_APP)
     if 'unable to resolve Intent' in out:
-        raise ctx.Refusal('app_too_old', 'The oshal TV app on this TV is older than 0.8.6 and cannot open a film yet. It updates itself '
+        raise ctx.Refusal('app_too_old', 'The Open Swarm TV app on this TV is older than 0.8.6 and cannot open a film yet. It updates itself '
                           'when it is opened: open it once, then press Play on again.')
     if 'Status: ok' not in out:
-        raise ctx.Refusal('not_opened', 'The oshal TV app did not open that page.', adb=out.strip()[-300:])
+        raise ctx.Refusal('not_opened', 'The Open Swarm TV app did not open that page.', adb=out.strip()[-300:])
     return {'opened': OSHAL_TV_APP, 'app': 'oshal', 'url': url}
 
 

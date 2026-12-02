@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com     | The audience view contract of this package's page (ADR-164 D6): the shared kit is loaded right after the theme bootstrap, the page boots the kit with exactly the audiences it provides and its own application name, the full-page start is gated on the kit's decision, the head block parses, and every read in it stays on this package's own routes (plus the framework connect list where the page already reads it). Static, no browser, no network.
  * 2   | maintainer@emeraldcoastsystemsgroup.com     | Hello OSHAL's page is APP_HTML, a template literal in routes/hello.js, so the page file is that module. The company view is asserted as behaviour over the package's REAL route factory (createHelloRoutes, served in process with the mount path stripped): on open it makes one plain GET of /api/hello-oshal/ping and nothing else; a responding route shows its state, the answer time it reports through AppView.when and whether the factory received the swarm context; unreachable, 401, 403, a failing status, a non-JSON answer and an answer without the hello-oshal identity each read as what they are, never as responding. The 'what this package ships' list is held to the manifest (one surface, which is the first ui.static entry, two route modules, no migrations, bots or schedules). The status script is run with a stub DOM: it reads nothing under a view and still starts with or without the kit. The route serves the source template byte for byte, and the full page's centred layout is scoped so the kit's main root is not boxed.
+ * 3   | maintainer@emeraldcoastsystemsgroup.com     | Update expected person-facing Hello Open Swarm copy (BRAND-4).
  * -----------------------------------------------------------------------------
  * @module audience-view.test
  */
@@ -59,7 +60,7 @@ test('the head block parses and reads only this package\x27s own routes', () => 
 
 const { createHelloRoutes } = require('../routes/hello.js');
 const MOUNT = '/api/hello-oshal';
-const MESSAGE = 'Hello from an installed OSHAL app package!';
+const MESSAGE = 'Hello from an installed Open Swarm app package!';
 
 /**
  * @description Serve one GET through the package's REAL route factory the way the loader mounts it: the mount path
@@ -120,13 +121,13 @@ test('on open the view reads the package route once, as a plain GET, and nothing
   assert.equal(opt.method, undefined, 'a GET');
   assert.equal(opt.body, undefined, 'no body');
   assert.equal(opt.credentials, 'same-origin');
-  assert.equal(view.config.escapeLabel, 'Open Hello OSHAL in the cockpit');
+  assert.equal(view.config.escapeLabel, 'Open Hello Open Swarm in the cockpit');
 });
 
 test('a responding route: its state, its own answer and what the package ships, from the real route', async () => {
   for (const [ctx, context] of [[{ synthetic: true }, 'Received'], [undefined, 'Not received']]) {
     const model = await loadCompany(realFetch(ctx)).company({});
-    assert.equal(model.kicker, 'Engineering · Hello OSHAL');
+    assert.equal(model.kicker, 'Engineering · Hello Open Swarm');
     assert.equal(model.title, 'The package route is responding');
     assert.match(model.lede, /^The minimal example package: one JSON route and this page\./);
     const rows = statRows(model);

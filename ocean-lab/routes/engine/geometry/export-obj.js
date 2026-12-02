@@ -1,3 +1,10 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ */
 "use strict";
 /**
  * CHANGE LOG
@@ -32,7 +39,7 @@ function toObj(mesh, name = 'oshal_mesh') {
     const object = (0, export_stl_1.sanitizeSolidName)(name, 'oshal_mesh');
     const normals = (0, mesh_metrics_1.recomputeNormals)(mesh);
     const lines = [
-        '# oshal geometry OBJ export',
+        '# Open Swarm geometry OBJ export',
         `# vertices ${mesh.vertices.length} triangles ${mesh.triangles.length}`,
         `o ${object}`,
     ];

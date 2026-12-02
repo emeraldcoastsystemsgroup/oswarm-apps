@@ -51,7 +51,7 @@ description: >-
   AI music concierge — search your Spotify, see what's playing and your playlists, get
   recommendations from your taste, and build playlists on your account. Playback opens in your
   own Spotify app.
-version: 1.1.9
+version: 1.1.10
 testing:
   version: 1
   catalog: tests/test-lab.yaml

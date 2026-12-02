@@ -12,6 +12,7 @@
 # 11 | maintainer@emeraldcoastsystemsgroup.com | Register genuine PDF conversion opened independently by LibreOffice with decoded text and image controls across all output pages.
 # 12 | maintainer@emeraldcoastsystemsgroup.com | Register ordinary PDF edit contract discovery with preserved exact approval inputs.
 # 13 | maintainer@emeraldcoastsystemsgroup.com | Register corrective upload feedback for invalid or oversized inputs.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | Register Word reading order for clearly independent prose columns beside a true data table.
 version: 1
 cases:
   - id: pdf-import-feedback
@@ -554,6 +555,7 @@ cases:
     - Every output retains both-page text and table markers; DOCX and PPTX preserve independently decoded red and
       yellow image pixels on an output page.
     - Spreadsheet output is checked for detected cells, with no image preservation promise.
+    - APP-PDF-WORD-COLUMNS-001 keeps the complete left prose before the right prose, with genuine table cells and the following page retained.
     prerequisites:
     - runner:python
     - runtime:pdf-pinned-python

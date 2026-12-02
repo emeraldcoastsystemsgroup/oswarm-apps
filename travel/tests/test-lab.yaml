@@ -12,6 +12,7 @@
 # 8 | maintainer@emeraldcoastsystemsgroup.com | 1.3.0: register duffel-egress: on the native kernel flights search Duffel through the kernel's egress (version header, no package credential), test-key offers are labelled and kept out of the price history, no key or a rejected trip answers the link.
 # 9 | maintainer@emeraldcoastsystemsgroup.com | 1.3.4: register phone-first-screen (lane mobilesweep2).
 # 10 | maintainer@emeraldcoastsystemsgroup.com | 1.3.5: register one-chat-window (the Travel Concierge is the kernel's one chat window beside the search, told the screen; a watch it opens shows under Watched routes without a reload; on a phone the sheet's Done closes it) and concierge-tools (what the page's chat route did is the concierge's tools: each declared over a route the router answers and named in the persona, the new notes kept only as the traveller states them, a fare watch with its return date, cabin and seen fare); not-connected tells the window's concierge of the missing rail through its screen and help line; ux-watch-and-tabs says a refused watch in the status line under the results.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Cover the rental car class instruction on the Kayak handoff.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -128,6 +129,7 @@ cases:
       - tests/travel-search-handoff.test.js
     expected:
     - Exact links, no items, no provider call; the provider answers when a rail exists.
+    - APP-TRAVEL-RENTAL-HANDOFF-001 preserves city and dates in the Kayak link and tells the traveller where to choose their rental car class.
     prerequisites:
     - runner:node-test
     sideEffects: none

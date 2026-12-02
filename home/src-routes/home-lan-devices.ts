@@ -8,6 +8,7 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | home 1.7.0 (T45 part 4; Roger, 2026-11-10: "a way to control an app that is running in the background"): on an Android or Fire TV, now_playing reads what is playing and in which app, and play, pause, next, previous and stop reach the app playing it even when another app is in front (Phone & Device Control's bridge 1.8.0). The TV keeps what was last read as nowPlaying, and the answer says it in words; a Roku or Samsung TV refuses them in words.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | home 1.9.1 (Lane TV1; Roger, 2026-11-13, asked that Jarvis open an application such as Netflix on his Roku and Samsung TVs and know where it is): on a Roku or a Samsung TV, launch_app plans opening one application by its checked id (or by its name once the TV's applications were read), on a Roku also a title by the application's own content id and media type, never a web address; list_apps plans reading the TV's applications, which the TV then keeps; active_app plans reading what is in front (a Samsung TV answers about one named application). The recorded answer says what the TV itself reported in front after the press and nothing more: neither kind shows its screen. An Android or Fire TV refuses the three in words, a title on a Samsung TV is refused in words, and a computer whose bridge answers bad_action is told how to update it (Phone & Device Control's bridge 1.20.0).
  * 5 | maintainer@emeraldcoastsystemsgroup.com | home 1.9.2: launch_url action label and Samsung open_app refusal name the product Open Swarm; oshal TV app component wording stays unchanged.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 import fs from 'node:fs';
@@ -31,7 +32,7 @@ export const MEDIA_TYPES = ['movie', 'episode', 'season', 'series', 'shortFormVi
 export const ACTION_WORDS: Record<string, string> = {
   wake: 'Wake', off: 'Turn off', volume_up: 'Volume up', volume_down: 'Volume down', mute: 'Mute', up: 'Up',
   down: 'Down', left: 'Left', right: 'Right', select: 'OK', home: 'Home', back: 'Back', play_pause: 'Play or pause',
-  launch_url: 'Show Open Swarm', open_app: 'Open the oshal TV app', pair: 'Pair', install_app: 'Install the TV app',
+  launch_url: 'Show Open Swarm', open_app: 'Open the Open Swarm TV app', pair: 'Pair', install_app: 'Install the TV app',
   now_playing: 'What\'s playing', play: 'Play', pause: 'Pause', next: 'Next', previous: 'Previous', stop: 'Stop',
   launch_app: 'Open an application', list_apps: 'List the applications', active_app: 'What\'s in front',
 };
@@ -322,7 +323,7 @@ function notForWords(tv: LanTv, action: string): string {
   if ((MEDIA_ACTIONS as readonly string[]).includes(action)) return `What is playing, and play, pause, next and previous for the app playing it, work on Android and Fire TVs. On ${tv.name} use Play/Pause.`;
   if (tv.kind === 'roku' && action === 'launch_url') return `${tv.name} is a Roku, which cannot open a web page.`;
   if (tv.kind === 'roku' && action === 'pair') return `${tv.name} is a Roku: it needs no pairing.`;
-  return `${tv.name} is not an Android TV, so the oshal TV app cannot run on it. Use Show Open Swarm instead.`;
+  return `${tv.name} is not an Android TV, so the Open Swarm TV app cannot run on it. Use Show Open Swarm instead.`;
 }
 
 /**

@@ -5,6 +5,7 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Shared whole-account review includes adopted holdings, debt, retained research and the read-only initial transition.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Display verified native authority and expiry alongside the saved automatic-execution setting.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Visible account-specific monitor, schedule status, retained broker order states and separate exact real-money day-limit submission. No implicit activation.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 'use strict';
 const NATIVE_TICKETS=new Map(),LIVE_MANDATES=new Map();
@@ -75,7 +76,7 @@ async function portfolioManagementAction(button,token){
   if(act==='management-reconcile'){
    const ticketId=button.dataset.ticket,orderId=document.querySelector('[data-live-reconcile="'+CSS.escape(ticketId)+'"]')?.value;
    if(!/^[0-9]+$/.test(orderId||''))throw Error('Enter the numeric broker order ID.');
-   if(!confirm('Match uncertain attempt '+ticketId+' to broker order '+orderId+'? OSHAL verifies the exact account, order terms and submission time. This sends no new order.'))return;
+   if(!confirm('Match uncertain attempt '+ticketId+' to broker order '+orderId+'? Open Swarm verifies the exact account, order terms and submission time. This sends no new order.'))return;
    await api('/portfolio/live/reconcile',jbody('POST',{watchId:id,ticketId,orderId,confirm:true}));if(!stale(token)){await renderNativePortfolioView(token);managementNotice('Attempt reconciled to the verified broker order.');}return;
   }
   if(act==='management-ticket'){

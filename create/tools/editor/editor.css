@@ -11,6 +11,7 @@
  * 10 | maintainer@emeraldcoastsystemsgroup.com | 1.20.3: style Flip horizontal and Flip vertical toggle buttons with 44px touch targets and active pressed state.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | 1.20.4: style the inline canvas text editor overlay.
  * 12 | maintainer@emeraldcoastsystemsgroup.com | 1.20.5: style Left/Center/Right text alignment buttons in Format inspector with 44px touch targets and pressed highlight.
+ * 13 | maintainer@emeraldcoastsystemsgroup.com | Give the embedded export download a full touch target.
  */
 :root{color-scheme:light dark;--editor-paper:var(--bg-secondary);--editor-line:var(--border-color)}
 *{box-sizing:border-box}body{margin:0;background:var(--bg-primary);color:var(--text-primary);font:14px/1.5 var(--font-family,system-ui,sans-serif)}
@@ -88,6 +89,7 @@ dialog{width:min(680px,calc(100vw - 32px));max-height:80vh;padding:24px;border:1
 .app-row>button,.app-row>details>summary{min-height:44px;flex:none}
 .app-row #saveProject{padding:6px 12px}
 .export-menu>.popover{min-width:210px}
+#exportDownload{display:flex;align-items:center;min-height:44px;padding:0 12px;color:var(--accent-primary);font-weight:600}
 #exportMenu.finishing>summary{background:var(--accent-primary);color:var(--text-on-accent,#fff);border-color:transparent;font-weight:700}
 #addPrimary{padding:8px 18px}
 @media(min-width:801px){#addPrimary{display:none}}

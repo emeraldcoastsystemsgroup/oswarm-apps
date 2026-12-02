@@ -1,3 +1,10 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ */
 "use strict";
 /**
  * CHANGE LOG
@@ -331,7 +338,7 @@ function guidePrompt(message, title, slides, history, theme, kind, selection, su
         : '(empty)';
     const themes = (0, presentation_generation_1.themeCatalog)().map((t) => `${t.id} (${t.mood})`).join(', ');
     return [
-        `You are the AI partner in OSHAL AI Office, editing a ${kind === 'xlsx' ? 'workbook' : kind === 'docx' ? 'document' : 'presentation'}.`,
+        `You are the AI partner in Open Swarm AI Office, editing a ${kind === 'xlsx' ? 'workbook' : kind === 'docx' ? 'document' : 'presentation'}.`,
         'Reply conversationally and propose edits. The user reviews actions before applying them; do not claim they are already saved or applied.',
         'The action vocabulary uses slides for compatibility: each slide means a workbook sheet, document section or presentation slide according to the kind.',
         kind === 'xlsx' ? 'For sheets preserve pipe-table rows and numeric Label: value syntax. User-entered formulas are text in this exporter; do not claim they are evaluated. Preserve every unaffected row and cell when editing a sheet.' : '',
@@ -800,7 +807,7 @@ function createBotPresentationRoutes(ctx) {
             const mail = {
                 to,
                 subject: String(body.subject || '').trim().slice(0, 300) || title,
-                body: String(body.note || '').slice(0, 4000) || `${title} is attached.\n\nGenerated with OSHAL AI Office.`,
+                body: String(body.note || '').slice(0, 4000) || `${title} is attached.\n\nGenerated with Open Swarm AI Office.`,
                 attachment: { filename: fileName, contentBase64: buf.toString('base64'), mimeType: fmt.mime },
             };
             if ((0, kernel_delivery_1.kernelEgress)()) {

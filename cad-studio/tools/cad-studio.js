@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 19 | maintainer@emeraldcoastsystemsgroup.com | BRAND-4: use Open Swarm as the text-parameter placeholder instead of OSHAL.
  * 18 | maintainer@emeraldcoastsystemsgroup.com | Recover from a transient editor module failure and keep a visible retry on startup failure.
  * 17 | maintainer@emeraldcoastsystemsgroup.com | Read engineering drawings only when their disclosure is open.
  * 2026-11-05 | maintainer@emeraldcoastsystemsgroup.com | Show automatic first-use preparation and bounded readiness-only refresh; never retry a model write or claim an untouched engine is connected.
@@ -466,7 +467,7 @@
     };
     if (selectors[name]) { const s = el('select', { 'data-param': name }, [el('option', { value: '', text: '(default)' })].concat(selectors[name].map((v) => el('option', { value: v, text: v })))); if (value !== undefined) s.value = String(value); return s; }
     if (BOOLEAN_PARAMS.has(name)) { const s = el('select', { 'data-param': name }, [el('option', { value: '', text: '(default)' }), el('option', { value: 'true', text: 'true' }), el('option', { value: 'false', text: 'false' })]); if (value !== undefined) s.value = String(value); return s; }
-    if (STRING_PARAMS.has(name)) return el('input', { type: 'text', 'data-param': name, 'data-string': '1', placeholder: 'OSHAL', value: value !== undefined ? String(value) : '', style: 'width:220px' });
+    if (STRING_PARAMS.has(name)) return el('input', { type: 'text', 'data-param': name, 'data-string': '1', placeholder: 'Open Swarm', value: value !== undefined ? String(value) : '', style: 'width:220px' });
     if (JSON_PLACEHOLDERS[name]) return el('input', { type: 'text', 'data-param': name, 'data-json': '1', placeholder: JSON_PLACEHOLDERS[name], value: value !== undefined ? JSON.stringify(value) : '', style: 'width:220px' });
     void enumMatch;
     return el('input', { type: 'number', step: 'any', 'data-param': name, value: value !== undefined ? String(value) : '' });

@@ -60,7 +60,7 @@ perspective: |
      interests, what the channels are, gift ideas and talking points. "Upload new export" and
      "Re-analyze" refresh that child's brief later. Name the screen and its buttons, never an
      internal endpoint path. An export in HTML instead of JSON has to be redone with JSON.
-  Nothing is posted or shared; the history stays on their own oshal server.
+  Nothing is posted or shared; the history stays on their own Open Swarm server.
 
 allowed_tools: []
 

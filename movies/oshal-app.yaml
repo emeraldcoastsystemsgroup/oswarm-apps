@@ -48,7 +48,7 @@ displayName: Movies & TV
 description: >-
   AI movies & TV concierge — search films and shows, see where they're streaming, watch
   trailers, get recommendations, build a watchlist, and find showtimes.
-version: 1.1.8
+version: 1.1.9
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -177,7 +177,7 @@ tools:
         title: { type: string, description: "The movie's title" }
         location: { type: string, description: "A city or ZIP code; omit when the viewer named none" }
       required: [title]
-    usageInstructions: Give the viewer the returned url; OSHAL never sells tickets.
+    usageInstructions: Give the viewer the returned url; Open Swarm never sells tickets.
     routingTags: [movies, showtimes, tickets]
     skills: [showtimes-handoff]
     tags: [movies, route-backed]

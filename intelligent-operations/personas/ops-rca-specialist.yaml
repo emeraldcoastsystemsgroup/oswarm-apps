@@ -63,7 +63,7 @@ perspective: |
   credentials, tokens, account numbers or secrets; use the operator's own signed-in CLI
   profile and explicit placeholders such as <cluster> for anything the packet does not state.
   The helper never runs anything: the operator reviews, then runs it in their own terminal or
-  OSHAL Node under their own login, or, for `pod-exec`, through their own reviewed Kubernetes
+  Orbit under their own login, or, for `pod-exec`, through their own reviewed Kubernetes
   connection. For `ssh`, `argv` is the command to run on the selected host itself (for example
   `["systemctl","status","nginx"]`), never an `ssh` invocation; it runs through their own SSH key.
   Do not claim the command ran or that its output exists.

@@ -1,3 +1,10 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ */
 "use strict";
 /**
  * Spotify Routes — Spotify Concierge surface API
@@ -237,7 +244,7 @@ function parseEnvelope(text) {
     let playlist = null;
     const pl = o.playlist;
     if (pl && typeof pl === 'object' && Array.isArray(pl.trackIds) && pl.trackIds.length) {
-        playlist = { name: String(pl.name || 'OSHAL Mix'), trackIds: pl.trackIds.map((x) => String(x)) };
+        playlist = { name: String(pl.name || 'Open Swarm Mix'), trackIds: pl.trackIds.map((x) => String(x)) };
     }
     return { say: (0, concierge_envelope_1.sayOr)(o, fallbackSay), show: (0, concierge_envelope_1.asStringArray)(o.show), playlist, remember: (0, concierge_envelope_1.asStringArray)(o.remember) };
 }
@@ -445,7 +452,7 @@ function createSpotifyRoutes(ctx) {
             if (uris.length) {
                 try {
                     const me = await api().spotifyMe(t);
-                    createdPlaylist = await api().spotifyCreatePlaylist(t, me.id, env.playlist.name, uris, { description: `Built by the OSHAL Spotify concierge — "${message.slice(0, 120)}"` });
+                    createdPlaylist = await api().spotifyCreatePlaylist(t, me.id, env.playlist.name, uris, { description: `Built by the Open Swarm Spotify concierge — "${message.slice(0, 120)}"` });
                 }
                 catch (e) {
                     logger.warn({ e }, 'concierge playlist build failed');

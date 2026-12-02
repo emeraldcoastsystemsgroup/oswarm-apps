@@ -5,6 +5,7 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | The shared composer gains a microphone beside Read aloud where a speech engine runs (kernel editor-assistant-voice.js, Roger F13): it is one more icon button that must sit inside the sheet and under the finger; on a platform without it the row is unchanged.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | The concierge pane is the kernel's one chat window (kernel 00c62f98; Roger, 2026-11-16: every concierge is the core Jarvis chat window, with its model menu). The composer is the window's: its model menu, Files, Tap to talk, Keep trying and Send are each inside the sheet (and the 1440x900 column) and under the finger at their centre, the page hitting the window's frame there and the window the control; Send is live once there is a message. The old pane's Attach, Read aloud and icon-size and colour checks are gone with its composer (the 1440x900 case found none of them on the new pane and passed with nothing measured).
  * 6 | maintainer@emeraldcoastsystemsgroup.com | The concierge each case opens is asserted by its address (the coordinator's rule after Roger's 2026-11-17 02:22Z report, where a concierge opened as another application's): the one chat window, /api/jarvis/?concierge=motion-studio&bot=motion-editor, read with scripts/one-chat-window/today-host.mjs windowAddress.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Keep the add menu open through native file selection and import a real photo.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -89,4 +90,29 @@ test('the Concierge column at 1440x900: the window\'s composer controls sit insi
  const controls=await composer(page,'.ef-concierge');
  assert.deepEqual(REQUIRED.filter(id=>!controls.some(control=>control.id===id)),[],'every control of the window\'s composer is drawn '+JSON.stringify(controls));
  for(const control of controls){assert.equal(control.inside,true,control.label+' is inside the column '+JSON.stringify(controls));assert.equal(control.hit,true,control.label+' can be clicked '+JSON.stringify(controls));}
+});
+
+
+test('native media pickers open before the menu loses the click and a photo becomes a saved layer', {timeout:90000}, async t => {
+  const {f, page} = await open(t);
+  const menu = page.getByRole('dialog', {name:'Add', exact:true});
+  for (const [label, id] of [['Video…', 'videoFile'], ['Audio…', 'audioFile'], ['Photo…', 'image']]) {
+    await page.getByRole('button', {name:'Add layer', exact:true}).tap();
+    const pending = page.waitForEvent('filechooser', {timeout:3000});
+    await menu.getByRole('menuitem', {name:label, exact:true}).tap();
+    const chooser = await pending;
+    assert.equal(await chooser.element().getAttribute('id'), id);
+    assert.equal(await menu.isVisible(), true, 'the chooser must open before menu history changes');
+    if (id === 'image') {
+      await chooser.setFiles({name:'create-picker.png', mimeType:'image/png', buffer:await f.image()});
+    } else {
+      await page.locator('#' + id).dispatchEvent('cancel');
+      assert.ok(!f.state.requests.some(request => request.method === 'POST'
+        && /\/(projects|assets)$/.test(request.path)), 'cancel creates no project or asset');
+    }
+    await menu.waitFor({state:'hidden'});
+  }
+  await page.locator('#revision').filter({hasText:'revision 2'}).waitFor({timeout:30000});
+  await page.locator('#timeline').getByText('create-picker.png', {exact:true}).waitFor({state:'attached'});
+  assert.equal(f.state.requests.filter(request => request.method === 'POST' && request.path.endsWith('/assets')).length, 1);
 });

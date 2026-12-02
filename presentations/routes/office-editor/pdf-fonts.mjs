@@ -1,11 +1,13 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Embed covering TrueType subsets and exact Unicode maps per PDF render instead of substituting question marks.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Measure the same standard PDF glyphs the content stream draws.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { deflateSync } from 'node:zlib';
 import { fail } from '../../tools/office/model.mjs';
+import { standardPdfAdvance } from './pdf-standard-widths.mjs';
 
 const require = createRequire(import.meta.url), context = new AsyncLocalStorage();
 const FILES = ['DejaVuSans.ttf', 'DroidSansFallbackFull.ttf', 'NotoEmoji-Regular.ttf'];
@@ -132,13 +134,13 @@ export async function withPdfFonts(model, render) {
  return context.run({ fonts, slots: new Map() }, render);
 }
 
-/** @description Measure fallback glyph advances while retaining the existing standard-font layout.
- * @param {string} text Visible text. @param {object} style Run style. @param {Function} standardWidth Existing width estimator.
+/** @description Measure standard or fallback glyph advances from the face used to draw the text.
+ * @param {string} text Visible text. @param {object} style Run style. @param {string} face The selected standard face.
  * @returns {number} Width in PDF points. */
-export function pdfTextWidth(text, style, standardWidth) {
+export function pdfTextWidth(text, style, face) {
  let width = 0;
  for (const span of spans(text)) {
-  if (!span.entry) for (const character of span.text) width += standardWidth(character, style.bold);
+  if (!span.entry) for (const character of span.text) width += standardPdfAdvance(face, ansiByte(character)) / 1000;
   else width += span.entry.font.layout(span.text).positions.reduce((sum, position) => sum + position.xAdvance, 0) / span.entry.font.unitsPerEm;
  }
  return width * (style.fontSize ?? 12);

@@ -19,6 +19,7 @@
 # 15 | maintainer@emeraldcoastsystemsgroup.com | 0.1.6 (Lane VS1): VS Code on the vscode bridge (Orbit's VS Code extension, kernel 7ed028e0). The case vscode-programs (tests/vscode-programs.test.cjs, in the store job's glob) proves VS Code's facts and the extension's twelve verbs, that a text may name them on vscode only and no LibreOffice verb, that the committed entries are what the package's own VS Code inputs give, and that a text without the run gate's words is reported; the case vscode-sources holds those inputs to Orbit's VSCODE_ACTIONS and to the real-VS Code suite and commits they cite.
 # 16 | maintainer@emeraldcoastsystemsgroup.com | 0.1.7 (Lane BL2): Orbit's Blender add-on 1.1.0 declares thirty verbs, its game-asset families. blender-program proves the thirty and no other program's, the new facts in the request with room to be asked once more (edit-mesh's operation and faces, decimate to a budget, the character's order through make-action, export-glb's animations, import and bake, the Python gate's second switch), and that a text must hold edit-mesh and make-action and never the input name op; blender-sources holds the thirty to BLENDER_ACTIONS at kernel 4692a724 and the facts that cite test-blender-game-asset.cjs to the kernel checkout.
 # 17 | maintainer@emeraldcoastsystemsgroup.com | 0.1.8 (@lane-excel-instructions): Excel's seventeen spreadsheet verbs (adding workbook-schema, manage-table, refresh-pivot, summarize-range, manage-names, data-validation, conditional-format and refresh-queries) and power-user modeling facts (.Formula2 dynamic arrays, ListObjects Tables, summarize-range, Inputs/Model/Summary architecture, checked format-cells undo, SaveCopyAs live copy, and graceful fallback when an older Orbit window declares only the nine starter verbs). windows-programs proves all seventeen verbs, reports an older 0.1.5 Excel text lacking the W15 words, and publishes an upgraded 0.1.8 text; windows-sources holds the seventeen Excel verbs and their source lines against the kernel checkout.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | Register APP-PROGRAM-INSTRUCTIONS-BLENDER-HEADING-001 for the live Blender 5.1.0 first-line refusal.
 version: 1
 cases:
   - id: package-readiness
@@ -367,6 +368,7 @@ cases:
       files:
         - tests/blender-program.test.cjs
     expected:
+      - APP-PROGRAM-INSTRUCTIONS-BLENDER-HEADING-001. Blender 5.1.0 receives the exact first line in both bounded requests after the first answer fails the heading check. Only the fully validated retry is published.
       - Blender's thirty verbs pass on the blender bridge; save-document, insert-paragraph, set-cells, add-slide and unlisted Blender-sounding names are refused in the blender words.
       - Blender's request lists its verbs under scene (Blender) and every fact, never-line and word, and a second request still fits under 8 KiB.
       - The committed Blender entries equal what the package's own Blender inputs give, and most facts cite the real-Blender suite.

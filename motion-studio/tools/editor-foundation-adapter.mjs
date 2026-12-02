@@ -6,6 +6,8 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 0.4.1 (RP-ALL-01): remove duplicate greyed Summarize planned control from Motion Studio's Concierge panel because the kernel editor-assistant already renders live Summarize and Suggest improvements prompt chips.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 0.4.3: on a phone the Concierge sheet holds the one Jarvis chat window, whose own Close button dispatches editor-concierge:hide from the pane inside the modal dialog (outside the editor shell); close the sheet on editor-concierge:hide so the editor takes the next tap.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 0.4.4 (CREATE-TOOL-MOTION-STUDIO-01, -09): attach interactive on-canvas drag/scale/rotate overlay handles and expose the Revision History sheet with Restore in Composition and More menus.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Open media pickers before changing menu history and close the menu when selection settles.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Give quick-add text a visible fill over the default solid and expose the normal Export sheet for a resumed render.
  */
 import { setupCanvasOverlay } from './canvas-overlay.mjs';
 import { populateHistorySheet } from './history-sheet.mjs';
@@ -234,16 +236,33 @@ function layoutInspectorAndStage({ $, main, navigation, inspector, center }) {
 function createMenuOpener({ layers, act }) {
   return (title, items, anchor) => {
     const layer = layers.create(title, 'ds-menu'), list = make('div', 'ds-menu-list'); list.setAttribute('role', 'menu');
+    const pickers = [];
     for (const item of items) {
       if (!item) continue;
       if (item === '-') { list.append(make('hr', 'ds-menu-sep')); continue; }
       const entry = make('button', 'ds-menu-row' + (item.danger ? ' ds-danger' : ''), item.label);
       entry.type = 'button'; entry.disabled = Boolean(item.disabled); entry.setAttribute('role', 'menuitem');
       if (item.danger) entry.dataset.dsDestructive = '';
-      entry.onclick = act(async () => { await layers.close(layer.dialog); await item.run(); });
+      const picker = item.picker;
+      if (picker) {
+        picker.hidden = true;
+        pickers.push(picker);
+        entry.onclick = act(() => {
+          const listening = new AbortController();
+          const settle = () => {
+            listening.abort();
+            void layers.close(layer.dialog);
+          };
+          picker.addEventListener('change', settle, { signal: listening.signal });
+          picker.addEventListener('cancel', settle, { signal: listening.signal });
+          layer.dialog.addEventListener('close', () => listening.abort(), { once: true });
+          // Keep the input inside the active modal and use the original gesture before moving browser history.
+          picker.click();
+        });
+      } else entry.onclick = act(async () => { await layers.close(layer.dialog); await item.run(); });
       list.append(entry);
     }
-    layer.body.append(list); return layers.open(layer, { anchor });
+    layer.body.append(list); return layers.open(layer, { anchor, nodes: pickers });
   };
 }
 
@@ -257,7 +276,13 @@ function wireAddMenu({ $, adapter, sheet, act, dom, stateFlags, menu }) {
   async function addLayer(kind) {
     if (!await ensureProject()) return;
     const form = $('add').elements; form.kind.value = kind; form.text.value = kind === 'text' ? 'Your caption' : kind === 'shape' ? 'Shape' : 'Solid';
-    await $('add').onsubmit();
+    const color = form.color.value;
+    if (kind === 'text') form.color.value = '#ffffff';
+    try {
+      await $('add').onsubmit();
+    } finally {
+      form.color.value = color;
+    }
   }
   for (const mediaInput of [$('image'), $('videoFile'), $('audioFile')]) {
     const uploadHandler = mediaInput.onchange;
@@ -270,9 +295,9 @@ function wireAddMenu({ $, adapter, sheet, act, dom, stateFlags, menu }) {
       { label: 'Text', run: () => addLayer('text'), disabled: off },
       { label: 'Shape', run: () => addLayer('shape'), disabled: off },
       { label: 'Solid', run: () => addLayer('background'), disabled: off },
-      { label: 'Photo…', run: () => $('image').click(), disabled: off },
-      { label: 'Video…', run: () => $('videoFile').click(), disabled: off },
-      { label: 'Audio…', run: () => $('audioFile').click(), disabled: off },
+      { label: 'Photo…', picker: $('image'), disabled: off },
+      { label: 'Video…', picker: $('videoFile'), disabled: off },
+      { label: 'Audio…', picker: $('audioFile'), disabled: off },
       { label: 'Camera or light…', run: async () => { if (await ensureProject()) await sheet('Camera or light', [$('newSceneLayer')]); }, disabled: off },
       $('assets').options.length > 1 ? { label: 'From your media…', run: () => sheet('Your media', [mediaLib]), disabled: !adapter.state.project } : null
     ], anchor);
@@ -331,14 +356,15 @@ function wireMenusAndActions(ctx) {
       { label: 'Delete composition', danger: true, run: () => $('delete').click(), disabled: $('delete').disabled }
     ], docMenu);
   });
-  renderButton.onclick = act(() => sheet('Export', [$('renderPanel')]));
+  const openRender = () => sheet('Export', [$('renderPanel')]);
+  renderButton.onclick = act(openRender);
   layerMenu.onclick = act(() => menu('Layer', [
     { label: 'Move up', run: () => $('layerUp').click(), disabled: $('layerUp').disabled },
     { label: 'Move down', run: () => $('layerDown').click(), disabled: $('layerDown').disabled },
     { label: 'Duplicate', run: () => $('duplicateLayer').click(), disabled: $('duplicateLayer').disabled }, '-',
     { label: 'Delete layer', danger: true, run: () => $('deleteLayer').click(), disabled: $('deleteLayer').disabled }
   ], layerMenu));
-  return { tools, canAdd };
+  return { tools, canAdd, openRender };
 }
 
 function wireConfirmAsk(adapter, layers) {
@@ -404,10 +430,10 @@ export async function bindMotionFoundation(adapter) {
   const openSaved = async id => { draft = false; $('projects').value = id; $('projects').dispatchEvent(new Event('change')); };
   const compositionRows = () => saved().map(option => { const entry = make('button', 'motion-home-row'); entry.type = 'button'; entry.append(make('span', 'motion-home-title', option.textContent)); entry.onclick = act(() => openSaved(option.value)); return entry; });
   newButton.onclick = () => { draft = true; adapter.closeProject(); refresh(); };
-  const { tools, canAdd } = wireMenusAndActions({ $, adapter, layers, sheet, act, wide, root, navigation, side, assistant, getFoundation: () => foundation, dom: { ...dom, docMenu, renderButton, row }, stateFlags: { saved, compositionRows, setDraft: v => { draft = v; }, refresh: () => refresh() } });
+  const { tools, canAdd, openRender } = wireMenusAndActions({ $, adapter, layers, sheet, act, wide, root, navigation, side, assistant, getFoundation: () => foundation, dom: { ...dom, docMenu, renderButton, row }, stateFlags: { saved, compositionRows, setDraft: v => { draft = v; }, refresh: () => refresh() } });
   const decorateDiamonds = setupKeyframeDiamonds({ $, root, adapter, act });
   const { syncOverlays } = setupStageOverlays({ $, adapter, stage: dom.stage, wide, getFoundation: () => foundation });
   refresh = createRefresh({ $, root, adapter, dom, home, homeList, newButton, docMenu, docName, renderButton, tools, canAdd, compositionRows, saved, getStateFlags: () => ({ listed, draft, shownProject }), setShown: id => { shownProject = id; draft = false; }, foundation, assistant, decorateDiamonds, syncOverlays });
   new MutationObserver(() => { listed = true; refresh(); }).observe($('projects'), { childList: true });
-  return { ...foundation, destroy: () => { assistant.destroy(); foundation.destroy(); }, refresh, layers };
+  return { ...foundation, destroy: () => { assistant.destroy(); foundation.destroy(); }, refresh, layers, openRender };
 }

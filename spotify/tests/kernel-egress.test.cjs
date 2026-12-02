@@ -9,6 +9,7 @@
  *   playlist with two JSON POSTs, run the concierge chat on live search candidates, and answer a missing, revoked or lapsed
  *   connection, or a kernel "not connected" refusal, with each route's existing not-connected answer. Outside the kernel the
  *   broker token still reaches the framework client.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Update expected person-facing Spotify playlist description to Open Swarm (BRAND-4).
  */
 'use strict';
 const test = require('node:test');
@@ -151,7 +152,7 @@ test('building a playlist posts JSON to /users/:id/playlists then /playlists/:id
   assert.equal(res.body.playlist.id, 'p9');
   assert.equal(res.body.playlist.added, 2);
   assert.deepEqual(calls.map((c) => [c.init.method || 'GET', new URL(c.url).pathname]), [['GET', '/v1/me'], ['POST', '/v1/users/u%201/playlists'], ['POST', '/v1/playlists/p9/tracks']]);
-  assert.deepEqual(JSON.parse(calls[1].init.body), { name: 'Focus', description: 'Built by the OSHAL Spotify concierge', public: false });
+  assert.deepEqual(JSON.parse(calls[1].init.body), { name: 'Focus', description: 'Built by the Open Swarm Spotify concierge', public: false });
   assert.deepEqual(JSON.parse(calls[2].init.body), { uris: ['spotify:track:t1', 'spotify:track:t2'] });
   assertNoCredential(calls);
 });

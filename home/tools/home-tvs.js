@@ -7,6 +7,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | home 1.7.0 (T45 part 4): an Android or Fire TV's card gains a row for the app playing on it, in front or not: Previous, Pause, Play, Next and What's playing (Phone & Device Control's bridge 1.8.0), and a Now playing line with the app, the title, its state and whether it is behind another app, from the TV's last answer.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | home 1.9.2: Open on this TV button labels and launch_url action word name the product Open Swarm; oshal TV app and oshal Node component wording stay unchanged.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | home 1.9.4: Roku and Samsung TV cards show the last-reported application in front, offer What's in front and List apps, and render bounded touch-friendly launch buttons for the TV's listed applications (with a checked-application picker for Samsung active_app). Android/Fire TV and Cast cards keep no app-launch controls.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 const LINK = '/api/phone-control/ui/computer-link.js';
@@ -39,7 +40,7 @@ const PLAYER_WORDS = Object.freeze({
 
 const PRESS_WORDS = Object.freeze({ wake: 'Wake', off: 'Turn off', volume_up: 'Volume up', volume_down: 'Volume down', mute: 'Mute',
   up: 'Up', down: 'Down', left: 'Left', right: 'Right', select: 'OK', home: 'Home', back: 'Back', play_pause: 'Play or pause',
-  launch_url: 'Show Open Swarm', open_app: 'Open the oshal TV app', pair: 'Pair',
+  launch_url: 'Show Open Swarm', open_app: 'Open the Open Swarm TV app', pair: 'Pair',
   now_playing: 'What\'s playing', play: 'Play', pause: 'Pause', next: 'Next', previous: 'Previous', stop: 'Stop',
   launch_app: 'Open an application', list_apps: 'List apps', active_app: 'What\'s in front' });
 const MOVES = [['up', '▲', 'Up'], ['left', '◀', 'Left'], ['select', 'OK', 'OK'], ['right', '▶', 'Right'], ['down', '▼', 'Down']];
@@ -250,7 +251,7 @@ function renderComputers(root, state, link) {
   root.querySelector('#tvComputerLabel').hidden = !state.computers.length;
   const computer = state.computer;
   const blocked = !computer ? 'No computer of yours is connected. TVs are found by your own computer on the same Wi-Fi: '
-    + 'install oshal Node on a Linux computer at home (Devices page), sign in, and allow control.'
+    + 'install Orbit on a Linux computer at home (Devices page), sign in, and allow control.'
     : (!link.bridgeSupport(computer).ok ? link.bridgeSupport(computer).text : (link.computerStanding(computer).usable ? '' : link.computerStanding(computer).fix));
   help.textContent = blocked;
   help.hidden = !blocked;
@@ -347,14 +348,14 @@ async function installApp(section, state, tv, { api, say, origin, rdp, client, r
   if (!computer || !rdp) { say('Installing the TV app needs Phone & Device Control and one of your computers.'); return null; }
   if (card?.dataset.confirm !== 'install') { askInstall(card, tv); return null; }
   delete card.dataset.confirm;
-  cardBusy(card, `Getting the oshal TV app for ${tv.name}…`);
+  cardBusy(card, `Getting the Open Swarm TV app for ${tv.name}…`);
   try {
     if (!(await section.ensureBridge(computer))) return finishCard(section, tv, { ok: false, message: `The helper is not set up on ${computer.name}.` });
     const apk = await rdp.resolveCompanionApk(null, false);
-    if (!apk) return finishCard(section, tv, { ok: false, message: 'No signed oshal TV app is available on this server yet.' });
+    if (!apk) return finishCard(section, tv, { ok: false, message: 'No signed Open Swarm TV app is available on this server yet.' });
     const bridge = (verb, args, limit) => client.bridge(computer.id, verb, args, limit);
     const staged = await rdp.stageCompanionApk({ apk, bridge, nodeName: computer.name, onProgress: (m) => cardBusy(card, m) });
-    cardBusy(card, `Installing the oshal TV app on ${tv.name}…`);
+    cardBusy(card, `Installing the Open Swarm TV app on ${tv.name}…`);
     const reply = await bridge('adb-install-apk', { serial: `${tv.address}:5555`, stageId: staged.stageId, sha256: staged.sha256,
       launchPackage: 'com.oshal.remote', serverUrl: origin }, 180000);
     const recorded = await api('/lan/record', { op: 'install', device: tv.id, reply });
@@ -369,7 +370,7 @@ function askInstall(card, tv) {
   if (!card) return;
   card.dataset.confirm = 'install';
   const line = card.querySelector('.tv-result');
-  line.textContent = `Install the oshal TV app on ${tv.name}? Press Install the TV app again to install it.`;
+  line.textContent = `Install the Open Swarm TV app on ${tv.name}? Press Install the TV app again to install it.`;
 }
 
 function cardBusy(card, text) {

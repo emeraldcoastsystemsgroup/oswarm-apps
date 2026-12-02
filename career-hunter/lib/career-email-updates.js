@@ -4,10 +4,12 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.76.16 (Roger's PointClickCare application, 2026-11-26): its confirmation's subject is "Thank you for your application to PointClickCare!", words the receipt pattern did not have (it knew "thank you for applying"), so it was stored as a rejection and the repair could not see it as a confirmation. "Thank you for your application" and its near forms confirm receipt.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.77.5 (production, 2026-11-27: six applications, all six employers confirmed within two seconds, and two confirmations were linked to nothing, because every link needed the job title). A Workday-hosted confirmation ("Thank you for your job application with us!", "We just wanted to confirm that we have received it") read as nothing; a SmartRecruiters-hosted one read as an acknowledgement but named the employer and no job. (1) Those Workday words (RECEIPT) read as an acknowledgement and, unlike CONFIRMS, never set the rejection words aside, so no message that read as a rejection reads otherwise. (2) An acknowledgement that names an employer and no submitted job is linked to the person's one application at that employer dated from an hour before the message to five minutes after it; two or more wait for review. A rejection, an interview and an offer still need the title. (3) A state the earlier rules wrote reads again, once (readerRevision, beside version 1, which the earlier reader requires and the job board reads), the newest fifty messages they read and linked to nothing, in the room a check's own reading leaves of its two messages; it records only acknowledgements, so it changes no status, and passes over a message deleted since.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.80.2 (production, 2026-11-28: an employer's Greenhouse receipt, "Thank you for applying to <employer> - <role>!", opening "your application has been received!" and then a "What to Expect" section about the hiring stages, moved its job from applied to interview). The interview words were tested before the receipt words, anywhere in the text, so a receipt that describes its interviews read as an invitation. Now a message whose subject or opening carries the receipt words (CONFIRMS or RECEIPT) is a receipt, and in a receipt an interview or an offer needs words that ask this person (INVITED, OFFERED: an invitation to interview, a request to choose a time or share availability, an offer made to them) in what a sentence states, a calendar invitation or a link to a scheduling page, or the subject's own words; what its body says about later stages does not count, so a receipt keeps its job applied. In any other message the interview and offer words count anywhere, as before, and so do those signals.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Resume deadline-bounded mailbox scans, file replies by their own established thread, resolve stored candidates by owner choice, and correct mistaken historical interviews.
  */
 'use strict';
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const boardState=require('./career-board-state');
+const scan=require('./career-email-scan');
 const FILE='application-email-state.json';
 /** The slack between a message's date and a job's applied_at, in milliseconds. A message up to five minutes before applied_at is still that application's mail; one earlier than five minutes after it cannot be its rejection. */
 const SLACK=300000;
@@ -15,6 +17,10 @@ const SLACK=300000;
 const RECEIPT_HOUR=3600000;
 /** The revision of the reading rules; a state an earlier one wrote reads again, once, up to READ_AGAIN of the messages it linked to nothing. */
 const READER_REVISION=2,READ_AGAIN=50;
+const INTERVIEW_REVISION=1,RECHECK_PER_RUN=4;
+const MAX_THREAD_LINKS=2000;
+const STATUS_RANK={applied:0,interview:1,rejected:2,offer:3};
+const checks=new Map();
 /** Offer and interview words, wherever they stand. They count in a subject, and in the body of a message that is not a receipt: a receipt's body uses them about the hiring stages. */
 const OFFER=/(?:offer of employment|job offer|offer letter|pleased to offer)/;
 const INTERVIEW=/(?:schedule.{0,30}interview|interview invitation|invite.{0,30}interview|interview availability|interview with|next step.{0,30}interview)/;
@@ -26,6 +32,7 @@ const MEETING='(?:interviews?|conversations?|calls?|chats?|meetings?|screens?|sc
 const ASK='(?:(?:would|d) (?:like|love)|(?:am|m|are|re) (?:happy|glad|pleased|delighted|excited|thrilled)) to (?:\\w+ ){0,2}?';
 /** An invitation to this person in what a sentence states: asked to an interview or a call, told they are invited or selected for one, asked to choose its time or to share their availability. A description of the hiring process ("a recruiter will reach out to schedule an interview", "next step: interview with the team") uses none of them. */
 const INVITED=new RegExp([
+  '^let s (?:schedule|set up|arrange|book) (?:a |an |our )?'+MEETING+'\\b',
   ASK+'(?:invite|schedule|set up|arrange|book|line up) (?:you )?(?:\\w+ ){0,3}?'+MEETING+'\\b',
   ASK+'(?:interview you|move you forward)\\b',
   '(?<!\\b(?:once|when|after|before|soon as) )you (?:are|re|have been|ve been) (?:\\w+ ){0,2}?(?:invited|selected|shortlisted) (?:to|for) (?:\\w+ ){0,3}?'+MEETING+'\\b',
@@ -71,22 +78,32 @@ function read(dir){
 }
 function write(dir,state){
   const file=path.join(dir,FILE),temp=file+'.'+crypto.randomUUID()+'.tmp';
-  state.events=state.events.slice(-300);state.seen=state.seen.slice(-2000);
+  const open=state.events.filter(event=>event.needsReview).slice(-300);
+  const remaining=300-open.length;
+  const filed=remaining?state.events.filter(event=>!event.needsReview).slice(-remaining):[];
+  const retained=new Set([...open,...filed]);
+  state.events=state.events.filter(event=>retained.has(event));
+  state.seen=state.seen.slice(-2000);
   try{fs.writeFileSync(temp,JSON.stringify(state)+'\n',{mode:0o600,flag:'wx'});fs.renameSync(temp,file);}
   finally{try{fs.unlinkSync(temp);}catch(e){if(e.code!=='ENOENT')throw e;}}
 }
 function normal(value){return String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();}
 function timestamp(value){return Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(value||'')?value:String(value||'').replace(' ','T')+'Z');}
 /** @description A message part's text. In HTML the line breaks of the source mean nothing, a tag that ends a block ends the sentence, and a tag inside a sentence is a space, so emphasis does not cut a condition off its words. @param {object} part A payload part. @returns {string} The text of the part and of up to twelve parts inside it. */
-function content(part){
+function content(part,ownOnly=false){
   let text='';
   if(part?.body?.data){
     text=Buffer.from(part.body.data,'base64url').toString('utf8').slice(0,24000);
+    if(ownOnly)text=ownText(text);
     if(/html/i.test(part.mimeType||'')||/<(?:html|body|div|p|br|table|td)\b/i.test(text))
       text=text.replace(/\s+/g,' ').replace(/<\/?(?:p|div|br|li|ul|ol|tr|td|th|table|h[1-6]|blockquote|hr)\b[^>]*>/gi,'\n\n');
     text=text.replace(/<[^>]*>/g,' ');
   }
-  return text+'\n\n'+(part?.parts||[]).slice(0,12).map(content).join('\n\n');
+  return text+'\n\n'+(part?.parts||[]).slice(0,12).map(child=>content(child,ownOnly)).join('\n\n');
+}
+function ownText(text){
+  return text.split(/<blockquote\b|<(?:div|section)\b[^>]*class=["'][^"']*gmail_quote|^\s*On .+ wrote:\s*$|^\s*(?:-+\s*(?:Original|Forwarded) Message\s*-+|From:\s.+)\s*$/im)[0]
+    .replace(/^\s*>.*$/gm,'');
 }
 /** @description Whether a link opens a page that picks a meeting time. @param {string} link A link as written in a message. @returns {boolean} */
 function scheduling(link){
@@ -95,10 +112,11 @@ function scheduling(link){
   return SCHEDULER.test(url.hostname.replace(/^www\./,'')+url.pathname);
 }
 /** @description Whether a message asks for a meeting by its form: a calendar invitation (a text/calendar or .ics part) or a link to a page that picks a time, in the part or in up to twelve parts inside it. @param {object} part A payload part. @returns {boolean} */
-function invitation(part){
+function invitation(part,ownOnly=false){
   if(/^(?:text\/calendar|application\/ics)\b/i.test(part?.mimeType||'')||/\.ics$/i.test(part?.filename||''))return true;
-  const data=part?.body?.data?Buffer.from(part.body.data,'base64url').toString('utf8').slice(0,24000):'';
-  return (data.match(/https?:\/\/[^\s"'<>()]+/gi)||[]).some(scheduling)||(part?.parts||[]).slice(0,12).some(invitation);
+  const raw=part?.body?.data?Buffer.from(part.body.data,'base64url').toString('utf8').slice(0,24000):'';
+  const data=ownOnly?ownText(raw):raw;
+  return (data.match(/https?:\/\/[^\s"'<>()]+/gi)||[]).some(scheduling)||(part?.parts||[]).slice(0,12).some(child=>invitation(child,ownOnly));
 }
 /** @description Mail text without its character references: one that stands for an apostrophe becomes one, any other a space, so the semicolon that ends a reference is never read as the end of a sentence. @param {string} text @returns {string} */
 function plain(text){return String(text||'').replace(/&(?:#0*39|#x0*27|#8217|#8216|apos|rsquo|lsquo);/gi,"'").replace(/&#?[a-z0-9]{2,8};/gi,' ');}
@@ -130,10 +148,13 @@ function reading(subject,rest,invited=false){
  * @param {Array<{id:number,title:string,company:string,applied_at:string}>} jobs The person's submitted jobs.
  * @returns {object|null} The event to store, or null when the message is no update for any of them.
  */
-function match(message,jobs){
+function match(message,jobs,ownOnly=false){
   const headers=message.payload?.headers||[];
   const header=name=>String(headers.find(h=>h.name.toLowerCase()===name)?.value||'');
-  const subject=header('subject').slice(0,500),said=reading(subject,(message.snippet||'')+'\n\n'+content(message.payload),invitation(message.payload)),text=' '+said.text+' ';
+  const subject=header('subject').slice(0,500);
+  const body=content(message.payload,ownOnly);
+  const said=reading(ownOnly?'':subject,ownOnly?body:(message.snippet||'')+'\n\n'+body,invitation(message.payload,ownOnly));
+  const text=' '+(ownOnly?normal(subject)+' ':'')+said.text+' ';
   const at=Number(message.internalDate),date=Number.isFinite(at)?new Date(at).toISOString():null;
   let kind=said.kind;
   if(!kind||!date)return null;
@@ -149,6 +170,71 @@ function match(message,jobs){
   return {messageId:String(message.id),threadId:String(message.threadId||''),subject,date,kind,
     postingId:candidates.length===1?Number(candidates[0].id):null,
     candidateIds:candidates.map(j=>Number(j.id)),needsReview:candidates.length!==1};
+}
+
+function indexThreads(state,mailbox){
+  const threads=new Map();
+  if(state.threadMailbox===mailbox){
+    for(const link of state.threadLinks||[])threads.set(link.threadId,new Set(link.postingIds));
+  }
+  for(const event of state.events){
+    if(!event.threadId||!event.postingId||event.needsReview||(event.mailbox&&event.mailbox!==mailbox))continue;
+    rememberThread(threads,event);
+  }
+  return threads;
+}
+
+function rememberThread(threads,event){
+  const owners=threads.get(event.threadId)||new Set();
+  owners.add(event.postingId);
+  threads.delete(event.threadId);
+  threads.set(event.threadId,owners);
+}
+
+function saveThreads(state,threads,mailbox){
+  state.threadMailbox=mailbox;
+  state.threadLinks=Array.from(threads).slice(-MAX_THREAD_LINKS).map(([threadId,owners])=>({
+    threadId,postingIds:Array.from(owners),
+  }));
+}
+
+function inThread(message,jobs,owners){
+  if(!owners?.size)return match(message,jobs);
+  const direct=match(message,jobs,true);
+  const subject=String(message.payload?.headers?.find(h=>h.name.toLowerCase()==='subject')?.value||'').slice(0,500);
+  const at=Number(message.internalDate),date=new Date(at);
+  if(!Number.isFinite(date.getTime()))return null;
+  const own=reading('',content(message.payload,true),invitation(message.payload,true));
+  const candidateIds=Array.from(new Set([...owners,...(direct?.candidateIds||[])]))
+    .filter(id=>jobs.some(job=>job.id===id&&at>=timestamp(job.applied_at)-SLACK));
+  if(!candidateIds.length)return null;
+  const postingId=owners.size===1&&candidateIds.length===1&&owners.has(candidateIds[0])?candidateIds[0]:null;
+  const tooEarly=postingId&&at<timestamp(jobs.find(job=>job.id===postingId).applied_at)+SLACK;
+  const kind=(own.kind==='rejected'&&tooEarly?own.otherwise:own.kind)||'reply';
+  return {messageId:String(message.id),threadId:String(message.threadId),subject,date:date.toISOString(),
+    kind,postingId,candidateIds,needsReview:!postingId};
+}
+
+function bumpStatus(db,event,job,events){
+  const prior=events.filter(row=>row!==event&&row.postingId===job.id&&!row.needsReview&&row.kind!=='reply')
+    .reduce((latest,row)=>row.date>latest?row.date:latest,'');
+  const status=event.kind;
+  if(STATUS_RANK[status]>STATUS_RANK[job.status]&&event.date>=prior){
+    const report=db.prepare('UPDATE user_signals SET status=? WHERE posting_id=? AND status=?').run(status,job.id,job.status);
+    if(report.changes)job.status=status;
+  }
+}
+
+function ingest(state,db,jobs,threads,message){
+  const event=inThread(message,jobs,threads.get(String(message.threadId||'')));
+  if(!event)return false;
+  event.mailbox=state.mailbox;
+  if(event.postingId){
+    bumpStatus(db,event,jobs.find(job=>job.id===event.postingId),state.events);
+    if(event.threadId)rememberThread(threads,event);
+  }
+  state.events.splice(state.events.findLastIndex(row=>row.date<=event.date)+1,0,event);
+  return true;
 }
 /**
  * @description Puts right what the earlier reading stored. A stored event of kind "rejected" is relabelled "acknowledged" when its subject reads as a confirmation and its date is earlier than five minutes after the applied_at of every job it was matched to. Such an event's job goes back from "rejected" when nothing else says rejected: the person did not record it (the status route writes manualTracking.status in job-board-state.json; this reader never does) and no other event matched to that job alone is a rejection. It goes back to "interview" when the person recorded one or an interview event is stored, otherwise to "applied". The status is written before the events change, so a failed write is tried again at the next check.
@@ -204,6 +290,81 @@ async function readAgain(state,jobs,api,room){
   }
   if(queue.length)state.readAgain=queue;else delete state.readAgain;
 }
+
+function queueInterviews(state){
+  if(state.interviewRevision>=INTERVIEW_REVISION)return;
+  state.interviewRevision=INTERVIEW_REVISION;
+  const ids=state.events.filter(event=>event.kind==='interview').map(event=>event.messageId).reverse();
+  if(ids.length)state.interviewsToReview=ids;
+}
+
+function correctInterview(dir,db,events,event,kind){
+  if(kind!=='acknowledged')return;
+  const id=event.needsReview?null:event.postingId;
+  const manual=id&&boardState.readBoardState(dir).jobs[id]?.manualTracking?.status;
+  const another=id&&events.some(other=>other!==event&&other.postingId===id&&!other.needsReview&&other.kind==='interview');
+  if(id&&!another&&(!manual||manual==='applied')){
+    db.prepare("UPDATE user_signals SET status='applied' WHERE posting_id=? AND status='interview'").run(id);
+  }
+  event.kind=kind;
+}
+
+async function recheckInterviews(dir,db,state,api){
+  const queue=state.interviewsToReview||[];
+  for(let count=0;count<RECHECK_PER_RUN&&queue.length;count++){
+    const event=state.events.find(row=>row.messageId===queue[0]&&row.kind==='interview');
+    if(event&&(!event.mailbox||event.mailbox===state.mailbox)){
+      const message=await scan.message(api,event.messageId);
+      if(message){
+        const reply=/^(?:re|fw|fwd):/i.test(event.subject);
+        const words=reading(reply?'':event.subject,content(message.payload,reply),invitation(message.payload,reply));
+        correctInterview(dir,db,state.events,event,words.kind);
+      }
+    }
+    queue.shift();
+  }
+  if(!queue.length)delete state.interviewsToReview;
+}
+
+function application(db,id){
+  return db.prepare(`SELECT s.posting_id AS id,p.title,c.name AS company,s.status,s.applied_at
+    FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id JOIN corpus.companies c ON c.id=p.company_id
+    WHERE s.posting_id=? AND s.status IN ('applied','interview','offer','rejected') AND s.applied_at IS NOT NULL`).get(id);
+}
+
+function reviews(state,db){
+  const cache=new Map();
+  return state.events.filter(event=>event.needsReview).slice().reverse().map(event=>{
+    const choices=[];
+    for(const id of new Set(event.candidateIds||[])){
+      if(!cache.has(id))cache.set(id,db?application(db,id):null);
+      const job=cache.get(id);
+      if(job)choices.push({ id:job.id,title:job.title,company:job.company,appliedAt:job.applied_at });
+    }
+    return {messageId:event.messageId,subject:event.subject,kind:event.kind,choices};
+  });
+}
+
+function resolve(dir,db,messageId,postingId){
+  if(checks.has(dir))return {status:409,error:'Email is being checked. Try again when the check finishes.'};
+  if(typeof messageId!=='string'||!messageId||messageId.length>512||!Number.isSafeInteger(postingId)||postingId<1){
+    return {status:400,error:'Choose one of the listed applications.'};
+  }
+  const state=read(dir),event=state.events.find(row=>row.messageId===messageId);
+  if(!event)return {status:404,error:'This reply is no longer on your application list.'};
+  if(!event.needsReview){
+    if(event.postingId===postingId)return {status:200,mail:publicState(state,db)};
+    return {status:409,error:'This reply was already filed.'};
+  }
+  const job=event.candidateIds?.includes(postingId)&&application(db,postingId);
+  if(!job)return {status:409,error:'That application is no longer a choice for this reply.'};
+  const canReject=event.kind!=='rejected'||Date.parse(event.date)>=timestamp(job.applied_at)+SLACK;
+  event.postingId=postingId;event.needsReview=false;
+  if(canReject)bumpStatus(db,event,job,state.events);
+  if(event.threadId&&event.mailbox===state.mailbox)saveThreads(state,indexThreads(state,state.mailbox),state.mailbox);
+  write(dir,state);
+  return {status:200,mail:publicState(state,db)};
+}
 function expectedMailbox(dir){
   const file=path.join(dir,'career_db.json'),s=fs.lstatSync(file);
   if(!s.isFile()||s.isSymbolicLink()||s.size>20*1024*1024)throw Error('Resume profile unavailable');
@@ -211,64 +372,57 @@ function expectedMailbox(dir){
   return String(profile.profile?.email||profile.email||'').trim().toLowerCase();
 }
 function decorate(state,job){return {...job,emailUpdates:state.events.filter(e=>e.postingId===job.id).slice(-5)};}
-function publicState(state){return {mailbox:state.mailbox||null,expectedMailbox:state.expectedMailbox||null,lastCheckedAt:state.lastCheckedAt||null,
+function publicState(state,db){return {mailbox:state.mailbox||null,expectedMailbox:state.expectedMailbox||null,lastCheckedAt:state.lastCheckedAt||null,
   lastSuccessAt:state.lastSuccessAt||null,error:state.error||null,status:state.status||'not-checked',
-  pending:!!(state.pageToken||state.pendingIds?.length),events:state.events.slice(-50).reverse()};}
-async function check(dir,db,fetcher=fetch,now=Date.now()){
+  pending:!!(state.window||state.pageToken||state.pendingIds?.length),events:state.events.slice(-50).reverse(),reviews:reviews(state,db)};}
+
+function liveJobs(db,since,threads){
+  const jobs=db.prepare(`SELECT s.posting_id AS id,p.title,c.name AS company,s.status,s.applied_at FROM user_signals s
+    JOIN corpus.postings_corpus p ON p.id=s.posting_id JOIN corpus.companies c ON c.id=p.company_id
+    WHERE s.status IN ('applied','interview','offer','rejected') AND s.applied_at IS NOT NULL
+      AND julianday(s.applied_at)>=julianday(?) ORDER BY s.applied_at DESC LIMIT 200`).all(since);
+  const missing=new Set(Array.from(threads.values()).flatMap(ids=>Array.from(ids)));
+  for(const row of jobs)missing.delete(row.id);
+  for(const id of missing){const row=application(db,id);if(row)jobs.push(row);}
+  return jobs;
+}
+
+async function runCheck(dir,db,fetcher,now,monotonic,deadline){
   const state=read(dir),checked=new Date(now).toISOString();
-  const api=async(url,gone)=>{
-    const response=await fetcher('https://gmail.googleapis.com/gmail/v1/users/me/'+url,{method:'GET',signal:AbortSignal.timeout(5500)});
-    if(gone&&response.status===404)return null;
-    if(!response.ok)throw Error([401,403].includes(response.status)?'Connect the submission Gmail account with mail read access in Connections.':'Submission mailbox unavailable (HTTP '+response.status+').');
-    return response.json();
-  };
+  const api=scan.reader(fetcher,monotonic,deadline);
+  let connected=false,threads;
   try{
-    repair(dir,db,state);queueReadAgain(state);
+    repair(dir,db,state);queueReadAgain(state);queueInterviews(state);
     const expected=expectedMailbox(dir);state.expectedMailbox=expected;
     const profile=await api('profile');state.mailbox=String(profile.emailAddress||'').toLowerCase();
     if(!expected||state.mailbox!==expected)throw Error('The connected Gmail mailbox must match the submission email on your resume ('+(expected||'email missing')+').');
+    connected=true;
     const since=state.startedAt||(state.startedAt=new Date(now-7*86400000).toISOString());
-    const jobs=db.prepare(`SELECT s.posting_id AS id,p.title,c.name AS company,s.status,s.applied_at FROM user_signals s
-      JOIN corpus.postings_corpus p ON p.id=s.posting_id JOIN corpus.companies c ON c.id=p.company_id
-      WHERE s.status IN ('applied','interview','offer','rejected') AND s.applied_at IS NOT NULL
-        AND julianday(s.applied_at)>=julianday(?) ORDER BY s.applied_at DESC LIMIT 200`).all(since);
-    if(!state.window){state.window={after:Math.floor((state.lastSuccessAt?Date.parse(state.lastSuccessAt)-86400000:now-7*86400000)/1000),before:Math.floor(now/1000)+1};}
-    let room=2;
+    threads=indexThreads(state,state.mailbox);
+    const jobs=liveJobs(db,since,threads);
+    await recheckInterviews(dir,db,state,api);
     if(jobs.length){
-      if(!state.pendingIds?.length){
-        const q='after:'+state.window.after+' before:'+state.window.before+' {application interview "job offer" "offer letter"}';
-        const page=await api('messages?maxResults=10&q='+encodeURIComponent(q)+(state.pageToken?'&pageToken='+encodeURIComponent(state.pageToken):''));
-        state.pendingIds=(page.messages||[]).map(m=>m.id);state.pageToken=page.nextPageToken||null;
-      }
-      // Only two messages per bounded native frame. Keep the remaining page durable before advancing.
-      for(const id of state.pendingIds.slice(0,2)){
-        if(!state.seen.includes(id)){
-          const message=await api('messages/'+encodeURIComponent(id)+'?format=full');room--;
-          const event=match(message,jobs);
-          if(event){
-            if(event.postingId&&!event.needsReview){
-              const status=event.kind==='acknowledged'?'applied':event.kind;
-              const rank={applied:0,interview:1,rejected:2,offer:3};
-              const old=jobs.find(j=>j.id===event.postingId);
-              const prior=state.events.filter(e=>e.postingId===event.postingId&&!e.needsReview).at(-1);
-              if(rank[status]>rank[old.status]&&(!prior||event.date>=prior.date)){
-                db.prepare('UPDATE user_signals SET status=? WHERE posting_id=? AND status=?').run(status,event.postingId,old.status);old.status=status;
-              }
-            }
-            event.mailbox=state.mailbox;state.events.push(event);
-          }
-          state.seen.push(id);
-        }
-        state.pendingIds.shift();
-      }
-    }else{state.pendingIds=[];state.pageToken=null;}
-    if(!state.pendingIds?.length&&!state.pageToken){state.lastSuccessAt=new Date(state.window.before*1000).toISOString();delete state.window;}
-    // Reading again comes after the window is settled, so a failure there never holds the window open.
-    if(jobs.length)await readAgain(state,jobs,api,room);
-    state.lastCheckedAt=checked;state.status='connected';state.error=null;
+      const seen=new Set([...state.seen,...state.events.map(event=>event.messageId)]);
+      await scan.scan(state,api,now,seen,message=>ingest(state,db,jobs,threads,message),()=>threads.size,id=>threads.has(id));
+      await readAgain(state,jobs,api,RECHECK_PER_RUN);
+    }else{
+      delete state.window;delete state.pendingIds;delete state.pageToken;
+    }
+    state.status='connected';state.error=null;
   }catch(error){
-    state.lastCheckedAt=checked;state.status='unavailable';state.error=String(error.message||'Submission email check failed').slice(0,500);
+    const pause=error===scan.OUT_OF_TIME;
+    state.status=pause&&connected?'connected':'unavailable';
+    state.error=pause?(connected?null:'The mail check ran out of time before connecting. Try again.'):String(error.message||'Submission email check failed').slice(0,500);
   }
-  write(dir,state);return publicState(state);
+  state.lastCheckedAt=checked;
+  if(threads)saveThreads(state,threads,state.mailbox);
+  write(dir,state);return publicState(state,db);
 }
-module.exports={read,write,match,decorate,publicState,check,timestamp,reading,repair};
+
+function check(dir,db,fetcher=fetch,now=Date.now(),{clock=()=>performance.now(),deadline}={}){
+  if(checks.has(dir))return checks.get(dir);
+  const pending=runCheck(dir,db,fetcher,now,clock,deadline).finally(()=>checks.delete(dir));
+  checks.set(dir,pending);
+  return pending;
+}
+module.exports={read,write,match,decorate,publicState,check,timestamp,reading,repair,resolve};

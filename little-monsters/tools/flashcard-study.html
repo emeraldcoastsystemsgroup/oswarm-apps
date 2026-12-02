@@ -17,6 +17,7 @@
   6   | maintainer@emeraldcoastsystemsgroup.com   | UX audit (lm-flashcards): the unflipped answer is aria-hidden until the card turns, and the audio buttons move to one toolbar row of 44px targets under the card
   7   | maintainer@emeraldcoastsystemsgroup.com   | Add per-set Shuffle and Term first / Definition first prompt-side controls remembered per set for the learner while keeping SM-2 reviews and XP bound to cardId (RP-LM-04)
   8   | maintainer@emeraldcoastsystemsgroup.com   | A set that could not be read is not an empty deck. A failed read showed "No flashcards yet. Pick a set in My flashcards" with Open my flashcards as its only button, so Study on a set went back to the list in circles (Roger's phone, 2026-11-16, while the cards route answered 500). It now says the set could not be opened, keeps the way back to the list and offers Try again. Guard: tests/lm-flashcard-study-opens.test.cjs
+  9   | maintainer@emeraldcoastsystemsgroup.com   | Keep card actions unavailable during deck loading and preserve native keyboard activation on buttons and links.
   ---------------------------------------------------------------------------
 -->
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
@@ -83,7 +84,7 @@
     <div>
       <div class="lm-eyebrow">Study</div>
       <h1 class="lm-display">One card at a time.</h1>
-      <p class="lm-lead" id="deckTitle">Loading deck…</p>
+      <p class="lm-lead" id="deckTitle" aria-live="polite">Loading deck…</p>
     </div>
   </header>
 
@@ -94,13 +95,13 @@
   </div>
 
   <!-- Prompt side toggle (RP-LM-04) -->
-  <div class="study-side-switch hide" id="promptSideSwitch" role="group" aria-label="Prompt side">
+  <div class="study-side-switch hide" id="promptSideSwitch" role="group" aria-label="Prompt side" inert>
     <button type="button" id="termFirstBtn" data-side="term" aria-pressed="true" onclick="setPromptSide('term')">Term first</button>
     <button type="button" id="defFirstBtn" data-side="definition" aria-pressed="false" onclick="setPromptSide('definition')">Definition first</button>
   </div>
 
   <!-- Flashcard -->
-  <div class="card-container" id="cardContainer" onclick="flipCard()" role="button" aria-label="Flashcard - click or press Space to flip" tabindex="0">
+  <div class="card-container" id="cardContainer" onclick="flipCard()" role="button" aria-label="Flashcard - click or press Space to flip" tabindex="0" inert>
     <div class="card-inner" id="cardInner">
       <div class="card-face card-front">
         <div class="card-label" id="frontLabel">Term</div>
@@ -116,7 +117,7 @@
   </div>
 
   <!-- One row of card tools under the card (the faces' own buttons overlapped each other). -->
-  <div class="study-tools" id="studyTools" role="toolbar" aria-label="Card tools">
+  <div class="study-tools" id="studyTools" role="toolbar" aria-label="Card tools" inert>
     <button type="button" class="lm-btn lm-btn-ghost" id="readFrontBtn" aria-label="Read aloud" onclick="speakCard('front')">&#128264;<span class="tool-word">&nbsp;Read aloud</span></button>
     <button type="button" class="lm-btn lm-btn-ghost voice-answer-btn" id="voiceAnswerBtn" aria-label="Speak answer" onclick="startVoiceAnswer()">&#127908;<span class="tool-word">&nbsp;Speak answer</span></button>
     <button type="button" class="lm-btn lm-btn-ghost" id="readBackBtn" aria-label="Read answer" onclick="speakCard('back')" disabled>&#128264;<span class="tool-word">&nbsp;Read answer</span></button>
@@ -261,6 +262,12 @@ async function titleFor(id) {
 /** The rows a deck shows; the empty and failed states hide them. */
 var STUDY_ROWS = ['cardContainer', 'promptSideSwitch', 'studyTools', 'progressRow', 'tapHint', 'statsRow'];
 
+function setCardControlsReady(ready) {
+  ['cardContainer', 'promptSideSwitch', 'studyTools'].forEach(function (id) {
+    document.getElementById(id).inert = !ready;
+  });
+}
+
 /** Put the empty block's icon and heading in place: it says "no cards" or "could not be opened". */
 function emptyHeading(icon, title) {
   STUDY_ROWS.forEach(function (id) { document.getElementById(id).classList.add('hide'); });
@@ -374,6 +381,10 @@ function setPromptSide(side) {
 
 /** Load a flashcard deck from the API. Shows the empty state if no sets exist, and says so when a read fails. */
 async function loadDeck() {
+  setCardControlsReady(false);
+  document.getElementById('deckTitle').textContent = 'Loading deck…';
+  document.getElementById('cardFront').textContent = 'Loading…';
+  document.getElementById('cardInner').classList.remove('flipped');
   var params = new URLSearchParams(window.location.search);
   setId = params.get('setId');
   classId = params.get('classId');
@@ -434,6 +445,7 @@ async function loadDeck() {
   document.getElementById('deckTitle').textContent = (title || 'Study deck') + ' — ' + originalDeck.length + (originalDeck.length === 1 ? ' card' : ' cards');
   applyDeckOrder();
   showCard();
+  setCardControlsReady(true);
 }
 
 /** Display the current card (front side). */
@@ -555,7 +567,7 @@ function setFaces(flipped) {
 
 /** Flip the card to show the answer. */
 function flipCard() {
-  if (isFlipped) return;
+  if (isFlipped || !deck[currentIndex]) return;
   isFlipped = true;
   stopVoiceAnswer();
   document.getElementById('cardInner').classList.add('flipped');
@@ -586,6 +598,7 @@ function showHint() {
 /** Record answer and advance. Sends review to SM-2 API. */
 function answer(score) {
   var card = deck[currentIndex];
+  if (!card || !isFlipped) return;
 
   if (score === 0) {
     reviewing++;
@@ -704,8 +717,7 @@ function restartDeck() {
 
 // ── Keyboard Shortcuts (ADHD: reduce friction, study faster) ──
 document.addEventListener('keydown', function(e) {
-  // Don't capture if typing in an input
-  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (!deck[currentIndex] || e.target.closest?.('a, button, input, textarea, select, summary, [contenteditable]')) return;
 
   switch (e.key) {
     case ' ':       // Space = flip card

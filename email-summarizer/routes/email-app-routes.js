@@ -1,3 +1,10 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ */
 "use strict";
 /**
  * Email Routes — Email Summarizer app surface (Intelligent Communication, ADR-037).
@@ -221,7 +228,7 @@ async function openMailbox(req, res, ctx, options = { yahooFallback: false }) {
     if (choice.provider === 'yahoo') {
         if (ctx.imapMail)
             return yahooMailbox(ctx.imapMail, sub, false);
-        res.status(501).json({ error: 'provider_unavailable', provider: 'yahoo', message: 'This oshal core has no Yahoo Mail reader.' });
+        res.status(501).json({ error: 'provider_unavailable', provider: 'yahoo', message: 'This Open Swarm core has no Yahoo Mail reader.' });
         return null;
     }
     const connection = await (0, mail_provider_1.selectMailConnection)(choice.provider, await mailTokenLookup(ctx, sub), (provider, err) => logger.error({ err, provider }, 'Mailbox token could not be refreshed'));
@@ -265,7 +272,7 @@ function demoMailbox(ctx, sub) {
 function yahooUnsupported(what) {
     return Promise.reject(new mail_provider_1.MailboxRefusal(400, 'yahoo', {
         error: 'not_supported_for_provider',
-        message: `${what} is not available for Yahoo Mail: oshal reads Yahoo inboxes read-only (list, digest and summary).`,
+        message: `${what} is not available for Yahoo Mail: Open Swarm reads Yahoo inboxes read-only (list, digest and summary).`,
     }));
 }
 /**

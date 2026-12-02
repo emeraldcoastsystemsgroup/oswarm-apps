@@ -14,6 +14,8 @@
 # 9 | maintainer@emeraldcoastsystemsgroup.com | 0.4.5: register phone-first-screen (lane mobilesweep2).
 # 10 | maintainer@emeraldcoastsystemsgroup.com | Register paced project polling and protection against stale replies repainting a newer revision.
 # 11 | maintainer@emeraldcoastsystemsgroup.com | Render the registered regression expectation as a string in the installed Test Lab.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Register duplicate Blender labels and stable import source selection across refresh.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | Cover the stock Godot 2-D starter opening on Run and blocking its empty 3-D preview attempt.
 version: 1
 cases:
   - id: safe-object-operations
@@ -376,11 +378,13 @@ cases:
       files:
         - tests/first-screen.browser.test.mjs
     expected:
+      - APP-SCENE-2D-STARTER-PREVIEW-001 opens the stock 2-D game on Run, explains why the first 3-D preview is unavailable after reopen, and restores Render after a saved revision with 3-D content.
       - Render preview, Run, Run Blender, Call, Import, Undo, Save and Set keyframe are disabled before a project is open; no request names a missing project.
       - One press on 3D scene posts a godot/3d project titled Untitled scene and one preview; the preview line shows the revision, never "No preview yet".
       - The list is newest first with exactly one New, at the bottom right of the work on desktop and above the bottom bar on a phone.
       - A concierge turn begun with no project open opens the one project it made; with two made the list shows them and none is opened.
       - MEDIA-SCENE-PROJECT-POLL-001 verifies that a held project read prevents overlapping polls. A newer explicit refresh stays visible when the older reply arrives.
+      - MEDIA-SCENE-IMPORT-SOURCE-001 distinguishes matching Blender titles and preserves the chosen project ID through refresh and import.
     prerequisites:
       - runner:node
       - runtime:playwright

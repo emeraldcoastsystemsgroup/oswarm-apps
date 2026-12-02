@@ -6,6 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Serve the native Ambient Recall workspace (/api/person-model/app) and bounded UI assets inside the caller's authenticated package mount.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Add Continuous Profile Learning and Eavesdrop Business Cards endpoints (GET/POST /api/person-model/profile-cards, GET/POST /api/person-model/recall) backed by OSHAL_PACKAGE_DATA_DIR.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.2.3: no house identifier in the defaults (open-work audit 2026-11-10): the owner's address comes only from OSHAL_OWNER_ADDRESS (no address fact without it), and the sample household facts and cards name no street address, no LAN address, no room device name and no real phone number. Guarded store-wide by scripts/no-house-identifiers.test.mjs.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 import fs from 'node:fs';
@@ -85,7 +86,7 @@ function defaultSelfProfile() {
       { id: 'fact-org', category: 'work', text: 'Founder of Emerald Coast Systems Group (Verified Workspace Operator)', source: 'continuous-learning', learnedAt: stamp },
       { id: 'fact-dev', category: 'preference', text: 'Prefers high-effort reasoning in Blue Developer mode with 30-minute thinking ceiling and instant <100ms Blue/Green promotion', source: 'continuous-learning', learnedAt: stamp },
       { id: 'fact-invariant', category: 'architecture', text: 'Core platform invariant: Every workflow is a ticket, and every ticket is a workflow', source: 'continuous-learning', learnedAt: stamp },
-      { id: 'fact-home', category: 'household', text: 'Smart Home devices include a refrigerator with an inside camera and a TV with the oshal app', source: 'continuous-learning', learnedAt: stamp },
+      { id: 'fact-home', category: 'household', text: 'Smart Home devices include a refrigerator with an inside camera and a TV with the Open Swarm app', source: 'continuous-learning', learnedAt: stamp },
     ],
   };
 }

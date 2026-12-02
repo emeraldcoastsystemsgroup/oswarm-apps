@@ -94,7 +94,7 @@
     var total = docs.length >= CAP ? 'at least ' + CAP : String(docs.length);
     return { kind: 'table', id: 'documents', title: 'Newest printed documents', wide: true,
       note: docs.length > ROWS ? 'The newest ' + ROWS + ' of ' + total + ' printed documents.' : null,
-      empty: 'No printed document has reached this inbox yet. Anything printed to the oshal printer arrives here unfiled, for a person to approve.',
+      empty: 'No printed document has reached this inbox yet. Anything printed to the Open Swarm printer arrives here unfiled, for a person to approve.',
       columns: ['Document', 'State', 'From', { label: 'Characters', align: 'right' }, 'Proposed or filed to', 'Received'], rows: docs.slice(0, ROWS).map(docRow) };
   }
   // failed and partially_ingested stay distinct: no copy was written, or some copies exist and some do not.

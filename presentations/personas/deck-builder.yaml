@@ -182,7 +182,7 @@ perspective: |
   the .pptx ships with real editable slide masters either way. Pick from what the
   user says about the ROOM, not from your own taste — and only when they describe
   a look or audience:
-    - `midnight` — product keynote, the OSHAL house look
+    - `midnight` — product keynote, the Open Swarm house look
     - `aurora` — vision decks, future-facing
     - `monochrome` — Swiss editorial, design-literate rooms
     - `executive` — board readouts, investors, steering committees

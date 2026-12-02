@@ -50,6 +50,7 @@
 # 2026-11-25 18:00:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.22.9 (Roadmap #12, many more cutaways): add shared ui/cutaway-beats.js and lib/dnd-cutaway-beats.js classifying six big combat beats (nat20, nat1, first-blood, hero-down, level-up, boss-reveal) for keyed generated art while reserving cheap local CSS/DOM transitions for common beats (hit, miss, spell, heal, advance), enforce a per-campaign cutaway cap (default 20, bounded 1..50) after deduplication and before image provider calls in lib/dnd-media-service.js, expose read-only seat-checked GET /api/dnd/cutaway-budget and live cutawayBudget on GET /state and GET /playback, and display the visible Art X/20 budget badge and non-blocking local beat banner in the tabletop UI. No new route mounts, schema migrations, or permission changes.
 # 2026-11-26 01:55:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.22.10 (Roadmap #1, game-neutral tabletop runtime): extract game-neutral lib/tabletop-runtime.js behind a versioned GameDefinition v1 contract and session/seat/turn/shared-roll/story/media/rewind delegation loops with zero D&D-specific rules or imports, register D&D 5e SRD (dnd-5e-srd) as the first ruleset pack in lib/dnd-ruleset-pack.js, expose authenticated read-only GET /api/dnd/runtime under the existing /api/dnd mount, and prove runtime neutrality with a synthetic starship-skirmish second pack and static leakage guard. No new route mounts, schema migrations, or permission changes.
 # 2026-11-28 01:45:00 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
+# 2026-12-01 11:42:00 | maintainer@emeraldcoastsystemsgroup.com | 0.22.12: repair native join-by-code and distinguish matching saved campaign titles.
 #
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL App Package — Dungeon Master (AI D&D at the table)
@@ -97,7 +98,7 @@ description: >-
   companions follow an explicit move, action, target, dice, result, and advance loop with
   natural narration, saved characters, multiplayer join codes, playback, and rewind. Open SRD
   5.1 (CC-BY).
-version: 0.22.10
+version: 0.22.12
 
 # ADR-139 wave 2 — "Send to…" destination (open mode): a D&D Beyond PDF or JSON export from
 # anywhere in the swarm imports through the table's existing lane and lands in My Characters.
@@ -234,6 +235,7 @@ migrations:
   - migrations/004-character-library.sql
   - migrations/005-roll-events.sql
   - migrations/006-owner-rls.sql
+  - migrations/007-package-join-setting.sql
 
 # The native kernel does not run procedural SQL. It applies the list above except
 # these; the PostgreSQL runtime reads only `migrations:` and still applies all six.
@@ -244,6 +246,10 @@ nativeMigrations:
   - id: migrations/006-owner-rls.sql
     native: skip
     reason: "Its triggers only stamp owner_sub/member_subs and its policies scope rows by caller GUCs; routes write owner_sub explicitly and the native per-person scope enforces ownership."
+
+  - id: migrations/007-package-join-setting.sql
+    native: skip
+    reason: "This only updates the legacy PostgreSQL policies from migrations/006-owner-rls.sql, which the native kernel does not install."
 
 # Read-the-story-aloud requires the configured natural server provider; the game
 # reports narration unavailable instead of falling back to a robotic browser voice.

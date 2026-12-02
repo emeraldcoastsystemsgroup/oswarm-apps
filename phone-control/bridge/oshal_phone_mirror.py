@@ -7,6 +7,7 @@
 # 2 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0: Android screen/UI/app helpers, adb file/clipboard verbs, mirror-ui screen text coordinates, Fire TV LAN scan & verified APK staging/install, and line-buffered BT.709 8fps UxPlay AirPlay pipeline.
 # 3 | maintainer@emeraldcoastsystemsgroup.com | 1.4.1: detect uniform-black protected DRM surfaces and asleep screens in adb-frame, report activePackage and activeActivity, and recover seamlessly from rotated Android Wireless Debugging TLS ports.
 # 4 | maintainer@emeraldcoastsystemsgroup.com | 1.4.2: normalize com.oshal.orbit to com.oshal.remote in verb_adb_install_apk, auto-recover from INSTALL_FAILED_UPDATE_INCOMPATIBLE, and pass optional serverUrl + joinCode/bearerToken extras to SignInActivity for zero-touch provisioning.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
 """Frame, AirPlay, screen UI, file transfer, clipboard, and TV APK helpers for oshal_phone_bridge.py."""
 
 from concurrent.futures import ThreadPoolExecutor
@@ -367,7 +368,7 @@ def verb_adb_clipboard_set(ctx, args):
 
 def receiver_name():
     host = (socket.gethostname() or 'computer').split('.')[0].strip()[:32] or 'computer'
-    return f'OSHAL Mirror ({host})'
+    return f'Open Swarm Mirror ({host})'
 
 
 def prepend_env(env, key, folders):
@@ -813,7 +814,7 @@ def resolve_apk_for_install(ctx, args):
     if raw_stage == 'local':
         local = find_local_tv_apk(prefer_android=bool(args.get('preferAndroid')))
         if not local:
-            raise ctx.Refusal('stage_missing', 'No signed oshal companion APK was found on this computer.')
+            raise ctx.Refusal('stage_missing', 'No signed Open Swarm companion APK was found on this computer.')
         expected = str(args.get('sha256') or '').strip().lower()
         if expected and local['sha256'] != expected:
             raise ctx.Refusal('sha256_mismatch', 'Local companion APK checksum did not match expected sha256.')
@@ -874,7 +875,7 @@ def verb_adb_install_apk(ctx, args):
     if 'unauthorized' in low or 'authenticate' in low:
         raise ctx.Refusal('device_unauthorized', 'Look at your Fire TV screen and tap Allow USB debugging using your Fire TV remote or phone remote app.', adb=text[-300:])
     if 'offline' in low or ('not found' in low and 'device' in low):
-        raise ctx.Refusal('device_offline', f'The TV at {serial} is not connected now. Press Load oshal TV again.', adb=text[-300:])
+        raise ctx.Refusal('device_offline', f'The TV at {serial} is not connected now. Press Load Open Swarm TV again.', adb=text[-300:])
     if code or 'success' not in low:
         if cleanup and os.path.isfile(apk_path):
             os.remove(apk_path)

@@ -12,6 +12,7 @@
 # 2 | maintainer@emeraldcoastsystemsgroup.com | 1.13.0 (T79): the read also answers the TV's model and maker from two
 #   getprop reads, keeping only a plain name; a property it cannot read, or one that is not a plain name, is left out
 #   and never fails the read; still nothing is pressed, woken or opened.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Update expected TV app display name to Open Swarm TV app (BRAND-4).
 """Tests for oshal_phone_apps.py: which streaming apps an Android or Fire TV has (stdlib unittest, no TV)."""
 
 import base64
@@ -86,7 +87,7 @@ class TvApps(unittest.TestCase):
             {'key': 'netflix', 'name': 'Netflix', 'package': 'com.netflix.ninja'},
             {'key': 'prime', 'name': 'Prime Video', 'package': 'com.amazon.firebat'},
             {'key': 'youtube', 'name': 'YouTube', 'package': 'com.amazon.firetv.youtube'},
-            {'key': 'oshal', 'name': 'oshal TV app', 'package': 'com.oshal.remote'}])
+            {'key': 'oshal', 'name': 'Open Swarm TV app', 'package': 'com.oshal.remote'}])
         self.assertEqual(reply['unknownCount'], 4)
         self.assertEqual((reply['kind'], reply['action'], reply['serial']), ('android-tv', 'tv_apps', SERIAL))
         self.assertEqual((reply['model'], reply['maker']), ('AFTMD001', 'Amazon'))
@@ -156,7 +157,7 @@ class TvApps(unittest.TestCase):
             self.assertEqual(known[key][1][:len(packages)], packages, f'{key}: the packages Open a Link opens come first')
         for key, (package, _search) in play.SEARCH.items():
             self.assertIn(package, known[key][1], f'{key}: the package Play a Show drives')
-        self.assertEqual(apps.KNOWN_APPS[-1], ('oshal', 'oshal TV app', (links.OSHAL_TV_APP,)))
+        self.assertEqual(apps.KNOWN_APPS[-1], ('oshal', 'Open Swarm TV app', (links.OSHAL_TV_APP,)))
         self.assertIn('tv_apps', lan.ACTIONS)
 
     def test_package_lines_are_read_and_anything_else_is_ignored(self):

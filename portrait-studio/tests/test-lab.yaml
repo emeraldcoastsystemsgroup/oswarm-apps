@@ -5,6 +5,7 @@
 # 1 | maintainer@emeraldcoastsystemsgroup.com | 1.17.8 (Roger, 2026-11-17, production: Create's Portrait screen opened Create's concierge): register one-chat-window (every concierge entry on Portrait Studio, alone and as Create's Portrait screen, on the studio and on Your portraits, opens Portrait Studio's own chat window), and restate studio-steps and durable-source-projects for the page's own concierge.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | 1.17.10: register portrait-tool-parity and portrait-gallery-parity test suites covering CREATE-TOOL-PORTRAIT-01, -02, -03, and -09.
 # 3 | maintainer@emeraldcoastsystemsgroup.com | Name Tier-B API tool portrait-studio-source-list on its backing durable-source-projects case (AGY-24).
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Register real browser recovery for unreadable photos while keeping an existing crop.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -274,6 +275,7 @@ cases:
       - Generate is drawn, on screen and uncovered at Step 3 for everyone; without the create permission or without an image model it is disabled with one line beside it saying why and what makes it work (Roger, 2026-11-06, F15).
       - The stepper is numbered circles with the current step filled; Step 1 names the next two steps; each step bar is marked data-ef-floating; the native kernel's asleep answer shows the line beside Generate.
       - A press whose first answer only woke the image model waits for it and sends the same portrait once more, removing the empty record the wake left.
+      - APP-PORTRAIT-PHOTO-DECODE-001 names invalid PNG and HEIC files, keeps an existing crop and makes no generation request.
       - "Uploading landscape or tall portrait photos keeps Step 1's crop canvas bounded (<=460x340px) with Next: Style on screen, and Step 3 pairs a live cropped/generated preview beside a two-column minor-adjustment grid with Generate on screen."
     prerequisites: [runner:node, browser:chromium, source:core-dependencies, source:kernel-shared-ui]
     sideEffects: none

@@ -396,7 +396,7 @@ function renderUpload() {
       <div id="upmsg" style="margin-top:12px;font-size:13px;"></div>
       <div id="dbxSection"><div id="dbxOffer" hidden>
         <h2 style="margin-top:22px">Or · Pick up from Dropbox</h2>
-        <div class="sub" style="margin-bottom:10px">If you told Takeout to deliver to Dropbox (or dropped the zip in your OSHAL Dropbox folder), grab it here.</div>
+        <div class="sub" style="margin-bottom:10px">If you told Takeout to deliver to Dropbox (or dropped the zip in your Open Swarm Dropbox folder), grab it here.</div>
         <button class="btn ghost" id="dbxBtn" hidden>Find my Takeout in Dropbox</button>
         <div id="dbxList" style="margin-top:12px;"></div>
       </div></div>
@@ -459,7 +459,7 @@ async function listDropbox() {
     const r = await fetch('/api/takeout/dropbox/list');
     const j = await r.json();
     if (!r.ok) { box.innerHTML = '<span class="err"></span>'; box.firstChild.textContent = refusalText(j, 'Dropbox could not be read (HTTP ' + r.status + ').'); return; }
-    if (!j.candidates || !j.candidates.length) { box.innerHTML = '<span class="sub">No .zip files found in your OSHAL Dropbox folder yet. Deliver your Takeout there (or drop the zip in), then try again.</span>'; return; }
+    if (!j.candidates || !j.candidates.length) { box.innerHTML = '<span class="sub">No .zip files found in your Open Swarm Dropbox folder yet. Deliver your Takeout there (or drop the zip in), then try again.</span>'; return; }
     box.innerHTML = j.candidates.map((c, i) =>
       `<div class="stat" style="display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:8px">
          <div><div class="l">${c.looksLikeTakeout ? '📦 Takeout' : 'zip'}</div><strong>${c.name}</strong> <span class="sub">${c.size ? (c.size/1048576).toFixed(0)+' MB' : ''}</span></div>

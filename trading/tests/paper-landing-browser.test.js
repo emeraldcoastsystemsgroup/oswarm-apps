@@ -8,6 +8,7 @@
  * 2026-10-25 | maintainer@emeraldcoastsystemsgroup.com | Assert that the real-capital headline excludes the paper book while its separate balance and holdings remain visible.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.57.0: the first screen is drawn from saved records, so this host also serves the shipped paper routes (GET /paper/today) and the paper book first shows as a card that says it is simulated and running; the tile, the hero and the rollup this test has always checked are reached by opening the screen's closed section "Balances and holdings, read from your broker now". Every earlier check stays.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.58.0: the saved-record cards are the Accounts screen's Trading status tab (it opens on the portfolio overview), so the page opens ?view=accounts&sub=status. Every earlier check stays.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Update expected World archive chart note to Open Swarm's World archive (BRAND-4).
  */
 'use strict';
 
@@ -108,7 +109,7 @@ test('with no Schwab the landing shows the paper book, and its chart draws the W
   await row.click();
   const note = page.locator('.chart-note');
   await note.waitFor();
-  assert.match(await note.textContent(), /Stored prices from oshal's World archive/);
+  assert.match(await note.textContent(), /Stored prices from Open Swarm's World archive/);
   assert.ok(await page.locator('#focChart canvas').count() > 0, 'the chart drew');
   assert.doesNotMatch(await page.locator('#focChart').innerText(), /chart unavailable/i);
   await page.waitForFunction(() => /needs no broker/.test(document.body.innerText));

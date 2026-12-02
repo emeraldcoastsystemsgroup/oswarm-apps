@@ -21,6 +21,7 @@
  *                     |                             | shaded solid and an alpha-blended point cloud want
  *                     |                             | opposite render state and copying that block verbatim
  *                     |                             | yields a mesh with no depth buffer at all.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 /* global window, document */
@@ -499,7 +500,7 @@
     var count = mesh.triangles.length;
     var buffer = new ArrayBuffer(84 + 50 * count);
     var view = new DataView(buffer);
-    var header = 'oshal blade studio binary STL - ' + count + ' facets';
+    var header = 'Open Swarm blade studio binary STL - ' + count + ' facets';
     for (var h = 0; h < 80; h += 1) {
       var code = h < header.length ? header.charCodeAt(h) : 0x20;
       view.setUint8(h, code > 0 && code < 0x80 ? code : 0x20);
@@ -539,7 +540,7 @@
     var k = scale || 1;
     var object = sanitizeSolidName(name);
     var lines = [
-      '# oshal blade studio OBJ export',
+      '# Open Swarm blade studio OBJ export',
       '# vertices ' + mesh.vertices.length + ' triangles ' + mesh.triangles.length,
       'o ' + object
     ];
@@ -574,7 +575,7 @@
     var name = sanitizeSolidName(opts.name).replace(/[.-]/g, '_');
     var params = opts.parameters || {};
     var lines = [
-      '// oshal blade studio - OpenSCAD export (millimetres)',
+      '// Open Swarm blade studio - OpenSCAD export (millimetres)',
       '// The parameters below are the design inputs this solid was built from. They are here to',
       '// stay readable and editable in CAD; the polyhedron() is the BAKED loft, so changing a',
       '// parameter documents intent rather than re-lofting the blade.',

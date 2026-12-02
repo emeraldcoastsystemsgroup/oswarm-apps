@@ -1,3 +1,10 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ */
 "use strict";
 /**
  * Single-stock research, watchlist and pinned lots (ADR-138) — the operator's "look at ONE stock"
@@ -100,14 +107,14 @@ const MOVERS_DEFAULT_LIMIT = 15;
 const MOVERS_MAX_LIMIT = 50;
 const MOVERS_BARS = 30;
 /** The honest label for what the movers universe actually spans (no holdings — the rail is quote-only). */
-const MOVERS_SOURCE = 'oshal universe + your watchlist';
+const MOVERS_SOURCE = 'Open Swarm universe + your watchlist';
 /** The free-IEX data-lag caveat carried on every non-empty board. */
 const MOVERS_NOTE = 'End-of-last-session daily closes on the free IEX feed — not intraday real-time.';
 /** What an empty batch says instead of inventing rows. */
 const MOVERS_UNAVAILABLE_NOTE = 'Market data unavailable right now.';
 /** The movers board's source and note when it ranks the World archive's stored day closes. */
-const MOVERS_ARCHIVE_SOURCE = 'oshal universe + your watchlist (World price archive)';
-const MOVERS_ARCHIVE_NOTE = 'From oshal\'s World price archive (Yahoo chart, collected on its own schedule): each name\'s latest stored price against the previous session\'s last stored price. Not live quotes.';
+const MOVERS_ARCHIVE_SOURCE = 'Open Swarm universe + your watchlist (World price archive)';
+const MOVERS_ARCHIVE_NOTE = 'From Open Swarm\'s World price archive (Yahoo chart, collected on its own schedule): each name\'s latest stored price against the previous session\'s last stored price. Not live quotes.';
 /** Ask the screener for more rows than the board shows, because the stated filters remove some. */
 const MOVERS_SCREENER_OVERFETCH = 3;
 /** What the screener board actually spans — printed beside the vendor's label, never implied. */

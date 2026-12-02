@@ -1,6 +1,7 @@
 /** CHANGE LOG: 2026-11-05 | maintainer@emeraldcoastsystemsgroup.com | Recheck the exact owned source-change permission without granting processing or worker configuration. */
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Owner-bound CAS caption intentions, genuine worker acknowledgements, training readiness and cosmetic character metadata; trained model/identity anchors remain immutable.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | A staged original has desired caption text and no confirmed worker caption or revision.
  */
 import { Router, type Request, type Response } from 'express';
 import { createHash, randomUUID } from 'node:crypto';
@@ -115,14 +116,16 @@ const answer = (res: Response, error: unknown) => res.status(error instanceof Ca
   message: error instanceof CaptionError ? error.message : 'The saved editor source is unavailable. Your field edit was kept.'
 });
 function publicImage(image: any, state: any) {
+  const importReady = image.status === 'ready';
   return {
     id: String(image.id),
     filename: image.filename,
     caption: state?.caption ?? image.caption,
-    applied_caption: image.caption,
+    status: image.status,
+    applied_caption: importReady ? image.caption : null,
     caption_revision: Number(state?.caption_revision ?? 0),
-    applied_revision: Number(state?.applied_revision ?? 0),
-    caption_status: state?.status ?? (image.status === 'ready' ? 'applied' : image.status)
+    applied_revision: importReady ? Number(state?.applied_revision ?? 0) : null,
+    caption_status: importReady ? (state?.status ?? 'applied') : image.status
   };
 }
 export async function decorateCaptionImages(ctx: AppContext, characterId: string, images: any[]): Promise<any[]> {
@@ -233,7 +236,7 @@ export function createCaptionEditorRoutes(ctx: AppContext, deps: DatasetRouteDep
           save: 'PATCH /dataset/:imageId/caption',
           retry: 'POST /dataset/:imageId/caption/retry',
           required: ['subject', 'baseRevision'],
-          rules: ['Read actual saved image ID and revision; never guess identities.', 'Only acknowledged worker bytes advance applied_revision.', 'Pending captions block training; trained weights remain immutable.']
+          rules: ['Read actual saved image ID and revision; never guess identities.', 'An unapplied original import has no applied caption or applied revision.', 'Only acknowledged worker bytes advance applied_revision.', 'Pending captions block training; trained weights remain immutable.']
         },
         identity: {
           path: '/characters/:subject/editor',

@@ -21,6 +21,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Initial: tokens rendered and an unknown token rejecting its section only; the computed document set stored in one batched INSERT with per-document versions; stale documents marked on the list and the read and re-rendered for print and export; plan.docx free of Markdown markers and tokens through the real Office renderer.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Sweep 14: the rejected section no longer prints the cited machine name; it reads "cited a figure the model did not compute".
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Compare the real DOCX route across request clocks while the saved model stays current.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -203,6 +204,9 @@ test('plan.docx carries no Markdown markers and no figure tokens through the rea
   const { venture } = await computedVenture('sweep10-docx light');
   const out = await get('GET /ventures/:id/export/plan.docx', { id: venture.id });
   assert.equal(out.code, 200, JSON.stringify(out.body).slice(0, 300));
+  const repeated = await get('GET /ventures/:id/export/plan.docx', { id: venture.id });
+  assert.equal(repeated.code, 200, JSON.stringify(repeated.body).slice(0, 300));
+  assert.deepEqual(repeated.body, out.body, 'the same saved plan must satisfy the native share digest');
   const JSZip = require(path.join(NM, 'jszip'));
   const xml = await (await JSZip.loadAsync(out.body)).file('word/document.xml').async('string');
   const text = xml.replace(/<[^>]+>/g, ' ');

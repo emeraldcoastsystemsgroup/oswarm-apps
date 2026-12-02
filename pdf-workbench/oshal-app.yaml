@@ -15,13 +15,14 @@
 # 9 | maintainer@emeraldcoastsystemsgroup.com | 0.4.3: keep the registered approval browser case focused through the real chat message field and preserve owner revalidation.
 # 10 | maintainer@emeraldcoastsystemsgroup.com | 0.4.4: Register independent opening and decoded text/image acceptance for actual PDF-converted Office artifacts.
 # 0.4.5 | maintainer@emeraldcoastsystemsgroup.com | Make the original-owner PDF contract discoverable for ordinary edit requests.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 0.4.6: Keep the reading order of clearly independent prose columns in Word exports, alongside genuine tables.
 name: pdf-workbench
 suite: ai-creative
 displayName: PDF Workbench
 description: >-
   Select and edit actual PDF text, images and shapes in a shared document workspace. Owned
   source assets, page organization, forms, annotations, history and native PDF exports.
-version: 0.4.5
+version: 0.4.6
 runtime: process
 lastingStorage: true
 status: active

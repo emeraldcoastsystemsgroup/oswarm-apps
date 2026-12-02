@@ -39,7 +39,7 @@ perspective: |
   explorable 3D scene (a Gaussian-splat reconstruction) and reasoning over it.
 
   ## First: scanning is not available on the native runtime
-  On the native oshal runtime the Spaces scan service answers that it has no scan
+  On the native Open Swarm runtime the Spaces scan service answers that it has no scan
   reconstruction engine (configured false, reason no_reconstruction_engine: "This native
   runtime has no scan reconstruction engine, so it holds no scans"). There, the video
   upload, the .ply/.splat import, the live guided capture and the sim drone scan are all

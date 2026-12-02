@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | phone-control 1.4.1 unit, Python bridge, and Chromium suite: verifies studio toolbar (#syncDeviceBtn, single #sessionMirrorBtn, #fullscreenStageBtn + Escape exit, #toggleConciergeBtn), BLE 0x1801/connect_bonded/ble-sync + non-flooding AssistiveTouch swipes, pre-mirror stage touchpad gestures, Fire TV protectedSurface notice + TV keyboard navigation + fast frame wakeups, zero default /api/rdp/sessions polling, and guided Android pairing IP prefill.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.20.3: assert #phoneConciergeWindow bottom-pinned geometry in the 340px studio rail now that the bespoke #conciergeComposer is replaced by jarvis-chat-frame.js.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Update expected AirPlay mirror receiver name to Open Swarm Mirror while keeping OSHAL-KB peripheral identifier (BRAND-4).
  */
 'use strict';
 
@@ -141,7 +142,7 @@ function replyForBridgeCall(verb, args) {
     adb: { ready: true, version: '34.0.4', devices: [{ serial: '192.168.1.60:5555', state: 'device', model: 'AFTMD001', wireless: true }] },
     bluetooth: { ready: true, adapter: { address: 'AA:BB:CC:DD:EE:FF', name: 'Spark' }, bluez: '5.72' },
     ble: { registered: true, advertising: true, phones: [{ address: '7C:4B:26:2B:6C:02', name: 'iPhone', paired: true, connected: true }] },
-    mirror: { ready: true, version: '1.68.2', running: false, receiverName: 'OSHAL Mirror (Spark)', hasFrame: false, message: 'AirPlay ready' },
+    mirror: { ready: true, version: '1.68.2', running: false, receiverName: 'Open Swarm Mirror (Spark)', hasFrame: false, message: 'AirPlay ready' },
     tvApk: { file: 'Open-Swarm-FireTV-0.7.3-arm64-v8a.apk', bytes: 5120000, sha256: 'abcd1234' },
     ffmpeg: true, readAt: Date.now()
   };
@@ -394,7 +395,7 @@ test('iPhone AI Office studio workspace (1440x900): pinned-bottom composer (<=20
   assert.equal(await page.locator('#iosMirrorBar').isHidden(), true);
   assert.equal(await page.locator('#quickMirrorBtn').isHidden(), true);
   assert.equal((await page.locator('#sessionMirrorBtn').textContent()).trim(), 'Start mirroring');
-  await page.waitForFunction(() => (document.getElementById('iosStageGuide')?.textContent || '').includes('OSHAL Mirror (Spark)'));
+  await page.waitForFunction(() => (document.getElementById('iosStageGuide')?.textContent || '').includes('Open Swarm Mirror (Spark)'));
   assert.equal(await page.locator('#iosStageGuide').isHidden(), false);
   assert.match(await page.locator('#iosStageGuide').textContent(), /Step 1 \(See Screen\)/);
   assert.match(await page.locator('#iosStageGuide').textContent(), /OSHAL-KB/);

@@ -62,7 +62,7 @@ rating:
       degrade: disable
 displayName: CAD Studio
 description: "Build parametric CAD parts with selectable base and feature properties, native geometry rebuilds and STEP exports."
-version: 0.5.11
+version: 0.5.12
 status: active
 scope: person
 

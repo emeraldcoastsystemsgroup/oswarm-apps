@@ -32,7 +32,7 @@ description: >-
   Upload your YouTube Takeout watch history for each child in your household (up to 8 profiles)
   and get a parent-friendly brief on what each kid is into — top interests, what the unfamiliar
   channels actually are, gift ideas, and conversation openers. Read-only; nothing is posted or sent.
-version: 1.4.0
+version: 1.4.1
 
 artifacts:
   accepts:

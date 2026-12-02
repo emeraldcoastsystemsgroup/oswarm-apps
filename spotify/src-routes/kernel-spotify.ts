@@ -19,6 +19,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Initial: spotify connection state from connectors.metadata, the kernel egress call to api.spotify.com (no Authorization; "not connected" mapped to SpotifyNotConnected), and package-local spotifyMe / spotifySearchTracks / spotifyNowPlaying / spotifyMyPlaylists / spotifyTopTracks / spotifyCreatePlaylist mirroring the framework client for the native kernel.
  *
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  * @module kernel-spotify
  */
 
@@ -218,8 +219,8 @@ export async function spotifyCreatePlaylist(
   const created = await call(`/users/${encodeURIComponent(userId)}/playlists`, {
     method: 'POST',
     body: JSON.stringify({
-      name: String(name || 'OSHAL Mix').slice(0, 100),
-      description: String(opts?.description || 'Built by the OSHAL Spotify concierge').slice(0, 300),
+      name: String(name || 'Open Swarm Mix').slice(0, 100),
+      description: String(opts?.description || 'Built by the Open Swarm Spotify concierge').slice(0, 300),
       public: opts?.isPublic ?? false,
     }),
   });

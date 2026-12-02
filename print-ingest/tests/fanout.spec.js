@@ -4,6 +4,7 @@
  * SEQ                 | AUTHOR                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | ADR-135 D15 guards for fan-out, against the COMPILED routes/*.js. The invariants tested are the ones whose violation is permanent: writing a destination the human did NOT tick, copies that do not share a doc_id (so a document can never be found or retracted as one thing), a partial fan-out reported as success or as total failure, and a shared destination written as private (or the reverse, which would publish someone's document to every signed-in user).
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Assert the exact filed copy after a private-only approval.
  */
 
 'use strict';
@@ -112,6 +113,12 @@ async function run() {
     const rag = recordingRag(null);
     const results = await executeFanout(rag, planFanout(['private'], CATALOG), DOC);
     assert.strictEqual(stateForResults(results), 'ingested', 'all copies written is ingested');
+    assert.strictEqual(rag.writes.length, 1, 'private-only approval writes exactly one copy');
+    const [copy] = rag.writes;
+    assert.strictEqual(copy.collection, 'my-knowledge');
+    assert.strictEqual(copy.private, true);
+    assert.strictEqual(copy.metadata.visibility, 'private');
+    assert.strictEqual(copy.content, DOC.text);
   });
   await check(() => {
     assert.strictEqual(stateForResults([]), 'failed', 'writing nowhere is never success');

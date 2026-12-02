@@ -2,6 +2,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | An employer's automatic confirmation was recorded as a rejection and its job set to rejected (production, 2026-11-26: "Thank you for applying to <employer>!" three seconds after the application, and "Hello from <employer>! We have your application." five seconds before Career's own record of it). The reader now takes a confirmation as an acknowledgement, a rejection only from a statement, and nothing dated within five minutes of applied_at as a rejection of that application; the next read relabels a stored wrong event and puts its job back. Real SQLite with the engine's schema, the real state files, a scripted mailbox; the employers and the person are made up.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.77.5 (production, 2026-11-27: six applications, all six employers confirmed within two seconds, two confirmations linked to nothing): a Workday-hosted confirmation whose words did not read as one, and a SmartRecruiters-hosted one that named the employer and no job. Both shapes link to the one application at that employer from that hour; two applications there leave the confirmation for review; a confirmation three hours later, and a rejection, interview or offer that names only the employer, link to nothing; the receipt words never turn a rejection into an acknowledgement; and the first check after the change reads again, once, the newest fifty messages it had linked to nothing, in the room its own reading leaves. The mailbox answers 404 for a message it does not hold, as Gmail does for a deleted one, and a fixture message may carry a From header (the reader does not read it).
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.80.2 (production, 2026-11-28: an employer's Greenhouse-hosted receipt, "your application has been received!" followed by a "What to Expect" section about the hiring stages, moved its job from applied to interview). Made-up person, employer and role, with the receipt's subject and opening in the words it had and its stages written for this test; receipts in the wording patterns of Lever, Ashby, Workday and SmartRecruiters with stages of their own; real invitations (an invitation to interview, a request to choose a time or share availability, a scheduling link, a calendar invitation with its .ics part, a next step named outside a receipt); a receipt read through the real check and then an invitation two days later. A fixture message may carry other parts whole.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Use generated Gmail-shaped receipts for bounded scanning, thread ancestry, original-owner choices, and the correction of stored interview labels.
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,10 +20,10 @@ const QUILL={id:12,company:'Quillstone Inc',title:'Staff Software Engineer',stat
 const applied=job=>mail.timestamp(job.applied_at);
 const b64=text=>Buffer.from(text,'utf8').toString('base64url');
 /** One mailbox message as the mail API returns it: a subject, a snippet, plain or HTML parts, and any other parts given whole (a calendar invitation, an attachment). */
-function message(id,subject,at,{text='',html='',snippet='',from='',parts:more=[]}={}){
+function message(id,subject,at,{text='',html='',snippet='',from='',parts:more=[],threadId='t-'+id}={}){
   const parts=[text&&{mimeType:'text/plain',body:{data:b64(text)}},html&&{mimeType:'text/html',body:{data:b64(html)}},...more].filter(Boolean);
   const headers=[{name:'Subject',value:subject},...(from?[{name:'From',value:from}]:[])];
-  return {id,threadId:'t-'+id,internalDate:String(at),snippet,payload:{mimeType:'multipart/alternative',headers,parts}};
+  return {id,threadId,internalDate:String(at),snippet,payload:{mimeType:'multipart/alternative',headers,parts}};
 }
 /** The same sentence as a mail program writes it in HTML: source lines broken inside it, two words emphasised, a link. */
 const CONDITION_IN_HTML='<div>\n<p>Hi there,</p>\n\n<p>We have received your application for the <b>Platform Engineer</b> role at Lanternworks. If you are\n\n  <strong>not selected</strong>\n\n  for this position, continue to keep an eye on our <a href="https://careers.example.test">careers page</a>.</p>\n</div>';
@@ -212,7 +213,7 @@ function mailbox(messages,calls=[]){
     else if(url.includes('/messages/')){
       data=messages.find(m=>m.id===decodeURIComponent(url.split('/messages/')[1].split('?')[0]));
       if(!data)return {ok:false,status:404,json:async()=>({error:{code:404}})};
-    }else data={messages:messages.map(m=>({id:m.id}))};
+    }else data={messages:messages.map(m=>({id:m.id,threadId:m.threadId}))};
     return {ok:true,status:200,json:async()=>data};
   };
 }
@@ -220,7 +221,7 @@ function mailbox(messages,calls=[]){
 const stored=(job,subject,offset,more={})=>({messageId:'old-'+job.id+'-'+offset,threadId:'t',subject,date:new Date(applied(job)+offset).toISOString(),kind:'rejected',
   postingId:job.id,candidateIds:[job.id],needsReview:false,mailbox:'applicant@example.test',...more});
 const NOW=Date.parse('2026-11-26T12:00:00Z');
-/** Reads until the mailbox has nothing pending (two messages are read per call). */
+/** Read each pending scan window until it has completed. */
 async function readAll(person,fetcher,from=NOW){let result,at=from;do{result=await mail.check(person.dir,person.db,fetcher,at);at+=15*MINUTE;}while(result.pending);return result;}
 
 test('the reader keeps both confirmed applications applied, and a later real rejection still closes one',async()=>{
@@ -324,7 +325,7 @@ test('an event matched to more than one application is relabelled and changes no
 const fetched=calls=>calls.map(([url])=>url).filter(url=>url.includes('/messages/')).map(url=>decodeURIComponent(url.split('/messages/')[1].split('?')[0]));
 /** The state the earlier rules wrote after the six applications: the confirmations they linked, and what they read and linked to nothing. */
 function earlierState(seen,events,more={}){return {version:1,mailbox:'applicant@example.test',expectedMailbox:'applicant@example.test',status:'connected',
-  startedAt:'2026-11-20T00:00:00.000Z',lastSuccessAt:'2026-11-27T14:45:00.000Z',seen,events,...more};}
+  startedAt:'2026-11-20T00:00:00.000Z',lastSuccessAt:'2026-11-27T14:45:00.000Z',interviewRevision:1,seen,events,...more};}
 const LATER=Date.parse('2026-11-27T15:07:00Z');
 
 test('the first check after this change reads again, once, what the earlier rules linked to nothing',async()=>{
@@ -337,10 +338,10 @@ test('the first check after this change reads again, once, what the earlier rule
     const linked=[{...mail.match(lantern,[LANTERN]),mailbox:'applicant@example.test'},invite];
     mail.write(person.dir,earlierState(['job-alert','lantern-confirmation','deleted-since','harbor-confirmation','bright-confirmation','invite'],linked));
     const box=[alert,lantern,harbor,bright];
-    // The very next check: its own reading finds only what it has read, which leaves it room for the two newest.
+    // The next check has spare time for the four queued re-reads.
     let result=await mail.check(person.dir,person.db,mailbox(box,calls),LATER);
     assert.equal(result.status,'connected');
-    assert.deepEqual(fetched(calls),['bright-confirmation','harbor-confirmation']);
+    assert.deepEqual(fetched(calls),['bright-confirmation','harbor-confirmation','deleted-since','job-alert']);
     let state=mail.read(person.dir);
     assert.deepEqual(state.events.filter(e=>e.kind==='acknowledged').map(e=>[e.messageId,e.postingId,e.needsReview]),
       [['lantern-confirmation',11,false],['harbor-confirmation',21,false],['bright-confirmation',22,false]]);
@@ -362,20 +363,20 @@ test('the first check after this change reads again, once, what the earlier rule
   }finally{person.close();}
 });
 
-test('reading again is bounded, takes only the room the check leaves, and records only an acknowledgement',async()=>{
+test('reading again is bounded, gives new mail priority, and records only an acknowledgement',async()=>{
   const person=store([LANTERN,QUILL,HARBOR,BRIGHT]),calls=[];
   try{
     // A rejection of the Workday application, named in full, that the earlier reading linked to nothing (here: the job was recorded after the message was read). Reading it again records nothing and changes no status.
     const rejection=message('harbor-rejection','Harborline: Senior Data Engineer',applied(HARBOR)+3*60*MINUTE,{text:'Unfortunately, we have decided not to move forward with your application.'});
     const old=Array.from({length:58},(_,index)=>'old-'+index);
     mail.write(person.dir,earlierState([...old,'harbor-confirmation','harbor-rejection'],[]));
-    // Two new messages wait: the check reads them first and has no room left to read again.
+    // Two new messages wait. The check reads them before it attempts its four queued re-reads.
     const fresh=[brightConfirmation(applied(BRIGHT)+900,'fresh-1'),message('fresh-2','Your weekly digest',LATER-MINUTE,{text:'Application tips.'})];
     const box=[...fresh,harborConfirmation(applied(HARBOR)+2000),rejection];
     await mail.check(person.dir,person.db,mailbox(box,calls),LATER);
-    assert.deepEqual(fetched(calls),['fresh-1','fresh-2']);
-    assert.equal(mail.read(person.dir).readAgain.length,50,'the newest fifty it linked to nothing');
-    assert.deepEqual(mail.read(person.dir).events.map(e=>[e.messageId,e.postingId]),[['fresh-1',22]]);
+    assert.deepEqual(fetched(calls),['fresh-1','fresh-2','harbor-rejection','harbor-confirmation','old-57','old-56']);
+    assert.equal(mail.read(person.dir).readAgain.length,46,'four processed from the newest fifty it linked to nothing');
+    assert.deepEqual(mail.read(person.dir).events.map(e=>[e.messageId,e.postingId]),[['harbor-confirmation',21],['fresh-1',22]]);
     for(let frame=1;frame<40&&mail.read(person.dir).readAgain;frame++)await mail.check(person.dir,person.db,mailbox(box,calls),LATER+frame*15*MINUTE);
     const again=fetched(calls).slice(2);
     assert.deepEqual(again,['harbor-rejection','harbor-confirmation',...old.slice(-48).reverse()],'newest first, fifty in all, each once');
@@ -512,4 +513,141 @@ test('an offer made to the person is an offer, in a receipt too; an interview of
   assert.equal(mail.match(about('We would like to offer you the Platform Engineer position, starting in January.'),[LANTERN]).kind,'offer');
   assert.equal(mail.match(about('Thank you for applying. We are pleased to offer you an interview; please select a time below.'),[LANTERN]).kind,'interview');
   assert.equal(mail.match(about('Thank you for applying. We would like to offer you our sincere thanks for your time. Unfortunately, we have decided to move forward with other candidates.'),[LANTERN]).kind,'rejected');
+});
+
+function recordedMailbox(records,{latency=0}={}){
+  const reads=[],windows=[],requests=[];
+  let elapsed=0;
+  const byId=new Map(records.map(record=>[record.mail.id,record.mail]));
+  async function fetcher(target,options){
+    const url=new URL(target),page=url.searchParams,part=url.pathname.split('/').at(-1);
+    requests.push([options.method,options.timeoutMs]);
+    elapsed+=Math.min(latency,options.timeoutMs);
+    if(latency>options.timeoutMs)throw Error('Simulated gateway deadline');
+    const ok=data=>({ok:true,status:200,json:async()=>data});
+    if(part==='profile')return ok({emailAddress:'applicant@example.test'});
+    if(part!=='messages'){reads.push(part);return ok(byId.get(part));}
+    const q=page.get('q'),after=Number(/after:(\d+)/.exec(q)[1]),before=Number(/before:(\d+)/.exec(q)[1]);
+    const search=q.includes('{application ');
+    windows.push({after,before,search});
+    const listed=records.filter(({mail,keyword})=>Number(mail.internalDate)>after*1000
+      &&Number(mail.internalDate)<before*1000&&(!search||keyword));
+    const first=Number(page.get('pageToken')||0),next=first+Number(page.get('maxResults'));
+    return ok({messages:listed.slice(first,next).map(({mail})=>({id:mail.id,threadId:mail.threadId})),
+      nextPageToken:next<listed.length?String(next):undefined});
+  }
+  return {fetcher,reads,windows,requests,clock:()=>elapsed};
+}
+
+test('mail scan resumes a durable window and reads 200 keyword matches within three runs',async()=>{
+  const person=store([LANTERN]),at=applied(LANTERN)+30*MINUTE;
+  const known=Array.from({length:130},(_,index)=>message('seen-'+index,'Seen',at));
+  const fresh=Array.from({length:200},(_,index)=>message('new-'+index,'Lanternworks Platform Engineer',at+index,
+    {text:'We have received your application for Platform Engineer at Lanternworks.'}));
+  const fixture=recordedMailbox([...known,...fresh].map(mail=>({mail,keyword:true})),{latency:450});
+  try{
+    mail.write(person.dir,earlierState(known.map(row=>row.id),[],
+      {lastSuccessAt:new Date(at-1000).toISOString(),readerRevision:2}));
+    let answer;
+    for(let run=0;run<3;run++){
+      const start=fixture.clock();
+      answer=await mail.check(person.dir,person.db,fixture.fetcher,at+MINUTE+run*15*MINUTE,{clock:fixture.clock});
+      assert.equal(answer.status,'connected');
+      assert.ok(fixture.clock()-start<=42050);
+      if(!answer.pending)break;
+    }
+    assert.equal(answer.pending,false);
+    assert.deepEqual(fixture.reads,fresh.map(row=>row.id),'skip old IDs; read every new message once');
+    assert.equal(mail.read(person.dir).events.length,200);
+    assert.equal(new Set(fixture.windows.map(row=>row.before)).size,1,'resume the same upper boundary');
+    assert.ok(fixture.requests.every(([method,ms])=>method==='GET'&&ms>=100&&ms<=5500));
+    const next=mail.read(person.dir);
+    fixture.windows.length=0;
+    await mail.check(person.dir,person.db,fixture.fetcher,at+HOUR,{clock:fixture.clock});
+    assert.equal(fixture.windows[0].after,Math.floor(Date.parse(next.lastSuccessAt)/1000)-1);
+    assert.equal(fixture.reads.length,200);
+  }finally{person.close();}
+});
+
+test('only the linked thread admission opens titleless replies and quoted words cannot move a job',async()=>{
+  const person=store(),at=applied(QUILL)+40*MINUTE,threadId='thread-lantern';
+  try{
+    const first=message('linked','Lanternworks Platform Engineer',at-10*MINUTE,
+      {text:'We have received your application for Platform Engineer at Lanternworks.',threadId});
+    await mail.check(person.dir,person.db,recordedMailbox([{mail:first,keyword:true}]).fetcher,at-5*MINUTE);
+    const quoted=message('quoted','Re: Interview invitation',at,{threadId,text:'Thanks for the update.\n\nOn Tuesday someone wrote:\n> We regret to inform you that you were not selected.',
+      html:'<p>Thanks for the update.</p><div class="gmail_quote"><p>We regret to inform you.</p><a href="https://calendly.com/any/slot">Schedule</a></div>'});
+    const invite=message('invite-new','Re: Your application',at+10000,{threadId,text:'Let’s set up a call next week.'});
+    const unrelated=message('other','A personal note',at+20000,{text:'Let’s set up a call next week.'});
+    const fixture=recordedMailbox([quoted,invite,unrelated].map(mail=>({mail,keyword:false})));
+    await mail.check(person.dir,person.db,fixture.fetcher,at+MINUTE);
+    assert.deepEqual(fixture.reads,['quoted','invite-new'],'no unrelated message body was read');
+    const state=mail.read(person.dir);
+    assert.deepEqual(state.events.map(event=>[event.messageId,event.kind,event.postingId]),
+      [['linked','acknowledged',11],['quoted','reply',11],['invite-new','interview',11]]);
+    assert.equal(person.status(11),'interview');
+    assert.equal(person.status(12),'applied');
+  }finally{person.close();}
+});
+
+test('newest-first discovery files a reply after its earlier message establishes the thread',async()=>{
+  const person=store([LANTERN]),at=applied(LANTERN)+40*MINUTE,threadId='newest-first';
+  try{
+    const receipt=message('receipt','Lanternworks Platform Engineer',at-MINUTE,
+      {threadId,text:'We have received your application for Platform Engineer at Lanternworks.'});
+    const reply=message('reply','Re: Your application',at,
+      {threadId,text:'Let’s set up a call next week.'});
+    const fixture=recordedMailbox([reply,receipt].map(mail=>({mail,keyword:true})));
+    await mail.check(person.dir,person.db,fixture.fetcher,at+MINUTE);
+    assert.deepEqual(fixture.reads,['reply','receipt','reply']);
+    assert.deepEqual(mail.read(person.dir).events.map(event=>[event.messageId,event.postingId]),[['receipt',11],['reply',11]]);
+    assert.equal(person.status(11),'interview');
+  }finally{person.close();}
+});
+
+test('a thread with two application owners waits for an explicit stored owner choice',async()=>{
+  const person=store(),other=store(),at=applied(QUILL)+40*MINUTE,threadId='shared-thread';
+  try{
+    const linked=[LANTERN,QUILL].map(job=>stored(job,'Confirmed for '+job.title,MINUTE,{threadId,kind:'acknowledged'}));
+    mail.write(person.dir,earlierState(linked.map(e=>e.messageId),linked,
+      {lastSuccessAt:new Date(at-MINUTE).toISOString(),readerRevision:2}));
+    const reply=message('ambiguous','Re: My application',at,{threadId,text:'We would like to schedule an interview with you.'});
+    const result=await mail.check(person.dir,person.db,recordedMailbox([{mail:reply,keyword:false}]).fetcher,at+MINUTE);
+    assert.deepEqual(result.reviews[0].choices.map(job=>job.id),[11,12]);
+    assert.equal(person.status(11),'applied');
+    assert.equal(person.status(12),'applied');
+    assert.equal(mail.resolve(other.dir,other.db,reply.id,11).status,404);
+    assert.equal(mail.resolve(person.dir,person.db,reply.id,13).status,409);
+    const saved=mail.resolve(person.dir,person.db,reply.id,12);
+    assert.equal(saved.status,200);
+    assert.deepEqual(saved.mail.reviews,[]);
+    assert.equal(person.status(11),'applied');
+    assert.equal(person.status(12),'interview');
+    assert.equal(mail.resolve(person.dir,person.db,reply.id,12).status,200);
+    assert.equal(mail.resolve(person.dir,person.db,reply.id,11).status,409);
+    assert.equal(other.status(12),'applied');
+  }finally{person.close();other.close();}
+});
+
+test('re-reading historical interview labels corrects receipts without granting a new status',async()=>{
+  const person=store([{...LANTERN,status:'interview'},{...QUILL,status:'interview'},{...LARK,status:'interview'}]);
+  const at=applied(LARK)+HOUR;
+  try{
+    const receipt=message('receipt-old','Thank you for applying to Lanternworks!',at,
+      {text:'We received your application. Our interview with the hiring team is one of the stages.'});
+    const genuine=message('genuine-old','Interview invitation',at,{text:'Please share your availability for a call.'});
+    const stronger=message('stronger-old','Decision from Larkmoor Robotics',at,{text:'We are pleased to offer you the role.'});
+    const events=[receipt,genuine,stronger].map((row,index)=>stored([LANTERN,QUILL,LARK][index],row.payload.headers[0].value,HOUR,
+      {messageId:row.id,kind:'interview'}));
+    mail.write(person.dir,earlierState(events.map(event=>event.messageId),events,
+      {interviewRevision:0,readerRevision:2,lastSuccessAt:new Date(at+MINUTE).toISOString()}));
+    const fixture=recordedMailbox([receipt,genuine,stronger].map(mail=>({mail,keyword:true})));
+    await mail.check(person.dir,person.db,fixture.fetcher,at+2*MINUTE);
+    assert.equal(person.status(11),'applied');
+    assert.equal(person.status(12),'interview');
+    assert.equal(person.status(31),'interview');
+    assert.deepEqual(mail.read(person.dir).events.map(event=>event.kind),['acknowledged','interview','interview']);
+    await mail.check(person.dir,person.db,fixture.fetcher,at+3*MINUTE);
+    assert.deepEqual(fixture.reads,['stronger-old','genuine-old','receipt-old'],'migration reads historical events once');
+  }finally{person.close();}
 });

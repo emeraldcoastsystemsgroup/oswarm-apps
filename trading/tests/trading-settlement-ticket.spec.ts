@@ -6,6 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com   | Initial — ADR-134 D8 cash-account settlement, the store half (source pins; the behaviour itself is proven by the kernel's real-DB spec tests/unit/trading-settlement.spec.ts, which drives placeDecisionOrder for both refusals). Pins: sizeManualOrder runs the settlement pre-check AFTER the guardrails and only through the kernel helpers (settlementApplies / buildSettlementView / settlementViolation / gfvAdvisory — no store-side arithmetic), answers 422 settlement_blocked with settlesOn + settlement, and merges a settlement warning with the scheduler warning instead of overwriting it; GET /account answers `settlement`; GET /accounts books[] carries accountType + settlementPolicy; PATCH accepts settlementPolicy ONLY as 'refuse' | 'warn' | null (400 settlement_policy_invalid); the ticket sizes against SETTLED cash on a cash account and renders the unsettled figure + settlement day; the account header offers default/refuse/warn (never off) on cash accounts. Every user-facing label derives from the server payload — no typed 'T+1'.
  * 2 | maintainer@emeraldcoastsystemsgroup.com   | Review fix guard: the manual-order route has no silent `.catch(() =>` — the recent-buys read behind the good-faith advisory logs its failure at error and every `.catch((err) => …)` in settlementCheck logs the err.
  * 3 | maintainer@emeraldcoastsystemsgroup.com   | ADR-134 D8 gap 2 (the ledger-only label), guarded by EXECUTING the ticket rather than pinning its source: ticket.js is run in a vm with a stub surface and the rendered context line / order summary are read back, so a `source: 'ledger'` view must carry the “your broker reports no settled figure” sentence and the “Settled cash (from oshal history)” row, while a `source: 'venue'` view renders the same bytes it always did. The kernel's SettlementView.source is read out of the framework checkout so the three values the surface branches on cannot drift from the kernel's own union.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com   | Update expected ledger-derived settled cash labels to Open Swarm order history (BRAND-4).
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
@@ -97,7 +98,7 @@ describe('the ticket (tools/ui/ticket.js)', () => {
   it('renders settled vs unsettled with the settlement day, labels the summary row, and shows a mint warning in step 3', () => {
     expect(tkt).toContain("if (tktSettlement()) return 'Settled to spend: <b>' + (a != null ? money(a) : '&mdash;') + '</b>' + (un ? ' &middot; ' + esc(un) : '') +");
     expect(tkt).toContain("return money(s.unsettledCash) + ' unsettled' + (s.settlesOn && s.settlesOn.words ? ', settles ' + s.settlesOn.words : '');");
-    expect(tkt).toContain("row(tktSettlement() ? (tktLedgerOnly() ? 'Settled cash (from oshal history)' : 'Settled cash') : 'Available to spend'");
+    expect(tkt).toContain("row(tktSettlement() ? (tktLedgerOnly() ? 'Settled cash (from Open Swarm history)' : 'Settled cash') : 'Available to spend'");
     expect(tkt).toContain("const warn = d.warning ? '<div class=\"warn\" style=\"font-size:13px;margin-bottom:10px\">' + esc(d.warning) + '</div>' : '';");
     // The 422 message is shown verbatim: api() throws Error(j.message) and tktReview writes err into formErr.
     expect(tkt).toContain("if (err || !j || !j.decisionId) { t.formErr = err || 'The server did not return a decision.'; tktRenderStep(); return; }");
@@ -184,18 +185,18 @@ describe('ADR-134 D8 gap 2 — a ledger-derived settled figure says so on the ti
     const { ctx, summary } = render(view('ledger'));
     expect(ctx, 'the settled figure is still the headline').toContain('Settled to spend: <b>$2,000.00</b>');
     expect(ctx, 'and the unsettled figure with its date').toContain('$8,000.00 unsettled, settles Tue Sep 8');
-    expect(ctx, 'the derivation is stated, not implied').toContain('oshal order history');
+    expect(ctx, 'the derivation is stated, not implied').toContain('Open Swarm order history');
     expect(ctx, 'and why there is no venue figure to use instead').toContain('your broker reports no settled figure');
-    expect(ctx, 'and what that costs the number').toContain('a sale made outside oshal is not counted here');
-    expect(summary, 'the summary row carries the same qualification').toContain('Settled cash (from oshal history)');
+    expect(ctx, 'and what that costs the number').toContain('a sale made outside Open Swarm is not counted here');
+    expect(summary, 'the summary row carries the same qualification').toContain('Settled cash (from Open Swarm history)');
   });
 
   it("a venue-reported split renders exactly what it always did — no note, no relabelled row", () => {
     const { ctx, summary } = render(view('venue'));
     expect(ctx).toBe('Settled to spend: <b>$2,000.00</b> &middot; $8,000.00 unsettled, settles Tue Sep 8');
-    expect(ctx).not.toContain('oshal order history');
+    expect(ctx).not.toContain('Open Swarm order history');
     expect(summary).toContain('Settled cash');
-    expect(summary).not.toContain('from oshal history');
+    expect(summary).not.toContain('from Open Swarm history');
   });
 
   it('a margin book (no settlement view at all) is untouched — no settled wording anywhere', () => {
@@ -203,7 +204,7 @@ describe('ADR-134 D8 gap 2 — a ledger-derived settled figure says so on the ti
     expect(ctx).toBe('Available to spend: <b>$10,000.00</b>');
     expect(summary).toContain('Available to spend');
     expect(summary).not.toContain('Settled');
-    expect(summary).not.toContain('oshal order history');
+    expect(summary).not.toContain('Open Swarm order history');
   });
 
   it('names no broker — the branch is the kernel view\u2019s `source`, so any venue without a settled figure lands here', () => {

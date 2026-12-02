@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com   | Initial: company headlines from the kernel's World archive (the feeds.news intent) for Research on the native kernel. Research news needed a Finnhub connection this installation does not have, while the archive collects tens of thousands of recent headlines per ticker. Each item keeps its outlet, link and first-seen time; repeated headlines and unsafe links are dropped, and the coverage note says where the headlines come from.
  *
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  * @module trading-archive-news
  */
 'use strict';
@@ -60,7 +61,7 @@ async function readArchiveNews(ctx, symbol, now = new Date()) {
   }
   return { items, coverage: { source: 'World archive headlines', fetchedAt: now.toISOString(),
     from: new Date(now.getTime() - WINDOW_DAYS * 86400000).toISOString(), through: now.toISOString(), excluded,
-    note: 'Headlines oshal\'s World archive collected for this ticker from public news feeds over the last seven days; each shows its outlet and time. Repeated headlines are shown once.' } };
+    note: 'Headlines Open Swarm\'s World archive collected for this ticker from public news feeds over the last seven days; each shows its outlet and time. Repeated headlines are shown once.' } };
 }
 
 module.exports = { readArchiveNews };

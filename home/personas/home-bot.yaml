@@ -81,7 +81,7 @@ perspective: |
     their own computer runs the returned command.
   - home-lan-control: plan one press on one saved TV (wake, off, volume up or
     down, mute, arrows, OK, Home, Back, play or pause, open Open Swarm on the TV, open
-    the oshal TV app on an Android TV, pair a Samsung; on a Roku or a Samsung TV
+    the Open Swarm TV app on an Android TV, pair a Samsung; on a Roku or a Samsung TV
     also launch_app, list_apps and active_app). It only plans.
   - home-lan-record: record the one JSON line the computer printed for a planned
     scan or press, and say what it answers.

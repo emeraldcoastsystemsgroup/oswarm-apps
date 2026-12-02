@@ -3,6 +3,7 @@
  * CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Independently decode genuine Office PDF exports and expose silent Unicode substitution as an on-demand acceptance failure.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Require real embedded subsets, independently rendered glyph pixels, all Office kinds, concurrent isolation and explicit missing-glyph refusal.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Prove source spaces around punctuation stay visually separated and extract with the original words across standard font families.
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -68,6 +69,35 @@ async function modelSample(directory, name, model, expected, embedded) {
     bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
 }
 
+
+async function spacingSample(directory, name, model, text) {
+  const sample = await modelSample(directory, name, model, text, false);
+  const boxes = poppler('pdftotext', ['-bbox', join(directory, name + '.pdf'), '-']);
+  const words = [...boxes.matchAll(/<word xMin="([^"]+)" yMin="[^"]+" xMax="([^"]+)" yMax="[^"]+">([^<]+)<\/word>/g)];
+  const close = words.find(word => word[3] === '&lt;12&gt;');
+  const following = words.find(word => word[3] === '[safe]');
+  const gapPoints = close && following ? Number((Number(following[1]) - Number(close[2])).toFixed(3)) : null;
+  return {...sample, gapPoints, equal: sample.equal && gapPoints > 0};
+}
+
+async function standardSpacingSamples(directory) {
+  const text = '(a) \\ /Font <12> [safe]';
+  const samples = [];
+  for (const [name, fontFamily] of [['sans', 'Arial'], ['serif', 'Times New Roman'], ['mono', 'Courier New']]) {
+    const model = word(text);
+    model.pages[0].blocks = [paragraph(text, {fontFamily, fontSize:18})];
+    samples.push(await spacingSample(directory, 'standard-spacing-' + name, model, text));
+  }
+
+  const mixed = word('');
+  const normal = paragraph('<12> ', {fontSize:18});
+  const bold = paragraph('[safe]', {fontSize:18, bold:true});
+  normal.runs.push(...bold.runs);
+  mixed.pages[0].blocks = [normal];
+  samples.push(await spacingSample(directory, 'standard-spacing-mixed', mixed, '<12> [safe]'));
+  return samples;
+}
+
 async function officeKinds(directory) {
   const document = word('中文🌍', 'Unicode title 中文🌍');
   document.header = 'Header中'; document.footer = 'Footer🌍';
@@ -102,6 +132,7 @@ export async function runPdfUnicodeAcceptance({ output } = {}) {
       const sample = samples.find(value => value.name === name);
       sample.equal &&= sample.raster.sha256 !== question.raster.sha256;
     }
+    samples.push(...await standardSpacingSamples(directory));
     samples.push(...await officeKinds(directory));
     samples.push(...await Promise.all([
       modelSample(directory, 'concurrent-cjk', word('中文中'), '中文中', true),

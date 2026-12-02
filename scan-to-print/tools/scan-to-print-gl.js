@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com   | Preserve the application viewer API through the shared OSHAL STL viewer v1; report an incompatible core explicitly.
  * 2   | maintainer@emeraldcoastsystemsgroup.com   | 0.10.0: self-contained WebGL + 2D HUD STL viewer supporting interactive 3D bounding-box crop handles and live shader clipping (RP-SCN-01), live rotation/lay-flat preview on a Z=0 bed grid (RP-SCN-02), and raycast surface point-to-point measurement (RP-SCN-03).
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 (function () {
   'use strict';
@@ -535,7 +536,7 @@
   function coreSharedViewer() {
     const shared = window.OSHALStlViewer;
     if (!shared || shared.apiVersion !== 1 || typeof shared.mount !== 'function' || typeof shared.parseStl !== 'function') {
-      throw new Error('3D preview requires an updated OSHAL core with the shared STL viewer v1.');
+      throw new Error('3D preview requires an updated Open Swarm core with the shared STL viewer v1.');
     }
     return shared;
   }

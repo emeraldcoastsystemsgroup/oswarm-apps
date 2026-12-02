@@ -8,6 +8,7 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Let a companion fixture add its own synthetic routes (the brand kit) to the same server before the error handler.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Support the shared automatic document save/read/refresh handoff and preserve concurrent drafts and editable layers.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06: helpers that reach the image's document menu the way a person does (open it, then its Open submenu), rename through it, turn automatic saving off in it, and name the shared Format inspector's fields.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Exercise downloads with the cockpit package-frame sandbox.
  */
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -24,11 +25,11 @@ export const { chromium } = requireCore('playwright');
 const clone = value => structuredClone(value);
 const metadata = record => ({ id: record.id, title: record.title, revision: record.revision, createdAt: record.createdAt, updatedAt: record.updatedAt });
 
-function parentHtml() {
+function parentHtml(cockpit) {
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="stylesheet" href="/shared/ui/css/surface-themes.css"><style>body{margin:0;background:var(--bg-primary);color:var(--text-primary)}header{padding:4px 10px;height:36px}iframe{width:100%;height:calc(100vh - 36px);border:0;display:block}</style></head>
   <body><header><button id="workspace">Workspace</button><button id="midnight">Midnight</button><label><input id="applicationColors" type="checkbox">Application colors</label></header>
-  <iframe id="editorFrame" title="Create image editor"></iframe><script type="module">
+  <iframe id="editorFrame" title="Create image editor" ${cockpit ? 'sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals allow-top-navigation-by-user-activation"' : ''}></iframe><script type="module">
   import {ThemeManager,setApplicationColors} from '/cockpit/js/theme-manager.js';window.theme=new ThemeManager();theme.setApplicationTheme('create','/api/create/theme/create.css');
   for(const id of ['workspace','midnight'])document.getElementById(id).onclick=()=>theme.apply(id);
   document.getElementById('applicationColors').onchange=e=>setApplicationColors(e.target.checked);
@@ -37,7 +38,7 @@ function parentHtml() {
 }
 
 function staticRoutes(app) {
-  app.get('/fixture', (_req, res) => res.type('html').send(parentHtml()));
+  app.get('/fixture', (req, res) => res.type('html').send(parentHtml(req.query.cockpit === '1')));
   app.get('/api/create/editor', (_req, res) => res.sendFile(resolve(packageRoot, 'tools/create-editor.html')));
   app.use('/api/create/editor', express.static(resolve(packageRoot, 'tools/editor')));
   app.get('/api/create/theme/create.css', (_req, res) => res.sendFile(resolve(packageRoot, 'ui/create.css')));

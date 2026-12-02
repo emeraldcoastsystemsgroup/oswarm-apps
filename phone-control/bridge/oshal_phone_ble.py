@@ -8,6 +8,7 @@
 # 3 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0: mark paired devices Trusted=True for automatic BLE HID reconnection, keep advertisement alive, detect AssistiveTouch-off state, and add calibrated tap, swipe, drag and scroll HID mouse operations with unchanged REPORT_MAP.
 # 4 | maintainer@emeraldcoastsystemsgroup.com | 1.4.1: add Generic Attribute Service 0x1801 (Service Changed 0x2A05) with BlueZ registration fallback, actively reconnect bonded devices via BlueZ Device1.Connect() on startup/demand/ble-sync, center pointer on sync, and eliminate BLE HID mouse report flooding for smooth iOS AssistiveTouch swipes.
 # 5 | maintainer@emeraldcoastsystemsgroup.com | 1.5.4: the pairing agent no longer says yes by itself (open-work audit 2026-11-10; Orbit Add hub section 2.6 items 1-2). It answered every request with PIN 0000 / passkey 0 / confirm and marked the device Trusted, and every paired or bonded device on the adapter (the person's own mouse and headphones too) was marked Trusted on start, on each device list and when the window closed. Now each pairing request is held (PairingGate) until the person answers it with pair-answer, no answer in OSHAL_BLE_PAIR_ANSWER_S (30) seconds rejects it, only one Allow per window (the window then closes), a pairing BlueZ completes without asking the agent (Just Works with NoInputNoOutput) is asked about the same way after the fact and removed unless allowed, a device that paired in the window without an Allow is removed when the window closes, and only allowed devices (ble-allowed.json, 0600, beside ble-profiles.json) are trusted or reconnected; keep adds a device that was paired before.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
 """Resident BLE HID peripheral for phone-control (`python3 -I oshal_phone_ble.py serve <runtime folder>`)."""
 
 import fcntl, hashlib, json, os, re, signal, socket, sys, threading, time
@@ -523,7 +524,7 @@ class Peripheral:
                 continue
             if not self.gate.is_allowed(addr):
                 if want:
-                    return {'ok': False, 'error': 'not_allowed', 'message': 'That device was paired before oshal asked. Press Keep next to it in Phone & Device Control if it is yours.'}
+                    return {'ok': False, 'error': 'not_allowed', 'message': 'That device was paired before Open Swarm asked. Press Keep next to it in Phone & Device Control if it is yours.'}
                 continue
             matched.append(addr)
             obj = self.bus.get_object(BLUEZ, path)

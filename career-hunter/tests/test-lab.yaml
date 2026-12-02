@@ -176,6 +176,7 @@
 # 29 | maintainer@emeraldcoastsystemsgroup.com | Make career-published-db-portable's purpose a block scalar with its own text: the plain scalar made the whole catalog invalid YAML. catalog-parses guards the file.
 # 30 | maintainer@emeraldcoastsystemsgroup.com | native-manual-score covers the Job Board's Find & score button.
 # 73 | maintainer@emeraldcoastsystemsgroup.com | Guard persistent owner-only pick dismissal and truthful retained application history through the actual existing board browser suite.
+# 170 | maintainer@emeraldcoastsystemsgroup.com | Register the Job market progress checks over the served page and compiled board route.
 # 169 | maintainer@emeraldcoastsystemsgroup.com | Register per-employer browser containment, unreadable-pull failure and Job market freshness.
 version: 1
 cases:
@@ -2541,6 +2542,24 @@ cases:
     prerequisites: [runner:node-test, fixture:store-toolchain]
     sideEffects: none
     isolation: {mode: disposable, cleanup: "Close the browser; every page and answer is a fixture and nothing is written."}
+    limits: {timeoutMs: 180000, maxMemoryMb: 1024}
+    installation: never
+  - id: job-market-progress
+    name: Job market reads the application stages without waiting for New matches
+    purpose: APP-CAREER-MARKET-PROGRESS-001 verifies the screen and its frame request only the counts they display.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/career-native-surface-contract.test.mjs
+        - tests/career-insights-honest.test.mjs
+    expected:
+      - On desktop and phone, Your search shows the saved and application-stage counts. Choosing a market period leaves these counts in place.
+      - The scoped stats route returns the owner's real SQLite counts without querying match preferences and reports the match count as unknown.
+    prerequisites: [runner:node-test, fixture:store-toolchain]
+    sideEffects: none
+    isolation: {mode: disposable, cleanup: "Close the browser and discard the synthetic SQLite fixture."}
     limits: {timeoutMs: 180000, maxMemoryMb: 1024}
     installation: never
   - id: plain-words-pages
@@ -5198,13 +5217,41 @@ cases:
       - A rejection the person recorded, a job with a real rejection stored, an event outside that time or with another subject, and an event matched to several applications keep their status.
       - A Workday-hosted confirmation ("Thank you for your job application with us!") and a SmartRecruiters-hosted one that name the employer and no job link to the one application there from five minutes before its applied_at to an hour after. Two applications there in that hour leave it for review, and three hours later it links to nothing.
       - A rejection, an interview or an offer that names only the employer links to nothing, and the Workday receipt words never turn a rejection into an acknowledgement.
-      - The first check after the upgrade reads again, once, the newest fifty messages it had linked to nothing, only in the room its own reading leaves of its two messages. It records only acknowledgements and passes over a message deleted since.
+      - After the upgrade, the check reads the newest fifty messages it had linked to nothing once, up to four per run after new mail and within its deadline. It records only acknowledgements and passes over a message deleted since.
       - An employer's receipt (its subject or opening thanks the person for applying or says the application was received) keeps its job applied however much of it describes the interviews and the offer to come, in the Greenhouse-hosted shape of 2026-11-28 and in the Lever, Ashby, Workday and SmartRecruiters wording; it is still a rejection when it states a decision.
       - A real invitation moves its job to interview, in a receipt too: words that ask the person to interview, to choose a time or to share their availability, a link to a scheduling page, a calendar invitation, or interview words in the subject. A receipt read through the real check and an invitation two days later move the job only on the invitation, and an offer made to the person is an offer.
     prerequisites: [runner:node-test]
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Close the in-memory database and remove the temporary store folder."}
     limits: {timeoutMs: 60000, maxMemoryMb: 512}
+    installation: never
+  - id: application-mail-workflow
+    name: Read a backed-up application inbox, file replies, and correct interview labels
+    purpose: Exercise the shipped mailbox reader and held-reply resolution over original-owner SQLite and a generated Gmail response fixture.
+    level: integration
+    runner: {kind: node-test, scope: package, files: [tests/career-email-updates.test.mjs]}
+    expected:
+      - Two hundred new matching messages are read within three timed runs. The window resumes at its exact cursor, previously seen IDs cost no message read, and every Gmail request is GET.
+      - An established single-application thread admits a titleless reply. Words in the reply can move the application and quoted or inherited words cannot. Unrelated message bodies are left alone.
+      - A thread linked to two applications waits for its original owner to choose a stored candidate. The wrong owner or a different application cannot change either application.
+      - Stored interview receipts are corrected when current rules identify them as receipts. A genuine invitation stays an interview, and a historical re-read never upgrades a status.
+    prerequisites: [runner:node-test]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close the in-memory database and remove the temporary store folder."}
+    limits: {timeoutMs: 60000, maxMemoryMb: 512}
+    installation: never
+  - id: application-mail-review-browser
+    name: Choose the correct application for a reply on Today and the board
+    purpose: Drive the shipped pages in Chromium at phone and desktop widths against the real resolution and state store for a synthetic owner.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/career-mail-review-browser.test.mjs]}
+    expected:
+      - Both pages display the subject and application titles before any status changes.
+      - Pressing the correct title files the reply once, moves only that application, and announces the saved result. The review stays settled after reload.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close Chromium and the in-memory database and remove the temporary store folder."}
+    limits: {timeoutMs: 60000, maxMemoryMb: 768}
     installation: never
   - id: answers-grouped-by-meaning
     name: Answers to review shows each question once, grouped by meaning within its scope

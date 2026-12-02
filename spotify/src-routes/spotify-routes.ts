@@ -37,6 +37,7 @@
  *            | (the remembered notes and the profile's tastes, for read-music-taste) and POST /notes (remember-music-taste: a
  *            | note the listener states, grounded in their own words, kept once). Guard: tests/spotify-tools.test.cjs.
  *
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  * @module spotify-routes
  */
 
@@ -221,7 +222,7 @@ export function parseEnvelope(text: string): ChatEnvelope {
   let playlist: ChatEnvelope['playlist'] = null;
   const pl = o.playlist as { name?: unknown; trackIds?: unknown } | undefined;
   if (pl && typeof pl === 'object' && Array.isArray(pl.trackIds) && pl.trackIds.length) {
-    playlist = { name: String(pl.name || 'OSHAL Mix'), trackIds: pl.trackIds.map((x) => String(x)) };
+    playlist = { name: String(pl.name || 'Open Swarm Mix'), trackIds: pl.trackIds.map((x) => String(x)) };
   }
   return { say: sayOr(o, fallbackSay), show: asStringArray(o.show), playlist, remember: asStringArray(o.remember) };
 }
@@ -398,7 +399,7 @@ export function createSpotifyRoutes(ctx: AppContext): Router {
       if (uris.length) {
         try {
           const me = await api().spotifyMe(t);
-          createdPlaylist = await api().spotifyCreatePlaylist(t, me.id, env.playlist.name, uris, { description: `Built by the OSHAL Spotify concierge — "${message.slice(0, 120)}"` });
+          createdPlaylist = await api().spotifyCreatePlaylist(t, me.id, env.playlist.name, uris, { description: `Built by the Open Swarm Spotify concierge — "${message.slice(0, 120)}"` });
         } catch (e: any) { logger.warn({ e }, 'concierge playlist build failed'); }
       }
     }

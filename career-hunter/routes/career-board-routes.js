@@ -1,6 +1,8 @@
 "use strict";
 /**
  * CHANGE LOG
+ * 46 | maintainer@emeraldcoastsystemsgroup.com | Serve and resolve the original owner's stored mail review candidates.
+ * 45 | maintainer@emeraldcoastsystemsgroup.com | Serve the Job market progress counts without computing the actionable-match count when the caller requests only progress.
  * 40 | maintainer@emeraldcoastsystemsgroup.com | 1.68.19: route draft.acceptCurrent through career-application-draft.acceptCurrent() on POST /jobs/:id/status so a user with saved documents and no missing required roles can review them directly without forced regeneration.
  * 41 | maintainer@emeraldcoastsystemsgroup.com | 1.68.20: extend GET /resume and GET /resume/:id to serve matched executive DOCX/RTF/PDF artifacts with optional template family selection via lib/career-docx-export.js, and expose GET /resume/template for zero-PII reusable DOCX/DOTX/RTF templates under the existing career.read binding.
  * 42 | maintainer@emeraldcoastsystemsgroup.com | 1.68.25 (store gate, 2026-11-19: tests/career-letter-truth-route.test.mjs failed once with "Cannot read properties of null (reading 'needsReview')"): GET /jobs/:id reads the saved job state (the preparation receipt) once, BEFORE the job's row, and answers `board` and `application` from that one read. It read the row first and the receipt last, so a read the engine finished during answered a completed receipt over a row from before the documents were saved: no cover letter, no claims check, needsGeneration true. Prepare application stops waiting on that answer (tools/career-job-actions.js poll) and showed step 1 again after a preparation that had worked. The engine saves the documents and the row first and the completed receipt last, so a receipt read first always has its documents. GET /jobs already read in this order. Guard: tests/career-ready-with-documents.test.mjs.
@@ -210,15 +212,16 @@ async function getJobStats(ctx, req, res) {
         return;
     }
     const db = (0, career_user_store_1.openUserDb)(userSub);
+    const includeMatches = req.query?.includeMatches !== '0';
     if (!db) {
-        res.json({ byStatus: [], total: 0, applied: 0, interviewing: 0, saved: 0, queued: 0, tracked: 0, matches: 0, empty: true });
+        res.json({ byStatus: [], total: 0, applied: 0, interviewing: 0, saved: 0, queued: 0, tracked: 0, matches: includeMatches ? 0 : null, empty: true });
         return;
     }
     try {
         const { buckets, total, byStatus } = statusBuckets(db), applied = buckets.get('applied') || 0, interviewing = buckets.get('interview') || 0;
         const state = boardState.readBoardState((0, career_user_store_1.userPaths)(userSub).userDir), ids = Object.entries(state.jobs).filter(([, value]) => value.favorite || value.workflowEnteredAt || value.applicationDraft).map(([id]) => Number(id));
         const queued = ids.length ? Number(db.prepare(`SELECT COUNT(*) AS n FROM user_signals WHERE status IN ('promoted','generated','deferred') AND posting_id IN (${ids.map(() => '?').join(',')})`).get(...ids).n) : 0;
-        const matches = await matchCount(ctx, userSub, db, state);
+        const matches = includeMatches ? await matchCount(ctx, userSub, db, state) : null;
         res.json({ byStatus, total, applied, interviewing, queued, matches, tracked: applied + interviewing + (buckets.get('offer') || 0) + (buckets.get('rejected') || 0),
             earlierPreparation: Math.max(0, (buckets.get('promoted') || 0) + (buckets.get('generated') || 0) + (buckets.get('deferred') || 0) - queued), saved: boardState.favoriteIds(state, db).length });
     }
@@ -1018,15 +1021,46 @@ function getJobUpdates(req, res) {
         res.status(401).json({ error: 'unauthorized' });
         return;
     }
+    let db = null;
     try {
-        res.json(emailUpdates.publicState(emailUpdates.read((0, career_user_store_1.userPaths)(sub).userDir)));
+        const state = emailUpdates.read((0, career_user_store_1.userPaths)(sub).userDir);
+        if (state.events.some((event) => event.needsReview))
+            db = (0, career_user_store_1.openUserDb)(sub, false);
+        res.json(emailUpdates.publicState(state, db));
     }
     catch (_) {
         res.status(500).json({ error: 'Application email state unavailable' });
     }
+    finally {
+        if (db)
+            db.close();
+    }
+}
+function resolveJobUpdate(req, res) {
+    const sub = (0, career_user_store_1.callerSub)(req);
+    if (!sub) {
+        res.status(401).json({ error: 'unauthorized' });
+        return;
+    }
+    const db = (0, career_user_store_1.openUserDb)(sub, false);
+    if (!db) {
+        res.status(404).json({ error: 'Your application list is unavailable.' });
+        return;
+    }
+    try {
+        const result = emailUpdates.resolve((0, career_user_store_1.userPaths)(sub).userDir, db, req.body?.messageId, req.body?.postingId);
+        res.status(result.status).json(result.mail || { error: result.error });
+    }
+    catch (_) {
+        res.status(500).json({ error: 'Could not file the application reply.' });
+    }
+    finally {
+        db.close();
+    }
 }
 /** Preserve the explicit email check and reconciliation under the existing admitted owner's store. */
 async function checkJobUpdates(ctx, req, res) {
+    const deadline = performance.now() + 45000;
     const sub = (0, career_user_store_1.callerSub)(req);
     if (!sub) {
         res.status(401).json({ error: 'unauthorized' });
@@ -1039,7 +1073,7 @@ async function checkJobUpdates(ctx, req, res) {
     }
     try {
         const submissionReconciliation = await require('../lib/career-submission-routes').reconcileCareerSubmissions(ctx, sub);
-        res.json({ ...await emailUpdates.check((0, career_user_store_1.userPaths)(sub).userDir, db), submissionReconciliation });
+        res.json({ ...await emailUpdates.check((0, career_user_store_1.userPaths)(sub).userDir, db, undefined, undefined, { deadline }), submissionReconciliation });
     }
     catch (_) {
         res.status(500).json({ error: 'Application email check failed' });
@@ -1088,6 +1122,7 @@ function registerCareerBoardRoutes(router, ctx) {
     router.post('/jobs/:id/status', (req, res) => updateJobStatus(ctx, req, res));
     router.get('/jobs/updates', getJobUpdates);
     router.post('/jobs/updates/check', (req, res) => checkJobUpdates(ctx, req, res));
+    router.post('/jobs/updates/resolve', resolveJobUpdate);
     router.get('/jobs/:id', (req, res) => { void getJob(ctx, req, res); });
     jobDetails.register(router, ctx);
     router.post('/jobs/:id/generate', (req, res) => generatePacket(ctx, req, res));

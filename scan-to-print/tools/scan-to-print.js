@@ -81,6 +81,8 @@
  * 26 | maintainer@emeraldcoastsystemsgroup.com | Upload the first photos to the exact new object before any list refresh and keep progress visible.
  * 25 | maintainer@emeraldcoastsystemsgroup.com | Open the first photo chooser during the direct click and create the object only after selection.
  * 27 | maintainer@emeraldcoastsystemsgroup.com | Distinguish same-name scans in the object picker by date and saved object ID.
+ * 28 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ * 29 | maintainer@emeraldcoastsystemsgroup.com | Mark photo outputs stale after a confirmed upload instead of saying rejected files changed the scan.
  */
 (function () {
   'use strict';
@@ -533,7 +535,7 @@
     const skipped = plan.refused.length ? ' Not sent (over ' + sizeText(limits.imageBytes) + '): ' + plan.refused.map((f) => f.name).join(', ') + '.' : '';
     if (!plan.batches.length) { toast(plan.refused.length === 1 ? tooLargeText(plan.refused[0], limits.imageBytes, 'Use the camera here, or a smaller photo.') : 'No photo was sent.' + skipped, 'error'); return; }
     const generation = state.loadGeneration;
-    let jobId = state.job?.job_id, markers = 0, startedObject = false;
+    let jobId = state.job?.job_id, markers = 0, startedObject = false, uploaded = false;
     const sameSelection = () => startedObject
       ? state.loadGeneration === generation && !state.job
       : state.job?.job_id === jobId;
@@ -545,12 +547,13 @@
         jobId = await allocateJob();
         if (!sameSelection()) throw Error('A different scan opened while creating the new object. Choose the photos again.');
       }
-      clearOutputs('Photos changed. Assign the views, then reconstruct.');
-      toast('Extracting silhouettes…', undefined, true);
+      toast('Checking photos and extracting silhouettes…', undefined, true);
       for (const batch of plan.batches) {
         const form = new FormData();
         batch.forEach((f) => form.append('images', f, f.name));
         const out = await api('/jobs/' + jobId + '/images', { method: 'POST', body: form });
+        if (!uploaded && sameSelection()) clearOutputs('Photos changed. Assign the views, then reconstruct.');
+        uploaded = true;
         markers += out.viewsFromMarkers || 0;
       }
       if (!sameSelection()) { toast('Photos were added to the original scan.'); return; }
@@ -875,7 +878,7 @@
       const out = await api('/printers/' + id + '/status', { method: 'GET' });
       const d = out.status.detail || {};
       const headline = formatLiveProgress(out.status) || out.status.state;
-      const extra = isBambu(out.printer) ? (d.remainingMinutes != null && out.status.state === 'printing' ? ' · ' + d.remainingMinutes + ' min left' : '') + (d.signatureRequired ? ' · starts only from the printer (Developer Mode off)' : ' · oshal can start prints') : '';
+      const extra = isBambu(out.printer) ? (d.remainingMinutes != null && out.status.state === 'printing' ? ' · ' + d.remainingMinutes + ' min left' : '') + (d.signatureRequired ? ' · starts only from the printer (Developer Mode off)' : ' · Open Swarm can start prints') : '';
       toast(out.printer.label + ': ' + headline + extra, 'ok');
     } catch (e) { toast('Printer did not answer: ' + ((e.body && e.body.status && e.body.status.detail && e.body.status.detail.message) || (e.body && e.body.status && e.body.status.state) || e.message), 'error'); }
   }

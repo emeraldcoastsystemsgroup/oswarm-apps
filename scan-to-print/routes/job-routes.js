@@ -70,6 +70,7 @@
  * 15 | maintainer@emeraldcoastsystemsgroup.com | 0.10.2: expose opt-in `symmetry` (B11) and bounded `nozzleMm`/`layerHeightMm`/`perimeters` print-check parameters (B13) on job creation, patch, reconstruct, depth, and point-cloud settings.
  * 16 | maintainer@emeraldcoastsystemsgroup.com | 0.10.3: share deterministic square-on video frame suggestions (BACKLOG B12) across POST /jobs/:jobId/video and GET /jobs/:jobId/frame-suggestions without auto-assigning views.
  * 17 | maintainer@emeraldcoastsystemsgroup.com | 0.10.4: detect deterministic square fiducials on photo ingest (BACKLOG B3), exclude fiducials from object silhouettes if needed, accept optional `fiducialMm` setting, and anchor view registration scale without requiring manual ruler entry.
+ * 18 | maintainer@emeraldcoastsystemsgroup.com | Validate the complete photo batch before any source or saved output changes.
  */
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
@@ -301,13 +302,14 @@ function overlapsFiducial(a, b) {
     const areaA = (a.maxX - a.minX + 1) * (a.maxY - a.minY + 1);
     return areaA > 0 && inter / areaA >= 0.8;
 }
-/**
- * @description Ingest one decoded photo: fiducial detection, silhouette, files, row. With
- * `markers`, the photo's orientation-cube marker is read too, and a decided view is assigned and
- * added to `taken`.
- */
-async function ingestImage(deps, sub, jobId, dir, fileName, bytes, markers) {
-    const { raster, png } = await (0, image_ingest_1.decodeToRaster)(bytes);
+function decodePhoto(fileName, bytes) {
+    return (0, image_ingest_1.decodeToRaster)(bytes).catch((cause) => {
+        throw new Error(`Could not read "${fileName}" as a photo. Choose a readable PNG or JPEG and try again.`, { cause });
+    });
+}
+/** Prepare the image, mask and optional view without changing stored source or geometry. */
+async function prepareImage(fileName, bytes, taken) {
+    const { raster, png } = await decodePhoto(fileName, bytes);
     const fiducialScan = (0, fiducial_1.detectFiducialSquare)(raster);
     let silhouette = (0, silhouette_1.extractSilhouette)(raster);
     if (fiducialScan.detected && fiducialScan.fiducial && overlapsFiducial(silhouette.stats.bbox, fiducialScan.fiducial.bbox)) {
@@ -315,12 +317,9 @@ async function ingestImage(deps, sub, jobId, dir, fileName, bytes, markers) {
         if (separated.stats.pixels > 0)
             silhouette = separated;
     }
-    const decision = markers ? decideMarker((0, face_marker_1.detectFaceMarkers)(raster), markers.taken) : null;
-    const imageId = (0, node_crypto_1.randomUUID)();
-    (0, data_dir_1.ensureDir)(node_path_1.default.join(dir, 'images'));
-    (0, data_dir_1.ensureDir)(node_path_1.default.join(dir, 'masks'));
-    node_fs_1.default.writeFileSync((0, data_dir_1.imagePath)(dir, imageId, 'source'), png);
-    node_fs_1.default.writeFileSync((0, data_dir_1.imagePath)(dir, imageId, 'mask'), await (0, image_ingest_1.maskToPng)(silhouette.mask));
+    const decision = taken ? decideMarker((0, face_marker_1.detectFaceMarkers)(raster), taken) : null;
+    if (decision?.view)
+        taken?.add(decision.view);
     const fiducialSummary = {
         detected: fiducialScan.detected,
         sidePx: fiducialScan.fiducial?.sidePx ?? null,
@@ -329,13 +328,19 @@ async function ingestImage(deps, sub, jobId, dir, fileName, bytes, markers) {
         reason: fiducialScan.reason,
     };
     const stored = { threshold: silhouette.threshold, background: silhouette.background, stats: silhouette.stats, warnings: silhouette.warnings, fiducial: fiducialSummary, ...(decision ? { marker: decision.summary } : {}) };
-    const row = await deps.pool.query('INSERT INTO scan_print_image (image_id, owner_sub, job_id, file_name, width, height, silhouette) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb) RETURNING image_id, job_id, file_name, view, width, height, silhouette, created_at', [imageId, sub, jobId, fileName, raster.width, raster.height, JSON.stringify(stored)]);
+    return { fileName, png, mask: await (0, image_ingest_1.maskToPng)(silhouette.mask), width: raster.width, height: raster.height, stored, view: decision?.view };
+}
+async function storeImage(deps, sub, jobId, dir, image) {
+    const imageId = (0, node_crypto_1.randomUUID)();
+    (0, data_dir_1.ensureDir)(node_path_1.default.join(dir, 'images'));
+    (0, data_dir_1.ensureDir)(node_path_1.default.join(dir, 'masks'));
+    node_fs_1.default.writeFileSync((0, data_dir_1.imagePath)(dir, imageId, 'source'), image.png);
+    node_fs_1.default.writeFileSync((0, data_dir_1.imagePath)(dir, imageId, 'mask'), image.mask);
+    const row = await deps.pool.query('INSERT INTO scan_print_image (image_id, owner_sub, job_id, file_name, width, height, silhouette) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb) RETURNING image_id, job_id, file_name, view, width, height, silhouette, created_at', [imageId, sub, jobId, image.fileName, image.width, image.height, JSON.stringify(image.stored)]);
     const inserted = row.rows[0];
-    if (!decision?.view || !markers)
+    if (!image.view)
         return inserted;
-    const assigned = await (0, job_store_1.assignView)(deps.pool, sub, jobId, imageId, decision.view);
-    markers.taken.add(decision.view);
-    return assigned ?? inserted;
+    return await (0, job_store_1.assignView)(deps.pool, sub, jobId, imageId, image.view) ?? inserted;
 }
 /** @description Load the assigned views' masks from disk, attaching fiducial scale anchors when configured. */
 async function loadSilhouettes(dir, images, fiducialMm) {
@@ -572,12 +577,15 @@ function registerPhotos(router, deps) {
                 res.status(409).json({ error: 'too_many_images', limit: exports.UPLOAD_LIMITS.imagesPerJob });
                 return;
             }
+            const taken = new Set(existing.map((img) => img.view).filter((v) => v !== null));
+            const prepared = [];
+            for (const file of files)
+                prepared.push(await prepareImage(file.originalname.slice(0, 200), file.buffer, taken));
             await (0, job_outputs_1.retireOutput)(deps, req.scanSub, job);
             const dir = (0, data_dir_1.jobDir)(deps.dataRoot, req.scanSub, job.job_id);
-            const taken = new Set(existing.map((img) => img.view).filter((v) => v !== null));
             const images = [];
-            for (const file of files)
-                images.push(await ingestImage(deps, req.scanSub, job.job_id, dir, file.originalname.slice(0, 200), file.buffer, { taken }));
+            for (const image of prepared)
+                images.push(await storeImage(deps, req.scanSub, job.job_id, dir, image));
             await (0, job_store_1.updateJob)(deps.pool, req.scanSub, job.job_id, { state: 'capturing' });
             const fiducialsDetected = images.filter((img) => Boolean(img.silhouette?.fiducial?.detected)).length;
             res.status(201).json({ images, viewsFromMarkers: images.filter((img) => img.view !== null).length, fiducialsDetected });
@@ -613,8 +621,10 @@ function registerVideo(router, deps) {
             await (0, job_outputs_1.retireOutput)(deps, req.scanSub, job);
             const frames = await (0, image_ingest_1.extractFrames)(file.path, node_path_1.default.join(dir, 'frames', (0, node_crypto_1.randomUUID)()), { ...config, maxFrames: Math.min(config.maxFrames, room) }, deps.execFile);
             const images = [];
-            for (const frame of frames)
-                images.push(await ingestImage(deps, req.scanSub, job.job_id, dir, node_path_1.default.basename(frame), node_fs_1.default.readFileSync(frame)));
+            for (const frame of frames) {
+                const prepared = await prepareImage(node_path_1.default.basename(frame), node_fs_1.default.readFileSync(frame));
+                images.push(await storeImage(deps, req.scanSub, job.job_id, dir, prepared));
+            }
             await (0, job_store_1.updateJob)(deps.pool, req.scanSub, job.job_id, { state: 'capturing', source_kind: 'video' });
             const ranked = buildFrameSuggestions([...existing, ...images], job.known_dimensions);
             res.status(201).json({ images, frames: frames.length, suggestions: ranked.suggestions, unmatched: ranked.unmatched, proportionsKnown: ranked.proportionsKnown });
@@ -971,4 +981,3 @@ function createJobRoutes(deps) {
     registerArtifacts(router, deps);
     return router;
 }
-//# sourceMappingURL=job-routes.js.map

@@ -44,14 +44,14 @@ perspective: >-
     Calibrate pointer measures visual cursor travel on the mirrored screen and saves a learned gain profile per
     Bluetooth address so clicks and drags land accurately.
   - iPhone screen mirroring: Start mirroring runs UxPlay on that Linux computer and the person chooses
-    OSHAL Mirror in Control Center, Screen Mirroring on the same Wi-Fi.
-  - Fire TV / Android TV: the primary 1-step path is Wi-Fi ADB + Load oshal TV — using your remote or the
+    Open Swarm Mirror in Control Center, Screen Mirroring on the same Wi-Fi.
+  - Fire TV / Android TV: the primary 1-step path is Wi-Fi ADB + Load Open Swarm TV — using your remote or the
     Fire TV phone remote app, open Settings, My Fire TV, About, tap Fire TV Stick 7 times, Back, Developer
     Options, turn ADB Debugging ON (noting IP Address under About, Network), then enter the IP or press Find
-    TVs on Wi-Fi and press Load oshal TV (accepting Allow USB debugging on the TV). Optional Bluetooth
+    TVs on Wi-Fi and press Load Open Swarm TV (accepting Allow USB debugging on the TV). Optional Bluetooth
     keyboard & mouse (OSHAL-KB) under Controllers & Bluetooth Devices requires a physical Fire TV remote on
     Fire OS; if the person uses the Fire TV phone remote app only, tell them to skip Bluetooth and use the
-    Wi-Fi IP Load oshal TV flow above.
+    Wi-Fi IP Load Open Swarm TV flow above.
   - RDP (:3389): guide Windows (PowerShell Admin), Linux (grdctl or xrdp), macOS (FreeRDP shadow), or any RDP
     host setup on TCP port 3389, then verify the X.224 Connection Confirm handshake with Check RDP port, which
     runs from the person's Linux computer. This console does not open RDP desktops: never offer to open one here.

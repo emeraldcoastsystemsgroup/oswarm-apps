@@ -65,9 +65,9 @@ displayName: Identity Hub
 description: >-
   Every account you've connected, in one place — click to jump straight into Gmail,
   LinkedIn, your smart-home app, and more, reconnect a login that's expired, or connect
-  a new one. Plus an optional access review that flags what needs attention. OSHAL never
+  a new one. Plus an optional access review that flags what needs attention. Open Swarm never
   shows or hands back a password — this launches accounts you've already authorized.
-version: 1.2.8
+version: 1.2.9
 testing:
   version: 1
   catalog: tests/test-lab.yaml

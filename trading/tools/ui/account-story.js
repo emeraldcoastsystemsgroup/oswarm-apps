@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.57.0: turn the saved facts of GET /paper/today into one card per account that answers three questions in plain words: is it running or parked and in what, what did it do today, and why did the value move. A connected account's state is the status the Manage strategy page already computes (native-account-status.js), renamed, so the two screens cannot disagree. "Parked" is read from the strategy's saved decision and named with the strategy's own rule, never guessed from holdings. A paper card always says its value counts prices only. Every part names its source and the time of its record. This module makes no request and changes nothing; no sentence says what to buy, sell or hold.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Keep observed activity, idle checks, protective pauses, approval-only and unknown evidence separate; qualify fallback targets as dated plans and derive the headline from evidence fields rather than display labels.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 'use strict';
 // A private lexical block keeps classic-script names isolated, as native-account-status.js does.
@@ -97,7 +98,7 @@
    lines.push((submitted?'No orders are in this saved broker list.':'No orders sent.')+(state.why?' '+state.why:''));
    if(today.lastFill)lines.push('Last fill: '+fillWords(today.lastFill,options)+'.');
   }else{
-   const by=[[sent.strategy,'by the strategy'],[sent.watcherExit,'by watcher exits'],[sent.oneOff,'from a one-off review'],[sent.outside,'placed outside OSHAL']].filter(([n])=>n>0).map(([n,who])=>n+' '+who);
+   const by=[[sent.strategy,'by the strategy'],[sent.watcherExit,'by watcher exits'],[sent.oneOff,'from a one-off review'],[sent.outside,'placed outside Open Swarm']].filter(([n])=>n>0).map(([n,who])=>n+' '+who);
    lines.push(plural(sent.total,'order')+' sent today'+(by.length?': '+by.join(', '):'')+'.');
    lines.push(plural(today.fills.length,'fill')+(today.fillsCut?' or more':'')+' today'+(today.fills.length?': '+today.fills.slice(0,3).map(f=>fillWords(f,options)).join('; ')+(today.fills.length>3?'; and '+(today.fills.length-3)+' more':''):'')+'.');
    const rest=[[today.orders.working,'still working'],[today.orders.refused,'refused'],[today.orders.cancelled,'cancelled']].filter(([n])=>n>0).map(([n,what])=>n+' '+what);
@@ -133,7 +134,7 @@
   const captions=[{source:paper?'this simulation\'s ledger':'your broker, read by the watcher',at:value.now.at}];
   if(value.prior){
    lines.push(money(value.now.equity)+' at '+clockWords(value.now.at,options)+' · '+moved(value.change)+' since the '+(paper?'':'last ')+'record of '+dayWords(value.prior.day)+'.');
-   if(!paper)captions.push({source:'OSHAL\'s saved daily record',at:value.prior.at,past:true});
+   if(!paper)captions.push({source:'Open Swarm\'s saved daily record',at:value.prior.at,past:true});
   }else lines.push(money(value.now.equity)+' at '+clockWords(value.now.at,options)+'.',paper?'No earlier record to compare with.':FIXED.noPrior);
   if(value.parts){
    sum.push(['Prices of what it holds',signed(value.parts.prices)],paper?['Modeled trading costs',signed(value.parts.costs)]:['Cash in or out, other than trades',signed(value.parts.otherCash)]);

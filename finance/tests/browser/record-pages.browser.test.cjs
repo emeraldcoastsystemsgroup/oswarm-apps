@@ -6,6 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Finance 1.7.0's record pages driven in Chromium against the real compiled routes over a disposable PostgreSQL (only the framework's logger and the sign-in are stood in: a made-up person is signed in). A person with no bank link chooses a statement file on Accounts, previews it (nothing added yet), adds its transactions and sees the account; Bills proposes the utility charged every month, Add to Bills makes it a bill and Mark paid says it pays nothing; Spending shows the month's money out with its source; a goal is added and money set aside says no money moved; Transactions marks one looked at; the same file again adds nothing; Undo takes the statement back out; a phone has no sideways scroll. Every person, payee and figure is invented. Run: OSHAL_TEST_POSTGRES=... node --test tests/browser/record-pages.browser.test.cjs
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Finance 1.8.0 (Lane FINH2): Recurring lists the utility with what it costs a year and that it is in Bills, Mark to cancel says Finance cancels nothing, Review again and Keep; the second preview of the same file is not listed among the statements brought in; a goal is closed and deleted from Closed goals; after Undo, Paid lists no matching payment and the bill is stopped with No longer due and deleted from Ended, each asked twice. Looked at waits for the counts to change instead of reading them once (it raced the reload in one run of four).
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Read actual saved bank summaries beside editable statement records; retain source/date/coverage, explicit row units and the recent25 display bound without posting bank rows.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Anchor STATEMENT to local calendar today (day 0, matching finance-records.js F.today()) instead of UTC day 1 so Spending always has a current-month Harbor Bank row on day 1, day 2, mid-month, and month-end in any timezone while preserving the 28-day repeating bill cadence; add a date-invariant unit test.
  * -----------------------------------------------------------------------------
  */
 'use strict';
@@ -19,8 +20,33 @@ const express = require(path.join(TOOLCHAIN, 'express'));
 const { chromium } = require(path.join(TOOLCHAIN, 'playwright'));
 const quiet = { createChildLogger: () => ({ error() {}, info() {}, warn() {}, debug() {} }) };
 const PERSON = 'test-person-rita';
-const STATEMENT = recentCsv([[1, 'City Utilities', '-112.40'], [2, 'Harbor Market', '-84.31'], [5, 'Payroll Lakeside Design Co', '3200.00'], [29, 'City Utilities', '-109.80'],
-  [33, 'Harbor Market', '-61.02'], [35, 'Payroll Lakeside Design Co', '3200.00'], [57, 'City Utilities', '-114.05'], [60, 'Harbor Market', '-70.00']], '4820.44');
+
+/** Local calendar date `back` days before `now` as YYYY-MM-DD, matching finance-records.js F.today(). */
+function localDay(back, now = new Date()) {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Synthetic CSV statement anchored to local today so day 0 always lands in Spending's default current month. */
+function localStatementCsv(lines, balance, now = new Date()) {
+  const head = 'Date,Description,Amount,Balance';
+  return [head, ...lines.map(([back, desc, amount], i) => `${localDay(back, now)},${desc},${amount},${i === 0 ? balance : ''}`)].join('\n') + '\n';
+}
+
+const STATEMENT_LINES = [
+  [0, 'City Utilities', '-112.40'], [1, 'Harbor Market', '-84.31'], [4, 'Payroll Lakeside Design Co', '3200.00'], [28, 'City Utilities', '-109.80'],
+  [32, 'Harbor Market', '-61.02'], [34, 'Payroll Lakeside Design Co', '3200.00'], [56, 'City Utilities', '-114.05'], [59, 'Harbor Market', '-70.00'],
+];
+const STATEMENT = localStatementCsv(STATEMENT_LINES, '4820.44');
+
+test('statement fixture includes a current-month spending row on day 1, day 2, mid-month, and month-end', () => {
+  for (const sample of [new Date(2026, 0, 1), new Date(2026, 11, 1), new Date(2026, 11, 2), new Date(2026, 11, 15), new Date(2026, 11, 31)]) {
+    const month = localDay(0, sample).slice(0, 7);
+    const rows = localStatementCsv(STATEMENT_LINES, '4820.44', sample).trim().split('\n').slice(1);
+    const currentOut = rows.filter((line) => line.startsWith(month + '-') && Number(line.split(',')[2]) < 0);
+    assert.ok(currentOut.length >= 1, `expected >=1 current-month outflow row on ${localDay(0, sample)}`);
+  }
+});
 
 /** A server with Finance's record routes over the pool, the made-up person signed in. */
 async function serve(pool, options = {}) {

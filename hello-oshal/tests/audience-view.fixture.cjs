@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com     | Browser fixture for the Hello OSHAL company audience view (ADR-164 D6). Hello OSHAL has no page file: GET /api/hello-oshal/app is answered by the route factory in routes/hello.js, so the fixture asks that real factory for the page (the mount path stripped, as the loader mounts it) and writes the exact bytes to a temporary file named relative to the store root, which is how the harness serves a page. The one read, GET /api/hello-oshal/ping, answers in the route's own shape (ok, app, message, contextAvailable, at). The full-page marker is the status line turned ok, so the harness proves the page's own status script still runs without the parameter. Consumed by scripts/audience-views.browser.cjs in headless Chromium; never by the runtime.
  * 2   | maintainer@emeraldcoastsystemsgroup.com     | The family audience (ADR-164 D6) expects the same card as the company one: the harness paints it in the family grammar over the same synthetic reads.
+ * 3   | maintainer@emeraldcoastsystemsgroup.com     | Update expected person-facing Hello Open Swarm copy (BRAND-4).
  * -----------------------------------------------------------------------------
  * @module audience-view.fixture
  */
@@ -36,13 +37,13 @@ function servedPage() {
 module.exports = ({ iso }) => ({
   app: 'hello-oshal', file: servedPage(), url: '/api/hello-oshal/app', fullMarker: '#status.ok',
   reads: {
-    '/api/hello-oshal/ping': () => ({ ok: true, app: 'hello-oshal', message: 'Hello from an installed OSHAL app package!', contextAvailable: true, at: iso(0) }),
+    '/api/hello-oshal/ping': () => ({ ok: true, app: 'hello-oshal', message: 'Hello from an installed Open Swarm app package!', contextAvailable: true, at: iso(0) }),
   },
   audiences: {
     company: {
       stats: 3, sections: ['route', 'package'],
-      text: ['Engineering · Hello OSHAL', 'The package route is responding', 'The minimal example package: one JSON route and this page.', 'Route check',
-        'GET /api/hello-oshal/ping', 'HTTP 200', 'Hello from an installed OSHAL app package!', 'What this package ships', 'One JSON route', 'One ribbon surface',
+      text: ['Engineering · Hello Open Swarm', 'The package route is responding', 'The minimal example package: one JSON route and this page.', 'Route check',
+        'GET /api/hello-oshal/ping', 'HTTP 200', 'Hello from an installed Open Swarm app package!', 'What this package ships', 'One JSON route', 'One ribbon surface',
         'This page, served at /api/hello-oshal/app.', 'Nothing saved', 'No packaged bot, no migrations and no background work.'],
       statValues: { route: 'Responding', answered: 'just now', context: 'Received' },
     },

@@ -88,7 +88,7 @@ description: >-
   which one is in front (on a Roku a title too, by the application's own id for
   it). It cannot see a Roku's or a Samsung TV's screen: no screenshot and no
   on-screen text.
-version: 1.9.4
+version: 1.9.5
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -484,7 +484,7 @@ tools:
     category: smart-home
     description: >-
       Press one button on one saved TV or streaming stick - wake, turn off, volume up or down, mute, the arrows, OK,
-      Home, Back, play or pause, open Open Swarm on the TV, open the oshal TV app (Android), or pair (Samsung) - with the
+      Home, Back, play or pause, open Open Swarm on the TV, open the Open Swarm TV app (Android), or pair (Samsung) - with the
       person's own computer. On an Android or Fire TV it also reads what is playing and in which app (now_playing), and
       sends play, pause, next, previous or stop to the app playing even when another app is in front; the recorded
       answer says what is playing after the press. On a Roku or a Samsung TV it also opens one application directly

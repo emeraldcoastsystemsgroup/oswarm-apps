@@ -4,6 +4,7 @@
 # -----------------------------------------------------------------------------
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Release 0.5.1 (concierge audit batch 2a; Roger, 2026-11-10: "make sure it holds the existing pattern that was designated in Create"): the side-chat bot runs inline and its persona follows Create's create-editor: the plain-prose answer rule, the ```tool_call fence when the package offers route tools, and runtime harness claude-code (metadata; the kernel takes inference from the installation).
 # 2 | maintainer@emeraldcoastsystemsgroup.com | 0.5.2: add explicit object inputSchema on relay-capabilities and relay-list-plans and guard the inline bot-tool contract for oshald.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 0.5.3: deliver the corrected Test Lab catalog so its registered cases appear.
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — drone-relay ("Drone Relay")
 #
@@ -85,7 +86,7 @@ description: >-
   mission that Drone Ops re-validates and a human approves there.
   A designer concierge sizes and explains through the same tools. Simulated;
   nothing here flies.
-version: 0.5.2
+version: 0.5.3
 status: active
 scope: person
 

@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.13.0 (T79, the device inventory): POST /devices/:id/apps/record over the real routes, the package's own store and a stand-in for the kernel's device.inventory.record that keeps what it is told. The one JSON line the TV's computer printed (as a line, inside a run result, or as computer.run_plan's stdout) is checked: the apps through the closed list (an app outside it, a repeat and a package that is not a package name are dropped), the others counted, the model and maker only as plain names. The kernel is told the TV by its saved id and name, Fire TV from its model (only a TV when nothing says which), its ADB route through the TV's own computer that worked, that its applications can be listed, the apps with the services they reach, the seven it looked for and the others; the answer says what was found and not found and that the inventory kept it. A read the TV refused records the route as down with the bridge's words and nothing else; a kernel that refuses, or has no intent, is said in words while the apps are still answered; a phone, an unknown TV, another person's TV and a missing or foreign reply are refused in words; the read is recorded against the TV.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Preparing an app-list command records neither a successful read nor inventory; actual successful and failed replies still record their outcomes.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Update expected TV app display name to Open Swarm TV app (BRAND-4).
  */
 'use strict';
 
@@ -82,7 +83,7 @@ function bridgeLine(extra = {}) {
       { key: 'youtube', name: 'YouTube', package: 'com.amazon.firetv.youtube' },
       { key: 'prime', name: 'Prime Video', package: 'com.amazon.avod' },
       { key: 'bank', name: 'My Bank', package: 'org.example.privatebank' },
-      { key: 'oshal', name: 'oshal TV app', package: 'not a package' }
+      { key: 'oshal', name: 'Open Swarm TV app', package: 'not a package' }
     ],
     unknownCount: 140, serial: '192.168.1.60:5555', model: 'AFTMD001', maker: 'Amazon', ...extra
   });
@@ -120,7 +121,7 @@ test('1.13.0: what the TV\'s computer printed is checked, recorded against the T
     apps: [
       { key: 'prime', name: 'Prime Video', package: 'com.amazon.firebat', route: 'adb', services: ['prime-video'] },
       { key: 'youtube', name: 'YouTube', package: 'com.amazon.firetv.youtube', route: 'adb', services: ['youtube'] },
-      { key: 'oshal', name: 'oshal TV app', route: 'adb', services: ['oshal'] }
+      { key: 'oshal', name: 'Open Swarm TV app', route: 'adb', services: ['oshal'] }
     ],
     looked_for: ['netflix', 'prime', 'disney', 'max', 'hulu', 'youtube', 'oshal'], others: 140, read_over: 'adb'
   });

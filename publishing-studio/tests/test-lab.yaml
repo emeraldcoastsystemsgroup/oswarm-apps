@@ -14,6 +14,8 @@
 # 12 | maintainer@emeraldcoastsystemsgroup.com | Register all 14 Tier-B publishing-studio tools across http-runtime and rp-pub-features so tool-level searches find their compiled route suites.
 # 15 | maintainer@emeraldcoastsystemsgroup.com | Cover lost render admission replies and idempotent PDF retrieval.
 # 14 | maintainer@emeraldcoastsystemsgroup.com | Verify an actual expired PDF receipt and the saved revision retry through the browser.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | Register equal-axis image scaling in the native PDF frame.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | Register the image refusal, saved-layout retention and valid retry browser proof.
 version: 1
 cases:
   - id: editor-foundation
@@ -178,6 +180,7 @@ cases:
       files:
         - tests/engine-real.test.mjs
     expected:
+      - MEDIA-PUBLISHING-IMAGE-GEOMETRY-001 checks that a square frame uses one scale on both source image axes in the native PDF.
       - Required source assertions pass with genuine declared prerequisites; no skip or fallback.
     prerequisites:
       - runner:node
@@ -327,6 +330,7 @@ cases:
     expected:
       - Required source assertions pass with genuine declared prerequisites; no skip or fallback.
       - Unsupported punctuation and a transient save outage give recovery instructions, keep local text, and permit an actual saved retry.
+      - APP-PUBLISHING-IMAGE-REFUSAL-001. An unreadable upload names the file, preserves the saved page and image list, and accepts a readable replacement.
       - MEDIA-PUBLISHING-PDF-ADMISSION-001. A busy response after the real render receipt was committed explains the next action. Retry reuses the request key and downloads the PDF for the same saved revision with one committed job.
       - MEDIA-PUBLISHING-PDF-TIMEOUT-001. An expired native-shaped receipt keeps the saved revision, explains the timeout and lets Download PDF render the same revision.
       - The concierge is the one chat window; the person's words alone reach publishing-editor with the saved publication at revision 4 on the context, Approve on the window's card runs the held operations and the page shows revision 5 in single view, and on a phone the window's message box is inside the Concierge sheet with nothing wider than the screen.

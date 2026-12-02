@@ -25,6 +25,7 @@
  * 2026-11-03 23:30:00 | maintainer@emeraldcoastsystemsgroup.com | Office defaults to paper (Roger, on the phone demo: "Word excel PowerPoint... update the default background color"): STUDIO_DEFAULT_THEME = 'executive' is what /themes serves as defaultTheme and what a render that names no look (the demo seeds, automatic tool writes) gets — the pinned engine's midnight default is unchanged for its other callers, and an explicit theme or brand kit still wins everywhere.
  * 2026-11-21 08:40:00 | maintainer@emeraldcoastsystemsgroup.com | 2.20.12 (CREATE-TOOL-PRESENTATIONS-08): preserve bounded per-slide speaker notes (`notes`, up to 4000 chars) in `previewOutline` (Edit & regenerate / reopen), topic drafts, and Guide `update_slide` / `add_slide` / `set_outline` actions while rejecting non-string `notes`.
  * 2026-11-25 10:00:00 | maintainer@emeraldcoastsystemsgroup.com | 2.20.13 (CREATE-TOOL-PRESENTATIONS-04, -15, -20): persist bounded cover `subtitle` (up to 200 chars) in `previewOutline` / `GET /list` and office responses for Edit & regenerate reopen parity, accept Guide `set_subtitle` and `set_title.subtitle`, and include current cover subtitle in Guide prompts.
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 import { Router, raw, type Request, type Response } from 'express';
@@ -324,7 +325,7 @@ function guidePrompt(message: string, title: string, slides: GuideSlide[], histo
     : '(empty)';
   const themes = themeCatalog().map((t) => `${t.id} (${t.mood})`).join(', ');
   return [
-    `You are the AI partner in OSHAL AI Office, editing a ${kind === 'xlsx' ? 'workbook' : kind === 'docx' ? 'document' : 'presentation'}.`,
+    `You are the AI partner in Open Swarm AI Office, editing a ${kind === 'xlsx' ? 'workbook' : kind === 'docx' ? 'document' : 'presentation'}.`,
     'Reply conversationally and propose edits. The user reviews actions before applying them; do not claim they are already saved or applied.',
     'The action vocabulary uses slides for compatibility: each slide means a workbook sheet, document section or presentation slide according to the kind.',
     kind === 'xlsx' ? 'For sheets preserve pipe-table rows and numeric Label: value syntax. User-entered formulas are text in this exporter; do not claim they are evaluated. Preserve every unaffected row and cell when editing a sheet.' : '',
@@ -739,7 +740,7 @@ export function createBotPresentationRoutes(ctx: AppContext): Router {
       const mail = {
         to,
         subject: String(body.subject || '').trim().slice(0, 300) || title,
-        body: String(body.note || '').slice(0, 4000) || `${title} is attached.\n\nGenerated with OSHAL AI Office.`,
+        body: String(body.note || '').slice(0, 4000) || `${title} is attached.\n\nGenerated with Open Swarm AI Office.`,
         attachment: { filename: fileName, contentBase64: buf.toString('base64'), mimeType: fmt.mime },
       };
       if (kernelEgress()) {

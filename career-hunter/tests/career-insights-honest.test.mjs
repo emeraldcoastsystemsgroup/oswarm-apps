@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Check that the Job market screen and its frame request only the owner progress counts.
  * -----------------------------------------------------------------------------
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
@@ -85,12 +86,16 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       assert.doesNotMatch(await page.locator('#own').innerText(), /40|300|310/, 'no shared or unrelated total among the person\'s own steps');
       assert.doesNotMatch(await page.locator('.wrap').innerText(), /in-lane|sourced|qualified|promoted|pipeline funnel/i);
       assert.equal(await page.locator('section[aria-labelledby="marketTitle"] #periodTabs').count(), 1, 'the period control belongs to the market numbers');
-      const ownReads = () => calls.filter((c) => c.path === '/api/career-hunter/jobs/stats').length, before = ownReads();
+      const statsPath = '/api/career-hunter/jobs/stats';
+      const ownReads = () => calls.filter((call) => call.path === `${statsPath}?includeMatches=0`).length;
+      assert.equal(ownReads(), 2, 'Job market and its frame request only the pipeline counts');
+      assert.ok(!calls.some((call) => call.path === statsPath), 'the page and its frame skip the full count');
+      const before = ownReads();
       const week = page.getByRole('tab', { name: '7 days', exact: true });
       if (size === PHONE) await week.tap(); else await week.click();
       await page.waitForFunction(() => document.querySelector('#market .stat .v').textContent === '12');
       assert.deepEqual(await rows(page), [['Saved', '7'], ['Getting ready', '5'], ['Applied', '2'], ['Interviewing', '0'], ['Offer', '0']], 'a period never changes the person\'s own counts');
-      assert.equal(ownReads(), before, 'and the page does not read them again (the frame reads the same route once for its own chip)');
+      assert.equal(ownReads(), before, 'the market period does not reload the owner progress counts');
       assert.ok(calls.some((c) => c.path === '/api/career-hunter/analytics?days=7'));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'nothing is wider than the screen');
     } finally { await context.close(); }

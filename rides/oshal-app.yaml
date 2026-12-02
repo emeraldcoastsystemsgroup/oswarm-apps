@@ -81,7 +81,7 @@ description: >-
   AI Uber Rides concierge on a real map — set pickup and destination by pin or address, see the
   measured distance, compare ride types with labelled fare estimates, and hand off a ready deep
   link you confirm and pay in your own Uber app.
-version: 1.5.10
+version: 1.5.11
 status: active
 
 source:

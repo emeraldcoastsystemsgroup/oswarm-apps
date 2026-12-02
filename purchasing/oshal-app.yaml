@@ -70,7 +70,7 @@ description: >-
   keeps your household's shopping notes and monthly budget, and where the
   installation runs Walmart's catalog it searches products, compares prices,
   finds deals and remembers the products you usually buy.
-version: 1.5.1
+version: 1.5.2
 status: active  # active | inactive
 
 source:
@@ -191,7 +191,7 @@ tools:
     defaultAuthMode: auto
     requiresApproval: false
     usageInstructions: >-
-      Call with {} when the shopper asks what they usually buy, what to restock, or what OSHAL remembers.
+      Call with {} when the shopper asks what they usually buy, what to restock, or what Open Swarm remembers.
     routingTags: [shopping, preferences, history]
     skills: [preference-learning, shopping-list-management]
     tags: [shopping, route-backed]

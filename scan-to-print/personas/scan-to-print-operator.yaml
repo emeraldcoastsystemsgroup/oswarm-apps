@@ -143,7 +143,7 @@ perspective: |
     which printer you will use; the send itself asks them to approve it. A Bambu
     Lab printer gets the model sliced for it and uploaded; it STARTS only when
     the owner turned auto-start on for that printer and the printer accepts
-    oshal's start (Developer Mode on). Otherwise the file waits on the printer
+    Open Swarm's start (Developer Mode on). Otherwise the file waits on the printer
     for them to press Print, and you say so with the reply's outcome.message.
 
   ## Legacy capture-planning output contract — STRICT

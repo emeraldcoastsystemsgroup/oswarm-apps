@@ -20,6 +20,14 @@
  *
  * CHANGE LOG
  * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                      | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com     | Initial movers screener fallback guard.
+ * 2   | maintainer@emeraldcoastsystemsgroup.com     | Update expected movers source label to Open Swarm universe + your watchlist (BRAND-4).
+ * -----------------------------------------------------------------------------
+ *
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
  * SEQ                 | AUTHOR                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com   | Initial — the ADR-143 D5 movers guards over the real router and a real local vendor: winners/losers/active served from the screener with the label and the vendor's own last_updated, the bounded universe provably unread on that path, most-actives asked for by volume with an honest note about the price minimum it cannot apply, 'volatile' never sent to a vendor that has no such board, the requested limit honoured after the over-fetch, and all four fallback shapes (non-200, no key, an empty screener board, and the unchanged bounded board) answering a populated bounded report rather than a blank one. Plus the surface half: view-research.js is EXECUTED in a vm context and its meta line asserted to print the source and the vendor stamp.
@@ -224,7 +232,7 @@ describe('GET /reports/movers — the screener is the whole-market source when i
 
 describe('GET /reports/movers — every screener failure degrades to the bounded board, never to a blank', () => {
   const boundedAndPopulated = (body: Record<string, unknown>): void => {
-    expect(body.source).toBe('oshal universe + your watchlist');
+    expect(body.source).toBe('Open Swarm universe + your watchlist');
     expect(body.universeCount).toBeGreaterThan(0);
     expect((body.rows as unknown[]).length).toBeGreaterThan(0);
     expect(String(body.note)).not.toBe('');
@@ -293,7 +301,7 @@ describe('the movers meta line prints the source and the vendor stamp (the surfa
 
   it('a bounded board has no vendor stamp to show, and does not invent one', () => {
     const html = surface.mvMetaHtml({
-      source: 'oshal universe + your watchlist', asOf: '2026-09-16T17:42:00.000Z',
+      source: 'Open Swarm universe + your watchlist', asOf: '2026-09-16T17:42:00.000Z',
       universeCount: 31, note: 'End-of-last-session daily closes on the free IEX feed.',
     });
     expect(html).not.toContain('vendor updated');

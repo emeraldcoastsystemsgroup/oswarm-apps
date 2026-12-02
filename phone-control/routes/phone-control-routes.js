@@ -22,6 +22,7 @@
  * 17 | maintainer@emeraldcoastsystemsgroup.com | Mount the read-only remote-app operating packet behind the same verified-owner middleware.
  * 18 | maintainer@emeraldcoastsystemsgroup.com | 1.20.1: a device, page file or bridge file that is not there is refused with a sentence beside its code (lib/refusals.js), never the bare code; the TV apps route behind phone-control-tv-apps answered only {"error":"device_not_found"}.
  * 19 | maintainer@emeraldcoastsystemsgroup.com | 1.20.3: resolve router via lib/router.js resolveRouter() so parent node_modules or NODE_PATH Express 5 never breaks raw http.createServer test harnesses.
+ * 20 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 'use strict';
@@ -254,7 +255,7 @@ function openLinkPlan(store, db, owner, device, body = {}) {
   const app = body.app === undefined || body.app === null || body.app === '' ? '' : String(body.app).toLowerCase();
   if (app && !STREAMING_APPS.includes(app)) throw store.refusal(400, 'app_invalid', `Name the streaming app: ${STREAMING_APPS.join(', ')}.`);
   if (app === 'oshal' && !/^https:\/\/[^/]+\/api\/free-library\/app(?:#\/[A-Za-z0-9/_-]*)?$/.test(url)) {
-    throw store.refusal(400, 'url_invalid', 'The oshal TV app opens only Marquee\'s own page.');
+    throw store.refusal(400, 'url_invalid', 'The Open Swarm TV app opens only Marquee\'s own page.');
   }
   const address = String(device.address || '').replace(/:\d+$/, '');
   const args = { kind: 'android-tv', address, action: 'launch_url', url, ...(app ? { app } : {}) };
@@ -379,7 +380,7 @@ function buildProvisionCommandPlan(store, db, owner, body = {}, installation = '
   const serverUrl = String(body.serverUrl || '').trim() || installation;
   if (!serverUrl) {
     throw store.refusal(400, 'server_required', `Say which server this ${body.preferAndroid ? 'phone' : 'TV'} should connect to. `
-      + 'This installation\'s public address is not known from here, so nothing was guessed: give serverUrl, the address you open oshal at.');
+      + 'This installation\'s public address is not known from here, so nothing was guessed: give serverUrl, the address you open Open Swarm at.');
   }
   const joinCode = String(body.joinCode || body.bearerToken || '').trim();
   const args = {
@@ -414,7 +415,7 @@ function ownComputerNodeId(store, db, owner) {
   const node = store.listComputerReports(db, owner)[0]?.computerNodeId || store.listPhones(db, owner)[0]?.computerNodeId;
   if (node) return node;
   throw store.refusal(400, 'computer_required', 'Say which of your computers connects this device. None of your '
-    + 'computers has used Phone & Device Control yet: open Phone & Device Control on a computer of yours with oshal Node '
+    + 'computers has used Phone & Device Control yet: open Phone & Device Control on a computer of yours with Orbit '
     + 'signed in and press Set up this computer, then add the device again.');
 }
 

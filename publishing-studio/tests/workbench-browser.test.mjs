@@ -7,6 +7,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Keep a draft editable after a text-profile or temporary save refusal and verify the retry writes a real revision.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | A real expired PDF receipt retains the saved page and enables an actual retry.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Prove a lost render admission reply can be retried against the same job and download real PDF bytes.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Prove upload refusal retains the saved page and images and accepts a replacement file.
  * Bot/controller responses are explicit transport seams here, not installed/provider proof.
  */
 import test from 'node:test';
@@ -14,6 +15,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {fixture} from './fixtures/fixture.mjs';
+import {brochureImage} from './fixtures/brochure.mjs';
 import {requireRuntime} from './fixtures/runtime.mjs';
 import {mountSharedEditor,sharedEditor} from './fixtures/shared-ui.mjs';
 import {createPublication,openStudio,choose,pick,done} from './fixtures/publishing-ui.mjs';
@@ -214,6 +216,62 @@ test('a busy PDF admission keeps one request key and retrieves the committed out
   assert.deepEqual((await f.db.query('SELECT id FROM publishing_jobs WHERE document_id=$1',[document.id])).rows,accepted);
   assert.equal((await f.context('alice').store.get(document.id)).document.revision,1);
  }finally{
+  await browser.close();
+  await f.close();
+ }
+});
+
+test('a refused image upload explains the recovery and preserves the exact saved page', {timeout: 90000}, async () => {
+ const f = await fixture({http:true,extend:mountSharedEditor});
+ const browser = await chromium.launch();
+ const page = await browser.newPage({viewport:{width:1440,height:1000}});
+ const imageTool = page.locator('.pub-toolrow').getByRole('button',{name:'Image',exact:true});
+ const imageInput = page.getByLabel('A PNG or JPEG from your device');
+ const submit = page.getByRole('button',{name:'Upload and place'});
+ const status = page.locator('#status');
+ const store = f.context('alice').store;
+ try {
+  const document = await createPublication(f,{title:'Image recovery',size:'letter'});
+  await openStudio(page,f.url,document.id);
+  await imageTool.click();
+  await imageInput.setInputFiles({name:'original.png',mimeType:'image/png',buffer:brochureImage()});
+  await submit.click();
+  await status.filter({hasText:'Image placed on the page.'}).waitFor();
+  await page.locator('#save').click();
+  await status.filter({hasText:'Saved revision 2'}).waitFor();
+  const original = (await store.get(document.id)).document;
+  const assets = (await store.assetList()).assets;
+  assert.equal(original.model.pages[0].objects.length,1);
+  assert.equal(assets.length,1);
+
+  await openStudio(page,f.url,document.id,2);
+  await page.setViewportSize({width:390,height:844});
+  await imageTool.click();
+  await imageInput.setInputFiles({name:'damaged.png',mimeType:'image/png',buffer:Buffer.from('damaged PNG fixture')});
+  const refusal = page.waitForResponse(response => response.url().endsWith('/assets/upload') && response.status() === 400);
+  await submit.click();
+  assert.equal((await (await refusal).json()).error,'publishing_asset_mime_mismatch');
+  const feedback = page.locator('dialog[open] #asset-upload-error');
+  await feedback.filter({hasText:/damaged\.png.*choose another png or jpeg/i}).waitFor({timeout:5000});
+  assert.equal(await imageInput.getAttribute('aria-invalid'),'true');
+  assert.match(await imageInput.inputValue(),/damaged\.png$/);
+  assert.equal(await page.locator('#revision').textContent(),'Revision 2');
+  assert.deepEqual((await store.get(document.id)).document,original);
+  assert.deepEqual((await store.assetList()).assets,assets);
+
+  await imageInput.setInputFiles({name:'replacement.png',mimeType:'image/png',buffer:brochureImage(400,200)});
+  assert.equal(await feedback.isVisible(),false);
+  await submit.click();
+  await status.filter({hasText:'Image placed on the page.'}).waitFor();
+  await page.setViewportSize({width:1440,height:1000});
+  await page.locator('#save').click();
+  await status.filter({hasText:'Saved revision 3'}).waitFor();
+  const saved = (await store.get(document.id)).document;
+  const [retained,placed] = saved.model.pages[0].objects;
+  assert.equal(saved.model.pages[0].objects.length,2);
+  assert.deepEqual(retained,original.model.pages[0].objects[0]);
+  assert.notEqual(placed.assetId,retained.assetId);
+ } finally {
   await browser.close();
   await f.close();
  }

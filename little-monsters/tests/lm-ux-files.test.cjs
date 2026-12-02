@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (lm-files, SPLIT + FIX-BROKEN). 'Open in editor' silently replaced an unsaved note with a book's raw text, the page showed storage ids ('staged-…-notes.txt', 'staged_books_20261014', 'little-monsters-demo'), and a Cloud accounts card offered accounts that never sync here. Guards, in Chromium over the shipped page and the frame at 412x915 with touch: My notes · Textbooks switch and ?view= deep-links; a note being typed survives opening a book, starting a note on it and opening a computer file (each starts a new note); no storage id or Cloud accounts text anywhere; the shelf shows 20 books at a time; a book opens in a reader, not the note editor.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Wait for the actual book paragraph so the loading state cannot end the reader check early.
  * -----------------------------------------------------------------------------
  *
  * Needs the store toolchain (express, playwright, chromium).
@@ -28,7 +29,8 @@ const BOOKS = Array.from({ length: 25 }, (_, i) => ({
   sourceCollection: i % 2 ? 'staged_books_20261014' : 'little-monsters-demo', collection: i % 2 ? 'staged_books_20261014' : 'little-monsters-demo',
   txtFile: `staged-book-${i}.txt`, pdfFile: `staged-book-${i}.pdf`, hasPdf: true,
 }));
-const BOOK_TEXT = 'Prealgebra 2e\n\nChapter 1 Whole Numbers\n\nA whole number is a counting number or zero.\n\n' + 'Practice makes progress. '.repeat(40);
+const FIRST_LESSON = 'A whole number is a counting number or zero.';
+const BOOK_TEXT = 'Prealgebra 2e\n\nChapter 1 Whole Numbers\n\n' + FIRST_LESSON + '\n\n' + 'Practice makes progress. '.repeat(40);
 const DATA = {
   '/api/ui/profile': { profile: { ribbon: { items: [{ id: 'tool-lm-files', label: 'My Files', toolUi: { iframeUrl: '/api/education/files' } }] } } },
   '/api/education/me': { name: 'Ella Student', role: 'student', email: 'ella@example.org' },
@@ -65,7 +67,7 @@ async function openFiles(browser, base, query = '') {
 /** @description The notes kept in this browser. */
 function notes(page) { return page.evaluate(() => JSON.parse(localStorage.getItem('lm-files') || '[]')); }
 
-test('a note being typed survives opening a book, a note on it and a computer file: each starts a new note', async () => {
+test('APP-LM-READER-CONTENT-001 a note being typed survives opening a book, a note on it and a computer file: each starts a new note', async () => {
   const { base, close } = await serve();
   const browser = await chromium.launch();
   try {
@@ -77,8 +79,7 @@ test('a note being typed survives opening a book, a note on it and a computer fi
     await page.getByRole('tab', { name: 'Textbooks' }).tap();
     assert.match(page.url(), /\?view=textbooks$/);
     await page.locator('.files-book-open').first().tap();
-    await page.locator('#readerText p').first().waitFor();
-    assert.match(await page.locator('#readerText').textContent(), /A whole number is a counting number/);
+    await page.locator('#readerText').getByText(FIRST_LESSON, { exact: true }).waitFor();
     await page.getByRole('button', { name: '📝 Start a note on this book' }).tap();
     await page.locator('#noteEditor').waitFor();
     assert.equal(await page.locator('#fname').inputValue(), 'Prealgebra 2e notes');
@@ -136,7 +137,7 @@ test('the shelf shows titles only, 20 at a time; no storage id or Cloud accounts
     await page.locator('#tbFilesSearch').fill('Prealgebra');
     assert.equal(await page.locator('#tbFilesList .files-book').count(), 1);
     await page.locator('.files-book-open').first().tap();
-    await page.locator('#readerText p').first().waitFor();
+    await page.locator('#readerText').getByText(FIRST_LESSON, { exact: true }).waitFor();
     assert.doesNotMatch(await page.locator('body').innerText(), leaks, 'reader');
     await page.getByRole('button', { name: '← Textbooks' }).tap();
     await page.getByRole('tab', { name: 'My notes' }).tap();

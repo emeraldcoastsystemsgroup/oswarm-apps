@@ -1,5 +1,6 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Review bounded PSD conversion losses before atomically importing, retaining originals and protecting newer canvases.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 import { $, state, api as projectApi, jsonRequest, openDocument, notify, subscribe, handle } from './editor-state.mjs';
 import { mayReplace } from './editor-projects.mjs';
@@ -86,7 +87,7 @@ export async function importPsdFile(file) {
 }
 async function choosePsd() {
   if (!state.permissions.create || !state.permissions.read || !mayReplace()) return;
-  if (typeof window.oshalPickArtifact !== 'function') throw new Error('The OSHAL file picker is unavailable. Use Import PSD.');
+  if (typeof window.oshalPickArtifact !== 'function') throw new Error('The Open Swarm file picker is unavailable. Use Import PSD.');
   const current = currentCanvas();
   const selected = await window.oshalPickArtifact({ accept: ['image/vnd.adobe.photoshop', 'image/x-photoshop', 'application/x-photoshop', 'application/octet-stream'], maxBytes: MAX, title: 'Import a PSD' });
   if (!selected || !current()) return;

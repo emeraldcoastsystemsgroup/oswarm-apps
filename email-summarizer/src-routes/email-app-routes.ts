@@ -53,6 +53,7 @@
  * 24 | maintainer@emeraldcoastsystemsgroup.com | Run checkCallerWatches after POST /sync finishes so installations running mail-copy also seed EMAIL_DEFAULT_WATCHES and evaluate mailbox watches against newly synced Gmail rows.
  * 25 | maintainer@emeraldcoastsystemsgroup.com | Extract safe HTML links and MIME attachment metadata on GET /message/:id via shared mail-content helpers so multipart and HTML emails preserve actionable URLs (such as payment and invoice links) alongside plain-text body.
  * 26 | maintainer@emeraldcoastsystemsgroup.com | A stored-copy pass stops starting Gmail reads after 30 s, not 40 s: the watch check that follows it and a statement already in flight (each reads the whole copy on the native kernel) took a pass past the 60 s call cap on 2026-11-30 (PackageScheduleRefused).
+ * 27 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 import { Router, type Request, type Response, type RequestHandler } from 'express';
@@ -236,7 +237,7 @@ async function openMailbox(req: Request, res: Response, ctx: AppContext, options
   }
   if (choice.provider === 'yahoo') {
     if (ctx.imapMail) return yahooMailbox(ctx.imapMail, sub, false);
-    res.status(501).json({ error: 'provider_unavailable', provider: 'yahoo', message: 'This oshal core has no Yahoo Mail reader.' });
+    res.status(501).json({ error: 'provider_unavailable', provider: 'yahoo', message: 'This Open Swarm core has no Yahoo Mail reader.' });
     return null;
   }
   const connection = await selectMailConnection(
@@ -282,7 +283,7 @@ function demoMailbox(ctx: AppContext, sub: string): Mailbox {
 function yahooUnsupported(what: string): Promise<never> {
   return Promise.reject(new MailboxRefusal(400, 'yahoo', {
     error: 'not_supported_for_provider',
-    message: `${what} is not available for Yahoo Mail: oshal reads Yahoo inboxes read-only (list, digest and summary).`,
+    message: `${what} is not available for Yahoo Mail: Open Swarm reads Yahoo inboxes read-only (list, digest and summary).`,
   }));
 }
 

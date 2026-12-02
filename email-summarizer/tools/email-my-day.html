@@ -106,7 +106,7 @@
         { kind: 'table', id: 'needs', title: 'Needs attention', note: 'Flagged important or starred, newest first' + ((d.priority || []).length >= 10 ? '; the first 10.' : '.'),
           empty: 'Nothing flagged important or starred ' + sample + '.', columns: ['From', 'Subject', 'Received', 'Flags'],
           rows: (d.priority || []).map(function (m) { return [sender(m.from), m.subject || '(no subject)', m.receivedAt ? A.when(m.receivedAt) : '—', flags(m)]; }) },
-        { kind: 'timeline', id: 'calendar', title: 'Today\'s calendar', empty: yahoo ? 'Yahoo Mail has no calendar here: oshal reads the Yahoo inbox only.' : 'No events today.',
+        { kind: 'timeline', id: 'calendar', title: 'Today\'s calendar', empty: yahoo ? 'Yahoo Mail has no calendar here: Open Swarm reads the Yahoo inbox only.' : 'No events today.',
           items: events.map(function (e) { return { when: time(e.start), title: e.summary || '(busy)', text: e.location || null }; }) },
         { kind: 'list', id: 'senders', title: 'Who is writing', empty: 'Quiet inbox: no mail ' + sample + '.',
           items: (d.topSenders || []).map(function (s) { return { title: s.name, meta: s.count + (s.count === 1 ? ' message' : ' messages') }; }) },

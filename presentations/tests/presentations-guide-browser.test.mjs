@@ -9,6 +9,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Walk the real AI Office DOM through Guide actions and a same-origin owner-scoped receipt without providers or outward delivery.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Resolve the same explicit framework fixture as the renderer contracts on every supported host.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | The AI partner and the 2.15.0 design row coexist: a chat turn sends the attached-image marker instead of the data URI, and an applied update_slide proposal keeps the person's #image:/#caption: lines in the outline (before, the applied proposal silently deleted the image).
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Update expected person-facing local storage receipt label to Open Swarm local (BRAND-4).
  */
 
 import { createServer } from 'node:http';
@@ -143,8 +144,8 @@ test('Guide drives the shipped AI Office page into a visible owner-scoped receip
       page.waitForResponse((response) => response.url().endsWith('/api/presentations/sections/pptx') && response.status() === 200),
       page.locator('#genBtn').click(),
     ]);
-    await page.waitForFunction(() => document.querySelector('#result')?.textContent?.includes('saved to OSHAL local'));
-    assert.match(await page.locator('#result').innerText(), /saved to OSHAL local/);
+    await page.waitForFunction(() => document.querySelector('#result')?.textContent?.includes('saved to Open Swarm local'));
+    assert.match(await page.locator('#result').innerText(), /saved to Open Swarm local/);
     assert.equal(app.receipts.length, 1);
     assert.equal(app.receipts[0].owner, OWNER);
     assert.equal(app.receipts[0].body.title, 'Quarterly Review');

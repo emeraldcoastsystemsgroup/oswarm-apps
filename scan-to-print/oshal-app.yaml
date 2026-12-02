@@ -85,6 +85,7 @@
 # 0.10.9 | maintainer@emeraldcoastsystemsgroup.com | Open the cold photo chooser immediately and create only after a file selection.
 # 11 | maintainer@emeraldcoastsystemsgroup.com | 0.10.10: Attach first photos before refreshing the saved-object list.
 # 12 | maintainer@emeraldcoastsystemsgroup.com | 0.10.11: Distinguish same-name saved objects in the browser and phone picker.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 0.10.13: Preserve current model and photos when an upload batch fails photo validation.
 name: scan-to-print
 suite: ai-engineering   # ADR-097: primary catalog shelf — exactly one
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -107,7 +108,7 @@ description: >-
   turned auto-start on. The geometry is deterministic — silhouettes carve a voxel
   grid, the grid becomes the mesh and the drawing — and the same occupancy grid
   accepts depth and LiDAR input, so it is the building block a scanner plugs into.
-version: 0.10.11
+version: 0.10.13
 status: active
 scope: person
 
@@ -319,7 +320,7 @@ tools:
   - name: print-service-printer-status
     displayName: 3D Printer Status
     category: engineering
-    description: One printer's live state — idle, preparing, printing, paused, finished, failed or offline — with progress, layers, minutes left and, for a Bambu Lab printer, whether it accepts start commands from oshal (Developer Mode) and any health codes.
+    description: One printer's live state — idle, preparing, printing, paused, finished, failed or offline — with progress, layers, minutes left and, for a Bambu Lab printer, whether it accepts start commands from Open Swarm (Developer Mode) and any health codes.
     executor: { executorType: builtin, builtinKey: package }
     authGroup: scan-to-print
     defaultAuthMode: auto

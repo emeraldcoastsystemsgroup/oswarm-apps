@@ -71,11 +71,11 @@ rating:
 displayName: World Intelligence
 description: >-
   Shared world intelligence — multi-source news feeds classified into a bias-aware
-  sentiment graph read through oshal's own observed outlet ratings (each source's lean
+  sentiment graph read through Open Swarm's own observed outlet ratings (each source's lean
   and reliability against the other sources, with the counts and dates behind it),
   entity co-mention graph, and historical series. Ask the analyst "what's the press
   saying about X" and get a structured, bias-contextualized read, not a misleading average.
-version: 1.4.9
+version: 1.4.10
 
 testing:
   version: 1
@@ -218,7 +218,7 @@ tools:
     displayName: World Sentiment (bias-aware)
     type: api
     category: intelligence
-    description: Bias-aware sentiment for one tracked subject over the last 3 days, read through oshal's observed outlet ratings (a longer window exceeds what one tool answer may carry).
+    description: Bias-aware sentiment for one tracked subject over the last 3 days, read through Open Swarm's observed outlet ratings (a longer window exceeds what one tool answer may carry).
     executor: { executorType: api, apiEndpoint: "GET /api/world/sentiment?entity={input.entity}&days=3" }
     defaultAuthMode: auto
     requiresApproval: false

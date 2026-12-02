@@ -10,6 +10,7 @@
 # 5 | maintainer@emeraldcoastsystemsgroup.com | 1.11.0 (T80): play_title on an Android or Fire TV plays a show or film by its name (oshal_phone_play.py).
 # 6 | maintainer@emeraldcoastsystemsgroup.com | 1.12.0 (T79): tv_apps on an Android or Fire TV says which streaming apps it has (oshal_phone_apps.py), from one read of its package list, pressing nothing; other kinds refuse it in words.
 # 7 | maintainer@emeraldcoastsystemsgroup.com | 1.20.0: launch_app, list_apps and active_app on a Roku or Samsung TV go to oshal_phone_front.py.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
 """TVs and streaming sticks on this computer's home network: lan-discover and lan-control for oshal_phone_bridge.py."""
 
 from concurrent.futures import ThreadPoolExecutor
@@ -128,7 +129,7 @@ def need_action(ctx, kind, value):
     if action not in ACTIONS:
         raise ctx.Refusal('bad_action', 'action is one of ' + ', '.join(ACTIONS) + '.')
     if kind == 'roku' and action == 'launch_url':
-        raise ctx.Refusal('roku_cannot_open_pages', 'A Roku cannot open a web page, so oshal cannot be opened on it. '
+        raise ctx.Refusal('roku_cannot_open_pages', 'A Roku cannot open a web page, so Open Swarm cannot be opened on it. '
                           'Use its arrows, OK, Home, Back and the volume buttons.')
     if kind == 'roku' and action == 'pair':
         raise ctx.Refusal('not_needed', 'A Roku needs no pairing: its buttons work right away.')
@@ -140,9 +141,9 @@ def need_action(ctx, kind, value):
     if kind != 'android-tv' and action == 'tv_apps':
         raise ctx.Refusal('android_only', 'Which streaming apps a TV has is read on an Android or Fire TV.')
     if kind != 'android-tv' and action == 'open_app':
-        raise ctx.Refusal('not_android', 'The oshal TV app runs on Android TVs. On this TV use Open oshal, which '
+        raise ctx.Refusal('not_android', 'The Open Swarm TV app runs on Android TVs. On this TV use Show Open Swarm, which '
                           'opens the page in its browser.' if kind == 'samsung-tizen' else
-                          'The oshal TV app runs on Android TVs, not on a Roku.')
+                          'The Open Swarm TV app runs on Android TVs, not on a Roku.')
     return action
 
 
@@ -826,7 +827,7 @@ def samsung_wait_connect(ctx, channel, deadline):
         if event == 'ms.channel.connect':
             return message.get('data') if isinstance(message.get('data'), dict) else {}
         if event == 'ms.channel.unauthorized':
-            raise ctx.Refusal('samsung_refused', 'The TV refused oshal. On the TV open Settings, General, External '
+            raise ctx.Refusal('samsung_refused', 'The TV refused Open Swarm. On the TV open Settings, General, External '
                               'Device Manager, Device Connection Manager, Device List, remove oshal, then press Pair.')
         if event == 'ms.channel.timeOut':
             raise ctx.Refusal('samsung_allow_on_tv', 'Press Allow on the TV, then Retry.')
@@ -844,7 +845,7 @@ def samsung_session(ctx, address, mac, wait=None):
         raise
     if data is None:
         ws_close(channel)
-        raise ctx.Refusal('samsung_allow_on_tv', 'The TV is asking whether to allow oshal. Press Allow on the TV '
+        raise ctx.Refusal('samsung_allow_on_tv', 'The TV is asking whether to allow Open Swarm. Press Allow on the TV '
                           'with its remote, then press Retry.')
     fresh = str(data.get('token') or '')
     saved = bool(TOKEN.match(fresh)) and fresh != token and save_token(mac, address, fresh)
@@ -869,7 +870,7 @@ def samsung_launch(ctx, channel, url):
             return {'opened': 'org.tizen.browser', 'confirmed': False, 'url': url}
         if message.get('event') == 'ed.apps.launch':
             if str(message.get('data')) == '404':
-                raise ctx.Refusal('no_browser', 'This TV has no browser that oshal can open.')
+                raise ctx.Refusal('no_browser', 'This TV has no browser that Open Swarm can open.')
             return {'opened': 'org.tizen.browser', 'confirmed': True, 'url': url}
 
 
@@ -993,12 +994,12 @@ def android_shell(ctx, serial, command, timeout=20):
 def android_open_app(ctx, serial):
     """Open the oshal TV app when it is installed."""
     if f'package:{APP_PACKAGE}' not in android_shell(ctx, serial, f'pm list packages {APP_PACKAGE}').split():
-        raise ctx.Refusal('app_not_installed', 'The oshal TV app is not on this TV yet. Press Install the TV app first.')
+        raise ctx.Refusal('app_not_installed', 'The Open Swarm TV app is not on this TV yet. Press Install the TV app first.')
     for category in ('LEANBACK_LAUNCHER', 'LAUNCHER'):
         _, out, _ = ctx.adb_shell(serial, f'monkey -p {APP_PACKAGE} -c android.intent.category.{category} 1', 25)
         if 'Events injected: 1' in out:
             return {'opened': APP_PACKAGE}
-    raise ctx.Refusal('app_failed', 'The oshal TV app did not open on this TV.')
+    raise ctx.Refusal('app_failed', 'The Open Swarm TV app did not open on this TV.')
 
 
 def android_control(ctx, address, action, mac, url):

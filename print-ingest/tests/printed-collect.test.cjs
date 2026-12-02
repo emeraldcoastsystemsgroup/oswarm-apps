@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com     | 0.4.0 (T11): POST /printed/collect over the package's REAL compiled router (routes/print-ingest-routes.js; express and the framework aliases stubbed, a stub pool, the kernel's print_jobs.list / print_jobs.take as a stand-in queue). The documents printed to the owner's computers are filed as the caller's own intake rows awaiting approval, with the device, sending address, pages, size and time in a 'printer' sidecar, and taken from the kernel only after their rows exist; the same text filed before is a duplicate and still taken; a failed insert takes nothing (the jobs wait for the next try); nothing is approved, updated or written to a corpus; a full queue is taken in rounds; signed out is 401 and an older kernel without intents is 503. authorization.yaml binds the route to app.open and intake.write.
+ * 2   | maintainer@emeraldcoastsystemsgroup.com     | Exercise Send to Print Inbox through the same compiled router and native document-text intent.
  * -----------------------------------------------------------------------------
  */
 'use strict';
@@ -97,18 +98,20 @@ function response() {
   return { statusCode: 200, body: undefined, status(s) { this.statusCode = s; return this; }, json(b) { this.body = b; }, send(b) { this.body = b; }, type() { return this; } };
 }
 
-/** POST /printed/collect through the real router. */
-async function collect({ pool, intent, signedIn = true }) {
+/** A POST through the real router. */
+async function post(route, { pool, intent, signedIn = true, body = {} }) {
   const { createPrintIngestRoutes } = routes();
   const ctx = { pool, intent, appPackageDir: ROOT, package: 'print-ingest', authorization: authorization() };
   const router = createPrintIngestRoutes(ctx);
-  const layer = router.stack.find((l) => l.method === 'post' && l.path === '/printed/collect');
-  assert.ok(layer, 'the router has POST /printed/collect');
+  const layer = router.stack.find((l) => l.method === 'post' && l.path === route);
+  assert.ok(layer, 'the router has POST ' + route);
   const res = response();
-  const req = { oidc: signedIn ? { user: { sub: SUB } } : undefined, params: {}, query: {}, headers: {}, body: {} };
+  const req = { oidc: signedIn ? { user: { sub: SUB } } : undefined, params: {}, query: {}, headers: {}, body };
   for (const fn of layer.fns) await fn(req, res, () => {});
   return res;
 }
+
+const collect = options => post('/printed/collect', options);
 
 const inserts = (pool) => pool.calls.filter((c) => /^\s*INSERT INTO print_intake\b/.test(c.text));
 
@@ -175,11 +178,46 @@ test('signed out is refused and an older kernel without intents says so; neither
   assert.equal(events.length, 0);
 });
 
-test('the route is bound to opening the inbox and filing into it', () => {
+test('both native intake routes are bound to opening the inbox and filing into it', () => {
   const yaml = require(require.resolve('js-yaml', { paths: [path.resolve(ROOT, '../scripts/toolchain')] }));
   const catalog = yaml.load(fs.readFileSync(path.join(ROOT, 'authorization.yaml'), 'utf8'));
-  const binding = catalog.bindings.http.find((b) => b.path === '/api/print-ingest/printed/collect');
-  assert.ok(binding, 'a binding exists');
-  assert.equal(binding.method, 'POST');
-  assert.deepEqual(binding.allOf, ['app.open', 'intake.write']);
+  for (const route of ['/printed/collect', '/documents/import-artifact']) {
+    const binding = catalog.bindings.http.find((b) => b.path === '/api/print-ingest' + route);
+    assert.ok(binding, 'a binding exists');
+    assert.equal(binding.method, 'POST');
+    assert.deepEqual(binding.allOf, ['app.open', 'intake.write']);
+  }
+});
+
+const artifactRoute = '/documents/import-artifact';
+const artifactRef = 'art_' + '1'.repeat(64);
+
+test('Send to reads the original handle and queues the text for its own caller', async () => {
+  const pool = stubPool();
+  const calls = [];
+  const intent = async (name, input) => {
+    calls.push({ name, input });
+    return { ok: true, name: 'Workshop plan.docx', text: 'QA desk label workshop output.' };
+  };
+  const result = await post(artifactRoute, { pool, intent, body: { ref: artifactRef } });
+  assert.equal(result.statusCode, 201);
+  assert.equal(result.body.intake.state, 'awaiting_approval');
+  assert.deepEqual(calls, [{ name: 'artifact.exchange', input: { op: 'extract-text', ref: artifactRef } }]);
+  const [row] = inserts(pool);
+  assert.equal(row.values[0], SUB);
+  assert.equal(row.values[4], 'QA desk label workshop output.');
+  assert.equal(JSON.parse(row.values[5]).documentName, 'Workshop plan.docx');
+  assert.equal(JSON.parse(row.values[5]).source, 'send-to');
+  assert.ok(pool.calls.every(call => !/^\s*UPDATE\b/i.test(call.text)));
+});
+
+test('an unreadable or foreign artifact never reaches the owner inbox', async () => {
+  const pool = stubPool();
+  const refused = await post(artifactRoute, { pool, body: { ref: artifactRef }, intent: async () => { throw new Error('foreign artifact'); } });
+  assert.equal(refused.statusCode, 403);
+  assert.equal(refused.body.error, 'artifact_unavailable');
+  const unreadable = await post(artifactRoute, { pool, body: { ref: artifactRef }, intent: async () => ({ ok: false }) });
+  assert.equal(unreadable.statusCode, 422);
+  assert.equal(unreadable.body.error, 'artifact_unreadable');
+  assert.equal(pool.calls.length, 0);
 });

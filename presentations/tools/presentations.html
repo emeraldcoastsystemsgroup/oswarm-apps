@@ -6,7 +6,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>AI Office — OSHAL</title>
+<title>AI Office — Open Swarm</title>
 <!-- 2.10.0: starters are served per kind by GET /starters and grouped by purpose; ?kind=&starter=&theme=&topic= deep links (the Create front door). -->
 <!-- 2.11.1: the making bar uses the starter's own article (a Budget, an Invoice), not the kind's. -->
 <!-- 2.12.0: your brand from Create's brand kit: the nearest built-in look is badged (and picked when nothing else chose one), the brand name fills an empty cover byline, and AI drafts can use the brand voice. -->
@@ -690,7 +690,7 @@
               <option value="google-drive">Google Drive</option>
               <option value="dropbox">Dropbox</option>
               <option value="onedrive">OneDrive (Microsoft 365)</option>
-              <option value="oshal-local">OSHAL local</option>
+              <option value="oshal-local">Open Swarm local</option>
             </select>
           </label>
           <label><input type="checkbox" id="autoLayout" checked /> Auto-pick layouts</label>
@@ -1108,7 +1108,7 @@ function paintDest(destination){
   if (!destination){
     chip.dataset.state = 'err';
     text.textContent = 'Save location unavailable — check Storage settings';
-    chip.title = 'OSHAL could not resolve where your files save. Open Storage settings to pick a target.';
+    chip.title = 'Open Swarm could not resolve where your files save. Open Storage settings to pick a target.';
     return;
   }
   const name = PROV_NAME[destination.provider] || destination.provider;
@@ -1306,7 +1306,7 @@ $('slackSend').onclick = async () => {
 // file view — big Download / Open / Edit / Delete + a themed quick look. Windows solved
 // this pattern; the invention stays in the inline generation.
 let FILES = [];
-const PROV_NAME = { dropbox:'Dropbox', 'google-drive':'Google Drive', onedrive:'OneDrive', github:'GitHub', 'oshal-local':'OSHAL local' };
+const PROV_NAME = { dropbox:'Dropbox', 'google-drive':'Google Drive', onedrive:'OneDrive', github:'GitHub', 'oshal-local':'Open Swarm local' };
 function fmtIcon(f){ return f === 'docx' ? '📄' : f === 'xlsx' ? '📈' : '📊'; }
 
 async function loadDecks(){

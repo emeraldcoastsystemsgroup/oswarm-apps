@@ -1,3 +1,4 @@
+/* CHANGE LOG: 46 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4). */
 /* CHANGE LOG: 45 | maintainer@emeraldcoastsystemsgroup.com | 1.9.8 (NAV-02): reveal the active page link horizontally inside the single-row phone nav strip without nudging vertical scroll. */
 /* CHANGE LOG: 44 | maintainer@emeraldcoastsystemsgroup.com | 1.9.2: 401/403 refusal copy names the product Open Swarm; OSHAL Node component wording stays unchanged. */
 /* CHANGE LOG: 43 | maintainer@emeraldcoastsystemsgroup.com | Opened on Git explorer, the page loaded that screen twice: once when its own first topology read answered (navigate) and again when the records refresh and its topology read did. The second load renumbered the screen's reads, so a Load my repositories pressed between the two was dropped: its answer never showed and the second load put the prompt back; the store gate's Git explorer cases waited 30 s for that answer five times between 2026-11-10 and 2026-11-11. While the page boots, the Git screen now waits for the refresh to load it, once, as Connections already does. */
@@ -187,7 +188,7 @@ const SERVICE_NAMES={jira:'Jira',gitlab:'GitLab',servicenow:'ServiceNow'};
 const PROVIDERS=[
  {key:'kubernetes',name:'Kubernetes',badge:'K8',ids:['kubernetes'],use:'Live cluster reads, scheduled discovery, pod status and logs, and approved response scripts run through your own scoped Kubernetes account. Writes and exec ask for a fresh confirmation each time.',cli:'kubectl with your own kubeconfig on your computer; that session is separate from this connection.'},
  {key:'github',name:'GitHub',badge:'GH',ids:['github'],use:'Git explorer, promotion of response plans and provisioning as pull requests, and pipeline runs. Use a fine-grained token with Contents, Pull requests and Actions read and write.',cli:'gh auth login keeps a CLI session on your computer; it is separate from this connection.'},
- {key:'aws',name:'Amazon Web Services',badge:'AWS',prefix:'amazonaws-com-',use:'Cloud & SSH commands runs STS identity and EKS reads through your own access key, signed by the kernel.',cli:'OSHAL Node → AWS CLI → Log in, or aws sso login in your terminal; those credentials stay on that machine.'},
+ {key:'aws',name:'Amazon Web Services',badge:'AWS',prefix:'amazonaws-com-',use:'Cloud & SSH commands runs STS identity and EKS reads through your own access key, signed by the kernel.',cli:'Orbit → AWS CLI → Log in, or aws sso login in your terminal; those credentials stay on that machine.'},
  {key:'gcp',name:'Google Cloud',badge:'GC',ids:['gcp'],use:'GKE cluster and node pool reads through your own Google sign-in, once an administrator registers the Google client.',cli:'gcloud auth login; a CLI session and a portal connection are separate authorizations.'},
  {key:'azure',name:'Microsoft Azure',badge:'AZ',ids:['azure'],use:'Subscription, AKS cluster and agent pool reads through your own Microsoft sign-in, once an administrator registers the Azure client.',cli:'az login. Never paste terminal credentials into an alert or ticket.'},
  {key:'ssh',name:'SSH hosts',badge:'SSH',ids:['ssh'],panel:'ssh',use:'Reviewed commands on the hosts your administrator selected, as you, with your own key.'},
@@ -196,7 +197,7 @@ const PROVIDERS=[
  {key:'email',name:'Email',badge:'@',ids:['gmail','outlook','microsoft','azure_email'],href:'/utilities?category=email',use:'Authorize your mailbox in the email catalog. Mailbox access and portal notifications are configured separately.'}
 ];
 const SETTINGS=[
- {panel:'computers',name:'Your computers',badge:'PC',hint:'OSHAL Node computers Jarvis can use'},
+ {panel:'computers',name:'Your computers',badge:'PC',hint:'Orbit computers Jarvis can use'},
  {panel:'services',name:'Ticket and alert services',badge:'TS',hint:'Jira, ServiceNow and portal notifications'},
  {panel:'ticket-sync',name:'External ticket handoff',badge:'TH',hint:'Link a workflow to an existing external issue'},
  {panel:'peer-tokens',name:'Peer tokens',badge:'PT',hint:'Swarms allowed to send you work'}

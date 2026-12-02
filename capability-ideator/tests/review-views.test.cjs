@@ -10,6 +10,7 @@
  *   brief on this device, the directory listing each application once with de-duplicated action chips, its search
  *   and suite filter, and Use in a brief filling the composer and opening Brief.
  *
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Exercise standalone navigation, draft retention, and storage failure.
  * Runs the page's module script (imports stripped, top-level await as an async function body) over a small fake DOM.
  */
 'use strict';
@@ -42,23 +43,24 @@ const PLAN = { apps: [
   { displayName: 'Aero Lab', suite: 'ai-engineering', integrationSources: [{ offers: [{ label: 'Prepare an analysis document', targetApp: 'presentations', state: 'available' }] }] },
 ] };
 
-async function run({ hash = '', draft = null } = {}) {
-  const nodes = new Map(), posted = [], stored = {}, replaced = [];
+async function run({ hash = '', draft = null, standalone = false, storageDenied = false } = {}) {
+  const nodes = new Map(), posted = [], stored = {}, replaced = [], navigated = [];
   const query = (sel) => { if (!nodes.has(sel)) nodes.set(sel, el()); return nodes.get(sel); };
   const doc = {
     querySelector: query, createElement: (t) => el(t),
     querySelectorAll: (sel) => (sel === '#loadedApps .dir-row' ? query('#loadedApps').children.filter((c) => c.className === 'dir-row') : []),
   };
   const fetchStub = (url) => Promise.resolve({ ok: true, json: () => Promise.resolve(url.includes('home-plan') ? PLAN : { metrics: [], items: [] }) });
-  const win = { parent: { postMessage: (m, o) => posted.push([m, o]) }, location: { origin: 'http://local.test' } };
+  const win = { parent: { postMessage: (m, o) => posted.push([m, o]) }, location: { origin: 'http://local.test', assign: url => navigated.push(url) } };
+  if (standalone) { win.parent = win; win.postMessage = (m, o) => posted.push([m, o]); }
   const where = { pathname: '/api/capability-ideator/review', search: '', hash };
-  const store = { getItem: (k) => (k in stored ? stored[k] : draft), setItem: (k, v) => { stored[k] = v; } };
+  const store = { getItem: (k) => (k in stored ? stored[k] : draft), setItem: (k, v) => { if (storageDenied) throw Error('storage is disabled'); stored[k] = v; } };
   const open = html.indexOf('<script type="module">');
   const src = html.slice(open + 22, html.indexOf('</script>', open)).replace(/^import .*$/gm, '');
   const AsyncFunction = (async () => {}).constructor;
   await new AsyncFunction('window', 'AppView', 'document', 'fetch', 'receiveHandoff', 'mountConnectedActions', 'location', 'history', 'localStorage', src)(
     win, undefined, doc, fetchStub, () => {}, () => Promise.resolve(), where, { replaceState: (a, b, u) => replaced.push(u) }, store);
-  return { q: query, posted, stored, replaced };
+  return { q: query, posted, stored, replaced, navigated };
 }
 
 test('the page has two views, Brief first and default, with the composer before the directory and one primary each', async () => {
@@ -93,6 +95,34 @@ test('Develop this idea sends the brief to the concierge; an empty brief is refu
   assert.match(msg.text, /Brief: Quotes take two days/);
   assert.equal(origin, 'http://local.test');
   assert.match(r.q('#status').textContent, /Sent to the concierge/);
+});
+
+test('standalone Develop keeps the exact draft and opens the real Cockpit without a false send receipt', async () => {
+  const r = await run({ standalone: true });
+  r.q('#title').value = 'Reading checklist';
+  r.q('#notes').value = 'Use two fictional book notes.';
+  r.q('#sourceUrl').value = 'https://example.test/reading-notes';
+  r.q('#develop').fire('click');
+  assert.deepEqual(r.navigated, ['/cockpit/?app=capability-ideator']);
+  assert.deepEqual(r.posted, []);
+  assert.doesNotMatch(r.q('#status').textContent, /Sent to the concierge/);
+  const saved = r.stored['capability-ideator-brief-draft'];
+  const cockpit = await run({ draft: saved });
+  assert.equal(cockpit.q('#title').value, 'Reading checklist');
+  assert.equal(cockpit.q('#notes').value, 'Use two fictional book notes.');
+  assert.equal(cockpit.q('#sourceUrl').value, 'https://example.test/reading-notes');
+  cockpit.q('#develop').fire('click');
+  assert.match(cockpit.posted[0][0].text, /Write the complete proposal in this reply/);
+});
+
+test('the standalone form keeps its text on screen when the browser refuses draft storage', async () => {
+  const r = await run({ standalone: true, storageDenied: true });
+  r.q('#notes').value = 'Keep these notes';
+  r.q('#develop').fire('click');
+  assert.deepEqual(r.navigated, []);
+  assert.deepEqual(r.posted, []);
+  assert.equal(r.q('#notes').value, 'Keep these notes');
+  assert.match(r.q('#status').textContent, /Copy your brief/);
 });
 
 test('Save draft keeps the brief on this device and a reload brings it back', async () => {

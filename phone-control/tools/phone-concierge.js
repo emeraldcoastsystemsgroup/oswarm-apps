@@ -10,6 +10,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.4.3: support register_device Concierge actions and DPAD_UP/DPAD_DOWN/DPAD_LEFT/DPAD_RIGHT/DPAD_CENTER key aliases in ANDROID_KEY_MAP.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.14.0 (T83): the oshal Companion app is told to sign in to the page's own origin (installationOrigin); the fixed installation address it fell back to is gone.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.20.3 (Roger, 2026-11-16/17: one concierge chat window everywhere): mount /shared/ui/js/jarvis-chat-frame.js (mountJarvisChat) as phone-control / device-concierge in #phoneConciergeWindow and #connectConciergeWindow with live device/connect screen_state, keep the seven quick-action buttons deterministic over local bridge primitives, and remove bespoke client calls to /concierge/turn.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 import { bytesToBase64, installationOrigin, iosGestureFromDrag } from '/api/phone-control/ui/computer-link.js';
@@ -49,6 +50,8 @@ const TV_STAGE_KEYS = Object.freeze({
 });
 
 const TV_PACKAGE_ALIASES = Object.freeze({
+  openswarmtv: ['com.oshal.remote'],
+  openswarm: ['com.oshal.remote'],
   oshaltv: ['com.oshal.remote'],
   oshal: ['com.oshal.remote'],
   youtube: ['com.amazon.firetv.youtube', 'com.google.android.youtube.tv', 'com.google.android.youtube'],
@@ -103,7 +106,7 @@ function refusalAdvice(reply) {
     return 'Your iPhone is not actively connected to OSHAL-KB over Bluetooth yet. On your iPhone open Settings → Bluetooth and tap OSHAL-KB.';
   }
   if (err === 'mirror_not_running' || err === 'no_frame') {
-    return 'Start screen mirroring first (and choose OSHAL Mirror in iPhone Control Center → Screen Mirroring) so I can see your phone screen.';
+    return 'Start screen mirroring first (and choose Open Swarm Mirror in iPhone Control Center → Screen Mirroring) so I can see your phone screen.';
   }
   return reply?.message || 'The phone bridge refused that step.';
 }
@@ -335,7 +338,7 @@ function wireConciergeChips(ctx, state) {
     if (ctx.selectedRdp()) {
       void runDirectChip(ctx, state, { kind: 'key', key: 'Escape' }, 'Sending Escape…', 'Sent Escape.');
     } else if (ctx.selectedPhone()?.form === 'tv') {
-      void runDirectChip(ctx, state, { kind: 'open_app', name: 'oshal TV' }, 'Opening oshal TV on your TV…', 'Opening oshal TV on your TV — launched.');
+      void runDirectChip(ctx, state, { kind: 'open_app', name: 'Open Swarm TV' }, 'Opening Open Swarm TV on your TV…', 'Opening Open Swarm TV on your TV — launched.');
     } else {
       void runDirectChip(ctx, state, { kind: 'swipe', direction: 'left' }, 'Swiping left…', 'Swiped left.');
     }
@@ -507,22 +510,22 @@ async function installSessionCompanionApk(ctx) {
   if (!phone || phone.platform !== 'android') return;
   const nodeName = ctx.app.computer(phone.computerNodeId)?.name || 'your Linux computer';
   const localApk = ctx.app.state.reports.get(phone.computerNodeId)?.report?.tvApk || null;
-  ctx.status('Checking signed oshal Companion APK…');
+  ctx.status('Checking signed Open Swarm Companion APK…');
   const apk = await resolveCompanionApk(localApk, true);
-  if (!apk) { ctx.status('No signed oshal Companion APK is staged on this server or computer yet.'); return; }
+  if (!apk) { ctx.status('No signed Open Swarm Companion APK is staged on this server or computer yet.'); return; }
   await ctx.queue.press(async () => {
     try {
       const staged = await stageCompanionApk({
         apk, nodeName, onProgress: (m) => ctx.status(m),
         bridge: (verb, args, limit) => ctx.app.computers.bridge(phone.computerNodeId, verb, args, limit)
       });
-      ctx.status(`Installing and launching oshal Companion (${apk.file})…`);
+      ctx.status(`Installing and launching Open Swarm Companion (${apk.file})…`);
       const installed = await ctx.phoneCommand(phone, 'adb-install-apk', {
         serial: phone.address, stageId: staged.stageId, sha256: staged.sha256, preferAndroid: true,
         launchPackage: 'com.oshal.remote', serverUrl: installationOrigin()
-      }, 'install apk', `Install oshal Companion on ${phone.name}`, 180000);
+      }, 'install apk', `Install Open Swarm Companion on ${phone.name}`, 180000);
       if (!installed) return;
-      ctx.status(installed.ok ? `Installed and opened oshal Companion on ${phone.name}.` : (installed.message || 'APK install failed.'));
+      ctx.status(installed.ok ? `Installed and opened Open Swarm Companion on ${phone.name}.` : (installed.message || 'APK install failed.'));
     } catch (error) {
       ctx.status(error?.message || 'Companion APK staging failed.');
     }
@@ -672,7 +675,7 @@ function renderConciergeCard(ctx) {
   $('chipOrganizeApps').hidden = Boolean(tv || rdp);
   $('chipReadScreen').textContent = (tv || rdp) ? "What's on screen?" : 'Read screen';
   $('chipOpenNotes').textContent = rdp ? 'Open Terminal' : tv ? 'Open YouTube' : 'Open Notes';
-  $('conciergeSwipeLeftBtn').textContent = rdp ? 'Press Escape' : tv ? 'Open oshal TV' : 'Swipe left';
+  $('conciergeSwipeLeftBtn').textContent = rdp ? 'Press Escape' : tv ? 'Show Open Swarm TV' : 'Swipe left';
   $('conciergeSwipeRightBtn').textContent = rdp ? 'Press Enter' : tv ? 'Play / Pause' : 'Swipe right';
 }
 

@@ -136,7 +136,7 @@ perspective: |
   - **My Characters**: the heroes saved to your account. **+ Import Character** reads a
     D&D Beyond sheet: on D&D Beyond open the character, choose Manage, then Export to
     PDF, and upload that PDF (a JSON export works too; up to 6 MB, read on your own
-    oshal server). Review the imported stats before the quest starts. Starting a game
+    Open Swarm server). Review the imported stats before the quest starts. Starting a game
     copies the character in; the saved original stays in My Characters.
   - **How to Play**: the rules summary. During a game, the Party button opens the
     seats and character sheets.
@@ -179,7 +179,7 @@ perspective: |
   - **To host for friends**: under a show's poster tap 👥 Host for friends instead; the
     stage opens with a six-character join code.
   - **Friends on their phones**: each opens the Game Show app on their phone (signed in
-    to this oshal), types the code into "Enter join code", picks Team A or Team B for a
+    to this Open Swarm), types the code into "Enter join code", picks Team A or Team B for a
     team show, and taps **Join game**. For a TV, the host desk (the ⚙ button on the stage)
     has 📺 Big Screen in its ⋯ More menu, which shows the code. The host's **▶ Start the show** button
     appears once someone has joined; the host taps it when everyone is in.

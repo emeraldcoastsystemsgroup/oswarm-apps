@@ -15,6 +15,7 @@
 # 14 | maintainer@emeraldcoastsystemsgroup.com | 0.4.2 (Roger, 2026-11-16: every concierge is the core Jarvis chat window): the Concierge rail is the kernel's one chat window. Register fantasy-one-chat-window (the window in the rail at 1440x900 and 412x915 touch, the model pick on the turn, the view, board, league and board words on context.screen_state, an approved lineup card reloading the board) in place of fantasy-quant-browser, whose suite is retired with the rail's own chat it tested; fantasy-quant also expects the mount.
 # 15 | maintainer@emeraldcoastsystemsgroup.com | 0.4.3 (Backlog A2): register fantasy-playoff-sim proving deterministic remaining-schedule P(playoffs) simulation, two-games-out vs bubble variance preference on waivers and trades, graceful degradation without standings/fixtures, compiled route integration, and UI/form round-trip.
 # 16 | maintainer@emeraldcoastsystemsgroup.com | Name Tier-B API tools fantasy_quant_waivers and fantasy_quant_matchup on their backing fantasy-quant case (AGY-24).
+# 17 | maintainer@emeraldcoastsystemsgroup.com | Guard the read-only recovery when the lineup recorder is unavailable.
 version: 1
 cases:
   - id: package-readiness
@@ -813,7 +814,8 @@ cases:
     purpose: >-
       Drive the shipped page in headless Chromium at 1440x900 and at 412x915 on a touch screen, with the kernel's one
       chat window served from a kernel platform export (OSHAL_KERNEL_PLATFORM; refused, never skipped, without one), a
-      scripted model and page-shaped Fantasy Football reads. Intelligent Sports opens the same page.
+      scripted model and page-shaped Fantasy Football reads. Intelligent Sports opens the same page. A recorder refusal
+      also exercises the saved league's read-only lineup recovery.
     level: browser
     runner:
       kind: node-test
@@ -825,6 +827,7 @@ cases:
       - A model picked for the request rides on the turn, which reaches fantasy-quant's door as fantasy-football with the screen on context.screen_state - the view, the board, the league on screen with its manualId or leagueId and season, the leagues in the League menu and the board's own words - and without the old rail's activeView, activeBoard and selectedLeague keys.
       - The page draws no transcript, composer or chat request of its own, nothing scrolls sideways, no page error; the window's Close hides the rail and the Concierge button brings the same conversation back.
       - A set_lineup card runs only after Approve, once, and the board of the hand-typed league on screen is read again.
+      - APP-FANTASY-LINEUP-RECOVERY-001 makes one read for the selected league after a recorder 503, shows the lineup and says recording could not be confirmed. A second refusal names the unavailable lineup and offers the existing retry.
     prerequisites:
       - runner:node-test
       - runtime:store-pinned-toolchain

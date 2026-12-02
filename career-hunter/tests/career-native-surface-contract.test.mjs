@@ -8,6 +8,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Admit only the named public community-source JSON alongside existing static assets, never generic JSON storage files.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Await the compiled stats response and retain known pipeline counts when the separate actionable-match scope is unavailable.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Every module script a shipped Career page imports from /static is served by the real route (1.60.8 shipped career-concierge.mjs, which the route refused, so the concierge never loaded); other extensions stay refused.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Job market progress must read the owner's saved and pipeline counts without looking up match preferences.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -27,10 +28,10 @@ const { modules } = loadCompiledModules({
 });
 
 /** Capture the actual compiled route callbacks without launching unrelated handlers. */
-function routes(register) {
+function routes(register, pool = {}) {
   const handlers = new Map();
   const router = { get: (route, handler) => handlers.set(route, handler), post() {}, delete() {} };
-  register(router, { pool: {} });
+  register(router, { pool });
   return handlers;
 }
 
@@ -66,6 +67,25 @@ test('compiled stats count the actual applied and interview vocabulary in SQLite
   handler({}, anonymous);
   await anonymous.done;
   assert.equal(anonymous.statusCode, 401);
+});
+
+test('Job market progress counts the owner’s stages without reading matching preferences', async () => {
+  nextDb = new DatabaseSync(':memory:');
+  nextDb.exec("CREATE TABLE user_signals(posting_id INTEGER PRIMARY KEY,status TEXT); INSERT INTO user_signals VALUES (2, 'generated'), (3, 'applied'), (4, 'interview')");
+  writeFileSync(join(ownerDir, 'job-board-state.json'), JSON.stringify({ version: 1, jobs: { 2: { favorite: true } } }));
+  let preferenceReads = 0;
+  const pool = { async query() { preferenceReads += 1; throw new Error('Matching preferences unavailable'); } };
+  const handler = routes(modules.board.registerCareerBoardRoutes, pool).get('/jobs/stats');
+  const reply = response();
+  handler({ userSub: 'owned-career-fixture', query: { includeMatches: '0' } }, reply);
+  await reply.done;
+  assert.equal(reply.statusCode, 200);
+  assert.equal(reply.body.saved, 1);
+  assert.equal(reply.body.queued, 1);
+  assert.equal(reply.body.applied, 1);
+  assert.equal(reply.body.interviewing, 1);
+  assert.equal(reply.body.matches, null);
+  assert.equal(preferenceReads, 0);
 });
 
 test('compiled root aliases serve the existing native board asset', () => {

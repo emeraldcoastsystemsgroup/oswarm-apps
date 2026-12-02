@@ -14,6 +14,7 @@
  *                     |                             | OUTSIDE, the opposite of this slice's (and STL's) convention.
  *                     |                             | Emit our winding verbatim and the solid renders inside out and
  *                     |                             | CGAL calls it a non-2-manifold.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 import { createChildLogger } from '@/shared/logger';
@@ -84,7 +85,7 @@ export function toOpenScad(mesh: TriMesh, options: OpenScadOptions = {}): string
     return `      [${triangle[0]}, ${triangle[2]}, ${triangle[1]}]`;
   });
   const lines = [
-    '// oshal geometry - OpenSCAD export',
+    '// Open Swarm geometry - OpenSCAD export',
     '// The parameters below are the design inputs this solid was built from.',
     '// They are here to stay readable and editable in CAD; the polyhedron() is the',
     '// baked loft, so changing a parameter documents intent rather than re-lofting.',

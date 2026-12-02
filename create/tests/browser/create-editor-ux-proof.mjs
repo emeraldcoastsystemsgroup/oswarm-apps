@@ -6,6 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (create--create-editor, grade D): drive the real editor and the shared editor foundation at 412x915 touch and 1440x900 through the app row (document menu, Undo, Redo, Saved caption, one primary), automatic saving, the Insert sheet and rail, the pen's and Select's bar-only options, the one Format inspector with the canvas when nothing is selected, the 16 px offset for a new layer, the concierge's copy and Export as the finishing primary. Synthetic fixture data only; no model call.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | The New sheet's sized blank starts: ?size=1080x1080 and ?size=1920x1080 open a blank canvas of exactly that size, and an out-of-range size is refused with a message instead of a canvas.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Verify that confirming a name survives autosave and reopening from My projects.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -87,7 +88,7 @@ test('the phone app row is one row of document menu, Undo, Redo, a Saved caption
   const body = await page.locator('body').innerText(); assert.doesNotMatch(body, /Unsaved changes|Autosave saved projects/);
   await page.locator('#addPrimary').tap(); const sheet = page.locator('.ef-sheet'); await sheet.waitFor();
   assert.equal(await page.locator('.ef-sheet-heading').textContent(), 'Add');
-  assert.deepEqual((await sheet.locator('.tool-label').allTextContents()), ['Image', 'Text', 'Rectangle', 'Ellipse', 'Draw', 'Vector pen', 'Adjustment layer', 'OSHAL files', 'Templates']);
+  assert.deepEqual((await sheet.locator('.tool-label').allTextContents()), ['Image', 'Text', 'Rectangle', 'Ellipse', 'Draw', 'Vector pen', 'Adjustment layer', 'Open Swarm files', 'Templates']);
   await shot(page, 'phone-insert-sheet');
   await sheet.locator('#addText').tap(); await sheet.waitFor({ state: 'hidden' });
   await page.locator('#saveStatus').filter({ hasText: 'Saved · revision 1' }).waitFor({ timeout: 6000 });

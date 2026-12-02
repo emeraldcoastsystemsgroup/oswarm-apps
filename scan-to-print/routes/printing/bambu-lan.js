@@ -1,3 +1,10 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ */
 "use strict";
 /**
  * CHANGE LOG
@@ -251,7 +258,7 @@ async function startOnSession(s, profile, fileName, filamentType, io, gate) {
     if (!state)
         return { started: false, message: 'the printer did not report its state, so nothing was started', state: null };
     if (state.signatureRequired) {
-        return { started: false, state, message: 'the file is on the printer, but this printer only accepts start commands signed by the vendor\'s own apps — start it from the printer screen, or turn on LAN-only mode with Developer Mode to let oshal start prints' };
+        return { started: false, state, message: 'the file is on the printer, but this printer only accepts start commands signed by the vendor\'s own apps — start it from the printer screen, or turn on LAN-only mode with Developer Mode to let Open Swarm start prints' };
     }
     if (BUSY.has(state.state))
         return { started: false, state, message: `the file is on the printer, but the printer is ${state.state}; nothing was started` };

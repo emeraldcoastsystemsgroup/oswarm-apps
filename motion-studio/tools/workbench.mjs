@@ -19,6 +19,8 @@
  * 17 | maintainer@emeraldcoastsystemsgroup.com | Give render polling backpressure and recovery advice for the smallest size.
  * 19 | maintainer@emeraldcoastsystemsgroup.com | Render the saved work area by default while keeping the full composition available.
  * 20 | maintainer@emeraldcoastsystemsgroup.com | Keep render receipts and polling with their selected project and composition.
+ * 21 | maintainer@emeraldcoastsystemsgroup.com | Enable native media selection before an authorized new composition is saved.
+ * 22 | maintainer@emeraldcoastsystemsgroup.com | Reopen a render receipt at its saved composition and display the Export sheet.
  */
 import {bindMotionFoundation} from './editor-foundation-adapter.mjs';
 import {createInspectorDrafts} from './editor-handoff.mjs';
@@ -72,7 +74,8 @@ function controls(){const edit=Boolean(state.project&&state.permissions.change&&
   for(const id of ['effectEnabled','effectUp','effectDown','removeEffect'])$(id).disabled=!edit||!effectGroup();
   $('layerEffects').disabled=!effectGroups().length;
   bundleControls();renderControls();
-  $('image').disabled=!edit;$('videoFile').disabled=!edit;$('audioFile').disabled=!edit;$('reuse').disabled=!edit||!$('assets').value;$('dropAsset').disabled=!state.permissions.delete||state.busy||!$('assets').value;$('undo').disabled=!edit||!(shownRevision()>1);$('redo').disabled=!edit||!redoable();$('delete').disabled=!state.project||!state.permissions.delete||state.busy;$('export').disabled=!state.project||!state.permissions.export||state.busy;$('time').disabled=!state.project||!state.permissions.read;
+  for(const id of ['image','videoFile','audioFile'])$(id).disabled=!(edit||!state.project&&create);
+  $('reuse').disabled=!edit||!$('assets').value;$('dropAsset').disabled=!state.permissions.delete||state.busy||!$('assets').value;$('undo').disabled=!edit||!(shownRevision()>1);$('redo').disabled=!edit||!redoable();$('delete').disabled=!state.project||!state.permissions.delete||state.busy;$('export').disabled=!state.project||!state.permissions.export||state.busy;$('time').disabled=!state.project||!state.permissions.read;
   for(const field of $('workArea').elements)field.disabled=!edit;
   for(const field of $('compMotionBlur').elements)field.disabled=!edit;
   for(const id of ['play','previousFrame','nextFrame','loop'])$(id).disabled=!state.project||!state.permissions.read||state.busy;
@@ -526,6 +529,7 @@ $('bundleCancel').onclick=guard(async()=>{bundleAbort?.abort();bundleEpoch++;bun
 const renderClients = new Map();
 const initialRenderStatus = $('renderStatus').textContent;
 let displayedRenderKey;
+let linkedRender;
 
 function renderKey() {
  return state.project && state.comp != null ? state.project.id + '/' + state.comp : null;
@@ -534,14 +538,45 @@ function renderKey() {
 function renderClient() {
  const key = renderKey();
  if (!renderClients.has(key)) {
-  renderClients.set(key, new RenderClient(render => {
-   if (key !== renderKey()) return;
+  const client = new RenderClient(render => {
+   if (renderClients.get(renderKey()) !== client) return;
    if ($('error').textContent === 'The render is updating. Retrying shortly.') $('error').hidden = true;
+   if (linkedRender?.id === render.id && linkedRender.epoch === state.epoch) {
+    linkedRender = null;
+    void revealLinkedRender(client, render).catch(problem);
+    return;
+   }
    paintRender(render);
    renderControls();
-  }));
+  });
+  renderClients.set(key, client);
  }
  return renderClients.get(key);
+}
+
+async function selectLinkedComposition(id) {
+ const chosen = Object.values(state.project.document.items).find(item => item.kind.type === 'Comp' && String(item.id) === id);
+ if (!chosen) throw new Error('The source composition is unavailable.');
+ state.comp = chosen.id;
+ state.layer = null;
+ show();
+ await preview();
+}
+
+async function revealLinkedRender(client, render) {
+ const previousKey = renderKey();
+ if (state.project?.id !== render.project || state.project.revision !== render.revision) {
+  await open(render.project, render.revision);
+ }
+ if (state.project?.id !== render.project || state.project.revision !== render.revision) return;
+ if (String(state.comp) !== render.compId) await selectLinkedComposition(render.compId);
+ const key = renderKey();
+ if (key !== render.project + '/' + render.compId || state.project.revision !== render.revision) return;
+ if (previousKey !== key && renderClients.get(previousKey) === client) renderClients.delete(previousKey);
+ renderClients.set(key, client);
+ paintRender(client.record);
+ renderControls();
+ await editorFoundation?.openRender();
 }
 
 function paintRender(render) {
@@ -620,7 +655,42 @@ setInterval(() => {
 function closeProject(){stopPlayback();resetHistory();state.epoch++;state.project=null;state.historical=false;clearKey();state.comp=null;state.layer=null;state.checked.clear();state.time=0;$('preview').hidden=true;$('empty').hidden=true;$('projects').value='';show();}
 try{editorFoundation=await bindMotionFoundation({state,layer,comp,layerHasAudio,apply,patchProperties,tick:currentTick,closeProject,canRedo:redoable,shownRevision,canEdit:()=>Boolean(state.project&&state.permissions.change&&!state.historical&&!state.busy&&!handoffBusy),listRevisions:()=>api('/projects/'+encodeURIComponent(state.project.id)+'/revisions'),restoreRevision,setAsk:fn=>{ask=fn;},selectLayer,chooseKey:ref=>chooseKey(ref),propertiesCurrent:()=>state.propertiesStamp===propertiesStamp(),textCurrent:()=>state.textStamp===textStamp(),text:()=>document.getElementById('textEdit').elements.content.value,textCommand:value=>textReplacementCommand(state.textInfo,value),hasDraft:()=>!!state.project&&inspectorDrafts.has(state.project.id),prepare:prepareDocumentHandoff,problem});controls();}catch(error){problem(error);}
 
-await guard(async()=>{state.permissions=(await api('/permissions')).permissions;const contract=await api('/editing-contract');state.ticks=contract.engine.ticksPerSecond;if(!Number.isSafeInteger(state.ticks)||state.ticks<=0)throw new Error('The engine returned an invalid timeline unit.');state.ready=true;state.catalog=contract.engine.commands;state.effects=contract.engine.effects;state.fonts=contract.engine.fonts;effectChoices();$('commands').replaceChildren(...state.catalog.map(entry=>new Option(entry.label||entry.id,entry.id)));commandFields();show();await refresh();const project=new URLSearchParams(location.search).get('project');if(project){await open(project,new URLSearchParams(location.search).get('revision'));const requested=new URLSearchParams(location.search).get('compId');if(requested){const chosen=Object.values(state.project.document.items).find(item=>item.kind.type==='Comp'&&String(item.id)===requested);if(!chosen)throw new Error('The source composition is unavailable.');state.comp=chosen.id;state.layer=null;show();await preview();}}const job=new URLSearchParams(location.search).get('renderJob');if(job)await renderClient().status(job);const prepared=new URLSearchParams(location.search).get('bundleTransfer');if(prepared){const transfer=await bundles.useExport(prepared);bundleKind='export';bundleReceipt(transfer);$('bundleDownload').hidden=false;$('bundleStatus').textContent='Prepared bundle ready to download.';bundleControls();}})();// Bootstrap is access-gated and never assumes a provisioned engine.
+// Bootstrap is access-gated and never assumes a provisioned engine.
+await guard(async () => {
+ state.permissions = (await api('/permissions')).permissions;
+ const contract = await api('/editing-contract');
+ state.ticks = contract.engine.ticksPerSecond;
+ if (!Number.isSafeInteger(state.ticks) || state.ticks <= 0) throw new Error('The engine returned an invalid timeline unit.');
+ state.ready = true;
+ state.catalog = contract.engine.commands;
+ state.effects = contract.engine.effects;
+ state.fonts = contract.engine.fonts;
+ effectChoices();
+ $('commands').replaceChildren(...state.catalog.map(entry => new Option(entry.label || entry.id, entry.id)));
+ commandFields();
+ show();
+ await refresh();
+ const query = new URLSearchParams(location.search), project = query.get('project');
+ if (project) {
+  await open(project, query.get('revision'));
+  const requested = query.get('compId');
+  if (requested) await selectLinkedComposition(requested);
+ }
+ const job = query.get('renderJob');
+ if (job) {
+  linkedRender = { id: job, epoch: state.epoch };
+  await renderClient().status(job);
+ }
+ const prepared = query.get('bundleTransfer');
+ if (prepared) {
+  const transfer = await bundles.useExport(prepared);
+  bundleKind = 'export';
+  bundleReceipt(transfer);
+  $('bundleDownload').hidden = false;
+  $('bundleStatus').textContent = 'Prepared bundle ready to download.';
+  bundleControls();
+ }
+})();
 
 // Exact native inspection supplies evaluated geometry; the same native commands edit at the supplied Tick.
 function maskGroups(){return property(layer(),'masks')?.children?.filter(g=>g.kind?.kind==='Mask')??[];}

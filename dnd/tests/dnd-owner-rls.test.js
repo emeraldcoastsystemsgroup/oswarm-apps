@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 2026-08-06 02:43:35 | maintainer@emeraldcoastsystemsgroup.com     | Pin the SEC-04 owner backfill, six-table FORCE RLS, non-recursive member ACL, exact private library, bounded join capability, manifest release, and disposable live proof.
  * 2026-09-14 14:23:00 | maintainer@emeraldcoastsystemsgroup.com     | Stop pinning the CURRENT manifest version to 0.19.1. That equality asserted a release moment rather than an invariant, so it went red the day dnd shipped 0.20.0 and stayed red through 0.21.1, blocking store-ci on every run while proving nothing about the migration. The SEC-04 guards are untouched: the manifest and README must still reference migrations/006-owner-rls.sql, the README must still carry the historical "Shipped in v0.19.1" line, catalog and manifest must still agree, and every column/trigger/FORCE RLS assertion is unchanged.
+ * 2026-12-01 11:42:00 | maintainer@emeraldcoastsystemsgroup.com | Guard the package-local join setting and the compatibility-only policy upgrade.
  */
 
 'use strict';
@@ -17,6 +18,7 @@ const test = require('node:test');
 const root = path.join(__dirname, '..');
 const store = path.join(root, '..');
 const migration = fs.readFileSync(path.join(root, 'migrations', '006-owner-rls.sql'), 'utf8');
+const packageJoinMigration = fs.readFileSync(path.join(root, 'migrations', '007-package-join-setting.sql'), 'utf8');
 const service = fs.readFileSync(path.join(root, 'lib', 'dnd-campaign-service.js'), 'utf8');
 const manifest = fs.readFileSync(path.join(root, 'oshal-app.yaml'), 'utf8');
 const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
@@ -32,6 +34,7 @@ function manifestVersion() {
 
 test('the released package installs the idempotent SEC-04 owner migration', () => {
   assert.match(manifest, /migrations\/006-owner-rls\.sql/);
+  assert.match(manifest, /migrations\/007-package-join-setting\.sql/);
   assert.match(readme, /migrations\/006-owner-rls\.sql/);
   assert.match(readme, /RLS hardening\.\*\*~~ \*\*Shipped in v0\.19\.1/);
   assert.doesNotMatch(readme, /add\s+per-request GUC RLS policies as defense-in-depth/);
@@ -70,12 +73,15 @@ test('campaign membership is non-recursive and private characters stay exact-own
 });
 
 test('join admission arms only a validated transaction-local code before protected reads', () => {
-  const arm = service.indexOf("SELECT set_config('oshal.dnd_join_code', $1, true)");
+  const arm = service.indexOf("SELECT set_config('dnd.join_code', $1, true)");
   const lookup = service.indexOf('JOIN dnd_encounters e ON e.campaign_id=c.campaign_id', arm);
   assert.ok(arm >= 0 && lookup > arm);
   assert.match(service, /if \(!transactional\)[\s\S]+JOIN_TRANSACTION_REQUIRED/);
   assert.match(service, /if \(!\/\^\[A-F0-9\]\{6\}\$\/\.test\(code\)\)/);
   assert.match(migration, /join_code = NULLIF\(current_setting\('oshal\.dnd_join_code', true\), ''\)/);
+  assert.equal((packageJoinMigration.match(/current_setting\('dnd\.join_code', true\)/g) || []).length, 3);
+  assert.equal((packageJoinMigration.match(/current_setting\('oshal\.dnd_join_code', true\)/g) || []).length, 3);
+  assert.doesNotMatch(packageJoinMigration, /DROP POLICY|DISABLE ROW LEVEL SECURITY/i);
   assert.doesNotMatch(service, /set_config\('oshal\.current_sub'/);
 });
 

@@ -38,6 +38,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com   | BACKLOG B9: read mechanism for CAD-bound designs, evaluate joint fit / clearance in mm via DesignStudioFit, block parts-complete on interference or unverified joint geometry, and surface honest measured/unmeasured strength status on the Design poster.
  * 7 | maintainer@emeraldcoastsystemsgroup.com   | BACKLOG B3/B15: record engine-published sensor rateHz and node senses/tickHz in sensors & controller reads (never inventing rates), surface Pi bay thermal solve honesty on the Brief poster, and flag reasoned phases as unmeasured by any engine.
  * 8 | maintainer@emeraldcoastsystemsgroup.com   | 0.4.14 (found by the non-administrator proof, BACKLOG B12): an engine nobody has asked yet is not a stopped engine. CAD Studio and Circuit Lab answer connected false with contacted false until a first request reaches the engine, and the product page read that as "engine container is stopped — actions using it will not succeed until restarted" on a kernel whose CAD engine built the next part. Such an engine (pinned, ready, running, or prepared on first use, with no last error) now reads waiting and raises no banner; one that failed, or one the installation has none of, still reads stopped.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Show the bound CAD mass beside the brief target and withhold Design closure when the mass is over or unavailable.
  */
 window.DesignStudioStages = (function stages() {
   'use strict';
@@ -193,6 +194,19 @@ window.DesignStudioStages = (function stages() {
   }
 
   // ── Design (CAD Studio): the bound parts' build states, joint fit clearances and strength honesty ──
+  function cadMassBudget(brief, built) {
+    const targetG = brief?.targets?.massG;
+    if (!isNum(targetG)) return null;
+    const limit = `${Number(targetG.toFixed(2))} g target`;
+    const reported = built.map((model) => model.report?.massG);
+    const masses = reported.filter((mass) => isNum(mass) && mass > 0);
+    const totalG = masses.reduce((sum, mass) => sum + mass, 0);
+    if (masses.length !== built.length || !isNum(totalG)) {
+      return { targetG, totalG: null, stage: 'mass-unverified', line: `CAD mass unavailable for one or more bound parts · ${limit}` };
+    }
+    const compared = `${Number(totalG.toFixed(2))} g bound CAD mass · ${limit}`;
+    return { targetG, totalG, stage: totalG > targetG ? 'over-mass' : null, line: compared };
+  }
   function viewDesignCad(project, E, binding) {
     const r = E.reads.models;
     const mechanism = { label: 'Define the mechanism', mechanism: true };
@@ -216,7 +230,7 @@ window.DesignStudioStages = (function stages() {
     const hasJoints = !!(fit && mech && Array.isArray(mech.joints) && mech.joints.length);
     const fitFields = fit ? { fitCheck: fit, fitNote: hasJoints ? fit.summary : null, fitTone: fit.verdict === 'interference' ? 'bad' : (fit.verdict === 'unverified' || fit.warnings.length) ? 'warn' : 'ok', strength: fit.strength, strengthNote: fit.strength.line, strengthStatus: fit.strength.status } : baseStrength;
     const missing = ids.length - models.length;
-    const line = `${built.length === models.length && !missing ? 'parts-complete' : 'sized'} · ${built.length} of ${ids.length} bound parts built${missing ? ` · ${missing} bound id${missing === 1 ? '' : 's'} not among your parts` : ''} · ${models.map((m) => `${m.title} r${m.revision}`).join(', ')}`;
+    const buildLine = `${built.length === models.length && !missing ? 'parts-complete' : 'sized'} · ${built.length} of ${ids.length} bound parts built${missing ? ` · ${missing} bound id${missing === 1 ? '' : 's'} not among your parts` : ''} · ${models.map((m) => `${m.title} r${m.revision}`).join(', ')}`;
     const met = built.length === ids.length && !missing;
     // A bare box is a size, not a part: it has no bore, no hole, nothing that joins it to anything. Built is not the same as designed.
     const blocks = models.filter((m) => m.base && m.base.kind === 'box' && !(m.features || []).length);
@@ -233,9 +247,15 @@ window.DesignStudioStages = (function stages() {
       const said = `fit-unverified · ${fit.summary} · build every joint part in CAD Studio before parts-complete`;
       return { stage: 'fit-unverified', tone: 'warn', figure: [`${fit.joints.length - fit.blockingJoints.length}/${fit.joints.length}`, 'joints verified'], line: said, met: false, ...fitFields, action: open, secondary: mechanism };
     }
+    const mass = met ? cadMassBudget(project?.brief, built) : null;
+    const figure = [`${built.length}/${ids.length}`, 'parts built'];
+    if (mass?.stage) {
+      return { stage: mass.stage, tone: 'warn', figure, line: mass.line, met: false, ...fitFields, action: open, secondary: mechanism };
+    }
     const fitRead = hasJoints ? { verdict: fit.verdict, minClearanceMm: fit.minClearanceMm, summary: fit.summary, joints: fit.joints } : null;
-    return { stage: met ? 'parts-complete' : 'sized', tone: met ? 'ok' : 'warn', figure: [`${built.length}/${ids.length}`, 'parts built'], line, met, ...fitFields, evidence: line, revision: models.map((m) => `${m.model_id.slice(0, 8)}@r${m.revision}`).join('+') || 'none',
-      read: { route: r.url, readAt: now(), models: models.map((m) => ({ modelId: m.model_id, title: m.title, revision: m.revision, state: m.state, massG: m.report ? m.report.massG : null })), ...(fitRead ? { fitCheck: fitRead } : {}), ...(fit ? { strength: fit.strength } : {}) }, action: open, secondary: mechanism };
+    const line = mass ? `${buildLine} · ${mass.line}` : buildLine;
+    return { stage: met ? 'parts-complete' : 'sized', tone: met ? 'ok' : 'warn', figure, line, met, ...fitFields, evidence: line, revision: models.map((m) => `${m.model_id.slice(0, 8)}@r${m.revision}`).join('+') || 'none',
+      read: { route: r.url, readAt: now(), models: models.map((m) => ({ modelId: m.model_id, title: m.title, revision: m.revision, state: m.state, massG: m.report ? m.report.massG : null })), ...(mass ? { massBudget: { targetG: mass.targetG, totalG: mass.totalG } } : {}), ...(fitRead ? { fitCheck: fitRead } : {}), ...(fit ? { strength: fit.strength } : {}) }, action: open, secondary: mechanism };
   }
 
   // ── Mechanical: every joint inside its continuous torque (the design's rows) ──

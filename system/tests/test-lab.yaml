@@ -1,0 +1,23 @@
+# CHANGE LOG
+# -----------------------------------------------------------------------------
+# SEQ | AUTHOR | DESCRIPTION
+# -----------------------------------------------------------------------------
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register the System launcher's existing read-only package readiness.
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed System launcher readiness
+    purpose: Read the System launcher package identity through its service-authenticated readiness route.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - CATALOG-SYSTEM-LAUNCHER-001. The System readiness route returns HTTP 200 and a populated package identity from its installed manifest.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke

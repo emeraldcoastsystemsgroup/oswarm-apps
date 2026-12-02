@@ -1,3 +1,10 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ */
 "use strict";
 /**
  * CHANGE LOG
@@ -80,7 +87,7 @@ function toOpenScad(mesh, options = {}) {
         return `      [${triangle[0]}, ${triangle[2]}, ${triangle[1]}]`;
     });
     const lines = [
-        '// oshal geometry - OpenSCAD export',
+        '// Open Swarm geometry - OpenSCAD export',
         '// The parameters below are the design inputs this solid was built from.',
         '// They are here to stay readable and editable in CAD; the polyhedron() is the',
         '// baked loft, so changing a parameter documents intent rather than re-lofting.',

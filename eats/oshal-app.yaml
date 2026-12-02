@@ -62,7 +62,7 @@ description: >-
   Google Places, your tastes and allergies remembered, and a one-tap hand-off into
   Uber Eats at your address with the restaurant you chose. Other swarm bots can ask
   it to find food.
-version: 1.5.9
+version: 1.5.10
 status: active
 
 source:
@@ -159,7 +159,7 @@ tools:
     displayName: Open in Uber Eats
     type: api
     category: commerce
-    description: Hand the diner off into Uber Eats at their delivery address with the chosen restaurant searched. Nothing is ordered or paid in oshal.
+    description: Hand the diner off into Uber Eats at their delivery address with the chosen restaurant searched. Nothing is ordered or paid in Open Swarm.
     executor: { executorType: api, apiEndpoint: "POST /api/eats/order" }
     defaultAuthMode: ask
     requiresApproval: true

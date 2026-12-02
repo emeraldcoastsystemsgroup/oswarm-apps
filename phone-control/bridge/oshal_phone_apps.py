@@ -12,6 +12,7 @@
 #   maker, from two more reads (getprop ro.product.model and ro.product.manufacturer), each kept only when it is a plain
 #   name, so the person's inventory can say that a TV saved here may be the one signed in with the oshal app. A property
 #   that cannot be read is left out; it never fails the read. Still nothing is pressed, woken or opened.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
 """Which streaming apps an Android or Fire TV has (lan-control tv_apps): its package list read once and mapped through
 a closed list of known apps; nothing on the TV is pressed, woken or opened."""
 
@@ -31,7 +32,7 @@ MORE_PACKAGES = {key: (package,) for key, (package, _search) in oshal_phone_play
 KNOWN_APPS = tuple(
     (key, oshal_phone_links.NAMES[key], packages + tuple(p for p in MORE_PACKAGES.get(key, ()) if p not in packages))
     for key, (packages, _sites) in oshal_phone_links.STREAMING_APPS.items()
-) + (('oshal', 'oshal TV app', (oshal_phone_links.OSHAL_TV_APP,)),)
+) + (('oshal', 'Open Swarm TV app', (oshal_phone_links.OSHAL_TV_APP,)),)
 
 
 def installed_packages(text):

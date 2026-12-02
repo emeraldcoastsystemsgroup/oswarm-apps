@@ -7,6 +7,7 @@
     installed application once, collapsed to its name and action count, with a search and a suite filter; its actions
     are de-duplicated chips with their target application, and Use in a brief fills the composer and opens Brief.
     The 6,700px table of repeated action strings and its 43 identical buttons are gone; sort headers are 44px.
+  2 | maintainer@emeraldcoastsystemsgroup.com | Keep the standalone brief and open the Cockpit that can actually send it.
 --><html lang="en" data-theme="midnight"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Capability Ideator</title><link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
 <script src="/shared/ui/js/surface-theme.js"></script>
 <!-- Audience view (ADR-164 D6). The Business shells open this page with ?audience=company: the signed-in account's
@@ -143,9 +144,37 @@ for(const id of ['brief','directory'])document.querySelector('#tab-'+id).addEven
 setView(/(^|[#&])view=directory\b/.test(location.hash)?'directory':'brief');
 // No route stores a brief (routes/: review, home-summary, package-smoke), so Save draft keeps it on this device.
 const DRAFT='capability-ideator-brief-draft';
-const briefText=()=>['Develop this business process idea into a capability proposal: the trigger, the expected outcome, the tools or integrations it needs, the connections to review and how to measure success.','Title: '+title.value.trim(),'Brief: '+notes.value.trim(),sourceUrl.value.trim()?'Source: '+sourceUrl.value.trim():''].filter(Boolean).join('\n');
-document.querySelector('#develop').addEventListener('click',()=>{if(!notes.value.trim()){status.textContent='Write the brief first, then press Develop this idea.';notes.focus();return;}window.parent.postMessage({type:'app-ask',app,text:briefText()},window.location.origin);status.textContent='Sent to the concierge. Its answer appears in the concierge panel.';});
-document.querySelector('#saveDraft').addEventListener('click',()=>{try{localStorage.setItem(DRAFT,JSON.stringify({title:title.value,notes:notes.value,sourceUrl:sourceUrl.value}));status.textContent='Draft saved on this device.';}catch(e){status.textContent='This browser would not keep the draft: '+e.message;}});
+const briefText=()=>[
+  'Develop this business process idea into a capability proposal: the trigger, the expected outcome, the tools or integrations it needs, the connections to review and how to measure success.',
+  'Write the complete proposal in this reply. Mark missing information as an assumption or an open question.',
+  'Title: '+title.value.trim(), 'Brief: '+notes.value.trim(), sourceUrl.value.trim()?'Source: '+sourceUrl.value.trim():''
+].filter(Boolean).join('\n');
+function keepBrief() {
+  try {
+    localStorage.setItem(DRAFT, JSON.stringify({title:title.value, notes:notes.value, sourceUrl:sourceUrl.value}));
+    return true;
+  } catch {
+    return false;
+  }
+}
+function developIdea() {
+  if (!notes.value.trim()) {
+    status.textContent='Write the brief first, then press Develop this idea.';
+    notes.focus();
+    return;
+  }
+  if (window.parent === window) {
+    if (keepBrief()) window.location.assign('/cockpit/?app='+app);
+    else status.textContent='This browser could not keep the draft. Copy your brief before opening Capability Ideator in Cockpit.';
+    return;
+  }
+  window.parent.postMessage({type:'app-ask', app, text:briefText()}, window.location.origin);
+  status.textContent='Sent to the concierge. Its answer appears in the concierge panel.';
+}
+document.querySelector('#develop').addEventListener('click',developIdea);
+document.querySelector('#saveDraft').addEventListener('click',()=>{
+  status.textContent=keepBrief()?'Draft saved on this device.':'This browser would not keep the draft.';
+});
 try{const saved=JSON.parse(localStorage.getItem(DRAFT)||'null');if(saved&&!title.value&&!notes.value)fill(saved);}catch(_){}
 await mountConnectedActions({app,element:document.querySelector('.connected-app-actions'),contextForOffer:()=>notes.value.trim()?{title:title.value.trim(),notes:notes.value.trim(),sourceUrl:sourceUrl.value.trim()}:null});
 const localInstants=t=>String(t).replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})/g,m=>{const d=new Date(m);return Number.isFinite(d.getTime())?d.toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):m;});

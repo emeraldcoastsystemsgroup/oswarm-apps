@@ -38,6 +38,7 @@
 # 33 | maintainer@emeraldcoastsystemsgroup.com | Follow package 1.20.2 (Your devices scrolls on a phone); version metadata only.
 # 34 | maintainer@emeraldcoastsystemsgroup.com | Follow package 1.20.3 (Device and Connection Concierge mount the kernel's one chat window); version metadata only.
 # 35 | maintainer@emeraldcoastsystemsgroup.com | Follow package 1.20.4 (Play a Show on a TV declares devicePath in the manifest); version metadata only.
+# 36 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
 """oshal phone bridge: one closed verb, one JSON line."""
 
 import base64, glob, hashlib, json, os, re, shutil, signal, socket, subprocess, sys, time
@@ -51,7 +52,7 @@ import oshal_phone_mirror  # noqa: E402
 import oshal_phone_ops  # noqa: E402
 import oshal_phone_lan  # noqa: E402
 
-VERSION = '1.20.4'
+VERSION = '1.20.5'
 MAX_OUT = 19000
 CHUNK = 16000
 FILES = ('oshal_phone_bridge.py', 'oshal_phone_ble.py', 'oshal_phone_mirror.py', 'oshal_phone_ops.py', 'oshal_phone_lan.py',
@@ -875,7 +876,7 @@ HELP = {
     'ble-pair-window': 'open pairing window [seconds=120]', 'ble-devices': 'paired iPhones',
     'ble-remove': 'forget paired device: address=...', 'ble-type': 'type on iPhone: text=... [enter=true]',
     'ble-pair-answer': 'answer a device waiting to pair: address=... allow=true|false',
-    'ble-keep': 'keep a device paired before oshal asked: address=...',
+    'ble-keep': 'keep a device paired before Open Swarm asked: address=...',
     'ble-key': 'key=Home|Spotlight|VolumeUp|VolumeDown|Enter|Escape|Backspace|Tab|Up|Down|Left|Right',
     'ble-mouse': 'move iPhone pointer: dx= dy= [click=true] [rehome=true]',
     'ble-move': 'move iPhone pointer: nx=0..1 ny=0..1',

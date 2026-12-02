@@ -9,6 +9,7 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.2.3: the owner's address is the test's own OSHAL_OWNER_ADDRESS (an example address), never a default in the package; the manifest pin follows the version.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.2.4: the version pin follows the release (concierge audit batch 2a).
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.2.5 (lane mobilesweep1, the phone first-screen sweep of 2026-11-16: the recall field started 408 px down a 915 px phone, 45%, under the title, a six-line paragraph and tabs that wrapped to two rows). The page inside a stand-in for Today (its 46 px bar, the application frame, the floating Jarvis button at its phone place) at 412x915, 390x844 and 360x780 with touch: the recall field starts within the top quarter of the screen, the title and paragraph are not drawn, the five tabs are one row whose last tab scrolls into reach, nothing scrolls the page sideways, no button sits under the floating Jarvis button at the end of the page; at 1440x900 the desktop keeps its title, paragraph and one tab row. Red on 1.2.4.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.2.6: update pinned manifest version for BRAND-4.
  */
 'use strict';
 
@@ -71,7 +72,7 @@ test('person-model manifest unhides Ambient Recall tile, declares lastingStorage
   assert.equal(manifest.name, 'person-model');
   assert.equal(manifest.displayName, 'Ambient Recall');
   assert.equal(manifest.status, 'active');
-  assert.equal(manifest.version, '1.2.5');
+  assert.equal(manifest.version, '1.2.6');
   assert.equal(manifest.lastingStorage, true);
   assert.equal(manifest.ui?.static?.[0]?.toolName, 'ambient-recall');
   assert.equal(manifest.ui?.static?.[0]?.iframeUrl, '/api/person-model/app');

@@ -12,6 +12,7 @@
  * 2026-10-11 00:00:00 | maintainer@emeraldcoastsystemsgroup.com   | With no Alpaca data keys, GET /bars answers market_data_not_connected with a sentence that says there is no market-data source (and no Alpaca connector natively) instead of telling the person to set keys this installation has no place for.
  * 2026-10-13 00:00:00 | maintainer@emeraldcoastsystemsgroup.com   | With no Alpaca data keys on a host that has the World price archive (the native kernel's prices.series intent), GET /bars answers the archive's stored prices for the symbol as a line ({bars: [], line: [{t, v}], source: 'world-archive', note}) instead of 503: 5Min/15Min from raw points, 1Hour from hour buckets, 1Day from day buckets, 1Week from the last day of each week. Never invented candles: the archive keeps one price per point. A ticker the archive does not track answers 404 not_in_price_archive in words; a failed archive read keeps the 503 sentence. A host without the archive keeps the existing 503.
  * 2026-10-16 00:00:00 | maintainer@emeraldcoastsystemsgroup.com   | GET /bars keeps a futures root or dated contract (/ES, /ESZ26) intact for the Schwab rail; the symbol filter stripped the slash, so /ES charted Eversource stock (ES) at about $65. Without a Schwab rail a futures chart is refused in words.
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 import { existsSync, readFileSync } from 'fs';
@@ -77,7 +78,7 @@ async function archiveBars(ctx: AppContext, res: Response, symbol: string, tfKey
   try {
     const chart = await archiveChart(ctx, symbol, tfKey);
     if (!chart.line.length) {
-      res.status(404).json({ error: 'not_in_price_archive', message: `No market-data source is connected, and oshal's World price archive has no stored prices for ${symbol} (it tracks the default trading universe).` });
+      res.status(404).json({ error: 'not_in_price_archive', message: `No market-data source is connected, and Open Swarm's World price archive has no stored prices for ${symbol} (it tracks the default trading universe).` });
       return;
     }
     res.json({ symbol, timeframe: chart.timeframe, bars: [], line: chart.line, source: chart.source, note: chart.note });

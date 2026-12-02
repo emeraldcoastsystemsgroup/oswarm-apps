@@ -54,6 +54,9 @@
   .purpose { color: var(--text-secondary); font-size: 16px; max-width: 60ch; }
   /* Today */
   .today { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+  #todayMailReview fieldset { min-width: 0; margin: 10px 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+  #todayMailReview p { overflow-wrap: anywhere; }
+  #todayMailReview button { max-width: 100%; margin: 6px 8px 0 0; white-space: normal; }
   .step { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 14px; min-height: 72px; }
   .step .mark { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-weight: 750; font-size: 18px;
     color: var(--accent-primary); background: color-mix(in srgb, var(--accent-primary) 12%, var(--bg-card)); }
@@ -158,6 +161,7 @@
 
   <section aria-labelledby="todayTitle" aria-busy="true" id="todayPanel">
     <h2 class="section" id="todayTitle">Today</h2>
+    <div id="todayMailReview"></div>
     <ol class="today" id="today"></ol>
     <div class="card calm" id="calm" hidden><p>Nothing needs you right now. New matches arrive after each job refresh.</p><a class="quiet" href="/api/career-hunter/search-ui" data-open="search">Search jobs</a></div>
   </section>
@@ -207,6 +211,7 @@
 <iframe id="host" title="" allow="microphone; camera; fullscreen"></iframe>
 <script src="/api/career-hunter/static/career-stages.js"></script>
 <script src="/api/career-hunter/static/career-today.js"></script>
+<script src="/api/career-hunter/static/career-mail-review.js"></script>
 <script>
 (() => {
   'use strict';
@@ -458,7 +463,15 @@
       today(window.CareerToday.plan(input, Date.now(), entries.map((entry) => entry.view)), entries, mine > 0);
       $('todayPanel').setAttribute('aria-busy', String(pending > 0 || !resumeRead));
       if (pending > 0 || !resumeRead || !input.counts) $('calm').hidden = true;
+      if (input.updates?.reviews?.length) $('calm').hidden = true;
     };
+    const mailReview = window.CareerMailReview?.mount($('todayMailReview'), (mail) => {
+      input.updates = mail;
+      paint();
+      void get(C + '/jobs?status=tracked&page=1&per=50').then((value) => {
+        if (live && value?.jobs) { input.applied = value.jobs; paint(); }
+      });
+    }, 'quiet');
     const read = (key, path, apply) => {
       void get(path).then((value) => {
         if (!live) return;
@@ -467,7 +480,8 @@
     };
     read('resume', C + '/resume/state', (value) => { resumeRead = true; resume(value); return value; });
     read('readiness', C + '/readiness'); read('stats', C + '/jobs/stats'); read('summary', C + '/home-summary');
-    read('updates', C + '/jobs/updates'); read('applied', C + '/jobs?status=tracked&page=1&per=50', (value) => value?.jobs || []);
+    read('updates', C + '/jobs/updates', (value) => { mailReview?.update(value?.reviews); return value; });
+    read('applied', C + '/jobs?status=tracked&page=1&per=50', (value) => value?.jobs || []);
     read('saved', C + '/jobs?status=saved&page=1&per=6', (value) => { const jobs = value?.jobs || []; jobRows(jobs); return jobs; });
     read('progress', C + '/jobs/progress', (value) => { if (goalSequence === progressSequence) showGoal(value); return value; });
     stageCounts(input, () => { if (live) { stageCards(input.counts); paint(); } });

@@ -27,11 +27,14 @@
 # 20 | maintainer@emeraldcoastsystemsgroup.com | 0.4.10: Recover older queued renders after the original-owner registry confirms their worker has stopped.
 # 21 | maintainer@emeraldcoastsystemsgroup.com | 0.4.11: Render the selected work area by default and offer full composition export.
 # 22 | maintainer@emeraldcoastsystemsgroup.com | 0.4.12: keep each render receipt with its composition when switching documents.
+# 23 | maintainer@emeraldcoastsystemsgroup.com | 0.4.13: open the media picker on the original tap before any menu history transition.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | 0.4.14: quick Text starts with a visible fill, and a direct render link reopens its saved source and Export sheet.
+# 25 | maintainer@emeraldcoastsystemsgroup.com | 0.4.15: explain expired render links and how to remake the render.
 name: motion-studio
 suite: ai-creative
 displayName: Motion Studio
 description: "Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos."
-version: 0.4.12
+version: 0.4.15
 runtime: process
 lastingStorage: true
 status: active

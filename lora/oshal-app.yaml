@@ -21,6 +21,8 @@
 # 14 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
 # 15 | maintainer@emeraldcoastsystemsgroup.com | 1.10.7: Publish the existing registered schedule-route case for native Test Lab admission.
 # 16 | maintainer@emeraldcoastsystemsgroup.com | 1.10.8: Show the required hero image reference in the new character form.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | 1.10.10: show the reason a queued image import still prevents caption editing, and retain the draft.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | 1.10.11: report saved captions separately from confirmed worker captions in the editor and read tools.
 # -----------------------------------------------------------------------------
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — lora ("LoRA Studio")
@@ -76,7 +78,7 @@ displayName: LoRA Studio
 description: >-
   Owned character identity and dataset captions with in-place editing, worker-confirmed
   synchronization and guarded training.
-version: 1.10.8
+version: 1.10.11
 status: active
 
 source:
@@ -245,7 +247,10 @@ tools:
       required: [subject]
       properties:
         subject: { type: string, minLength: 1, maxLength: 64 }
-    usageInstructions: Call with {"subject":"<slug>"} to inspect a character's saved dataset images, captions, and worker receipt statuses.
+    usageInstructions: >-
+      Call with {"subject":"<slug>"} to inspect saved captions and original import status.
+      A queued or failed image has no confirmed worker caption or applied revision.
+      For ready originals, caption_status and the two revisions describe caption synchronization.
     tags: [lora, route-backed]
 
   - name: lora-create-character
@@ -458,7 +463,10 @@ tools:
     defaultAuthMode: auto
     requiresApproval: false
     inputSchema: {type: object, required: [subject, imageId], properties: {subject: {type: string, maxLength: 128}, imageId: {type: string, format: uuid}}}
-    usageInstructions: Use the actual imageId from the current document; never guess IDs. A desired caption is unapplied until applied_revision matches caption_revision.
+    usageInstructions: >-
+      Use the actual imageId from the current document; never guess IDs. Report the current
+      caption as confirmed only when original status is ready, caption_status is applied,
+      and applied_revision equals caption_revision. A null applied_revision means there is no worker confirmation.
     tags: [lora, route-backed]
   - name: lora-editor-character-edit
     displayName: Edit selected LoRA display name
@@ -480,7 +488,7 @@ tools:
     defaultAuthMode: auto
     requiresApproval: true
     inputSchema: {type: object, required: [subject, imageId, caption, baseRevision], properties: {subject: {type: string, maxLength: 128}, imageId: {type: string, format: uuid}, caption: {type: string, minLength: 1, maxLength: 2048}, baseRevision: {type: integer, minimum: 0, maximum: 1000000}}}
-    usageInstructions: Read the selected saved caption first. Use its actual imageId and caption_revision. Caption must fit 2048 UTF-8 bytes. Never claim GPU files changed until matching applied_revision is returned by a fresh read.
+    usageInstructions: Read the selected saved caption first. Use its actual imageId and caption_revision. Caption must fit 2048 UTF-8 bytes. Confirm GPU files changed only after a fresh read shows original status ready, caption_status applied, and matching applied_revision.
     tags: [lora, route-backed]
   - name: lora-editor-caption-retry
     displayName: Retry saved caption synchronization

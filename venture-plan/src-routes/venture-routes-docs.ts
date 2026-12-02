@@ -32,6 +32,7 @@
  *   unit $25.12" while the Numbers tile showed $23.52. Office exports get one section per document heading in the Office
  *   renderer's plain-text grammar (officeSlides): the whole Markdown body was passed through, so plan.docx printed
  *   "**Decision this supports:**", merged every table of a document into one, and stripped one star of "**name**".
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Use the saved computation date for DOCX metadata so unchanged exports retain their share digest.
  *
  * @module venture-routes-docs
  */
@@ -47,6 +48,7 @@ import { getVenture, liveAssumptions } from './venture-store';
 import { documentHistory, getDocument, latestModel, listDocuments } from './venture-store-outputs';
 import type { ModelSnapshot, StoredDocument, Venture } from './venture-types';
 import { guarded, requireSub } from './venture-http';
+import { stampVentureDocx } from './venture-docx-stamp';
 
 const log = createChildLogger({ module: 'venture-routes-docs' });
 
@@ -375,10 +377,11 @@ function officeExport(pool: Pool, format: 'docx' | 'xlsx' | 'pptx', mime: string
       const buffer: Buffer = await render(`${c.venture.name} — venture plan`, officeSlides(docs), {
         subtitle: `posture: ${c.snapshot.posture} · ${c.snapshot.coverage.estimatePct}% of assumptions are model estimates`,
       });
+      const output = format === 'docx' ? await stampVentureDocx(buffer, c.snapshot.computedAt) : buffer;
       res.setHeader('Content-Type', mime);
       res.setHeader('Content-Disposition',
         `attachment; filename="${safeName(c.venture.name)}-${c.snapshot.posture}.${format}"`);
-      res.send(buffer);
+      res.send(output);
     } catch (err: any) {
       log.error({ err, stack: err?.stack, format }, 'office export unavailable');
       res.status(503).json({

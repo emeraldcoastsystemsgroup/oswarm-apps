@@ -6,7 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 0.1.6 (Lane BL1): Blender on Linux. Orbit's Linux reader reports a bound Blender on the blender bridge with its own --version (kernel 871319bb: `Blender 5.1.0`, version kind file), and Orbit's Blender add-on declares sixteen verbs on the open .blend (kernel 54321ffd, desktop/oshal-node/src/main/bridges/blender-actions.ts). Before 0.1.6 the writer had no entry for that bridge, so a Blender text naming any verb was refused ("no declared verbs are known for this bridge") and it had no measured facts. These cases prove that a Blender text names exactly those sixteen verbs and no other program's, that Blender's request lists them and carries its measured facts with room to be asked once more, that the committed files hold exactly what the package's own Blender inputs give with each fact naming its proof, that a Blender text holding the measured words is published while one lacking them is reported, and that both distillers take the Blender files after the Windows ones. The Blender row is the version the Spark's Blender reports (5.1.0, by its own --version).
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 0.1.6, folded with Lane GD1's Godot and Lane LX1's everyday Linux facts: both distillers take the Blender files after the Windows and Godot ones, and VS Code's after them.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 0.1.7 (Lane BL2, Blender as a game-asset tool): Orbit's Blender add-on 1.1.0 declares thirty verbs by family (import, mesh, UV, material, light, camera, collection, rig, animation, scene, file). A Blender text names exactly those, its request carries the new facts (edit-mesh's operation and faces, decimate to a budget, the character's order through make-action, export-glb's animations as Godot lists them, the Python gate's second switch), and a text must hold edit-mesh and make-action and never the input name op.
- */
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Reproduce the Blender heading refusal and verify the complete retry request. */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -116,4 +116,39 @@ test('both distillers take the Blender files after the Windows and Godot ones, a
   assert.deepEqual(verbs.DEFAULT_SHEETS, [verbs.DEFAULT_SHEET, verbs.WINDOWS_SHEET, verbs.GODOT_SHEET, verbs.BLENDER_SHEET, verbs.VSCODE_SHEET]);
   assert.deepEqual(facts.DEFAULT_SOURCES, [facts.DEFAULT_INPUTS, facts.WINDOWS_INPUTS, facts.GODOT_INPUTS, facts.BLENDER_INPUTS, facts.VSCODE_INPUTS]);
   assert.deepEqual(pack.BRIDGE_VERBS.provenance.map((entry) => entry.sheet).slice(-2), ['inputs/blender-bridge-facts.json', 'inputs/vscode-bridge-facts.json']);
+});
+
+test('APP-PROGRAM-INSTRUCTIONS-BLENDER-HEADING-001 gives Blender the literal heading on both attempts', async () => {
+  const { runInstructionTick } = await loadRoutes();
+  const heading = '# blender 5.1.0 (linux)';
+  const holding = [
+    '',
+    'Read the open file with {"action": "snapshot"}. Change it in Object Mode and undo with {"action": "undo"}.',
+    'Use {"action": "invoke"} with add-primitive or transform-object and specify rotation in degrees.',
+    'Use edit-mesh for a mesh, make-action for an animation and export-glb for a Godot import with its res:// path.',
+    'For run-python, use the current approval setting and require confirmed when approval is needed.',
+  ].join('\n');
+  const literal = `Copy this line exactly as the first line of the answer:\n${heading}`;
+  const calls = [];
+  const published = [];
+  const ctx = {
+    async intent(name, input) {
+      if (name === 'application_profiles.claim') return { requests: [BLENDER] };
+      assert.equal(name, 'application_profiles.publish');
+      published.push(input);
+      return { status: 'published' };
+    },
+    async executeBot(_agent, { text }) {
+      calls.push(text);
+      return { response: calls.length === 1 ? `Instructions for Blender${holding}` : heading + holding };
+    },
+  };
+  assert.deepEqual(await runInstructionTick(ctx, { now: () => 0 }), { status: 200, body: { claimed: 1, published: 1, failed: 0 } });
+  assert.equal(calls.length, 2);
+  for (const request of calls) {
+    assert.ok(request.includes(literal));
+    assert.ok(Buffer.byteLength(request, 'utf8') < pack.MAX_REQUEST_BYTES);
+  }
+  assert.match(calls[1], /the first line does not start with "# "/);
+  assert.deepEqual(published, [{ id: BLENDER.id, claim: BLENDER.claim, body: heading + holding }]);
 });

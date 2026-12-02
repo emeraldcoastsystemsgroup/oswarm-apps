@@ -17,6 +17,7 @@
  * 2026-10-11 12:00:00 | maintainer@emeraldcoastsystemsgroup.com     | The host deletes their own campaign (deleteCampaign): its snapshots, archive, characters, encounter and seats, then the campaign row, in one transaction. The native kernel stores package rows without foreign-key cascades, so each child table is removed explicitly. Live, a host's test campaigns could only be resumed, never removed.
  * 2026-10-10 18:00:00 | maintainer@emeraldcoastsystemsgroup.com     | Write owner_sub explicitly on every INSERT: the native kernel skips migration 006, whose triggers stamp it on PostgreSQL (where they still override it from the parent campaign).
  * 2026-11-25 14:15:00 | maintainer@emeraldcoastsystemsgroup.com     | Capture lightweight deduplicated board revisions alongside campaign creation, board state saves, and archived story beats.
+ * 2026-12-01 11:42:00 | maintainer@emeraldcoastsystemsgroup.com | Arm the exact join code in the D&D package SQL namespace on both runtimes.
  */
 
 'use strict';
@@ -504,7 +505,7 @@ async function joinCampaignRows(_deps, db, transactional, sub, name, code) {
   if (!transactional) {
     return { ok: false, code: 'JOIN_TRANSACTION_REQUIRED', error: 'Joining a shared table requires an atomic database transaction.' };
   }
-  await db.query("SELECT set_config('oshal.dnd_join_code', $1, true)", [code]);
+  await db.query("SELECT set_config('dnd.join_code', $1, true)", [code]);
   const locked = await db.query(
     `SELECT c.campaign_id, c.user_sub, e.state FROM dnd_campaigns c
        JOIN dnd_encounters e ON e.campaign_id=c.campaign_id

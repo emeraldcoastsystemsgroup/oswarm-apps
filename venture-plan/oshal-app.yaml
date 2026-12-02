@@ -14,6 +14,7 @@
 # 10 | maintainer@emeraldcoastsystemsgroup.com | 1.5.5: add pure side-by-side scenario compare engine (src-routes/venture-compare.ts + routes/venture-compare.js), owner-scoped LLM-free GET /ventures/:id/scenarios/compare bound in authorization.yaml to existing [app.open, venture.read], and XSS-safe Compare tab in tools/venture.html. Guarded by tests/venture-compare.test.js and tests/venture-compare-browser.test.mjs.
 # 11 | maintainer@emeraldcoastsystemsgroup.com | 1.5.6: add FX Evidence Console and foreign-currency supplier quote binding in tools/venture.html backed by pure decimal-to-nano helper tools/venture-fx-console.js over the existing bound FX and quote routes (zero authorization.yaml or schema changes). Guarded by tests/venture-fx-console.test.js and tests/venture-fx-console-browser.test.mjs.
 # 12 | maintainer@emeraldcoastsystemsgroup.com | 1.5.7: add Saved-quote inbox — pure deterministic parser (src-routes/venture-quote-parser.ts), owner-scoped venture_quote_inbox migration (006 + native 002) with forced RLS, store/routes bound to existing [venture.read]/[venture.change] permissions, and review/promote/dismiss UI in tools/venture.html. Guarded by tests/venture-quote-inbox.test.js and tests/venture-quote-inbox-browser.test.mjs.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 1.5.8: retain Word download and Send to digests for unchanged saved plans by stamping archive and Word metadata from the saved model. Guarded by APP-VENTURE-DOCX-STABLE-SHARE-001.
 # -----------------------------------------------------------------------------
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — venture-plan ("Venture Plan")
@@ -116,7 +117,7 @@ description: >-
   Bots supply assumptions with a source, a band and a confidence; a deterministic engine does
   every calculation. Every number is either computed and traceable, or visibly a labelled guess
   you should go replace with a quote.
-version: 1.5.7
+version: 1.5.8
 status: active
 scope: person
 

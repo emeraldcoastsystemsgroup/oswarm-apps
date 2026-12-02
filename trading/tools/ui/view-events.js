@@ -17,6 +17,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com   | Initial — moved verbatim from view-strategies.js (its "Event playbooks" block: EVENT_ACTIVE … toggleEventPlanDetail); added the pricing-date input + Save (data-act="pricing", the value is read by element id in the delegated handler — never through an onclick/onchange string) and eventRemindersText / eventCotpDeadline / eventTradingDayBack (weekday step-back, mirroring the kernel's trading-day rule).
  * 2 | maintainer@emeraldcoastsystemsgroup.com   | Review round 2: Save now READS BACK params.pricingDate from the PATCH response and says so loudly when it differs from what was sent. Without it a kernel that has not yet learned the pricingDate knob rebuilds params from a fixed key set, returns 200 with an 'edited' timeline entry, and the button looked successful while nothing was stored; the same check surfaces a date the kernel refuses (weekday-only).
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 /* ── Event playbooks (ADR-136 D6 — IPO plans): shared helpers ─────────────── */
@@ -286,7 +287,7 @@ async function saveEventPricingDate(p) {
   const saved = (r && r.plan && r.plan.params && r.plan.params.pricingDate) || '';
   if (saved !== value) {
     alert(value
-      ? 'Pricing date NOT saved — the server returned "' + (saved || 'nothing') + '". Either this oshal build predates the pricing-date knob (update the platform), or the date is not a weekday. Reminders stay off until it is stored.'
+      ? 'Pricing date NOT saved — the server returned "' + (saved || 'nothing') + '". Either this Open Swarm build predates the pricing-date knob (update the platform), or the date is not a weekday. Reminders stay off until it is stored.'
       : 'Pricing date NOT cleared — the server still has "' + saved + '".');
   }
   if (r && r.plan) EVP.detail = { planId: p.planId, plan: r.plan, dryRun: r.dryRun || null, error: null };

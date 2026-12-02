@@ -9,6 +9,7 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.4.1: report 1.4.1 bridge status and verify compact TV remote visibility on Fire TV sessions.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Check the named TV's explicit connection and control states in the redesigned device overview; retain the real session checks.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Bridge setup offers Linux hosts only while Windows stays directly reachable by its exact enrolled ID; existing refusal, busy-step, denied-account and session controls remain covered.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Update expected Orbit guidance and Open Swarm Mirror fixture names (BRAND-4).
  */
 'use strict';
 
@@ -72,8 +73,8 @@ function buildBridgeLine(cmd) {
   if (cmd.includes(' mirror-start')) {
     mode.mirrorRunning = true;
     return JSON.stringify({
-      ok: true, verb: 'mirror-start', pid: 4242, receiverName: 'OSHAL Mirror (Spark)',
-      mirror: { ready: true, version: '1.68.2', running: true, receiverName: 'OSHAL Mirror (Spark)', hasFrame: true, message: 'AirPlay receiver on as OSHAL Mirror (Spark)' }
+      ok: true, verb: 'mirror-start', pid: 4242, receiverName: 'Open Swarm Mirror (Spark)',
+      mirror: { ready: true, version: '1.68.2', running: true, receiverName: 'Open Swarm Mirror (Spark)', hasFrame: true, message: 'AirPlay receiver on as Open Swarm Mirror (Spark)' }
     });
   }
   if (cmd.includes(' mirror-stop')) {
@@ -93,7 +94,7 @@ function buildBridgeLine(cmd) {
   return JSON.stringify({
     ok: true, verb: 'status', version: '1.4.1', adb: { ready: true, version: '34.0.4', devices: [] },
     bluetooth: { ready: false, message: 'No Bluetooth adapter on this computer.' }, ble: null,
-    mirror: { ready: true, version: '1.68.2', running: mode.mirrorRunning, receiverName: 'OSHAL Mirror (Spark)', hasFrame: false, message: 'AirPlay receiver ready' },
+    mirror: { ready: true, version: '1.68.2', running: mode.mirrorRunning, receiverName: 'Open Swarm Mirror (Spark)', hasFrame: false, message: 'AirPlay receiver ready' },
     ffmpeg: true, readAt: Date.now()
   });
 }
@@ -169,7 +170,7 @@ test('Linux bridge choices explain offline and control-off state, Windows stays 
   assert.equal(await buttons.count(), 3);
 
   await buttons.nth(0).click();
-  assert.match(await page.locator('#computersStatus').textContent(), /Offline Box is not connected.*open oshal Node/i);
+  assert.match(await page.locator('#computersStatus').textContent(), /Offline Box is not connected.*open Orbit/i);
   assert.equal(await page.locator('#setupCard').isHidden(), true);
 
   await buttons.nth(1).click();

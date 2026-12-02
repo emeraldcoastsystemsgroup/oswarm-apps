@@ -2,6 +2,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Exercise private stars, exact workflow feeds, shared UI actions and conservative read-only application-email matching with real SQLite.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Run actual card refresh helpers to retain typed text, update fit evidence and avoid duplicate document links after preparation.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Save only persists the favorite; explicit fit and document actions keep their existing separate payloads.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Interrupt the mailbox at its injected deadline and verify exact resume, owner checks and read-only traffic.
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -32,9 +33,33 @@ test('email matching requires exact employer and title, a submitted date and an 
 test('monitor never sends mail; retries and page cursors retain unseen messages and update only one original-owner status',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'career-mail-')),db=database();seed(db);writeFileSync(join(dir,'career_db.json'),JSON.stringify({profile:{email:'applicant@example.test'}}));const calls=[];
  const messages={a:message('Fixture Employer Platform Engineer interview invitation'),b:message('Unrelated newsletter'),c:message('Fixture Employer Platform Engineer offer letter')};
- const fetcher=async(url,options)=>{calls.push([url,options]);let data;if(url.endsWith('profile'))data={emailAddress:'applicant@example.test'};else if(url.includes('/messages/')){const id=url.split('/messages/')[1].split('?')[0];data={...messages[id],id};}else data={messages:[{id:'a'},{id:'b'},{id:'c'}]};return {ok:true,json:async()=>data};};
- try{const first=await mail.check(dir,db,fetcher,Date.parse('2026-10-27T00:00:00Z'));assert.equal(first.pending,true);assert.equal(db.prepare('SELECT status FROM user_signals').get().status,'interview');assert.equal(mail.read(dir).pendingIds[0],'c');await mail.check(dir,db,fetcher,Date.parse('2026-10-27T00:15:00Z'));assert.equal(db.prepare('SELECT status FROM user_signals').get().status,'offer');assert.equal(mail.read(dir).events.length,2);assert.ok(calls.every(([,o])=>o.method==='GET'));assert.equal(db.prepare('SELECT count(*) AS n FROM corpus.postings_corpus').get().n,1);
- const bad=async()=>({ok:true,json:async()=>({emailAddress:'wrong@example.test'})});const result=await mail.check(dir,db,bad);assert.equal(result.status,'unavailable');assert.match(result.error,/match the submission email/);assert.equal(db.prepare('SELECT status FROM user_signals').get().status,'offer');
+ let elapsed=0;
+ const fetcher=async(url,options)=>{
+  calls.push([url,options]);elapsed+=1000;
+  const id=new URL(url).pathname.split('/').at(-1);
+  const data=id==='profile'?{emailAddress:'applicant@example.test'}:id==='messages'
+    ?{messages:Object.keys(messages).map(key=>({id:key,threadId:'thread-'+key}))}
+    :{...messages[id],id,threadId:'thread-'+id};
+  return {ok:true,json:async()=>data};
+ };
+ try{
+  const clock=()=>elapsed;
+  const status=()=>db.prepare('SELECT status FROM user_signals').get().status;
+  const first=await mail.check(dir,db,fetcher,Date.parse('2026-10-27T00:00:00Z'),{clock,deadline:4000});
+  assert.equal(first.pending,true);
+  assert.equal(status(),'interview');
+  assert.equal(mail.read(dir).pendingIds[0].id,'c');
+  const second=await mail.check(dir,db,fetcher,Date.parse('2026-10-27T00:15:00Z'),{clock});
+  assert.equal(second.pending,false);
+  assert.equal(status(),'offer');
+  assert.deepEqual(mail.read(dir).events.map(event=>event.messageId),['a','c']);
+  assert.ok(calls.every(([,o])=>o.method==='GET'));
+  assert.equal(db.prepare('SELECT count(*) AS n FROM corpus.postings_corpus').get().n,1);
+  const bad=async()=>({ok:true,json:async()=>({emailAddress:'wrong@example.test'})});
+  const result=await mail.check(dir,db,bad);
+  assert.equal(result.status,'unavailable');
+  assert.match(result.error,/match the submission email/);
+  assert.equal(status(),'offer');
  }finally{db.close();rmSync(dir,{recursive:true});}
 });
 test('Save only persists favorite; fit and document preparation each require an explicit action',async()=>{

@@ -7,6 +7,7 @@
  * 2   | maintainer@emeraldcoastsystemsgroup.com     | The company view asserted as behaviour: the head block runs against a stub kit, a stub fetch and a stub DOM, so the tests prove what it reads on open (only GET /digest, with the mailbox the reader picked in My Day, and /summary/cached: never POST /summary, which spends a communications-bot run and rewrites the saved digest), that the counts say they are a sample of the newest 25 messages of the last day, what the tables, calendar and senders show, that a new digest is written only on a click (once, even on a double click) and a refused one is named, and that a mailbox not connected, a core without a Yahoo reader, a refusal and a failure each read as what they are. The page's own script is run with stubs too: under an audience view it binds no mailbox switch and reads nothing.
  * 3   | maintainer@emeraldcoastsystemsgroup.com     | Yahoo is not offered: a saved Yahoo choice reads the server's pick instead of answering "Yahoo Mail is not available here", and the no-mailbox lede names Google and Outlook only, whatever the server's message says (this installation has no Yahoo connector).
  * 4   | maintainer@emeraldcoastsystemsgroup.com     | Align setup action expectation with email-my-day.html's filtered /utilities?category=email link.
+ * 5   | maintainer@emeraldcoastsystemsgroup.com     | Update expected person-facing Yahoo calendar empty note to Open Swarm (BRAND-4).
  * -----------------------------------------------------------------------------
  * @module audience-view.test
  */
@@ -145,7 +146,7 @@ test('the counts say they are a sample, and the tables show what the digest retu
   assert.deepEqual([stat(small, 'unread').hint, stat(small, 'recent').hint], ['in the last 24 h', null]);
   assert.equal(section(small, 'needs').empty, 'Nothing flagged important or starred in the last 24 h.');
   const yahoo = await loadCompany({ ...OK, '/api/email/digest?surface=1': { ...DIGEST, provider: 'yahoo', events: [] } }).company({});
-  assert.deepEqual([section(yahoo, 'calendar').empty, stat(yahoo, 'events').hint], ['Yahoo Mail has no calendar here: oshal reads the Yahoo inbox only.', 'No calendar for Yahoo Mail']);
+  assert.deepEqual([section(yahoo, 'calendar').empty, stat(yahoo, 'events').hint], ['Yahoo Mail has no calendar here: Open Swarm reads the Yahoo inbox only.', 'No calendar for Yahoo Mail']);
 });
 
 test('the saved digest says when the bot wrote it, and a new one is written only on a click', async () => {

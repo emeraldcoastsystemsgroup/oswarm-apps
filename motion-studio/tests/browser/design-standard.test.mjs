@@ -7,6 +7,9 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Replay the original browser Undo after the source committed and its reply was lost.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Verify that the phone export uses the saved work area and offers the full composition.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Keep render receipts with the composition that created them.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Read actual compositor pixels after adding a solid and text from the quick menu.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | A direct render link reopens the visible Export sheet even after a busy metadata read.
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | Explain an expired link while the original composition remains available to reopen.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,6 +31,38 @@ async function addText(page,press){
  await press(page.getByRole('button',{name:'Add layer',exact:true}));await press(page.getByRole('menuitem',{name:'Text',exact:true}));
  await page.locator('#revision').filter({hasText:'revision 2'}).waitFor({timeout:90000});
 }
+
+test('quick Add text renders visibly over the default solid', { timeout: 180000 }, async t => {
+ const { page, press } = await open(t, { viewport: { width: 1440, height: 900 } });
+ await page.getByRole('spinbutton', { name: 'Width', exact: true }).fill('320');
+ await page.getByRole('spinbutton', { name: 'Height', exact: true }).fill('180');
+ await press(page.getByRole('button', { name: 'Add layer', exact: true }));
+ await press(page.getByRole('menuitem', { name: 'Solid', exact: true }));
+ await page.locator('#revision').filter({ hasText: 'revision 2' }).waitFor();
+ await press(page.getByRole('button', { name: 'Add', exact: true }));
+ const response = page.waitForResponse(result => result.ok() && /\/revisions\/3\/preview(?:\/|-ticks\/)/.test(result.url()));
+ await press(page.getByRole('menuitem', { name: 'Text', exact: true }));
+ const { png } = await (await response).json();
+ const colors = await page.evaluate(async data => {
+  const image = new Image();
+  image.src = 'data:image/png;base64,' + data;
+  await image.decode();
+  const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+  const context = canvas.getContext('2d');
+  context.drawImage(image, 0, 0);
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  let solid = 0, text = 0;
+  for (let offset = 0; offset < pixels.length; offset += 4) {
+   const [red, green, blue, alpha] = pixels.subarray(offset, offset + 4);
+   if (alpha === 255 && red === 255 && green === 51 && blue === 102) solid++;
+   if (alpha === 255 && red >= 245 && green >= 245 && blue >= 245) text++;
+  }
+  return { solid, text };
+ }, png);
+ assert.ok(colors.solid > 100, 'the original solid is still visible');
+ assert.ok(colors.text > 10, 'the caption contributes visible white pixels');
+ assert.equal(await page.locator('#add input[name=color]').inputValue(), '#ff3366', 'the ordinary color control retains its value');
+});
 
 test('a blank composition opens with Add layer as its one primary; + Add holds live Text, Shape, Solid, Photo, Video, Audio and Camera or light; the first layer saves it',{timeout:180000},async t=>{
  const {page,press}=await open(t);
@@ -165,6 +200,55 @@ test('Motion Export shows only the selected composition’s render', async t => 
  await press(page.getByRole('dialog', { name: 'Your compositions' }).getByRole('button', { name: 'Done', exact: true }));
  await openExport();
  await exportDialog.getByText(new RegExp(jobId)).waitFor();
+});
+
+test('a direct render link reveals the receipt after a busy metadata read', async t => {
+ const { page, press } = await open(t, { viewport: { width: 1400, height: 1000 } });
+ await addText(page, press);
+ const project = await page.locator('#projects').inputValue();
+ const compId = await page.locator('#comps').inputValue();
+ const jobId = '00000000-0000-4000-8000-000000000024';
+ let reads = 0;
+ await page.route('**/render-jobs/' + jobId, route => {
+  reads++;
+  if (reads === 1) return route.fulfill({ status: 503, json: { error: 'motion_render_busy' } });
+  return route.fulfill({ json: { render: {
+   id: jobId, project, revision: 2, compId,
+   documentSha256: 'f'.repeat(64), sha256: 'e'.repeat(64), bytes: 521,
+   format: 'mp4', state: 'ready', frames: 3, completedFrames: 3, maxSide: 320,
+  } } });
+ });
+ await page.goto(new URL('/api/motion-studio/app?renderJob=' + jobId, page.url()).href);
+ const exportDialog = page.getByRole('dialog', { name: 'Export' });
+ const download = exportDialog.getByRole('button', { name: 'Download render', exact: true });
+ await download.waitFor({ state: 'visible' });
+ assert.equal(await download.isEnabled(), true);
+ assert.ok(reads >= 2, 'one busy read does not lose the linked render');
+ assert.match(await page.locator('#revision').textContent(), /Untitled composition · revision 2/);
+ assert.equal(await exportDialog.getByRole('link', { name: 'Open rendered source revision' }).getAttribute('href'),
+  '/api/motion-studio/app?project=' + project + '&revision=2&compId=' + compId);
+});
+
+test('an expired render link explains how to return to the saved composition', async t => {
+ const { page, press } = await open(t, { viewport: { width: 1440, height: 900 } });
+ await addText(page, press);
+ const linkedId = '00000000-0000-4000-8000-000000000025';
+ const link = new URL('/api/motion-studio/app?renderJob=' + linkedId, page.url()).href;
+ const alert = page.locator('#error');
+ const cases = [
+  [410, 'motion_render_expired', 'This render has expired.'],
+  [404, 'motion_render_not_found', 'This render link is unavailable.'],
+ ];
+ for (const [status, code, prefix] of cases) {
+  await page.route('**/render-jobs/' + linkedId, route => route.fulfill({ status, json: { error: code } }), { times: 1 });
+  await page.goto(link);
+  await alert.filter({ hasText: prefix + ' Open the saved composition and start a new render.' }).waitFor();
+  assert.equal((await alert.textContent()).includes(code), false);
+  assert.equal(await page.getByRole('dialog', { name: 'Export' }).isVisible(), false);
+ }
+ await press(page.getByRole('region', { name: 'Your compositions' }).getByRole('button', { name: 'Untitled composition', exact: true }));
+ await page.locator('#revision').filter({ hasText: 'revision 2' }).waitFor();
+ assert.equal(await page.getByRole('button', { name: 'Render', exact: true }).isEnabled(), true);
 });
 
 test('with a composition saved the first screen is the list, newest first, with one + New that opens a blank composition',{timeout:180000},async t=>{

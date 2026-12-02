@@ -7,6 +7,7 @@
  *
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Exercise the shipped saved-source handoff and verify its persona mapping, approved mutations and narrow source role against the actual manifest/catalog.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.10.6 (CREATE-TOOL-LORA-01, -05, -13): allow optional subject query on lora-models and verify all read and approval-held studio action tools against authorization.yaml and personas/lora-director.yaml.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Resolve the pinned YAML export and assert queued receipt guidance.
  *
  * Dependency-free `node --test` suite apart from the store toolchain's js-yaml.
  */
@@ -14,11 +15,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { createRequire } = require('node:module');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
 const TOOLCHAIN = path.resolve(process.env.STORE_CI_TOOLCHAIN || path.join(ROOT, '..', 'scripts', 'toolchain'));
-const yaml = require(path.join(TOOLCHAIN, 'node_modules', 'js-yaml'));
+const yaml = createRequire(path.join(TOOLCHAIN, 'package.json'))('js-yaml');
 const manifest = yaml.load(fs.readFileSync(path.join(ROOT, 'oshal-app.yaml'), 'utf8'));
 const catalog = yaml.load(fs.readFileSync(path.join(ROOT, 'authorization.yaml'), 'utf8'));
 const persona = yaml.load(fs.readFileSync(path.join(ROOT, 'personas', 'lora-director.yaml'), 'utf8'));
@@ -126,4 +128,5 @@ test('the source tools named by the persona remain offered to source-editor with
   assert.match(persona.perspective, /prepare the native approval card, then wait\s+for approval and its result/);
   assert.match(persona.perspective, /Source editing never authorizes training, image generation or autonomous execution/);
   assert.match(persona.perspective, /image\.applied_revision and image\.caption_revision and applied status/);
+  assert.match(manifest.tools.find(tool => tool.name === 'lora-dataset').usageInstructions, /queued or failed image has no confirmed worker caption/);
 });

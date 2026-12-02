@@ -462,8 +462,15 @@ function paintCaptionSource() { if (!$('savedCaptionEditor'))
     $('selectedSourceFilename').textContent = captionObject.filename;
     $('editSavedCaption').value = captionObject.caption ?? '';
     $('editSavedCaption').disabled = !identitySource?.canConfigure;
-    $('appliedCaption').textContent = captionObject.applied_caption ?? captionObject.caption ?? '';
-    $('captionReceipt').textContent = 'Source revision ' + Number(captionObject.caption_revision ?? 0) + ' · applied ' + Number(captionObject.applied_revision ?? 0) + ' · ' + String(captionObject.caption_status ?? 'applied');
+    const workerRevision = captionObject.applied_revision;
+    const confirmed = Number.isInteger(workerRevision);
+    const workerReceipt = confirmed ? 'applied ' + workerRevision : 'No worker caption confirmed';
+    const captionStatus = captionObject.caption_status ?? 'unknown';
+    const importMessage = captionObject.status === 'queued'
+        ? 'Waiting for the original image import.'
+        : 'The worker has not confirmed the original image import.';
+    $('appliedCaption').textContent = confirmed ? (captionObject.applied_caption ?? '') : importMessage;
+    $('captionReceipt').textContent = 'Source revision ' + Number(captionObject.caption_revision ?? 0) + ' · ' + workerReceipt + ' · ' + captionStatus;
 } notifySource(); }
 async function loadIdentitySource(subject) { const generation = ++identityLoad, before = $('editIdentityName')?.value ?? '', old = identitySource; const { ok, j } = await api('/characters/' + encodeURIComponent(subject) + '/editor'); if (generation !== identityLoad || SEL !== subject)
     return; if (!ok) {
@@ -522,7 +529,7 @@ async function saveCaptionSource(retry = false) { await loraEditor?.flushPending
     return; sourceBusy = true; notifySource(); try {
     const { ok, j } = await api('/dataset/' + encodeURIComponent(object.id) + '/caption' + (retry ? '/retry' : ''), { method: retry ? 'POST' : 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ subject, baseRevision: Number(object.caption_revision ?? 0), ...(retry ? {} : { caption }) }) });
     if (!ok)
-        throw Error(j.error || 'The caption source could not be saved.');
+        throw Error(j.message || j.error || 'The caption source could not be saved.');
     if (SEL === subject && captionObject?.id === object.id) {
         const liveDraft = $('editSavedCaption').value, newerDraft = liveDraft !== caption;
         captionObject = { ...object, ...j.image };

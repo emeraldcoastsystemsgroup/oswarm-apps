@@ -10,6 +10,7 @@
     turn. The header's Concierge button still opens and closes the rail; the window's own Close hides it. Intelligent
     Sports opens this same page.
   2 | maintainer@emeraldcoastsystemsgroup.com | 0.4.3 (Backlog A2): surface remaining-schedule P(playoffs) on Season, Waivers and Trades beside SV, and add optional playoff spots and standings inputs to the hand-typed league form (omitted when blank).
+  3 | maintainer@emeraldcoastsystemsgroup.com | Read the same lineup once if its recorder is unavailable and report whether recording was confirmed.
 -->
 <html lang="en" data-theme="midnight" data-ds-category="dashboard" data-ds-first-action="tap">
 <head>
@@ -153,19 +154,23 @@ function esc(s) {
   });
 }
 function box(k, v) { return '<div class="linebox"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>'; }
-function jget(url) {
-  return fetch(url, { credentials: 'same-origin' }).then(function (r) {
-    return r.json().then(function (b) { if (!r.ok) throw new Error(b.error || r.status); return b; });
+function jsonReply(response) {
+  if (response.ok) return response.json();
+  return response.json().catch(function () { return {}; }).then(function (body) {
+    var error = new Error((body && body.error) || String(response.status));
+    error.status = response.status;
+    throw error;
   });
+}
+function jget(url) {
+  return fetch(url, { credentials: 'same-origin' }).then(jsonReply);
 }
 function jbody(method, url, obj) {
   return fetch(url, {
     method: method, credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
     body: obj === undefined ? undefined : JSON.stringify(obj)
-  }).then(function (r) {
-    return r.json().then(function (b) { if (!r.ok) throw new Error(b.error || r.status); return b; });
-  });
+  }).then(jsonReply);
 }
 
 function loadFantasy() {
@@ -452,7 +457,8 @@ function scoringRefusedCard(d, what) {
 function feedFailureCard(d) {
   var f = d.projectionFeed || {};
   return '<div class="card"><h2>' + esc(d.team.name) + ' &middot; week ' + esc(d.league.week) + '</h2>' +
-    '<p><strong>Projections are unavailable for this week</strong>, so no lineup can be recommended and nothing was recorded.</p>' +
+    '<p><strong>Projections are unavailable for this week</strong>, so no lineup can be recommended' +
+    (d.recordingUnconfirmed ? '.' : ' and nothing was recorded.') + '</p>' +
     '<p class="muted">The projection feed said: ' + esc(f.reason || 'no reason given') + '</p>' +
     (d.matchup && d.matchup.opponentName ? '<p class="muted">Your opponent this week: ' + esc(d.matchup.opponentName) + '.</p>' : '') +
     '</div>';
@@ -463,7 +469,9 @@ function renderLineup(d) {
   if (!d.optimal) { el('lineupBody').innerHTML = feedFailureCard(d); loadFantasyRecord(); return; }
   var gain = Math.round((d.optimal.total - d.currentTotal) * 100) / 100;
   if (d.matchup) d.matchup.week = d.league.week;
-  el('lineupBody').innerHTML = [matchupCard(d.matchup),
+  var recordingNote = d.recordingUnconfirmed
+    ? '<p class="card muted" role="status">Lineup shown. Recording this week could not be confirmed. Choose Lineup to try again.</p>' : '';
+  el('lineupBody').innerHTML = [recordingNote, matchupCard(d.matchup),
     '<div class="card"><h2>' + esc(d.team.name) + ' &middot; week ' + esc(d.league.week) + '</h2>' +
     '<div class="lines">' + box('Lineup as set', d.currentTotal.toFixed(1)) +
       box('Recommended lineup', d.optimal.total.toFixed(1)) +
@@ -548,6 +556,17 @@ var shownBoard = null;
 // Only the newest board request may paint: a slow Lineup answering after Waivers was chosen used to replace it.
 var boardSeq = 0;
 
+function loadLineup(source, season, id, query, seq) {
+  var selection = source === 'manual' ? { manualId: id, season: Number(season) } : { leagueId: id, season: Number(season) };
+  return jbody('POST', API + '/lineup/record', selection).catch(function (error) {
+    if (error.status !== 503 || seq !== boardSeq) throw error;
+    return jget(BOARDS.lineup + '?' + query).then(function (lineup) {
+      lineup.recordingUnconfirmed = true;
+      return lineup;
+    });
+  });
+}
+
 function loadBoard(source, season, id, kind) {
   shownBoard = { source: source, id: String(id) };
   shownKind = kind;
@@ -559,13 +578,17 @@ function loadBoard(source, season, id, kind) {
   var render = { lineup: renderLineup, season: renderSeason, waivers: renderWaivers, trades: renderTrades }[kind];
   // The lineup is the one board that records: viewing it registers the week's decision and its
   // start/sit calls (the forward test), so it is a POST. The other boards are reads.
-  var load = kind === 'lineup'
-    ? jbody('POST', API + '/lineup/record', source === 'manual'
-      ? { manualId: id, season: Number(season) } : { leagueId: id, season: Number(season) })
-    : jget(BOARDS[kind] + '?' + q);
   var seq = ++boardSeq;
+  var load = kind === 'lineup'
+    ? loadLineup(source, season, id, q, seq)
+    : jget(BOARDS[kind] + '?' + q);
   load.then(function (d) { if (seq === boardSeq) render(d); })
-    .catch(function (e) { if (seq === boardSeq) el('lineupBody').innerHTML = '<div class="card muted">' + esc(e.message) + '</div>'; });
+    .catch(function (e) {
+      if (seq !== boardSeq) return;
+      var message = kind === 'lineup' && e.status === 503
+        ? 'The lineup is temporarily unavailable. Choose Lineup to try again.' : e.message;
+      el('lineupBody').innerHTML = '<div class="card muted" role="status">' + esc(message) + '</div>';
+    });
 }
 
 // Which remaining weeks came from ESPN's own weekly projection and which from this week's projection

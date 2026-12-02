@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Add fail-closed AES-256-GCM helpers for the packaged CLI: SESSION_SECRET is mandatory and a public fallback can never become an at-rest key.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Structurally recognize legacy AES-GCM envelopes, reject kernel v2 connector envelopes as a typed unsupported format, and never mistake ciphertext for plaintext.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 'use strict';
@@ -89,7 +90,7 @@ function decryptSessionValue(blob) {
   if (stored.startsWith('v2:')) {
     throw sessionCryptoError(
       SESSION_SECRET_UNSUPPORTED_ENVELOPE,
-      'Kernel v2 connector ciphertext must be resolved by the OSHAL token broker; refusing to use it as a provider credential.',
+      'Kernel v2 connector ciphertext must be resolved by the Open Swarm token broker; refusing to use it as a provider credential.',
     );
   }
   if (!isLegacySessionEncryptedValue(stored)) {

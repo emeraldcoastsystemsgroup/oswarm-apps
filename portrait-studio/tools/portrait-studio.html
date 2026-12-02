@@ -16,6 +16,7 @@ CHANGE LOG
 13 | maintainer@emeraldcoastsystemsgroup.com | 1.17.4: Roger, 2026-11-06: bound Step 1's cropper inside a compact centered frame (#cropStage max-width 520px, #cropCanvas width:auto capped to <=460x340px) so uploading a photo never expands across the full page, and convert Step 3 into a compact two-column stage pairing a live cropped/generated image preview (#step3Preview) with a two-column minor-adjustment grid (#tuneOpts) while keeping Generate on the first screen.
 14 | maintainer@emeraldcoastsystemsgroup.com | 1.17.8: Roger, 2026-11-17 (production): "portrait has a jarvis ball that opens create-editor not a concierge". With no concierge of its own (entry 8 left it to the shell's), Create's Portrait screen opened Create's concierge, because inside Create the shell's concierge is Create's. Every studio now carries its own concierge, the one window: the editor is built with Portrait Studio's (createRegisteredEditorAssistant, the kernel's one Jarvis chat window as portrait-artist, reading the photo source through the document session this page registers, saved before each message), so Today hides its ball and its bar's Concierge opens this pane, alone or inside Create. It starts closed at every width. Your portraits hides the studio where the pane lives, so opening the concierge there brings the studio forward with it open, a phone keeps the editor's bottom bar with Concierge alone there, and leaving the studio for Your portraits closes the concierge.
 15 | maintainer@emeraldcoastsystemsgroup.com | 1.17.10 (CREATE-TOOL-PORTRAIT-03): add Run again button on every finished and failed gallery row calling POST /portraits/:id/rerun with inline #galleryStatus feedback (no alert/confirm) and gallery refresh.
+16 | maintainer@emeraldcoastsystemsgroup.com | Explain unreadable photo files next to the picker while retaining the active crop.
 
   Portrait Studio — upload a photo, crop the head, generate a portrait.
   Three modes: Professional (studio headshot), Character (the fun side:
@@ -259,6 +260,7 @@ CHANGE LOG
   #generateBtn:disabled { opacity: .45; cursor: not-allowed; }
   #genStatus, #galleryStatus { margin-top: 10px; font-size: 13px; color: var(--dim); min-height: 18px; }
   #genStatus.err, #galleryStatus.err { color: var(--err); }
+  #photoStatus:not(:empty) { margin-top: 10px; font-size: 13px; color: var(--err); }
   #galleryStatus { margin: 0 0 10px; }
 
   /* Gallery */
@@ -409,7 +411,7 @@ CHANGE LOG
         <div class="src-row">
           <button type="button" id="pickFileBtn">🗂️ This device</button>
           <button type="button" id="useCameraBtn" style="display:none">📷 Use camera</button>
-          <button type="button" id="browseFilesBtn">Choose from OSHAL</button>
+          <button type="button" id="browseFilesBtn">Choose from Open Swarm</button>
         </div>
         <!-- What happens after the photo, in one line, so the first screen names the whole flow (Roger, 2026-11-06). -->
         <p class="steps-lead" id="stepsLead">Next you pick a style, then press Generate to make the portrait.</p>
@@ -441,6 +443,7 @@ CHANGE LOG
         <div class="photo-strip" id="photoStrip"></div>
         <div class="hint" id="cropHint">Drag the box over the face/head (include a little space above the head). Drag corners to resize.</div>
       </div>
+      <div id="photoStatus" role="status" aria-live="polite"></div>
       <div class="step-nav" data-ef-floating><button type="button" class="step-next" data-step-go="2">Next: Style</button></div>
     </section>
 
@@ -804,7 +807,7 @@ if (!window.AppView || !AppView.active()) (function () {
       var photos = await Promise.all(model.photos.map(function (photo) { return new Promise(function (resolve, reject) { var existing = state.photos.find(function (entry) { var cached = photoAssets.get(entry.img); return photoIdentities.get(entry.img) === photo.id && cached?.id === photo.assetId && cached.sha256 === photo.sha256; }); if (existing) { if (!assistant) cropHistories.delete(existing.img); resolve({ img: existing.img, crops: photo.crops.map(function (crop) { return { _editorId: crop.id, x: crop.x, y: crop.y, w: crop.w, h: crop.h }; }), active: 0 }); return; } var image = new Image(); image.onload = function () { if (image.naturalWidth !== photo.width || image.naturalHeight !== photo.height) { reject(Error('The original photo dimensions changed.')); return; } photoIdentities.set(image, photo.id); photoAssets.set(image, { id: photo.assetId, sha256: photo.sha256, metadata: { width: photo.width, height: photo.height } }); resolve({ img: image, crops: photo.crops.map(function (crop) { return { _editorId: crop.id, x: crop.x, y: crop.y, w: crop.w, h: crop.h }; }), active: 0 }); }; image.onerror = function () { reject(Error('The saved original photo could not open.')); }; image.src = API + '/source-assets/' + photo.assetId + '/content'; }); }));
       if (assistant && sourceDirty()) throw Error('The assistant saved a new source revision while you were editing. Your photo draft is still here. Reopen the saved source to choose which version to keep.');
       if (!assistant && (before !== JSON.stringify(sourceDraft()) || pendingBefore !== Boolean(portraitEditor?.hasPending())) && !sourceReplaceAllowed()) return;
-      portraitEditor?.discardPending(); ++photoLoadEpoch; faceFinder?.cancel(); closeCamera();
+      portraitEditor?.discardPending(); ++photoLoadEpoch; faceFinder?.cancel(); closeCamera(); $('photoStatus').textContent = '';
       portraitSourceId = project.id; portraitSourceRevision = project.revision; portraitSourceTitle.value = model.title;
       state.photos = []; state.img = null; state.crops = []; state.active = 0; state.photo = 0; state.mode = model.mode; state.style = model.style; state.aspect = model.aspect;
       setMode(model.mode); state.style = model.style; renderStyles(); syncTuneToPreset(); if (model.style === null) { state.style = null; document.querySelectorAll('#styles .card').forEach(function (card) { card.classList.remove('active'); }); } Object.keys(model.settings).forEach(function (key) { var field = document.querySelector('select[data-layer="' + key + '"]'); if (field) field.value = model.settings[key]; }); $('notes').value = model.notes;
@@ -813,7 +816,7 @@ if (!window.AppView || !AppView.active()) (function () {
       renderPhotoStrip(); updateFaceTools(); updateGenerateBtn(); portraitSourcePending = null; portraitSourceBaseline = JSON.stringify(sourceDraft()); setStatus('Opened photo source revision ' + portraitSourceRevision + '.');
     } finally { portraitSourceBusy = false; sourceNotify(); }
   }
-  function newSource() { if (portraitSourceBusy || state.generating || !sourceReplaceAllowed()) return; portraitEditor?.discardPending(); ++photoLoadEpoch; faceFinder?.cancel(); closeCamera(); portraitSourceId = null; portraitSourceRevision = 0; emptyPortraitDraft = 'portrait-draft:' + crypto.randomUUID(); portraitSourcePending = null; state.photos = []; state.img = null; state.crops = []; state.active = 0; state.photo = 0; portraitSourceTitle.value = 'Portrait source'; $('notes').value = ''; $('cropStage').style.display = 'none'; dz.style.display = ''; renderPhotoStrip(); updateGenerateBtn(); portraitSourceBaseline = JSON.stringify(sourceDraft()); sourceNotify(); }
+  function newSource() { if (portraitSourceBusy || state.generating || !sourceReplaceAllowed()) return; portraitEditor?.discardPending(); ++photoLoadEpoch; faceFinder?.cancel(); closeCamera(); $('photoStatus').textContent = ''; portraitSourceId = null; portraitSourceRevision = 0; emptyPortraitDraft = 'portrait-draft:' + crypto.randomUUID(); portraitSourcePending = null; state.photos = []; state.img = null; state.crops = []; state.active = 0; state.photo = 0; portraitSourceTitle.value = 'Portrait source'; $('notes').value = ''; $('cropStage').style.display = 'none'; dz.style.display = ''; renderPhotoStrip(); updateGenerateBtn(); portraitSourceBaseline = JSON.stringify(sourceDraft()); sourceNotify(); }
   var portraitSourceSaveButton, portraitSourceName;
   async function mountPortraitSource() {
     // The source document's commands live in ONE document menu in the app row, named by the source (§5.1, DS-27),
@@ -1095,10 +1098,12 @@ if (!window.AppView || !AppView.active()) (function () {
   $('resetCrop').onclick = function () { if (state.img) { defaultCrop(); drawCrop(); } };
 
   function loadFile(file, name) {
-    var reason = CAP.photoRejectReason(file);
-    if (reason) { setStatus(reason, true); return; }
-    var label = name || file.name || '';
     var loadEpoch = ++photoLoadEpoch;
+    var status = $('photoStatus');
+    var reason = CAP.photoRejectReason(file);
+    status.textContent = reason || '';
+    if (reason) return;
+    var label = name || file.name || '';
     var url = URL.createObjectURL(file);
     var img = new Image();
     originalPhotoFiles.set(img, file);
@@ -1129,12 +1134,11 @@ if (!window.AppView || !AppView.active()) (function () {
     };
     img.onerror = function () {
       URL.revokeObjectURL(url);
-      // A HEIC off a phone is a real image that most desktop browsers simply cannot decode —
-      // say which format failed instead of a bare "could not read".
       if (loadEpoch !== photoLoadEpoch) return;
-      setStatus(CAP.isRiskyImage(label)
-        ? 'This browser cannot open ' + label.split('.').pop().toUpperCase() + ' photos — export it as JPEG and try again.'
-        : 'Could not read that image.', true);
+      var photo = label ? '"' + label + '"' : 'that photo';
+      status.textContent = /[.](heic|heif)$/i.test(label)
+        ? 'This browser could not open ' + photo + '. Export the photo as JPEG and try again.'
+        : 'Could not read ' + photo + '. Choose a readable JPEG, PNG or WebP photo and try again.';
     };
     img.src = url;
   }
@@ -1276,7 +1280,7 @@ if (!window.AppView || !AppView.active()) (function () {
       return;
     }
     try {
-      var selected = await window.oshalPickArtifact({ accept: ['image/*'], maxBytes: CAP.MAX_PHOTO_BYTES, title: 'Choose a photo from OSHAL' });
+      var selected = await window.oshalPickArtifact({ accept: ['image/*'], maxBytes: CAP.MAX_PHOTO_BYTES, title: 'Choose a photo from Open Swarm' });
       if (!selected) return;
       var response = await fetch('/api/artifacts/handles/' + encodeURIComponent(selected.ref) + '/content');
       if (!response.ok) throw new Error('This photo is no longer available. Choose it again.');

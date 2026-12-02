@@ -83,7 +83,8 @@ description: >-
 # 0.20.4: BACKLOG B26 (stability.ts, propulsion.ts and arm-mjcf.ts/arm-room-mjcf.ts read gravity and air density from a Medium rather than file-local literals) and B32 (index 1-element MuJoCo sensor.adr arrays with [0] in embodied_hexapod.py for NumPy 2.5 compatibility, with the shipped gait re-certified under the new engine build hash).
 # 0.20.5: declare explicit posture: inline on embodied-operator, add explicit object inputSchema on all read-only tools, document embodied-capabilities/embodied-physics-status/embodied-physics-reports in personas/embodied-operator.yaml, and guard the inline bot-tool contract for oshald.
 # 0.20.6: Design Studio B3 — publish node tickHz (from heartbeat hello / capability manifest) and sensor rates (senses[].rateHz for lidar, imu, joint-state) on GET /api/embodied/physics/status nodes[], SPIDER_18_MANIFEST on GET /capabilities, and sensor rateHz on GET /build/hexapod bought/senses rows (no engine runtime files changed; certified buildHash preserved).
-version: 0.20.6
+# 0.20.7: deliver the corrected Test Lab catalog so its registered cases appear.
+version: 0.20.7
 
 # ADR-139 — "Send to…" destination: a Spaces scan built into this engine's scene shape becomes a
 # scenario this owner can reset a world onto (BACKLOG B23). The endpoint redeems the handle as the

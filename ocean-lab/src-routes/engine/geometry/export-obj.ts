@@ -9,6 +9,7 @@
  *                     |                             | facet and shifts every other one by a vertex, so the model
  *                     |                             | looks *almost* right. The +1 lives in exactly one expression
  *                     |                             | here, and the spec asserts the emitted range.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 import { createChildLogger } from '@/shared/logger';
@@ -33,7 +34,7 @@ export function toObj(mesh: TriMesh, name = 'oshal_mesh'): string {
   const object = sanitizeSolidName(name, 'oshal_mesh');
   const normals = recomputeNormals(mesh);
   const lines: string[] = [
-    '# oshal geometry OBJ export',
+    '# Open Swarm geometry OBJ export',
     `# vertices ${mesh.vertices.length} triangles ${mesh.triangles.length}`,
     `o ${object}`,
   ];

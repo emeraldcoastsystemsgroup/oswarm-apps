@@ -27,9 +27,32 @@
 # 23 | maintainer@emeraldcoastsystemsgroup.com | 0.22.8: register leveling-arc (unit) and level3-arc-browser (browser) for SRD 5.1 Level 3-5 progression, server/client parity, Level 5 combat spells/features, and The Ashen Citadel 5-chapter campaign arc.
 # 24 | maintainer@emeraldcoastsystemsgroup.com | 0.22.9: register cutaway-beats (unit) and cutaway-beats-browser (browser) for big combat beat classification, cheap local transitions, enforced per-campaign cutaway cap, and visible Art X/20 budget indicator.
 # 25 | maintainer@emeraldcoastsystemsgroup.com | 0.22.10: register tabletop-runtime (unit) for game-neutral TabletopRuntime contract validation, zero-D&D-leakage guard, D&D 5e SRD pack execution, synthetic starship-skirmish second pack proof, and read-only GET /api/dnd/runtime.
+# 26 | maintainer@emeraldcoastsystemsgroup.com | Register native-compatible join admission and distinguish same-title saved campaigns in the browser UX case.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
+  - id: campaign-join-setting
+    name: Join a shared table by code
+    purpose: APP-DND-CAMPAIGN-JOIN-001 drives the standard join route with the transaction-local D&D setting.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/dnd-campaign-library.test.js
+        - tests/dnd-owner-rls.test.js
+    expected:
+      - The route sets the package-local code before querying the exact active campaign.
+      - A seated retry preserves the board revision, a full or running table refuses new seats, and a new setup seat invalidates stale start revisions.
+      - Existing PostgreSQL policies accept the package-local setting and preserve compatibility with the old setting.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
   - id: audience-view
     name: Audience view contract
     purpose: >-
@@ -296,6 +319,7 @@ cases:
       files:
         - tests/browser/dnd-ux-audit.test.cjs
     expected:
+      - APP-DND-SAVED-CAMPAIGNS-001 distinguishes equal titles by their local creation time and associates the description with the proper Resume button at phone width.
       - The HUD is one row of Games, Party, Roll, DM & Story and More; More lists Timeline, Help, DM Settings and Full screen and closes on Escape; with no campaign End Turn is not shown.
       - A My Games row shows one action, Resume; its ⋯ menu holds Recap and Delete Campaign, and Delete still confirms in the page.
       - How to play has four headed sections in upright type, names DM & Story and TV Mode, keeps Got it on screen, and its ✕ returns to My Games.

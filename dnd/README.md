@@ -26,11 +26,16 @@ cannot be rewritten through ordinary campaign updates.
 
 Join codes are not ambient identity or a permanent bypass. The route accepts
 only the six-character hexadecimal format and sets the code as a
-transaction-local `oshal.dnd_join_code` capability before the exact active
+transaction-local `dnd.join_code` capability before the exact active
 campaign lookup. Admission, seat capacity, membership insertion, and board
 revision commit atomically; rollback clears the capability. Leaving similarly
 uses a trigger-local exact-campaign capability only long enough to remove the
 derived membership, then access disappears immediately.
+
+`migrations/007-package-join-setting.sql` lets the legacy PostgreSQL policies
+read the package-local setting, with a compatibility fallback for the previous
+app version. The native kernel accepts the package-local setting without that
+migration.
 
 The dependency-free contract is `tests/dnd-owner-rls.test.js`. The security
 pipeline also runs `scripts/security/run-live-dnd-rls-proof.mjs` against a

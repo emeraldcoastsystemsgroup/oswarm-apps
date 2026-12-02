@@ -6,6 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Ambient Recall browser controller reading /api/jarvis/ambient/person/{projection,recall,asks,people,trends} with graceful empty-state and pre-promotion 404 handling.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Add Continuous Profile Learning & Eavesdrop Business Cards controller (/api/person-model/profile-cards, /api/person-model/recall) merged with ambient person endpoints.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.2.5 (lane mobilesweep1): opening a tab keeps it on screen in the phone's one sideways-scrolling tab row.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 
 window.__OSHAL_SCREEN_CONTRACT__ = {
@@ -397,7 +398,7 @@ function playback() {
 function askCard(a) {
   const kind = a.kind === 'commitment' ? 'Commitment' : 'Ask';
   return `<div class="card" data-ask="${esc(a.askId)}"><span class="t">${esc(a.personLabel)} · ${when(a.createdAt)}</span>`
-    + `<b>${kind}:</b> ${esc(a.text)}<span class="inference-tag">oshal's read</span>`
+    + `<b>${kind}:</b> ${esc(a.text)}<span class="inference-tag">Open Swarm's read</span>`
     + `<div class="meta" style="margin:4px 0 0">Heard as: “${esc(a.sourceQuote)}”</div>`
     + '<div class="actions"><button type="button" class="btn small" data-status="done">Mark done</button>'
     + '<button type="button" class="btn small ghost" data-status="dismissed">Dismiss</button></div></div>';

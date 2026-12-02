@@ -1,6 +1,7 @@
 <!doctype html>
 <!--
   CHANGE LOG
+  8 | maintainer@emeraldcoastsystemsgroup.com | Your search loads its pipeline counts without waiting for the separate New matches count.
   -----------------------------------------------------------------------------
   SEQ | AUTHOR | DESCRIPTION
   -----------------------------------------------------------------------------
@@ -170,7 +171,7 @@ function marketHtml(result){
 let ownRead=null;
 async function load(days){
   if(days!==undefined) activeDays=String(days||'');
-  if(!ownRead) ownRead=read('/api/career-hunter/jobs/stats').then(result=>{ el('own').innerHTML=ownHtml(result); });
+  if(!ownRead) ownRead=read('/api/career-hunter/jobs/stats?includeMatches=0').then(result=>{ el('own').innerHTML=ownHtml(result); });
   const market=await read(activeDays?'/api/career-hunter/analytics?days='+encodeURIComponent(activeDays):'/api/career-hunter/analytics');
   el('market').innerHTML=marketHtml(market);
   await ownRead;

@@ -72,7 +72,7 @@ description: >-
   through review, approval, scheduling, and publish with per-channel variants and revision
   history. Reads run on your own connector tokens; ranking and drafting run on the
   communications bot with cost captured per user. Nothing is sent or posted without your say-so.
-version: 0.7.2
+version: 0.7.3
 testing:
   version: 1
   catalog: tests/test-lab.yaml

@@ -32,6 +32,8 @@
 # -----------------------------------------------------------------------------
 # 28 | maintainer@emeraldcoastsystemsgroup.com | Register on-demand real-PDF Unicode acceptance; current silent substitution remains an explicit open review failure.
 # 29 | maintainer@emeraldcoastsystemsgroup.com | Strengthen the real PDF Unicode acceptance with embedded subset/pixel evidence, all Office kinds, concurrent isolation and explicit missing-glyph refusal.
+# 30 | maintainer@emeraldcoastsystemsgroup.com | Register visible PDF word spacing across the standard font families.
+# 31 | maintainer@emeraldcoastsystemsgroup.com | Register named Word imports and their optional metadata fallback.
 version: 1
 cases:
   - id: pdf-unicode-export
@@ -51,6 +53,7 @@ cases:
       files: [tests/pdf-unicode-acceptance.mjs]
     expected:
       - The actual ASCII PDF control decodes exactly, then Latin and CJK/astral text round-trip without silent question-mark substitution.
+      - MEDIA-OFFICE-PDF-SPACING-001. Literal spaces near punctuation retain exact copied text and a positive visible gap in the exported PDF across sans, serif, monospace and mixed styles.
       - Covering fonts are actually embedded as subsets and independent glyph rasters contain ink distinct from the question-mark control.
       - All Office kinds and concurrent outputs retain their own Unicode maps; unknown glyphs refuse instead of silently corrupting text.
       - A failure reports the input, independently decoded output and artifact hashes; it never skips an assertion or substitutes a renderer.
@@ -575,6 +578,7 @@ cases:
       files: [tests/office/formats.test.mjs]
     expected:
       - Exported files contain actual editable Office content; an externally changed visible file cannot silently restore stale private model metadata.
+      - MEDIA-OFFICE-DOCX-TITLE-001 preserves the title of a named external Word document on editable conversion and export. Missing, blank, oversized or malformed optional title metadata keeps the default title and the file remains editable.
       - Explicit paragraph indentation and keep-with-next preserve actual DOCX and PDF geometry; oversized chains split safely and omitted fields retain default layout.
       - Word RTF preserves escaped Unicode, native lists, indentation, tables and supported inline pictures; unsupported document kinds and oversized output are refused.
     prerequisites: [runner:node-test, runtime:office-pinned-node-dependencies, browser:chromium, fixture:store-toolchain]

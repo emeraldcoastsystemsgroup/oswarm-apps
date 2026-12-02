@@ -28,6 +28,9 @@
 # 25 | maintainer@emeraldcoastsystemsgroup.com | Register bounded render status polling and smallest-size recovery.
 # 26 | maintainer@emeraldcoastsystemsgroup.com | Register one-read saved layer name and opacity key count.
 # 27 | maintainer@emeraldcoastsystemsgroup.com | Register render receipts scoped to their selected composition.
+# 28 | maintainer@emeraldcoastsystemsgroup.com | Register native media file picking on the first motion edit.
+# 29 | maintainer@emeraldcoastsystemsgroup.com | Register visible quick Text pixels over a default solid and a direct render link that opens its output.
+# 30 | maintainer@emeraldcoastsystemsgroup.com | Register recovery instructions for an expired render link.
 version: 1
 cases:
   - id: storage-busy-retry
@@ -1449,6 +1452,7 @@ cases:
     expected:
       - No band above the app bar and no repeated name; Add layer is the only drawn control before a composition exists; the bottom bar is Layers, Add, Properties, Concierge, More.
       - Add layer then Text saves revision 2 with Play enabled; the Properties sheet overlaps neither the app bar nor the bottom bar.
+      - MEDIA-MOTION-FILE-PICKER-001 opens the native photo, video and audio choosers on the original tap. Cancel leaves no document or asset, and a selected PNG becomes a saved layer.
       - 'The Concierge sheet at 390x844 and the Concierge column at 1440x900 are the one chat window: its model menu, Files, Tap to talk, Keep trying and Send lie inside the panel and a tap at each centre lands on it (the page on the window''s frame, the window on the control).'
       - Send is live once a message is typed in the window's box.
     prerequisites: [runner:node, runtime:motion-engine-reviewed, runtime:sharp-playwright, service:postgres-disposable-35689, runtime:kernel-shared-ui]
@@ -1468,6 +1472,9 @@ cases:
       - The phone's Back closes an open sheet and the app stays; with the Composition row chosen the panel shows 1920 × 1080, 30 fps, 10 s, the work area and live Motion blur without RP-MOT-02 placeholders, never "No object selected".
       - MEDIA-MOTION-RENDER-RANGE-001 verifies that a saved 0.5–0.6 second work area supplies the exact start and end ticks to the render request. Full composition still requests the entire same saved revision.
       - MEDIA-MOTION-RENDER-SCOPE-001. Switching to a second composition clears the first render receipt and disables its refresh and download. Returning to the original composition restores its exact receipt and link.
+      - MEDIA-MOTION-QUICK-TEXT-001. A quick Text layer on a quick Solid has visible light pixels. The solid remains visible and the regular Add form retains its selected color.
+      - MEDIA-MOTION-RENDER-RESUME-001. After a busy metadata read a direct render link opens its saved composition and the visible Export sheet, with Download render enabled.
+      - MEDIA-MOTION-RENDER-EXPIRED-001. Expired and removed render receipts explain how to start a new render. The original composition remains available from its list.
       - A diamond on the Position row adds a key at the current time and opens its editor; Undo removes it, Redo brings it back and is then disabled; Delete composition asks in a page sheet and Cancel keeps it; no browser alert, confirm or prompt opens.
       - MEDIA-MOTION-HISTORY-RETRY-001. After the reply to a committed Undo is lost, the editor explains how to retry. The same request key recovers the already saved revision and enables Redo.
       - After a reload the first screen lists the saved composition with one + New, which opens a blank composition; Open… in the document menu reopens the saved one.

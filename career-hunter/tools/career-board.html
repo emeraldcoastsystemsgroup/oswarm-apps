@@ -102,6 +102,9 @@
   .application-proof.proof-unverified { border-color:rgba(255,107,107,.42); }
   .acts { display:flex; gap:7px; flex-wrap:wrap; margin:10px 0 0; }
   .btn { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:7px; padding:5px 11px; font-size:12px; cursor:pointer; text-decoration:none; display:inline-block; }
+  #mailReview fieldset { min-width:0; margin:10px 0; padding:12px; border:1px solid var(--line); border-radius:8px; }
+  #mailReview p { overflow-wrap:anywhere; }
+  #mailReview button { max-width:100%; min-height:44px; margin:6px 8px 0 0; white-space:normal; }
   .btn:hover { border-color:var(--accent); } .btn.go { border-color:var(--accent2); color:var(--accent2); } .btn.danger:hover { border-color:var(--danger); color:var(--danger); }
   /* Submission is the one action here that drives a real browser on a real machine — it reads as
      the primary act, and goes visibly inert once the ticket is filed so it can't be double-fired. */
@@ -439,6 +442,7 @@ html:is([data-workflow="queue"],[data-workflow="status"]) .career-flow{margin-bo
 </div>
 <div class="toast" id="toast"></div>
 <script src="/api/career-hunter/static/career-job-actions.js"></script>
+<script src="/api/career-hunter/static/career-mail-review.js"></script>
 <script src="/api/career-hunter/static/career-stages.js"></script>
 <script src="/api/career-hunter/static/career-job-feedback.js"></script>
 <script src="/api/career-hunter/static/career-submit.js"></script>
@@ -1233,22 +1237,42 @@ function startGenPoll(id){
   _genPolls[id]=setInterval(tick,8000);
   setTimeout(tick,5000); // first check sooner than the interval
 }
-let monitorBusy=false,monitorActivated=false;
+let monitorBusy=false,monitorActivated=false,mailReadVersion=0;
+const mailReview=window.CareerMailReview?.mount($('mailReview'),()=>{mailReadVersion++;void loadJobs();},'btn');
+function paintMailMonitor(mail,active){
+  const status=$('mailMonitorStatus');
+  const prefix=active===true?'Automatic checks every 15 minutes. ':active===false?'Monitoring is not active. ':'';
+  status.textContent=prefix+(mail.error||(mail.mailbox?'Mailbox: '+mail.mailbox+'. ':'')
+    +(mail.lastCheckedAt?'Last check: '+new Date(mail.lastCheckedAt).toLocaleString()+'.':'No check completed yet.'));
+  mailReview?.update(mail.reviews);
+}
+async function refreshMailReviews(){
+  const version=++mailReadVersion;
+  try{
+    const response=await fetch('/api/career-hunter/jobs/updates');
+    if(!response.ok)throw Error('Application email updates could not be loaded.');
+    const mail=await response.json();
+    if(version===mailReadVersion)paintMailMonitor(mail);
+  }catch(error){if(version===mailReadVersion)$('mailMonitorStatus').textContent=error.message;}
+}
 function updateMailMonitor(){
   const panel=$('mailMonitor');if(panel)panel.hidden=!['tracked','applied','interview','offer','rejected'].includes(activeStatus);
+  if(panel&&!panel.hidden&&activeStatus!=='tracked')void refreshMailReviews();
 }
 async function monitorApplications(force){
   if(monitorBusy)return;monitorBusy=true;
-  const status=$('mailMonitorStatus');
+  const status=$('mailMonitorStatus'),version=++mailReadVersion;
   try{
     const state=await window.CareerJobActions.monitor(force||!monitorActivated);
     monitorActivated=state.active;
-    if(status)status.textContent=(state.active?'Automatic checks every 15 minutes. ':'Monitoring is not active. ')+(state.mail.error||
-      (state.mail.mailbox?'Mailbox: '+state.mail.mailbox+'. ':'')+(state.mail.lastCheckedAt?'Last check: '+new Date(state.mail.lastCheckedAt).toLocaleString()+'.':'No check completed yet.'));
-    const review=$('mailReview');
-    if(review)review.innerHTML=(state.mail.events||[]).filter(e=>e.needsReview).map(e=>`<p>Needs review: ${esc(e.kind)} — ${esc(e.subject)} (matches more than one application; no status changed)</p>`).join('');
+    if(version===mailReadVersion)paintMailMonitor(state.mail,state.active);
     if(force&&state.mail.status==='connected')loadJobs();
-  }catch(error){if(status)status.textContent='Email monitoring needs attention: '+error.message;}
+  }catch(error){
+    if(version===mailReadVersion){
+      await refreshMailReviews();
+      status.textContent='Email monitoring needs attention: '+error.message;
+    }
+  }
   finally{monitorBusy=false;}
 }
 const starringJobs=new Set();

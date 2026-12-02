@@ -12,6 +12,7 @@
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.7.0: the installer carries oshal_phone_links.py.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.11.0 and 1.12.0: the installer carries oshal_phone_play.py and oshal_phone_apps.py.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.20.0: the installer carries oshal_phone_front.py.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Update expected Orbit and Open Swarm app wording (BRAND-4).
  */
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -165,7 +166,7 @@ test('computers and phones are described from what the kernel and the bridge sai
   assert.equal(workHref('a b'), '/cockpit/tools/computer.html?id=a%20b');
   const disconnected = computerStanding({ name: 'Desk', connected: false });
   assert.equal(disconnected.usable, false);
-  assert.match(disconnected.fix, /open oshal Node and sign in/);
+  assert.match(disconnected.fix, /open Orbit and sign in/);
   const controlOff = computerStanding({ name: 'Spark', connected: true, can_control: false });
   assert.equal(controlOff.usable, false);
   assert.match(controlOff.fix, /Let Jarvis control this computer/);
@@ -275,7 +276,7 @@ test('1.6.1: a device still not connected is named with its kind, its computer a
   assert.match(notConnectedWords({ platform: 'android', name: 'Pixel', address: '10.0.0.9:37123' }, ''), /^Pixel is not connected to this computer\. Unlock the phone, .* press Sync\.$/);
   assert.match(notConnectedWords({ platform: 'android', name: 'Pixel', address: 'R58N123ABC' }, 'Spark'), /Plug it in with its cable/);
   assert.equal(storedPictureNote(FIRE_TV, 'It is not connected.'),
-    "Not live: this is the last picture Amazon AFTMD001's own oshal app sent, not what is on the TV now. It is not connected.");
+    "Not live: this is the last picture Amazon AFTMD001's own Open Swarm app sent, not what is on the TV now. It is not connected.");
   assert.match(storedPictureNote({ name: 'Pixel' }), /^Not live: .* not what is on the phone now\.$/);
 });
 

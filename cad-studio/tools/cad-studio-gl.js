@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com   | Preserve the application viewer API through the shared OSHAL STL viewer v1; report an incompatible core explicitly.
  * 2   | maintainer@emeraldcoastsystemsgroup.com   | 0.5.0: add CadStudioGl interactive CAD viewport supporting 7-orientation View Cube + Fit to view + touch pinch-to-zoom (RP-CAD-02) and point-to-point, sharp-edge, planar-face, and bounding-box measurement in mm or in (RP-CAD-01), while preserving CadStudioViewer shared v1 compatibility.
+ * 3   | maintainer@emeraldcoastsystemsgroup.com   | BRAND-4: name the product Open Swarm in viewer error text.
  */
 (function () {
   'use strict';
@@ -12,7 +13,7 @@
   function coreSharedViewer() {
     const shared = window.OSHALStlViewer;
     if (!shared || shared.apiVersion !== 1 || typeof shared.mount !== 'function' || typeof shared.parseStl !== 'function') {
-      throw new Error('3D preview requires an updated OSHAL core with the shared STL viewer v1.');
+      throw new Error('3D preview requires an updated Open Swarm core with the shared STL viewer v1.');
     }
     return shared;
   }

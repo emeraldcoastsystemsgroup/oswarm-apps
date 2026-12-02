@@ -2,10 +2,27 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Keep native render receipts visible and verify downloaded bytes before committing human files.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Offer a same-revision retry after a confirmed lost queued worker.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Serialize automatic render checks and preserve a newer or cancelled receipt.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Explain an expired render and how to create a new one from its saved composition.
  */
 import {Sha256,sha256Bytes} from './sha256-stream.mjs';
 const base='/api/motion-studio',uuid=v=>typeof v==='string'&&/^[0-9a-f-]{36}$/.test(v),digest=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
-async function api(path,body){const r=await fetch(base+path,{credentials:'same-origin',redirect:'error',cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});const value=await r.json();if(!r.ok){const error=new Error(value.error==='motion_render_busy'?'The render is updating. Retrying shortly.':value.detail||value.error||'Render request refused.');error.code=value.error;error.status=r.status;throw error;}return value;}
+async function api(path, body) {
+ const write = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
+ const response = await fetch(base + path, { credentials: 'same-origin', redirect: 'error', cache: 'no-store', ...write });
+ const value = await response.json();
+ if (response.ok) return value;
+ let message = value.detail || value.error || 'Render request refused.';
+ switch (value.error) {
+  case 'motion_render_busy': message = 'The render is updating. Retrying shortly.'; break;
+  case 'motion_render_expired': message = 'This render has expired. Open the saved composition and start a new render.'; break;
+  case 'motion_render_not_found': message = 'This render link is unavailable. Open the saved composition and start a new render.'; break;
+ }
+ const error = new Error(message);
+ error.code = value.error;
+ error.status = response.status;
+ throw error;
+}
+
 function receipt(v){if(!v||!uuid(v.id)||!uuid(v.project)||!Number.isSafeInteger(v.revision)||!digest(v.documentSha256)||!['queued','rendering','ready','cancelled','failed'].includes(v.state)||!['mp4','png-sequence'].includes(v.format)||v.state==='ready'&&(!digest(v.sha256)||!Number.isSafeInteger(v.bytes)||v.bytes<1||v.bytes>276824064))throw new Error('The studio returned an invalid render receipt.');return v;}
 export function renderStatus(render) {
  const frames = render.completedFrames + ' of ' + render.frames + ' frames';

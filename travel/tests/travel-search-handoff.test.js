@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | "Find me flights from Seattle to Denver next Friday" from Jarvis answered that nothing could be searched: the native kernel has no Duffel rail and every search refuses 503. Through the compiled routes on that rail: /flights, /hotels and /cars answer the Google Flights, Booking.com and Kayak search links for the exact trip with no items and no prices, and never call the refusing provider; with a Duffel rail the provider still answers.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | The route module now requires ./duffel-egress (Duffel through the native kernel's egress, used only where OSHAL_EGRESS=kernel); the loader serves it.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Assert that the rental-car handoff tells the traveller where to choose their class.
  *
  * Dependency-free `node --test` suite (the store-CI contract: plain node, no install).
  */
@@ -91,6 +92,17 @@ test('hotels and cars answer the Booking.com and Kayak searches', async () => {
   assert.equal(hotel.body.deepLink, 'https://www.booking.com/searchresults.html?ss=Denver&checkin=2026-10-23&checkout=2026-10-25');
   const car = await get(t, '/cars', { city: 'Denver', pickupDate: '2026-10-23', dropoffDate: '2026-10-25' });
   assert.equal(car.body.deepLink, 'https://www.kayak.com/cars/Denver/2026-10-23/2026-10-25');
+  assert.deepEqual(t.calls, []);
+});
+
+test('a car search says where to select the class that Kayak does not receive', async () => {
+  const t = load({ status: native, reply: {} });
+  const car = await get(t, '/cars', { city: 'Denver', pickupDate: '2026-10-23', dropoffDate: '2026-10-25', carClass: 'midsize' });
+  assert.equal(car.code, 200);
+  assert.deepEqual(car.body.items, []);
+  assert.equal(car.body.deepLink, 'https://www.kayak.com/cars/Denver/2026-10-23/2026-10-25');
+  assert.match(car.body.note, /Choose your rental car class on Kayak/);
+  assert.doesNotMatch(car.body.note, /exact search/i);
   assert.deepEqual(t.calls, []);
 });
 

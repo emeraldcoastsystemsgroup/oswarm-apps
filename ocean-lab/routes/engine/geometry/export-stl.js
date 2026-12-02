@@ -1,3 +1,10 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ */
 "use strict";
 /**
  * CHANGE LOG
@@ -86,7 +93,7 @@ function toStlBinary(mesh) {
     const count = mesh.triangles.length;
     const buffer = new ArrayBuffer(stlBinaryByteLength(count));
     const view = new DataView(buffer);
-    writeHeader(view, `oshal geometry binary STL - ${count} facets`);
+    writeHeader(view, `Open Swarm geometry binary STL - ${count} facets`);
     view.setUint32(exports.STL_HEADER_BYTES, count, true);
     const normals = (0, mesh_metrics_1.recomputeNormals)(mesh);
     for (let i = 0; i < count; i += 1) {

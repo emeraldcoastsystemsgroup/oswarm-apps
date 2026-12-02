@@ -52,7 +52,7 @@ description: >-
   separation checks. A flight-planning concierge drafts single or fleet
   missions from natural language; a human approves every flight. Sim engine
   built in, MAVLink (ArduPilot/PX4) at the drone node.
-version: 1.4.3
+version: 1.4.4
 testing:
   version: 1
   catalog: tests/test-lab.yaml

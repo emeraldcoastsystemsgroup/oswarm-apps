@@ -6,6 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com   | Initial: the last stored price of a ticker from the kernel's World price archive (the prices.latest intent the native paper engine already reads), for Research and the watchlist when the book has no market-data rail. Each quote carries the archive's own timestamp and says it is a stored price, not a live quote; a ticker the archive does not track is missing, never priced. sectionReason turns a failed research read into the sentence the page prints.
  * 2 | maintainer@emeraldcoastsystemsgroup.com   | The archive's stored series for the screens that showed nothing without a market-data rail: archiveChart (a price line per chart timeframe from prices.series - raw points for 5Min/15Min, hour buckets for 1Hour, day buckets for 1Day, the last day of each week for 1Week; a line of stored prices, never invented candles), archiveDailyBars (each ticker's day closes and session volume for the movers board) and archiveDayChanges (the latest stored price against the previous session's last stored price, for the watchlist's Today column). A ticker the archive does not track has no line, no bar and no change.
  *
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  * @module trading-archive-quotes
  */
 'use strict';
@@ -25,11 +26,11 @@ const CHART_READS = Object.freeze({
   '1Week': { input: { interval: 'day', days: 365 }, weekly: true },
 });
 /** What an archive chart is, in words the page prints next to it. */
-const CHART_NOTE = 'Stored prices from oshal\'s World archive (Yahoo chart, collected on its own schedule): a line of recorded prices, not live candles.';
+const CHART_NOTE = 'Stored prices from Open Swarm\'s World archive (Yahoo chart, collected on its own schedule): a line of recorded prices, not live candles.';
 /** The source label every archive quote carries. */
 const ARCHIVE_SOURCE = 'world-archive';
 /** What an archive quote is, in words the page prints next to it. */
-const ARCHIVE_NOTE = 'Last price stored by oshal\'s World archive (Yahoo chart, collected on its own schedule). It is not a live quote.';
+const ARCHIVE_NOTE = 'Last price stored by Open Swarm\'s World archive (Yahoo chart, collected on its own schedule). It is not a live quote.';
 
 /**
  * @description Whether this host can read the archive (the native kernel's ctx.intent).
@@ -70,7 +71,7 @@ async function archiveQuotes(ctx, symbols) {
 async function archiveQuote(ctx, symbol, TradingError) {
   const quote = (await archiveQuotes(ctx, [symbol])).get(symbol);
   if (quote) return quote;
-  throw new TradingError(404, 'not_in_price_archive', `No market-data source is connected, and oshal's World price archive has no stored price for ${symbol} (it tracks the default trading universe).`);
+  throw new TradingError(404, 'not_in_price_archive', `No market-data source is connected, and Open Swarm's World price archive has no stored price for ${symbol} (it tracks the default trading universe).`);
 }
 
 /**

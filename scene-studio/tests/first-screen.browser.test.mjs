@@ -7,9 +7,11 @@
  * 2   | maintainer@emeraldcoastsystemsgroup.com | + New carries data-ef-floating, so the shell orb rests above it on a phone.
  * 3   | maintainer@emeraldcoastsystemsgroup.com | 0.4.2 (Roger F13): a concierge turn begun with no project open, through the shared document handoff the concierge uses, opens the one project the turn made; two made are listed and none is opened.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Hold an exact project read while the editor receives a newer shared document revision.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Verify that duplicate Blender titles and list refreshes cannot switch an import source.
  *
  * Runs with the store toolchain (express, multer, Playwright's Chromium: STORE_CI_TOOLCHAIN or scripts/toolchain) and the
  * kernel platform tree for the shared editor (OSHAL_PLATFORM_ROOT). No model, no real engine, no database server.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Use Run for the stock 2-D starter, persist its preview hint, and reopen rendering after a saved source edit.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -167,6 +169,35 @@ test('a slow project read does not overlap and cannot replace a newer explicit r
   } finally { release(); await context.close(); }
 });
 
+test('duplicate Blender import titles are distinct and a refreshed list keeps the chosen source', { timeout: 15000 }, async () => {
+  const { origin, call } = await studio();
+  const first = (await call('POST', '/projects', { kind: 'blender', title: 'Untitled model', template: 'default' })).project;
+  const second = (await call('POST', '/projects', { kind: 'blender', title: 'Untitled model', template: 'default' })).project;
+  const godot = (await call('POST', '/projects', { kind: 'godot', title: 'Import test', template: '3d' })).project;
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.goto(`${origin}/api/scene-studio/app?project=${godot.projectId}`);
+    await page.getByRole('tab', { name: 'Script & build' }).click();
+    const select = page.locator('#import-from');
+    await select.selectOption(first.projectId);
+    const labels = await select.locator('option').evaluateAll(options =>
+      Object.fromEntries(options.map(option => [option.value, option.textContent])));
+    await call('POST', '/projects', { kind: 'blender', title: 'Later model', template: 'default' });
+    await page.clock.runFor(21_000);
+    await select.locator('option', { hasText: 'Later model' }).waitFor({ state: 'attached' });
+    assert.deepEqual({ distinct: labels[first.projectId] !== labels[second.projectId], retained: await select.inputValue() },
+      { distinct: true, retained: first.projectId });
+    assert.ok(labels[first.projectId].includes(first.projectId.slice(0, 8)));
+    assert.ok(labels[second.projectId].includes(second.projectId.slice(0, 8)));
+    await page.locator('#import-name').fill('qa_cube');
+    const sent = page.waitForRequest(request => request.url().endsWith('/import-model') && request.method() === 'POST');
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    assert.equal((await sent).postDataJSON().fromProjectId, first.projectId);
+  } finally { await context.close(); }
+});
+
 test('before a project is open every project action is disabled and Render preview never posts to /projects/null', { timeout: 120000 }, async () => {
   const { origin, requests } = await studio();
   const { page, context, errors } = await open(origin);
@@ -206,6 +237,41 @@ test('New offers the three types, creates an untitled project at once and render
     await page.locator('#home-list .scene-card-title', { hasText: 'Untitled scene' }).waitFor();
     for (const id of ['render-preview', 'run-project', 'scene-save', 'scene-undo']) assert.equal(await disabled(page, '#' + id), true, `#${id} is disabled again once the project is closed`);
     assert.deepEqual(nullPosts(requests), []);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('the blank 2-D Godot starter opens Run without trying a 3-D preview', { timeout: 30000 }, async () => {
+  const { origin, requests, call } = await studio();
+  const { page, context, errors } = await open(origin);
+  try {
+    await page.locator('#home [data-scene-type="game"]').click();
+    await page.locator('#project-rev', { hasText: 'revision 1' }).waitFor();
+    await page.getByRole('button', { name: 'Run', exact: true }).waitFor({ timeout: 5000 });
+    const created = requests.find((r) => r.method === 'POST' && r.path === '/projects');
+    assert.equal(created.body.template, '2d');
+    assert.equal(requests.filter((r) => r.method === 'POST' && r.path.endsWith('/preview')).length, 0);
+    await page.getByRole('tab', { name: 'Scene', exact: true }).click();
+    assert.match(await page.locator('#preview-info').textContent(), /3-D model.*Script & build/i);
+    assert.equal(await disabled(page, '#render-preview'), true);
+    const projectId = new URL(page.url()).searchParams.get('project');
+    await page.reload();
+    await page.locator('#project-rev', { hasText: 'revision 1' }).waitFor();
+    assert.equal(await disabled(page, '#render-preview'), true);
+    const preview = await fetch(`${origin}/api/scene-studio/projects/${projectId}/preview`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    });
+    assert.equal(preview.status, 400);
+    assert.match((await preview.json()).message, /2-D starter.*3-D objects/i);
+    const wrote = await call('PUT', `/projects/${projectId}/files`, {
+      path: 'main.tscn', text: '[gd_scene format=3]\n[node name="Model" type="MeshInstance3D"]\n',
+    });
+    assert.equal(wrote.project.revision, 2);
+    await page.reload();
+    await page.locator('#project-rev', { hasText: 'revision 2' }).waitFor();
+    assert.equal(await disabled(page, '#render-preview'), false);
+    await page.getByRole('button', { name: 'Render preview', exact: true }).click();
+    await page.locator('#preview-info', { hasText: /revision 2 ·/ }).waitFor();
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });

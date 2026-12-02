@@ -5,7 +5,7 @@
  * search refuses 503, failing the call), so Jarvis's "find me flights" answered that nothing could be
  * searched. The old core helper (scripts/oshal-duffel.js) handed off a Google Flights search for the slice, a
  * Booking.com search for a stay and a Kayak search for a car. This module builds those same links for the
- * exact trip, with no items and no prices: fares are seen and booked on the linked site, never invented here.
+ * trip, with no items and no prices: fares are seen and booked on the linked site.
  * Pure: no I/O and no framework imports.
  *
  * CHANGE LOG
@@ -13,11 +13,12 @@
  * SEQ                 | AUTHOR                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com   | Initial: Google Flights, Booking.com and Kayak search links for the asked trip (the old helper's flightDeepLink, hotelDeepLink and carDeepLink), answered as the flights, hotels, cars and deeplink operations with no items where the runtime has no Duffel rail.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com   | The Kayak link carries the city and dates. Tell the traveller where to choose the rental car class.
  *
  * @module travel-handoff
  */
 
-export const NOTE = 'No fares are searched here. The link opens this exact search on the booking site, where the traveller sees live prices and books on their own account.';
+export const NOTE = 'No fares are searched here. Open the booking site to see live prices and book on your own account.';
 
 /** A Google Flights search for the slice. */
 export function flightLink(q: { origin?: string; destination?: string; departDate?: string; returnDate?: string }): string {
@@ -43,9 +44,9 @@ export function carLink(q: { city?: string; pickupDate?: string; dropoffDate?: s
  */
 export function run(args: unknown[]): Record<string, unknown> {
   const [op, a = '', b = '', c = '', d = ''] = Array.isArray(args) ? args.map(String) : [];
-  const answer = (deepLink: string) => ({ source: 'handoff', items: [], deepLink, note: NOTE });
+  const answer = (deepLink: string, note = NOTE) => ({ source: 'handoff', items: [], deepLink, note });
   if (op === 'flights') return answer(flightLink({ origin: a, destination: b, departDate: c, returnDate: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '' }));
   if (op === 'hotels') return answer(hotelLink({ city: a, checkIn: b, checkOut: c }));
-  if (op === 'cars') return answer(carLink({ city: a, pickupDate: b, dropoffDate: c }));
+  if (op === 'cars') return answer(carLink({ city: a, pickupDate: b, dropoffDate: c }), `${NOTE} Choose your rental car class on Kayak.`);
   return { configured: false, connected: false, live: false, mode: 'handoff', provider: 'duffel', note: NOTE };
 }

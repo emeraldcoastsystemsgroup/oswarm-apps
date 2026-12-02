@@ -1,3 +1,10 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ */
 "use strict";
 /**
  * CHANGE LOG
@@ -102,7 +109,7 @@ function buildGlbBuffers(mesh) {
 }
 function buildGltfDocument(mesh, name, color, buf) {
     return {
-        asset: { version: '2.0', generator: 'oshal scan-to-print' },
+        asset: { version: '2.0', generator: 'Open Swarm Scan to Print' },
         scene: 0,
         scenes: [{ name, nodes: [0] }],
         nodes: [{ name, mesh: 0, rotation: [-HALF_SQRT2, 0, 0, HALF_SQRT2], scale: [0.001, 0.001, 0.001] }],

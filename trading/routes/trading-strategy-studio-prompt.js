@@ -1,3 +1,10 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                    | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ */
 "use strict";
 /**
  * Strategy Studio prompt + reply contract — the pure half of POST /api/trading/lab/studio, split
@@ -36,7 +43,7 @@ const trading_strategy_research_1 = require("./trading-strategy-research");
 function studioPrompt(message, findings, current) {
     const refs = findings.map((f) => `- [${f.id}] ${f.name} — ${f.authors} (${f.year}), ${f.journal}: ${f.finding} Maps: ${f.maps.note}`).join('\n');
     return [
-        'You are a quantitative research analyst designing a TESTABLE OSHAL Strategy Lab strategy for a trader.',
+        'You are a quantitative research analyst designing a TESTABLE Open Swarm Strategy Lab strategy for a trader.',
         'Ground your design ONLY in the peer-reviewed findings below and CITE them by [id]. Never invent a citation or reference a paper not in this list.',
         '',
         'RESEARCH AVAILABLE:',

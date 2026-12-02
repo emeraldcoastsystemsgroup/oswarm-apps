@@ -2,6 +2,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Guards the report films: the real report studio bridge over the real engine.exchange wire shape (hello line, one request, one reply), a speech service that lies about its WAV length exactly like Kokoro streams, the render pipeline end to end into real files, the owner-scoped index against a real disposable PostgreSQL, the stream route's refusals and owner isolation, the two-sided file-name contract, and the honest answers when the engine or the report is missing.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.50.1: guards the slide layout against a long value (the assigned research strategy name) printing over its label, measured with the real Pillow text boxes.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.51.1: a press without a session finds the newest saved report after the session rolled; a report with no connected accounts says so.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Update expected report slide title to The Open Swarm report (BRAND-4).
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.51.0: the films render inside the package. Real ffmpeg (the installation's), a real disposable PostgreSQL, and a double of the kernel's voice.speak at the intent seam (the kernel's own side is guarded by crates/oshald/tests/package_voice_speak.rs): one account per pass, finished files indexed rather than refilmed, Film again, a failing speech service, presenter clip refusals, missing lasting storage, and the stream route's owner isolation.
  */
 'use strict';
@@ -20,7 +21,7 @@ const LONG_STRATEGY = 'Congress long-term trend — whole shares — review';
 
 /** A saved report with two connected accounts, one carrying fills and a long strategy name. */
 function savedReport() {
-  return { version: 2, title: 'The OSHAL report', presenter: 'Jamie Lee', sessionDate: SESSION,
+  return { version: 2, title: 'The Open Swarm report', presenter: 'Jamie Lee', sessionDate: SESSION,
     generatedAt: '2026-11-02T23:05:00.000Z',
     headlines: ['2 connected real accounts · $20,000.00 current equity.'],
     live: [{ label: 'Trading …9999', equity: 10000, cash: 500, strategyName: LONG_STRATEGY, authority: 'active',
@@ -92,7 +93,7 @@ const probe = (file) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-sho
 
 test('the slides say the day and a long value never prints over its label', () => {
   const slides = film.accountSlides(savedReport(), savedReport().live[0]);
-  assert.deepEqual(slides.map((s) => s.title), ['The OSHAL report', 'The account', `Today's trades — ${SESSION}`, 'Positions', 'The desk']);
+  assert.deepEqual(slides.map((s) => s.title), ['The Open Swarm report', 'The account', `Today's trades — ${SESSION}`, 'Positions', 'The desk']);
   assert.match(slides[2].say, /Bought 1 S P Y at 100 dollars\. Sold 2 B I L at 100 dollars/);
   assert.deepEqual(slides[2].lines[0], ['Buy 1 SPY', '$100.00 · $100.00']);
   assert.deepEqual(slides[3].lines[0], ['SPY · 10 shares', '$7,000.00 · 70%']);

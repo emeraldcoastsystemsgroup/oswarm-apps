@@ -23,6 +23,8 @@
 # 22 | maintainer@emeraldcoastsystemsgroup.com | 1.10.6: register tool-parity covering CREATE-TOOL-LORA-01, -02, -05, and -13 (real compiled routes + Chromium desktop and phone UI).
 # 23 | maintainer@emeraldcoastsystemsgroup.com | Register schedule-route covering the mounted /api/lora/schedule Express router (createLoraScheduleRoutes) and manifest schedule wiring.
 # 22 | maintainer@emeraldcoastsystemsgroup.com | Verify the required Hero image is visible and described before Advanced.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | Register APP-LORA-QUEUED-CAPTION-001 using the real owner-scoped caption route.
+# 25 | maintainer@emeraldcoastsystemsgroup.com | Register APP-LORA-CAPTION-CONFIRMATION-001 in the shared dataset tool and real editor browser case.
 version: 1
 cases:
   - id: character-required-fields
@@ -385,7 +387,7 @@ cases:
     purpose: Drive the shipped shared workspace through actual owned SQL and typed metadata/caption routes, with recorded worker dispatch and no automatic acknowledgement.
     level: browser
     runner: {kind: external, scope: package, files: [tests/editor-source-browser.test.mjs]}
-    expected: [Focused fields save and reopen from real SQL, Pending captions retain the actual applied source and gate training, Explicit retry dispatches the exact saved source revision, Desktop and phone retain usable document and property panes]
+    expected: [Focused fields save and reopen from real SQL, Pending captions retain the actual applied source and gate training, APP-LORA-QUEUED-CAPTION-001 explains an import refusal and keeps the typed draft, APP-LORA-CAPTION-CONFIRMATION-001 shows local text separately and no worker caption on a queued import, Explicit retry dispatches the exact saved source revision, Desktop and phone retain usable document and property panes]
     prerequisites: [runner:node, browser:chromium, service:postgres-disposable-35689, runtime:store-toolchain, source:kernel-shared-ui]
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Close the exact loopback fixture and browser, then drop only the unique SQL schema and non-bypass role. Initial directory reads are named fixture seams; worker commands are recorded without GPU or production calls."}

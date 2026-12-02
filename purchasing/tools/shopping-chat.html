@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>OSHAL Shopping</title>
+<title>Shopping</title>
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
 <script src="/shared/ui/js/surface-theme.js"></script>
 <!-- Audience views (ADR-164 D6). This concierge page is Shopping's first surface, so the shells frame it: Studio, Orbit
@@ -788,7 +788,7 @@
 <div class="app">
   <header class="topbar">
     <div class="mark">S</div>
-    <div class="brand">OSHAL Shopping<small>Marketplace concierge</small></div>
+    <div class="brand">Shopping<small>Marketplace concierge</small></div>
     <div class="conn"><span class="dot" id="connDot"></span><span id="connTxt">Checking Walmart</span></div>
   </header>
 
@@ -852,7 +852,7 @@
         <div class="cart-footer">
           <div class="total"><span>Total</span><span id="total">$0.00</span></div>
           <button class="btn primary" id="checkoutBtn" type="button" disabled>Checkout handoff</button>
-          <div class="note">Checkout opens Walmart. OSHAL never charges you or claims the order was placed.</div>
+          <div class="note">Checkout opens Walmart. Open Swarm never charges you or claims the order was placed.</div>
         </div>
       </section>
 
@@ -1381,7 +1381,7 @@ if (!window.AppView || !AppView.active()) {
       });
     } catch (err) {
       host.classList.add('assistant-unavailable');
-      host.textContent = 'The Shopping Concierge needs oshal\'s chat window, which this installation does not serve. Search, Cart and Checkout handoff work without it.';
+      host.textContent = 'The Shopping Concierge needs Open Swarm\'s chat window, which this installation does not serve. Search, Cart and Checkout handoff work without it.';
       console.warn('[shopping] concierge window unavailable', err && err.message);
       return null;
     }

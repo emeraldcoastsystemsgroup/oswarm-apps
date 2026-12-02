@@ -4,6 +4,7 @@
  * SEQ | AUTHOR | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 0.4.2 (Roger, 2026-11-16, "for the last time": every chat surface is the core Jarvis chat window, with its model menu). Fantasy Football's Concierge rail (and Intelligent Sports, which opens the same page) is the kernel's one chat window as Fantasy Quant's concierge. In Chromium, over the shipped page and a kernel platform export that carries the window (OSHAL_KERNEL_PLATFORM; without one the suite fails, it never skips), at 1440x900 and at 412x915 on a touch screen: the rail holds the window (concierge=fantasy-football, bot=fantasy-quant) and the window fills it, with its model menu, Files, Tap to talk, Keep trying and New and Recent conversations; a model picked for the request rides on the turn; the turn reaches fantasy-quant's door as Fantasy Football with the screen on context.screen_state (the view, the board, the league on screen with the ids the Fantasy Quant tools take, the leagues in the League menu and the board's own words: the activeView, activeBoard and selectedLeague keys the old rail sent never reached the model); the page draws no transcript, composer or chat request of its own; nothing runs sideways; no page error; the window's Close hides the rail and the Concierge button brings the same conversation back. A lineup card the person approves in the window runs once, and the board on screen is read again. Doubled: the model (a scripted answer), the kernel routes the window reads (scripts/one-chat-window/kernel-window.mjs) and Fantasy Football's reads (page-shaped answers; the routes have their own suites).
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Check that a failed lineup recorder recovers once through the same league's read-only route.
  */
 'use strict';
 
@@ -181,6 +182,32 @@ test('1440x900: the Concierge rail is the one chat window, and the league and bo
     await page.locator('#conciergeRail').waitFor({ state: 'visible', timeout: 5000 });
     assert.equal(await chat.locator('#convo .msg.bot').count(), 1, 'the conversation is still there');
     assert.deepEqual([errors, outside], [[], []]);
+  } finally { await context.close(); }
+});
+
+test('a timed-out recorder still shows the same lineup through one read', { timeout: 30000 }, async () => {
+  const { context, page } = await open(1440, 900, false);
+  const requests = [];
+  let readUnavailable = false;
+  try {
+    await page.route('**/api/fantasy-football/lineup/record', async route => {
+      requests.push([route.request().method(), route.request().postDataJSON()]);
+      await route.fulfill({ status: 503, json: {} });
+    });
+    await page.route('**/api/fantasy-football/lineup?*', async route => {
+      const query = Object.fromEntries(new URL(route.request().url()).searchParams);
+      requests.push([route.request().method(), query]);
+      await route.fulfill(readUnavailable ? { status: 503, json: {} } : { json: lineupBoard(query) });
+    });
+    await page.selectOption('#fLeagueSel', 'manual|2026|7');
+    await page.locator('#lineupBody').getByText('Lineup shown. Recording this week could not be confirmed. Choose Lineup to try again.').waitFor({ timeout: 7000 });
+    assert.match(await page.locator('#lineupBody').innerText(), /Josh Allen/);
+    const oneAttempt = [['POST', { manualId: '7', season: 2026 }], ['GET', { manualId: '7', season: '2026' }]];
+    assert.deepEqual(requests, oneAttempt);
+    readUnavailable = true;
+    await page.getByRole('button', { name: 'Lineup', exact: true }).click();
+    await page.locator('#lineupBody').getByText('The lineup is temporarily unavailable. Choose Lineup to try again.').waitFor({ timeout: 7000 });
+    assert.deepEqual(requests, [...oneAttempt, ...oneAttempt]);
   } finally { await context.close(); }
 });
 

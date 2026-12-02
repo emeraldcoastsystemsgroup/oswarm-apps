@@ -24,6 +24,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Require bounded case-sensitive provider transaction identities before declaring a reported window complete; retain available duplicate or invalid rows without aggregation.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.8.4: propagate ITEM_LOGIN_REQUIRED and INVALID_ACCESS_TOKEN from balance, holding and transaction reads as reauthenticationRequired errors naming the institution instead of folding expired logins into partial or empty snapshots.
  *
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  * @module finance-plaid
  */
 
@@ -165,7 +166,7 @@ export async function plaidRequest<T = Record<string, unknown>>(pathname: string
 export async function createLinkToken(userSub: string): Promise<string> {
   const body: Record<string, unknown> = {
     user: { client_user_id: userSub },
-    client_name: 'OSHAL Finance',
+    client_name: 'Open Swarm Finance',
     products: ['transactions'],
     optional_products: ['investments'],
     country_codes: ['US'],

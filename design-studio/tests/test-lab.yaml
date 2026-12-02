@@ -224,6 +224,7 @@ cases:
       files:
         - tests/design-studio.spec.mjs
     expected:
+      - APP-DESIGN-STUDIO-CAD-MASS-001 shows the CAD mass and brief target, keeps the prototype print set available, and offers normal Design closure only when the measured mass meets the explicit target.
       - "Products starts empty with the one button New product; a hanger's walkthrough proposes four phases and Create lands on four posters."
       - "The spider example reads parts-complete, sized, drafted, specified, on-the-rail, certified and printable; every poster has exactly one button."
       - "Close the phase on design, sensors, controller and simulate makes GET /projects/{id}/body answer 200 with timestep, tickS 0.02, ranges, torques, sha, endpoint, senses[].rateHz and missing: []."

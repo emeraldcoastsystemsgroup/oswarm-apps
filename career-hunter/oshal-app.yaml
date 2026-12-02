@@ -148,7 +148,7 @@ description: >-
   Your main résumé is one record: edit it as a Word document on the My résumé page or job by job on Work history, and each shows what the other saved. Work history also holds your expanded experience: the client engagements you did under each job, and your client accounts.
   One concierge on every page, and through Jarvis, reads and changes anything in Career for you: your saved jobs and applications, your résumé and work history, your settings, the companies you want and your recruiters. A change to your résumé, and anything that spends or sends, waits for your approval, with Undo.
   The Download my data page lists every role, bullet, skill and history record Career keeps for you, with Download and Print.
-version: 1.80.18
+version: 1.80.21
 
 localEditing:
   itemId: master
@@ -2026,6 +2026,7 @@ staticFiles:
       - career-frame.js
       - career-hunter.css
       - career-job-actions.js
+      - career-mail-review.js
       - career-pending-writes.js
       - career-job-feedback.js
       - career-job-lists.js

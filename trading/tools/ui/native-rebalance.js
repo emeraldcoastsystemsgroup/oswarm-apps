@@ -1,6 +1,7 @@
 /* CHANGE LOG
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Distinguish the monthly decision date from the latest evidence coverage in planning receipts.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Concrete account rebalance previews with visible quantities, costs, funding blockers and exact planning acknowledgements. No broker order, borrowing or live-limit action exists here.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  */
 'use strict';
 /** Render the owned preview form and retained planning receipts. */
@@ -22,7 +23,7 @@ function portfolioPlanCard(p){
  '<p>Derived financing cash after changes '+portfolioMoney(f.derivedFinancingCashAfter)+' · Modeled borrowing after changes '+portfolioMoney(f.modeledBorrowingAfterUsd)+' · Modeled increase '+portfolioMoney(f.modeledBorrowingIncreaseUsd)+' · Assumed annual financing cost '+portfolioMoney(f.modeledAnnualInterestUsd)+'. These are model amounts; broker pretrade maintenance remains unknown.</p>'+
  (blocked?'<ul class="err">'+p.blockers.map(b=>'<li>'+esc(b.message)+'</li>').join('')+'</ul>':'')+
  (p.planningExceptions.length?'<p>Planning-cap exceptions requiring acknowledgement:</p><ul>'+p.planningExceptions.map(e=>'<li>'+esc((e.symbol?e.symbol+': ':'')+e.code)+' '+esc(Number(e.actual).toFixed(2))+' '+esc(e.unit)+' exceeds '+esc(e.limit)+'</li>').join('')+'</ul>':'')+
- (p.status==='pending-review'?'<div>'+(p.requiresPlanningExceptionAcknowledgement?'<label><input type="checkbox" data-plan-exceptions="'+esc(p.id)+'"> I reviewed the exact dollar, share and exposure exceptions above. This changes no live limit.</label><br>':'')+(p.requiresUnmanagedSalesAcknowledgement?'<label><input type="checkbox" data-plan-unmanaged="'+esc(p.id)+'"> I reviewed every proposed sale of a holding OSHAL does not manage, including outside-strategy holdings.</label><br>':'')+'<button class="btn ghost" data-portfolio-action="plan-approve" data-id="'+esc(p.id)+'">Approve this planning preview…</button></div>':'')+
+ (p.status==='pending-review'?'<div>'+(p.requiresPlanningExceptionAcknowledgement?'<label><input type="checkbox" data-plan-exceptions="'+esc(p.id)+'"> I reviewed the exact dollar, share and exposure exceptions above. This changes no live limit.</label><br>':'')+(p.requiresUnmanagedSalesAcknowledgement?'<label><input type="checkbox" data-plan-unmanaged="'+esc(p.id)+'"> I reviewed every proposed sale of a holding Open Swarm does not manage, including outside-strategy holdings.</label><br>':'')+'<button class="btn ghost" data-portfolio-action="plan-approve" data-id="'+esc(p.id)+'">Approve this planning preview…</button></div>':'')+
  '<p class="foot">'+p.execution.blockers.map(esc).join(' ')+'</p><details><summary>Model assumptions</summary><ul>'+p.assumptions.map(a=>'<li>'+esc(a)+'</li>').join('')+'</ul></details><button class="btn ghost" data-portfolio-action="plan-receipt" data-id="'+esc(p.id)+'">View exact planning receipt</button><div data-plan-receipt="'+esc(p.id)+'"></div></article>';
 }
 /** Collect only the study identity and scope; every account amount and quote comes from the server. */
