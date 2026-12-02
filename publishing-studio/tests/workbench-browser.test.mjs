@@ -8,6 +8,7 @@
  * 7 | maintainer@emeraldcoastsystemsgroup.com | A real expired PDF receipt retains the saved page and enables an actual retry.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Prove a lost render admission reply can be retried against the same job and download real PDF bytes.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Prove upload refusal retains the saved page and images and accepts a replacement file.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Recover a durable queued PDF after commit acknowledgement is lost before continuation capture.
  * Bot/controller responses are explicit transport seams here, not installed/provider proof.
  */
 import test from 'node:test';
@@ -271,6 +272,51 @@ test('a refused image upload explains the recovery and preserves the exact saved
   assert.equal(saved.model.pages[0].objects.length,2);
   assert.deepEqual(retained,original.model.pages[0].objects[0]);
   assert.notEqual(placed.assetId,retained.assetId);
+ } finally {
+  await browser.close();
+  await f.close();
+ }
+});
+
+test('MEDIA-PUBLISHING-PDF-LOCK-001: a committed job without a continuation resumes from Download PDF', {timeout: 90000}, async () => {
+ const f = await fixture({http:true,extend:mountSharedEditor});
+ const browser = await chromium.launch({headless:true});
+ try {
+  const title = 'Recover saved PDF admission';
+  const document = await createPublication(f,{title});
+  const page = await browser.newPage({acceptDownloads:true});
+  const starts = [];
+  page.on('request', request => {
+   if (request.method() === 'POST' && request.url().endsWith('/render')) starts.push(request.postDataJSON());
+  });
+  const owner = f.context('alice').state;
+  let insertedJob = false;
+  owner.sqlAfter = (sql) => {
+   if (sql.startsWith('INSERT INTO publishing_jobs(')) insertedJob = true;
+   if (sql === 'COMMIT' && insertedJob) {
+    owner.sqlAfter = null;
+    throw new Error('The committed write lost its acknowledgement');
+   }
+  };
+  await openStudio(page,f.url,document.id);
+  const download = page.getByRole('button',{name:'Download PDF',exact:true});
+  await download.click();
+  await page.locator('#status').filter({hasText:/could not confirm the PDF render request.*Download PDF/i}).waitFor({timeout:8000});
+  const queued = (await f.db.query('SELECT id,state FROM publishing_jobs WHERE document_id=$1',[document.id])).rows;
+  assert.equal(queued.length,1);
+  assert.equal(queued[0].state,'queued');
+  assert.equal(f.kept.size,0);
+  assert.equal(await page.locator('#revision').textContent(),'Revision 1');
+
+  const downloadEvent = page.waitForEvent('download',{timeout:12000});
+  await download.click();
+  const downloaded = await downloadEvent;
+  assert.equal(downloaded.suggestedFilename(),'Recover_saved_PDF_admission.pdf');
+  assert.equal((await readFile(await downloaded.path())).subarray(0,5).toString(),'%PDF-');
+  assert.deepEqual(starts,[starts[0],starts[0]]);
+  assert.equal(starts[0].revision,1);
+  const ready = (await f.db.query('SELECT id,state FROM publishing_jobs WHERE document_id=$1',[document.id])).rows;
+  assert.deepEqual(ready,[{id:queued[0].id,state:'ready'}]);
  } finally {
   await browser.close();
   await f.close();

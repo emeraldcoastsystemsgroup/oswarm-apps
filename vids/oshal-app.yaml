@@ -16,6 +16,7 @@
 # 9 | maintainer@emeraldcoastsystemsgroup.com | 1.6.8: tool parity for orientation enum/normalization (CREATE-TOOL-VIDS-03), insertMode + vids-generate-story + Brand/Story screen controls (CREATE-TOOL-VIDS-05), finished-export concierge tools vids-export-status/vids-publish-export/vids-revoke-export/vids-remove-export (CREATE-TOOL-VIDS-07), and job cancel/retry routes + tools vids-cancel-job/vids-retry-job (CREATE-TOOL-VIDS-08).
 # 10 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
 # 11 | maintainer@emeraldcoastsystemsgroup.com | 1.6.9: Keep saved video job refreshes bounded and clear a recovered read error.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | 1.6.10: retain private finished clips on the native lasting mount.
 # -----------------------------------------------------------------------------
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — vids ("Vids Studio")
@@ -73,7 +74,8 @@ displayName: Vids Studio
 description: >-
   Saved editable video briefs with native AI source operations, recorded clip preview and
   handoff to the Video editor.
-version: 1.6.9
+version: 1.6.10
+lastingStorage: true
 authorization:
   version: 1
   catalog: authorization.yaml

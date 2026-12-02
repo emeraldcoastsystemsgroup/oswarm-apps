@@ -17,6 +17,7 @@
  * 12 | maintainer@emeraldcoastsystemsgroup.com | 1.6.7 (lane mobilesweep2, the phone first-screen sweep of 2026-11-16: the brief started 485 px down a 915 px phone, 53%): the description under the title is hidden again at every size (its rule `.ef-header-slot>.sub` stopped matching when the page moved the description into a <header>; it is `.ef-header-slot .sub` now), and on a phone the brief row (title, New brief, Undo, Redo) is one line and the empty preview is one line of text instead of a 200 px band. Presentation only.
  * 13 | maintainer@emeraldcoastsystemsgroup.com | 1.6.8 (tool parity): normalize case-insensitive orientation on /jobs and /story (CREATE-TOOL-VIDS-03), add Brand intro/Brand graphic/Story controls on the page (CREATE-TOOL-VIDS-05), and add owner-scoped POST /jobs/:id/cancel and POST /jobs/:id/retry routes plus Cancel/Retry UI buttons with inline feedback (CREATE-TOOL-VIDS-08).
  * 14 | maintainer@emeraldcoastsystemsgroup.com | Serialize bounded saved-jobs reads and clear a recovered read failure.
+ * 15 | maintainer@emeraldcoastsystemsgroup.com | Use the owned bounded MP4 source when sending a finished clip to Video Studio.
  */
 
 /*
@@ -741,7 +742,7 @@ const SURFACE_HTML = `<!doctype html>
     try{
       if(!window.oshalSendTo)await new Promise(function(resolve,reject){var script=document.createElement('script');script.src='/api/artifacts/send-to.js';script.onload=resolve;script.onerror=reject;document.head.append(script);});
       if(!window.oshalSendTo)throw Error('The image and video handoff is unavailable here.');
-      window.oshalSendTo({type:'video/mp4',name:'vids-'+selectedJob+'.mp4',source:artifact.previewUrl},button);
+      window.oshalSendTo({type:'video/mp4',name:'vids-'+selectedJob+'.mp4',source:artifact.previewUrl+'?transfer=artifact'},button);
     }catch(error){vidsStatus(error.message||'The clip could not be opened in another editor.');}
   }
   function showSelectedJob(){

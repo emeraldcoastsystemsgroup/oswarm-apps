@@ -129,11 +129,11 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Motion Studio** | [`motion-studio/`](motion-studio/) | 0.4.15 | ready | Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos. |
 | **PDF Workbench** | [`pdf-workbench/`](pdf-workbench/) | 0.4.6 | pending | Select and edit actual PDF text, images and shapes in a shared document workspace. |
 | **Portrait Studio** | [`portrait-studio/`](portrait-studio/) | 1.17.12 | ready | Turn your own photo of a person or a pet into a portrait worth framing: a professional headshot, a character portrait with the face in a themed costume and scene, or one group scene with every face from a single photo. |
-| **Publishing Studio** | [`publishing-studio/`](publishing-studio/) | 0.5.13 | pending | Original-owned bounded English print and animated layouts, starter templates, linked stories, styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output. |
+| **Publishing Studio** | [`publishing-studio/`](publishing-studio/) | 0.5.14 | pending | Original-owned bounded English print and animated layouts, starter templates, linked stories, styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output. |
 | **Pumpkin** | [`pumpkin/`](pumpkin/) | 1.4.5 | ready | Animated talking jack-o'-lantern Halloween prop - project a glowing procedural pumpkin face into an inflatable, with a lip-syncing mouth. |
 | **Scene Studio** | [`scene-studio/`](scene-studio/) | 0.4.11 | ready | Edit Blender objects, materials and keyframes, and Godot scene-node transforms, within saved native projects. |
 | **Video Studio** | [`video/`](video/) | 1.14.13 | ready | Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor. |
-| **Vids Studio** | [`vids/`](vids/) | 1.6.9 | ready | Saved editable video briefs with native AI source operations, recorded clip preview and handoff to the Video editor. |
+| **Vids Studio** | [`vids/`](vids/) | 1.6.10 | ready | Saved editable video briefs with native AI source operations, recorded clip preview and handoff to the Video editor. |
 
 ### AI Home & Lifestyle
 

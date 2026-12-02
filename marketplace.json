@@ -1421,7 +1421,7 @@
       "suite": "ai-creative",
       "displayName": "Vids Studio",
       "description": "Saved editable video briefs with native AI source operations, recorded clip preview and handoff to the Video editor.",
-      "version": "1.6.9",
+      "version": "1.6.10",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],
@@ -3909,7 +3909,7 @@
       "suite": "ai-creative",
       "displayName": "Publishing Studio",
       "description": "Original-owned bounded English print and animated layouts, starter templates, linked stories, styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output.",
-      "version": "0.5.13",
+      "version": "0.5.14",
       "theme": "midnight",
       "dependencies": {
         "apps": [],

@@ -1,4 +1,5 @@
 # CHANGE LOG
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Register native kept export limits and owner directory separation.
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Register real finished-export attachment, owner publication and revocation proof with disposable PostgreSQL, filesystem and Chromium boundaries.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | Register the family audience view contract (ADR-164 D6) as the audience-view case: the static kit contract, the served template, the read-only family view over a stub kit and fetch, and the gated full-page start. The manifest now declares this catalog (testing:, uses: test-catalog); before, the kernel never loaded it.
 # 3 | maintainer@emeraldcoastsystemsgroup.com | 1.5.3: the company audience view registered beside the family one (ADR-164 D6); the audience-view case covers both and the browser fixture expects the same card under each.
@@ -75,10 +76,9 @@ cases:
       timeoutMs: 15000
     installation: never
   - id: native-export
-    name: Export routes reachable natively; a native attach refused honestly
+    name: Native finished exports use the lasting mount
     purpose: >-
-      Load the compiled Vids router under the native bridge's routing contract (use() paths are literal prefixes) and prove the
-      export routes are reached and that, in the native sandbox, attaching an MP4 is refused with a sentence and writes nothing.
+      Run the compiled Vids routes against the native routing contract and verify the kept media paths with a real MP4 and a disposable directory.
     level: unit
     runner:
       kind: node-test
@@ -87,14 +87,17 @@ cases:
         - tests/vids-native-export.test.js
     expected:
       - No use() path is parameterised; attach, preview, publish, revoke and remove are method routes at /jobs/:jobId/artifact.
-      - In the native sandbox the artifact record says exports cannot be kept (attach.available false, with the reason); elsewhere it offers the attach with its byte limit.
-      - A native attach answers 503 export_storage_unavailable before any upload parser is built, and no export directory or file is written.
+      - MEDIA-VIDS-NATIVE-EXPORT-001. The lasting native mount offers an 8 MiB attach, separates saved owner paths, and inspects a genuine MP4. The legacy response keeps its existing limit.
+      - MEDIA-VIDS-NATIVE-EXPORT-002. Native multipart receives the file in temporary storage. A valid MP4 reaches the owner's lasting directory byte for byte, stays private, and checks the storage quota under an owner lock.
+      - The signed-in native preview passes an owner-relative MP4 reference to the kernel range responder.
+      - An owner-gated transfer of that same MP4 returns bounded exact source bytes for the Video Editor chooser.
+      - Without its native mount an attach answers 503 export_storage_unavailable before any upload parser is built or file is written.
       - Another owner's job is 404 job_not_found.
     prerequisites:
       - runner:node-test
-    sideEffects: none
+    sideEffects: A disposable directory holds one synthetic MP4 during the test.
     isolation:
-      mode: none
+      mode: disposable
     limits:
       timeoutMs: 15000
     installation: never

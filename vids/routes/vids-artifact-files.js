@@ -1,32 +1,62 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.artifactPath = exports.artifactRoot = exports.MAX_VIDEO_BYTES = void 0;
+exports.artifactPath = exports.usesNativeStorage = exports.NATIVE_VIDEO_BYTES = exports.MAX_VIDEO_BYTES = void 0;
+exports.exportsKept = exportsKept;
+exports.exportByteLimit = exportByteLimit;
+exports.artifactRoot = artifactRoot;
 exports.ensureArtifactRoot = ensureArtifactRoot;
 exports.inspectVideo = inspectVideo;
 exports.serveVideo = serveVideo;
 /**
  * CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Stream bounded private MP4 exports, validate complete container boxes and a video track, and serve immutable files without following file links.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Use the native lasting mount with owner directories and the response byte limit.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Stream the signed-in preview through the native range responder.
  */
 const node_fs_1 = require("node:fs");
 const promises_1 = require("node:fs/promises");
 const node_crypto_1 = require("node:crypto");
 const node_path_1 = require("node:path");
 exports.MAX_VIDEO_BYTES = 128 * 1024 * 1024;
-const artifactRoot = () => (0, node_path_1.join)(process.env.CLINE_WORKSPACE_ROOT || '/app/workspace-shared', 'vids-artifacts');
-exports.artifactRoot = artifactRoot;
-const artifactPath = (id) => {
+// The native response bridge buffers at most 8 MiB, including whole-file downloads.
+exports.NATIVE_VIDEO_BYTES = 8 * 1024 * 1024;
+const usesNativeStorage = () => process.env.OSHAL_EGRESS === 'kernel';
+exports.usesNativeStorage = usesNativeStorage;
+const mountedRoot = () => process.env.OSHAL_PACKAGE_DATA_DIR?.trim() ?? '';
+function exportsKept() {
+    return !(0, exports.usesNativeStorage)() || (0, node_path_1.isAbsolute)(mountedRoot());
+}
+function exportByteLimit() {
+    return (0, exports.usesNativeStorage)() ? exports.NATIVE_VIDEO_BYTES : exports.MAX_VIDEO_BYTES;
+}
+function artifactRoot(owner) {
+    if (!(0, exports.usesNativeStorage)())
+        return (0, node_path_1.join)(process.env.CLINE_WORKSPACE_ROOT || '/app/workspace-shared', 'vids-artifacts');
+    if (!exportsKept() || !owner)
+        throw new Error('Native export storage is unavailable');
+    return (0, node_path_1.join)(mountedRoot(), 'vids-artifacts', (0, node_crypto_1.createHash)('sha256').update(owner).digest('hex'));
+}
+const artifactPath = (id, owner) => {
     if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id))
         throw new Error('Invalid artifact identity');
-    return (0, node_path_1.join)((0, exports.artifactRoot)(), `${id}.mp4`);
+    return (0, node_path_1.join)(artifactRoot(owner), `${id}.mp4`);
 };
 exports.artifactPath = artifactPath;
-async function ensureArtifactRoot() {
-    const root = (0, exports.artifactRoot)();
-    await (0, promises_1.mkdir)(root, { recursive: true });
+async function assertDirectory(root) {
     const stat = await (0, promises_1.lstat)(root);
     if (!stat.isDirectory() || stat.isSymbolicLink())
         throw new Error('Artifact root must be a directory');
+}
+async function ensureArtifactRoot(owner) {
+    const root = artifactRoot(owner);
+    if ((0, exports.usesNativeStorage)()) {
+        await assertDirectory(mountedRoot());
+        const base = (0, node_path_1.join)(mountedRoot(), 'vids-artifacts');
+        await (0, promises_1.mkdir)(base, { recursive: true, mode: 0o700 });
+        await assertDirectory(base);
+    }
+    await (0, promises_1.mkdir)(root, { recursive: true, mode: 0o700 });
+    await assertDirectory(root);
     return root;
 }
 async function bytesAt(file, offset, size) {
@@ -103,13 +133,15 @@ function byteRange(value, size) {
     const end = match[1] && match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
     return Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && start <= end && start < size ? [start, end] : null;
 }
-async function serveVideo(req, res, row) {
-    const root = await (0, promises_1.lstat)((0, exports.artifactRoot)());
+async function serveVideo(req, res, row, delivery) {
+    if ((0, exports.usesNativeStorage)())
+        await assertDirectory((0, node_path_1.join)(mountedRoot(), 'vids-artifacts'));
+    const root = await (0, promises_1.lstat)(artifactRoot(row.owner_sub));
     if (!root.isDirectory() || root.isSymbolicLink()) {
         res.status(404).end();
         return;
     }
-    const path = (0, exports.artifactPath)(row.artifact_id);
+    const path = (0, exports.artifactPath)(row.artifact_id, row.owner_sub);
     if ((await (0, promises_1.lstat)(path)).isSymbolicLink()) {
         res.status(404).end();
         return;
@@ -120,6 +152,11 @@ async function serveVideo(req, res, row) {
         const stat = await file.stat();
         if (!stat.isFile() || stat.size !== Number(row.byte_length)) {
             res.status(404).end();
+            return;
+        }
+        if (delivery === 'owner-preview' && (0, exports.usesNativeStorage)() && typeof res.lastingFile === 'function') {
+            res.set('Content-Type', 'video/mp4');
+            res.lastingFile((0, node_path_1.relative)(mountedRoot(), path), { filename: 'video.mp4', inline: true });
             return;
         }
         const range = byteRange(req.headers.range, stat.size);
@@ -148,4 +185,3 @@ async function serveVideo(req, res, row) {
             await file.close();
     }
 }
-//# sourceMappingURL=vids-artifact-files.js.map

@@ -8,6 +8,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 0.5.0: wire templates, cutout, resize, brand kit, comments, social scheduling/posting, and MP4 video timeline export (RP-PUB-01..08).
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 0.5.6: advertise move-page, create-master, replace-image schemas, accept asset path/body match on asset routes, and serve publishing-parity.mjs.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Keep a short settlement allowance beyond the immutable render job's processing deadline.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Resume a queued PDF after its database commit outlived the original request.
  */
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
@@ -70,14 +71,24 @@ export async function artifactBytes(ctx,ref){
  const data=Buffer.concat(pieces),latest=await ctx.intent('artifact.exchange',{op:'metadata',ref});if(latest?.size!==meta.size||latest.sha256!==meta.sha256||latest.type!==meta.type||digest(data)!==meta.sha256)fail(409,'publishing_artifact_source_changed');await access(ctx,'asset.import',original);return{data,mime:meta.type};
 }
 
-function scheduleBackgroundJob(fixtureRuns,packageCtx,jobId,abandonFn,produceFn){
+async function scheduleBackgroundJob(fixtureRuns,packageCtx,jobId,abandonFn,produceFn,{resumePdf=false}={}){
  let runs;
  try{runs=fixtureRuns??require('@/shared/package-runs');}catch{runs=null;}
- if(!runs)return abandonFn(jobId).catch(()=>{}).then(()=>fail(503,'publishing_continuation_unavailable'));
- // The saved job still has five minutes to produce output. Keep its process alive long enough to close the stage and settle.
- return runs.keepRunAlive(jobId,345,'engine').then(()=>{
-  setImmediate(()=>{void runs.run(jobId,async()=>produceFn(new PublishingStore(bindRequest(packageCtx)),jobId)).then(()=>runs.runFinished(jobId,0),()=>runs.runFinished(jobId,1)).catch(()=>{});});
- },async()=>{await abandonFn(jobId).catch(()=>{});fail(503,'publishing_continuation_unavailable');});
+ try{
+  if(!runs)throw new Error('No continuation port');
+  // Leave enough time to close the stage and settle after the render's deadline.
+  await runs.keepRunAlive(jobId,345,'engine');
+ }catch(error){
+  if(resumePdf&&error?.message?.includes('background run limit reached or run id already kept')){
+   // A competing request may still be reserving this job. Never abandon its receipt.
+   const active=await Promise.resolve().then(()=>runs.status()).catch(()=>null);
+   if(active?.runs?.some(run=>run.runId===jobId))return;
+  }else{
+   await abandonFn(jobId).catch(()=>{});
+  }
+  fail(503,'publishing_continuation_unavailable');
+ }
+ setImmediate(()=>{void runs.run(jobId,async()=>produceFn(new PublishingStore(bindRequest(packageCtx)),jobId)).then(()=>runs.runFinished(jobId,0),()=>runs.runFinished(jobId,1)).catch(()=>{});});
 }
 
 export function createPublishingRoutes(packageCtx,fixtureRuns){
@@ -115,7 +126,7 @@ export function createPublishingRoutes(packageCtx,fixtureRuns){
  router.get('/documents/:document/social-posts',run('read',(req,store)=>listSocialPosts(store,id(req.params.document))));
  router.post('/documents/:document/social-posts',run('export',async(req,store,ctx)=>({...await createSocialPost(store,ctx,id(req.params.document),pathBody(req,'document')),httpStatus:201}),{body:true}));
  router.delete('/documents/:document/social-posts/:post',run('export',(req,store)=>{exact(req.body??{},[]);return cancelSocialPost(store,id(req.params.document),id(req.params.post));},{body:true}));
- router.post('/documents/:document/render',run('render',async(req,store)=>{const body=pathBody(req,'document');exact(body,['revision','requestKey']);const result=await store.begin(id(req.params.document),body);if(result.created&&!result.replayed)await scheduleBackgroundJob(fixtureRuns,packageCtx,result.job.id,j=>store.abandon(j),(s,j)=>s.produce(j));return{...result,httpStatus:202};},{body:true}));
+ router.post('/documents/:document/render',run('render',async(req,store)=>{const body=pathBody(req,'document');exact(body,['revision','requestKey']);const result=await store.begin(id(req.params.document),body);if(result.job.state==='queued')await scheduleBackgroundJob(fixtureRuns,packageCtx,result.job.id,j=>store.abandon(j),(s,j)=>s.produce(j),{resumePdf:true});return{...result,httpStatus:202};},{body:true}));
  router.post('/documents/:document/render-video',run('render',async(req,store)=>{const body=pathBody(req,'document');exact(body,['revision','requestKey']);const result=await beginVideo(store,id(req.params.document),body);if(result.created&&!result.replayed)await scheduleBackgroundJob(fixtureRuns,packageCtx,result.job.id,j=>abandonVideoJob(store,j),(s,j)=>produceVideo(s,j));return{...result,httpStatus:202};},{body:true}));
  router.get('/jobs/:job',run('job.read',async(req,store)=>({job:await store.job(id(req.params.job))})));
  router.post('/jobs/:job/cancel',run('job.manage',async(req,store)=>{exact(pathBody(req,'job'),[]);return{job:await store.cancel(id(req.params.job))};},{body:true}));
