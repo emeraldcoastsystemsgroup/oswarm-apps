@@ -9,9 +9,9 @@ The server is distributed separately as a published image. This catalog
 contains application packages; using it does not require the kernel's source code.
 Install packages into an existing workspace through its App Loader.
 
-**Private staging:** this repository stays private until its owner chooses to make
-it public. GitHub read access is required in the meantime. The publishing job never
-changes repository visibility and uses no GitHub Actions.
+**Public native catalog.** Browse or clone the packages without a GitHub account.
+A scheduled host job publishes reviewed snapshots to this catalog. It uses no
+GitHub Actions runner.
 
 Packages are maintained in a private development repository and published as
 sanitized snapshots to `oswarm-apps`, with separate snapshot history. Fixes and

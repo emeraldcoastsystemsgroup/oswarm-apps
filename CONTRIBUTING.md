@@ -3,10 +3,9 @@
 ## Maintained source and public catalog
 
 Applications are developed in a private source repository. `oswarm-apps` is its
-sanitized native export, with its own history. It is staged privately until the
-owner publishes it; the job does not change that setting. The catalog is the place
-to read packages and propose a public issue or patch; maintainers must reconcile
-accepted changes into the private source before exporting again. A change made
+public native export, with its own sanitized snapshot history. Open issues or
+propose patches in the catalog. Maintainers bring accepted changes into the
+private source before exporting again. A change made
 only in the exported copy can be replaced by the next snapshot.
 
 Maintainers work on a source branch, run the unchanged required gate, push, review

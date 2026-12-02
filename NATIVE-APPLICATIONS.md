@@ -40,9 +40,9 @@ It serves a real page and JSON response, needs no model call and keeps no busine
 records. A copy needs its own identity everywhere the example names `hello-oshal`,
 including route paths, labels, tests and source declarations.
 
-The native catalog is initially private staging and requires GitHub read access
-until its owner makes it public. Existing installer-selected `oshal-apps`
-snapshots remain available under their original URLs and version identities.
+The native catalog is public and supports anonymous cloning. Existing
+installations that select a historical `oshal-apps` snapshot from their
+installer can continue to use that snapshot at its original URL.
 
 Use Node 24. Provision the public catalog's pinned development toolchain and run
 the example:
