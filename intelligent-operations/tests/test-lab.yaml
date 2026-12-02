@@ -57,6 +57,7 @@
 # -----------------------------------------------------------------------------
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Register Systems projection, renderer and controller checks alongside the existing package cases.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | Register retained telemetry and actual host/cloud replay acceptance.
+# 56 | maintainer@emeraldcoastsystemsgroup.com | 1.9.18: register intake-repeat-before-begin (tests/intake-repeat-before-begin.test.cjs): an existing delivery is looked up by id before any transaction and records only its attempt.
 version: 1
 cases:
   - id: first-use-processing
@@ -831,6 +832,21 @@ cases:
     sideEffects: none
     isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
     limits: { timeoutMs: 180000, maxMemoryMb: 512 }
+    installation: never
+  - id: intake-repeat-before-begin
+    name: A repeated delivery is looked up by id and recorded without a transaction
+    purpose: "Verify in real SQL that a delivery that already exists (a repeat, a same-occurrence repeat or a conflicting reuse of its id) is looked up by id, id written first, before any transaction and records only its attempt in one autocommit statement, and that only a new delivery opens a transaction with its processing item and attempt; every attempt is retained and another owner's lookup never finds the delivery (1.9.18)."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/intake-repeat-before-begin.test.cjs] }
+    expected:
+      - A repeat answers 200, a same-occurrence repeat 200 and a conflicting reuse 409, each with two autocommit statements (the id-first lookup and the attempt insert) and no transaction.
+      - A new delivery answers 201 after the id-first lookup and one transaction (BEGIN, the locked re-check, delivery, processing item, attempt, COMMIT).
+      - Every attempt is retained; the original delivery is unchanged.
+      - A delivery's alerts admitted together keep their order; the attempts of those already admitted go in one statement, and only new ones open a transaction.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
     installation: never
   - id: alertmanager-producer
     name: Alertmanager deliveries through the producer door

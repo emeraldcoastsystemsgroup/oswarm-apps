@@ -1,3 +1,4 @@
+/** CHANGE LOG: 11 | maintainer@emeraldcoastsystemsgroup.com | 1.9.18: a delivery's alerts are admitted together (admitMany): the attempts of the alerts already admitted, which is every alert of a re-sent Alertmanager group, go in one statement instead of one each, and the results keep their order. */
 /** CHANGE LOG: 10 | maintainer@emeraldcoastsystemsgroup.com | 1.9.12: a delivery reads the installation's row up front only when it carries alerts besides the heartbeat (to judge their resolves); a plain heartbeat reads it once, inside recordBeat's transaction. Disconnect passes its clock to forgetInstallation, which closes the open bucket into the kept history. */
 /** CHANGE LOG: 9 | maintainer@emeraldcoastsystemsgroup.com | 1.9.6 (R14): accept kubernetes-node in Alertmanager source mappings so node-level alerts normalize with kind kubernetes-node. */
 /** CHANGE LOG: 8 | maintainer@emeraldcoastsystemsgroup.com | ADR-216 S2 (1.7.0): Disconnect. The Systems card revokes the installation's producer tokens at the kernel, then asks stopWatching with disconnect: the watch stops even though the installation was reporting a moment ago (its token is gone, so no report can bring the card back), what it owed is closed as for a retired server, and its chart history and readings stay (forgetInstallation keepHistory) for the same name enrolled again. */
@@ -10,7 +11,7 @@
 /** CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Unattended producer adapter (R07/R08): an Alertmanager webhook delivery, admitted by the kernel's producer door as the source's owner, becomes one CloudEvents alert per Alertmanager alert, each admitted through the same validated intake as a hand-entered event (deduplication, quarantine, processing item). The owner maps each source once: the resource kind, the label that carries the resource id, the scope and the environment. A delivery for a source without that mapping, or for another person's source, admits nothing. */
 // @ts-nocheck
 import {processingTransaction} from './pipeline';
-import {admit,hash} from './intake';
+import {admit,admitMany,hash} from './intake';
 import {HEARTBEAT,SILENT,recordBeat,noteAlerts,watchClock,claimSilence,settleSilence,settleResolve,scanSilence,installationRow,pendingNotices,clearNotices,forgetInstallation,recoveryDoubted,holdResolves,clearedAlerts,retiringAlerts,settleCleared,installationState} from './installations';
 const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
 const KINDS=['kubernetes-node','kubernetes-pod','container','workload','host'],LABEL=/^[A-Za-z_][A-Za-z0-9_]{0,63}$/,TEXT=/^[\x20-\x7e]{1,128}$/;
@@ -72,9 +73,10 @@ export async function ingestAlertmanager(pool,owner,sources,sourceId,body,clock=
  // Only a delivered alert needs the row read first; a plain heartbeat reads it once, inside its own transaction.
  const row=delivered.length?await installationRow(pool,owner,sourceId):null,at=clock();
  const held=delivered.filter(a=>a?.status==='resolved'&&row?.alerts?.[a?.fingerprint]&&recoveryDoubted(row,at,a)),alerts=delivered.filter(a=>!held.includes(a));
- for(const alert of alerts){
-  try{const r=await admit(pool,owner,source,alertEvent(mapping,alert),{sameOccurrence:true});results.push({status:r.status,id:r.record?.id||null,decision:r.record?.decision||null,retry:r.retry===true});}
-  catch(error){results.push({status:error.status||500,error:String(error.message||error).slice(0,200)});}
+ // One delivery's alerts together: the attempts of those already admitted go in one statement (Alertmanager re-sends the whole group).
+ for(const o of await admitMany(pool,owner,source,alerts.map(alert=>alertEvent(mapping,alert)),{sameOccurrence:true})){
+  const r=o.reply;
+  results.push(r?{status:r.status,id:r.record?.id||null,decision:r.record?.decision||null,retry:r.retry===true}:{status:o.error.status||500,error:String(o.error.message||o.error).slice(0,200)});
  }
  await noteAlerts(pool,owner,source,mapping,alerts,results,clock);
  if(held.length)await holdResolves(pool,owner,source,held,clock);

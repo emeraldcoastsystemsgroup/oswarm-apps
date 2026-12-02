@@ -1,3 +1,4 @@
+// CHANGE LOG: 2 | maintainer@emeraldcoastsystemsgroup.com | 1.9.17: the lost acknowledgement is the COMMIT of the admit's write. The fixture wraps every autocommit statement in its own BEGIN/COMMIT, and admit now reads the delivery by id before its transaction, so a hook on the first COMMIT would have hit that read instead.
 // CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Verify real transactional intake under concurrency, ownership, failure and restart.
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
@@ -50,7 +51,7 @@ test('statement failure rolls back delivery and processing; uncertain commit is 
   const failing=f.caller('alice',(phase,q)=>{if(phase==='before'&&q.startsWith('INSERT INTO operations_delivery_attempts'))throw Error('injected storage failure');});
   await assert.rejects(admit(failing,'alice',source,example()),/injected storage failure/);
   assert.deepEqual(await counts(f),{deliveries:0,delivery_attempts:0,processing:0});
-  const lost=f.caller('alice',(phase,q)=>{if(phase==='after'&&q==='COMMIT')throw Error('lost acknowledgement');});
+  let wrote=false;const lost=f.caller('alice',(phase,q)=>{if(phase==='before'&&q.startsWith('INSERT'))wrote=true;if(phase==='after'&&q==='COMMIT'&&wrote)throw Error('lost acknowledgement');});
   await assert.rejects(admit(lost,'alice',source,example()),/lost acknowledgement/);
   assert.deepEqual(await counts(f),{deliveries:1,delivery_attempts:1,processing:1});
   assert.equal((await admit(f.caller('alice'),'alice',source,example())).retry,true);

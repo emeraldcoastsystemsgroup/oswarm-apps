@@ -15,6 +15,8 @@
  * 10 | maintainer@emeraldcoastsystemsgroup.com | 0.5.6: support move-page, create-master, replace-image in localApply(), visual master canvas editing, Download page PNG, and parity UI hooks (CREATE-TOOL-PUBLISHING-STUDIO-06, -07, -15).
  * 14 | maintainer@emeraldcoastsystemsgroup.com | Explain unreadable upload bytes in the image sheet while retaining the file and saved layout.
  * 15 | maintainer@emeraldcoastsystemsgroup.com | Use the protected saved revision download for browser sessions.
+ * 16 | maintainer@emeraldcoastsystemsgroup.com | Release the refused file selection so the same path can be picked after correcting its bytes.
+ * 17 | maintainer@emeraldcoastsystemsgroup.com | Use protected native browser downloads for saved layout, PNG and MP4.
  */
 import {bindPublishingFoundation,publishingSelection} from './editor-foundation-adapter.mjs';
 let editorFoundation;
@@ -476,32 +478,41 @@ async function render(){
   throw new Error('The PDF render status could not be checked. Your saved revision is still here. Reopen the publication to check the output.');
  }finally{if(current()){state.renderStarting=false;controls();}}
 }
-async function downloadSavedPdf(d, view){
- const receipt=await request(`/documents/${d.id}/export`,{method:'POST',body:{revision:d.revision,format:'pdf'}});
+async function downloadSaved(d, view, kind, pageNumber, filename){
+ const navigationAttachment=kind!=='pdf';
+ const body={revision:d.revision,format:kind,...(pageNumber?{page:pageNumber}:{}),...(navigationAttachment?{download:true}:{})};
+ const receipt=await request(`/documents/${d.id}/export`,{method:'POST',body});
  if(!sameView(view)||hasDraft())return;
- const expected=`${base}/documents/${d.id}/revisions/${d.revision}/content?format=pdf`;
- if(receipt.document!==d.id||receipt.revision!==d.revision||receipt.format!=='pdf'||receipt.contentUrl!==expected||!receipt.requiresCurrentExport||!Number.isSafeInteger(receipt.bytes)||receipt.bytes<1){
-  throw new Error('The PDF download does not match this saved revision.');
+ const expected=`${base}/documents/${d.id}/revisions/${d.revision}/content?format=${kind}${pageNumber?`&page=${pageNumber}`:''}${navigationAttachment?'&download=1':''}`;
+ if(receipt.document!==d.id||receipt.revision!==d.revision||receipt.format!==kind||
+    receipt.page!==(pageNumber??null)||receipt.contentUrl!==expected||!receipt.requiresCurrentExport||
+    !Number.isSafeInteger(receipt.bytes)||receipt.bytes<1){
+  throw new Error('The download does not match this saved revision.');
  }
  const link=document.createElement('a');
  link.href=receipt.contentUrl;
- link.download=`${d.title.replace(/[^A-Za-z0-9_-]/g,'_')}.pdf`;
+ link.download=filename;
  link.hidden=true;
  document.body.append(link);
  link.click();
  link.remove();
  status('Download requested for saved revision '+d.revision+'.');
 }
-async function download(kind){
+async function download(kind,pageNumber){
  requireDocument();requireAppliedFields();if(state.ops.length||editorFoundation?.hasPending())await save();
  const d=requireDocument();if(state.ops.length)throw new Error('Save the draft before downloading.');
  const view=viewSnapshot();
- if(kind==='pdf'&&!headers().Authorization){await downloadSavedPdf(d,view);return;}
- const blob=await request(`/documents/${d.id}/revisions/${d.revision}/content?format=${kind}`,{blob:true});
+ const extension={pdf:'pdf',mp4:'mp4',layout:'json',preview:'png'}[kind];
+ const filename=`${d.title.replace(/[^A-Za-z0-9_-]/g,'_')}${pageNumber?`-page-${pageNumber}`:''}.${extension}`;
+ if(!headers().Authorization){await downloadSaved(d,view,kind,pageNumber,filename);return;}
+ // A legacy bearer-only session must fetch with its authorization header.
+ const path=`/documents/${d.id}/revisions/${d.revision}/content?format=${kind}${pageNumber?`&page=${pageNumber}`:''}`;
+ const blob=await request(path,{blob:true});
  if(!sameView(view)||hasDraft())return;
- const expected=kind==='pdf'?'application/pdf':kind==='mp4'?'video/mp4':'application/vnd.oshal.publishing-layout+json';if(!blob.type.startsWith(expected))throw new Error('Unexpected export content');
- const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`${d.title.replace(/[^A-Za-z0-9_-]/g,'_')}.${kind==='pdf'?'pdf':kind==='mp4'?'mp4':'json'}`;
- a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('Downloaded saved revision '+d.revision);
+ const expected={pdf:'application/pdf',mp4:'video/mp4',layout:'application/vnd.oshal.publishing-layout+json',preview:'image/png'}[kind];
+ if(!blob.type.startsWith(expected))throw new Error('Unexpected export content');
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;
+ a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);status('Download requested for saved revision '+d.revision+'.');
 }
 /** The finishing primary: save the draft, render it when this revision has no render yet, then download the PDF. */
 async function downloadPdf(){
@@ -513,12 +524,7 @@ async function downloadPdf(){
 async function downloadPagePng(){
  requireDocument();requireAppliedFields();if(state.ops.length||editorFoundation?.hasPending())await save();
  if(!state.rendered){status('Rendering page PNG…');if(!await render())return;}
- const d=requireDocument(),pageNumber=state.page+1,view=viewSnapshot();
- const blob=await request(`/documents/${d.id}/revisions/${d.revision}/content?format=preview&page=${pageNumber}`,{blob:true});
- if(!sameView(view)||hasDraft())return;
- if(!blob.type.startsWith('image/png'))throw new Error('Unexpected page PNG content');
- const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`${d.title.replace(/[^A-Za-z0-9_-]/g,'_')}-page-${pageNumber}.png`;
- a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status(`Downloaded page ${pageNumber} PNG (revision ${d.revision})`);
+ await download('preview',state.page+1);
 }
 bind('new','submit',async()=>{
  if(state.busy)throw new Error('Wait for the current save or open to finish.');if(!await dirtyPrompt())return;
@@ -618,6 +624,9 @@ bind('asset-upload','submit',async()=>{
   uploaded=await request('/assets/upload',{method:'POST',body});
  }catch(error){
   if(error.code!=='publishing_asset_mime_mismatch')throw error;
+  const input=$('asset-file');
+  if(input.files[0]!==file)return;
+  input.value='';
   showImageUploadProblem(`“${file.name}” could not be read as an image. Choose another PNG or JPEG and try again.`);
   return;
  }

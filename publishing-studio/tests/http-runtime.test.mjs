@@ -2,6 +2,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Mandatory genuine mounted HTTP, original-owner PostgreSQL and pinned Typst proofs.
  * HTTP actor header and keep callbacks are named Source seams; no native kernel/held approval proof is claimed.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | The page answers the v= every cockpit frame carries and the audience= an experience adds; anything else is still refused.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Verify browser attachment bytes, typed reads, and current export authority.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +13,35 @@ const {createPublishingRoutes}=await import('../routes/application.mjs');
 const express=requireRuntime('express');
 const request=(url,options={})=>fetch(url,{...options,signal:AbortSignal.timeout(90000)});
 async function mounted(context,runs){const app=express();app.use('/api/publishing-studio',createPublishingRoutes(context,runs));const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));return{url:`http://127.0.0.1:${server.address().port}/api/publishing-studio`,close:()=>new Promise(r=>server.close(r))};}
+test('a browser attachment matches the typed saved layout and requires current export authority', {timeout:90000},async()=>{
+ const {fixture}=await import('./fixtures/fixture.mjs'),f=await fixture({http:true});
+ try {
+  const store=f.context('alice').store;
+  const {document}=await store.create({title:'Protected brochure',pageCount:1,size:'letter',requestKey:randomUUID()});
+  const prefix='/api/publishing-studio/documents/'+document.id;
+  const headers={'x-test-owner':'alice','content-type':'application/json'};
+  const receipt=await request(f.url+prefix+'/export',{method:'POST',headers,
+   body:JSON.stringify({revision:1,format:'layout',download:true})});
+  assert.equal(receipt.status,200);
+  const {contentUrl,sha256}=await receipt.json();
+  assert.equal(contentUrl,prefix+'/revisions/1/content?format=layout&download=1');
+  const typed=await request(f.url+contentUrl.replace('&download=1',''),{headers});
+  const attachment=await request(f.url+contentUrl,{headers});
+  assert.equal(typed.status,200);
+  assert.equal(attachment.status,200);
+  assert.match(typed.headers.get('content-type'),/^application\/vnd\.oshal\.publishing-layout\+json/);
+  assert.match(attachment.headers.get('content-type'),/^application\/octet-stream/);
+  assert.equal(attachment.headers.get('content-disposition'),'attachment; filename="Protected_brochure.json"');
+  const bytes=Buffer.from(await attachment.arrayBuffer());
+  assert.deepEqual(bytes,Buffer.from(await typed.arrayBuffer()));
+  assert.equal(digest(bytes),sha256);
+  assert.equal((await request(f.url+contentUrl,{headers:{'x-test-owner':'bob'}})).status,404);
+  f.states.get('alice').denied.add('document.export');
+  assert.equal((await request(f.url+contentUrl,{headers})).status,403);
+ }finally{
+  await f.close();
+ }
+});
 test('real mounted original-owner SQL HTTP saves/reopens, fences foreign and Reader, and exports actual kept render', {timeout:180000},async()=>{
  const {fixture}=await import('./fixtures/fixture.mjs'),f=await fixture({http:true});
  const call=(path,{owner='alice',body,method='GET',headers={}}={})=>request(f.url+'/api/publishing-studio'+path,{method,headers:{'x-test-owner':owner,...(body===undefined?{}:{'content-type':'application/json'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});

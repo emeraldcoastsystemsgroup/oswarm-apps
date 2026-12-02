@@ -10,6 +10,7 @@
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Keep a short settlement allowance beyond the immutable render job's processing deadline.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Resume a queued PDF after its database commit outlived the original request.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Name downloaded PDFs after the exact saved revision.
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | Serve protected browser attachments without changing typed artifact reads.
  */
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
@@ -61,7 +62,9 @@ function query(req,allowed=[]){if(Object.keys(req.query??{}).some(k=>!allowed.in
 function pathBody(req,param){const value={...req.body};if(value.id!==undefined){if(id(value.id)!==id(req.params[param]))fail(400,'publishing_path_body_mismatch');delete value.id;}return value;}
 function assetPathBody(req){const value={...(req.body??{})};if(value.asset!==undefined){if(key(value.asset)!==key(req.params.asset))fail(400,'publishing_path_body_mismatch');delete value.asset;}return value;}
 function contentSelection(input){const kind=input.format??'layout';if(!['layout','pdf','preview','mp4'].includes(kind))fail(400,'publishing_format_unsupported');let page;if(kind==='preview'){if(!/^[1-8]$/.test(String(input.page??'')))fail(400,'publishing_page_invalid');page=Number(input.page);}else if(input.page!==undefined)fail(400,'publishing_page_invalid');return{kind,page};}
-function contentUrl(document,revision,kind,page){return `${base}/documents/${document}/revisions/${revision}/content?format=${kind}${page?`&page=${page}`:''}`;}
+function contentUrl(document,revision,kind,page,download=false){
+ return `${base}/documents/${document}/revisions/${revision}/content?format=${kind}${page?`&page=${page}`:''}${download?'&download=1':''}`;
+}
 
 export async function artifactBytes(ctx,ref){
  if(typeof ref!=='string'||!/^art_[a-f0-9]{64}$/.test(ref))fail(400,'publishing_artifact_invalid');
@@ -136,16 +139,27 @@ export function createPublishingRoutes(packageCtx,fixtureRuns){
  router.get('/documents/:document/revisions/:revision/preview/:page',run('read',async(req,store)=>{const saved=await store.content(id(req.params.document),integer(Number(req.params.revision),1,100),'preview',integer(Number(req.params.page),1,8),'read');return{send:res=>res.type(saved.mime).send(saved.data)};}));
  router.get('/documents/:document/revisions/:revision/content',run('export',async(req,store)=>{
   const {kind,page}=contentSelection(req.query);
+  const download=req.query.download;
+  if(download!==undefined&&download!=='1')fail(400,'publishing_download_invalid');
   const document=id(req.params.document),revision=integer(Number(req.params.revision),1,100);
   const saved=await store.content(document,revision,kind,page,'export');
   const extension={layout:'json',pdf:'pdf',mp4:'mp4',preview:'png'}[kind];
-  const filename=kind==='pdf'?String(saved.title||'publication').replace(/[^A-Za-z0-9_-]/g,'_'):'publication';
+  const stem=kind==='pdf'||download?String(saved.title||'publication').replace(/[^A-Za-z0-9_-]/g,'_'):'publication';
+  const filename=download&&page?`${stem}-page-${page}`:stem;
   return{send:res=>{
    res.setHeader('Content-Disposition',`attachment; filename="${filename}.${extension}"`);
-   res.type(saved.mime).send(saved.data);
+   res.type(download?'application/octet-stream':saved.mime).send(saved.data);
   }};
- },{queries:['format','page']}));
- router.post('/documents/:document/export',run('export',async(req,store)=>{const body=pathBody(req,'document');exact(body,['revision','format'],['page']);const{kind,page}=contentSelection(body),revision=integer(body.revision,1,100),document=id(req.params.document),saved=await store.content(document,revision,kind,page,'export');return{document,revision,format:kind,page:page??null,bytes:saved.bytes??saved.data.length,sha256:saved.sha256??digest(saved.data),contentUrl:contentUrl(document,revision,kind,page),requiresCurrentExport:true};},{body:true}));
+ },{queries:['format','page','download']}));
+ router.post('/documents/:document/export',run('export',async(req,store)=>{
+  const body=pathBody(req,'document');exact(body,['revision','format'],['page','download']);
+  if(body.download!==undefined&&body.download!==true)fail(400,'publishing_download_invalid');
+  const {kind,page}=contentSelection(body),revision=integer(body.revision,1,100),document=id(req.params.document);
+  const saved=await store.content(document,revision,kind,page,'export');
+  return {document,revision,format:kind,page:page??null,bytes:saved.bytes??saved.data.length,
+   sha256:saved.sha256??digest(saved.data),contentUrl:contentUrl(document,revision,kind,page,body.download),
+   requiresCurrentExport:true};
+ },{body:true}));
  router.delete('/documents/:document',run('delete',(req,store)=>{exact(pathBody(req,'document'),[]);return store.remove(id(req.params.document));},{body:true}));
  return router;
 }

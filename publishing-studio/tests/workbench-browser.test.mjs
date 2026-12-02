@@ -10,12 +10,16 @@
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Prove upload refusal retains the saved page and images and accepts a replacement file.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Recover a durable queued PDF after commit acknowledgement is lost before continuation capture.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | Download the saved PDF from its protected revision URL at phone width.
+ * 12 | maintainer@emeraldcoastsystemsgroup.com | Exercise a phone file-picker cancel and a corrected PNG from the same path over the mounted editor.
+ * 13 | maintainer@emeraldcoastsystemsgroup.com | Verify real saved layout, page PNG and MP4 browser attachments against the protected revision.
  * Bot/controller responses are explicit transport seams here, not installed/provider proof.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {fixture} from './fixtures/fixture.mjs';
 import {brochureImage} from './fixtures/brochure.mjs';
 import {requireRuntime} from './fixtures/runtime.mjs';
@@ -223,7 +227,7 @@ test('a busy PDF admission keeps one request key and retrieves the committed out
  }
 });
 
-test('a refused image upload explains the recovery and preserves the exact saved page', {timeout: 90000}, async () => {
+test('MEDIA-PUBLISHING-PHONE-IMAGE-RETRY-002: the image sheet stays open and accepts a corrected file from the same path', {timeout: 90000}, async () => {
  const f = await fixture({http:true,extend:mountSharedEditor});
  const browser = await chromium.launch();
  const page = await browser.newPage({viewport:{width:1440,height:1000}});
@@ -232,6 +236,8 @@ test('a refused image upload explains the recovery and preserves the exact saved
  const submit = page.getByRole('button',{name:'Upload and place'});
  const status = page.locator('#status');
  const store = f.context('alice').store;
+ const scratch = await mkdtemp(join(tmpdir(),'publishing-image-retry-'));
+ const imagePath = join(scratch,'damaged.png');
  try {
   const document = await createPublication(f,{title:'Image recovery',size:'letter'});
   await openStudio(page,f.url,document.id);
@@ -249,31 +255,44 @@ test('a refused image upload explains the recovery and preserves the exact saved
   await openStudio(page,f.url,document.id,2);
   await page.setViewportSize({width:390,height:844});
   await imageTool.click();
-  await imageInput.setInputFiles({name:'damaged.png',mimeType:'image/png',buffer:Buffer.from('damaged PNG fixture')});
+  await writeFile(imagePath,'damaged PNG fixture');
+  await imageInput.setInputFiles(imagePath);
   const refusal = page.waitForResponse(response => response.url().endsWith('/assets/upload') && response.status() === 400);
   await submit.click();
   assert.equal((await (await refusal).json()).error,'publishing_asset_mime_mismatch');
   const feedback = page.locator('dialog[open] #asset-upload-error');
   await feedback.filter({hasText:/damaged\.png.*choose another png or jpeg/i}).waitFor({timeout:5000});
   assert.equal(await imageInput.getAttribute('aria-invalid'),'true');
-  assert.match(await imageInput.inputValue(),/damaged\.png$/);
   assert.equal(await page.locator('#revision').textContent(),'Revision 2');
   assert.deepEqual((await store.get(document.id)).document,original);
   assert.deepEqual((await store.assetList()).assets,assets);
 
-  await imageInput.setInputFiles({name:'replacement.png',mimeType:'image/png',buffer:brochureImage(400,200)});
+  // A native file picker may send a bubbling cancel after choosing the same file again.
+  await imageInput.dispatchEvent('cancel',{bubbles:true});
+  assert.equal(await feedback.isVisible(),true,'a file input cancel keeps the Image sheet open');
+  assert.equal(await imageInput.inputValue(),'','the refused selection can be chosen again from its original path');
+  await writeFile(imagePath,brochureImage(400,200));
+  const chooser = page.waitForEvent('filechooser');
+  await imageInput.click();
+  await (await chooser).setFiles(imagePath);
   assert.equal(await feedback.isVisible(),false);
   await submit.click();
   await status.filter({hasText:'Image placed on the page.'}).waitFor();
-  await page.setViewportSize({width:1440,height:1000});
-  await page.locator('#save').click();
+  await pick(page,'#more-menu','Save revision');
   await status.filter({hasText:'Saved revision 3'}).waitFor();
   const saved = (await store.get(document.id)).document;
   const [retained,placed] = saved.model.pages[0].objects;
   assert.equal(saved.model.pages[0].objects.length,2);
   assert.deepEqual(retained,original.model.pages[0].objects[0]);
   assert.notEqual(placed.assetId,retained.assetId);
+  await openStudio(page,f.url,document.id,3);
+  await imageTool.click();
+  const sheet = page.getByRole('dialog',{name:'Image',exact:true});
+  await sheet.waitFor();
+  await page.keyboard.press('Escape');
+  await sheet.waitFor({state:'hidden'});
  } finally {
+  await rm(scratch,{recursive:true,force:true});
   await browser.close();
   await f.close();
  }
@@ -319,6 +338,37 @@ test('MEDIA-PUBLISHING-PDF-LOCK-001: a committed job without a continuation resu
   const ready = (await f.db.query('SELECT id,state FROM publishing_jobs WHERE document_id=$1',[document.id])).rows;
   assert.deepEqual(ready,[{id:queued[0].id,state:'ready'}]);
  } finally {
+  await browser.close();
+  await f.close();
+ }
+});
+
+test('MEDIA-PUBLISHING-ATTACHMENTS-003: the phone downloads protected layout, page PNG and MP4', {timeout:180000}, async () => {
+ const f=await fixture({http:true,extend:mountSharedEditor});
+ const browser=await chromium.launch({headless:true});
+ try {
+  const publication=await createPublication(f,{title:'Phone attachments',size:'letter'});
+  const page=await browser.newPage({acceptDownloads:true,viewport:{width:390,height:844}});
+  await openStudio(page,f.url,publication.id);
+  await pick(page,'#document-menu','Share and export…');
+  const prefix=`/api/publishing-studio/documents/${publication.id}/revisions/1/content`;
+  const formats=[
+   ['Download layout','layout','Phone_attachments.json'],
+   ['Download page 1 PNG','preview&page=1','Phone_attachments-page-1.png'],
+   ['Download MP4','mp4','Phone_attachments.mp4'],
+  ];
+  for(const [action,query,name] of formats){
+   const [file]=await Promise.all([page.waitForEvent('download',{timeout:60000}),
+    page.getByRole('button',{name:action,exact:true}).click()]);
+   assert.equal(file.url(),f.url+prefix+'?format='+query+'&download=1');
+   assert.equal(file.suggestedFilename(),name);
+   const content=await page.request.get(f.url+prefix+'?format='+query);
+   assert.equal(content.status(),200);
+   const expected=await content.body();
+   assert.ok(expected.length>0);
+   assert.deepEqual(await readFile(await file.path()),expected);
+  }
+ }finally{
   await browser.close();
   await f.close();
  }

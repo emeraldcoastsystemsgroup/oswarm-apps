@@ -1,4 +1,5 @@
 /* CHANGE LOG: 34 | maintainer@emeraldcoastsystemsgroup.com | 1.9.17: the pinned version (the kernel fleet check's system rows). */
+/* CHANGE LOG: 35 | maintainer@emeraldcoastsystemsgroup.com | 1.9.18: the pinned version, and the processing schedule runs every two minutes with an offer that says so. */
 /* CHANGE LOG: 33 | maintainer@emeraldcoastsystemsgroup.com | 1.9.16: update pinned manifest version for BRAND-4. */
 /* CHANGE LOG: 32 | maintainer@emeraldcoastsystemsgroup.com | 1.9.9: the pinned version. */
 /* CHANGE LOG: 31 | maintainer@emeraldcoastsystemsgroup.com | Pin 1.9.8 (NAV-02): phone single-row navigation strips across Operations experience and ui/index.html. */
@@ -117,7 +118,7 @@ test('no screen points at a platform-only route', () => {
 });
 
 test('Operations owns its workspace and Test Lab catalog while preserving specialist and workflow identities', () => {
-  assert.equal(manifest.version, '1.9.17');
+  assert.equal(manifest.version, '1.9.18');
   assert.equal(manifest.ribbon.defaultView, 'operations-estate');
   assert.deepEqual(manifest.ribbon.hideFrameworkItems, ['chat','calendar','addressbook','dashboard','logs','settings','operations']);
   assert.equal(manifest.ribbon.showPlatformTools, false);
@@ -231,7 +232,9 @@ test('every Operations bot has an explicit own-scope read binding for native Jar
 
 test('first use offers only the personal recorded-alerts route, with its existing writer permission',()=>{
  const jobs=manifest.schedules.filter(job=>job.startsItself);assert.equal(jobs.length,1);
- const job=jobs[0];assert.equal(job.id,'operations-process-recorded-alerts');assert.equal(job.runsAs,'user');assert.equal(job.target,'service-route');assert.equal(job.route,'/api/intelligent-operations/pipeline/process');assert.equal(job.method,'POST');assert.deepEqual(job.body,{});assert.equal(job.bot,undefined);assert.equal(job.startsWhenConnected,undefined);
+ const job=jobs[0];assert.equal(job.id,'operations-process-recorded-alerts');assert.equal(job.runsAs,'user');assert.equal(job.target,'service-route');assert.equal(job.route,'/api/intelligent-operations/pipeline/process');assert.equal(job.method,'POST');assert.deepEqual(job.body,{});
+ assert.equal(job.cron,'*/2 * * * *','every two minutes, so the one process is free for alert deliveries between ticks; under GAP_MS (5 minutes), so a normal tick is never a schedule gap');assert.match(job.offer,/every two minutes/);
+ assert.equal(job.bot,undefined);assert.equal(job.startsWhenConnected,undefined);
  const auth=yaml.load(fs.readFileSync(path.join(root,'authorization.yaml'),'utf8'));
  const binding=auth.bindings.http.find(x=>x.method==='POST'&&x.path==='/pipeline/process');assert.deepEqual(binding.allOf,['records.write']);
  assert.ok(auth.roles.operator.grants.some(g=>g.permission==='records.write'));assert.ok(!auth.roles.reader.grants.some(g=>g.permission==='records.write'));
