@@ -5,6 +5,7 @@
 # 4 | maintainer@emeraldcoastsystemsgroup.com | Register explicit installed native-session acceptance for a dedicated empty original-owner account.
 # 5 | maintainer@emeraldcoastsystemsgroup.com | Register audio-tool-routes covering audio-editing-contract and audio-list-mixdowns over real SQLite, CAS, and DSP routes.
 # 6 | maintainer@emeraldcoastsystemsgroup.com | Register audio-list-projects, audio-read-project, audio-new-project, audio-apply-edits, audio-render-mixdown, audio-ingest-stem, audio-tts-generate, audio-live-modulate, audio-live-publish, and audio-concierge-adjust on audio-acceptance and audio-dev-shim.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Register the phone picker refusal and corrected file retry.
 version: 1
 cases:
   - id: audio-acceptance
@@ -43,6 +44,7 @@ cases:
     expected:
       - Removed saved tracks stay absent after save/reopen; empty and new sessions clear previous tracks while first Save preserves an imported draft.
       - A concurrent newly added stem survives explicit deletion, denied saves retain pending edits for retry, and oversized revisions refuse without silent truncation.
+      - MEDIA-AUDIO-IMPORT-RECOVERY-001 names an unreadable audio file beside the phone picker, keeps the saved mix, accepts a readable retry at the same path and saves the repaired mix on the phone.
       - Zero reverb and channel edits persist; real WAV and MP3 downloads independently decode to one-second stereo audio whose channel energy follows desktop and touch-phone pan edits.
     prerequisites: [runner:node-test, runtime:chromium, runtime:kernel-shared-ui, runtime:ffmpeg-ffprobe]
     sideEffects: fixture-write

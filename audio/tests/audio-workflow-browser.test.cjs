@@ -1,6 +1,7 @@
 /**
  * CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Reproduce saved-stem removal and empty-session display through the real Audio page, routes, SQLite and CAS.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Verify that a phone exposes audio import refusal and allows a corrected file at the same path.
  */
 'use strict';
 const test = require('node:test');
@@ -31,9 +32,9 @@ async function open(t, prepare) {
 }
 
 /** @description Save through the actual control and require its real committed revision response. @returns {Promise<object>} Saved project. */
-async function save(page) {
+async function save(page, button = page.locator('#btn-save-project')) {
   const [response] = await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/operations')),
-    page.locator('#btn-save-project').click()]);
+    button.click()]);
   assert.equal(response.status(), 201, await response.text());
   const { project } = await response.json();
   await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('Saved revision'));
@@ -151,5 +152,48 @@ test('desktop and touch-phone editing produce independently decoded WAV and MP3 
       for (const file of ['desktop.wav', 'desktop.mp3', 'phone.mp3']) await fs.copyFile(path.join(f.directory, file), path.join(process.env.OSHAL_AUDIO_REVIEW_PROOF_DIR, 'audio-source-' + file));
       await fs.writeFile(path.join(process.env.OSHAL_AUDIO_REVIEW_PROOF_DIR, 'audio-source-artifacts.json'), JSON.stringify({ desktop, mobile, boundary: 'Actual source page, router, SQLite and DSP; explicit local authentication fixture. Not installed acceptance.' }, null, 2));
     }
+  } finally { await context.close(); }
+});
+
+
+test('MEDIA-AUDIO-IMPORT-RECOVERY-001 names a refused file in Sources and retries the same path', { timeout: 60000 }, async t => {
+  const fixture = await open(t);
+  const original = await importedSession(fixture.page, 'Media Review Audio recovery fixture');
+  const context = await fixture.browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true,
+    extraHTTPHeaders: { authorization: 'Bearer ' + fixture.token } });
+  try {
+    await fixture.authenticate(context);
+    const phone = await context.newPage();
+    await phone.goto(fixture.base + '/api/audio/ui');
+    await phone.locator('#status').filter({ hasText: /^Loaded/ }).waitFor();
+    await phone.getByRole('button', { name: 'Sources & Voice', exact: true }).tap();
+    const picker = phone.locator('#audio-file-input');
+    const location = path.join(fixture.directory, 'corrected.wav');
+    const choose = async () => {
+      const [chooser] = await Promise.all([phone.waitForEvent('filechooser'), picker.click()]);
+      await chooser.setFiles(location);
+    };
+    await fs.writeFile(location, 'Ordinary text labelled as audio.');
+    await choose();
+    const message = phone.locator('#audio-import-status');
+    await message.filter({ hasText: /corrected\.wav.*choose another/i }).waitFor({ timeout: 4000 });
+    assert.equal(await picker.getAttribute('aria-invalid'), 'true');
+    assert.equal(await picker.inputValue(), '');
+    const retained = await fixture.call('GET', '/api/audio/editor/projects/' + original.id);
+    assert.deepEqual(retained.body.project, original);
+    await fs.writeFile(location, toneWav());
+    await choose();
+    await phone.locator('#status').filter({ hasText: /Imported "corrected\.wav"/ }).waitFor();
+    assert.equal(await message.textContent(), '');
+    assert.equal(await picker.getAttribute('aria-invalid'), null);
+    assert.equal(await phone.locator('.track-card').count(), 2);
+    const saveOnPhone = phone.getByRole('button', { name: 'Save Revision', exact: true });
+    assert.equal(await saveOnPhone.count(), 1, 'the phone exposes its own Save Revision action');
+    const saved = await save(phone, saveOnPhone);
+    assert.equal(saved.id, original.id);
+    assert.equal(saved.stems.length, 2);
+    await phone.reload();
+    await phone.locator('#status').filter({ hasText: /^Loaded/ }).waitFor();
+    assert.equal(await phone.locator('.track-card').count(), 2);
   } finally { await context.close(); }
 });

@@ -5,6 +5,7 @@
   2 | maintainer@emeraldcoastsystemsgroup.com | Apply crisp-glass design standard: single primary CTA, zero emoji SVG icons, mobile pane switcher, ADR-208 formula macros, and Cockpit concierge handoff.
   3 | maintainer@emeraldcoastsystemsgroup.com | 1.2.2 (lane mobilesweep1, the phone first-screen sweep of 2026-11-16: the first track started 617 px down a 915 px phone, 67%, under the app bar, the section tabs, a transport wrapped onto three rows, six formula macros wrapped onto four rows and the status line). The transport's controls and its tools are two groups (transport-main: Play, Pause, Stop, Record Take and the time; transport-tools: Slice, Loop 16s and the LUFS meter), which a desktop still lays out as one bar (display: contents); on a phone the tracks come right under one transport row, as in GarageBand or BandLab, and the tools, the status line and the macros (one row that scrolls sideways) follow them. Presentation only.
   4 | maintainer@emeraldcoastsystemsgroup.com | Load the saved-session controller through the existing authorized UI asset route.
+  5 | maintainer@emeraldcoastsystemsgroup.com | Show audio import recovery in its source pane and allow saving from the phone mix pane.
 -->
 <html lang="en" data-theme="midnight">
 <head>
@@ -94,8 +95,9 @@
         <div class="form">
           <label class="field">
             <span>Import audio file (.wav, .mp3, .ogg, .flac)</span>
-            <input type="file" id="audio-file-input" accept="audio/*">
+            <input type="file" id="audio-file-input" accept="audio/*" aria-describedby="audio-import-status">
           </label>
+          <p id="audio-import-status" class="status error" role="status" aria-live="polite"></p>
           <label class="field">
             <span>Instrument generator</span>
             <select id="select-instrument-type">
@@ -169,6 +171,7 @@
           <div class="button-row">
             <button id="btn-slice-at-playhead" class="btn ghost" type="button">Slice</button>
             <button id="btn-loop-all" class="btn ghost" type="button">Loop 16s</button>
+            <button id="btn-save-mobile" class="btn secondary" type="button">Save Revision</button>
           </div>
           <div class="meter-box">
             <span class="meter-label">LUFS</span>

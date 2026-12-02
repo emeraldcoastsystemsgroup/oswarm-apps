@@ -6,6 +6,7 @@
  * 1   | maintainer@emeraldcoastsystemsgroup.com | OSHAL Audio Studio multitrack workbench controller, Web Audio DSP graph, surface bridge, and revision-locked concierge integration.
  * 2   | maintainer@emeraldcoastsystemsgroup.com | Wire real CAS stem WAV reload, full 5-stage channel strip persistence, stereo Web Audio playback, file import, slice/loop/filler tools, Kokoro TTS, mic capture, and Cockpit concierge handoff.
  * 3   | maintainer@emeraldcoastsystemsgroup.com | Persist explicit track removals, clear empty/new sessions, preserve the first saved draft and zero reverb.
+ * 4   | maintainer@emeraldcoastsystemsgroup.com | Explain refused audio beside the picker, allow a same-path retry and bind the phone save action.
  */
 'use strict';
 
@@ -333,8 +334,14 @@
   const saveCurrentProjectRevision = (...args) => sessions.saveCurrentProjectRevision(...args);
 
   async function handleFileImport(ev) {
-    const file = ev.target.files?.[0];
+    const input = ev.target;
+    const file = input.files?.[0];
     if (!file) return;
+    const feedback = el('audio-import-status');
+    input.value = '';
+    input.disabled = true;
+    input.removeAttribute('aria-invalid');
+    feedback.textContent = '';
     setStatus(`Decoding "${file.name}"...`);
     try {
       const ctx = ensureAudioContext();
@@ -347,8 +354,12 @@
       syncChannelStripFromSelectedTrack();
       setMobilePane('center');
       setStatus(`Imported "${file.name}" (${(decoded.left.length / StudioState.sampleRate).toFixed(1)}s).`);
-    } catch (err) {
-      setStatus(`Import failed: ${err.message}`, true);
+    } catch {
+      setStatus('');
+      input.setAttribute('aria-invalid', 'true');
+      feedback.textContent = `Could not read "${file.name}". Choose another WAV, MP3, OGG or FLAC file and try again.`;
+    } finally {
+      input.disabled = false;
     }
   }
 
@@ -645,6 +656,7 @@
     el('btn-mod-start-mic')?.addEventListener('click', toggleMicRecording);
     el('btn-create-project')?.addEventListener('click', createNewProject);
     el('btn-save-project')?.addEventListener('click', saveCurrentProjectRevision);
+    el('btn-save-mobile')?.addEventListener('click', saveCurrentProjectRevision);
     el('btn-refresh-projects')?.addEventListener('click', fetchProjectsList);
     el('select-project-list')?.addEventListener('change', (e) => { if (e.target.value) loadProjectById(e.target.value); });
     el('audio-file-input')?.addEventListener('change', handleFileImport);

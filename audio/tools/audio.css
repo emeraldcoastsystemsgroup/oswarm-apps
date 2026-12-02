@@ -6,6 +6,7 @@
  * 1   | maintainer@emeraldcoastsystemsgroup.com | OSHAL Screen Standard 3-pane workbench stylesheet for Audio Studio deriving all colors from surface-themes.css tokens.
  * 2   | maintainer@emeraldcoastsystemsgroup.com | Apply crisp-glass design standard: opaque surfaces, 1px hairline borders, 10px/14px radii, mobile pane tabs, >=44px touch targets, and zero horizontal overflow.
  * 3   | maintainer@emeraldcoastsystemsgroup.com | 1.2.2 (lane mobilesweep1): a phone opens on the tracks. The app bar is one slim row (a back arrow, the session's name, its revision; Today's bar already says Audio Studio), the transport is one row (Play, then Pause, Stop and Record as icons, the time), and the tracks follow it; Slice, Loop and the LUFS meter, the status line and the six formula macros (one row that scrolls sideways) come after the tracks. The first track moves from 617 px (67%) to under a quarter of the screen. The desktop bar is unchanged (the two transport groups are display: contents there).
+ * 4   | maintainer@emeraldcoastsystemsgroup.com | Show the phone save action and keep empty import feedback out of the layout.
  */
 
 * {
@@ -319,6 +320,20 @@ button:focus-visible {
   color: var(--error, #f87171);
 }
 
+#audio-import-status {
+  color: var(--text-primary, #e6e6ef);
+  font-weight: 600;
+}
+
+#audio-import-status:empty {
+  position: absolute;
+  min-height: 0;
+}
+
+#btn-save-mobile {
+  display: none;
+}
+
 .transport-bar,
 .macro-strip {
   display: flex;
@@ -541,6 +556,10 @@ tbody tr:hover {
 
   .wb-bar .actions {
     display: none;
+  }
+
+  #btn-save-mobile {
+    display: inline-flex;
   }
 
   .mobile-pane-tabs {
