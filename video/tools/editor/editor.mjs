@@ -14,6 +14,7 @@
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.14.5 (CREATE-TOOL-VIDEO-02): wire #projectAspectRatio selector and startNew aspect-ratio options with undoable edits, autosave and preview sync.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | 1.14.6 (CREATE-TOOL-VIDEO-04, -09, -12): load and place owned uploaded media library items, adopt non-destructive revision restores, and wire Duplicate clip for v1 segments.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | Keep a focused project name through editor refreshes and commit it with Enter or on save.
+ * 12 | maintainer@emeraldcoastsystemsgroup.com | Keep upload refusal guidance in reach of the Add media file controls while the sheet is open.
  */
 import {readVideoArtifact} from './artifact-import.mjs';
 import {bindVideoFoundation} from './editor-foundation-adapter.mjs';
@@ -56,7 +57,11 @@ const draftKey = () => `video-editor-draft:${state.projectId ?? 'new'}`;
 
 function setStatus(text) { $('status').textContent = text; }
 function showError(text) { $('error').textContent = text; $('error').hidden = false; }
-function hideError() { $('error').hidden = true; $('conflictActions').hidden = true; }
+function hideError() {
+  $('error').hidden = true;
+  $('conflictActions').hidden = true;
+  $('mediaUploadError').hidden = true;
+}
 
 /** The draft is a per-browser convenience: storage may be unavailable, and the in-memory draft stays authoritative. */
 function persistDraft() {
@@ -162,7 +167,18 @@ function sourceOf(media, name) {
 }
 
 async function uploadFile(kind, input) {
-  const file=input.files?.[0];input.value='';if(file)await uploadMediaFile(kind,file);
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    await uploadMediaFile(kind, file);
+  } catch (error) {
+    if (input.closest('dialog[open]')) {
+      const feedback = $('mediaUploadError');
+      feedback.hidden = false;
+      feedback.textContent = describe(error);
+    }
+  }
 }
 async function uploadMediaFile(kind,file,expectedHash) {
   const epoch=state.draftEpoch;
@@ -432,8 +448,8 @@ function wireProject() {
   $('refreshMotionJobs').addEventListener('click',readyMotionJobs);
   $('motionRender').addEventListener('change',render);
   $('motionImportForm').addEventListener('submit',importMotion);
-  $('addClip').addEventListener('change', event => {void uploadFile('video', event.target).catch(()=>{});});
-  $('addBed').addEventListener('change', event => {void uploadFile('audio', event.target).catch(()=>{});});
+  $('addClip').addEventListener('change', event => { void uploadFile('video', event.target); });
+  $('addBed').addEventListener('change', event => { void uploadFile('audio', event.target); });
   $('undo').addEventListener('click', undo); $('redo').addEventListener('click', redo);
   $('saveProject').addEventListener('click', () => save());
   $('saveAsNew').addEventListener('click', () => save(true));

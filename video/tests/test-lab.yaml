@@ -369,6 +369,7 @@ cases:
       - Enter commits the project name at phone width and the name persists with an aspect-ratio change after reloading.
       - Long title glyphs fit the preview on desktop and phone, and the preview uses the same canvas-relative font size as export.
       - Two clips and a music file come in through the native file picker; trim, split at the playhead (S) and reorder ([ and ]) on the keyboard give exactly the saved segments, with a title, clip volume and music volume.
+      - "MEDIA-VIDEO-ADD-MEDIA-ERROR-001: On a touch phone, Add media announces the refused format beside its file controls. Retrying with H.264 MP4 clears the warning and adds exactly one clip to the same draft."
       - Undo and redo step one edit at a time; save, reload and reopen show the same edit; export and preview finish and offer their files.
       - The unsaved draft survives a live theme change, a failed save, a reload and a conflict, and can be saved as a new project without touching the other save.
       - Every portal palette keeps readable heading, status and button contrast, and a 390 px phone layout has no horizontal scrolling with every control in reach.

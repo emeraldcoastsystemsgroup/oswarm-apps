@@ -710,7 +710,7 @@
       "suite": "ai-creative",
       "displayName": "Portrait Studio",
       "description": "Turn your own photo of a person or a pet into a portrait worth framing: a professional headshot, a character portrait with the face in a themed costume and scene, or one group scene with every face from a single photo. It keeps your original photos and saved projects, where you can edit each face crop and the generation settings, and hands finished portraits to the image editor.",
-      "version": "1.17.13",
+      "version": "1.17.14",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],
@@ -1065,7 +1065,7 @@
       "suite": "ai-creative",
       "displayName": "Camera Ops",
       "description": "Remote camera control \u2014 connect to a GoPro (and other Wi-Fi/USB cameras) and drive it: start/stop recording, take photos, switch modes, change settings, and run a low-latency preview. A control concierge turns natural language into one validated command; a human confirms anything destructive. Sim engine built in, real GoPro (Open GoPro HTTP) at the camera node. Does not read SmartThings devices, smart-home cameras, or refrigerator/appliance interior cameras (Smart Home handles those).",
-      "version": "1.2.8",
+      "version": "1.2.9",
       "dependencies": {
         "apps": [],
         "tools": [],
@@ -1375,7 +1375,7 @@
       "suite": "ai-creative",
       "displayName": "Video Studio",
       "description": "Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor.",
-      "version": "1.14.15",
+      "version": "1.14.16",
       "theme": "graphite",
       "dependencies": {
         "apps": [],

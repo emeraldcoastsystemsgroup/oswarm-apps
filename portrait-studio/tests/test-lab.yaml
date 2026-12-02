@@ -7,6 +7,7 @@
 # 3 | maintainer@emeraldcoastsystemsgroup.com | Name Tier-B API tool portrait-studio-source-list on its backing durable-source-projects case (AGY-24).
 # 4 | maintainer@emeraldcoastsystemsgroup.com | Register real browser recovery for unreadable photos while keeping an existing crop.
 # 5 | maintainer@emeraldcoastsystemsgroup.com | Check that the phone toolbar cannot clip a wrapped photo warning.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Register live local generation, protected PNG verification and the reopened Create image layer.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -20,6 +21,34 @@ cases:
     sideEffects: none
     isolation: { mode: none }
     limits: { timeoutMs: 15000 }
+    installation: never
+  - id: installed-generated-portrait-handoff
+    name: Generate a private portrait and reopen it in Create
+    purpose: >-
+      Exercise the signed-in generation of one approved synthetic portrait using the configured local model.
+      Verify the actual downloaded and protected original, then save and reopen its exact image in Create.
+    level: live
+    runner:
+      kind: external
+      scope: package
+      files: [tests/installed-generated-portrait-handoff.md, tests/verify-generated-portrait-handoff.mjs]
+    expected:
+      - MEDIA-PORTRAIT-GENERATED-HANDOFF-004 finishes one owned portrait from the approved synthetic input and independently decodes the downloaded original.
+      - The browser download matches the protected Portrait PNG. The reopened Create project contains one editable image layer with the same decoded pixels and dimensions.
+      - A separate ungranted identity is refused on both protected originals. The owned portrait, receiving project and fixture sessions are retired after verification.
+    prerequisites:
+      - install:portrait-studio
+      - install:create
+      - browser:chromium
+      - credential:portrait-acceptance-owner
+      - provider:approved-local-portrait
+      - runtime:portrait-model-capacity
+      - runtime:canonical-store-toolchain
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: Retire the exact disposable Portrait record and Create project, revoke fixture sessions, remove temporary local copies, and close only the fixture tabs.
+    limits: {timeoutMs: 360000, maxMemoryMb: 1024}
     installation: never
   - id: catalog-invariants
     name: Style catalog and prompt assertions

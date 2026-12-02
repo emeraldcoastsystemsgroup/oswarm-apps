@@ -10,6 +10,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Video 1.13.0 (the oshal design standard): the export controls are pressed in the Export sheet the app row's Export opens, Duplicate and Delete project come from the Project menu, Delete project asks in the page (no native confirm), the first status is "Ready.", on a phone a tapped clip adjusts in a sheet from the tool row, and the contrast check reads a colour the design tokens mix (color(srgb …), channels 0 to 1).
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Compare actual title preview bounds and font scale with the compiled export on desktop and phone.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Confirm an entered project name on a phone before any other control takes focus.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | A refused upload explains the format in the open Add media sheet and a compatible retry keeps the draft.
  */
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -165,6 +166,31 @@ test('a storage refusal on upload says why and keeps the edits', async t => {
   assert.equal(await page.locator('#error').textContent(),
     'The video editor cannot store files right now, so nothing was added or changed. Try again in a minute.');
   assert.deepEqual(await segments(page), [], 'nothing was added to the timeline');
+  assert.deepEqual(errors, []);
+});
+
+test('the phone Add media sheet explains a refused format and allows a retry', async t => {
+  const { page, errors } = await openSourceEditor(t, browser, database, {
+    viewport: { width: 390, height: 844 },
+    device: { isMobile: true, hasTouch: true },
+  });
+  await page.locator('#projectName').fill('Camera recording');
+  await page.locator('#projectName').press('Enter');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Add media' });
+  const picker = sheet.locator('#addClip');
+  const feedback = sheet.getByRole('alert');
+  await picker.setInputFiles({ name: 'Camera.webm', mimeType: 'video/webm', buffer: Buffer.from([0x1a, 0x45, 0xdf, 0xa3]) });
+  await status(page, 'Upload failed. Your edits are still here.');
+  await feedback.filter({ hasText: 'use an H.264 MP4 clip' }).waitFor({ timeout: 3500 });
+  assert.deepEqual(await segments(page), []);
+
+  await picker.setInputFiles(file('Camera.mp4', 'video', clipProbe({ seconds: 3 })));
+  await status(page, 'Camera.mp4 added.');
+  await feedback.waitFor({ state: 'hidden' });
+  await sheet.getByRole('button', { name: 'Done', exact: true }).click();
+  assert.equal(await page.locator('#projectName').inputValue(), 'Camera recording');
+  assert.equal((await segments(page)).length, 1);
   assert.deepEqual(errors, []);
 });
 

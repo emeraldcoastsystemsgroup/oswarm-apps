@@ -37,6 +37,7 @@
 # 1.17.12 | maintainer@emeraldcoastsystemsgroup.com | Report unreadable photos beside the File picker without replacing the current crop.
 # 15 | maintainer@emeraldcoastsystemsgroup.com | 1.17.13 keeps the photo recovery message and retry action above the phone toolbar.
 # 16 | maintainer@emeraldcoastsystemsgroup.com | 1.17.13 opens the saved-photo-source library from a fresh document menu.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | 1.17.14 registers live generated portrait and Create handoff acceptance.
 name: portrait-studio
 suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -51,7 +52,7 @@ rating:
       degrade: disable
 displayName: Portrait Studio
 description: "Turn your own photo of a person or a pet into a portrait worth framing: a professional headshot, a character portrait with the face in a themed costume and scene, or one group scene with every face from a single photo. It keeps your original photos and saved projects, where you can edit each face crop and the generation settings, and hands finished portraits to the image editor."
-version: 1.17.13
+version: 1.17.14
 chatBot: portrait-artist
 status: active
 # Deployment-wide tile visibility (the little-monsters lesson: person-scope hid
