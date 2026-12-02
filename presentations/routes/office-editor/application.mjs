@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Give explicit saved TXT downloads a file MIME type through the native response boundary.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Serve structured Office editing through original-person routes shared by browser and approval-held assistant operations.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 2.19.0: serve design.mjs, the editor's design-standard layer (app row, bottom bar, sheets and menus), from the same fixed asset list under the same view permission.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 2.20.0 (RP-OFF-01..07): serve collaboration and find UI modules, expose highlight/comment/tracked-change operations in CONTRACT, and mount sharing and collaborator routes.
@@ -71,8 +72,24 @@ export function createOfficeEditorRoutes(ctx){
  route('post','/import/inspect','read',async(req,res,store)=>res.json(await store.inspect(req.body)),fileBody);
  route('post','/import','create',async(req,res,store)=>res.status(201).json(await store.import(req.body)),jsonBody);
  route('get','/documents/:id/original','export',async(req,res,store)=>{const result=await store.original(req.params.id);res.setHeader('Content-Type',result.mime);res.setHeader('Content-Disposition',attachment(result.name));res.setHeader('Cache-Control','private, no-store');res.send(result.bytes);});
- route('get','/documents/:id/revisions/:revision/content','export',async(req,res,store)=>{const result=await store.export(req.params.id,integer(Number(req.params.revision),1,100),req.query.format);res.setHeader('Content-Type',result.mime);res.setHeader('Content-Disposition',attachment(result.name));res.setHeader('Cache-Control','private, no-store');res.send(result.bytes);});
- route('get','/documents/:id/export','export',async(req,res,store)=>{const revision=integer(Number(req.query.revision),1,100),result=await store.export(req.params.id,revision,req.query.format);res.json({status:'ready',id:req.params.id,revision,bytes:result.bytes.length,mime:result.mime,downloadUrl:`/api/presentations/editor/documents/${req.params.id}/revisions/${revision}/content?format=${req.query.format??result.name.split('.').at(-1)}`});});
+ route('get','/documents/:id/revisions/:revision/content','export',async(req,res,store)=>{
+  const result=await store.export(req.params.id,integer(Number(req.params.revision),1,100),req.query.format);
+  // Native package responses carry Content-Type through the bridge. An explicit
+  // TXT download must remain a file even when the attachment header is absent.
+  const mime=req.query.format==='txt'&&req.query.download==='1'?'application/octet-stream':result.mime;
+  res.setHeader('Content-Type',mime);
+  res.setHeader('Content-Disposition',attachment(result.name));
+  res.setHeader('Cache-Control','private, no-store');
+  res.send(result.bytes);
+ });
+ route('get','/documents/:id/export','export',async(req,res,store)=>{
+  const revision=integer(Number(req.query.revision),1,100);
+  const result=await store.export(req.params.id,revision,req.query.format);
+  const format=req.query.format??result.name.split('.').at(-1);
+  const suffix=format==='txt'?'&download=1':'';
+  const downloadUrl=`/api/presentations/editor/documents/${req.params.id}/revisions/${revision}/content?format=${encodeURIComponent(format)}${suffix}`;
+  res.json({status:'ready',id:req.params.id,revision,bytes:result.bytes.length,mime:result.mime,downloadUrl});
+ });
  return router;
 }
 function attachment(name){return'attachment; filename="'+String(name).replace(/[^A-Za-z0-9_. -]/g,'_').slice(0,180)+'"';}

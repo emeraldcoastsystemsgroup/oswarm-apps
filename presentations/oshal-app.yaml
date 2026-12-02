@@ -70,6 +70,7 @@
 # 37 | maintainer@emeraldcoastsystemsgroup.com | 2.20.18: register the connected brief receiver before the cockpit iframe load event.
 # 38 | maintainer@emeraldcoastsystemsgroup.com | 2.20.20: lay out PDF text with the glyph advances of the selected standard font.
 # 39 | maintainer@emeraldcoastsystemsgroup.com | 2.20.21: preserve the original title of an editable Word import.
+# 40 | maintainer@emeraldcoastsystemsgroup.com | 2.20.22: download Office exports through the protected URL for the exact saved revision.
 name: presentations
 suite: ai-productivity   # ADR-097: primary catalog shelf (tools keep their own category:)
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -94,7 +95,7 @@ rating:
       degrade: template
 displayName: AI Office
 description: "Edit PowerPoint slides, Word documents and Excel workbooks in place, with selectable content, typed properties, revision history, real Office exports and a pinned Concierge."
-version: 2.20.21
+version: 2.20.22
 chatBot: deck-builder
 lastingStorage: true
 testing:

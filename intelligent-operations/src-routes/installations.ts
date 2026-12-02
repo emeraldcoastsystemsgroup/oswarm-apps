@@ -1,3 +1,4 @@
+/** CHANGE LOG: 14 | maintainer@emeraldcoastsystemsgroup.com | 1.9.17 (kernel SYS-7 and MON-1): a row can be one Open Swarm system reported by the kernel's fleet check. readingsOf keeps the system readings system-checks.ts bounds (kernel commits, distance from production, Store snapshot, refused runs, readiness, no_answer, heartbeat_seconds); assess adds the Ready, Version, Store snapshot and Scheduled jobs checks only when a heartbeat carries them, and shows a check its producer could not read as a problem with the reason; a row's late and silent marks follow its own reporting interval (lateOf, silentOf), so a five-minute producer is late after 7.5 minutes and silent after 15, and every other row keeps 3 and 10. */
 /** CHANGE LOG: 13 | maintainer@emeraldcoastsystemsgroup.com | 1.9.15: an installation's open buckets (openBuckets, up to the last hour of 15-minute summaries) close into the day table once an hour, at a moment of the hour set by its source id (nextCloseAt), in one read and one write per day. 1.9.12 closed a bucket on the first report of each new slot, so every installation wrote its day row in the same minute four times an hour; on Roger's production kernel six closes of about 20 s each held Operations' one slot through 01:29-01:32Z on 2026-12-01 and three ticks were refused. A row from 1.9.12-1.9.14 (openBucket) is read as one open bucket; charts and Disconnect take every open bucket. */
 /** CHANGE LOG: 12 | maintainer@emeraldcoastsystemsgroup.com | 1.9.14: a periodic installation scan that repeats the last one (same health and containers) is kept two hours, a scan that records a change two days. Every ten minutes each installation wrote a full scan for the 15-minute freshness Topology and correlation use, and two days of them were 916 rows, 7.5 MB, in Roger's operations_topology_scans (2026-11-30); on the native kernel any statement over that table reads all of it, and the evidence capture's topology read took 27 s in a tick at 00:30Z (index 14.6 s, scans 5.5 s, commit 7.0 s), which alone could pass the tick's minute. A change scan is marked installation-change-; scans written before 1.9.14 carry no mark and are pruned as refreshes, so Topology at a time more than two hours back no longer shows an installation's history from before this release. The newest scan of each installation is always kept, so Systems, Topology now, correlation and evidence read the same graph. */
 /** CHANGE LOG: 11 | maintainer@emeraldcoastsystemsgroup.com | 1.9.12: a heartbeat is cheap. On Roger's production kernel (2026-11-30, 22:01-22:31Z) Operations' one runtime was past full: 132 webhooks in 30 minutes, 67 dropped at 60 s without running, the 54 that ran spent 16.5 s each in SQL, and the per-minute tick was refused 20 times. The native kernel loads a whole table for each statement, and a beat read and rewrote its day row in operations_installation_days (1.6 MB) every time. Now a beat adds to the open 15-minute bucket kept in the installation's own row and touches the day table only when it starts a new slot, closing the old bucket there in the same transaction (merged with what 1.9.11 wrote for that slot); the charts merge the open bucket, and Disconnect closes it before the row goes. The old-row move runs only when a bucket closes; a beat with no readings (a desk's) reads no stream; the readings go in one INSERT per bank and skip the duplicate reads (they are stamped with this moment); the installation scan skips its duplicate reads and prunes at most hourly; the scan's marks and the feed note are one write. An unchanged beat in the same slot is now three statements on the config table, where it was eight with two on the day table. */
@@ -15,10 +16,13 @@
 import {processingTransaction} from './pipeline';
 import {configureStream,ingestTelemetry} from './telemetry-store';
 import {saveScan} from './topology-store';
+import {SYSTEM_NUMBERS,SYSTEM_CHECKS,systemText,systemChecks,unanswered,cadenceMs,keptOnSystemCard} from './system-checks';
 
 export const HEARTBEAT='InstallationHeartbeat',SILENT='InstallationSilent';
 /** Late on screen after 3 minutes; silent after 10, so a Spark restart or a dropped delivery never pages anyone. */
 export const LATE_MS=180000,SILENT_MS=600000,GAP_MS=300000;
+/** A row whose producer says it reports less often (heartbeat_seconds, system-checks.ts cadenceMs) is late after one and a half of its own intervals and silent after three, never sooner than the defaults. */
+export const lateOf=row=>Math.max(LATE_MS,1.5*cadenceMs(row?.readings?.values)),silentOf=row=>Math.max(SILENT_MS,3*cadenceMs(row?.readings?.values));
 /** For a heartbeat that does not carry what Prometheus is firing: a held resolve waits this long after reports resume, the longest critical `for` (10 minutes) plus Alertmanager's 5-minute group, with room to spare. */
 export const CONFIRM_MS=1200000;
 /** Prometheus has evaluated every rule group by then. An alert must also stay unlisted this long before the watch clears it, because a heartbeat can be about 90 s older than an alert that fires with no `for`. */
@@ -87,13 +91,14 @@ function origin(raw){try{const url=new URL(String(raw));return ['http:','https:'
 /** @description The heartbeat's annotations as bounded readings: known keys only, finite numbers only, a missing or malformed value simply absent, so a check says "not reported" and never invents one. @param annotations The alert's annotations, producer-supplied. @returns Numbers, containers, targets, the host name and the public origin. */
 export function readingsOf(annotations){
  const a=annotations&&typeof annotations==='object'&&!Array.isArray(annotations)?annotations:{},values={};
- for(const key of NUMBERS){const raw=a[key];if(typeof raw!=='string'||!raw.trim())continue;const n=Number(raw.trim());if(Number.isFinite(n))values[key]=n;}
+ for(const key of [...NUMBERS,...SYSTEM_NUMBERS]){const raw=a[key];if(typeof raw!=='string'||!raw.trim())continue;const n=Number(raw.trim());if(Number.isFinite(n))values[key]=n;}
  const containers=pairs(a.containers);
  if(Object.keys(containers).length)values.containers_running=Object.values(containers).filter(v=>v===1).length;
- return {values,containers,targets:pairs(a.targets),alerts:alertList(a.alerts),host:bounded(a.host,128),url:origin(a.site_url),...(typeof a.reports==='string'?{reports:reportedChecks(a.reports)}:{})};
+ const system=systemText(a);
+ return {values,containers,targets:pairs(a.targets),alerts:alertList(a.alerts),host:bounded(a.host,128),url:origin(a.site_url),...(typeof a.reports==='string'?{reports:reportedChecks(a.reports)}:{}),...(system?{system}:{})};
 }
 /** The checks a heartbeat says its producer reads: known check ids only, each once. */
-const CHECK_IDS=['site','kernel','postgres','containers','disk','memory','processor','backup','offsite','updates','monitoring'];
+const CHECK_IDS=['site','kernel','postgres','containers','disk','memory','processor','backup','offsite','updates','monitoring',...SYSTEM_CHECKS];
 function reportedChecks(raw){return [...new Set(raw.trim().split(/\s+/).filter(id=>CHECK_IDS.includes(id)))];}
 const THRESHOLDS_MAX=4096;
 /** @description The probe's threshold file as one heartbeat reported it: the thresholds annotation parsed as a JSON object (at most 4 KiB, scalars and one level of objects, no hostile keys) and thresholds_file as the path it was read from. Anything else is null: the package never reads a host file and never invents a threshold. @param annotations The alert's annotations. @param at When the beat arrived. @returns {reportedAt,file,body} or null. */
@@ -133,8 +138,12 @@ export function assess(readings){
  // A producer that says what it reads (the OpenTelemetry route) is judged on that: the rest is not reported, not missing.
  const reads=Array.isArray(readings?.reports)?new Set(readings.reports):null;
  if(reads)for(const c of checks)if(!reads.has(c.id))Object.assign(c,{state:'unknown',reading:'Not reported by its collector'});
+ // A system's own checks (system-checks.ts) follow, and a check its producer could not read is a problem with the reason.
+ // A system the fleet check reports says which checks it reads; the ones it does not read are left off its card.
+ const systemRow=Boolean(reads)&&SYSTEM_CHECKS.some(id=>reads.has(id));
+ const all=unanswered([...(systemRow?checks.filter(c=>keptOnSystemCard(c,reads,readings)):checks),...systemChecks(readings,reads)],readings);
  const core=c=>CORE.includes(c.id)&&(!reads||reads.has(c.id));
- return {health:checks.some(x=>x.state==='bad')?'degraded':checks.every(x=>x.state==='unknown')||checks.some(x=>x.state==='unknown'&&core(x))?'unknown':'healthy',checks};
+ return {health:all.some(x=>x.state==='bad')?'degraded':all.every(x=>x.state==='unknown')||all.some(x=>x.state==='unknown'&&core(x))?'unknown':'healthy',checks:all};
 }
 
 /** The 15-minute slot a moment falls in: its UTC day and the slot's first minute of that day. */
@@ -228,7 +237,7 @@ export async function recordBeat(pool,owner,source,mapping,alert,clock=Date.now)
  }
  const label=alert?.labels?.[mapping.idLabel],resourceId=typeof label==='string'&&label?label:mapping.scope,readings=readingsOf(alert?.annotations),{health}=assess(readings);
  const {record,silence,closed}=await processingTransaction(pool,async c=>{
-  const previous=await held(c,owner,id),resumed=previous?.lastHeardAt&&(previous.state==='silent'||previous.heartbeatEndedAt||now-Date.parse(previous.lastHeardAt)>=LATE_MS),silence=previous?.state==='silent'?{fingerprint:previous.silenceFingerprint,since:previous.silentSince,resourceId:previous.resourceId,minutes:Math.max(1,Math.round((now-Date.parse(previous.silentSince))/60000)),endedAt:new Date(now-1).toISOString()}:null;
+  const previous=await held(c,owner,id),resumed=previous?.lastHeardAt&&(previous.state==='silent'||previous.heartbeatEndedAt||now-Date.parse(previous.lastHeardAt)>=lateOf(previous)),silence=previous?.state==='silent'?{fingerprint:previous.silenceFingerprint,since:previous.silentSince,resourceId:previous.resourceId,minutes:Math.max(1,Math.round((now-Date.parse(previous.silentSince))/60000)),endedAt:new Date(now-1).toISOString()}:null;
   const notices=[...(previous?.notices||[]).filter(n=>!(silence&&String(n.id).startsWith('silent-'))),...(silence?[{id:'recovered-'+at,at,text:source.name+' is reporting again after '+silence.minutes+' minutes of silence.'}]:[])].slice(-MAX_NOTICES);
   const owedResolves=[...(previous?.owedResolves||[]),...(silence?[{fingerprint:silence.fingerprint,since:silence.since,resourceId:silence.resourceId,endedAt:silence.endedAt}]:[])].slice(-MAX_OWED);
   const record={sourceId:source.id,name:source.name,scope:mapping.scope,resourceId,firstHeardAt:previous?.firstHeardAt||at,lastHeardAt:at,beats:(previous?.beats||0)+1,state:'reporting',silentSince:null,silenceFingerprint:null,alarmOwed:false,silenceDeliveryId:null,heartbeatEndedAt:null,resumedAt:resumed?at:previous?.resumedAt||null,uptimeMovedAt:readings.values.prom_uptime!==previous?.readings?.values?.prom_uptime?at:previous?.uptimeMovedAt||at,readings,health,alerts:previous?.alerts||{},notices,owedResolves,lastScanAt:previous?.lastScanAt||null,lastScanSignature:previous?.lastScanSignature||null,lastScanPrunedAt:previous?.lastScanPrunedAt||null,feedError:previous?.feedError||null,thresholds:thresholdsOf(alert?.annotations,at)||previous?.thresholds||null};
@@ -254,14 +263,14 @@ const has=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
 /** Prometheus can be believed: reports are arriving and it is seen moving, it has been up long enough to have evaluated every rule, it lists at least its own heartbeat, and every exporter answers. */
 function promLooking(row,now){
  const targets=row?.readings?.targets||{},uptime=row?.readings?.values?.prom_uptime;
- return Object.keys(row?.readings?.alerts||{}).length>0&&now-Date.parse(row?.uptimeMovedAt)<UPTIME_STALE_MS&&Number.isFinite(uptime)&&uptime>=SETTLED_S&&!BLINDING.some(job=>targets[job]===0)&&row.state!=='silent'&&!row.heartbeatEndedAt&&now-Date.parse(row.lastHeardAt)<LATE_MS;
+ return Object.keys(row?.readings?.alerts||{}).length>0&&now-Date.parse(row?.uptimeMovedAt)<UPTIME_STALE_MS&&Number.isFinite(uptime)&&uptime>=SETTLED_S&&!BLINDING.some(job=>targets[job]===0)&&row.state!=='silent'&&!row.heartbeatEndedAt&&now-Date.parse(row.lastHeardAt)<lateOf(row);
 }
 /** @description Whether a resolve delivered now can be believed. When Prometheus dies or restarts Alertmanager times out its alerts about 4 minutes later and delivers them as resolved, whatever the site is doing, and past that an exporter that stays dead ends what it held. So a heartbeat carrying what Prometheus has firing or pending decides: the alert must be off that list, from a Prometheus that is settled and reads every exporter. A heartbeat without the list can only say Prometheus stopped; a row with no heartbeat has nothing to doubt with. @param row The installation's row. @param now Milliseconds now. @param alert The delivered resolve. @returns True when the resolve must wait. */
 export function recoveryDoubted(row,now,alert){
  if(!row?.lastHeardAt)return false;
  const listed=listedNow(row);
  if(listed)return !promLooking(row,now)||has(listed,alertKey(alert?.labels?.alertname,alert?.labels?.service));
- return row.state==='silent'||Boolean(row.heartbeatEndedAt)||now-Date.parse(row.lastHeardAt)>=LATE_MS;
+ return row.state==='silent'||Boolean(row.heartbeatEndedAt)||now-Date.parse(row.lastHeardAt)>=lateOf(row);
 }
 /** @description Keep what is firing on this installation from the alerts just delivered: a repeat refreshes it, a resolve removes it, and an alert no repeat refreshed for 9 hours (the repeat is every 4) falls off when read. A resolve for a row that does not exist makes no card: stop watching had removed it and the server has nothing to say. @param alerts The delivered non-heartbeat alerts. @param results Their intake results, index for index. */
 export async function noteAlerts(pool,owner,source,mapping,alerts,results,clock=Date.now){
@@ -298,7 +307,7 @@ export async function clearedAlerts(pool,owner,source,mapping,row,now){
  const entries=Object.entries(row?.alerts||{}),listed=listedNow(row);if(!entries.length)return [];
  const ready=(fingerprint,a)=>({fingerprint,seenAt:a.lastSeenAt,alert:closingAlert(mapping,row,fingerprint,a,now)});
  if(!listed){
-  if(!row.lastHeardAt||row.state==='silent'||row.heartbeatEndedAt||now-Date.parse(row.lastHeardAt)>=LATE_MS)return [];
+  if(!row.lastHeardAt||row.state==='silent'||row.heartbeatEndedAt||now-Date.parse(row.lastHeardAt)>=lateOf(row))return [];
   const back=Date.parse(row.resumedAt)||0;
   return entries.filter(([,a])=>a.heldResolve&&now-Math.max(Date.parse(a.heldResolve.at),back)>=CONFIRM_MS).map(([f,a])=>ready(f,a));
  }
@@ -336,7 +345,7 @@ export async function watchClock(pool,owner,now){
   return graceUntil;
  });
 }
-const owedAlarm=(row,now)=>Boolean(row?.lastHeardAt)&&(row.state==='silent'?row.alarmOwed===true:now-Date.parse(row.lastHeardAt)>=SILENT_MS);
+const owedAlarm=(row,now)=>Boolean(row?.lastHeardAt)&&(row.state==='silent'?row.alarmOwed===true:now-Date.parse(row.lastHeardAt)>=silentOf(row));
 /** @description Mark one installation silent once, and keep answering with it until its event is on record: the claim commits first so the card and the notice never depend on the event, and settleSilence ends the debt. Read outside a transaction first, so a tick that owes nothing writes nothing. @returns The record while its alarm is owed, else null. */
 export async function claimSilence(pool,owner,source,now,fingerprintOf){
  if(!owedAlarm(await installationRow(pool,owner,source.id),now))return null;
@@ -403,7 +412,7 @@ function series(rows,days){
 /** The standing every reader agrees on: computed from the age, so the card does not wait for the tick. */
 function standing(record,now){
  const last=Date.parse(record.lastHeardAt),age=Number.isFinite(last)?Math.max(0,now-last):null;
- return {age,state:age===null?'never':record.state==='silent'||age>=SILENT_MS?'silent':age>=LATE_MS?'late':'reporting'};
+ return {age,state:age===null?'never':record.state==='silent'||age>=silentOf(record)?'silent':age>=lateOf(record)?'late':'reporting'};
 }
 /** @description What a row reads as now: reporting, late, silent or never. Stopping the watch asks this, not the page. */
 export function installationState(record,now){return standing(record,now).state;}
@@ -414,7 +423,7 @@ function firingOf(record,name,state,now){
 }
 function view(record,source,now,history,days){
  const {age,state}=standing(record,now),assessed=assess(record.readings);
- return {sourceId:source.id,name:source.name,environment:source.environment,state,lastHeardAt:record.lastHeardAt||null,ageSeconds:age===null?null:Math.round(age/1000),lateAfterSeconds:LATE_MS/1000,silentAfterSeconds:SILENT_MS/1000,firstHeardAt:record.firstHeardAt||null,reports:record.beats||0,silentSince:record.silentSince||(state==='silent'?record.lastHeardAt:null),heartbeatEndedAt:record.heartbeatEndedAt||null,host:record.readings?.host||null,url:record.readings?.url||null,health:state==='silent'||state==='never'?'unknown':assessed.health,checks:state==='never'?assessed.checks.map(c=>({...c,state:'unknown',reading:'Not reported'})):assessed.checks,uptimeSeconds:record.readings?.values?.boot_seconds??null,feedError:record.feedError||null,thresholds:record.thresholds||null,
+ return {sourceId:source.id,name:source.name,environment:source.environment,state,lastHeardAt:record.lastHeardAt||null,ageSeconds:age===null?null:Math.round(age/1000),lateAfterSeconds:lateOf(record)/1000,silentAfterSeconds:silentOf(record)/1000,firstHeardAt:record.firstHeardAt||null,reports:record.beats||0,silentSince:record.silentSince||(state==='silent'?record.lastHeardAt:null),heartbeatEndedAt:record.heartbeatEndedAt||null,host:record.readings?.host||null,url:record.readings?.url||null,health:state==='silent'||state==='never'?'unknown':assessed.health,checks:state==='never'?assessed.checks.map(c=>({...c,state:'unknown',reading:'Not reported'})):assessed.checks,uptimeSeconds:record.readings?.values?.boot_seconds??null,feedError:record.feedError||null,thresholds:record.thresholds||null,
   firing:firingOf(record,source.name,state,now),
   history:{days,bucketMinutes:15*days,since:now-days*86400000,now,series:series(history,days)}};
 }

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "repository_id": 1478574078,
-  "source_commit": "d7cf09c974d5f794f964821164df3ea36b06782d",
+  "source_commit": "bbd4f4c786946fa978485cb103dce42aec59d122",
   "packages": 90,
   "boundary": "sanitized native application snapshot; no source history"
 }

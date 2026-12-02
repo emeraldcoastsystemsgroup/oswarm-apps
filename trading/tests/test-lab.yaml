@@ -1,3 +1,4 @@
+# CHANGE LOG: 49 | maintainer@emeraldcoastsystemsgroup.com | Review of 1.62.8 (S1295): assignment-borrowing-rule runs every case against the shipped route and against the route compiled from its TypeScript source, and covers a version 2 strategy saved above 100%.
 # CHANGE LOG: 48 | maintainer@emeraldcoastsystemsgroup.com | 1.62.8: register assignment-borrowing-rule (`tests/native-portfolio-assignment-rule.test.js`).
 # CHANGE LOG: 47 | maintainer@emeraldcoastsystemsgroup.com | 1.62.7 review: strategy-lookup-brief states the saved-only accountClass with the borrowing rule for older strategies, the kept Congress caveat, the measured last fallbacks, the refused id given twice or not at all, and 120-character CJK names; strategy-concierge states the lookup's account words.
 # CHANGE LOG: 46 | maintainer@emeraldcoastsystemsgroup.com | 1.62.7: register strategy-lookup-brief (`tests/native-portfolio-research-brief.test.js`) and concierge-lookup-sizes (`tests/native-concierge-lookup-sizes.test.js`); strategy-concierge states the brief read and the one-strategy read the concierge's tools pin.
@@ -2320,7 +2321,9 @@ cases:
       - A version 1 strategy at 150% assigned to an IRA, a 401k cash account, a taxable cash account or an unconfirmed account answers 422 retirement_or_cash_leverage_refused with the backtest's words "Borrowing scenarios require a confirmed taxable margin account." and saves nothing; on a confirmed taxable margin account it is assigned.
       - Strategies at or under 100% are assigned to cash and retirement accounts, removing an assignment works, and daily models keep their own account rule.
       - A save that keeps an existing borrowing assignment on an account that cannot borrow answers 409 assigned_strategy_borrowing_refused with why and what to do, and the saved profile is unchanged; removing that assignment is allowed.
-    prerequisites: [runner:node-test, dependency:express]
+      - A version 2 strategy saved above 100% is refused the same way, as a new assignment (422) and as a kept one (409), and assigned on a confirmed taxable margin account.
+      - Every case passes against both the shipped routes/trading-portfolio-routes.js and the routes compiled from src-routes/trading-portfolio-routes.ts with the store toolchain's TypeScript.
+    prerequisites: [runner:node-test, dependency:express, runtime:store-pinned-toolchain]
     sideEffects: fixture-write
     isolation: { mode: disposable, cleanup: Close synthetic fixture servers and discard the in-memory store double. }
     limits: { timeoutMs: 60000 }

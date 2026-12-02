@@ -34,6 +34,8 @@
 # 29 | maintainer@emeraldcoastsystemsgroup.com | Strengthen the real PDF Unicode acceptance with embedded subset/pixel evidence, all Office kinds, concurrent isolation and explicit missing-glyph refusal.
 # 30 | maintainer@emeraldcoastsystemsgroup.com | Register visible PDF word spacing across the standard font families.
 # 31 | maintainer@emeraldcoastsystemsgroup.com | Register named Word imports and their optional metadata fallback.
+# 32 | maintainer@emeraldcoastsystemsgroup.com | Register the browser download of the exact saved Office revision.
+# 33 | maintainer@emeraldcoastsystemsgroup.com | Register the exact saved TXT attachment contract for native response delivery.
 version: 1
 cases:
   - id: pdf-unicode-export
@@ -598,6 +600,8 @@ cases:
       - Manual changes persist through reopen and actual OOXML export; stale revisions and withdrawn grants refuse writes and exact imported originals survive edits.
       - Dragging is one undoable geometry edit; focused Word drafts save before assistant reads and valid shared properties recover after rejected mobile drafts.
       - Phone and desktop Word export menus download genuine RTF from the selected saved revision with unchanged revision state and current original-person export authority.
+      - MEDIA-OFFICE-PROTECTED-DOWNLOAD-001 hands the browser the exact saved DOCX revision URL and preserves the newly saved text.
+      - MEDIA-OFFICE-PROTECTED-TEXT-DOWNLOAD-002 returns the exact saved TXT as a file and keeps plain-text reads and original-owner authorization.
     prerequisites: [runner:node-test, runtime:office-pinned-node-dependencies, service:disposable-postgres-35689, browser:chromium, source:kernel-shared-ui]
     sideEffects: fixture-write
     isolation:

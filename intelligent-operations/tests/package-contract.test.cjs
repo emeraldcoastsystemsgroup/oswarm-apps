@@ -1,3 +1,4 @@
+/* CHANGE LOG: 34 | maintainer@emeraldcoastsystemsgroup.com | 1.9.17: the pinned version (the kernel fleet check's system rows). */
 /* CHANGE LOG: 33 | maintainer@emeraldcoastsystemsgroup.com | 1.9.16: update pinned manifest version for BRAND-4. */
 /* CHANGE LOG: 32 | maintainer@emeraldcoastsystemsgroup.com | 1.9.9: the pinned version. */
 /* CHANGE LOG: 31 | maintainer@emeraldcoastsystemsgroup.com | Pin 1.9.8 (NAV-02): phone single-row navigation strips across Operations experience and ui/index.html. */
@@ -116,7 +117,7 @@ test('no screen points at a platform-only route', () => {
 });
 
 test('Operations owns its workspace and Test Lab catalog while preserving specialist and workflow identities', () => {
-  assert.equal(manifest.version, '1.9.16');
+  assert.equal(manifest.version, '1.9.17');
   assert.equal(manifest.ribbon.defaultView, 'operations-estate');
   assert.deepEqual(manifest.ribbon.hideFrameworkItems, ['chat','calendar','addressbook','dashboard','logs','settings','operations']);
   assert.equal(manifest.ribbon.showPlatformTools, false);

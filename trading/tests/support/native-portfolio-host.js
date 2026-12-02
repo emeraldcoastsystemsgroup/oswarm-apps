@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | application({source:true}) serves the routes compiled from src-routes/trading-portfolio-routes.ts (transpiled with the store toolchain's TypeScript, its relative imports resolved beside the shipped routes) instead of the shipped JavaScript, so a suite can run the same requests against both: the shipped file is kept by hand and nothing else runs the source's branches.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Model exact-payload compare-and-swap for synthetic allocation cycle transitions.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.58.0: answer GET /paper/values' statement (every saved value of the owner from a day on) instead of reading its two arguments as a connection and an account.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Model the separate exact-owner account observation table and latest-timestamp upsert.
@@ -11,7 +12,24 @@ const PKG=path.resolve(__dirname,'../..');
 const {SQL:VALUES_SQL}=require('../../routes/today/values');
 const TOOLCHAIN=path.resolve(process.env.STORE_CI_TOOLCHAIN || (process.env.OSHAL_FRAMEWORK ? path.join(process.env.OSHAL_FRAMEWORK,'node_modules') : path.resolve(PKG,'../scripts/toolchain/node_modules')));
 const express=require(path.join(TOOLCHAIN,'express'));
-function application(){
+/**
+ * @description The portfolio routes module compiled from its TypeScript source, as a sibling of the shipped file so its relative imports resolve to the shipped routes. Call inside loadShipped so '@/' imports get their stand-ins.
+ * @returns {object} The module's exports (registerTradingPortfolioRoutes, ...).
+ */
+function routesFromSource(){
+ const fs=require('node:fs'),Module=require('node:module'),ts=require(path.join(TOOLCHAIN,'typescript'));
+ const compiled=ts.transpileModule(fs.readFileSync(path.join(PKG,'src-routes/trading-portfolio-routes.ts'),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS},reportDiagnostics:true});
+ if(compiled.diagnostics.length)throw Error('src-routes/trading-portfolio-routes.ts does not transpile');
+ const filename=path.join(PKG,'routes/trading-portfolio-routes.from-source.js'),m=new Module(filename,module);
+ m.filename=filename;m.paths=Module._nodeModulePaths(path.dirname(filename));m._compile(compiled.outputText,filename);
+ return m.exports;
+}
+/**
+ * @description The shipped portfolio routes (or, with source:true, the ones compiled from their TypeScript source) over the owner-aware SQL double and synthetic Schwab transport.
+ * @param {{source?:boolean}} [options] Serve the routes compiled from src-routes instead of the shipped file.
+ * @returns {object} The app, its context, the synthetic accounts, call log, store rows and clock controls.
+ */
+function application({source=false}={}){
  const records=new Map(),values=new Map(),calls=[],quoteOverrides=new Map();
  const accounts=[{accountId:'a',connectionKey:'owned-login',kind:'live',broker:'schwab',accountMasked:'…1234',accountType:'margin',equity:10000,cash:1000,buyingPower:20000,dayChange:-100,positions:[{symbol:'ABC',qty:90,marketValue:9000,unmanaged:true}]}];
  const pool={query:async(sql,args)=>{
@@ -39,7 +57,7 @@ function application(){
   throw Error('Unexpected intent '+name);
  }};
  const app=express();app.use(express.json({limit:'2mb'}));app.use((req,_res,next)=>{req.oshalCallerSub=req.headers['x-fixture-owner']||'owner-a';next();});
- const router=express.Router();loadShipped(modules,load=>load('trading-portfolio-routes').registerTradingPortfolioRoutes(router,ctx,{now:()=>new Date(now)}));app.use('/api/trading',router);
+ const router=express.Router();loadShipped(modules,load=>(source?routesFromSource():load('trading-portfolio-routes')).registerTradingPortfolioRoutes(router,ctx,{now:()=>new Date(now)}));app.use('/api/trading',router);
  return{app,ctx,accounts,calls,records,values,setQuote:(symbol,extra)=>{quoteOverrides.set(symbol,extra);},setNow:value=>{now=value;},setSourceFailure:value=>{sourceFailure=value;},setBadHistory:value=>{badHistory=value;}};
 }
 module.exports={application};

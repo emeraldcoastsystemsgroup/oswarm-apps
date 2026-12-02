@@ -2,6 +2,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Real isolated Office persistence and browser editing: slides, rich text and workbook ranges in Chromium over forced-RLS PostgreSQL.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 2.19.0, the design standard's layout: Insert is the app row's menu on a desktop and the bottom bar's sheet on a phone; Format is the docked pane on a desktop and the bottom bar's sheet on a phone (closed with Done); Arrange's Send backward is in the selection bar's More; the document menu replaces File and Escape returns focus to its trigger; Objects is a sheet under More that closes on a choice; a saved document's address names it, so a reload reopens it.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Require a real accessible RTF download in the saved Word Export sheet on phone and desktop, excluding unsupported document kinds.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Verify DOCX downloads use the protected exact saved revision.
  */
 import{test}from'node:test';import assert from'node:assert/strict';import{createRequire}from'node:module';import{randomUUID}from'node:crypto';
 import{fixture}from'./fixture.mjs';import{inspectOffice}from'../../routes/office-editor/importers.mjs';
@@ -51,3 +52,23 @@ test('Office keeps insert and arrange commands in reachable 44px menus with keyb
 });
 
 test('mobile shape and cell selection keep the document visible until Properties is requested',async t=>{for(const kind of ['pptx','xlsx'])await t.test(kind,async t=>{const{page}=await setup(t,kind,412);if(kind==='pptx')await insertItem(page,'Rectangle');else await page.locator('[data-cell=A1]').click();assert.equal(await page.locator('.ef-inspector').isVisible(),false);await openProperties(page);assert.equal(await page.locator('.ef-inspector').isVisible(),true);assert.equal(await page.locator('[data-editor-property=fill]').isVisible(),true);await closeSheet(page);assert.equal(await page.locator('.ef-inspector').isVisible(),false);});});
+
+test('MEDIA-OFFICE-PROTECTED-DOWNLOAD-001 uses the exact saved Word revision link',async t=>{
+ const {f,page}=await setup(t,'docx');
+ const editor=page.locator('.office-word-page [contenteditable=true]').first();
+ await editor.fill('Saved label count 14');
+ await page.getByRole('button',{name:'Save',exact:true}).click();
+ await page.locator('#save-state').filter({hasText:'Saved · revision 1'}).waitFor();
+ const saved=await model(page);
+ await page.locator('#office-export').click();
+ const word=page.locator('.office-export-row').filter({hasText:'Word file (.docx)'}).getByRole('button',{name:'Download',exact:true});
+ const [file]=await Promise.all([page.waitForEvent('download',{timeout:20000}),word.click()]);
+ const path='/api/presentations/editor/documents/'+saved.id+'/revisions/1/content?format=docx';
+ assert.equal(file.url(),f.origin+path);
+ assert.match(file.suggestedFilename(),/\.docx$/);
+ const stream=await file.createReadStream(),chunks=[];
+ for await(const chunk of stream)chunks.push(chunk);
+ const received=await inspectOffice(Buffer.concat(chunks));
+ assert.match(JSON.stringify(received.model),/Saved label count 14/);
+ assert.equal((await model(page)).revision,saved.revision);
+});
