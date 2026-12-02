@@ -81,7 +81,7 @@
       "suite": "ai-home",
       "displayName": "Little Monsters",
       "description": "SAT and ACT Study Lab with a shared question bank, private answer and timing history, progress dashboard, saved topic training, monster-taught lesson videos and a Jarvis study coach, plus class lectures, flashcards and tutoring.",
-      "version": "1.9.8",
+      "version": "1.9.11",
       "theme": "little-monsters",
       "dependencies": {
         "apps": [

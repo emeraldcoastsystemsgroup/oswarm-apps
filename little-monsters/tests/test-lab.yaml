@@ -27,6 +27,7 @@
 # 26 | maintainer@emeraldcoastsystemsgroup.com | Register APP-LM-FLASHCARD-LOADING-001 in the real Study browser workflow.
 # 27 | maintainer@emeraldcoastsystemsgroup.com | Record original-owner lecture ticket intake retained failed uploads and protected audio playback in lm-lecture-security.
 # 28 | maintainer@emeraldcoastsystemsgroup.com | Register the browser case for the interrupted lecture's recovered audio.
+# 29 | maintainer@emeraldcoastsystemsgroup.com | Register CATALOG-LM-LECTURE-FIXTURE-RETIREMENT-004 for the disposable shared-school retirement reproduction.
 version: 1
 cases:
   - id: lm-reader-preserves-note
@@ -736,6 +737,42 @@ cases:
     limits:
       timeoutMs: 60000
       maxMemoryMb: 512
+    installation: never
+  - id: lm-lecture-fixture-retirement
+    name: Retire a synthetic lecture from a native shared school
+    purpose: >-
+      Follow tests/lecture-fixture-retirement.md in a disposable native installation with shared
+      school scope. Create and reopen one private lecture as an ordinary learner, independently
+      verify its recording, and check exact row and file readbacks after supported fixture retirement.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/lecture-fixture-retirement.md
+    expected:
+      - CATALOG-LM-LECTURE-FIXTURE-RETIREMENT-004 verifies the owned recording bytes and the exact ticket's retirement before erasing the learner.
+      - Supported retirement leaves zero fixture learner, enrollment, class, lecture and owned artifact records. The erased learner token is refused.
+      - An unrelated synthetic class and recording remain readable with unchanged digests.
+      - CATALOG-LM-CLASS-WORKSPACE-RETIREMENT-005 verifies an authorized native teacher's deletion removes the exact recording and transcript. A refused workspace cleanup preserves the archived class and supports a retry. No new lecture or reactivation is admitted while retirement is pending.
+      - A delete during an admitted lecture write gets HTTP 409 while the lecture request completes. Repeating delete after the write finishes is allowed.
+      - CATALOG-LM-CLASS-RETIREMENT-RESUME-006 verifies that the owning teacher can leave the class after an interrupted delete, reopen it from Home, and retry through the visible Manage control.
+    prerequisites:
+      - browser:chromium
+      - runtime:disposable-native-installation
+      - fixture:shared-school-with-synthetic-learner
+      - fixture:scoped-read-only-inspector
+      - runtime:ffmpeg-ffprobe
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Close only the fixture's browser tabs and remove the disposable installation, its database
+        and owned audio scratch after saving the independent readback. The baseline failure stays
+        visible if supported retirement leaves residual school records.
+    limits:
+      timeoutMs: 300000
+      maxMemoryMb: 1024
     installation: never
   - id: lm-roster-audit
     name: Little Monsters roster audit

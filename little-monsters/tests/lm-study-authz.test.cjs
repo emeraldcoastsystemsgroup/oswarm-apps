@@ -9,6 +9,7 @@
  * 3   | maintainer@emeraldcoastsystemsgroup.com     | Exercise study generation through caller-scoped, tool-disabled education bots with fenced source material.
  * 4   | maintainer@emeraldcoastsystemsgroup.com     | Flashcard generation admits the class's owner: the fake pool now applies authorizeLectureClassWrite's owner predicate (it returned the class to any caller) and canUseSet's write rule is the class's owner whatever the role, as studyScope now is, an enrolled non-owner is still refused before any RAG, model or write, and a student who owns their private class generates its cards.
  * 5   | maintainer@emeraldcoastsystemsgroup.com     | With nothing indexed for the class, quiz generation reads the class's lecture notes from its workspace (a real file through the safe-path check), and the generated studyUrl/quizUrl are the exact relative links.
+ * 6   | maintainer@emeraldcoastsystemsgroup.com     | Exercise retirement metadata in class-write authorization and refuse flashcard generation during cleanup.
  *
  * Little Monsters study authorization closure.
  *
@@ -187,11 +188,12 @@ function handleAccessQuery(state, sql, params) {
   if (/SELECT notes_path, transcript_path FROM lm_lectures/i.test(sql)) {
     return result((state.lectures || []).filter((row) => row.class_id === params[0]));
   }
-  if (/SELECT class_id, name, subject FROM lm_classes/i.test(sql)) {
-    // authorizeLectureClassWrite adds the owner predicate: a tenant admin or the class's owner.
-    const ownerOnly = /teacher_student_id = \$4/i.test(sql);
+  if (/SELECT class_id, name, subject, metadata FROM lm_classes.*teacher_student_id = \$4/i.test(sql)) {
     return result(state.classes.filter((cls) => cls.class_id === params[0] && cls.tenant_id === params[1]
-      && (!ownerOnly || params[2] === 'admin' || cls.teacher_student_id === params[3])));
+      && (params[2] === 'admin' || cls.teacher_student_id === params[3])));
+  }
+  if (/SELECT class_id, name, subject FROM lm_classes/i.test(sql)) {
+    return result(state.classes.filter((cls) => cls.class_id === params[0] && cls.tenant_id === params[1]));
   }
   if (/SELECT rag_collection FROM lm_materials/i.test(sql)) return result([]);
   return undefined;
@@ -397,6 +399,23 @@ test('a student who owns the class (their private class) generates its flashcard
     if (previousKey === undefined) delete process.env.ANTHROPIC_API_KEY;
     else process.env.ANTHROPIC_API_KEY = previousKey;
   }
+});
+
+test('an owner cannot generate flashcards for a class pending retirement', async () => {
+  externalCalls.rag = 0;
+  externalCalls.model = 0;
+  const state = baseState();
+  state.classes[0].teacher_student_id = STUDENT_A;
+  state.classes[0].metadata = { retirementStarted: true };
+  const pool = makePool(state);
+  const response = await call(pool, 'post', '/flashcards/generate', requestFor('student-a', {
+    body: { classId: CLASS_A, count: 6 },
+  }));
+  assert.equal(response.statusCode, 409);
+  assert.match(response.body.error, /open the archived class to retry deletion/i);
+  assert.equal(externalCalls.rag, 0);
+  assert.equal(externalCalls.model, 0);
+  assert.equal(writes(pool).length, 0);
 });
 
 test('with nothing indexed, a quiz on the lecture topic is grounded in the class lecture notes', async () => {

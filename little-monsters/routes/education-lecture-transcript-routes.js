@@ -14,6 +14,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Add authorization-first transcript processing with bounded model output and random contained artifact persistence.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Replace raw Claude OAuth subprocess execution with the caller-scoped lecture-scribe boundary and fence classroom transcript data.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Topic Study Pack: a request with a topic and no transcript is authorized for an enrolled student, the class teacher or a tenant admin, then enriched with class RAG and staged textbook excerpts and produces a summary, flashcards and a deck.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Serialize native transcript publication with class retirement.
  * -----------------------------------------------------------------------------
  *
  * @module education-lecture-transcript-routes
@@ -58,6 +59,7 @@ const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
 const express_1 = require("express");
 const logger_1 = require("@/shared/logger");
+const education_class_retirement_1 = require("./education-class-retirement");
 const prompt_containment_1 = require("@/features/swarm-orchestration/services/prompt-containment");
 const education_access_1 = require("./education-access");
 const education_pptx_1 = require("./education-pptx");
@@ -365,12 +367,13 @@ async function emitPowerPoint(ctx, req, input, materials) {
 /** Authorize an enrolled student, class teacher, or tenant admin to generate a topic study pack. */
 async function authorizeTopicStudyClass(pool, actor, classId) {
     await (0, education_access_1.assertClassAccess)(pool, actor, classId);
-    const result = await pool.query(`SELECT class_id, name, subject
+    const result = await pool.query(`SELECT class_id, name, subject, metadata
        FROM lm_classes
       WHERE class_id = $1 AND tenant_id = $2`, [classId, actor.tenantId]);
     if (!result.rows.length) {
         throw new education_access_1.EducationAccessError('You do not have access to this class', 403);
     }
+    (0, education_class_retirement_1.requireClassNotRetiring)(result.rows[0].metadata);
     return {
         classId: result.rows[0].class_id,
         name: result.rows[0].name,
@@ -384,30 +387,32 @@ async function processTranscript(ctx, req, res) {
     try {
         const rawInput = readTranscriptInput(req);
         const actor = await (0, education_lecture_security_1.resolveLectureActor)(req, ctx.pool);
-        const classInfo = rawInput.topic
-            ? await authorizeTopicStudyClass(ctx.pool, actor, rawInput.classId)
-            : await (0, education_lecture_security_1.authorizeLectureClassWrite)(ctx.pool, actor, rawInput.classId);
-        const input = await enrichTopicInput(rawInput, classInfo);
-        const raw = await requestThroughBot(ctx, callerSub(req), actor.studentId, input, classInfo);
-        const ingest = await ingestTranscript(input);
-        const materials = normalizeMaterials(raw);
-        const lectureId = (0, crypto_1.randomUUID)();
-        const artifacts = persistArtifacts(input, materials, lectureId, classInfo);
-        const flashcardSetId = await persistFlashcards(ctx, input, classInfo, materials.flashcards);
-        const savedLectureId = await persistLectureRow(ctx, lectureId, input, artifacts, flashcardSetId);
-        const pptx = await emitPowerPoint(ctx, req, input, materials);
-        logger.info({ classId: input.classId, lectureId: savedLectureId, ms: Date.now() - startedAt }, 'Transcript processing completed');
-        res.status(201).json({
-            success: true,
-            lectureId: savedLectureId,
-            title: input.title || input.topic || null,
-            topic: input.topic || null,
-            grounded: Boolean(ingest),
-            ingest,
-            transcript: input.text,
-            ...materials,
-            flashcardSetId,
-            pptx,
+        await (0, education_class_retirement_1.withClassWorkspace)(ctx.pool, rawInput.classId, async () => {
+            const classInfo = rawInput.topic
+                ? await authorizeTopicStudyClass(ctx.pool, actor, rawInput.classId)
+                : await (0, education_lecture_security_1.authorizeLectureClassWrite)(ctx.pool, actor, rawInput.classId);
+            const input = await enrichTopicInput(rawInput, classInfo);
+            const raw = await requestThroughBot(ctx, callerSub(req), actor.studentId, input, classInfo);
+            const ingest = await ingestTranscript(input);
+            const materials = normalizeMaterials(raw);
+            const lectureId = (0, crypto_1.randomUUID)();
+            const artifacts = persistArtifacts(input, materials, lectureId, classInfo);
+            const flashcardSetId = await persistFlashcards(ctx, input, classInfo, materials.flashcards);
+            const savedLectureId = await persistLectureRow(ctx, lectureId, input, artifacts, flashcardSetId);
+            const pptx = await emitPowerPoint(ctx, req, input, materials);
+            logger.info({ classId: input.classId, lectureId: savedLectureId, ms: Date.now() - startedAt }, 'Transcript processing completed');
+            res.status(201).json({
+                success: true,
+                lectureId: savedLectureId,
+                title: input.title || input.topic || null,
+                topic: input.topic || null,
+                grounded: Boolean(ingest),
+                ingest,
+                transcript: input.text,
+                ...materials,
+                flashcardSetId,
+                pptx,
+            });
         });
     }
     catch (error) {

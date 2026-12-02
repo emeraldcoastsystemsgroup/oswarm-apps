@@ -21,6 +21,7 @@
   10  | maintainer@emeraldcoastsystemsgroup.com | Load the neural read-aloud helper (lm-voice.js): the textbook reader and Topic Study Pack notes always fell back to the browser's robotic speechSynthesis (the page never loaded lmSpeak, and the study pack called a nonexistent LMVoice.speak).
   11  | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (lm-dashboard): the reason to open it comes first: Coming up (the next 3 due items as rows), then My classes with '+ Create a class' as the one primary (Class bank, Textbook library, Topic Study Pack secondary) and a ⋯ menu on each class card (Open; rename and archive stay in the class's own Manage tab, because this page does not know who owns a class), then the stat tiles, 2 per row on a phone. The XP card is one line under the title ('Level 1 · 45 / 100 XP', a waiting box beside it) that opens My Monsters. The 9-card 'What would you like to do?' launcher is gone: it repeated the navigation, which the phone bottom bar now carries. 'practice', not 'practise'.
   12  | maintainer@emeraldcoastsystemsgroup.com | Add ?view=guardian parent and guardian progress summary view with email invite, daily/weekly cadence preference, link removal, and single-learner read-only summary cards (RP-LM-01).
+  13  | maintainer@emeraldcoastsystemsgroup.com | Give teachers and school admins a Home link to each class with interrupted deletion.
   ---------------------------------------------------------------------------
 -->
 <script>
@@ -195,6 +196,11 @@
       </div>
     </div>
     <div class="lm-grid" id="classList" style="--min:250px"><div class="lm-skeleton"></div><div class="lm-skeleton"></div><div class="lm-skeleton"></div></div>
+  </section>
+
+  <section class="lm-section hide" id="pendingClassDeletions" aria-labelledby="pendingClassDeletionsHeading">
+    <div class="lm-section-head"><h2 id="pendingClassDeletionsHeading">Class deletions pending</h2></div>
+    <div class="lm-row is-wrap" id="pendingClassDeletionLinks"></div>
   </section>
 
   <!-- ── Learner stats ── -->
@@ -571,7 +577,7 @@ function renderClasses(classes) {
   populateTextbookTargetClassSelect();
   var container = $('classList');
   if (!classes || classes.length === 0) {
-    container.innerHTML = '<div class="lm-empty" style="grid-column:1/-1"><div class="lm-empty-icon">🎒</div><strong>No classes yet.</strong>' + (isTeacher() ? 'Create a class and publish it so your students can join.' : 'Join your teachers’ classes from the class bank, or create a private study class.') + '<div class="lm-row is-wrap lm-mt-md" style="justify-content:center">' + (isTeacher() ? '<button type="button" class="lm-btn lm-btn-primary" onclick="showAddClass()">➕ Create a class</button>' : '<button type="button" class="lm-btn lm-btn-primary" onclick="showCatalog()">📚 Browse the class bank</button><button type="button" class="lm-btn lm-btn-ghost" onclick="showAddClass()">Create my own</button>') + '</div></div>';
+    container.innerHTML = '<div class="lm-empty" style="grid-column:1/-1"><div class="lm-empty-icon">🎒</div><strong>No active classes.</strong>' + (isTeacher() ? 'Create a class and publish it so your students can join.' : 'Join your teachers’ classes from the class bank, or create a private study class.') + '<div class="lm-row is-wrap lm-mt-md" style="justify-content:center">' + (isTeacher() ? '<button type="button" class="lm-btn lm-btn-primary" onclick="showAddClass()">➕ Create a class</button>' : '<button type="button" class="lm-btn lm-btn-primary" onclick="showCatalog()">📚 Browse the class bank</button><button type="button" class="lm-btn lm-btn-ghost" onclick="showAddClass()">Create my own</button>') + '</div></div>';
     return;
   }
   container.innerHTML = classes.map(function (cls) {
@@ -585,6 +591,27 @@ function renderClasses(classes) {
   }).join('');
   container.querySelectorAll('[data-class]').forEach(function (b) { b.addEventListener('click', function () { openClass(b.dataset.class); }); });
 
+}
+async function loadPendingClassDeletions() {
+  try {
+    var resp = await fetch('/api/education/classes?includeArchived=true');
+    if (!resp.ok) return;
+    var data = await resp.json();
+    var pending = (data.classes || []).filter(function (c) {
+      return c.status === 'archived' && c.metadata && c.metadata.retirementStarted === true &&
+        (ME.role === 'admin' || c.teacher_student_id === ME.studentId);
+    });
+    if (!pending.length) return;
+    var container = $('pendingClassDeletionLinks');
+    pending.forEach(function (c) {
+      var link = document.createElement('a');
+      link.href = '/api/education/class?classId=' + encodeURIComponent(c.class_id);
+      link.className = 'lm-btn lm-btn-soft';
+      link.textContent = 'Resume deletion for ' + (c.name || 'class');
+      container.appendChild(link);
+    });
+    show('pendingClassDeletions', true);
+  } catch (e) { /* The rest of Home remains usable if archived classes cannot be read. */ }
 }
 function renderUpcoming(items) {
   var container = $('upcomingList');
@@ -773,6 +800,7 @@ async function init() {
     await initGuardianSummary();
     return;
   }
+  if (isTeacher()) loadPendingClassDeletions();
   loadRecentLectures();
   fetchOpenClasses().then(renderDemoStrip);
   if (typeof LMMascot !== 'undefined' && !mascot) { mascot = new LMMascot($('mascot-container')); mascot.setMood('happy'); }

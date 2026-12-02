@@ -15,6 +15,7 @@
   2026-10-18     | maintainer@emeraldcoastsystemsgroup.com | Class page: Textbooks & materials tab with the Training Textbook Library, a Summary/PowerPoint/Flashcard topic pack, PowerPoint download for a lecture, and quick links to the flashcard builder and practice quiz.
   2026-11-16     | maintainer@emeraldcoastsystemsgroup.com | The Topic Study Pack refreshes the class's flashcard sets with loadFlashcardSets. It called loadFlashcards, which is not defined: after a pack was saved the page reported "Could not generate Topic Study Pack: loadFlashcards is not defined" and the Flashcards tab kept its old list. Guard: tests/lm-flashcard-study-opens.test.cjs
   2026-12-02     | maintainer@emeraldcoastsystemsgroup.com | Play and download the retained authorized lecture audio even while its transcript is pending.
+  2026-12-02     | maintainer@emeraldcoastsystemsgroup.com | Reopen an authorized archived class and keep interrupted deletion visible until it can be retried.
   ---------------------------------------------------------------------------
 -->
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
@@ -293,7 +294,7 @@
           <p class="lm-card-meta lm-mb-md"><strong>Archive</strong> hides the class but keeps every lecture, note and flashcard — bring it back any time. <strong>Delete</strong> removes it permanently.</p>
           <div class="lm-row is-wrap">
             <button type="button" class="lm-btn lm-btn-ghost" id="mArchiveBtn" onclick="toggleArchive()">Archive class</button>
-            <button type="button" class="lm-btn lm-btn-danger" onclick="deleteClass()">Delete permanently</button>
+            <button type="button" class="lm-btn lm-btn-danger" id="mDeleteBtn" onclick="deleteClass()">Delete permanently</button>
           </div>
         </div>
       </div>
@@ -312,7 +313,7 @@
 var LM = window.LM;
 var esc = LM.esc;
 var classId = new URLSearchParams(window.location.search).get('classId');
-var classData = null, classInfo = null, currentLecture = null, ME = null;
+var classData = null, currentLecture = null, ME = null;
 var lectureDetailRequest = 0;
 var CAN_MANAGE = false;      // an admin, or the teacher who teaches this class — what the class, roster, lecture and approval routes accept
 var IS_TEACHER_HERE = false; // the same gate, kept under the name the materials controls use
@@ -366,22 +367,37 @@ async function init() {
     return;
   }
   var results = await Promise.all([loadClass(), LM.me()]);
+  classData = results[0];
   applyRole(results[1]);
+  renderClass();
   document.getElementById('tutorFrame').src = '/api/education/tutor?classId=' + encodeURIComponent(classId);
-  await Promise.all([loadLectures(), loadAssignments(), loadFlashcardSets(), loadCalendarEvents(), loadClassInfo(), loadMaterials()]);
+  await Promise.all([loadLectures(), loadAssignments(), loadFlashcardSets(), loadCalendarEvents(), loadMaterials()]);
   if (CAN_MANAGE) { populateManage(); loadStudents(); }
 }
 
 async function loadClass() {
   try {
-    var resp = await fetch('/api/education/classes');
-    if (resp.ok) { var data = await resp.json(); classData = (data.classes || []).find(function (c) { return c.class_id === classId; }) || null; }
-  } catch (e) { classData = null; }
-  if (classData) { renderHeader(); return; }
-  document.getElementById('className').textContent = 'This class';
+    var resp = await fetch('/api/education/classes/' + encodeURIComponent(classId) + '/info');
+    return resp.ok ? await resp.json() : null;
+  } catch (e) { return null; }
+}
+
+function deletionPending() {
+  return classData && classData.status === 'archived' && classData.metadata && classData.metadata.retirementStarted === true;
+}
+
+function renderClass() {
   var notice = document.getElementById('classNotice');
-  notice.classList.remove('lm-hide');
-  notice.textContent = 'This class is not in your class list. If you were just added, sign in again or ask your teacher.';
+  var pending = CAN_MANAGE && deletionPending();
+  notice.classList.toggle('lm-hide', Boolean(classData && !pending));
+  notice.textContent = pending ? 'Class deletion is pending. Open Manage to retry deletion.' :
+    (classData ? '' : 'This class is not in your class list. If you were just added, sign in again or ask your teacher.');
+  if (classData) {
+    renderHeader();
+    renderInfoBar(classData.metadata || {});
+  } else {
+    document.getElementById('className').textContent = 'This class';
+  }
 }
 
 function renderHeader() {
@@ -394,10 +410,10 @@ function renderHeader() {
   renderInfoTab();
 }
 
-/** The Info tab reads from the class list row and the /info metadata; anything unknown stays "—". */
+/** The Info tab uses the authorized class details. */
 function renderInfoTab() {
-  var c = classData || classInfo || {};
-  var meta = (classInfo && classInfo.metadata) || c.metadata || {};
+  var c = classData || {};
+  var meta = c.metadata || {};
   function set(id, v) { document.getElementById(id).textContent = v ? String(v) : '—'; }
   document.getElementById('classDescription').textContent = c.description || 'No description yet.';
   set('infoTeacherName', c.teacher_name); set('infoSubject', c.subject); set('infoGrade', c.grade_level);
@@ -411,7 +427,7 @@ function renderInfoTab() {
 function applyRole(me) {
   ME = me || null;
   var staff = !!(ME && (ME.role === 'teacher' || ME.role === 'admin'));
-  CAN_MANAGE = staff && (ME.role === 'admin' || !!(classData && classData.teacher_student_id === ME.studentId));
+  CAN_MANAGE = staff && Boolean(classData) && (ME.role === 'admin' || classData.teacher_student_id === ME.studentId);
   IS_TEACHER_HERE = CAN_MANAGE;
   document.getElementById('recordBtn').classList.toggle('lm-hide', !CAN_MANAGE);
   document.getElementById('manageTab').classList.toggle('lm-hide', !CAN_MANAGE);
@@ -579,7 +595,7 @@ async function uploadDoc(input, kind) {
 }
 
 // ── Manage ──────────────────────────────────────────────────────────────────
-/** Fill the settings form from the already-loaded classData + /info metadata. */
+/** Fill the settings form from the authorized class details. */
 function populateManage() {
   if (!classData) return;
   var meta = classData.metadata || {};
@@ -591,7 +607,11 @@ function populateManage() {
   document.getElementById('mSchedule').value = meta.schedule || '';
   document.getElementById('mWebsite').value = meta.website || '';
   document.getElementById('mDescription').value = classData.description || '';
-  document.getElementById('mArchiveBtn').textContent = classData.status === 'archived' ? 'Unarchive (show again)' : 'Archive class';
+  var pending = deletionPending();
+  var archive = document.getElementById('mArchiveBtn');
+  archive.textContent = classData.status === 'archived' ? 'Unarchive (show again)' : 'Archive class';
+  archive.classList.toggle('lm-hide', Boolean(pending));
+  document.getElementById('mDeleteBtn').textContent = pending ? 'Retry permanent deletion' : 'Delete permanently';
   renderPublishState();
 }
 
@@ -643,7 +663,6 @@ async function saveSettings() {
     classData.subject = body.subject; classData.grade_level = body.gradeLevel;
     classData.description = body.description;
     classData.metadata = Object.assign({}, classData.metadata, { room: body.room, schedule: body.schedule, website: body.website });
-    classInfo = Object.assign({}, classInfo || {}, { metadata: classData.metadata });
     renderHeader(); renderInfoBar(classData.metadata);
     LM.classesChanged();
     setTimeout(function () { status.textContent = ''; }, 2500);
@@ -711,6 +730,14 @@ async function deleteClass() {
   if (!confirm('Delete "' + (classData.name || 'this class') + '" permanently? This removes the class and its shared materials for everyone. This cannot be undone.\n\nTip: choose Archive instead if you only want to hide it.')) return;
   try {
     var resp = await fetch('/api/education/classes/' + encodeURIComponent(classId), { method: 'DELETE' });
+    if (resp.status === 503) {
+      var saved = await loadClass();
+      if (saved) {
+        classData = saved;
+        renderClass(); populateManage();
+        if (deletionPending()) LM.classesChanged();
+      }
+    }
     if (!resp.ok) throw new Error((await resp.json().catch(function () { return {}; })).error || 'HTTP ' + resp.status);
     LM.classesChanged();
     window.location.href = '/api/education/dashboard';
@@ -1113,16 +1140,6 @@ async function loadCalendarEvents() {
 }
 
 // ── Class info (schedule, room, website) ────────────────────────────────────
-async function loadClassInfo() {
-  try {
-    var resp = await fetch('/api/education/classes/' + encodeURIComponent(classId) + '/info');
-    if (!resp.ok) { renderInfoBar({}); return; }
-    classInfo = await resp.json();
-    renderInfoBar(classInfo.metadata || {});
-    renderInfoTab();
-  } catch (e) { renderInfoBar({}); }
-}
-
 function renderInfoBar(meta) {
   document.getElementById('infoSchedule').textContent = meta.schedule ? '🕘 ' + meta.schedule : '';
   document.getElementById('infoRoom').textContent = meta.room ? 'Room ' + meta.room : '';

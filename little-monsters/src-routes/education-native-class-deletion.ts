@@ -4,11 +4,14 @@
  * SEQ | AUTHOR | DESCRIPTION
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Delete native class relations under authoritative optimistic transactions without pretending external artifacts were removed.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Remove native file bytes and search chunks in the same authorized transaction before deleting class relationships.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Keep an archived retirement marker until the contained lecture workspace and native class records are removed.
  */
 import type { Pool, PoolClient } from 'pg';
 import { createChildLogger } from '@/shared/logger';
 import { EducationAccessError } from './education-access';
 import { schoolTransaction } from './education-transactions';
+import { withClassWorkspace } from './education-class-retirement';
+import { removeClassLectureWorkspace } from './education-lecture-security';
 
 const logger = createChildLogger({ module: 'education-native-class-deletion' });
 
@@ -24,7 +27,7 @@ async function admitDeletion(client: PoolClient, actorId: string, classId: strin
   if (result.rows.length !== 1) throw new EducationAccessError('You do not teach this class', 403);
 }
 
-/** Refuse unmigrated external pointers; native bytes and chunks share the SQL commit. */
+/** Refuse unmigrated external pointers before retiring the class. */
 async function requireRelationalMaterials(client: PoolClient, classId: string): Promise<void> {
   const result = await client.query(
     'SELECT material_id, stored_path, rag_collection FROM lm_materials WHERE class_id=$1', [classId],
@@ -33,12 +36,26 @@ async function requireRelationalMaterials(client: PoolClient, classId: string): 
     logger.warn({ classId, materialCount: result.rows.length }, 'Native class deletion requires external material cleanup');
     throw new EducationAccessError('Class materials require an available file and search cleanup service', 503);
   }
-  await client.query('DELETE FROM lm_rag_collections WHERE class_id=$1', [classId]);
-  await client.query('DELETE FROM lm_native_files WHERE class_id=$1', [classId]);
+}
+
+/** Mark a verified class durably before removing any of its lecture files. */
+async function startRetirement(client: PoolClient, actorId: string, classId: string): Promise<void> {
+  await admitDeletion(client, actorId, classId);
+  await requireRelationalMaterials(client, classId);
+  const marked = await client.query(
+    `UPDATE lm_classes
+        SET status='archived', published=false,
+            metadata=COALESCE(metadata, '{}'::jsonb) || '{"retirementStarted":true}'::jsonb
+      WHERE class_id=$1`,
+    [classId],
+  );
+  if (marked.rowCount !== 1) throw new EducationAccessError('Class deletion could not be started', 409);
 }
 
 /** Child rows disappear before their relationship policy's parent rows. */
 async function removeDependents(client: PoolClient, classId: string): Promise<void> {
+  await client.query('DELETE FROM lm_rag_collections WHERE class_id=$1', [classId]);
+  await client.query('DELETE FROM lm_native_files WHERE class_id=$1', [classId]);
   const sets = await client.query('SELECT set_id FROM lm_flashcard_sets WHERE class_id=$1', [classId]);
   for (const set of sets.rows) {
     await client.query('DELETE FROM lm_flashcards WHERE set_id=$1', [set.set_id]);
@@ -49,14 +66,19 @@ async function removeDependents(client: PoolClient, classId: string): Promise<vo
   }
 }
 
-/** Commit the class and its relational dependents together or leave them all intact. */
-export async function deleteNativeClassRows(pool: Pool, actorId: string, classId: string): Promise<number> {
-  return schoolTransaction(pool, async client => {
-    await admitDeletion(client, actorId, classId);
-    await requireRelationalMaterials(client, classId);
-    await removeDependents(client, classId);
-    const result = await client.query('DELETE FROM lm_classes WHERE class_id=$1', [classId]);
-    if (result.rowCount !== 1) throw new EducationAccessError('Class authorization changed; no data was deleted', 409);
-    return result.rowCount;
+/** Leave an archived, retryable class if its workspace or SQL cleanup fails. */
+export async function deleteNativeClassRows(pool: Pool, actorId: string, requestedClassId: string): Promise<number> {
+  const classId = requestedClassId.toLowerCase();
+  return withClassWorkspace(pool, classId, async () => {
+    await schoolTransaction(pool, client => startRetirement(client, actorId, classId));
+    removeClassLectureWorkspace(classId);
+    return schoolTransaction(pool, async client => {
+      await admitDeletion(client, actorId, classId);
+      await requireRelationalMaterials(client, classId);
+      await removeDependents(client, classId);
+      const result = await client.query('DELETE FROM lm_classes WHERE class_id=$1', [classId]);
+      if (result.rowCount !== 1) throw new EducationAccessError('Class deletion could not be completed', 409);
+      return result.rowCount;
+    });
   });
 }

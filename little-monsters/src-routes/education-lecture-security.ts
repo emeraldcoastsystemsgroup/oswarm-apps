@@ -15,12 +15,14 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | The education workspace root is OSHAL_PACKAGE_DATA_DIR when the native kernel sets it, else the process directory.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | authorizeLectureClassWrite admits the class's owner whatever their school role: a student recording a lecture into their own private class was refused "Teacher access required" although the catalog grants students lecture.create and the query already requires teacher_student_id = caller (or a tenant admin). A student still cannot write lectures to a class someone else owns.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Carry the verified request subject with the lecture actor for native ticket admission.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Contain the class workspace wipe and refuse lecture writes to a class pending retirement.
  * -----------------------------------------------------------------------------
  *
  * @module education-lecture-security
  */
 
 import fs from 'fs';
+import { requireClassNotRetiring } from './education-class-retirement';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import type { Request, Response } from 'express';
@@ -213,6 +215,17 @@ function realClassRoot(classId: string, educationRoot: string, create: boolean):
   return realClass;
 }
 
+/** Remove one authorized class workspace. Missing data is already removed on retry. */
+export function removeClassLectureWorkspace(classId: string): void {
+  requireClassId(classId);
+  const root = educationWorkspaceRoot();
+  const expected = path.resolve(root, classId);
+  const entry = fs.lstatSync(expected, { throwIfNoEntry: false });
+  if (!entry) return;
+  if (!entry.isDirectory() || entry.isSymbolicLink()) throw new Error('Invalid class workspace for deletion');
+  fs.rmSync(realClassRoot(classId, root, false), { recursive: true, force: true });
+}
+
 /** Resolve a sanctioned subdirectory under the already-verified class root. */
 function artifactDirectory(write: LectureArtifactWrite): string {
   const root = realClassRoot(
@@ -372,7 +385,7 @@ export async function authorizeLectureClassWrite(
   // The class's owner (its teacher_student_id: a teacher's class, or a student's own private
   // class) or a tenant admin may write its lectures; ownership is decided in the query below.
   const result = await pool.query(
-    `SELECT class_id, name, subject
+    `SELECT class_id, name, subject, metadata
        FROM lm_classes
       WHERE class_id = $1
         AND tenant_id = $2
@@ -383,6 +396,7 @@ export async function authorizeLectureClassWrite(
     logger.warn({ actorId: actor.studentId, role: actor.role }, 'Lecture class write denied');
     throw new EducationAccessError('You do not teach this class', 403);
   }
+  requireClassNotRetiring(result.rows[0].metadata);
   return {
     classId: result.rows[0].class_id,
     name: result.rows[0].name,

@@ -9,6 +9,7 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | A student writes the lectures of their own private class only, and transcribeOnly returns text while keeping no lecture row, workspace file or ticket; the route matrix includes summary-pdf. Stub the storage target the lecture summary PDF route saves through, so the compiled lecture routes load under this harness.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Exercise original-owner lecture ticket admission and the retained failed status when the ticket is refused.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Prove normal playback and downloads use the protected lasting file under the authorized class.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Keep a retryable retiring class from accepting a new lecture.
  * -----------------------------------------------------------------------------
  *
  * Dependency-free node:test coverage over the compiled lecture modules mounted
@@ -150,7 +151,7 @@ function identityQuery(sql, params) {
 }
 
 function writableClassQuery(sql, params) {
-  if (!/SELECT class_id, name, subject\s+FROM lm_classes/i.test(sql)) return undefined;
+  if (!/SELECT class_id, name, subject(?:, metadata)?\s+FROM lm_classes/i.test(sql)) return undefined;
   const [classId, tenantId, role, actorId] = params;
   const found = classes.find((item) => item.class_id === classId && item.tenant_id === tenantId
     && (role === 'admin' || item.teacher_student_id === actorId));
@@ -596,6 +597,18 @@ test('a student writes the lectures of their own private class and no other clas
   assert.equal(own.classId, CLASS_PRIVATE_A);
   await assert.rejects(security.authorizeLectureClassWrite(pool, student, CLASS_A), (error) => error.status === 403);
   assert.equal(writeQueries(pool).length, 0);
+});
+
+test('an authorized owner cannot start a lecture while class deletion is pending', async () => {
+  const current = classes.find((row) => row.class_id === CLASS_PRIVATE_A);
+  const owner = { studentId: STUDENT_A, role: 'student', tenantId: TENANT_A, email: null, name: 'Student A' };
+  current.metadata = { retirementStarted: true };
+  try {
+    await assert.rejects(security.authorizeLectureClassWrite(makePool(), owner, CLASS_PRIVATE_A),
+      (error) => error.status === 409 && /deletion is in progress/.test(error.message));
+  } finally {
+    delete current.metadata;
+  }
 });
 
 test('transcribeOnly turns a recording into text and keeps no lecture, file or ticket', async () => {

@@ -18,6 +18,7 @@ import { deregisterDynamicToolUI, registerDynamicToolUI } from '@/app/routes/too
 import {
   assertTeacher,
   assertTeacherOfClass,
+  EducationAccessError,
   resolveAuthedStudent,
   type AuthedStudent,
 } from './education-access';
@@ -70,11 +71,12 @@ async function updateClassRecord(
        description = COALESCE($6, description), metadata = COALESCE(metadata, '{}'::jsonb) || $7::jsonb,
        status = COALESCE($8, status), published = COALESCE($9, published), updated_at = NOW()
      WHERE class_id = $1 AND tenant_id = $10
-       AND ($11 = 'admin' OR teacher_student_id = $12)`,
+       AND ($11 = 'admin' OR teacher_student_id = $12)
+       AND COALESCE(metadata->>'retirementStarted', 'false') <> 'true'`,
     [classId, input.name, input.subject, input.teacherName, input.gradeLevel, input.description,
       JSON.stringify(editableMetadata(input)), status, published, caller.tenantId, caller.role, caller.studentId],
   );
-  if (!result.rowCount) throw new Error('Class authorization changed before the update completed');
+  if (!result.rowCount) throw new EducationAccessError('Class access changed or deletion is in progress', 409);
 }
 
 /** Update one class only while the caller remains its teacher or tenant admin. */

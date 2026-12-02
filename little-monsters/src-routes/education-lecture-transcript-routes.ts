@@ -13,6 +13,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Add authorization-first transcript processing with bounded model output and random contained artifact persistence.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Replace raw Claude OAuth subprocess execution with the caller-scoped lecture-scribe boundary and fence classroom transcript data.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Topic Study Pack: a request with a topic and no transcript is authorized for an enrolled student, the class teacher or a tenant admin, then enriched with class RAG and staged textbook excerpts and produces a summary, flashcards and a deck.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Serialize native transcript publication with class retirement.
  * -----------------------------------------------------------------------------
  *
  * @module education-lecture-transcript-routes
@@ -24,6 +25,7 @@ import * as path from 'path';
 import { Router, type Request, type Response } from 'express';
 import type { AppContext } from '@/app/composition/app-context';
 import { createChildLogger } from '@/shared/logger';
+import { requireClassNotRetiring, withClassWorkspace } from './education-class-retirement';
 import { wrapUntrustedPromptContent } from '@/features/swarm-orchestration/services/prompt-containment';
 import {
   assertClassAccess,
@@ -424,7 +426,7 @@ async function authorizeTopicStudyClass(
 ): Promise<WritableLectureClass> {
   await assertClassAccess(pool, actor, classId);
   const result = await pool.query(
-    `SELECT class_id, name, subject
+    `SELECT class_id, name, subject, metadata
        FROM lm_classes
       WHERE class_id = $1 AND tenant_id = $2`,
     [classId, actor.tenantId],
@@ -432,6 +434,7 @@ async function authorizeTopicStudyClass(
   if (!result.rows.length) {
     throw new EducationAccessError('You do not have access to this class', 403);
   }
+  requireClassNotRetiring(result.rows[0].metadata);
   return {
     classId: result.rows[0].class_id,
     name: result.rows[0].name,
@@ -446,30 +449,32 @@ async function processTranscript(ctx: AppContext, req: Request, res: Response): 
   try {
     const rawInput = readTranscriptInput(req);
     const actor = await resolveLectureActor(req, ctx.pool);
-    const classInfo = rawInput.topic
-      ? await authorizeTopicStudyClass(ctx.pool, actor, rawInput.classId)
-      : await authorizeLectureClassWrite(ctx.pool, actor, rawInput.classId);
-    const input = await enrichTopicInput(rawInput, classInfo);
-    const raw = await requestThroughBot(ctx, callerSub(req), actor.studentId, input, classInfo);
-    const ingest = await ingestTranscript(input);
-    const materials = normalizeMaterials(raw);
-    const lectureId = randomUUID();
-    const artifacts = persistArtifacts(input, materials, lectureId, classInfo);
-    const flashcardSetId = await persistFlashcards(ctx, input, classInfo, materials.flashcards);
-    const savedLectureId = await persistLectureRow(ctx, lectureId, input, artifacts, flashcardSetId);
-    const pptx = await emitPowerPoint(ctx, req, input, materials);
-    logger.info({ classId: input.classId, lectureId: savedLectureId, ms: Date.now() - startedAt }, 'Transcript processing completed');
-    res.status(201).json({
-      success: true,
-      lectureId: savedLectureId,
-      title: input.title || input.topic || null,
-      topic: input.topic || null,
-      grounded: Boolean(ingest),
-      ingest,
-      transcript: input.text,
-      ...materials,
-      flashcardSetId,
-      pptx,
+    await withClassWorkspace(ctx.pool, rawInput.classId, async () => {
+      const classInfo = rawInput.topic
+        ? await authorizeTopicStudyClass(ctx.pool, actor, rawInput.classId)
+        : await authorizeLectureClassWrite(ctx.pool, actor, rawInput.classId);
+      const input = await enrichTopicInput(rawInput, classInfo);
+      const raw = await requestThroughBot(ctx, callerSub(req), actor.studentId, input, classInfo);
+      const ingest = await ingestTranscript(input);
+      const materials = normalizeMaterials(raw);
+      const lectureId = randomUUID();
+      const artifacts = persistArtifacts(input, materials, lectureId, classInfo);
+      const flashcardSetId = await persistFlashcards(ctx, input, classInfo, materials.flashcards);
+      const savedLectureId = await persistLectureRow(ctx, lectureId, input, artifacts, flashcardSetId);
+      const pptx = await emitPowerPoint(ctx, req, input, materials);
+      logger.info({ classId: input.classId, lectureId: savedLectureId, ms: Date.now() - startedAt }, 'Transcript processing completed');
+      res.status(201).json({
+        success: true,
+        lectureId: savedLectureId,
+        title: input.title || input.topic || null,
+        topic: input.topic || null,
+        grounded: Boolean(ingest),
+        ingest,
+        transcript: input.text,
+        ...materials,
+        flashcardSetId,
+        pptx,
+      });
     });
   } catch (error) {
     logger.error({ err: error, ms: Date.now() - startedAt }, 'Transcript processing failed');
