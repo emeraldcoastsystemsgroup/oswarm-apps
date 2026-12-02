@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 20 | maintainer@emeraldcoastsystemsgroup.com | Check the saved revision before asking the browser to download its native attachment and preserve the linked Wavefront filenames.
  * 19 | maintainer@emeraldcoastsystemsgroup.com | BRAND-4: use Open Swarm as the text-parameter placeholder instead of OSHAL.
  * 18 | maintainer@emeraldcoastsystemsgroup.com | Recover from a transient editor module failure and keep a visible retry on startup failure.
  * 17 | maintainer@emeraldcoastsystemsgroup.com | Read engineering drawings only when their disclosure is open.
@@ -702,9 +703,14 @@
     return null;
   }
   /** The saved file's name: the part's title made safe, then its kind's extension (the native kernel sends no Content-Disposition). */
-  function fileName(title, key) { return (String(title || '').replace(/[^A-Za-z0-9_.-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'part') + '.' + (key === 'report' ? 'json' : key.startsWith('svg-') ? key.slice(4) + '.svg' : key); }
+  function fileName(model, key) {
+    const title = String(model.title || '').replace(/[^A-Za-z0-9_.-]+/g, '_');
+    if (key === 'obj' || key === 'mtl') return `${title.slice(0, 60) || 'model'}-r${model.revision}.${key}`;
+    const extension = key === 'report' ? 'json' : key.startsWith('svg-') ? key.slice(4) + '.svg' : key;
+    return `${title.replace(/^_+|_+$/g, '').slice(0, 60) || 'part'}.${extension}`;
+  }
   let exportInFlight = false;
-  /** Download only successful bytes so a busy response cannot replace the open editor. */
+  /** Check the attachment before requesting it so a busy response leaves the editor open. */
   async function downloadArtifact(model, key, url) {
     if (exportInFlight) { toast('A download is already being prepared.'); return; }
     exportInFlight = true;
@@ -715,21 +721,19 @@
       if (path.origin !== window.location.origin || path.pathname !== route || path.searchParams.get('revision') !== String(model.revision)) {
         throw new Error('The saved file changed. Reopen the part before downloading.');
       }
-      path.searchParams.set('download', '');
-      const response = await fetch(path.pathname + path.search, { credentials: 'same-origin', signal: AbortSignal.timeout(75000) });
+      path.searchParams.set('download', '1');
+      const href = path.pathname + path.search;
+      const response = await fetch(href, { method: 'HEAD', credentials: 'same-origin', signal: AbortSignal.timeout(75000) });
       if ([429, 502, 503, 504].includes(response.status)) throw new Error('CAD Studio is busy. Try the download again.');
       const type = response.headers.get('content-type') || '';
-      if (!response.ok || response.redirected || !type || type.startsWith('text/html')) {
+      if (!response.ok || response.redirected || type !== 'application/octet-stream') {
         throw new Error('The saved file is unavailable. Reopen the part and try the download again.');
       }
-      const file = await response.blob();
-      if (!file.size) throw new Error('The saved file is empty. Rebuild the part before downloading again.');
-      const href = URL.createObjectURL(file), link = el('a', { href, download: fileName(model.title, key) });
+      const link = el('a', { href, download: fileName(model, key) });
       document.body.appendChild(link);
       link.click();
       link.remove();
-      setTimeout(() => URL.revokeObjectURL(href), 1000);
-      toast('Download started.');
+      toast('Download requested.');
     } catch (error) {
       toast(error.name === 'TimeoutError' ? 'The download took too long. Try it again.' :
         error instanceof TypeError ? 'The connection was interrupted. Try the download again.' : error.message, 'error');

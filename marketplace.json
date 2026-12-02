@@ -1065,7 +1065,7 @@
       "suite": "ai-creative",
       "displayName": "Camera Ops",
       "description": "Remote camera control \u2014 connect to a GoPro (and other Wi-Fi/USB cameras) and drive it: start/stop recording, take photos, switch modes, change settings, and run a low-latency preview. A control concierge turns natural language into one validated command; a human confirms anything destructive. Sim engine built in, real GoPro (Open GoPro HTTP) at the camera node. Does not read SmartThings devices, smart-home cameras, or refrigerator/appliance interior cameras (Smart Home handles those).",
-      "version": "1.2.9",
+      "version": "1.2.10",
       "dependencies": {
         "apps": [],
         "tools": [],
@@ -2674,7 +2674,7 @@
       "suite": "ai-engineering",
       "displayName": "CAD Studio",
       "description": "Build parametric CAD parts with selectable base and feature properties, native geometry rebuilds and STEP exports.",
-      "version": "0.5.12",
+      "version": "0.5.13",
       "dependencies": {
         "apps": [],
         "tools": [],

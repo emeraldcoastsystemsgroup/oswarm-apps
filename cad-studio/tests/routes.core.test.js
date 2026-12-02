@@ -15,6 +15,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | A create whose first build is refused answers 422 with model null and leaves no row and no files. On the native kernel (a scoped-document pool and an intent port) the routes reach the engine only through engine.exchange, carried here by a kernel double that speaks the real wire to the fake bridge, and the revision records the engine's reported build.
  *
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 0.5.0: verify cad-viewport-tools.js serves as a JS asset, OBJ / MTL / 3MF / GLB / USDZ artifacts stream per revision, and unconfigured printer handoff refuses honestly with printing:false.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Verify exact protected attachment bytes and a bodyless preflight for saved and derived CAD artifacts.
  *
  * FRAMEWORK-COUPLED: needs a core checkout for express/multer. Not part of the store-CI
  * wildcard; run locally: OSHAL_CORE_DIR=C:/Projects/oshal node --test tests/routes.core.test.js
@@ -282,6 +283,35 @@ test('owner scoping: a second subject sees nothing; artifacts download by key an
   assert.equal(noPrinter.status, 400); assert.equal(noPrinter.body.error, 'printer_not_configured'); assert.equal(noPrinter.body.printing, false);
   assert.equal((await call(`/models/${modelId}/artifacts/gcode`)).status, 404);
   assert.equal((await call(`/models/${modelId}/artifacts/step?revision=999`)).status, 404);
+});
+
+test('MEDIA-CAD-COCKPIT-ATTACHMENTS-002 keeps the typed and binary bodies of the owned revision identical', async () => {
+  const artifactPath = key => `/models/${modelId}/artifacts/${key}?revision=1`;
+  for (const key of ['step', 'mtl', 'svg-iso', 'report']) {
+    const typed = await call(artifactPath(key));
+    const href = artifactPath(key) + '&download=1';
+    const ready = await call(href, { method: 'HEAD' });
+    const saved = await call(href);
+    assert.equal(typed.status, 200, key);
+    assert.equal(ready.status, 200, key);
+    assert.equal(ready.text, '', key);
+    assert.equal(ready.headers.get('content-type'), 'application/octet-stream');
+    assert.equal(saved.status, 200, key);
+    assert.equal(saved.headers.get('content-type').split(';', 1)[0], 'application/octet-stream');
+    assert.match(saved.headers.get('content-disposition'), /^attachment;/);
+    assert.notEqual(typed.headers.get('content-type'), saved.headers.get('content-type'));
+    assert.ok(typed.text.length);
+    assert.equal(saved.text, typed.text, key);
+  }
+  const path = artifactPath('step') + '&download=1';
+  assert.equal((await call(path.replace('revision=1', 'revision=999'), { method: 'HEAD' })).status, 404);
+  currentSub = 'bob';
+  try {
+    assert.equal((await call(path, { method: 'HEAD' })).status, 404);
+    assert.equal((await call(path)).status, 404);
+  } finally {
+    currentSub = 'alice';
+  }
 });
 
 test('a mesh base upload is stored as a file reference and reaches the engine as base64', async () => {

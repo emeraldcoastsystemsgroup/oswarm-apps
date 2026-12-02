@@ -29,6 +29,7 @@
  *            | the camera-node server, and the camera-operator inline node stay framework-resident.
  * 2026-10-10 12:00:00 | maintainer@emeraldcoastsystemsgroup.com | GET /fleet spreads the engine's availability marker when it has one: the native runtime answers no cameras with { native: true, configured: false, reason, detail } instead of 503, so the surface can show why the fleet is empty.
  * 2026-10-11 12:00:00 | maintainer@emeraldcoastsystemsgroup.com | POST /chat asks this package's own declared camera-operator through the bot turn (executeBotOrInline) instead of ctx.orchestrator.processMessage, which the native kernel does not provide, and a runtime with no camera answers its own reason ("No camera node is registered ...") instead of throwing native_executor_unavailable from the default-camera telemetry fallback. Guarded by camera/tests/camera-chat-native.test.cjs and scripts/check-store-bots.test.mjs.
+ * 2026-12-02 21:09:00 | maintainer@emeraldcoastsystemsgroup.com | Preserve native no-device guidance without suggesting a node the runtime cannot accept.
  * ---------------------------------------------------------------------------
  * @module camera-routes
  */
@@ -338,9 +339,11 @@ async function runChatCommand(camera: CameraService, audit: Audit, sub: string, 
 
 /** The honest answer when the runtime has no camera at all: its own reason, no model call, no command. */
 function noCameraReply(camera: CameraService): Record<string, unknown> {
-  const availability = runtimeAvailability(camera) as { detail?: string; reason?: string };
+  const availability = runtimeAvailability(camera) as { detail?: string; reason?: string; native?: boolean; configured?: boolean };
   const detail = availability.detail || 'No camera is registered with this installation.';
-  return { reply: `${detail} Start a camera node for this installation, then ask again.`, executed: null,
+  const reply = availability.native === true && availability.configured === false
+    ? detail : `${detail} Start a camera node for this installation, then ask again.`;
+  return { reply, executed: null,
     actionErrors: [], confirmNeededOp: null, available: false, reason: availability.reason || 'no_camera' };
 }
 

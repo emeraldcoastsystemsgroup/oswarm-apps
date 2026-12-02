@@ -28,6 +28,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com   | 0.5.2 (BACKLOG B3): add caller-scoped GET /artifacts (ADR-139
  *                     |                             | artifacts.provides) listing built revision STL/STEP/3MF/OBJ
  *                     |                             | outputs for the shared picker and Scan to Print handoff.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com   | Expose exact saved binary attachments and an authenticated HEAD preflight for the CAD editor.
  */
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
@@ -110,9 +111,9 @@ function sendDerivedMeshArtifact(res, stlFile, model, revision, key, download) {
     const safeBase = model.title.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60) || 'model';
     const fileStem = `${safeBase}-r${revision}`;
     res.setHeader('Cache-Control', 'private, no-store');
-    res.type(DERIVED_MESH_TYPES[key]);
-    if (download || key === 'usdz') {
-        res.setHeader('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename="${fileStem}.${key}"`);
+    res.type(download === '1' ? 'application/octet-stream' : DERIVED_MESH_TYPES[key]);
+    if (download !== undefined || key === 'usdz') {
+        res.setHeader('Content-Disposition', `${download !== undefined ? 'attachment' : 'inline'}; filename="${fileStem}.${key}"`);
     }
     if (key === 'mtl') {
         res.send((0, mesh_formats_1.toMtl)('cad_part_mat'));
@@ -492,17 +493,28 @@ function createModelRoutes(deps) {
             return;
         }
         const revDir = (0, data_dir_1.revisionDir)(deps.dataRoot, req.cadSub, model.model_id, revision);
-        if (derived) {
-            sendDerivedMeshArtifact(res, (0, data_dir_1.artifactPath)(revDir, 'stl'), model, revision, key, req.query.download !== undefined);
+        const file = (0, data_dir_1.artifactPath)(revDir, derived ? 'stl' : key);
+        const binary = req.query.download === '1';
+        if (binary && req.method === 'HEAD') {
+            const saved = node_fs_1.default.statSync(file, { throwIfNoEntry: false });
+            if (!saved?.isFile() || !saved.size) {
+                res.status(404).json({ error: 'artifact_not_found' });
+                return;
+            }
+            res.setHeader('Cache-Control', 'private, no-store');
+            res.type('application/octet-stream').end();
             return;
         }
-        const file = (0, data_dir_1.artifactPath)(revDir, key);
+        if (derived) {
+            sendDerivedMeshArtifact(res, file, model, revision, key, req.query.download);
+            return;
+        }
         if (!node_fs_1.default.existsSync(file)) {
             res.status(404).json({ error: 'artifact_not_found' });
             return;
         }
         res.setHeader('Cache-Control', 'private, no-store');
-        res.type(data_dir_1.ARTIFACT_TYPES[key]);
+        res.type(binary ? 'application/octet-stream' : data_dir_1.ARTIFACT_TYPES[key]);
         if (req.query.download !== undefined)
             res.setHeader('Content-Disposition', `attachment; filename="${model.title.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60) || 'model'}-r${revision}.${key.startsWith('svg') ? 'svg' : key === 'report' ? 'json' : key}"`);
         res.sendFile(file);

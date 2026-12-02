@@ -17,6 +17,8 @@
 # 12 | maintainer@emeraldcoastsystemsgroup.com | Register the read-only remote availability notice on the local Camera screen.
 # 13 | maintainer@emeraldcoastsystemsgroup.com | Verify empty capture guidance with the local shutter disabled.
 # 14 | maintainer@emeraldcoastsystemsgroup.com | Register paired physical capture, protected output, and read-only concierge acceptance.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | Verify the native concierge explains the supported local fallback.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | Exercise generated capture from the Today cockpit and verify the saved files after reload.
 version: 1
 cases:
   - id: installed-generated-capture
@@ -26,7 +28,7 @@ cases:
       OSHAL_CAMERA_ACCEPTANCE_BASE_URL, OSHAL_CAMERA_ACCEPTANCE_TOKEN,
       OSHAL_CAMERA_ACCEPTANCE_OUTPUT and STORE_CI_TOOLCHAIN. Use an existing
       authorized actor, a real native session and explicitly generated Chromium
-      camera input. Require an empty remote fleet; no physical camera or remote
+      camera input in the signed-in Today cockpit. Require an empty remote fleet; no physical camera or remote
       command, provider, new person or role grant is involved.
     level: live
     runner:
@@ -34,7 +36,8 @@ cases:
       scope: package
       files: [tests/installed-capture-acceptance.mjs]
     expected:
-      - Actual desktop and touch-phone controls save PNG photos and real video/timelapse files; FFprobe and FFmpeg independently decode nonempty image content and multiple recorded frames.
+      - MEDIA-CAMERA-COCKPIT-DOWNLOAD-005 uses the actual desktop and touch-phone Today controls to save PNG photos and real video and timelapse files. Repeat downloads match the original names and bytes.
+      - The six files reopen after clearing the temporary strip and reloading the cockpit. FFprobe and FFmpeg independently decode nonempty image content and multiple recorded frames.
       - The temporary strip clears only after in-page confirmation, tracks stop, no remote-camera command or page/native dialog error occurs, and the exact minted native session is revoked and then refused.
     prerequisites: [runner:node, credential:camera-acceptance-actor, install:camera, runtime:chromium, runtime:ffmpeg-ffprobe]
     sideEffects: external-write
@@ -115,7 +118,8 @@ cases:
       files:
         - tests/camera-chat-native.test.cjs
     expected:
-      - With no camera the reply is the runtime's own detail, available is false, no bot turn runs and no command executes.
+      - MEDIA-CAMERA-CONCIERGE-UNAVAILABLE-004 preserves the exact native availability detail and names the supported browser path without telling the user to start a node. No model, telemetry or device call runs.
+      - A legacy runtime with an empty fleet retains its existing node setup hint.
       - With a camera exactly one bot turn names b0200000-0000-0000-0000-000000000001 and the interpreted command runs once.
       - The manifest declares camera-operator with that identity.
     prerequisites:

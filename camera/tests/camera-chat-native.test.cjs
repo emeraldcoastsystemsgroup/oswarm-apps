@@ -7,6 +7,7 @@
  *   turn (executeBotOrInline), never ctx.orchestrator, and a runtime with no camera answers its own availability reason with no model call
  *   and no command instead of throwing native_executor_unavailable from the default-camera telemetry fallback; an empty fleet never reads
  *   telemetry, because the native runtime fails the whole call on any unavailable engine read, caught or not.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Verify the native availability detail exactly and preserve the legacy setup hint.
  */
 'use strict';
 const test = require('node:test');
@@ -64,18 +65,30 @@ function call(body) {
   return routes['POST /chat'](req, res).then(() => res);
 }
 
-test('a runtime with no camera answers its own reason, with no model call and no command', async () => {
+test('MEDIA-CAMERA-CONCIERGE-UNAVAILABLE-004 preserves native guidance without a model call or command', async () => {
+  const detail = 'Remote camera capture is unavailable on this installation. The browser camera is available where permitted.';
   Object.assign(engine, { telemetry: null, fleet: [], executed: [], reads: 0,
-    availability: { native: true, configured: false, reason: 'no_camera_node', detail: 'No camera node is registered with this native runtime, so there are no cameras to show.' } });
+    availability: { native: true, configured: false, reason: 'no_camera_node', detail } });
   turns.length = 0;
   const res = await call({ message: 'start recording' });
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.available, false);
   assert.equal(res.body.reason, 'no_camera_node');
-  assert.match(res.body.reply, /No camera node is registered/);
+  assert.equal(res.body.reply, detail);
+  assert.equal(res.body.executed, null);
   assert.equal(turns.length, 0);
   assert.deepEqual(engine.executed, []);
   assert.equal(engine.reads, 0, 'the native runtime fails the whole call on an unavailable read, even a caught one');
+});
+
+test('an empty legacy fleet retains its camera node setup hint', async () => {
+  Object.assign(engine, { telemetry: null, fleet: [], executed: [], reads: 0, availability: undefined });
+  turns.length = 0;
+  const res = await call({ message: 'what is the current camera mode?' });
+  assert.match(res.body.reply, /Start a camera node/);
+  assert.equal(res.body.executed, null);
+  assert.equal(turns.length, 0);
+  assert.equal(engine.reads, 0);
 });
 
 test('with a camera the concierge asks the declared camera-operator through the bot turn and runs one command', async () => {

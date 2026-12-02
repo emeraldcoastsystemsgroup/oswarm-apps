@@ -123,6 +123,7 @@ cases:
     expected:
       - 401 without a caller, 404 across owners, 400 with the field for bad input, 422 for a refused base, 503 naming install-engine.sh when the bridge is gone.
       - A cancel mid-rebuild answers the triggering request 409 and keeps the last good revision, and another subject's cancel is 404.
+      - MEDIA-CAD-COCKPIT-ATTACHMENTS-002 serves the exact saved bytes through binary and typed reads, with a bodyless preflight and the same owner and revision refusals.
     prerequisites:
       - runner:node-test
       - fixture:core-checkout
@@ -202,6 +203,7 @@ cases:
       - MEDIA-CAD-BOOT-READINESS-001 lets New part respond while readiness is pending.
       - MEDIA-CAD-POLL-BACKPRESSURE-001 allows one background read at a time and resumes refreshing once it settles.
       - MEDIA-CAD-STEP-BUSY-001 keeps the open part when its saved STEP link returns 503 and lets the user retry the same revision.
+      - MEDIA-CAD-COCKPIT-ATTACHMENTS-002 confirms the protected revision by HEAD, downloads the exact attachment after a busy retry, and gives the OBJ and MTL files the same saved revision stem.
       - MEDIA-CAD-DRAWINGS-DEMAND-001 requests engineering drawings only when opened and reuses the same saved drawings on reopen.
       - MEDIA-CAD-EDITOR-BOOT-001 reopens the exact part after a transient editor module failure and offers a visible retry after a second failure, without writing a part.
       - A late response for another part or retired revision cannot replace the selected part or its preview.

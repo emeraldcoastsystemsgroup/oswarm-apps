@@ -12,6 +12,7 @@
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Keep the CAD editor open when a saved artifact returns the gateway busy response.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Check that hidden engineering drawings do not compete with the selected part preview or export.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Recover an existing part after an editor module fetch fails.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Verify the browser fetches the exact protected attachment after retrying a busy saved revision.
  */
 import { test, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -280,13 +281,20 @@ test('MEDIA-CAD-STEP-BUSY-001 keeps the selected part in place and permits a ret
   assert.equal(step.searchParams.get('revision'), '1');
   assert.ok(step.pathname.includes(IDS[0]));
   let attempts = 0;
+  const calls = [];
   await context.route(url => url.pathname === step.pathname, async route => {
+    if (route.request().method() === 'GET' && new URL(route.request().url()).searchParams.get('download') === '1') {
+      await route.continue();
+      return;
+    }
     attempts++;
+    calls.push({ method: route.request().method(), url: route.request().url() });
     if (attempts === 1) {
       await route.fulfill({ status: 503, contentType: 'text/html', body: '<p>The application is busy.</p>' });
       return;
     }
-    await route.fulfill({ status: 200, contentType: 'application/step', body: 'synthetic exact revision fixture' });
+    await route.fulfill({ status: 200, contentType: 'application/octet-stream',
+      body: route.request().method() === 'HEAD' ? '' : 'synthetic exact revision fixture' });
   });
   await link.click();
   await page.locator('#toast').filter({ hasText: 'CAD Studio is busy. Try the download again.' }).waitFor({ timeout: 5000 });
@@ -295,11 +303,31 @@ test('MEDIA-CAD-STEP-BUSY-001 keeps the selected part in place and permits a ret
   const download = page.waitForEvent('download', { timeout: 5000 });
   await link.click();
   const file = await download;
+  step.searchParams.set('download','1');
+  assert.equal(file.url(), step.href, 'MEDIA-CAD-COCKPIT-ATTACHMENTS-002 uses the protected attachment');
   assert.equal(file.suggestedFilename(), 'Alpha_part.step');
   const bytes = [];
   for await (const chunk of await file.createReadStream()) bytes.push(chunk);
-  assert.equal(Buffer.concat(bytes).toString('utf8'), 'synthetic exact revision fixture');
-  assert.equal(attempts, 2);
+  assert.equal(Buffer.concat(bytes).toString('utf8'), 'synthetic artifact');
+  assert.deepEqual(calls.map(call => call.method), ['HEAD', 'HEAD']);
+  assert.ok(calls.every(call => call.url === step.href));
+  assert.equal(f.requests.filter(call => call.method === 'GET' && call.path === step.pathname).length, 1);
+});
+
+test('MEDIA-CAD-COCKPIT-ATTACHMENTS-002 gives OBJ and MTL the same saved revision stem', async () => {
+  await select('Alpha part');
+  await page.getByRole('heading', { name: 'Alpha part', exact: true }).waitFor();
+  await context.route(url => /\/artifacts\/(obj|mtl)$/.test(url.pathname), async route => {
+    await route.fulfill({ status: 200, contentType: 'application/octet-stream' });
+  });
+  for (const label of ['OBJ', 'MTL']) {
+    await page.locator('#export-model').click();
+    await page.getByRole('radio', { name: new RegExp(`^${label} `) }).click();
+    const event = page.waitForEvent('download', { timeout: 5000 });
+    await page.locator('#export-go').click();
+    const file = await event;
+    assert.equal(file.suggestedFilename(), `Alpha_part-r1.${label.toLowerCase()}`);
+  }
 });
 
 test('MEDIA-CAD-DRAWINGS-DEMAND-001 defers closed engineering views and reuses the selected revision', async () => {

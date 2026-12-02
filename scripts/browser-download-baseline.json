@@ -1,9 +1,5 @@
 [
   {
-    "path": "cad-studio/tools/cad-studio.js",
-    "code": "download: fileName(model.title, key)"
-  },
-  {
     "path": "camera/tools/camera-ops.html",
     "code": "a.download = name"
   },

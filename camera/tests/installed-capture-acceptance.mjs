@@ -2,6 +2,7 @@
 /**
  * CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Test installed Camera controls with native sessions and an explicit generated camera, independently decode downloads and revoke the exact test session.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Capture through the signed-in cockpit, compare each repeat download and reopen the saved files after reload.
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -12,6 +13,8 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const CASE_ID = 'camera:installed-generated-capture';
+const COCKPIT_PATH = '/cockpit/?app=camera';
+const CAMERA_FRAME = 'iframe[src^="/api/camera/app"]';
 const SHAPES = [
   { name: 'desktop', viewport: { width: 1440, height: 900 } },
   { name: 'phone', viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true },
@@ -43,21 +46,46 @@ async function inspect(file, mode) {
     duration: Number.isFinite(Number(meta.format.duration)) ? Number(meta.format.duration) : null };
 }
 
-async function capture(page, shape, mode, output) {
+async function capture(page, camera, shape, mode, output) {
   const activate = locator => shape.hasTouch ? locator.tap() : locator.click();
-  await activate(page.getByRole('button', { name: mode, exact: true }));
+  await activate(camera.getByRole('button', { name: mode, exact: true }));
   const pending = page.waitForEvent('download', { timeout: 30000 });
-  await activate(page.locator('#btnShutter'));
+  await activate(camera.locator('#btnShutter'));
   if (mode !== 'Photo') {
     await page.waitForTimeout(mode === 'Video' ? 1500 : 3400);
-    await activate(page.locator('#btnShutter'));
+    await activate(camera.locator('#btnShutter'));
   }
   const download = await pending;
   const name = download.suggestedFilename();
   assert.match(name, mode === 'Photo' ? /^photo-.*\.png$/ : /\.(webm|mp4)$/);
   const file = join(output, shape.name + '-' + mode.toLowerCase() + '-' + name);
   await download.saveAs(file);
-  return inspect(file, mode);
+  return { mode, filename: name, ...await inspect(file, mode) };
+}
+
+async function compareRepeatDownloads(page, camera, artifacts, activate) {
+  const links = camera.locator('#localStrip .strip-item');
+  assert.equal(await links.count(), artifacts.length);
+  for (const [index, artifact] of [...artifacts].reverse().entries()) {
+    const pending = page.waitForEvent('download', { timeout: 10000 });
+    await activate(links.nth(index));
+    const download = await pending;
+    assert.equal(download.suggestedFilename(), artifact.filename);
+    assert.deepEqual(await readFile(await download.path()), await readFile(artifact.file));
+  }
+}
+
+async function reopenSavedDownloads(page, camera, artifacts, activate) {
+  await page.reload();
+  await camera.locator('#stage.live video').waitFor({ state: 'visible' });
+  await activate(camera.locator('#btnLocalStop'));
+  assert.equal(await camera.locator('#localVideo').evaluate(node => node.srcObject), null);
+  assert.equal(await camera.locator('#localStrip .strip-item').count(), 0);
+  for (const artifact of artifacts) {
+    const reopened = await inspect(artifact.file, artifact.mode);
+    assert.equal(reopened.sha256, artifact.sha256);
+    assert.equal(reopened.frames, artifact.frames);
+  }
 }
 
 async function captureFailure(page, shape, output, errors, commands) {
@@ -77,24 +105,30 @@ async function cameraPage(browser, shape, base, state, output) {
     if (request.method() !== 'GET' && new URL(request.url()).pathname.startsWith('/api/camera/')) commands.push(request.method() + ' ' + new URL(request.url()).pathname);
   });
   try {
-    await page.goto(base + '/api/camera/app');
-    await page.locator('#stage.live video').waitFor({ state: 'visible' });
-    await page.waitForFunction(() => document.getElementById('localVideo')?.videoWidth > 0);
-    assert.equal(await page.locator('#btnConnect').isVisible(), false, 'no remote-camera controls with no registered node');
+    await page.goto(base + COCKPIT_PATH);
+    const camera = page.frameLocator(CAMERA_FRAME);
+    await camera.locator('#stage.live video').waitFor({ state: 'visible' });
+    assert.match(await page.locator(CAMERA_FRAME).getAttribute('sandbox'), /\ballow-downloads\b/);
+    const frame = page.frames().find(frame => new URL(frame.url()).pathname === '/api/camera/app');
+    assert.ok(frame);
+    await frame.waitForFunction(() => document.getElementById('localVideo')?.videoWidth > 0);
+    assert.equal(await camera.locator('#btnConnect').isVisible(), false, 'no remote-camera controls with no registered node');
     const artifacts = [];
-    for (const mode of ['Photo', 'Video', 'Timelapse']) artifacts.push(await capture(page, shape, mode, output));
-    assert.equal(await page.locator('#localStrip .strip-item').count(), 3);
+    for (const mode of ['Photo', 'Video', 'Timelapse']) artifacts.push(await capture(page, camera, shape, mode, output));
     const activate = locator => shape.hasTouch ? locator.tap() : locator.click();
-    await activate(page.locator('#btnMore')); await activate(page.locator('#menuClear'));
-    assert.equal(await page.locator('#deleteConfirm').evaluate(node => node.open), true);
-    await activate(page.locator('#btnDeleteConfirm'));
-    assert.equal(await page.locator('#localStrip .strip-item').count(), 0);
-    await activate(page.locator('#btnLocalStop'));
-    assert.equal(await page.locator('#localVideo').evaluate(node => node.srcObject), null);
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await compareRepeatDownloads(page, camera, artifacts, activate);
+    await activate(camera.locator('#btnMore')); await activate(camera.locator('#menuClear'));
+    assert.equal(await camera.locator('#deleteConfirm').evaluate(node => node.open), true);
+    await activate(camera.locator('#btnDeleteConfirm'));
+    assert.equal(await camera.locator('#localStrip .strip-item').count(), 0);
+    await activate(camera.locator('#btnLocalStop'));
+    assert.equal(await camera.locator('#localVideo').evaluate(node => node.srcObject), null);
+    assert.ok(await frame.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await reopenSavedDownloads(page, camera, artifacts, activate);
     await page.screenshot({ path: join(output, shape.name + '.png'), fullPage: true });
     assert.deepEqual(errors, []); assert.deepEqual(commands, []); assert.deepEqual(dialogs, []);
-    return { viewport: shape.viewport, touch: Boolean(shape.hasTouch), artifacts, errors, remoteCommands: commands };
+    return { viewport: shape.viewport, touch: Boolean(shape.hasTouch), entry: COCKPIT_PATH, artifacts, errors,
+      repeatDownloadsMatched: artifacts.length, reopenedAfterCockpitReload: artifacts.length, remoteCommands: commands };
   } catch (error) {
     await captureFailure(page, shape, output, errors, commands);
     throw error;
