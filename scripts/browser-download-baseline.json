@@ -1,9 +1,5 @@
 [
   {
-    "path": "audio/tools/audio.js",
-    "code": "a.download = 'studio_master.wav'"
-  },
-  {
     "path": "cad-studio/tools/cad-studio.js",
     "code": "download: fileName(model.title, key)"
   },

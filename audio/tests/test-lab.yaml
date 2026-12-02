@@ -6,7 +6,8 @@
 # 5 | maintainer@emeraldcoastsystemsgroup.com | Register audio-tool-routes covering audio-editing-contract and audio-list-mixdowns over real SQLite, CAS, and DSP routes.
 # 6 | maintainer@emeraldcoastsystemsgroup.com | Register audio-list-projects, audio-read-project, audio-new-project, audio-apply-edits, audio-render-mixdown, audio-ingest-stem, audio-tts-generate, audio-live-modulate, audio-live-publish, and audio-concierge-adjust on audio-acceptance and audio-dev-shim.
 # 7 | maintainer@emeraldcoastsystemsgroup.com | Register the phone picker refusal and corrected file retry.
-# 7 | maintainer@emeraldcoastsystemsgroup.com | Cover five-stem save, retry of a refused upload, and saved mix concierge relay.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Cover five-stem save, retry of a refused upload, and saved mix concierge relay.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Cover honest export refusal and a genuine same-format retry.
 version: 1
 cases:
   - id: audio-acceptance
@@ -48,6 +49,8 @@ cases:
       - MEDIA-AUDIO-IMPORT-RECOVERY-001 names an unreadable audio file beside the phone picker, keeps the saved mix, accepts a readable retry at the same path and saves the repaired mix on the phone.
       - MEDIA-AUDIO-STARTER-SAVE-001 saves all five demo stems as bounded WAV files, reopens all five, and keeps a failed draft for retry without duplicate tracks.
       - MEDIA-AUDIO-CONCIERGE-RELAY-001 routes the saved mix through the Cockpit rail to the Audio bot door with its exact project ID and revision.
+      - MEDIA-AUDIO-EXPORT-REFUSAL-002 reports denied saves for WAV and MP3, retains the open draft, and downloads a genuine MP3 with the saved pan after retry.
+      - MEDIA-AUDIO-PHONE-MASTER-FEEDBACK-003 keeps WAV and MP3 refusal and retry feedback beside Render & Download in the phone Channel Strip, preserves the pan, and downloads a decoded MP3 after an authorized retry.
       - Zero reverb and channel edits persist; real WAV and MP3 downloads independently decode to one-second stereo audio whose channel energy follows desktop and touch-phone pan edits.
     prerequisites: [runner:node-test, runtime:chromium, runtime:kernel-shared-ui, runtime:ffmpeg-ffprobe]
     sideEffects: fixture-write

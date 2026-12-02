@@ -7,6 +7,7 @@
 # 6 | maintainer@emeraldcoastsystemsgroup.com | 1.2.4: Publish the existing registered audio-tool-routes case for native Test Lab admission.
 # 7 | maintainer@emeraldcoastsystemsgroup.com | 1.2.5: Explain audio decode failures beside the picker, allow a same-path retry and save revisions on phones.
 # 8 | maintainer@emeraldcoastsystemsgroup.com | 1.2.6: Save the five-stem arrangement through bounded multipart WAV uploads and retain drafts after refusal.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 1.2.7: Report when a master export is refused and retain the current mix for retry.
 # ─────────────────────────────────────────────────────────────────────────────
 # oshal app package — audio ("Audio Studio")
 # Multitrack audio workstation, stem isolation, DSP effects, dynamic mixing,
@@ -35,7 +36,7 @@ displayName: Audio Studio
 description: >-
   Multitrack audio workstation, stem isolation, DSP effects, dynamic mixing, and
   mastering with Jarvis and concierge voice assistant.
-version: 1.2.6
+version: 1.2.7
 status: active
 scope: person
 chatBot: audio-engineer

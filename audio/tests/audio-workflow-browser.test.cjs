@@ -4,6 +4,8 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Verify that a phone exposes audio import refusal and allows a corrected file at the same path.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Load, save and reopen all five demo stems and retry an interrupted upload.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Drive the real Cockpit question relay and observe the saved mix at the Audio concierge door.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Test WAV and MP3 refusals after a failed save and export the same retained edit on retry.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Exercise visible WAV and MP3 feedback in the phone Channel Strip and retry the same pan.
  */
 'use strict';
 const test = require('node:test');
@@ -115,6 +117,87 @@ test('a refused save keeps the pending removal for a later authorized retry', { 
   assert.equal((await call('GET', '/api/audio/editor/projects/' + original.id)).body.project.stems.length, 1);
   await page.context().setExtraHTTPHeaders({ authorization: 'Bearer ' + token });
   assert.equal((await save(page)).stems.length, 0);
+});
+
+test('MEDIA-AUDIO-EXPORT-REFUSAL-002 keeps the current mix and retries in the selected format', { timeout: 60000 }, async t => {
+  const { page, call, token, viewerToken, directory } = await open(t);
+  const original = await importedSession(page, 'Synthetic export retry');
+  const pan = page.locator('.trk-pan');
+  await pan.fill('0.5');
+  await pan.press('Tab');
+  const downloads = [];
+  page.on('download', file => downloads.push(file.suggestedFilename()));
+  await page.context().setExtraHTTPHeaders({ authorization: 'Bearer ' + viewerToken });
+  await page.locator('#select-export-format').selectOption('mp3');
+  for (const [id, format] of [['btn-export-wav', 'WAV'], ['btn-render-mixdown', 'MP3']]) {
+    const [refused] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/operations')),
+      page.locator('#' + id).click(),
+    ]);
+    assert.equal(refused.status(), 403);
+    await page.locator('#status').filter({ hasText: `No ${format} master exported. Failed to save revision.` })
+      .waitFor({ timeout: 3000 });
+  }
+  assert.deepEqual(downloads, []);
+  assert.equal(Number(await pan.inputValue()), 0.5);
+  assert.equal((await call('GET', '/api/audio/editor/projects/' + original.id)).body.project.revision, original.revision);
+  await page.context().setExtraHTTPHeaders({ authorization: 'Bearer ' + token });
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { timeout: 15000 }),
+    page.locator('#btn-render-mixdown').click(),
+  ]);
+  assert.match(download.suggestedFilename(), /\.mp3$/);
+  const output = path.join(directory, 'retained-edit.mp3');
+  await download.saveAs(output);
+  const { inspectAudio } = await import('./installed-workflow-acceptance.mjs');
+  await inspectAudio(output, 'mp3', 0.5);
+  const saved = (await call('GET', '/api/audio/editor/projects/' + original.id)).body.project;
+  assert.equal(saved.stems[0].pan, 0.5);
+  assert.equal(saved.revision, original.revision + 1);
+});
+
+test('MEDIA-AUDIO-PHONE-MASTER-FEEDBACK-003 reports refusal and retry inside Channel Strip', { timeout: 60000 }, async t => {
+  const fixture = await open(t);
+  const original = await importedSession(fixture.page, 'Synthetic phone master feedback');
+  const context = await fixture.browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true,
+    isMobile: true, acceptDownloads: true, extraHTTPHeaders: { authorization: 'Bearer ' + fixture.token } });
+  t.after(() => context.close());
+  await fixture.authenticate(context);
+  const phone = await context.newPage();
+  await phone.goto(fixture.base + '/api/audio/ui');
+  await phone.locator('#status').filter({ hasText: /^Loaded/ }).waitFor();
+  await phone.getByRole('button', { name: 'Channel Strip', exact: true }).tap();
+  const pan = phone.getByRole('spinbutton', { name: 'Stereo pan (-1..1)' });
+  await pan.fill('0.35');
+  await pan.press('Tab');
+  const downloads = [];
+  phone.on('download', output => downloads.push(output.suggestedFilename()));
+  await context.setExtraHTTPHeaders({ authorization: 'Bearer ' + fixture.viewerToken });
+  const render = phone.getByRole('button', { name: 'Render & Download', exact: true });
+  const status = phone.locator('#master-export-status');
+  for (const format of ['wav', 'mp3']) {
+    await phone.getByRole('combobox', { name: 'Export format' }).selectOption(format);
+    const [response] = await Promise.all([
+      phone.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/operations')),
+      render.tap(),
+    ]);
+    assert.equal(response.status(), 403);
+    await status.filter({ hasText: `No ${format.toUpperCase()} master exported.` }).waitFor({ state: 'visible', timeout: 3500 });
+    assert.equal(Number(await pan.inputValue()), 0.35);
+  }
+  assert.deepEqual(downloads, []);
+  assert.equal((await fixture.call('GET', '/api/audio/editor/projects/' + original.id)).body.project.revision, original.revision);
+  await context.setExtraHTTPHeaders({ authorization: 'Bearer ' + fixture.token });
+  const [download] = await Promise.all([phone.waitForEvent('download'), render.tap()]);
+  await status.filter({ hasText: /Master rendered.*MP3/ }).waitFor({ state: 'visible' });
+  assert.match(download.suggestedFilename(), /\.mp3$/);
+  const output = path.join(fixture.directory, 'phone-master-retry.mp3');
+  await download.saveAs(output);
+  const { inspectAudio } = await import('./installed-workflow-acceptance.mjs');
+  await inspectAudio(output, 'mp3', 0.35);
+  const saved = (await fixture.call('GET', '/api/audio/editor/projects/' + original.id)).body.project;
+  assert.equal(saved.stems[0].pan, 0.35);
+  assert.equal(saved.revision, original.revision + 1);
 });
 
 test('an oversized revision is refused without silently dropping the last track change', { timeout: 60000 }, async t => {

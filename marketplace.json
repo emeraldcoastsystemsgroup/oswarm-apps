@@ -4019,7 +4019,7 @@
       "suite": "ai-creative",
       "displayName": "Audio Studio",
       "description": "Multitrack audio workstation, stem isolation, DSP effects, dynamic mixing, and mastering with Jarvis and concierge voice assistant.",
-      "version": "1.2.6",
+      "version": "1.2.7",
       "theme": "deep-space",
       "dependencies": {
         "apps": [],

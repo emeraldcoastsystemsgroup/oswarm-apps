@@ -9,6 +9,8 @@
  * 4   | maintainer@emeraldcoastsystemsgroup.com | Explain refused audio beside the picker, allow a same-path retry and bind the phone save action.
  * 5   | maintainer@emeraldcoastsystemsgroup.com | Keep concierge actions on the saved revision and stop if the current draft was refused.
  * 6   | maintainer@emeraldcoastsystemsgroup.com | Relay the Audio question to Cockpit with its registered saved document context.
+ * 7   | maintainer@emeraldcoastsystemsgroup.com | Explain a refused master export and retain the current mix for a same-format retry.
+ * 8   | maintainer@emeraldcoastsystemsgroup.com | Report render progress and outcome beside the particular export control.
  */
 'use strict';
 
@@ -38,8 +40,8 @@
 
   const el = (id) => document.getElementById(id);
 
-  function setStatus(message, isError = false) {
-    const node = el('status');
+  function setStatus(message, isError = false, id = 'status') {
+    const node = el(id);
     if (!node) return;
     node.textContent = message || '';
     node.className = isError ? 'status error' : 'status';
@@ -450,32 +452,37 @@
     }
   }
 
-  async function renderAndDownloadMaster(forceFormat) {
+  async function renderAndDownloadMaster(forceFormat, report = setStatus) {
     const format = forceFormat || el('select-export-format')?.value || 'wav';
-    const saved = await saveCurrentProjectRevision();
-    if (!saved || !StudioState.currentProject) {
-      const mix = renderStereoMix();
-      window.DSPEngine.normalizeStereoLoudness(mix.left, mix.right, -14.0, -1.0, StudioState.sampleRate);
-      const wav = window.DSPEngine.encodeWav([mix.left, mix.right], StudioState.sampleRate);
+    const label = format.toUpperCase();
+    report(`Preparing ${label} master...`);
+    try {
+      const saved = await saveCurrentProjectRevision();
+      const project = StudioState.currentProject;
+      if (!saved || !project) {
+        const reason = el('status')?.textContent?.trim() || 'The session could not be saved.';
+        report(`No ${label} master exported. ${reason} Your current mix is still open.`, true);
+        return;
+      }
+      report(`Rendering -14.0 LUFS ${label} master...`);
+      const res = await fetch(`/api/audio/editor/projects/${encodeURIComponent(project.id)}/render`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: project.id, format, normalize: true }),
+      });
+      if (!res.ok) {
+        report(`No ${label} master exported. Rendering failed. Your current mix is still open.`, true);
+        return;
+      }
+      const out = await res.json();
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
-      a.download = 'studio_master.wav';
+      a.href = out.downloadUrl;
+      a.download = `${(project.title || 'master').replace(/\s+/g, '_')}.${format}`;
       a.click();
-      return;
+      report(`Master rendered (${out.mixdown.lufsIntegrated} LUFS, ${label}). Download requested.`);
+    } catch {
+      report(`No ${label} master exported. The request failed. Your current mix is still open.`, true);
     }
-    setStatus(`Rendering -14.0 LUFS ${format.toUpperCase()} master...`);
-    const res = await fetch(`/api/audio/editor/projects/${encodeURIComponent(StudioState.currentProject.id)}/render`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: StudioState.currentProject.id, format, normalize: true }),
-    });
-    if (!res.ok) { setStatus('Master render failed.', true); return; }
-    const out = await res.json();
-    setStatus(`Master rendered (${out.mixdown.lufsIntegrated} LUFS, ${format.toUpperCase()}).`);
-    const a = document.createElement('a');
-    a.href = out.downloadUrl;
-    a.download = `${(StudioState.currentProject.title || 'master').replace(/\s+/g, '_')}.${format}`;
-    a.click();
   }
 
   async function runConciergeInstruction(instructionText) {
@@ -697,7 +704,8 @@
     el('btn-inject-voice-track')?.addEventListener('click', () => synthesizeVoiceTrack(false));
     el('btn-export-wav')?.addEventListener('click', () => renderAndDownloadMaster('wav'));
     el('btn-render-mixdown')?.addEventListener('click', () => renderAndDownloadMaster());
-    el('btn-download-master')?.addEventListener('click', () => renderAndDownloadMaster());
+    el('btn-download-master')?.addEventListener('click', () =>
+      renderAndDownloadMaster(undefined, (message, isError) => setStatus(message, isError, 'master-export-status')));
     el('btn-live-publish')?.addEventListener('click', publishSelectedTrackLive);
     el('slider-master-gain')?.addEventListener('input', (e) => {
       StudioState.masterGainDb = Number(e.target.value) || 0;

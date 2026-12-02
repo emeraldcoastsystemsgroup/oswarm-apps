@@ -6,6 +6,7 @@
   3 | maintainer@emeraldcoastsystemsgroup.com | 1.2.2 (lane mobilesweep1, the phone first-screen sweep of 2026-11-16: the first track started 617 px down a 915 px phone, 67%, under the app bar, the section tabs, a transport wrapped onto three rows, six formula macros wrapped onto four rows and the status line). The transport's controls and its tools are two groups (transport-main: Play, Pause, Stop, Record Take and the time; transport-tools: Slice, Loop 16s and the LUFS meter), which a desktop still lays out as one bar (display: contents); on a phone the tracks come right under one transport row, as in GarageBand or BandLab, and the tools, the status line and the macros (one row that scrolls sideways) follow them. Presentation only.
   4 | maintainer@emeraldcoastsystemsgroup.com | Load the saved-session controller through the existing authorized UI asset route.
   5 | maintainer@emeraldcoastsystemsgroup.com | Show audio import recovery in its source pane and allow saving from the phone mix pane.
+  6 | maintainer@emeraldcoastsystemsgroup.com | Keep export feedback beside the Master bus render control.
 -->
 <html lang="en" data-theme="midnight">
 <head>
@@ -244,6 +245,7 @@
             </div>
           </div>
         </div>
+        <p id="master-export-status" class="status" role="status" aria-live="polite"></p>
       </section>
 
       <section class="pane-section" id="channel-strip-section">

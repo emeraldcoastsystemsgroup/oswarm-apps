@@ -117,7 +117,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | App | Folder | Version | Status | What it is |
 |---|---|---|---|---|
 | **Animatronics** | [`animatronics/`](animatronics/) | 0.2.9 | ready | The motion layer for a Halloween prop or any servo animatronic. |
-| **Audio Studio** | [`audio/`](audio/) | 1.2.6 | pending | Multitrack audio workstation, stem isolation, DSP effects, dynamic mixing, and mastering with Jarvis and concierge voice assistant. |
+| **Audio Studio** | [`audio/`](audio/) | 1.2.7 | pending | Multitrack audio workstation, stem isolation, DSP effects, dynamic mixing, and mastering with Jarvis and concierge voice assistant. |
 | **Brand Graphics** | [`brand-graphics/`](brand-graphics/) | 1.4.6 | ready | Edit and save brand briefs with an AI partner, render motion clips in your brand kit or the Open Swarm look, preview and download MP4s, and hand source into document and video editing. |
 | **Camera Ops** | [`camera/`](camera/) | 1.2.9 | ready | Remote camera control — connect to a GoPro (and other Wi-Fi/USB cameras) and drive it: start/stop recording, take photos, switch modes, change settings, and run a low-latency preview. |
 | **Create** | [`create/`](create/) | 1.20.10 | ready | Generate a picture from a sentence, or draw one in editable layers. |
