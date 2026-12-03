@@ -12,6 +12,7 @@
 # 8   | maintainer@emeraldcoastsystemsgroup.com     | 1.4.0: RP-KL-01 household child profiles (up to 8 per signed-in parent), one watch history and parent brief per child, live Child ▾ header switcher, forced-RLS migrations, and concierge child-profile tools.
 # -----------------------------------------------------------------------------
 
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 1.4.2 pins direct Takeout files and brief responses to their selected profiles.
 name: youtube-kids
 suite: ai-home
 rating:
@@ -32,7 +33,7 @@ description: >-
   Upload your YouTube Takeout watch history for each child in your household (up to 8 profiles)
   and get a parent-friendly brief on what each kid is into — top interests, what the unfamiliar
   channels actually are, gift ideas, and conversation openers. Read-only; nothing is posted or sent.
-version: 1.4.1
+version: 1.4.2
 
 artifacts:
   accepts:

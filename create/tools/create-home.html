@@ -26,6 +26,7 @@
   19 | maintainer@emeraldcoastsystemsgroup.com | Read New bounding box directly in clearOrb
   20 | maintainer@emeraldcoastsystemsgroup.com | Plain-language Video clip template copy
   21 | maintainer@emeraldcoastsystemsgroup.com | Live owner-scoped Rename, Duplicate and confirmed Delete on Home work cards (RP-CRE-01), Custom size 16–8192 px (RP-CRE-02) and Import a file for PDF, Office, SVG and raster images (RP-CRE-03)
+  22 | maintainer@emeraldcoastsystemsgroup.com | Open an admitted image when Create access resolves even if other studio reads are pending.
 -->
 <html lang="en" data-theme="create">
 <head>
@@ -983,9 +984,14 @@
   renderBlanks();
   loadStarters();
   openFromAddress();
-  Promise.all(STUDIOS.map(function (s) { return accessFor(s.app).then(function (state) { ACCESS[s.app] = state; }); })).then(function () {
-    applyAccess();
+  var createAccess = accessFor('create').then(function (state) {
+    ACCESS.create = state;
     openIncomingArtifact();
+  });
+  Promise.all(STUDIOS.map(function (s) {
+    return s.app === 'create' ? createAccess : accessFor(s.app).then(function (state) { ACCESS[s.app] = state; });
+  })).then(function () {
+    applyAccess();
     loadProfile();
     loadSummaries();
     loadBrandCard();

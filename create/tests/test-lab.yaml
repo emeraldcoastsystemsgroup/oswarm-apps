@@ -41,6 +41,7 @@
 # 35 | maintainer@emeraldcoastsystemsgroup.com | Register saved layer read discovery and the current editing contract before held changes.
 # 36 | maintainer@emeraldcoastsystemsgroup.com | Register APP-CREATE-COCKPIT-EXPORT-001 in the existing image editor browser case.
 # 37 | maintainer@emeraldcoastsystemsgroup.com | Register protected native image and PSD downloads.
+# 38 | maintainer@emeraldcoastsystemsgroup.com | Verify that independent startup requests cannot block an admitted image handoff.
 version: 1
 cases:
   - id: editor-foundation-adapter
@@ -425,6 +426,7 @@ cases:
       - Duplicate forwarding imports once; ambiguous, denied and expired handles preserve the current draft.
       - Held permission, content and upload responses cannot modify a different document or revision.
       - Consumed handle cleanup preserves unrelated local and parent query parameters and history state.
+      - "MEDIA-CREATE-ARTIFACT-STARTUP-006: An allowed image opens and saves while unrelated studio access and brand kit reads are pending."
     prerequisites: [runner:playwright, browser:chromium, harness:oshal-core-root, core:dependencies, core:shared-theme-assets]
     sideEffects: fixture-write
     isolation:

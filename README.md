@@ -108,7 +108,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Futures Research** | [`futures-research/`](futures-research/) | 1.2.0 | ready | Walk-forward CME and Micro futures study reviews, proposal review queue, and forward-call grading with explicit adoption in Intelligent Trades and zero order execution. |
 | **Intelligent Trades** | [`trading/`](trading/) | 1.62.10 | ready | Your stock portfolio and trading desk. |
 | **Kalshi Prediction Markets** | [`kalshi/`](kalshi/) | 1.10.6 | ready | Browse Kalshi's open event contracts with a verdict on every one, and ask the quant why a bet is bad or good. |
-| **Payroll** | [`payroll/`](payroll/) | 2.4.2 | ready | Run payroll for your team, ADP-style, then pay, file and RECONCILE from the same place. |
+| **Payroll** | [`payroll/`](payroll/) | 2.4.3 | ready | Run payroll for your team, ADP-style, then pay, file and RECONCILE from the same place. |
 | **Sports Edge** | [`sports-edge/`](sports-edge/) | 0.12.6 | ready | Follow a team and really know its next game. |
 | **Venture Plan** | [`venture-plan/`](venture-plan/) | 1.5.8 | ready | Turn an idea into the venture document set a real decision needs — bill of materials, landed cost, channel margin, profit, cash and working capital, schedule, org, funding ask. |
 
@@ -120,7 +120,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Audio Studio** | [`audio/`](audio/) | 1.2.7 | pending | Multitrack audio workstation, stem isolation, DSP effects, dynamic mixing, and mastering with Jarvis and concierge voice assistant. |
 | **Brand Graphics** | [`brand-graphics/`](brand-graphics/) | 1.4.6 | ready | Edit and save brand briefs with an AI partner, render motion clips in your brand kit or the Open Swarm look, preview and download MP4s, and hand source into document and video editing. |
 | **Camera Ops** | [`camera/`](camera/) | 1.2.10 | ready | Remote camera control — connect to a GoPro (and other Wi-Fi/USB cameras) and drive it: start/stop recording, take photos, switch modes, change settings, and run a low-latency preview. |
-| **Create** | [`create/`](create/) | 1.20.10 | ready | Generate a picture from a sentence, or draw one in editable layers. |
+| **Create** | [`create/`](create/) | 1.20.11 | ready | Generate a picture from a sentence, or draw one in editable layers. |
 | **Creative Studio** | [`creative-studio/`](creative-studio/) | 1.5.3 | ready | Edit and save story briefs and selectable storyboard scenes, with revision history, an AI partner and real editing handoffs. |
 | **Dungeon Master** | [`dnd/`](dnd/) | 0.22.13 | ready | Play D&D with an AI Dungeon Master on a cinematic shared board: claimed heroes and visible AI companions follow an explicit move, action, target, dice, result, and advance loop with natural narration, saved characters, multiplayer join codes, playback, and rewind. |
 | **Game Show** | [`game-show/`](game-show/) | 0.13.3 | ready | AI game night that plays like the real TV show. |
@@ -154,7 +154,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Spotify** | [`spotify/`](spotify/) | 1.1.10 | ready | AI music concierge — search your Spotify, see what's playing and your playlists, get recommendations from your taste, and build playlists on your account. |
 | **Travel** | [`travel/`](travel/) | 1.3.8 | ready | AI travel concierge (ADR-059) — search flights through Duffel, see an honest price read from the swarm's shared price history, watch routes for a fare drop, and book via a deep-link handoff. |
 | **Home Workspace** | [`workspace/`](workspace/) | 1.0.1 | ready | One home ribbon for Smart Home, Switchboard, Social, Intelligent Career, Storage and Video Studio. |
-| **Kid Lens** | [`youtube-kids/`](youtube-kids/) | 1.4.1 | ready | Upload your YouTube Takeout watch history for each child in your household (up to 8 profiles) and get a parent-friendly brief on what each kid is into — top interests, what the unfamiliar channels actually are, gift ideas, and conversation openers. |
+| **Kid Lens** | [`youtube-kids/`](youtube-kids/) | 1.4.2 | ready | Upload your YouTube Takeout watch history for each child in your household (up to 8 profiles) and get a parent-friendly brief on what each kid is into — top interests, what the unfamiliar channels actually are, gift ideas, and conversation openers. |
 
 ### AI Engineering
 

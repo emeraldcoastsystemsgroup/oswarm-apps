@@ -13,6 +13,7 @@
 # 9 | maintainer@emeraldcoastsystemsgroup.com | 2.4.0 (backlog item 3): hours by the workday on earning rows with the workweek from the employer's fixed workweek; a workweek two checks split is paid over the whole workweek; Reports > FLSA payroll record (29 CFR 516.2) from stored rows with keep-until dates; migration 003 adds the work date, the workweek start time and the employee's occupation and title.
 # 10 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
 # 11 | maintainer@emeraldcoastsystemsgroup.com | 2.4.1 restores scoped ACH and EFW2 downloads, retains company filing settings and keeps the draft register and history in sync.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 2.4.3 includes all approved checks through the calendar pay date in year-to-date totals.
 # 12 | maintainer@emeraldcoastsystemsgroup.com | 2.4.2 fills the Pay stubs picker when saved runs arrive after the tab opens.
 # -----------------------------------------------------------------------------
 # ─────────────────────────────────────────────────────────────────────────────
@@ -56,7 +57,7 @@ description: >-
   a failed deposit is visible instead of silent. Deterministic: no LLM computes a dollar, and
   every tax constant cites the primary IRS/SSA document it was verified against.
   Open Swarm computes and produces; your bank and the agencies execute. It transmits nothing.
-version: 2.4.2
+version: 2.4.3
 status: active
 
 theme: ocean

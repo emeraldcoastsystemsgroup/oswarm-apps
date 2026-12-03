@@ -18,6 +18,7 @@
  * 17 | maintainer@emeraldcoastsystemsgroup.com | 1.20.5: bind Left/Center/Right text alignment buttons (#textAlignLeft, #textAlignCenter, #textAlignRight) to validated undoable text layer align updates.
  * 18 | maintainer@emeraldcoastsystemsgroup.com | Commit an image name explicitly with Enter or the normal field change.
  * 19 | maintainer@emeraldcoastsystemsgroup.com | Open the standalone export menu on the exact prepared revision.
+ * 20 | maintainer@emeraldcoastsystemsgroup.com | Import a lone authorized image without waiting on the independent brand kit.
  */
 import { $, state, edit, notify, subscribe, handle, api, error, openDocument } from './editor-state.mjs';
 import { render, fitCanvas, paint } from './editor-view.mjs';
@@ -247,7 +248,14 @@ async function start() {
       $('exportMenu').open = true;
       if (action) $(action)?.focus({preventScroll:true});
     }
-    void loadRegionProvider(); await brandReady; acceptIncomingTemplate(); await acceptIncomingArtifact();
+    void loadRegionProvider();
+    if (query.has('artifact') && !query.has('size') && !query.has('template') && query.get('templates') !== '1') {
+      await Promise.all([brandReady, acceptIncomingArtifact()]);
+    } else {
+      await brandReady;
+      acceptIncomingTemplate();
+      await acceptIncomingArtifact();
+    }
   } catch (failure) { state.loading = false; notify(); error(failure.message); }
 }
 start();

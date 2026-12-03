@@ -4,6 +4,7 @@
 # 3 | maintainer@emeraldcoastsystemsgroup.com | Register brief-read-admission: GET /brief only reads under the kernel's read admission (answering {brief:null} with 200, since the kernel masks a package GET 404), POST /brief produces and stores the brief, and the page posts when GET answers an unanalyzed history or on Re-analyze.
 # 4 | maintainer@emeraldcoastsystemsgroup.com | Register home-summary-dates: the gift hand-off and the summary detail carry readable dates, never raw ISO stamps.
 # 5 | maintainer@emeraldcoastsystemsgroup.com | RP-KL-01: register child-profiles behaviour, household isolation, 8-profile cap refusal, legacy migration, and Child ▾ UI switcher tests with regressionTests.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Register paused JSON upload targeting in Native and stale cached brief isolation in the profile browser test.
 version: 1
 cases:
   - id: kid-lens-status-without-store
@@ -120,6 +121,7 @@ cases:
       - Each child profile stores its own sealed watch history and parent brief, and deleting a child removes both.
       - Another signed-in parent sees none of those profiles and cannot read, upload to, rename, or delete them.
       - The Child ▾ header control opens, switches briefs, and adds profiles with zero planned-backlog placeholders.
+      - A delayed cached brief for the first child cannot replace the second child’s displayed brief after a switch.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -129,4 +131,21 @@ cases:
     limits:
       timeoutMs: 60000
       maxMemoryMb: 512
+    installation: never
+  - id: kid-lens-profile-upload-browser
+    name: Keep the chosen Takeout profile during a delayed file read
+    purpose: >-
+      On disposable Native with scheduling off, run the registered browser file with a mode-0600
+      JSON journal and a Playwright toolchain package.json. The journal contains origin and token for a
+      dedicated non-operator qa-kid-lens-parent fixture with the Kid Lens grant and empty profiles.
+      The real file chooser selects generated JSON containing two synthetic watch entries.
+    level: browser
+    runner: { kind: external, scope: package, files: [tests/kid-lens-profile-upload-browser.mjs] }
+    expected:
+      - KID-LENS-UPLOAD-PROFILE-001 holds the selected file read while the parent switches to a second synthetic profile.
+      - Native stores both entries on the starting profile. The second profile stays selected and an accessible receipt names where the data was saved.
+    prerequisites: [runner:node, runtime:chromium, runtime:disposable-native, credential:kid-lens-fixture-parent]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Erase the disposable Native workspace and database with the fixture profiles and history. }
+    limits: { timeoutMs: 180000, maxMemoryMb: 1024 }
     installation: never

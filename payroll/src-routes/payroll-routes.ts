@@ -21,6 +21,7 @@
  * 3                   | maintainer@emeraldcoastsystemsgroup.com | Backlog item 14: a new run's pay date is checked against the Federal Reserve calendar (payroll-calendar), not only the weekend, so a pay date on a Reserve Bank holiday moves to the banking day before and the response says why; a pay date outside the tax year the tables hold, or in a year the calendar does not hold, is refused with 422 and plain words where it used to surface as a 500 from the first line.
  * 4                   | maintainer@emeraldcoastsystemsgroup.com | Backlog item 7: approval keeps a line built from earning rows on the earning-row engine and moves each deduction election's balance once the run is paid (both passed to approveRun as hooks); a run with a garnishment order whose facts are missing is refused with 409 and the reason for each employee.
  * 5                   | maintainer@emeraldcoastsystemsgroup.com | Backlog item 3: the run read carries each employee's hourly rate, which the Hours by day editor prices each workday's hours at.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Compare pay dates as calendar dates so the current approved check is included on the stub.
  *
  * @module payroll-routes
  */
@@ -485,7 +486,7 @@ function reportRoutes(router: Router, ctx: AppContext): void {
               COALESCE(SUM(l.net_cents),0) net
          FROM payroll_run_lines l JOIN payroll_runs r ON r.run_id = l.run_id AND r.user_sub = l.user_sub
         WHERE l.user_sub = $1 AND l.employee_id = $2 AND (r.status = '${RUN_PAID}' OR r.run_id = $3)
-          AND r.pay_date <= $4 AND date_part('year', r.pay_date) = $5`,
+          AND r.pay_date::date <= $4::date AND date_part('year', r.pay_date) = $5`,
       [sub, emp.employee_id, run.run_id, isoDate(run.pay_date), year])).rows[0];
     // The stub is the document the EMPLOYEE reads, so its YTD must include wages
     // this employer paid through a previous payroll system — otherwise a mid-year

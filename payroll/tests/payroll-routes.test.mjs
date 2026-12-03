@@ -17,6 +17,7 @@
  * 2026-08-01 12:00:00 | maintainer@emeraldcoastsystemsgroup.com | v1.1 — void-run gates (no confirm → 428 untouched; a draft cannot be voided; a void cannot be voided; a duplicate void surfaces 409 not 500), the approval audit trail is recorded, run-creation date validation, and a BLANKET tenant-isolation sweep that fails if any payroll query anywhere reaches the database without a user_sub predicate.
  * 2026-10-11 12:00:00 | maintainer@emeraldcoastsystemsgroup.com | The personal-data stub is asynchronous, as the native kernel's personal_data intents are (PDATA-01), so every seal and open on these paths is proven awaited: a missed await would store or return a Promise, not the envelope or the digits.
  * 2026-10-13 12:00:00 | maintainer@emeraldcoastsystemsgroup.com | Demo sweep 1: the Finance hand-off notes carried the run's time as a raw UTC instant ('Last updated: 2026-10-13T12:25:22.142Z'). The surface's own fmtStamp runs here: a saved instant reads in the viewer's zone with its zone name, and the hand-off note uses it.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Verify the stub and wage-base sums compare the same calendar pay date with an explicit date type.
  * 6                   | maintainer@emeraldcoastsystemsgroup.com | Backlog item 14: run creation checks the pay date against the Federal Reserve calendar (a holiday pay date is stored on the banking day before and the answer says why; with moving turned off it is kept and the answer says it will not fund; Friday 2026-07-03 stays because an IRS holiday is not a bank closure), and a pay date outside the tax year the tables hold is a 422 in words with nothing written.
  */
 
@@ -62,7 +63,7 @@ Module._load = function (request, ...rest) {
   return origLoad.call(this, request, ...rest);
 };
 const { createPayrollRoutes } = require('../routes/payroll-routes.js');
-const { VOID_NEGATED_COLUMNS } = require('../routes/payroll-store.js');
+const { VOID_NEGATED_COLUMNS, ytdBefore } = require('../routes/payroll-store.js');
 
 /* ── tiny harness ────────────────────────────────────────────────────────── */
 function makePool(impl) {
@@ -94,6 +95,34 @@ async function call(pool, method, route, req) {
 // Match the STATEMENT verb, not the word anywhere — `SELECT … FOR UPDATE` is a
 // read, and counting it as a write made this helper lie.
 const mutating = (pool) => pool.calls.filter((c) => /^\s*(INSERT|UPDATE|DELETE)\b/i.test(c.sql));
+
+test('same calendar pay date is included in the stub and the wage-base lookup', async () => {
+  const payDate = '2026-12-04';
+  const pool = makePool((sql) => {
+    if (sql.includes('SELECT * FROM payroll_runs')) return {rows: [{run_id: 'r1', status: 'paid', pay_date: payDate + 'T00:00:00.000Z'}]};
+    if (sql.includes('SELECT * FROM payroll_employees')) return {rows: [{employee_id: 'e1'}]};
+    if (sql.includes('SELECT * FROM payroll_run_lines')) return {rows: [{gross_cents: 150000, net_cents: 128910}]};
+    if (sql.includes('SUM(l.gross_cents)')) return {rows: [{gross: 150000, net: 128910}]};
+    if (sql.includes('SUM(l.fica_taxable_cents)')) return {rows: [{wages: 150000}]};
+    if (sql.includes('SELECT * FROM payroll_companies')) return {rows: [{company_name: 'Synthetic Payroll'}]};
+    return {rows: []};
+  });
+
+  const response = await call(pool, 'get', '/stub/:runId/:employeeId',
+    {...AUTHED, params: {runId: 'r1', employeeId: 'e1'}});
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.body.ytd.gross, 150000);
+  assert.equal(response.body.ytd.net, 128910);
+  const ytd = await ytdBefore(pool, 'user-1', {employee_id: 'e1'}, payDate, 'current-run');
+  assert.equal(ytd.taxableWagesCents, 150000);
+
+  const aggregates = pool.calls.filter(({sql}) => /SUM\(l\.(gross|fica_taxable)_cents\)/.test(sql));
+  assert.deepEqual(aggregates.map(({params}) => params), [
+    ['user-1', 'e1', 'r1', payDate, '2026'],
+    ['user-1', 'e1', 'current-run', payDate, 2026],
+  ]);
+  for (const {sql} of aggregates) assert.match(sql, /r\.pay_date::date <= \$4::date/);
+});
 
 /* ── money-action gates ──────────────────────────────────────────────────── */
 

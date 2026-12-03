@@ -14,6 +14,7 @@
 # -----------------------------------------------------------------------------
 # 10 | maintainer@emeraldcoastsystemsgroup.com | Register original settings persistence and scoped cockpit export regressions in the existing Payroll suites.
 # 11 | maintainer@emeraldcoastsystemsgroup.com | Register the direct Pay stubs regression with a deliberately delayed first run-list response.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Register an approved same-pay-date stub and its pending payment in signed-in Native.
 version: 1
 cases:
   - id: package-readiness
@@ -368,6 +369,7 @@ cases:
     expected:
       - Anonymous access and missing irreversible-action confirmation stop before database calls.
       - Owner predicates and paid-run immutability hold; shipped inline scripts parse.
+      - Stub and wage-base year-to-date reads use an inclusive calendar pay date for the current owner and employee.
       - CATALOG-PAYROLL-EFW2-SETTINGS-004 preserves normalized filing settings in the existing owner-scoped store.
     prerequisites:
       - runner:node-test
@@ -512,6 +514,23 @@ cases:
       mode: none
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: payroll-paid-stub-browser
+    name: Approve one synthetic payroll run and reopen its year-to-date stub
+    purpose: >-
+      On disposable Native with scheduling off, run the registered browser file with a mode-0600
+      JSON journal and the Playwright toolchain package.json as arguments. The journal contains
+      origin, token and Payroll version for a dedicated non-operator qa-payroll-approval fixture
+      principal with the Payroll app grant, empty records and no banking connection.
+    level: browser
+    runner: { kind: external, scope: package, files: [tests/payroll-paid-stub-browser.mjs] }
+    expected:
+      - A normally confirmed synthetic run records exactly one pending check and no completed payment.
+      - CATALOG-PAYROLL-PAID-STUB-YTD-006 reopens the approved stub from Pay stubs directly after reload. The current gross and net each match the same-day year-to-date amounts.
+    prerequisites: [runner:node, runtime:chromium, runtime:disposable-native, credential:payroll-fixture-editor]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Remove the dedicated Native server and entire test database including its scoped actor and synthetic check. }
+    limits: { timeoutMs: 180000, maxMemoryMb: 1024 }
     installation: never
   - id: product-name
     name: Person-facing Payroll text names the product Open Swarm

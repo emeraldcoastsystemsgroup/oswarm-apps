@@ -18,6 +18,7 @@
  * 10 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06: New is Home's sheet, so Home leads the rail and no create-new tile exists; the Blank row and templates replace the quick-start list and name catalog studios; the boot gate is applyAccess → artifact → profile → summaries; the hero, section pills, quick-start grid and studios grid are gone and one New button opens the sheet.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | The access probe waits ACCESS_TIMEOUT_MS (10 s, sixteen studios answered in turn) instead of 3 s.
  * 12 | maintainer@emeraldcoastsystemsgroup.com | 1.20.2: the catalog description leads with what Create makes itself and gives each studio's work to that studio by name. It opened "One studio for everything you make: decks, ... portraits, ...", and Jarvis, which names an application from its description, asked "Portrait Studio or Create?" for a portrait only Portrait Studio makes.
+ * 13 | maintainer@emeraldcoastsystemsgroup.com | Guard the independent Create access admission and preserve aggregate checks for the other studios.
  */
 'use strict';
 const test = require('node:test');
@@ -104,9 +105,10 @@ function surfaceList(source, name) {
   return vm.runInNewContext('(' + m[1] + ')');
 }
 
-/** The single incoming handoff belongs inside the resolved access gate, before ordinary data probes. */
+/** Incoming images wait for Create access before handing off, while summaries still wait for studio access. */
 function assertAccessBoot(source) {
-  assert.match(source, /Promise\.all\(STUDIOS\.map\(function \(s\) \{ return accessFor\(s\.app\)[\s\S]*?\}\)\)\.then\(function \(\) \{\s*applyAccess\(\);\s*openIncomingArtifact\(\);\s*loadProfile\(\);\s*loadSummaries\(\);/);
+  assert.match(source, /accessFor\('create'\)\.then\(function \(state\) \{\s*ACCESS\.create = state;\s*openIncomingArtifact\(\);/);
+  assert.match(source, /Promise\.all\(STUDIOS\.map\([\s\S]*?\)\.then\(function \(\) \{\s*applyAccess\(\);\s*loadProfile\(\);\s*loadSummaries\(\);/);
   assert.equal([...source.matchAll(/\bopenIncomingArtifact\(\);/g)].length, 1, 'one access-gated boot handoff');
 }
 
@@ -235,9 +237,9 @@ test('the home asks access first, locks a studio that is not provisioned, and ne
   const beforeAccess = source.replace(/^([ \t]*)Promise\.all\(STUDIOS\.map/m, '$1openIncomingArtifact();\n$1Promise.all(STUDIOS.map');
   assert.notEqual(beforeAccess, source);
   assert.throws(() => assertAccessBoot(beforeAccess), 'an extra handoff before access must fail');
-  const beforeStarters = source.replace(/applyAccess\(\);\s*openIncomingArtifact\(\);/, 'openIncomingArtifact();\n    applyAccess();');
-  assert.notEqual(beforeStarters, source);
-  assert.throws(() => assertAccessBoot(beforeStarters), 'a handoff before starter gating must fail');
+  const beforeCreate = source.replace(/ACCESS\.create = state;\s*openIncomingArtifact\(\);/, 'openIncomingArtifact();\n    ACCESS.create = state;');
+  assert.notEqual(beforeCreate, source);
+  assert.throws(() => assertAccessBoot(beforeCreate), 'a handoff before current Create access must fail');
   assert.match(source, /a\.href = '\/access\?app=' \+ encodeURIComponent\(app\)/);
 });
 

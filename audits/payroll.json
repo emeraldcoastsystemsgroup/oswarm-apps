@@ -1,7 +1,7 @@
 {
   "profileVersion": 1,
   "app": "payroll",
-  "version": "2.4.2",
+  "version": "2.4.3",
   "sourceSha": "0000000000000000000000000000000000000000",
   "status": "pending",
   "auditedAt": null,

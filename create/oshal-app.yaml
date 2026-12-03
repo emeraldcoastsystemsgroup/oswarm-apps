@@ -77,6 +77,7 @@
 # 43 | maintainer@emeraldcoastsystemsgroup.com | 1.20.7: Describe saved layer reads and keep the full editing contract at its existing read route.
 # 44 | maintainer@emeraldcoastsystemsgroup.com | 1.20.9 adds a direct download link for the original saved export inside the cockpit.
 # 45 | maintainer@emeraldcoastsystemsgroup.com | 1.20.10 opens pinned image downloads outside the cockpit frame and serves the immutable PSD as a protected attachment.
+# 46 | maintainer@emeraldcoastsystemsgroup.com | 1.20.11: import an admitted image without waiting for other studio or brand kit reads.
 name: create
 suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -108,7 +109,7 @@ description: >-
   documents and workbooks, Portrait Studio portraits from your photos, Video
   Studio short videos, Creative Studio story episodes, LoRA Studio LoRA
   characters, Scan to Print 3D scans and Brand Graphics brand intro clips.
-version: 1.20.10
+version: 1.20.11
 testing:
   version: 1
   catalog: tests/test-lab.yaml

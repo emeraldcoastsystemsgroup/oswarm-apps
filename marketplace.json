@@ -194,7 +194,7 @@
       "suite": "ai-home",
       "displayName": "Kid Lens",
       "description": "Upload your YouTube Takeout watch history for each child in your household (up to 8 profiles) and get a parent-friendly brief on what each kid is into \u2014 top interests, what the unfamiliar channels actually are, gift ideas, and conversation openers. Read-only; nothing is posted or sent.",
-      "version": "1.4.1",
+      "version": "1.4.2",
       "dependencies": {
         "apps": [],
         "tools": [],
@@ -1278,7 +1278,7 @@
       "suite": "ai-creative",
       "displayName": "Create",
       "description": "Generate a picture from a sentence, or draw one in editable layers. Create is also the front door to the studios you already have: a single home page that shows what you were working on and one tap to pick up where you left off in each. The studios do their own work, not Create: AI Office makes decks, documents and workbooks, Portrait Studio portraits from your photos, Video Studio short videos, Creative Studio story episodes, LoRA Studio LoRA characters, Scan to Print 3D scans and Brand Graphics brand intro clips.",
-      "version": "1.20.10",
+      "version": "1.20.11",
       "theme": "create",
       "dependencies": {
         "apps": [],
@@ -2014,7 +2014,7 @@
       "suite": "ai-finance",
       "displayName": "Payroll",
       "description": "Run payroll for your team, ADP-style, then pay, file and RECONCILE from the same place. Earnings codes with FLSA overtime computed per workweek; typed deductions with garnishment priority; encrypted SSN/EIN; gross-up; void corrections. Produces the NACHA ACH file your own bank executes, printable checks, Form 941/940 and Florida RT-6 worksheets, issuable W-2s and the SSA EFW2 submission, then reads your bank's returns and notifications of change back in so a failed deposit is visible instead of silent. Deterministic: no LLM computes a dollar, and every tax constant cites the primary IRS/SSA document it was verified against. Open Swarm computes and produces; your bank and the agencies execute. It transmits nothing.",
-      "version": "2.4.2",
+      "version": "2.4.3",
       "theme": "ocean",
       "dependencies": {
         "apps": [],

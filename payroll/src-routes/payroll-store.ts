@@ -26,6 +26,7 @@
  * 2                   | maintainer@emeraldcoastsystemsgroup.com | Backlog item 7: an hours-and-rate line applies the employee's garnishment orders through payroll-garnish and records each order's deduction row; approval recomputes a line built from earning rows with the earning-row engine (it used to recompute every line from hours and rate, replacing the earning rows and the deduction elections), refuses a run whose garnishment facts are missing (GarnishmentRefusalError), and moves each election's balance after the run is marked paid.
  * 3                   | maintainer@emeraldcoastsystemsgroup.com | Backlog item 3: an employee's occupation, the title that may stand for sex on payroll records (Mr., Mrs., Miss, Ms.) and home address are editable through the employee form (29 CFR 516.2(a)(2) and (4)), each written only when sent.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Persist the fixed settlement and filing columns already sanitized by the company settings route.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Count prior approved checks on the same calendar pay date when calculating year-to-date amounts.
  *
  * @module payroll-store
  */
@@ -485,7 +486,7 @@ export async function ytdBefore(pool: Queryable, sub: string, emp: Row, payDate:
        FROM payroll_run_lines l
        JOIN payroll_runs r ON r.run_id = l.run_id AND r.user_sub = l.user_sub
       WHERE l.user_sub = $1 AND l.employee_id = $2 AND r.status = '${RUN_PAID}'
-        AND r.run_id <> $3 AND r.pay_date <= $4 AND date_part('year', r.pay_date) = $5`,
+        AND r.run_id <> $3 AND r.pay_date::date <= $4::date AND date_part('year', r.pay_date) = $5`,
     [sub, String(emp.employee_id), excludeRunId, payDate, year],
   );
   const priorApplies = Number(emp.prior_ytd_year || 0) === year;
