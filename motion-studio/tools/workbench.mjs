@@ -22,6 +22,8 @@
  * 21 | maintainer@emeraldcoastsystemsgroup.com | Enable native media selection before an authorized new composition is saved.
  * 22 | maintainer@emeraldcoastsystemsgroup.com | Reopen a render receipt at its saved composition and display the Export sheet.
  * 23 | maintainer@emeraldcoastsystemsgroup.com | Deliver editable compositions and prepare standalone verified bundle and render downloads in the cockpit.
+ * 24 | maintainer@emeraldcoastsystemsgroup.com | Restore the exact saved composition’s render when the person opens Export after reload.
+ * 25 | maintainer@emeraldcoastsystemsgroup.com | Enable linked render downloads only after the source composition opens.
  */
 import {bindMotionFoundation} from './editor-foundation-adapter.mjs';
 import {createInspectorDrafts} from './editor-handoff.mjs';
@@ -634,10 +636,30 @@ function paintRender(render) {
  else $('renderSource').removeAttribute('href');
 }
 
+async function restoreRender() {
+ if (!state.permissions.export || !state.project || state.comp == null) return;
+ const client = renderClient();
+ if (client.record) return;
+ const scope = {project: state.project.id, revision: state.project.revision, compId: String(state.comp)};
+ const key = renderKey(), epoch = state.epoch;
+ const isCurrent = () => state.permissions.export && epoch === state.epoch && key === renderKey() && scope.revision === state.project?.revision;
+ const result = client.restore(scope, isCurrent);
+ renderControls();
+ if (client.restoring) $('renderStatus').textContent = 'Looking for saved renders…';
+ try {
+  await result;
+  if (isCurrent() && !client.restoring && !client.record) paintRender(null);
+ } catch {
+  if (isCurrent()) $('renderStatus').textContent = 'Saved renders could not be checked. Reopen Export to try again.';
+ } finally {
+  if (key === renderKey()) renderControls();
+ }
+}
+
 function renderControls() {
  const key = renderKey();
  const client = renderClient();
- const record = client.record;
+ const record = key === null ? null : client.record;
  const allowed = !!state.permissions.export;
  if (displayedRenderKey !== key) {
   displayedRenderKey = key;
@@ -646,7 +668,7 @@ function renderControls() {
  }
  $('renderStart').textContent = ['failed', 'cancelled'].includes(record?.state) ? 'Retry render' : 'Start render';
  $('renderCancel').textContent = record?.state === 'ready' ? 'Discard rendered file' : 'Cancel render';
- $('renderStart').disabled = !allowed || !state.project || !state.comp || state.busy;
+ $('renderStart').disabled = !allowed || !state.project || !state.comp || state.busy || client.restoring;
  $('renderRefresh').disabled = !allowed || !record && !client.pendingId;
  $('renderCancel').disabled = !allowed || !record || ['cancelled', 'failed'].includes(record.state);
  $('renderDownload').disabled = !allowed || record?.state !== 'ready';
@@ -704,7 +726,7 @@ setInterval(() => {
 // The native workbench keeps its exact model, immediate revisions and draft ledger.
 /** Leave the open composition for a blank, unsaved one (New in the document menu); the list keeps every saved one. */
 function closeProject(){stopPlayback();resetHistory();state.epoch++;state.project=null;state.historical=false;clearKey();state.comp=null;state.layer=null;state.checked.clear();state.time=0;$('preview').hidden=true;$('empty').hidden=true;$('projects').value='';show();}
-try{editorFoundation=await bindMotionFoundation({state,layer,comp,layerHasAudio,apply,patchProperties,tick:currentTick,closeProject,canRedo:redoable,shownRevision,canEdit:()=>Boolean(state.project&&state.permissions.change&&!state.historical&&!state.busy&&!handoffBusy),listRevisions:()=>api('/projects/'+encodeURIComponent(state.project.id)+'/revisions'),restoreRevision,setAsk:fn=>{ask=fn;},selectLayer,chooseKey:ref=>chooseKey(ref),propertiesCurrent:()=>state.propertiesStamp===propertiesStamp(),textCurrent:()=>state.textStamp===textStamp(),text:()=>document.getElementById('textEdit').elements.content.value,textCommand:value=>textReplacementCommand(state.textInfo,value),hasDraft:()=>!!state.project&&inspectorDrafts.has(state.project.id),prepare:prepareDocumentHandoff,problem});controls();}catch(error){problem(error);}
+try{editorFoundation=await bindMotionFoundation({state,layer,comp,layerHasAudio,apply,patchProperties,tick:currentTick,closeProject,canRedo:redoable,shownRevision,canEdit:()=>Boolean(state.project&&state.permissions.change&&!state.historical&&!state.busy&&!handoffBusy),listRevisions:()=>api('/projects/'+encodeURIComponent(state.project.id)+'/revisions'),restoreRevision,setAsk:fn=>{ask=fn;},restoreRender,selectLayer,chooseKey:ref=>chooseKey(ref),propertiesCurrent:()=>state.propertiesStamp===propertiesStamp(),textCurrent:()=>state.textStamp===textStamp(),text:()=>document.getElementById('textEdit').elements.content.value,textCommand:value=>textReplacementCommand(state.textInfo,value),hasDraft:()=>!!state.project&&inspectorDrafts.has(state.project.id),prepare:prepareDocumentHandoff,problem});controls();}catch(error){problem(error);}
 
 // Bootstrap is access-gated and never assumes a provisioned engine.
 await guard(async () => {

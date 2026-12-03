@@ -79,7 +79,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **AI Office** | [`presentations/`](presentations/) | 2.20.23 | ready | Edit PowerPoint slides, Word documents and Excel workbooks in place, with selectable content, typed properties, revision history, real Office exports and a pinned Concierge. |
 | **Program Instructions** | [`program-instructions/`](program-instructions/) | 0.1.9 | pending | Writes the instruction text Jarvis reads before it works inside a program on a person's computer, one program version at a time. |
 | **Shopping** | [`purchasing/`](purchasing/) | 1.5.2 | ready | Keeps your grocery and shopping list and makes the grocery order from it. |
-| **Social** | [`social/`](social/) | 1.7.6 | ready | Listens to your feeds, surfaces trends, and drafts posts and replies from your input — then publishes to multiple platforms at once (LinkedIn + Facebook + X). |
+| **Social** | [`social/`](social/) | 1.7.7 | ready | Listens to your feeds, surfaces trends, and drafts posts and replies from your input — then publishes to multiple platforms at once (LinkedIn + Facebook + X). |
 | **Storage** | [`storage/`](storage/) | 1.4.4 | ready | Your storage hub: choose where Open Swarm saves generated code vs files (GitHub / Dropbox / Open Swarm local), upload files to your connected cloud storage (Dropbox, Google Drive, OneDrive, GitHub, or Open Swarm local), and browse your files. |
 | **Studio** | [`studio-experience/`](studio-experience/) | 1.1.8 | ready | Applications, recent work and conversations in your established Studio workspace. |
 | **Switchboard** | [`switchboard/`](switchboard/) | 0.7.5 | ready | Every line, one board. |
@@ -90,7 +90,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | App | Folder | Version | Status | What it is |
 |---|---|---|---|---|
 | **Career Coaching** | [`career-coaching/`](career-coaching/) | 0.1.3 | pending | Share a summary of your job search with your career coach for a few days, and stop sharing whenever you like. |
-| **Intelligent Career** | [`career-hunter/`](career-hunter/) | 1.80.35 | ready | Search employers' public job feeds, score selected recent openings against your private career profile, and save jobs to your board. |
+| **Intelligent Career** | [`career-hunter/`](career-hunter/) | 1.80.36 | ready | Search employers' public job feeds, score selected recent openings against your private career profile, and save jobs to your board. |
 | **Classroom** | [`classroom-experience/`](classroom-experience/) | 1.0.7 | ready | Classwork, class schedules and personal learning through existing school roles and roster rules. |
 | **Intelligent Career** | [`intelligent-career/`](intelligent-career/) | 1.1.14 | ready | One front door for your job search: the board, search, resume and strengthen tools, your profile picture, and your LinkedIn and Facebook presence — with a setup page that shows what is connected and what still needs you. |
 | **Job Apply** | [`job-apply/`](job-apply/) | 1.2.0 | ready | Choose which connected device Career and Jarvis use when applying to jobs. |
@@ -126,12 +126,12 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Game Show** | [`game-show/`](game-show/) | 0.13.3 | ready | AI game night that plays like the real TV show. |
 | **Games** | [`games/`](games/) | 1.1.3 | ready | A focused cockpit toolbar with direct launchers for the AI Dungeon Master and Game Show. |
 | **LoRA Studio** | [`lora/`](lora/) | 1.10.14 | ready | Owned character identity and dataset captions with in-place editing, worker-confirmed synchronization and guarded training. |
-| **Motion Studio** | [`motion-studio/`](motion-studio/) | 0.4.17 | ready | Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos. |
+| **Motion Studio** | [`motion-studio/`](motion-studio/) | 0.4.18 | ready | Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos. |
 | **PDF Workbench** | [`pdf-workbench/`](pdf-workbench/) | 0.4.7 | pending | Select and edit actual PDF text, images and shapes in a shared document workspace. |
 | **Portrait Studio** | [`portrait-studio/`](portrait-studio/) | 1.17.15 | ready | Turn your own photo of a person or a pet into a portrait worth framing: a professional headshot, a character portrait with the face in a themed costume and scene, or one group scene with every face from a single photo. |
 | **Publishing Studio** | [`publishing-studio/`](publishing-studio/) | 0.5.18 | pending | Original-owned bounded English print and animated layouts, starter templates, linked stories, styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output. |
 | **Pumpkin** | [`pumpkin/`](pumpkin/) | 1.4.5 | ready | Animated talking jack-o'-lantern Halloween prop - project a glowing procedural pumpkin face into an inflatable, with a lip-syncing mouth. |
-| **Scene Studio** | [`scene-studio/`](scene-studio/) | 0.4.11 | ready | Edit Blender objects, materials and keyframes, and Godot scene-node transforms, within saved native projects. |
+| **Scene Studio** | [`scene-studio/`](scene-studio/) | 0.4.12 | ready | Edit Blender objects, materials and keyframes, and Godot scene-node transforms, within saved native projects. |
 | **Video Studio** | [`video/`](video/) | 1.14.17 | ready | Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor. |
 | **Vids Studio** | [`vids/`](vids/) | 1.6.13 | ready | Saved editable video briefs with native AI source operations, recorded clip preview and handoff to the Video editor. |
 
@@ -164,7 +164,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **AI Bake-Off** | [`bake-off/`](bake-off/) | 1.1.10 | ready | Race one job across every AI lane you already have — each bot x harness x provider pairing — grade every output on the shared quality judge against your own rubric, and get one recommendation: the cheapest lane that still clears your quality bar, and what switching saves per month. |
 | **CAD Studio** | [`cad-studio/`](cad-studio/) | 0.5.13 | ready | Build parametric CAD parts with selectable base and feature properties, native geometry rebuilds and STEP exports. |
 | **Capability Ideator** | [`capability-ideator/`](capability-ideator/) | 1.1.11 | ready | Discover sourced tools and integration opportunities for business processes, grounded in installed applications and explicit connection requirements. |
-| **Circuit Lab** | [`circuit-lab/`](circuit-lab/) | 0.9.7 | ready | A local circuit and mechanism lab the swarm can drive. |
+| **Circuit Lab** | [`circuit-lab/`](circuit-lab/) | 0.9.8 | ready | A local circuit and mechanism lab the swarm can drive. |
 | **Cloud** | [`cloud/`](cloud/) | 1.3.2 | ready | Inspect and operate your Google Cloud by chat. |
 | **Bot Forge** | [`codex-packer/`](codex-packer/) | 1.3.1 | ready | Describe a task you want automated and the Forge interviews you (the task, its input, what it produces, how you know it worked, the trigger, what it may change and what it must not keep), then drafts a single-purpose application and lets you Inject it live into your personal scope after reviewing a clear Permission Preview — with zero git commit or manual App Loader step required. |
 | **Design Studio** | [`design-studio/`](design-studio/) | 0.4.15 | ready | The design-to-build process as one application, for anything. |
@@ -177,7 +177,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Intelligent Processing** | [`intelligent-processing/`](intelligent-processing/) | 1.1.2 | ready | A queue for self-monitoring alerts that need a root cause: file the alert as a ticket and it runs Intelligent Operations' RCA pipeline (investigate, review, revise), proposing a fix for an operator to run. |
 | **Ocean Lab** | [`ocean-lab/`](ocean-lab/) | 1.3.8 | ready | Ambient-energy design lab — model a machine that moves on tidal and current flow or on the soil thermal gradient, size its rotor with real blade-element momentum theory, and export printable geometry. |
 | **Sat Ops** | [`sat-ops/`](sat-ops/) | 1.2.8 | ready | Satellite fleet plane — a 3D orbit console with fleet attitude telemetry (MEKF health, wheel momentum, ADCS mode), ground tracks and pass windows from SGP4, pairwise conjunction screening, and an approval-gated command console (point / detumble / desat / safe). |
-| **Scan to Print** | [`scan-to-print/`](scan-to-print/) | 0.10.13 | ready | Scans and 3D-prints objects. |
+| **Scan to Print** | [`scan-to-print/`](scan-to-print/) | 0.10.14 | ready | Scans and 3D-prints objects. |
 
 <!-- apps-table:end -->
 

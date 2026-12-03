@@ -44,6 +44,7 @@
 # 21 | maintainer@emeraldcoastsystemsgroup.com | 0.9.5 (BACKLOG B7): verify solver convergence knobs against real ngspice 39 in oshal-circuit-lab-engine:local — replace the untested HardSwitching circuit (which solved at defaults) with a cross-coupled H-bridge + Zener feedback latch that refuses explicit defaults, auto-retries with relaxed_tolerances at implicit defaults, and solves directly with gear/reltol 0.01/gmin 1e-9 (53/53 pass).
 # 22 | maintainer@emeraldcoastsystemsgroup.com | 0.9.6 (BACKLOG B4): add the remaining animatronics servo sharedPart rows (MG90S, MG996R, DS3218, STS3215 7.4 V) to catalog/drivers.json and implement the stepper sharedPart reader in driver-catalog.ts with full read-through, fail-closed, restated-field, and unknown-type tests.
 # 23 | maintainer@emeraldcoastsystemsgroup.com | 0.9.7: rename the open circuit in a keyboard-accessible editor dialog.
+# 24 | maintainer@emeraldcoastsystemsgroup.com | 0.9.8: download the waveforms, netlist and report from the run being reviewed.
 name: circuit-lab
 suite: ai-engineering   # ADR-097: primary catalog shelf — exactly one
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -64,7 +65,7 @@ description: >-
   transient: waveforms, per-part readings, warnings, and gears that turn on the canvas at their
   solved speed. Ask the concierge for a change in plain words and it edits the same circuit
   through the package's tools, so the person, the bot and any MCP client iterate on one design.
-version: 0.9.7
+version: 0.9.8
 status: active
 scope: person
 

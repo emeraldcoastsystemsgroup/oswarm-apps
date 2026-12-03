@@ -14,6 +14,7 @@
 # 10 | maintainer@emeraldcoastsystemsgroup.com | 1.7.0: Compose and Workspace are one application. composer-merge now proves one Workspace tile and no Composer tile, prepare-post and business-experience on social-workspace, tools/social-composer.html removed, the compiled router's 302 from /api/social/composer to Workspace Compose with every query parameter kept, and every Composer capability in Workspace Compose; workspace-browser adds the prefilled prepare-post link; social-content-routes reads the one Workspace screen.
 # 11 | maintainer@emeraldcoastsystemsgroup.com | 1.7.2: register composer-handoff, and composer-merge expects the hand-off page: the old Composer address answered a 302, which a kernel does not relay from a package (HTTP 500 there).
 # 12 | maintainer@emeraldcoastsystemsgroup.com | 1.7.4: register phone-first-screen (lane mobilesweep1).
+# 13 | maintainer@emeraldcoastsystemsgroup.com | Register reopened saved-draft destinations and a legacy draft from the prior release.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -288,6 +289,25 @@ cases:
       mode: none
     limits:
       timeoutMs: 120000
+    installation: never
+  - id: native-saved-draft-destination-browser
+    name: Keep the destination when reopening a Social draft
+    purpose: Exercise saved LinkedIn and X drafts in signed-in Native and choose a destination for a draft saved before the field existed.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/social-native-draft-destination-browser.mjs]
+    expected:
+      - SOCIAL-NATIVE-DRAFT-DESTINATION-001 restores the saved network and exact text after switching networks or reloading.
+      - An older draft kept its text and requires an explicit network before publication or network-specific drafting.
+      - Saved content remains private to the owner and the case never sends a publication request.
+    prerequisites: [runner:node, runner:playwright, browser:chromium, fixture:disposable-native-social-workspace]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser and retire the fixture actors, journals and database.
+    limits: { timeoutMs: 120000 }
     installation: never
   - id: native-selected-network-browser
     name: Draft and refine an article for the selected network

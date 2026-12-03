@@ -8,6 +8,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.70.0 (Saved answers, design APPLY-ORBIT 5.4): the page and its routes for a made-up person. Red on store main 75fa525e (no page and no route). Settings links to it; the page is served by GET /saved-answers-ui; in Chromium at 1440x900 and 412x915 over the real routes and store, the standing answers save into apply_profile.json under the keys normalizeAutofillProfile reads, so the next packet carries them as facts; an answer kept on a card is listed with where it came from and Remove takes it out; a save from a window that read an older revision is refused in words and changes nothing; no person and a wrong shape are refused; one person never sees another's answers.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Remember each employer site and Look at the page before moving on are not available yet: each starts off, cannot be switched, says "Not available yet, so it stays off.", and the route refuses switching one on; the other three start on. Red before: all five started on.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.77.5: the signature switch's label and description say it also covers an application's signature line that asks for the name and the date, such as an acknowledgment, as the approval screen does.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Exercise Saved answers from embedded Intelligent Career Settings and return to Settings.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,11 +26,19 @@ before(async () => { browser = await playwright().chromium.launch({ headless: tr
 after(async () => { await browser?.close(); await h?.stop(); });
 
 /** The page as Career serves it, every Career call going to the real routes as `sub`. */
-async function open(sub, size) {
+async function open(sub, size, { embedded = false } = {}) {
   const context = await browser.newContext({ ...size, locale: 'en-US', timezoneId: 'UTC' });
   await context.route('**/*', async (route) => {
     const req = route.request(), url = new URL(req.url());
     if (url.origin !== ORIGIN) return route.abort();
+    if (embedded && url.pathname === '/cockpit/') return route.fulfill({ contentType: 'text/html', body: `
+      <nav data-view="tool-career-hunter--career-settings"></nav>
+      <iframe id="active-app-frame" data-hosted-app="intelligent-career" src="/api/career-hunter/settings"></iframe>
+      <script>window.messages = []; addEventListener('message', event => {
+        if (event.data?.type === 'app-navigate') window.messages.push(event.data.tool);
+      });</script>` });
+    if (url.pathname === '/api/career-hunter/settings') return route.fulfill({ contentType: 'text/html',
+      body: fs.readFileSync(new URL('../tools/career-settings.html', import.meta.url)) });
     if (url.pathname.startsWith('/api/career-hunter/static/')) return route.fulfill({ status: 200, contentType: url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript', body: fs.readFileSync(path.join(import.meta.dirname, '../tools', path.basename(url.pathname))) });
     if (url.pathname.startsWith('/api/career-hunter/')) {
       const answer = await fetch(h.origin + url.pathname + url.search, { method: req.method(), headers: { 'content-type': 'application/json', 'x-test-person': sub }, body: req.postData() || undefined });
@@ -38,6 +47,10 @@ async function open(sub, size) {
     return route.fulfill({ status: 200, contentType: url.pathname.endsWith('.css') ? 'text/css' : 'application/json', body: url.pathname.endsWith('.css') || url.pathname.endsWith('.js') ? '' : '{}' });
   });
   const page = await context.newPage();
+  if (embedded) {
+    await page.goto(`${ORIGIN}/cockpit/?app=intelligent-career&screen=career-hunter--career-settings`);
+    return { page, context, frame: page.frameLocator('#active-app-frame') };
+  }
   await page.goto(`${ORIGIN}/api/career-hunter/saved-answers-ui`, { waitUntil: 'load' });
   await page.locator('#standing:not([hidden])').waitFor();
   return { page, context };
@@ -46,7 +59,7 @@ const press = (size, target) => (size === PHONE ? target.tap() : target.click())
 
 test('Settings links to Saved answers, and the routes refuse no person and a wrong shape', async () => {
   const settings = fs.readFileSync(new URL('../tools/career-settings.html', import.meta.url), 'utf8');
-  assert.match(settings, /<a href="\/api\/career-hunter\/saved-answers-ui" data-career-tool="career-settings" id="savedAnswersLink">Saved answers<small>/);
+  assert.match(settings, /<a href="\/api\/career-hunter\/saved-answers-ui" id="savedAnswersLink">Saved answers<small>/);
   assert.equal((await h.call('GET', '/saved-answers', null, null)).code, 401);
   h.person('dana-answers-shape');
   const read = (await h.call('GET', '/saved-answers', null, 'dana-answers-shape')).body;
@@ -54,6 +67,25 @@ test('Settings links to Saved answers, and the routes refuse no person and a wro
   assert.equal((await h.call('POST', '/saved-answers', { revision: read.revision, standing: { salary: '1' } }, 'dana-answers-shape')).code, 400);
   assert.equal((await h.call('POST', '/saved-answers', { revision: read.revision, remove: 'question:' + 'a'.repeat(64) }, 'dana-answers-shape')).code, 404);
 });
+
+for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
+  test(`${label}: open Saved answers within embedded Intelligent Career Settings and return`, async () => {
+    const sub = 'settings-navigation-' + label;
+    h.person(sub);
+    const { page, context, frame } = await open(sub, size, { embedded: true });
+    try {
+      await press(size, frame.getByRole('link', { name: /^Saved answers/ }));
+      await frame.getByRole('heading', { name: 'Saved answers', exact: true }).waitFor({ timeout: 2500 });
+      await frame.getByRole('switch', { name: /Pause all applications/ }).waitFor({ timeout: 2500 });
+      assert.equal(new URL(page.url()).searchParams.get('app'), 'intelligent-career');
+      assert.deepEqual(await page.evaluate(() => window.messages), []);
+      await press(size, frame.getByRole('link', { name: /Settings/ }));
+      await frame.getByRole('link', { name: /^Saved answers/ }).waitFor({ timeout: 2500 });
+    } finally {
+      await context.close();
+    }
+  });
+}
 
 for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
   test(`${label}: the standing answers save where the packet reads them, a kept answer is listed and removed, and a stale window is refused`, async () => {

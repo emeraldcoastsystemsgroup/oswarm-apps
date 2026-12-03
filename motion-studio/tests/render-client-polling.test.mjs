@@ -1,5 +1,6 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Check that the installed render client polls once at a time and does not repaint after cancellation.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Recover only the newest matching render and ignore a superseded lookup.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,4 +51,46 @@ test('a timeout at the smallest size directs the user to a shorter work area', (
   assert.match(renderStatus(timedOut), /2 of 30 frames.*shorter work area/);
   assert.doesNotMatch(renderStatus(timedOut), /smaller output size/);
   assert.match(renderStatus({ ...timedOut, maxSide: 720 }), /smaller output size/);
+});
+
+test('restore reads the newest receipt for the exact saved project, revision and composition', async t => {
+  const latest = { ...receipt(), compId: '9', revision: 7 };
+  const changes = [];
+  const client = new RenderClient(value => changes.push(value));
+  const jobs = [
+    { ...latest, project: randomUUID() },
+    { ...latest, revision: 8 },
+    { ...latest, compId: '10' },
+    latest,
+    { ...latest, id: randomUUID() },
+  ];
+  const fetch = t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => ({ jobs }) }));
+  await client.restore(latest, () => true);
+  await client.restore(latest, () => true);
+  assert.equal(fetch.mock.callCount(), 1);
+  const [path, options] = fetch.mock.calls[0].arguments;
+  assert.equal(path, '/api/motion-studio/render-jobs');
+  assert.equal(options.method ?? 'GET', 'GET');
+  assert.deepEqual(changes, [latest]);
+  assert.equal(client.record, latest);
+});
+
+test('an earlier lookup cannot repaint the receipt or release the current lookup', async t => {
+  const first = { ...receipt(), compId: '9' };
+  const next = { ...first, id: randomUUID(), revision: 2 };
+  const replies = [];
+  const changes = [];
+  const client = new RenderClient(value => changes.push(value));
+  const fetch = t.mock.method(globalThis, 'fetch', () => new Promise(resolve => replies.push(resolve)));
+  const beforeNavigation = client.restore(first, () => true);
+  const afterNavigation = client.restore(next, () => true);
+  assert.equal(fetch.mock.calls[0].arguments[1].signal.aborted, true);
+  replies[0]({ ok: true, json: async () => ({ jobs: [first] }) });
+  await beforeNavigation;
+  assert.equal(client.restoring, true);
+  assert.deepEqual(changes, []);
+  replies[1]({ ok: true, json: async () => ({ jobs: [next] }) });
+  await afterNavigation;
+  assert.equal(client.restoring, false);
+  assert.deepEqual(changes, [next]);
 });

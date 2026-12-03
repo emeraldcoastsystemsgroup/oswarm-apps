@@ -2,6 +2,8 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Prove real native staged render publication, source lineage, retries, original ownership, cancellation and integrity.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Verify the ten-minute budget and legacy timed-out receipt, and the phone size choice in the real browser flow.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Decode all 60 frames of a historical revision after a shorter revision is saved.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Verify that reopening Export after reload recovers the original render and its bytes.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Check the exact source link before the recovered Download becomes usable.
  */
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -76,29 +78,73 @@ test('MEDIA-MOTION-FULL-PROFILE-001 renders all 60 frames from the historical so
 test('foreign owners, current revoked grants and cancellation during native production cannot publish output',async()=>{const jobs=service(),started=await jobs.begin(input('png-sequence')),bob=fixture.service('bob'),other=source(bob);try{await assert.rejects(service(bob,other).status(started.render.id),e=>e.code==='motion_render_not_found');fixture.deny('alice','project.export');await assert.rejects(jobs.status(started.render.id),e=>e.status===403);fixture.allow('alice','project.export');let stopped=false;const intercepted={...ctx,intent:async(name,value)=>{if(name==='engine.exchange'&&!stopped){stopped=true;await service().cancel(started.render.id);}return ctx.intent(name,value);}};await assert.rejects(service(intercepted,source(intercepted)).produce(started.render.id));const status=await jobs.status(started.render.id);assert.equal(status.state,'cancelled');await assert.rejects(jobs.chunk(status.id,0));await assert.rejects(readFile((await disk(status.id)).data),e=>e.code==='ENOENT');}finally{await clear(started.render.id);}});
 test('corrupted bytes and hardlinked staged outputs refuse downloads; expired or orphaned jobs never become ready',async()=>{const jobs=service(),started=await jobs.begin(input());try{await jobs.produce(started.render.id);const files=await disk(started.render.id),original=await readFile(files.data);await writeFile(files.data,Buffer.from(original.map((v,i)=>i===0?v^1:v)));await assert.rejects(jobs.chunk(started.render.id,0),e=>e.code==='motion_render_integrity_error');await writeFile(files.data,original);const extra=files.data+'.link';await link(files.data,extra);await assert.rejects(jobs.chunk(started.render.id,0),e=>e.code==='motion_render_unsafe_file');await unlink(extra);const meta=JSON.parse(await readFile(files.meta,'utf8'));meta.state='rendering';delete meta.output;delete meta.chunkHashes;meta.created=Date.now()-310000;meta.runUntil=meta.created+300000;meta.expires=meta.created+3600000;await writeFile(files.meta,JSON.stringify(meta));const timedOut = await jobs.status(meta.id);assert.equal(timedOut.state,'failed');assert.equal(timedOut.error,'motion_export_timeout');meta.created=Date.now()-3601000;meta.runUntil=meta.created+300000;meta.expires=meta.created+3600000;await writeFile(files.meta,JSON.stringify(meta));await assert.rejects(jobs.status(meta.id),e=>e.status===410);meta.created=Date.now();meta.runUntil=meta.created+300000;meta.expires=meta.created+3600000;await writeFile(files.meta,JSON.stringify(meta));await unlink(files.data);await symlink('/etc/passwd',files.data);await assert.rejects(jobs.produce(meta.id),e=>e.code==='motion_render_not_queued');await unlink(files.data);}finally{await clear(started.render.id);}});
 
-test('human editor starts the actual detached bridge render, resumes its receipt and commits only verified downloaded bytes',async()=>{
+test('MEDIA-MOTION-RENDER-REOPEN-001 recovers a real detached render after reload and commits verified bytes',async()=>{
  const{createRequire}=await import('node:module'),{resolve}=await import('node:path'),{startBundleHttpFixture}=await import('./bundle-http-fixture.mjs');
- const http=await startBundleHttpFixture(),{chromium}=createRequire(resolve(process.env.STORE_CI_TOOLCHAIN,'package.json'))('playwright');let browser,p;
+ const http=await startBundleHttpFixture({foundation:true}),{chromium}=createRequire(resolve(process.env.STORE_CI_TOOLCHAIN,'package.json'))('playwright');let browser,p;
  try{
   const saved=await http.native.call('/projects',{method:'POST',body:{title:'Human render source',width:160,height:90,frameRate:30,duration:.1,requestKey:randomUUID()}});assert.equal(saved.status,200);p=saved.body.project;
+  const edited = await http.native.call('/projects/' + p.id + '/operations', {method:'POST', body:{
+   baseRevision:p.revision, requestKey:randomUUID(),
+   commands:[{command:'layer.newText',params:{text:'Render source',size:16}}],
+  }});
+  assert.equal(edited.status,200);
+  p = edited.body.project;
+  const revision = new RegExp('source revision ' + p.revision);
   browser=await chromium.launch({headless:true,args:['--no-sandbox']});const page=await browser.newPage({viewport:{width:412,height:915}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(http.origin+'/api/motion-studio/app?project='+p.id);await page.waitForFunction(()=>!document.querySelector('#renderStart').disabled);
-  await page.evaluate(()=>{window.renderWrites=[];window.renderClosed=false;window.renderAborted=false;window.showSaveFilePicker=async()=>({createWritable:async()=>({write:async b=>window.renderWrites.push([...b]),close:async()=>{window.renderClosed=true;},abort:async()=>{window.renderAborted=true;}})});});
+  let starts = 0;
+  page.on('request', request => {
+   if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/motion-studio/render-jobs') starts++;
+  });
+  await page.addInitScript(() => {
+   window.renderWrites = [];
+   window.renderClosed = false;
+   window.renderAborted = false;
+   window.showSaveFilePicker = async () => ({ createWritable: async () => ({
+    write: async bytes => window.renderWrites.push([...bytes]),
+    close: async () => { window.renderClosed = true; },
+    abort: async () => { window.renderAborted = true; },
+   }) });
+  });
+  await page.goto(http.origin+'/api/motion-studio/app?project='+p.id);
+  await page.getByRole('button', { name: 'Render', exact: true }).click();
   await page.getByLabel('Output size').selectOption('320');await page.click('#renderStart');try{await page.waitForFunction(()=>document.querySelector('#renderStatus').textContent.includes('Render complete'),{timeout:15000});}catch(error){throw new Error(JSON.stringify({render:await page.locator('#renderStatus').textContent(),uiError:await page.locator('#error').textContent(),status:await page.locator('#status').textContent(),jobs:(await http.native.call('/render-jobs')).body,errors,calls:http.native.calls.slice(-12).map(c=>({fn:c.fn,name:c.args?.name,error:c.args?.message,code:c.args?.code}))}));}
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-  const receiptText=await page.locator('#renderReceipt').textContent();assert.match(receiptText,/source revision 1/);let id=receiptText.match(/^Render ([0-9a-f-]{36})/)[1];
+  const receiptText=await page.locator('#renderReceipt').textContent();assert.match(receiptText,revision);let id=receiptText.match(/^Render ([0-9a-f-]{36})/)[1];
   const ready=await http.native.call('/render-jobs/'+id);assert.equal(ready.status,200);assert.equal(ready.body.render.state,'ready');assert.equal(ready.body.render.maxSide,320);
   const listed=await http.native.call('/render-jobs');assert.equal(listed.body.jobs[0].title,'Human render source');assert.equal((await http.native.call('/render-jobs',{actor:'bob'})).body.jobs.length,0);
+  await page.reload();
+  await page.getByRole('button', { name: 'Render', exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector('#renderDownload').disabled);
+  assert.equal(await page.locator('#renderReceipt').textContent(), receiptText);
+  assert.equal(starts, 1, 'reopening Export must reuse the original render');
   await page.click('#renderSaveFile');await page.waitForFunction(()=>window.renderClosed);const content=Buffer.from((await page.evaluate(()=>window.renderWrites)).flat());assert.equal(hash(content),ready.body.render.sha256);assert.equal(content.length,ready.body.render.bytes);assert.equal(await page.evaluate(()=>window.renderAborted),false);
   const firstId=id;await page.click('#renderCancel');await page.waitForFunction(()=>document.querySelector('#renderStatus').textContent.includes('Render cancelled'));await page.click('#renderStart');await page.waitForFunction(()=>document.querySelector('#renderStatus').textContent.includes('Render complete'));id=(await page.locator('#renderReceipt').textContent()).match(/^Render ([0-9a-f-]{36})/)[1];assert.notEqual(id,firstId,'confirmed cancellation allows a new render intent');
   let resumeBusy=true;await page.route('**/api/motion-studio/render-jobs/'+id,async route=>{if(resumeBusy){resumeBusy=false;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'motion_render_busy'})});}else await route.continue();});
-  await page.goto(http.origin+'/api/motion-studio/app?renderJob='+id);await page.waitForFunction(()=>!document.querySelector('#renderDownload').disabled);assert.match(await page.locator('#renderSource').getAttribute('href'),/revision=1/);assert.equal(resumeBusy,false,'resume crosses an observed metadata-busy boundary');await page.waitForFunction(()=>document.querySelector('#error').hidden);assert.deepEqual(errors,[]);
+  await page.addInitScript(() => {
+   window.renderReadyWithoutSource = false;
+   new MutationObserver(() => {
+    const download = document.getElementById('renderDownload');
+    const source = document.getElementById('renderSource');
+    if (download && !download.disabled && !source?.hasAttribute('href')) window.renderReadyWithoutSource = true;
+   }).observe(document, { subtree:true, childList:true, attributes:true, attributeFilter:['href','disabled'] });
+  });
+  await page.goto(http.origin+'/api/motion-studio/app?renderJob='+id);
+  await page.waitForFunction(() => !document.querySelector('#renderDownload').disabled);
+  const href = await page.locator('#renderSource').getAttribute('href');
+  const source = new URL(href, http.origin);
+  assert.equal(source.searchParams.get('project'), p.id);
+  assert.equal(source.searchParams.get('revision'), String(p.revision));
+  assert.equal(source.searchParams.get('compId'), ready.body.render.compId);
+  assert.equal(await page.evaluate(() => window.renderReadyWithoutSource), false);
+  assert.equal(resumeBusy,false,'resume crosses an observed metadata-busy boundary');
+  await page.waitForFunction(()=>document.querySelector('#error').hidden);
+  assert.deepEqual(errors,[]);
   const statusPattern = '**/api/motion-studio/render-jobs/' + id;
   const elapsedReceipt = {...ready.body.render, id, state:'failed', error:'motion_export_timeout', completedFrames:2};
   await page.unroute(statusPattern);
   await page.route(statusPattern, route => route.fulfill({json:{render:elapsedReceipt}}));
   await page.goto(http.origin + '/api/motion-studio/app?project=' + p.id + '&renderJob=' + id);
-  await page.getByText('Rendering stopped after 2 of 3 frames. Choose a smaller output size and retry.', {exact:true}).waitFor();
+  await page.getByText('Rendering stopped after 2 of 3 frames. Choose a shorter work area or retry in a moment.', {exact:true}).waitFor();
   assert.equal(await page.getByRole('button', {name:'Retry render'}).isEnabled(), true);
   assert.equal(await page.getByRole('button', {name:'Download render'}).isDisabled(), true);
   await page.unroute(statusPattern);

@@ -12,6 +12,7 @@
  * Runs with the store toolchain (express, multer, Playwright's Chromium: STORE_CI_TOOLCHAIN or scripts/toolchain) and the
  * kernel platform tree for the shared editor (OSHAL_PLATFORM_ROOT). No model, no real engine, no database server.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Use Run for the stock 2-D starter, persist its preview hint, and reopen rendering after a saved source edit.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Assert the saved scene export link carries the project and revision filename.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -127,6 +128,23 @@ function reviewArt() {
 const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name) }); } };
 const disabled = (page, selector) => page.locator(selector).evaluate((el) => el.disabled);
 const nullPosts = (requests) => requests.filter((r) => /\/projects\/(null|undefined)(\/|$)/.test(r.path));
+
+test('the saved Godot export link names the project and the exported revision', { timeout: 15000 }, async () => {
+  const { origin, call } = await studio();
+  const { project } = await call('POST', '/projects', { kind: 'godot', title: 'Layout: day/night', template: '3d' });
+  const { page, context } = await open(origin, { query: '?project=' + project.projectId });
+  try {
+    await page.getByRole('tab', { name: 'Script & build' }).click();
+    await page.locator('#export-format').selectOption('zip');
+    await page.locator('#export-project').click();
+    const link = page.getByRole('link', { name: /Download ZIP.*revision 1/ });
+    await link.waitFor();
+    assert.equal(await link.getAttribute('download'), 'Layout__day_night-r1-export.zip');
+    assert.equal(await link.getAttribute('href'), `/api/scene-studio/projects/${project.projectId}/artifacts/export.zip?revision=1`);
+  } finally {
+    await context.close();
+  }
+});
 
 test('a slow project read does not overlap and cannot replace a newer explicit refresh', { timeout: 15000 }, async () => {
   const { origin, call } = await studio();

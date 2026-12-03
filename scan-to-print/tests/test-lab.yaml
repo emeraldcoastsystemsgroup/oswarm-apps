@@ -43,6 +43,7 @@
 # 37 | maintainer@emeraldcoastsystemsgroup.com | Register safe recovery for slow or uncertain CAD creation and bounded outline reads.
 # 38 | maintainer@emeraldcoastsystemsgroup.com | Register exact selection of same-name objects in the phone object picker.
 # 39 | maintainer@emeraldcoastsystemsgroup.com | Register rejected photo batch output retention in HTTP, upload feedback and phone browser checks.
+# 40 | maintainer@emeraldcoastsystemsgroup.com | Register the positive rebuild after adding a fourth photo in the phone browser.
 version: 1
 cases:
   - id: package-readiness
@@ -1179,6 +1180,7 @@ cases:
       - MEDIA-SCAN-UPLOAD-ORDER-001 attaches the selected photo to the exact new job even while the saved-object list read is delayed.
       - MEDIA-SCAN-DUPLICATE-OBJECT-LABEL-001 distinguishes same-name objects and opens the saved ID the person chose.
       - APP-SCAN-PHOTO-REFUSAL-001 names the unreadable PNG after phone selection and leaves the original saved STL available with the same bytes.
+      - APP-SCAN-INCREMENTAL-PHOTO-001 adds a valid back photo to the same saved scan, refuses its stale STL, builds with four views, downloads the current STL bytes and reopens with the back assignment retained.
       - "0.8.7 and 0.9.0: a 2 · Scale width field sits above Make 3D model, which waits for it; one width builds the model to Download STL; the app bar names the object, not the app; a reload reopens the object open in the tab; choosing an object closes the Objects sheet; removing a photo asks in an in-page sheet, never a native dialog."
     prerequisites:
       - runner:node

@@ -287,8 +287,8 @@
  }
  function modeLine(){
   const auto=data?.auto===true;
-  $('arMode').innerHTML=auto?'<b>Career answers written questions without your review.</b> Each one is still listed below, for you to change. <a href="'+API+'/saved-answers-ui" data-career-tool="career-settings">Change this in Saved answers</a>'
-   :'<b>Written questions wait for your review.</b> Career uses a draft only after you approve it. <a href="'+API+'/saved-answers-ui" data-career-tool="career-settings">Change this in Saved answers</a>';
+  $('arMode').innerHTML=auto?'<b>Career answers written questions without your review.</b> Each one is still listed below, for you to change. <a href="'+API+'/saved-answers-ui">Change this in Saved answers</a>'
+   :'<b>Written questions wait for your review.</b> Career uses a draft only after you approve it. <a href="'+API+'/saved-answers-ui">Change this in Saved answers</a>';
   $('arMode').hidden=false;
  }
  function draw(){

@@ -15,6 +15,7 @@
 # 11 | maintainer@emeraldcoastsystemsgroup.com | 1.7.2: the old /api/social/composer address answers a hand-off page to the Workspace, keeping every query parameter. It answered a 302, which the native kernel does not relay from a package (no `redirect` on its response, no Location header passed on), so the address answered HTTP 500 there. No contract change. Guards: tests/composer-handoff.test.cjs, tests/composer-merge.test.cjs and tests/workspace-browser.test.cjs (a browser follows the page).
 # 12 | maintainer@emeraldcoastsystemsgroup.com | 1.7.3 (concierge audit T15, the store's PENDING list): personas/email-summarizer.yaml is removed. It was the 2026-07-19 carve's copy of the communications-bot persona for the platform registrar; no bot here names it (social-writer uses personas/social-writer.yaml and the communications-bot is imported with email-summarizer's own persona), and it still taught the retired CLI scripts (node /app/scripts/oshal-gmail.js, oshal-outlook.js, oshal-signals.js and oshal-twilio.js), which scripts/check-store-bots.mjs refuses in any persona. No route, tool, bot or permission change.
 # 13 | maintainer@emeraldcoastsystemsgroup.com | 1.7.4 (lane mobilesweep1, the phone first-screen sweep of 2026-11-16): on a phone the Workspace's feed starts at about 180 px (20%) instead of 345 px (38%): the page's title steps aside (Today's bar names the page), the account pills are one row that scrolls sideways, and the feed's refresh joins the focus-terms row as its icon (the bottom bar already says Feed). Desktop unchanged. Presentation only (tools/social-workspace.html).
+# 14 | maintainer@emeraldcoastsystemsgroup.com | 1.7.7 keeps a saved draft on its chosen network when it is reopened.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — social (Social swarm, ADR-038)
@@ -70,7 +71,7 @@ description: >-
   input — then publishes to multiple platforms at once (LinkedIn + Facebook + X).
   AI drafting runs on the comms bot; publishing uses your per-user connector
   tokens. Human-approved — nothing posts until you click Publish.
-version: 1.7.6
+version: 1.7.7
 status: active
 
 source:
@@ -270,6 +271,7 @@ routes:
 # The Workspace's per-person content store (focus, scan opt-in, dismissed articles, saved drafts).
 migrations:
   - migrations/001-social-content.sql
+  - migrations/002-draft-destination.sql
 
 ribbon:
   hideFrameworkItems:

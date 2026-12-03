@@ -19,6 +19,7 @@
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com     | Initial: the package-owned content routes the Workspace and Composer call (focus, settings, topics, dismiss, signals, note, draft, refine, drafts).
  * 2   | maintainer@emeraldcoastsystemsgroup.com     | Honor the composer’s selected network for article drafting and refinement and reuse the bounded X rewrite.
+ * 3   | maintainer@emeraldcoastsystemsgroup.com     | Persist the selected network with an owned draft and preserve older drafts with an unknown destination.
  * -----------------------------------------------------------------------------
  *
  * @module social-content-routes
@@ -310,8 +311,10 @@ function mountWriting(router, ctx) {
         }
         res.json({ note: await runWriter(ctx, 'note', sub, notePrompt({ ...b, subject: b.subject.trim() })) });
     }));
+}
+function mountDrafts(router, ctx) {
     router.get('/drafts', authed('drafts', async (_req, res, sub) => {
-        const rows = (await ctx.pool.query('SELECT draft_id, topic, take, draft, created_at FROM social_content_drafts WHERE user_sub = $1 ORDER BY created_at DESC LIMIT 50', [sub])).rows;
+        const rows = (await ctx.pool.query('SELECT draft_id, topic, take, draft, target, created_at FROM social_content_drafts WHERE user_sub = $1 ORDER BY created_at DESC LIMIT 50', [sub])).rows;
         res.json({ drafts: rows });
     }));
     router.post('/drafts', authed('drafts save', async (req, res, sub) => {
@@ -320,7 +323,12 @@ function mountWriting(router, ctx) {
             res.status(400).json({ error: 'draft required' });
             return;
         }
-        await ctx.pool.query('INSERT INTO social_content_drafts (user_sub, topic, take, draft) VALUES ($1, $2, $3, $4)', [sub, b.topic || null, b.take || null, b.draft.slice(0, 20000)]);
+        const target = b.target ?? null;
+        if (target !== null && target !== 'linkedin' && target !== 'twitter' && target !== 'facebook') {
+            res.status(400).json({ error: 'unsupported draft destination' });
+            return;
+        }
+        await ctx.pool.query('INSERT INTO social_content_drafts (user_sub, topic, take, draft, target) VALUES ($1, $2, $3, $4, $5)', [sub, b.topic || null, b.take || null, b.draft.slice(0, 20000), target]);
         res.json({ ok: true });
     }));
 }
@@ -335,5 +343,6 @@ function createSocialContentRoutes(ctx) {
     mountPreferences(router, ctx);
     mountFeed(router, ctx);
     mountWriting(router, ctx);
+    mountDrafts(router, ctx);
     return router;
 }

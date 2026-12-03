@@ -1,21 +1,32 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Expose real native runner replies to owned browser fixtures without replacing application routes, SQL or original-principal intents.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Serve the real shared document handoff module for prepared downloads opened in a separate page.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Allow the detached render case to load the real shared editor and open its Export sheet.
  */
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {startNativeSqlFixture} from './native-sql-fixture.mjs';
-export async function startBundleHttpFixture(){
+
+const editorAssets = [
+ '/shared/ui/css/editor-foundation.css', '/shared/ui/css/surface-themes.css',
+ '/shared/ui/js/editor-foundation.js', '/shared/ui/js/editor-phone.js', '/shared/ui/js/editor-properties.js',
+ '/shared/ui/js/editor-assistant.js', '/shared/ui/js/editor-assistant-threads.js', '/shared/ui/js/jarvis-chat-frame.js',
+ '/shared/ui/js/surface-theme.js',
+];
+
+export async function startBundleHttpFixture({ foundation = false } = {}){
  const platform=process.env.OSHAL_PLATFORM_ROOT||resolve(import.meta.dirname,'../../../oshal-kernel/platform');
- const workbenchHandoff=await readFile(resolve(platform,'src/shared/ui/js/document-handoff.js'));
+ const sharedPaths = ['/shared/ui/js/document-handoff.js', ...(foundation ? editorAssets : [])];
+ const shared = new Map(await Promise.all(sharedPaths.map(async path => [path, await readFile(resolve(platform, 'src' + path))])));
  const native=await startNativeSqlFixture(),requests=[],prefix='/api/motion-studio';
  const server=createServer(async(req,res)=>{
   try{
    const url=new URL(req.url,'http://fixture.invalid');
-   if(req.method==='GET'&&url.pathname==='/shared/ui/js/document-handoff.js'){
-    res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});
-    res.end(workbenchHandoff);
+   if (req.method === 'GET' && shared.has(url.pathname)) {
+    const type = url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript';
+    res.writeHead(200, {'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store'});
+    res.end(shared.get(url.pathname));
     return;
    }
    if(!url.pathname.startsWith(prefix+'/')){res.writeHead(404);res.end();return;}

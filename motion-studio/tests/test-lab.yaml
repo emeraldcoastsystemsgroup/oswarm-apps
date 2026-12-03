@@ -1332,6 +1332,7 @@ cases:
       - Real native MP4 and transparent PNG output preserve source revision and exact ticks.
       - MEDIA-MOTION-FULL-PROFILE-001 renders a historical two-second revision to all 60 H.264 frames at 320 × 180 and 30 fps after a shorter revision is saved.
       - At phone width a selected smaller output size reaches the actual detached job and its verified file.
+      - MEDIA-MOTION-RENDER-REOPEN-001 recovers the same saved render from Export after reload and downloads its verified bytes without starting a second job.
       - A named elapsed-receipt response seam shows the frame count and recovery action, with download disabled.
       - Cancel, revoked grants, foreign owners, expiry, retries and unsafe files refuse publication.
     prerequisites: [runner:node, service:postgres-disposable-35689, engine:motion-worker, harness:oshal-kernel-root]
@@ -1353,6 +1354,7 @@ cases:
     expected:
       - MEDIA-MOTION-RENDER-POLL-001 starts no additional automatic status request while a read is pending.
       - A delayed status response cannot repaint a cancelled render.
+      - Recovery reads the newest exact project, revision and composition receipt, and a superseded lookup cannot change it.
       - A timeout on the smallest size offers a shorter work area.
     prerequisites: [runner:node-test]
     sideEffects: none

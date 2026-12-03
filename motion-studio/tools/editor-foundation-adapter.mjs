@@ -8,6 +8,7 @@
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 0.4.4 (CREATE-TOOL-MOTION-STUDIO-01, -09): attach interactive on-canvas drag/scale/rotate overlay handles and expose the Revision History sheet with Restore in Composition and More menus.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Open media pickers before changing menu history and close the menu when selection settles.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Give quick-add text a visible fill over the default solid and expose the normal Export sheet for a resumed render.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Look up an owned render when the normal Export button is opened.
  */
 import { setupCanvasOverlay } from './canvas-overlay.mjs';
 import { populateHistorySheet } from './history-sheet.mjs';
@@ -358,7 +359,7 @@ function wireMenusAndActions(ctx) {
   });
   const openRender = () => sheet('Export', [$('renderPanel')]);
   const openBundle = () => sheet('Project files', [$('importDocument'), $('bundlePanel')]);
-  renderButton.onclick = act(openRender);
+  renderButton.onclick = act(() => Promise.all([openRender(), adapter.restoreRender?.()]));
   layerMenu.onclick = act(() => menu('Layer', [
     { label: 'Move up', run: () => $('layerUp').click(), disabled: $('layerUp').disabled },
     { label: 'Move down', run: () => $('layerDown').click(), disabled: $('layerDown').disabled },

@@ -6,8 +6,10 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | A slow saved-object list cannot delay the first selected photo upload.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Identify same-name objects in the phone picker and verify an exact selection.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Reject a malformed photo through the real picker while keeping the saved STL available.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Rebuild a saved model after assigning a fourth photo on a phone.
  */
 import {test,before,after} from 'node:test';import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import fixtureModule from './routes-core.fixture.js';
 const{startFixture,json,photo,readyJob,coreRequire}=fixtureModule;const{chromium}=coreRequire('playwright');let browser;
 before(async()=>{browser=await chromium.launch({headless:true});});after(async()=>{await browser?.close();});
@@ -202,4 +204,55 @@ test('APP-SCAN-PHOTO-REFUSAL-001 the phone picker refuses a malformed PNG and ke
   assert.equal(retained.status, 200);
   assert.deepEqual(Buffer.from(await retained.arrayBuffer()), originalBytes);
   assert.equal(await page.locator('#image-grid img').count(), 3);
+});
+
+test('APP-SCAN-INCREMENTAL-PHOTO-001 a fourth phone photo rebuilds the same saved model', {timeout:60000}, async t => {
+  const fixture = await startFixture();
+  const context = await browser.newContext(PHONE);
+  t.after(async () => { await context.close(); await fixture.close(); });
+  const { id } = await readyJob(fixture);
+  const page = await context.newPage();
+  await page.goto(fixture.base + '/app');
+  await page.locator('.ef-panes').getByRole('button', {name:'Objects', exact:true}).tap();
+  await page.locator('#job-list .job-item').filter({hasText:'Synthetic box'}).tap();
+
+  const download = page.locator('#download-stl');
+  await download.waitFor();
+  const oldUrl = new URL(await download.getAttribute('href'), fixture.base);
+  const original = await context.request.get(oldUrl.href);
+  assert.equal(original.status(), 200);
+  assert.ok((await original.body()).length > 84);
+
+  const [picker] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.locator('label:has(#photos)').tap(),
+  ]);
+  await picker.setFiles({name:'back.png', mimeType:'image/png', buffer:await photo(60, 30)});
+  const image = page.locator('#image-grid .image-card').filter({hasText:'back.png'});
+  await image.getByRole('img', {name:'back.png', exact:true}).waitFor();
+  await download.waitFor({state:'hidden'});
+  assert.equal((await context.request.get(oldUrl.href)).status(), 409);
+
+  await image.locator('select').selectOption('back');
+  await page.locator('#assigned-summary').filter({hasText:/^Placed: [^.]*\bback\b/}).waitFor();
+  const [rebuilt] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/api/scan-to-print/jobs/' + id + '/reconstruct'),
+    page.locator('#make-model').tap(),
+  ]);
+  assert.equal(rebuilt.status(), 200);
+  const {report} = await rebuilt.json();
+  assert.deepEqual([...report.viewsUsed].sort(), ['back', 'front', 'right', 'top']);
+  await download.waitFor();
+  const [saved] = await Promise.all([page.waitForEvent('download'), download.tap()]);
+  const rebuiltUrl = new URL(await download.getAttribute('href'), fixture.base);
+  const artifact = await context.request.get(rebuiltUrl.href);
+  assert.equal(artifact.status(), 200);
+  assert.deepEqual(await readFile(await saved.path()), await artifact.body());
+
+  await page.reload();
+  await page.locator('#job-heading').filter({hasText:'Synthetic box'}).waitFor();
+  await image.getByRole('img', {name:'back.png', exact:true}).waitFor();
+  assert.equal(await page.locator('#image-grid .image-card').count(), 4);
+  assert.equal(await image.locator('select').inputValue(), 'back');
 });

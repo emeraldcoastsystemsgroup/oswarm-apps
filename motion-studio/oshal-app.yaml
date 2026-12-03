@@ -32,11 +32,12 @@
 # 25 | maintainer@emeraldcoastsystemsgroup.com | 0.4.15: explain expired render links and how to remake the render.
 # 26 | maintainer@emeraldcoastsystemsgroup.com | 0.4.16: deliver protected editable files and open exact prepared bundle and render downloads outside the cockpit frame.
 # 27 | maintainer@emeraldcoastsystemsgroup.com | 0.4.17: register the historical full-profile render test.
+# 28 | maintainer@emeraldcoastsystemsgroup.com | 0.4.18: recover owned output from Export when a saved composition is reopened.
 name: motion-studio
 suite: ai-creative
 displayName: Motion Studio
 description: "Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos."
-version: 0.4.17
+version: 0.4.18
 runtime: process
 lastingStorage: true
 status: active

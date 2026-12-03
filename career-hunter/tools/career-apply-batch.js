@@ -159,7 +159,7 @@
   */
  /** @description The banner of Applications paused, linked to Saved answers, or '' when applications are not paused. @returns {string} */
  function pausedLine(){
-  return paused?.on?`<p class="ab-paused" id="applyBatchPaused" role="status" data-ab-paused><b>Applications are paused.</b> ${esc(paused.words.replace(/^Applications are paused\.\s*/,''))} <a href="${API}/saved-answers-ui" data-career-tool="career-settings">Saved answers</a></p>`:'';
+  return paused?.on?`<p class="ab-paused" id="applyBatchPaused" role="status" data-ab-paused><b>Applications are paused.</b> ${esc(paused.words.replace(/^Applications are paused\.\s*/,''))} <a href="${API}/saved-answers-ui">Saved answers</a></p>`:'';
  }
  function panel(queue,{compact=false}={}){
   if(!queue)return pausedLine();

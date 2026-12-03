@@ -51,12 +51,14 @@
  *                     |                             | edits a property and the run count advances; no page errors.
  * 12 | maintainer@emeraldcoastsystemsgroup.com | Rename the open circuit with the keyboard and keep the stored name on cancel.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | A setup that fails part-way no longer hangs the suite to its time limit: teardown is null-safe and closes the fake engine it did start. In the Test Lab sandbox a missing catalog file failed setup after the engine was listening, and the open socket held the run for 120 s.
+ * 13 | maintainer@emeraldcoastsystemsgroup.com | Download the selected saved run's files even when the contained response lacks an attachment header.
  *
  * FRAMEWORK-COUPLED: needs a core checkout for express and playwright. Not part of the store-CI
  * wildcard; run locally: OSHAL_CORE_DIR=C:/Projects/oshal node --test tests/surface-editing.core.spec.mjs
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { startFixture } from './surface-editing.core.fixture.mjs';
 
 let fixture, browser, page;
@@ -476,4 +478,45 @@ test('the solver knobs are saved with the design and sent with the run; emptied 
   assert.equal(latest().sim.gmin, 1e-9, 'the refused value was not stored');
   // the refusal is a real 400, which Chromium logs to the console; that one line is expected, nothing else
   assert.deepEqual(errors.splice(0), ['console: Failed to load resource: the server responded with a status of 400 (Bad Request)']);
+});
+
+test('APP-CIRCUIT-RUN-DOWNLOAD-001 the selected saved run downloads its own three files', async t => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  t.after(() => page.close());
+  await page.goto(fixture.baseUrl + '/api/circuit-lab/app');
+  await page.selectOption('#example-select', 'motor-gearbox');
+  const panel = page.locator('#downloads');
+  await panel.getByText('Run 1 files').waitFor();
+  const active = fixture.pool.tables.circuit_design.find(row => row.title === 'Motor with a 3:1 gearbox');
+  const design = '/api/circuit-lab/designs/' + active.design_id;
+  const request = (method, path) => page.waitForResponse(response =>
+    response.request().method() === method && new URL(response.url()).pathname === path);
+  await page.locator('#sim-stop').fill('0.25');
+  const [changed] = await Promise.all([request('PATCH', design), page.locator('#sim-stop').press('Tab')]);
+  assert.equal(changed.status(), 200);
+  const [solved] = await Promise.all([request('POST', design + '/run'), page.locator('#run').tap()]);
+  assert.equal(solved.status(), 200);
+  await panel.getByText('Run 2 files').waitFor();
+  assert.equal((await solved.json()).design.run_count, 2);
+  const root = design + '/runs/';
+  const show = run => page.locator('#runs li:has(span:text-is("run ' + run + '"))')
+    .getByRole('button', { name: 'show', exact: true }).click();
+  await show(1);
+  await panel.getByText('Run 1 files').waitFor();
+
+  for (const [key, extension] of Object.entries({ waveforms: 'json', netlist: 'cir', report: 'json' })) {
+    const link = panel.getByRole('link', { name: key, exact: true });
+    const href = await link.getAttribute('href');
+    assert.equal(href, root + '1/artifacts/' + key);
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), link.click()]);
+    assert.equal(file.suggestedFilename(), 'Motor_with_a_3_1_gearbox-run1-' + key + '.' + extension);
+    const stored = await page.request.get(fixture.baseUrl + href);
+    assert.equal(stored.status(), 200);
+    assert.equal(stored.headers()['content-disposition'], undefined);
+    assert.deepEqual(await readFile(await file.path()), await stored.body());
+  }
+  await show(2);
+  await panel.getByText('Run 2 files').waitFor();
+  assert.equal(await panel.getByRole('link', { name: 'report', exact: true }).getAttribute('href'),
+    root + '2/artifacts/report');
 });

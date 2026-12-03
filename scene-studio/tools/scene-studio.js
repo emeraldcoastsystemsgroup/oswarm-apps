@@ -44,6 +44,7 @@
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Distinguish matching Blender titles and keep the import source selected by ID.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm (BRAND-4).
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Open the 2-D starter on Run and explain the 3-D preview requirement.
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | Name protected export downloads by their project and revision.
  */
 (function () {
   'use strict';
@@ -573,6 +574,8 @@
       if (!current(intent)) return;
       const link = $('export-link');
       link.href = out.export.url;
+      const title = state.project.title.replace(/[^A-Za-z0-9._-]/g, '_');
+      link.download = `${title}-r${out.export.revision}-export.${out.export.format}`;
       link.textContent = 'Download ' + out.export.format.toUpperCase() + ' (' + formatBytes(out.export.bytes) + ', revision ' + out.export.revision + ')';
       link.hidden = false;
       status('Export ready.', 'ok');

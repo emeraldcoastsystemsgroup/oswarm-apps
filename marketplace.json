@@ -569,7 +569,7 @@
       "suite": "ai-knowledge",
       "displayName": "Intelligent Career",
       "description": "Search employers' public job feeds, score selected recent openings against your private career profile, and save jobs to your board. Move a selected job to your submission queue, choose any other experience to include, generate and review its r\u00e9sum\u00e9 and cover letter, then approve submission. Prepare for interviews after submitting. Track recorded applications and matching email updates in your private workspace. Your main r\u00e9sum\u00e9 is one record: edit it as a Word document on the My r\u00e9sum\u00e9 page or job by job on Work history, and each shows what the other saved. Work history also holds your expanded experience: the client engagements you did under each job, and your client accounts. One concierge on every page, and through Jarvis, reads and changes anything in Career for you: your saved jobs and applications, your r\u00e9sum\u00e9 and work history, your settings, the companies you want and your recruiters. A change to your r\u00e9sum\u00e9, and anything that spends or sends, waits for your approval, with Undo. The Download my data page lists every role, bullet, skill and history record Career keeps for you, with Download and Print.",
-      "version": "1.80.35",
+      "version": "1.80.36",
       "dependencies": {
         "apps": [],
         "tools": [],
@@ -800,7 +800,7 @@
       "suite": "ai-productivity",
       "displayName": "Social",
       "description": "Listens to your feeds, surfaces trends, and drafts posts and replies from your input \u2014 then publishes to multiple platforms at once (LinkedIn + Facebook + X). AI drafting runs on the comms bot; publishing uses your per-user connector tokens. Human-approved \u2014 nothing posts until you click Publish.",
-      "version": "1.7.6",
+      "version": "1.7.7",
       "theme": "light-blue",
       "dependencies": {
         "apps": [
@@ -2522,7 +2522,7 @@
       "suite": "ai-engineering",
       "displayName": "Scan to Print",
       "description": "Scans and 3D-prints objects. 3D printers only; it cannot print paper documents. Photograph an object from its six sides (or film it, or import a LiDAR point cloud), enter one ruler measurement, and get a third-angle engineering drawing with overall dimensions, a watertight STL/OBJ you can rotate in the browser, and a one-click job on your own OctoPrint, Klipper/Moonraker, PrusaLink or Bambu Lab printer (sliced for that printer by a bundled OrcaSlicer engine and sent over your home network). The same printers are a swarm print service any agent or app can call, starting a print on its own only on printers where you turned auto-start on. The geometry is deterministic \u2014 silhouettes carve a voxel grid, the grid becomes the mesh and the drawing \u2014 and the same occupancy grid accepts depth and LiDAR input, so it is the building block a scanner plugs into.",
-      "version": "0.10.13",
+      "version": "0.10.14",
       "dependencies": {
         "apps": [],
         "tools": [],
@@ -2711,7 +2711,7 @@
       "suite": "ai-creative",
       "displayName": "Scene Studio",
       "description": "Edit Blender objects, materials and keyframes, and Godot scene-node transforms, within saved native projects.",
-      "version": "0.4.11",
+      "version": "0.4.12",
       "dependencies": {
         "apps": [],
         "tools": [],
@@ -2744,7 +2744,7 @@
       "suite": "ai-engineering",
       "displayName": "Circuit Lab",
       "description": "A local circuit and mechanism lab the swarm can drive. Place batteries, resistors, LEDs, capacitors, switches, transistors, op-amps, relays, regulators, a 555, a sequenced pin, an H-bridge, signal sources, an Arduino Uno running your sketch, DC motors, hobby servos, steppers with a step/dir driver, gears, loads, torsion springs, belted pulleys and a crank-slider on a schematic, wire them, and a real SPICE solver (ngspice, in the package's engine container) runs the transient: waveforms, per-part readings, warnings, and gears that turn on the canvas at their solved speed. Ask the concierge for a change in plain words and it edits the same circuit through the package's tools, so the person, the bot and any MCP client iterate on one design.",
-      "version": "0.9.7",
+      "version": "0.9.8",
       "dependencies": {
         "apps": [],
         "tools": [],
@@ -3832,7 +3832,7 @@
       "suite": "ai-creative",
       "displayName": "Motion Studio",
       "description": "Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos.",
-      "version": "0.4.17",
+      "version": "0.4.18",
       "dependencies": {
         "apps": [],
         "tools": [],

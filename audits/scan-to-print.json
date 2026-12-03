@@ -1,7 +1,7 @@
 {
   "profileVersion": 1,
   "app": "scan-to-print",
-  "version": "0.10.13",
+  "version": "0.10.14",
   "sourceSha": "0000000000000000000000000000000000000000",
   "status": "pending",
   "auditedAt": null,

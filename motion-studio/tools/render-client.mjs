@@ -3,12 +3,13 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Offer a same-revision retry after a confirmed lost queued worker.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Serialize automatic render checks and preserve a newer or cancelled receipt.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Explain an expired render and how to create a new one from its saved composition.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Recover the current saved composition’s render from its original owner’s durable receipts.
  */
 import {Sha256,sha256Bytes} from './sha256-stream.mjs';
 const base='/api/motion-studio',uuid=v=>typeof v==='string'&&/^[0-9a-f-]{36}$/.test(v),digest=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
-async function api(path, body) {
+async function api(path, body, signal) {
  const write = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
- const response = await fetch(base + path, { credentials: 'same-origin', redirect: 'error', cache: 'no-store', ...write });
+ const response = await fetch(base + path, { credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal, ...write });
  const value = await response.json();
  if (response.ok) return value;
  let message = value.detail || value.error || 'Render request refused.';
@@ -43,6 +44,28 @@ export function renderStatus(render) {
 export class RenderClient{
  constructor(changed=()=>{}){this.changed=changed;this.record=null;this.intent=null;this.pendingId=null;}
  async start(input){const signature=JSON.stringify(input);if(!this.intent||this.intent.signature!==signature)this.intent={signature,input:{...input,requestKey:crypto.randomUUID()}};const value=await api('/render-jobs',this.intent.input);this.record=receipt(value.render);if(['failed','cancelled'].includes(this.record.state))this.intent=null;this.changed(this.record);return this.record;}
+ #lookup = null;
+ get restoring() { return this.#lookup !== null; }
+ async restore({ project, revision, compId }, isCurrent) {
+  if (this.record || this.intent || this.pendingId) return;
+  this.#lookup?.abort();
+  const lookup = new AbortController();
+  this.#lookup = lookup;
+  try {
+   const signal = AbortSignal.any([lookup.signal, AbortSignal.timeout(10_000)]);
+   const { jobs } = await api('/render-jobs', undefined, signal);
+   if (this.#lookup !== lookup || !isCurrent() || this.record || this.intent || this.pendingId) return;
+   if (!Array.isArray(jobs)) throw new Error('The studio returned an invalid render list.');
+   const job = jobs.find(item => item.project === project && item.revision === revision && item.compId === compId);
+   if (!job) return;
+   this.record = receipt(job);
+   this.changed(this.record);
+  } catch (error) {
+   if (this.#lookup === lookup && isCurrent()) throw error;
+  } finally {
+   if (this.#lookup === lookup) this.#lookup = null;
+  }
+ }
  #pollPending = false;
  async poll() {
   if (this.#pollPending) return;

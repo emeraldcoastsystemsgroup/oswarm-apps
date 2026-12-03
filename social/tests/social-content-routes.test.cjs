@@ -12,6 +12,7 @@
  *   rule a fire runs), not merely a declared or imported name: the imported communications-bot registered but every fire was refused.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.7.0: Compose and Workspace are one application; tools/social-composer.html is gone, so the content-call
  *   inventory reads the one Workspace screen.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Check destination validation and preserve compatibility with clients that saved text without a network.
  */
 'use strict';
 const test = require('node:test');
@@ -97,6 +98,14 @@ test('preferences, dismissals and saved drafts are the caller\'s own rows', asyn
   assert.deepEqual((await call(routes, 'POST /dismiss', { url: 'https://example.test/a' })).body, { ok: true });
   assert.equal((await call(routes, 'POST /drafts', { draft: ' ' })).status, 400);
   assert.deepEqual((await call(routes, 'POST /drafts', { topic: 't', draft: 'body' })).body, { ok: true });
+  assert.equal(pool.calls.at(-1).values[4], null);
+  for (const target of ['linkedin', 'twitter', 'facebook']) {
+    assert.deepEqual((await call(routes, 'POST /drafts', { draft: 'body', target })).body, { ok: true });
+    assert.equal(pool.calls.at(-1).values[4], target);
+  }
+  const writes = pool.calls.length;
+  assert.equal((await call(routes, 'POST /drafts', { draft: 'body', target: 'unknown' })).status, 400);
+  assert.equal(pool.calls.length, writes);
   assert.deepEqual((await call(routes, 'GET /drafts')).body, { drafts: [{ draft_id: 'd1', draft: 'x' }] });
   for (const c of pool.calls) assert.equal(c.values[0], 'person-1', `${c.text.slice(0, 40)} is keyed to the caller`);
 });
@@ -117,7 +126,7 @@ test('drafting, refining and notes run on the package\'s own social-writer', asy
 test('the manifest mounts the router and its store, and the digest names the bot of exactly one owned workflow', () => {
   const manifest = fs.readFileSync(path.join(ROOT, 'oshal-app.yaml'), 'utf8');
   assert.match(manifest, /module: routes\/social-content-routes\.js\n\s+factory: createSocialContentRoutes\n\s+mountPath: \/api\/social\/content/);
-  assert.match(manifest, /^migrations:\n {2}- migrations\/001-social-content\.sql$/m);
+  assert.match(manifest, /^migrations:\n {2}- migrations\/001-social-content\.sql\n {2}- migrations\/002-draft-destination\.sql$/m);
   const digest = manifest.slice(manifest.indexOf('- id: social-daily-digest'), manifest.indexOf('\nbots:'));
   const target = (digest.match(/targetAgent: (\S+)/) || [])[1];
   assert.ok(target, 'the digest names a target');
