@@ -9,6 +9,7 @@
 # 5 | maintainer@emeraldcoastsystemsgroup.com | 1.2.6: UX audit split (identity--identity-home): Your accounts by default (granted and needs-attention accounts, the attention item first, one primary Add a connection) and a Connector catalog view (search, category filter, Show unavailable, 48 per page, Other last); one meta line replaces the hero and four tiles; one label set. No request or consent flow changed.
 # 6 | maintainer@emeraldcoastsystemsgroup.com | Release 1.2.7 (concierge audit batch 2a; Roger, 2026-11-10: "make sure it holds the existing pattern that was designated in Create"): the side-chat bot runs inline and its persona follows Create's create-editor: the plain-prose answer rule, the ```tool_call fence when the package offers route tools, and runtime harness claude-code (metadata; the kernel takes inference from the installation).
 # 7 | maintainer@emeraldcoastsystemsgroup.com | 1.2.8 (Roger, 2026-11-15, Android phone, SmartThings card, Reconnect: "Could not start the connection: Failed to set the 'href' property on 'Location': The current window does not have permission to navigate the target frame to 'https://oshal.agenticfederal.us/api/connect/smar…"; "I had a similar issue yesterday on the desktop app"): Connect and Reconnect opened an empty window and pointed it at the sign-in after two requests. The shell's sandbox lets a package page steer another window only while the click's activation lasts, opening a window spends it, and the Android app's web view has no second windows, so window.open handed back the top window and the late navigation was refused. The click now opens the kernel's /api/connect/{id}/start directly with nothing awaited first and returns to the kernel's connect window (/utilities?connected={id}&window=connect), which says how it went on the oshal-connections channel and closes; the hub reads the list again then, and when it is shown again. With no second window the whole window goes to the sign-in inside the click and comes back to Identity Hub. The JSON /connectors/{id}/authorize fallback is removed: every kernel since 2026-10-10 serves the start route. Guard: tests/connect-from-frame.browser.cjs (Chromium, 412x915 and 1280x900, framed with the shell's sandbox and on its own).
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.2.10: refresh Your accounts after returning from Connections setup or revocation.
 # -----------------------------------------------------------------------------
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — identity ("Identity Hub")
@@ -67,7 +68,7 @@ description: >-
   LinkedIn, your smart-home app, and more, reconnect a login that's expired, or connect
   a new one. Plus an optional access review that flags what needs attention. Open Swarm never
   shows or hands back a password — this launches accounts you've already authorized.
-version: 1.2.9
+version: 1.2.10
 testing:
   version: 1
   catalog: tests/test-lab.yaml

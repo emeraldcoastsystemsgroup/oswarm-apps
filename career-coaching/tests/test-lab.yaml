@@ -157,3 +157,30 @@ cases:
     limits:
       timeoutMs: 180000
     installation: never
+  - id: native-coaching-consent-browser
+    name: Share a one-day coaching snapshot and withdraw access in Native
+    purpose: Practice the coach code, client review and Native ticket approval in the signed-in cockpit with three synthetic people.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/career-coaching-native-browser.mjs
+    expected:
+      - CAREER-COACHING-NATIVE-CONSENT-001 confirms that Cancel leaves the coach's view empty and Share completes exactly one Native decision.
+      - The named coach can reopen the same alias and client note. The share expires exactly 24 hours after approval.
+      - A second coach has an empty share list.
+      - Stop sharing removes access from the named coach immediately and after reload.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-career-coaching
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close Chromium and retire the synthetic actors, relationship policy, database and credential journal.
+    limits:
+      timeoutMs: 120000
+    installation: never

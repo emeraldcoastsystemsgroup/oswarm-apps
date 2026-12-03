@@ -69,7 +69,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Intelligent Communication** | [`email-summarizer/`](email-summarizer/) | 1.8.4 | ready | Your inbox, calendar, social channels and day in one surface. |
 | **Fantasy Football** | [`fantasy-football/`](fantasy-football/) | 0.4.4 | ready | Manage the fantasy football team you actually have. |
 | **Feeds** | [`feeds/`](feeds/) | 1.2.7 | ready | Your connected message feeds in one place — live stream, activity trends, hot channels, and trending topics over your own Slack messages. |
-| **Identity Hub** | [`identity/`](identity/) | 1.2.9 | ready | Every account you've connected, in one place — click to jump straight into Gmail, LinkedIn, your smart-home app, and more, reconnect a login that's expired, or connect a new one. |
+| **Identity Hub** | [`identity/`](identity/) | 1.2.10 | ready | Every account you've connected, in one place — click to jump straight into Gmail, LinkedIn, your smart-home app, and more, reconnect a login that's expired, or connect a new one. |
 | **Intelligent Sports** | [`intelligent-sports/`](intelligent-sports/) | 1.0.4 | ready | One front door for sport. |
 | **Marketing Engine** | [`marketing-engine/`](marketing-engine/) | 0.6.10 | ready | Takes a built Open Swarm product to traffic, users, and revenue: campaign board with stage-gated intake, per-channel consent (explicit opt-in, default OFF), UTM-tagged links, a deterministic metrics scorecard, experiment registry, budget proposals a human approves, and weekly review tickets worked by inline concierge bots only after human approval. |
 | **Marketing** | [`marketing-suite/`](marketing-suite/) | 1.1.4 | ready | One front door for taking a product to market. |
@@ -89,12 +89,12 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 
 | App | Folder | Version | Status | What it is |
 |---|---|---|---|---|
-| **Career Coaching** | [`career-coaching/`](career-coaching/) | 0.1.2 | pending | Share a summary of your job search with your career coach for a few days, and stop sharing whenever you like. |
+| **Career Coaching** | [`career-coaching/`](career-coaching/) | 0.1.3 | pending | Share a summary of your job search with your career coach for a few days, and stop sharing whenever you like. |
 | **Intelligent Career** | [`career-hunter/`](career-hunter/) | 1.80.32 | ready | Search employers' public job feeds, score selected recent openings against your private career profile, and save jobs to your board. |
 | **Classroom** | [`classroom-experience/`](classroom-experience/) | 1.0.6 | ready | Classwork, class schedules and personal learning through existing school roles and roster rules. |
 | **Intelligent Career** | [`intelligent-career/`](intelligent-career/) | 1.1.14 | ready | One front door for your job search: the board, search, resume and strengthen tools, your profile picture, and your LinkedIn and Facebook presence — with a setup page that shows what is connected and what still needs you. |
 | **Job Apply** | [`job-apply/`](job-apply/) | 1.2.0 | ready | Choose which connected device Career and Jarvis use when applying to jobs. |
-| **Ambient Recall** | [`person-model/`](person-model/) | 1.2.7 | pending | Ask what someone said across your own ambient transcripts, maintain your continuously learned personal profile (identity, address, contact details, preferences, and household facts), and build Eavesdrop Business Cards for people in your conversations — exact counts, verbatim quoted receipts with assistant-voice playback, open asks and commitments beside their source quotes, per-person consent controls, and weekly topic trends. |
+| **Ambient Recall** | [`person-model/`](person-model/) | 1.2.8 | pending | Ask what someone said across your own ambient transcripts, maintain your continuously learned personal profile (identity, address, contact details, preferences, and household facts), and build Eavesdrop Business Cards for people in your conversations — exact counts, verbatim quoted receipts with assistant-voice playback, open asks and commitments beside their source quotes, per-person consent controls, and weekly topic trends. |
 | **Print Ingest** | [`print-ingest/`](print-ingest/) | 0.5.3 | ready | An inbound virtual printer for the swarm: a document printed to the Open Swarm virtual printer, or sent to its inbox, is filed into the swarm's knowledge, never printed on paper. |
 | **World Intelligence** | [`world/`](world/) | 1.4.10 | ready | Shared world intelligence — multi-source news feeds classified into a bias-aware sentiment graph read through Open Swarm's own observed outlet ratings (each source's lean and reliability against the other sources, with the counts and dates behind it), entity co-mention graph, and historical series. |
 
@@ -102,7 +102,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 
 | App | Folder | Version | Status | What it is |
 |---|---|---|---|---|
-| **Daily Trade Recap** | [`daily-trade-recap/`](daily-trade-recap/) | 1.3.10 | ready | Review saved trade-recap work and receive owner-qualified recorded-report updates in Jarvis. |
+| **Daily Trade Recap** | [`daily-trade-recap/`](daily-trade-recap/) | 1.3.11 | ready | Review saved trade-recap work and receive owner-qualified recorded-report updates in Jarvis. |
 | **Finance** | [`finance/`](finance/) | 1.8.7 | ready | Your household money in one place. |
 | **Finance** | [`finance-experience/`](finance-experience/) | 1.0.1 | ready | Opens Finance as one application, with your money, trades, markets and world events and the work running on them. |
 | **Futures Research** | [`futures-research/`](futures-research/) | 1.2.0 | ready | Walk-forward CME and Micro futures study reviews, proposal review queue, and forward-call grading with explicit adoption in Intelligent Trades and zero order execution. |

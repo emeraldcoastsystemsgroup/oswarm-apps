@@ -8,6 +8,7 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.2.5 (lane mobilesweep1): opening a tab keeps it on screen in the phone's one sideways-scrolling tab row.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Complete the installation root’s authorized legacy profile import before rendering the private card view.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Look up ordinary personal questions in the private profile when they are not transcript questions.
  */
 
 window.__OSHAL_SCREEN_CONTRACT__ = {
@@ -373,12 +374,18 @@ async function recall() {
   box.hidden = false;
   box.innerHTML = '<p class="meta">Searching your transcripts…</p>';
   try {
-    if (/\b(my address|my profile|who am i|where do i live|my phone|my email|my clearance|learned profile|business card|business cards)\b/i.test(q)) {
-      const pkgRecall = await getJson('/recall?q=' + encodeURIComponent(q), PKG_API);
+    const queryPath = '/recall?q=' + encodeURIComponent(q);
+    const profileQuestion = /\b(my address|my profile|who am i|where do i live|my phone|my email|my clearance|learned profile|business card|business cards)\b/i.test(q);
+    if (profileQuestion) {
+      const pkgRecall = await getJson(queryPath, PKG_API);
       if (pkgRecall.ok) { renderProfileRecallResult(pkgRecall.body); return; }
     }
-    const { ok, status, body } = await getJson('/recall?q=' + encodeURIComponent(q));
+    const { ok, status, body } = await getJson(queryPath);
     if (status === 400) {
+      if (!profileQuestion && /^(?:what['’]s|(?:what|which)\s+(?:is|are|was|were))\s+my\b/i.test(q)) {
+        const pkgRecall = await getJson(queryPath, PKG_API);
+        if (pkgRecall.ok) { renderProfileRecallResult(pkgRecall.body); return; }
+      }
       box.innerHTML = '<div class="note">Try asking “how many times has &lt;person&gt; mentioned &lt;topic&gt;”, or check the Profile &amp; Cards, Asks, People, and Trends tabs.</div>';
       return;
     }

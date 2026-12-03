@@ -7,6 +7,7 @@
 # 3 | maintainer@emeraldcoastsystemsgroup.com | Set ambient-recall-surface level to browser to satisfy the closed Test Lab level enum.
 # 4 | maintainer@emeraldcoastsystemsgroup.com | 1.2.5: register phone-first-screen (lane mobilesweep1): the page in a stand-in Today at 412x915, 390x844, 360x780 and 1440x900.
 # 5 | maintainer@emeraldcoastsystemsgroup.com | Register two-person isolation and installation-root-only migration for profile facts and cards.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | Register the signed-in Native recall browser and ordinary profile question.
 version: 1
 cases:
   - id: package-readiness
@@ -86,4 +87,31 @@ cases:
       mode: disposable
       cleanup: Drop the request-scoped test store and remove its private synthetic legacy file and browser.
     limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+
+  - id: native-private-recall-browser
+    name: Recall a taught personal fact with an ordinary question
+    purpose: Teach a synthetic fact, find it with a natural question, and remove it in the signed-in Native cockpit.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/person-model-native-browser.mjs
+    expected:
+      - PERSON-MODEL-NATIVE-RECALL-001 saves the fact, reopens it after reload, and returns it for the owner's ordinary and explicit profile questions.
+      - A transcript-style query stays on the transcript route. A second person cannot recall the owner's fact.
+      - Removing the fact clears it from Profile and Recall after reload.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-person-model
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close both browser contexts and retire the synthetic actors, database and credential journal.
+    limits:
+      timeoutMs: 120000
     installation: never

@@ -8,6 +8,7 @@ exports.createHomeSummaryRoutes = createHomeSummaryRoutes;
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Count the records the production recap actually writes. The tiles counted `workflow_runs` for ticket_type 'daily-trade-recap', but the nightly recap is a host scheduled task that creates no ticket and no workflow run, so every tile read 0 on a good night and a bad one alike - there has never been a single row of that type. Home now reads the two records the pipeline really leaves behind: a trading session in `oshal_trading_daily_equity` (written by the trading schedule, independent of the recap) and the day's published-report row in `oshal_trading_strategy_journal` (written by the recap's own publish step). A recorded recap moves a tile, a session that finished the day with no recap is counted and named as an item, and the ticket path's own `approval_required` backlog - the June tickets the workflow-run states could never see - is counted and listed. A market holiday records no session, so it raises nothing.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | The empty state said 'Open the app to begin.' though Recap Review is this application's only screen. It now says where sessions come from (Intelligent Trades' schedule) and that each closed session's recap shows here. Guard: tests/review-copy.test.cjs.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Return the latest recorded recap summary for the saved-work view.
  */
 /** Saved daily-trade-recap evidence. GET is owner-scoped, bounded, and side-effect free. */
 const express_1 = require("express");
@@ -38,7 +39,7 @@ function createHomeSummaryRoutes(ctx) {
             "SELECT count(*)::text AS review FROM tickets WHERE owner_sub = $1 AND ticket_type='daily-trade-recap' AND status='approval_required' AND created_at <= $2",
             `SELECT to_char(e.et_day,'YYYY-MM-DD') AS session_day,`
                 + ` (SELECT max(j.created_at) FROM oshal_trading_strategy_journal j WHERE j.user_sub = $1 AND ${REPORT('j.')} AND j.et_day = e.et_day) AS recap_at,`
-                + ` (SELECT left(max(j.summary),400) FROM oshal_trading_strategy_journal j WHERE j.user_sub = $1 AND ${REPORT('j.')} AND j.et_day = e.et_day) AS recap_summary`
+                + ` (SELECT left(j.summary,400) FROM oshal_trading_strategy_journal j WHERE j.user_sub = $1 AND ${REPORT('j.')} AND j.et_day = e.et_day AND j.created_at IS NOT NULL ORDER BY j.created_at DESC, j.summary DESC LIMIT 1) AS recap_summary`
                 + ` FROM (SELECT DISTINCT et_day FROM oshal_trading_daily_equity WHERE user_sub = $1 AND ${CLOSED}) e ORDER BY e.et_day DESC LIMIT 5`,
             "SELECT title, status, created_at FROM tickets WHERE owner_sub = $1 AND ticket_type='daily-trade-recap' AND status='approval_required' AND created_at <= $2 ORDER BY created_at DESC, ticket_id LIMIT 3"
         ].map(text => ctx.pool.query({ text, values: [String(sub), now], query_timeout: 1800 })));
@@ -46,13 +47,19 @@ function createHomeSummaryRoutes(ctx) {
         const cell = (i, key) => result[i].status === 'fulfilled' ? String(rows(i)[0]?.[key] ?? '0') : 'Unavailable';
         const metrics = [[0, "missed", "recaps-missed", "Sessions with no recap / 7 days"], [0, "recaps", "recaps-recorded", "Recaps recorded / 7 days"], [0, "sessions", "trading-sessions", "Trading sessions / 7 days"], [1, "review", "recaps-awaiting-review", "Recaps awaiting review"]].map(([i, key, id, label]) => ({ id, label, value: cell(Number(i), String(key)) }));
         const items = [];
-        const item = (title, detail, body, actions, tone = 'neutral') => {
+        const item = (title, detail, body, actions, tone = 'neutral', reportSummary) => {
             const text = clip(title, 120), notes = clip(detail + '\n' + body, 2000);
-            items.push({ text, detail: clip(detail), tone, fix: "recap-review", actions: actions.map(integration => ({ integration, context: { title: text, notes } })) });
+            items.push({ text, detail: clip(detail), tone, fix: "recap-review", reportSummary, actions: actions.map(integration => ({ integration, context: { title: text, notes } })) });
         };
-        rows(2).forEach(r => r.recap_at
-            ? item('Recap recorded for ' + clip(r.session_day, 10), 'recorded ' + date(r.recap_at), clip(r.recap_summary) + ' A recorded report is not proof that an email arrived or a video was published.', ['prepare-document', 'prepare-episode'])
-            : item('No recap recorded for ' + clip(r.session_day, 10), 'closed session with no published report', 'The trading schedule recorded this session, and the recap pipeline recorded no published report for it. Re-run scripts/run-daily-recap.ps1 for that date, or check the run log.', ['prepare-document', 'prepare-episode'], 'warn'));
+        rows(2).forEach(r => {
+            const day = clip(r.session_day, 10);
+            if (r.recap_at) {
+                const summary = clip(r.recap_summary);
+                item('Recap recorded for ' + day, 'recorded ' + date(r.recap_at), summary + ' A recorded report is not proof that an email arrived or a video was published.', ['prepare-document', 'prepare-episode'], 'neutral', summary);
+                return;
+            }
+            item('No recap recorded for ' + day, 'closed session with no published report', 'The trading schedule recorded this session, and the recap pipeline recorded no published report for it. Re-run scripts/run-daily-recap.ps1 for that date, or check the run log.', ['prepare-document', 'prepare-episode'], 'warn');
+        });
         rows(3).forEach(r => item(r.title || 'Daily trade recap ticket', clip(r.status) + ' since ' + date(r.created_at), 'This recap ticket is parked at its approval gate and nothing downstream of the gate has run. Approving or cancelling it is the only thing that clears it.', ['prepare-document', 'prepare-episode'], 'warn'));
         const failed = result.filter(r => r.status === 'rejected').length;
         if (failed)

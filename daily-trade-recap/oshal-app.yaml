@@ -8,6 +8,7 @@
 # 4 | maintainer@emeraldcoastsystemsgroup.com | 1.3.8: the brief form follows the shared shape (@ux-career, 2026-11-06): it starts hidden, the connected-actions mount sits in a try so a failed mount withholds it too, and an offer counts only when it mounted a button or a link.
 # 5 | maintainer@emeraldcoastsystemsgroup.com | 1.3.9: the review page's buttons are on the design standard's scale (docs/ux/design-standard.md §4.1; Roger F14, 2026-11-06: "not following the general sizing of objects"): body-size labels at 600 (15px on a desktop with a fine pointer), 44px tall with 16px sides, radius m, a solid secondary fill with the control edge, and the label on one line, so a button hugs its label instead of wrapping into a two-line bubble.
 # 6 | maintainer@emeraldcoastsystemsgroup.com | 1.3.10: retire dead legacy CLI tools trade_recap_pipeline, trade_recap_render, and trade_recap_email (pointed at nonexistent /run/desktop/mnt/host/c/.../scripts/oshal-recap-*.js host paths; the native kernel offers only executorType api tools).
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.3.11: read the saved summary of a recorded session from Recap Review.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — daily-trade-recap ("Daily Trade Recap")
@@ -64,7 +65,7 @@ description: >-
   briefing collection reads its report journal and does not generate reports or trade.
 scope: public
 ticketType: daily-trade-recap
-version: 1.3.10
+version: 1.3.11
 
 uses: [jarvis-briefings, test-catalog, app-dependencies]
 testing:

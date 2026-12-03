@@ -11,6 +11,7 @@
 # 7 | maintainer@emeraldcoastsystemsgroup.com | The list contract case also proves providers sharing a label read apart by their id (sweep 8: three identical 'Account API' cards).
 # 8 | maintainer@emeraldcoastsystemsgroup.com | Register hub-views (UX audit 2026-11-06 split): Your accounts by default with the attention item first, the Connector catalog hiding unconfigured stubs and paging at 48.
 # 9 | maintainer@emeraldcoastsystemsgroup.com | 1.2.8 (Roger, 2026-11-15: Reconnect on the phone said "does not have permission to navigate the target frame"): kernel-list-shape now expects the start opened in the click and the connect window's answer; register connect-from-frame, Reconnect in Chromium framed with the shell's sandbox and on its own, at phone and desktop sizes.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Register signed-in account setup and revocation with the real connection store and cockpit.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -231,4 +232,31 @@ cases:
       cleanup: Close the browser contexts and the loopback fixture servers; a made-up provider and person only.
     limits:
       timeoutMs: 180000
+    installation: never
+  - id: account-management-return-browser
+    name: Refresh saved accounts on return from Connections
+    purpose: Exercise the actual Identity Hub and Connections screens in a disposable Native cockpit.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/identity-hub-management-browser.mjs
+    expected:
+      - IDENTITY-HUB-CONNECTION-RETURN-001 shows Connected after saving the synthetic credential and returning to the hub.
+      - Cancel leaves the grant active; confirmed revocation changes the reopened hub card to Reconnect.
+      - Save and revoke both update the existing hub tab without a document reload.
+      - Empty Access review explains the next step, and a second scoped person cannot see the active grant.
+    prerequisites:
+      - runner:node
+      - fixture:store-toolchain
+      - browser:chromium
+      - fixture:disposable-native-identity-connection
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser, revoke the synthetic connection and retire the disposable users, vault and database.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
     installation: never

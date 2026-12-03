@@ -719,6 +719,27 @@ function renderMarkdown(md) {
 /** Open an OAuth/consent flow (or /utilities) in a new top-level tab — OAuth can't run in an iframe. */
 function openTop(url) { window.open(url, '_blank', 'noopener'); }
 
+let managementTab = null;
+let managementTimer;
+
+function openManagement() {
+  const tab = window.open('/utilities', '_blank');
+  if (!tab) {
+    try { (window.top || window).location.href = '/utilities'; } catch (error) {
+      console.warn('identity: Connections could not open', error);
+    }
+    return;
+  }
+  if (tab === window || tab === window.top) return;
+  try { tab.opener = null; } catch (_) { /* The browser has already isolated the tab. */ }
+  clearInterval(managementTimer);
+  managementTab = tab;
+  // Some shells return to the hub without delivering a window focus event.
+  managementTimer = setInterval(() => {
+    if (managementTab?.closed) refreshOnReturn(true);
+  }, 750);
+}
+
 /**
  * The connector kind, folded across both list shapes: the framework says `token` / `llm` for a pasted
  * credential and anything else for a redirect flow; the native kernel says `oauth`, `personal_token`
@@ -835,15 +856,29 @@ function heard(message) {
   load();
 }
 
-/** Shown again (back from the sign-in, or from another app): read the list again; a now-connected card ends the wait. */
-async function refreshAfterSignIn() {
-  if (!waiting || (typeof document.visibilityState === 'string' && document.visibilityState !== 'visible')) return;
-  const { id, label } = waiting;
+/** Read saved state on return from connection management or provider sign-in. */
+async function refreshOnReturn(fromClosedTab = false) {
+  if (fromClosedTab !== true && document.visibilityState === 'hidden') return;
+  const signIn = waiting;
+  if (!signIn && !managementTab) return;
+  if (managementTab?.closed) {
+    clearInterval(managementTimer);
+    managementTab = null;
+  }
   await load();
-  const p = allProviders.find((x) => x.id === id);
-  if (waiting && waiting.id === id && p && p.connected && !needsAttention(p)) { stopWaiting(); showOutcome(true, label + ' is connected.'); }
+  if (!signIn || waiting !== signIn) return;
+  const provider = allProviders.find((item) => item.id === signIn.id);
+  if (provider && provider.connected && !needsAttention(provider)) {
+    stopWaiting();
+    showOutcome(true, signIn.label + ' is connected.');
+  }
 }
-if (typeof document.addEventListener === 'function') document.addEventListener('visibilitychange', refreshAfterSignIn);
+document.addEventListener?.('visibilitychange', refreshOnReturn);
+try {
+  // A click inside the iframe can focus it before the management tab even opens.
+  // Listen to the containing window for focus returning from a different window.
+  (window.top || window).addEventListener?.('focus', refreshOnReturn);
+} catch (_) { /* A cross-origin shell still delivers document visibility changes. */ }
 
 /** Render the action buttons for one provider card. */
 function actionsFor(p) {
@@ -920,7 +955,7 @@ function cardFor(p) {
 function wire(container) {
   container.querySelectorAll('[data-open]').forEach((b) => b.onclick = () => openTop(b.getAttribute('data-open')));
   container.querySelectorAll('[data-start]').forEach((b) => b.onclick = () => startConsent(b.getAttribute('data-start')));
-  container.querySelectorAll('[data-util]').forEach((b) => b.onclick = () => openTop('/utilities'));
+  container.querySelectorAll('[data-util]').forEach((b) => b.onclick = openManagement);
 }
 
 function countExpired(providers) {
@@ -1179,7 +1214,7 @@ async function runReview() {
 }
 
 $('reviewBtn').onclick = runReview;
-$('manageBtn').onclick = () => openTop('/utilities');
+$('manageBtn').onclick = openManagement;
 $('addBtn').onclick = () => { setView('catalog'); if (searchInput && searchInput.focus) searchInput.focus(); };
 ['accounts', 'catalog'].forEach((v) => { const tab = $('tab-' + v); if (tab) tab.onclick = () => setView(v); });
 /** A changed search or filter starts the catalog at its first page again. */
