@@ -3127,7 +3127,7 @@ Package `marketing-engine`, version **0.6.10**, suite `ai-productivity`. This pa
 1. Create a campaign intake with a measurable goal and inspect its stage requirements.
 2. Review drafted content and metrics with each channel initially unarmed; opt in to a specific channel only for the intended publication.
 
-Open **Marketing** (`/api/marketing`), **Content Studio** (`/api/content/studio`), **LinkedIn Assistant** (`/api/linkedin-assistant/panel`). Paths are relative to your own server and still require its normal access checks.
+Open **Marketing** (`/api/marketing`), **Content Studio** (`/api/marketing?view=content`), **LinkedIn Assistant** (`/api/linkedin-assistant/panel`). Paths are relative to your own server and still require its normal access checks.
 
 ### Setup and prerequisites
 

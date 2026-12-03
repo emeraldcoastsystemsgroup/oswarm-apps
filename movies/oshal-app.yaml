@@ -48,7 +48,7 @@ displayName: Movies & TV
 description: >-
   AI movies & TV concierge — search films and shows, see where they're streaming, watch
   trailers, get recommendations, build a watchlist, and find showtimes.
-version: 1.1.9
+version: 1.1.10
 testing:
   version: 1
   catalog: tests/test-lab.yaml

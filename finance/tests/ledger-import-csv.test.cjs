@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com     | A bank's CSV export becomes transactions with no bank connection. The reader: columns guessed from their names, a signed amount or separate in and out columns, a preamble before the header, day-first dates, quoted cells, a balance column as the closing balance, each unreadable line listed with its number and reason, and refusals in words (empty, not text, too large, too many rows, no readable line). Through the compiled routes on a disposable PostgreSQL: preview writes only the preview record, apply needs confirm and adds the rows, the account takes the statement's closing balance with its date and source, a file with unnamed columns asks for them once and the map is remembered for that account, every amount answered is a figure with a source and a date, and another person sees none of it. Synthetic statements only. Run: OSHAL_TEST_POSTGRES=... node --test tests/ledger-import-csv.test.cjs
+ * 2   | maintainer@emeraldcoastsystemsgroup.com     | Check transaction-order evidence for statements with one date.
  * -----------------------------------------------------------------------------
  */
 'use strict';
@@ -28,6 +29,28 @@ test('the reader guesses columns by name, reads signed amounts and lists every l
   assert.equal(read.unreadableCount, 2);
   assert.deepEqual(read.period, { start: '2026-10-01', end: '2026-10-31' });
   assert.deepEqual(read.closingBalance, { cents: 482044, asOf: '2026-10-31' }, 'the balance beside the newest line');
+});
+
+test('a same-day running balance uses the established order even with an unbalanced intermediate row', () => {
+  const date = '2026-12-03';
+  const header = 'Date,Description,Amount,Balance';
+  const rows = [date + ',Deposit,100.00,100.00', date + ',Fee,-5.00,', date + ',Market,-18.25,76.75'];
+  for (const order of [rows, rows.slice().reverse()]) {
+    const read = csv.parseCsv([header, ...order].join('\n'));
+    assert.deepEqual(read.closingBalance, { cents: 7675, asOf: date });
+  }
+  const grouped = csv.parseCsv([header, ...rows, '2026-12-02,Earlier deposit,20.00,20.00'].join('\n'));
+  assert.deepEqual(grouped.closingBalance, { cents: 7675, asOf: date });
+});
+
+test('a same-day record set with conflicting or ambiguous order does not guess a closing balance', () => {
+  const header = 'Date,Description,Amount,Balance';
+  const first = '2026-12-03,Deposit,10.00,100.00';
+  for (const last of ['2026-12-03,Withdrawal,-10.00,90.00', '2026-12-03,Withdrawal,-10.00,95.00']) {
+    const read = csv.parseCsv([header, first, last].join('\n'));
+    assert.equal(read.rows.length, 2);
+    assert.equal(read.closingBalance, null);
+  }
 });
 
 test('a preamble, a semicolon delimiter, separate in and out columns and day-first dates are read', () => {

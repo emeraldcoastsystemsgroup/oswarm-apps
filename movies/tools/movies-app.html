@@ -378,7 +378,7 @@
     <!-- The Movie Concierge (1.1.8): the kernel's one chat window, mounted by the module script at the end of the page. -->
     <div class="asksheet" id="moviesConcierge" role="dialog" aria-modal="true" aria-label="Movie Concierge"></div>
   </div>
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 const API='/api/movies';
@@ -388,8 +388,6 @@ const shown={type:'all',trending:[],results:null,query:'',watchlist:[],picks:[]}
 
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),2100);}
 async function jget(u){const r=await fetch(u);return r.json();}
-async function jpost(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});return r.json();}
-async function jdel(u){const r=await fetch(u,{method:'DELETE'});return r.json();}
 function esc(s){const d=document.createElement('div');d.textContent=String(s==null?'':s);return d.innerHTML;}
 function skeletons(n,cls){return Array.from({length:n},()=>`<div class="skel ${cls}"></div>`).join('');}
 function emptyState(glyph,msg){return `<div class="empty"><div class="ico">${glyph}</div><div>${esc(msg)}</div></div>`;}
@@ -426,7 +424,7 @@ async function renderHero(){
     <div class="copy"><div class="kick">Trending this week</div><h1>${esc(o.title)}</h1><div class="hy">${esc([o.year,o.mediaType==='tv'?'TV series':'Movie'].filter(Boolean).join(' · '))}</div>
     <p>${esc(o.overview||'')}</p><div class="acts" id="heroActs"><button type="button" class="btn" id="heroWatch">Where to watch</button><button type="button" class="btn ghost" id="heroAdd">+ Watchlist</button></div></div>`;
   $('#heroWatch').onclick=()=>openDetail(o.mediaType,o.id);
-  $('#heroAdd').onclick=()=>addToWatchlist(o);
+  $('#heroAdd').onclick=(event)=>addToWatchlist(o,event.currentTarget);
   // The where-to-watch page link comes with the title's detail; once read, the primary goes straight there.
   try{const d=await jget(`${API}/title?type=${o.mediaType}&id=${o.id}`);const w=(d&&d.where)||{};
     const btn=$('#heroWatch');if(btn&&w.link&&$('#hero').contains(btn)){const a=document.createElement('a');a.className='btn';a.id='heroWatch';a.href=w.link;a.target='_blank';a.rel='noopener';
@@ -435,13 +433,19 @@ async function renderHero(){
 
 // ── Detail sheet ─────────────────────────────────────────────────────────────
 function provChips(list){return (list||[]).map(p=>`<span class="prov">${p.logoUrl?`<img src="${p.logoUrl}" onerror="this.remove()">`:''}${esc(p.name)}</span>`).join('');}
-async function addToWatchlist(t){await jpost(`${API}/watchlist`,{key:t.key,mediaType:t.mediaType,id:t.id,title:t.title,year:t.year,posterUrl:t.posterUrl,tmdbUrl:t.tmdbUrl});toast('Added to watchlist');loadWatchlist();}
+function addToWatchlist(title, button) {
+  const {key,mediaType,id,year,posterUrl,tmdbUrl} = title;
+  return changeWatchlist(button, `${API}/watchlist`, {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({key,mediaType,id,title:title.title,year,posterUrl,tmdbUrl}),
+  }, 'Added to watchlist', 'Could not add this title to your watchlist. Try again.');
+}
 async function openDetail(type,id){
   closeAsk();
   const sheet=$('#sheet');sheet.innerHTML='<div class="body">'+skeletons(1,'poster')+'<div class="hint" style="margin-top:12px">Loading…</div></div>';
   $('#modal').classList.add('show');document.body.style.overflow='hidden';
   let d;try{d=await jget(`${API}/title?type=${type}&id=${id}`);}catch(e){d={error:'network'};}
-  if(d.error){sheet.innerHTML='<div class="body">'+emptyState('⚠️','Could not load this title — try again.')+'<div style="text-align:center"><button class="btn ghost" onclick="closeDetail()">Close</button></div></div>';return;}
+  if(!d?.title){sheet.innerHTML='<div class="body">'+emptyState('⚠️', catalogReady() ? 'Could not load this title — try again.' : 'Connect TMDB to see title details.')+'<div style="text-align:center"><button class="btn ghost" onclick="closeDetail()">Close</button></div></div>';return;}
   const t=d.title;const w=d.where||{};
   const hero=t.backdropUrl?`<img src="${t.backdropUrl}" onerror="this.remove()" alt="">`:'';
   let where='';
@@ -463,7 +467,7 @@ async function openDetail(type,id){
       <div class="acts">${acts.join('')}</div>
       ${(d.recommendations&&d.recommendations.length)?`<div class="secrow" style="margin-top:18px"><h2>More like this</h2></div><div class="row" id="recGrid"></div>`:''}
     </div>`;
-  const add=$('#wlAdd');if(add)add.onclick=()=>addToWatchlist(t);
+  const add=$('#wlAdd');if(add)add.onclick=()=>addToWatchlist(t,add);
   const rg=$('#recGrid');if(rg)(d.recommendations||[]).forEach(o=>rg.appendChild(card(o)));
 }
 function closeDetail(){$('#modal').classList.remove('show');document.body.style.overflow='';}
@@ -472,6 +476,7 @@ $('#modal').onclick=(e)=>{if(e.target.id==='modal')closeDetail();};
 // ── Views: Home · Search · Watchlist ─────────────────────────────────────────
 function showView(name){
   ['home','search','watchlist'].forEach(v=>{$('#view-'+v).hidden=v!==name;});
+  showConnectionNotice();
   document.querySelectorAll('#tabs [data-view]').forEach(b=>{const on=b.dataset.view===name;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
   if(name==='search')setTimeout(()=>$('#q').focus(),0);
   window.scrollTo(0,0);
@@ -522,15 +527,53 @@ function drawWatchlist(){
     const el=card(wlTitle(i));
     const rm=document.createElement('button');rm.className='rm';rm.type='button';rm.textContent='×';
     rm.title='Remove from watchlist';rm.setAttribute('aria-label',`Remove ${i.title} from watchlist`);
-    rm.onclick=async(e)=>{e.stopPropagation();await jdel(`${API}/watchlist/${i.row_id}`);loadWatchlist();};
+    rm.onclick=(event)=>{
+      event.stopPropagation();
+      void changeWatchlist(rm, `${API}/watchlist/${encodeURIComponent(i.row_id)}`, {method:'DELETE'},
+        'Removed from watchlist', 'Could not remove this title from your watchlist. Try again.');
+    };
     el.querySelector('.poster').appendChild(rm);grid.appendChild(el);
   });
   if(!items.length)grid.innerHTML=emptyState('🔖','Nothing saved yet. Tap + Watchlist on a title to keep it here.');
   $('#wlSec').hidden=!items.length;fill($('#wlRow'),items.map(wlTitle));
 }
-async function loadWatchlist(){
-  try{const d=await jget(`${API}/watchlist`);shown.watchlist=(d.items||[]).filter(x=>!x.status||x.status==='want');}catch(e){shown.watchlist=[];}
+let watchlistRead = 0;
+let watchlistWrites = Promise.resolve();
+
+async function requestWatchlist(url, options) {
+  const response = await fetch(url, options);
+  const result = await response.json();
+  if (!response.ok || !Array.isArray(result?.items)) throw new Error('Watchlist unavailable');
+  return result.items;
+}
+function showWatchlist(items) {
+  shown.watchlist = items.filter(item=>!item.status||item.status==='want');
   drawWatchlist();
+}
+function changeWatchlist(button, url, options, success, failure) {
+  button.disabled = true;
+  watchlistWrites = watchlistWrites.then(async()=>{
+    try {
+      const items = await requestWatchlist(url, options);
+      watchlistRead += 1;
+      showWatchlist(items);
+      toast(success);
+    } catch {
+      toast(failure);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  return watchlistWrites;
+}
+async function loadWatchlist() {
+  const read = ++watchlistRead;
+  try {
+    const items = await requestWatchlist(`${API}/watchlist`, {cache:'no-store'});
+    if (read===watchlistRead) showWatchlist(items);
+  } catch {
+    if (read===watchlistRead) toast('Could not refresh your watchlist. Try again.');
+  }
 }
 
 // ── Concierge sheet: the kernel's one chat window (1.1.8) ──────────────────────
@@ -563,14 +606,29 @@ function moviesScreen(){
 }
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
+function catalogReady() {
+  return $('#appWrap').dataset.catalogReady==='true';
+}
+function showConnectionNotice() {
+  const disconnected = $('#appWrap').dataset.catalogReady==='false';
+  $('#gateWrap').style.display = disconnected && $('#view-watchlist').hidden ? 'block' : 'none';
+}
 $('#recheck').onclick=()=>boot();
 async function boot(){
-  let c={};try{c=await jget(`${API}/config`);}catch(e){}
-  const connected=!!c.connected;
-  $('#gateWrap').style.display=connected?'none':'block';
-  $('#appWrap').style.display=connected?'block':'none';
-  if(!connected)return;
-  loadTrending();loadWatchlist();
+  $('#appWrap').style.display='block';
+  void loadWatchlist();
+  let config = {};
+  try { config = await jget(`${API}/config`); } catch {}
+  const connected = config?.connected===true;
+  $('#appWrap').dataset.catalogReady = String(connected);
+  for (const id of ['askBtn','q','goBtn']) $('#'+id).disabled = !connected;
+  for (const id of ['secTitle','grid']) $('#'+id).style.display = connected ? '' : 'none';
+  showConnectionNotice();
+  if (connected) loadTrending();
+  else {
+    shown.trending = [];
+    renderHero();
+  }
 }
 // The full page only: under an audience view the shared kit paints instead (see the head script).
 if (!window.AppView || !AppView.active()) boot();
@@ -582,15 +640,16 @@ import {mountConnectedActions} from '/cockpit/js/app-workflows.js';
 // The full page only: under an audience view no handoff listener is added and no connected-actions offer is fetched.
 if (!window.AppView || !AppView.active()) {
 const panel=document.getElementById('planningPanel'),draft=document.getElementById('planningDraft');
+const appWrap=document.getElementById('appWrap');
+const discoveryReady=()=>appWrap.dataset?.catalogReady==='true';
 receiveHandoff({"app":"movies","action":"plan-movie","contextType":"planning-brief","version":1,"fields":["title","notes","sourceUrl"]},context=>{draft.value=[context.title,context.notes,context.sourceUrl?'Source: '+context.sourceUrl:''].filter(Boolean).join('\n\n');panel.hidden=false;draft.focus();});
-document.getElementById('usePlanningDraft').onclick=()=>{if(document.getElementById('appWrap').style.display==='none'){document.getElementById('planningStatus').textContent='Your draft is ready. Complete the connection below, refresh its status, then use this draft.';return;}if(window.openAsk)window.openAsk();void window.__moviesChat?.then(chat=>chat?.focus(draft.value.trim()));document.getElementById('planningStatus').textContent='Draft copied to the concierge. Review it and choose Send when ready.';};
+document.getElementById('usePlanningDraft').onclick=()=>{if(!discoveryReady()){document.getElementById('planningStatus').textContent='Your draft is ready. Complete the connection below, refresh its status, then use this draft.';return;}if(window.openAsk)window.openAsk();void window.__moviesChat?.then(chat=>chat?.focus(draft.value.trim()));document.getElementById('planningStatus').textContent='Draft copied to the concierge. Review it and choose Send when ready.';};
 const element=document.querySelector('.connected-app-actions');
-// The offers continue from a request: the concierge and search (inside #appWrap, shown only when connected) or a
+// The offers continue from a request: connected discovery or a
 // received planning draft. With neither on screen there is nothing to hand on, so the offers stay hidden instead of
 // answering every tap with "select or enter the work".
-const appWrap=document.getElementById('appWrap');
-const syncOffers=()=>{element.style.display=(appWrap.style.display==='none'&&panel.hidden)?'none':'flex';};
-syncOffers();if(typeof MutationObserver==='function'){new MutationObserver(syncOffers).observe(appWrap,{attributes:true,attributeFilter:['style']});new MutationObserver(syncOffers).observe(panel,{attributes:true,attributeFilter:['hidden']});}
+const syncOffers=()=>{element.style.display=(!discoveryReady()&&panel.hidden)?'none':'flex';};
+syncOffers();if(typeof MutationObserver==='function'){new MutationObserver(syncOffers).observe(appWrap,{attributes:true,attributeFilter:['data-catalog-ready']});new MutationObserver(syncOffers).observe(panel,{attributes:true,attributeFilter:['hidden']});}
 void mountConnectedActions({app:"movies",element,contextForOffer:()=>{const notes=(panel.hidden?'':draft.value.trim())||document.getElementById('q').value.trim();return notes?{title:"Plan around my movie request",notes:notes.slice(0,2000)}:null;}}).then(()=>element.querySelectorAll('button').forEach(b=>b.classList.add('btn')));
 }
 </script>

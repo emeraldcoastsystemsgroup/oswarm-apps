@@ -488,7 +488,7 @@
       justify-content:center; padding:6px 5px; font-size:12px; border-bottom:0; margin-bottom:0; border-radius:var(--r-sm); gap:4px;
     }
     .tabs > button.on, .tab-more-wrap > button.on { background:color-mix(in srgb, var(--accent) 14%, transparent); color:var(--text); }
-    #tab-experiments, #tab-compliance { display:none; }
+    #tab-experiments, #tab-compliance, #tab-content { display:none; }
     .tab-more-wrap { display:flex; flex:1 0 auto; flex-shrink:0; }
     .chips {
       flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
@@ -565,11 +565,13 @@
     <button id="tab-experiments" role="tab">Experiments <span class="cnt" id="cntExp">–</span></button>
     <button id="tab-approvals" role="tab">Approvals <span class="cnt" id="cntAppr">–</span></button>
     <button id="tab-compliance" role="tab">Compliance</button>
+    <button id="tab-content" role="tab">Content Studio</button>
     <span class="tab-more-wrap"><button type="button" id="tab-more" aria-haspopup="menu" aria-expanded="false">More</button></span>
   </nav>
   <div class="more-popover" id="morePopover" role="menu">
     <button type="button" id="moreExperiments" role="menuitem"><span>Experiments</span><span class="cnt" id="cntExpMore">–</span></button>
     <button type="button" id="moreCompliance" role="menuitem"><span>Compliance</span></button>
+    <button type="button" id="moreContent" role="menuitem"><span>Content Studio</span></button>
   </div>
 
   <!-- ══ BOARD ══════════════════════════════════════════════════════════════════════════════ -->
@@ -591,6 +593,21 @@
     </div>
     <div id="campList"></div>
 
+  </section>
+
+  <section class="pane" id="pane-content" role="tabpanel" aria-labelledby="tab-content">
+    <h2>Content Studio</h2>
+    <div class="rowline" style="margin-bottom:12px">
+      <div class="fld">
+        <label class="f" for="studioCampaign">Campaign</label>
+        <select id="studioCampaign" disabled></select>
+      </div>
+      <button class="btn primary" id="studioDraft" type="button" disabled>Draft content</button>
+      <button class="btn" id="studioNewCampaign" type="button">New campaign</button>
+      <button class="btn" id="studioReview" type="button" disabled>Review on Board</button>
+    </div>
+    <p class="subline" id="studioStatus" role="status">Reading campaigns and drafts…</p>
+    <div id="studioContent"></div>
   </section>
 
   <!-- ══ SCORECARD ══════════════════════════════════════════════════════════════════════════ -->
@@ -1160,6 +1177,7 @@
     campaigns: [], channels: [], scorecard: [], experiments: [], proposals: [], runs: [],
     content: [],            // content items: from GET /content when available, else session-created
     contentListed: false,   // true once GET /content succeeded (list survives reload)
+    studioCampaign: "",
     openCamp: null,         // expanded campaign id
     budgetSummaries: {},    // campaignId -> { loading?, unavailable?, error?, summary? }
     tab: "board"
@@ -1289,7 +1307,8 @@
       if(res.ok && res.j && Array.isArray(res.j.items)){ state.content = res.j.items; state.contentListed = true; }
       else if(res.ok && Array.isArray(res.j)){ state.content = res.j; state.contentListed = true; }
       renderCampaigns();
-    }).catch(function(){ /* endpoint absent → session drafts only */ });
+      renderContentStudio();
+    }).catch(function(){ renderContentStudio(); });
   }
   function loadScorecard(){
     return api("/scorecard?weeks=8").then(parse).then(function(res){
@@ -1377,7 +1396,7 @@
   // handoff-notes:end
 
   // ── tabs ──────────────────────────────────────────────────────────────────────────────────
-  var TABS = ["board","scorecard","channels","experiments","approvals","compliance"];
+  var TABS = ["board","scorecard","channels","experiments","approvals","compliance","content"];
   function revealInStrip(strip, item){
     if(!strip || !item || !strip.clientWidth) return;
     var start=item.offsetLeft, end=start+item.offsetWidth;
@@ -1386,22 +1405,24 @@
   }
   function selectTab(t){
     state.tab=t;
+    var inMore = t==="experiments" || t==="compliance" || t==="content";
     if($("morePopover")) $("morePopover").classList.remove("show");
     if($("tab-more")){
       $("tab-more").setAttribute("aria-expanded","false");
-      $("tab-more").classList.toggle("on", t==="experiments" || t==="compliance");
+      $("tab-more").classList.toggle("on", inMore);
     }
     TABS.forEach(function(u){
       $("tab-"+u).classList.toggle("on", u===t);
       $("pane-"+u).classList.toggle("on", u===t);
     });
     var tabStrip = document.querySelector(".tabs");
-    var activeItem = (t==="experiments" || t==="compliance") ? ($("tab-more") && $("tab-more").parentElement) : $("tab-"+t);
+    var activeItem = inMore ? ($("tab-more") && $("tab-more").parentElement) : $("tab-"+t);
     revealInStrip(tabStrip, activeItem);
     if(t==="scorecard") { loadScorecard(); loadAttributionFunnel(); }
     if(t==="experiments") { loadExperiments(); loadLaunchPlans(); loadUnifiedCalendar(); }
     if(t==="approvals") loadProposals();
     if(t==="compliance") loadCompliancePane();
+    if(t==="content") renderContentStudio();
   }
   TABS.forEach(function(t){
     $("tab-"+t).addEventListener("click", function(){ selectTab(t); });
@@ -1414,6 +1435,7 @@
     });
     $("moreExperiments").addEventListener("click", function(){ selectTab("experiments"); });
     if($("moreCompliance")) $("moreCompliance").addEventListener("click", function(){ selectTab("compliance"); });
+    $("moreContent").addEventListener("click", function(){ selectTab("content"); });
     document.addEventListener("click", function(ev){
       if($("morePopover") && !ev.target.closest("#morePopover") && !ev.target.closest("#tab-more")){
         $("morePopover").classList.remove("show");
@@ -1453,7 +1475,7 @@
   });
 
   function renderAll(){
-    renderCampaigns(); renderChannels(); renderScorecard(); renderAttrCampaignSelect(); renderExperiments(); renderLaunchCampaignSelect(); renderApprovals(); renderLedger();
+    renderCampaigns(); renderContentStudio(); renderChannels(); renderScorecard(); renderAttrCampaignSelect(); renderExperiments(); renderLaunchCampaignSelect(); renderApprovals(); renderLedger();
     var expCnt = state.experiments.filter(function(e){ return e.status!=="killed" && e.status!=="scaled"; }).length;
     $("cntExp").textContent = expCnt;
     if($("cntExpMore")) $("cntExpMore").textContent = expCnt;
@@ -1468,6 +1490,50 @@
   function contentFor(campId){
     return state.content.filter(function(c){ return String(c.campaign_id||c.campaignId||"")===String(campId); });
   }
+  function selectedStudioCampaign(){
+    return state.campaigns.find(function(c){ return String(c.campaign_id)===state.studioCampaign; }) || state.campaigns[0];
+  }
+
+  function renderContentStudio(){
+    if(state.tab!=="content") return;
+    var selected = selectedStudioCampaign();
+    var picker = $("studioCampaign");
+    picker.replaceChildren(...state.campaigns.map(function(c){
+      return el("option", {value:c.campaign_id}, c.name);
+    }));
+    state.studioCampaign = selected ? String(selected.campaign_id) : "";
+    picker.value = state.studioCampaign;
+    picker.disabled = $("studioDraft").disabled = $("studioReview").disabled = !selected;
+    var items = selected ? contentFor(selected.campaign_id) : [];
+    var status = $("studioStatus"), container = $("studioContent");
+    if(!selected) status.textContent = "No campaigns yet. Create a campaign to draft content.";
+    else if(!state.contentListed) status.textContent = "Saved drafts have not been loaded.";
+    else status.textContent = items.length ? "" : "No content for this campaign yet.";
+    container.replaceChildren(...items.map(function(item){
+      var card = el("article", {class:"citem"});
+      var meta = [CHLABEL[item.channel] || item.channel, item.status || "draft"].filter(Boolean).join(" · ");
+      card.append(el("h3", null, item.title || "Untitled draft"),
+                  el("p", {class:"subline"}, meta), el("div", {class:"cbody"}, item.body || ""));
+      return card;
+    }));
+  }
+  $("studioCampaign").addEventListener("change", function(event){
+    state.studioCampaign = event.currentTarget.value;
+    renderContentStudio();
+  });
+  $("studioDraft").addEventListener("click", function(){
+    var campaign = selectedStudioCampaign();
+    if(campaign) openDraftModal(campaign);
+  });
+  $("studioReview").addEventListener("click", function(){
+    var campaign = selectedStudioCampaign();
+    if(!campaign) return;
+    state.openCamp = campaign.campaign_id;
+    $("campSearch").value = state.boardQuery = "";
+    setBoardFilter("all");
+    selectTab("board");
+  });
+
   function fmtCentsUsd(cents){
     var n = Number(cents);
     if(!isFinite(n)) return "$0.00";
@@ -1803,6 +1869,7 @@
     var i = state.content.findIndex(function(x){ return String(x.item_id||x.itemId)===id; });
     if(i>=0) state.content[i]=item; else state.content.push(item);
     renderCampaigns();
+    renderContentStudio();
   }
 
   // ── draft modal ───────────────────────────────────────────────────────────────────────────
@@ -1880,13 +1947,15 @@
     });
   }
   buildChanChips("ncChans");
-  $("newCampBtn").addEventListener("click", function(){
+  function openNewCampaign(){
     $("ncProduct").value=""; $("ncName").value=""; $("ncMotion").value="adoption";
     $("ncBrief").value="";
     Array.prototype.forEach.call($("ncChans").children, function(b){ b.classList.remove("on"); });
     clearInlineErr($("ncErr"));
     $("newScrim").classList.add("show");
-  });
+  }
+  $("newCampBtn").addEventListener("click", openNewCampaign);
+  $("studioNewCampaign").addEventListener("click", openNewCampaign);
   $("ncCancel").addEventListener("click", function(){ $("newScrim").classList.remove("show"); });
   $("ncCreate").addEventListener("click", function(){
     var product=$("ncProduct").value.trim(), name=$("ncName").value.trim();
@@ -1900,6 +1969,7 @@
         if(!res.ok){ showInlineErr($("ncErr"), errText(res, null)); return; }
         $("newScrim").classList.remove("show");
         setBoardFilter("draft");
+        if(state.tab==="content" && res.j.campaign) state.studioCampaign=String(res.j.campaign.campaign_id);
         toast("Campaign created at stage 0 — validate");
         refresh();
       }).catch(function(e){ btn.disabled=false; showInlineErr($("ncErr"), "Request failed — "+((e&&e.message)||e)); });
@@ -3558,7 +3628,10 @@
 
   // ── boot ──────────────────────────────────────────────────────────────────────────────────
   // The full board only: under an audience view the shared kit paints instead (see the head script).
-  if (!window.AppView || !AppView.active()) refresh();
+  if (!window.AppView || !AppView.active()) {
+    if(new URLSearchParams(location.search).get("view")==="content") selectTab("content");
+    refresh();
+  }
 })();
 </script>
 

@@ -8,6 +8,7 @@
   4 | maintainer@emeraldcoastsystemsgroup.com | 1.7.0: unify Compose and Workspace as one surface; prefill Compose from direct prepare-post query parameters (title, notes, sourceUrl) as well as receiveHandoff, and mount connected-application offers (prepare-post, prepare-document) inside the Compose pane.
   5 | maintainer@emeraldcoastsystemsgroup.com | 1.7.4 (lane mobilesweep1, the phone first-screen sweep of 2026-11-16): on a phone the feed started 345 px down (38%) under the page's title, the account pills wrapping to two rows, the "Worth commenting on" row and the focus-terms row. Shaped like a social app (LinkedIn, X): Today's bar names the page, so the title steps aside; the account pills are one row that scrolls sideways; the feed's refresh joins the focus-terms row (the bottom bar already says Feed). The feed starts at about 170 px (19%). Desktop unchanged; presentation only.
   6 | maintainer@emeraldcoastsystemsgroup.com | Page title names the product Open Swarm (CLAUDE.md Naming); identifiers unchanged.
+  7 | maintainer@emeraldcoastsystemsgroup.com | The selected network reaches article drafting and refinement. Both show the same editor warning when a draft stays over the selected limit.
 -->
 <head>
 <meta charset="utf-8" />
@@ -523,15 +524,24 @@ $('draftBtn').onclick = async ()=>{
     let r;
     if (ARTICLE){
       r = await fetch('/api/social/content/draft', { method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({ topic: ARTICLE.title, take: topic, angle: ARTICLE.angle, url: ARTICLE.url, source: ARTICLE.source }) });
+        body:JSON.stringify({ topic: ARTICLE.title, take: topic, angle: ARTICLE.angle, url: ARTICLE.url, source: ARTICLE.source, target: NET }) });
     } else {
       r = await fetch('/api/social/draft', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ topic, target: NET }) });
     }
     const j = await r.json();
-    if (r.ok && j.draft){ $('text').value=j.draft; setCount(); showRefine(); if (j.tooLong) res('This draft is '+esc(j.tooLong.length)+' characters; X allows '+esc(j.tooLong.max)+'. Shorten it before publishing.', false); } else res('Draft failed: '+esc(j.error||r.status), false);
+    if (r.ok && j.draft) showDraft(j.draft); else res('Draft failed: '+esc(j.error||r.status), false);
   } catch(e){ res('Draft error.', false); }
   $('draftBtn').disabled=false; $('draftBtn').textContent='✨ Draft';
 };
+
+function showDraft(text){
+  $('text').value=text;
+  setCount();
+  showRefine();
+  $('result').textContent='';
+  const limit=LIMITS[NET];
+  if(text.length>limit) res(`This draft is ${text.length} characters; ${NAMES[NET]} allows ${limit}. Shorten it before publishing.`, false);
+}
 
 function showRefine(){
   const chips=$('chips');
@@ -542,9 +552,9 @@ async function refine(instruction){
   const inst=(instruction||'').trim(); const cur=$('text').value.trim(); if(!inst||!cur) return;
   const ctrls=document.querySelectorAll('.chip, #refineBtn'); ctrls.forEach(b=>b.disabled=true);
   try {
-    const r = await fetch('/api/social/content/refine', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ draft:cur, instruction:inst, topic: ARTICLE?ARTICLE.title:$('topic').value.trim() }) });
+    const r = await fetch('/api/social/content/refine', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ draft:cur, instruction:inst, topic: ARTICLE?ARTICLE.title:$('topic').value.trim(), target: NET }) });
     const j = await r.json();
-    if (r.ok && j.draft){ $('text').value=j.draft; setCount(); if($('refineInput')) $('refineInput').value=''; } else res('Refine failed: '+esc(j.error||r.status), false);
+    if (r.ok && j.draft){ showDraft(j.draft); if($('refineInput')) $('refineInput').value=''; } else res('Refine failed: '+esc(j.error||r.status), false);
   } catch(e){ res('Refine error.', false); }
   ctrls.forEach(b=>b.disabled=false);
 }

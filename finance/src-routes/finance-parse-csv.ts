@@ -4,6 +4,7 @@
  * SEQ                 | AUTHOR                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com   | Read a bank's CSV export into transactions, with no bank connection: the delimiter and the header line are found, columns are guessed from their names (or taken from the map a person matched once for the account), an amount is one signed column or separate in and out columns, a balance column gives the closing balance, and every line that cannot be read is listed with its number and the reason instead of being dropped. Deterministic and bounded (2 MB, 2,000 transactions); a file it cannot read is refused in words that name the line. The amount and date readers are shared with the OFX and text readers.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Resolve same-date closing balances from the signed transaction amounts and recorded running balances.
  */
 
 /**
@@ -308,19 +309,47 @@ export function periodOf(rows: ParsedRow[]): { start: string; end: string } | nu
   return { start: dates[0], end: dates[dates.length - 1] };
 }
 
+/** Whether the recorded balances agree with this ordering of one day's rows. */
+function fitsRunningBalances(rows: ParsedRow[]): boolean {
+  let total = 0n;
+  let opening: bigint | undefined;
+  for (const row of rows) {
+    const amount = BigInt(row.amountCents);
+    total += row.direction === 'in' ? amount : -amount;
+    if (typeof row.balanceCents !== 'number') continue;
+    const impliedOpening = BigInt(row.balanceCents) - total;
+    if (opening !== undefined && opening !== impliedOpening) return false;
+    opening = impliedOpening;
+  }
+  return true;
+}
+
+/** Determine the closing end of a day only when both ends agree or its order is uniquely supported. */
+function closingRowOnSameDate(rows: ParsedRow[], first: ParsedRow, last: ParsedRow): ParsedRow | null {
+  if (first.balanceCents === last.balanceCents) return first;
+  const dayRows = rows.filter((row) => row.date === first.date);
+  const forward = fitsRunningBalances(dayRows);
+  const backward = fitsRunningBalances(dayRows.reverse());
+  if (forward === backward) return null;
+  return forward ? last : first;
+}
+
 /**
  * @description The balance after the last transaction, when the lines carry a running balance.
  * @param rows - The transactions, in the file's order.
- * @returns The closing balance with its date, or null when no line carries a balance.
+ * @returns The dated closing balance, or null when the file does not establish it.
  */
 export function closingBalanceOf(rows: ParsedRow[]): { cents: number; asOf: string } | null {
   const withBalance = rows.filter((row) => typeof row.balanceCents === 'number');
   if (!withBalance.length) return null;
-  const last = withBalance.map((row) => row.date).sort().pop() as string;
-  const newestFirst = withBalance[0].date >= withBalance[withBalance.length - 1].date;
-  const onLastDay = withBalance.filter((row) => row.date === last);
-  const row = newestFirst ? onLastDay[0] : onLastDay[onLastDay.length - 1];
-  return { cents: row.balanceCents as number, asOf: last };
+  const lastDate = withBalance.map((row) => row.date).sort().pop() as string;
+  const order = withBalance[0].date.localeCompare(withBalance[withBalance.length - 1].date);
+  const onLastDay = withBalance.filter((row) => row.date === lastDate);
+  const first = onLastDay[0], last = onLastDay[onLastDay.length - 1];
+  let row = closingRowOnSameDate(rows, first, last);
+  if (!row && order < 0) row = last;
+  if (!row && order > 0) row = first;
+  return row ? { cents: row.balanceCents as number, asOf: lastDate } : null;
 }
 
 /**

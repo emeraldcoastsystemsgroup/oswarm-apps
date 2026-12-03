@@ -714,3 +714,31 @@ cases:
     limits:
       timeoutMs: 120000
     installation: never
+
+  - id: native-content-studio-browser
+    name: Create and reopen a campaign draft in Content Studio
+    purpose: Open the Content Studio tile in the real signed-in cockpit and exercise the Marketing draft flow with one local synthetic answer.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/marketing-content-studio-native-browser.mjs
+    expected:
+      - MARKETING-NATIVE-CONTENT-STUDIO-001 opens the authoring view from the Content Studio tile and creates a private campaign.
+      - The signed-in editor generates one LinkedIn draft from the campaign brief and reopens the exact saved text after reload.
+      - Review on Board opens the same campaign and draft. A second signed-in person has no campaign or draft.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-marketing-drafts
+      - fixture:loopback-synthetic-inference
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close both browser contexts and retire the provider, actors, temporary database, and credential journal.
+    limits:
+      timeoutMs: 120000
+    installation: never

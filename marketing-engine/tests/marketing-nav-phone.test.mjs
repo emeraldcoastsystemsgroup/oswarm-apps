@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com     | 0.6.4 (NAV-02): headless Chromium browser test verifying Marketing Engine phone (412x915, 390x844, 360x780 — framed in Today and standalone with 2-digit counts) navigation and filter strips (.tabs, #campStatusChips, .stages) render strictly on 1 row with single-line nowrap >=44px/48px touch targets, horizontal overflow scrolling, More popover access to Experiments and Compliance, zero page-level overflow, and clean 1440x900 desktop rendering.
+ * 2   | maintainer@emeraldcoastsystemsgroup.com     | Verify Content Studio opens from the desktop tab and the phone More menu without horizontal page overflow.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -165,7 +166,7 @@ before(async () => { browser = await playwright().chromium.launch({ headless: tr
 after(async () => { await browser?.close(); });
 
 for (const size of PHONE_SIZES) {
-  test(`Framed phone ${size.width}x${size.height}: .tabs, #campStatusChips, .stages stay single-row and More reaches Experiments + Compliance`, { timeout: 60000 }, async () => {
+  test(`Framed phone ${size.width}x${size.height}: strips stay single-row and More reaches Content Studio, Experiments and Compliance`, { timeout: 60000 }, async () => {
     const reads = makeReads(3, 1);
     const { frame, context, writes, errors } = await openInToday(browser, size, {
       url: '/api/marketing',
@@ -204,6 +205,12 @@ for (const size of PHONE_SIZES) {
       const compFit = await sideways(frame);
       assert.ok(compFit.scrollWidth <= size.width, `Compliance scrollWidth ${compFit.scrollWidth} > ${size.width}`);
 
+      await frame.click('#tab-more');
+      await frame.getByRole('menuitem', { name: 'Content Studio', exact: true }).click();
+      await frame.waitForSelector('#pane-content.on');
+      const studioFit = await sideways(frame);
+      assert.ok(studioFit.scrollWidth <= size.width, `Content Studio scrollWidth ${studioFit.scrollWidth} > ${size.width}`);
+
       assert.deepEqual(writes, []);
       assert.deepEqual(errors, []);
     } finally {
@@ -232,17 +239,21 @@ test('Standalone phone 360x780 & 412x915 with 2-digit counts keep .tabs single-r
   }
 });
 
-test('Desktop 1440x900 renders all 6 tabs on 1 row with single-line labels, zero overflow, and zero page errors', { timeout: 60000 }, async () => {
+test('Desktop 1440x900 fits all seven tabs on one row and opens Content Studio', { timeout: 60000 }, async () => {
   const reads = makeReads(3, 1);
   const { context, page, errors } = await openStandalone(browser, { width: 1440, height: 900 }, reads);
   try {
     const tabs = await measureStrip(page, '.tabs');
     assertSingleRow(tabs, 'desktop .tabs', { expectNowrapStrip: false, expectNoShrink: true, minHeight: 40 });
-    assert.equal(tabs.items.length, 6, 'desktop renders all 6 tabs directly');
+    assert.equal(tabs.items.length, 7, 'desktop renders all seven tabs directly');
     const chips = await measureStrip(page, '#campStatusChips');
     assertSingleRow(chips, 'desktop #campStatusChips', { expectNowrapStrip: false, expectNoShrink: true });
     const fit = await sideways(page.mainFrame());
     assert.ok(fit.scrollWidth <= 1440, `desktop scrollWidth ${fit.scrollWidth} > 1440`);
+    await page.getByRole('tab', { name: 'Content Studio', exact: true }).click();
+    await page.waitForSelector('#pane-content.on');
+    const studioFit = await sideways(page.mainFrame());
+    assert.ok(studioFit.scrollWidth <= 1440, `Content Studio scrollWidth ${studioFit.scrollWidth} > 1440`);
     assert.deepEqual(errors, []);
   } finally {
     await context.close();

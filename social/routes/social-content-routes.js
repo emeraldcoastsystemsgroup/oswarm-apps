@@ -18,6 +18,7 @@
  * SEQ | AUTHOR                                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com     | Initial: the package-owned content routes the Workspace and Composer call (focus, settings, topics, dismiss, signals, note, draft, refine, drafts).
+ * 2   | maintainer@emeraldcoastsystemsgroup.com     | Honor the composer’s selected network for article drafting and refinement and reuse the bounded X rewrite.
  * -----------------------------------------------------------------------------
  *
  * @module social-content-routes
@@ -39,6 +40,7 @@ const express_1 = require("express");
 const logger_1 = require("@/shared/logger");
 const agent_management_1 = require("@/features/agent-management");
 const inline_bot_execution_1 = require("@/app/routes/inline-bot-execution");
+const social_draft_format_1 = require("./social-draft-format");
 const logger = (0, logger_1.createChildLogger)({ module: 'social-content-routes' });
 /** The package's own drafting bot (declared in this manifest). */
 exports.SOCIAL_WRITER_AGENT_ID = 'a0000000-0000-0000-0000-000000000040';
@@ -166,23 +168,32 @@ async function runWriter(ctx, kind, sub, prompt) {
 }
 /** @description The share-post prompt for a picked article, led by the caller's own take. */
 function draftPrompt(b) {
+    const network = (0, social_draft_format_1.draftNetwork)(b.target);
     return [
-        'You are my personal-branding communications assistant. Write a professional, credible LinkedIn post that shares this article.',
+        `You are my personal-branding communications assistant. Write a professional, credible ${(0, social_draft_format_1.networkName)(network)} post that shares this article.`,
         `Article: ${b.topic}${b.source ? ` (${b.source})` : ''}`,
         b.url ? `Article link: include this exact URL once in the post: ${b.url}` : '',
         b.angle ? `Suggested angle: ${b.angle}` : '',
         b.take ? `MY take (lead with this; the post is my perspective, not a summary):\n${b.take}` : 'I have no deep take: write a confident share with a curiosity hook and one credible line on why it matters.',
-        '', POST_BEST_PRACTICES, 'Output ONLY the post text: no preamble, no surrounding quotes.',
+        network === 'twitter' ? `HARD LIMIT ${social_draft_format_1.X_LIMIT} characters. Write one post, with at most two hashtags.` : POST_BEST_PRACTICES,
+        'Output ONLY the post text: no preamble, no surrounding quotes.',
     ].filter(Boolean).join('\n');
 }
 /** @description The one-instruction revision prompt that keeps the caller's voice. */
-function refinePrompt(draft, instruction, topic) {
+function refinePrompt(draft, instruction, topic, target) {
+    const network = (0, social_draft_format_1.draftNetwork)(target);
     return [
         'Revise the post below. Apply this one change:', `>> ${instruction}`, '',
         'Keep my voice and the core point. Do NOT invent metrics, quotes or stories.',
+        target ? `Format it as a ${(0, social_draft_format_1.networkName)(network)} post.` : '',
+        network === 'twitter' ? `HARD LIMIT ${social_draft_format_1.X_LIMIT} characters. Keep the exact article link if the draft includes one.` : '',
         'Output ONLY the revised post text: no preamble, no explanation.',
         topic ? `(Topic: ${topic})` : '', '', 'CURRENT POST:', draft,
     ].filter(Boolean).join('\n');
+}
+async function formatWriting(ctx, kind, sub, prompt, target) {
+    const write = (next) => runWriter(ctx, kind, sub, next);
+    return (0, social_draft_format_1.draftNetwork)(target) === 'twitter' ? (0, social_draft_format_1.writeWithinXLimit)(write, prompt) : { draft: await write(prompt) };
 }
 /** @description The short engagement-note prompt for one social signal. */
 function notePrompt(b) {
@@ -280,7 +291,7 @@ function mountWriting(router, ctx) {
             res.status(400).json({ error: 'topic required' });
             return;
         }
-        res.json({ draft: await runWriter(ctx, 'draft', sub, draftPrompt({ ...b, topic: b.topic.trim() })) });
+        res.json(await formatWriting(ctx, 'draft', sub, draftPrompt({ ...b, topic: b.topic.trim() }), b.target));
     }));
     router.post('/refine', authed('refine', async (req, res, sub) => {
         const b = (req.body || {});
@@ -288,7 +299,8 @@ function mountWriting(router, ctx) {
             res.status(400).json({ error: 'draft and instruction required' });
             return;
         }
-        res.json({ draft: await runWriter(ctx, 'refine', sub, refinePrompt(b.draft.trim(), b.instruction.trim(), b.topic)) });
+        const prompt = refinePrompt(b.draft.trim(), b.instruction.trim(), b.topic, b.target);
+        res.json(await formatWriting(ctx, 'refine', sub, prompt, b.target));
     }));
     router.post('/note', authed('note', async (req, res, sub) => {
         const b = (req.body || {});

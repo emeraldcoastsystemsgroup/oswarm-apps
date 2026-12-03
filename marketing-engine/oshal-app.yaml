@@ -65,7 +65,7 @@ description: >-
   intake, per-channel consent (explicit opt-in, default OFF), UTM-tagged links, a deterministic
   metrics scorecard, experiment registry, budget proposals a human approves, and weekly review
   tickets worked by inline concierge bots only after human approval.
-version: 0.6.10
+version: 0.6.11
 status: active
 suite: ai-productivity
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -343,7 +343,7 @@ ui:
     - toolName: marketing-content-studio
       label: Content Studio
       icon: codicon codicon-edit
-      iframeUrl: /api/content/studio
+      iframeUrl: /api/marketing?view=content
       section: top
     - toolName: marketing-linkedin-assistant
       label: LinkedIn Assistant

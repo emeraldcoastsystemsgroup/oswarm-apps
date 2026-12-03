@@ -289,3 +289,30 @@ cases:
     limits:
       timeoutMs: 120000
     installation: never
+  - id: native-selected-network-browser
+    name: Draft and refine an article for the selected network
+    purpose: Exercise the signed-in Social editor with one synthetic article and a bounded local writer.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/social-native-network-browser.mjs
+    expected:
+      - SOCIAL-NATIVE-SELECTED-NETWORK-001 selects X and passes that selection for both article drafting and refinement.
+      - The writer shortens each offered oversized result within the advertised limit. Both editable drafts retain the source link.
+      - The refined draft saves, reopens with exact body text and is absent for a separate signed-in person.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-social-workspace
+      - fixture:loopback-synthetic-inference
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close browser contexts and retire the writer, temporary database and session journal.
+    limits:
+      timeoutMs: 120000
+    installation: never

@@ -33,6 +33,7 @@
  * 2026-10-13 14:50:00 | maintainer@emeraldcoastsystemsgroup.com | Sweep 14: an X draft came back at 315 of 280 characters and the person had to trim it before it could publish. POST /draft for X goes through draftWithinXLimit: a draft over 280 is sent back to the bot to shorten (at most twice), and one still over answers `tooLong` {length, max}, which the composer says in words. Guard: tests/social-draft-limit.test.cjs.
  * 2026-11-06 21:15:00 | maintainer@emeraldcoastsystemsgroup.com | 1.7.0: unify Compose and Workspace into one surface; GET /composer 302-redirects to /api/social/workspace?view=compose preserving query parameters; tools/social-composer.html is removed (Workspace · Compose carries every Composer capability).
  * 2026-11-11 07:40:00 | maintainer@emeraldcoastsystemsgroup.com | 1.7.2: GET /composer answers a hand-off page to the Workspace instead of a 302. On the native kernel the response has no redirect and no Location header is relayed, so the old address answered HTTP 500.
+ * 2026-12-03 07:53:00 | maintainer@emeraldcoastsystemsgroup.com | 1.7.6: share the X rewrite with article drafting and refinement, and name the chosen network in topic drafts.
  */
 
 import { Router, type Request, type Response, type RequestHandler } from 'express';
@@ -42,6 +43,7 @@ import type { AppContext } from '@/app/composition/app-context';
 import { BotNodeClient, createRegistryEndpointResolver } from '@/features/agent-management';
 import { getValidAccessToken } from '@/app/routes/connectors-routes';
 import { executeBotOrInline } from '@/app/routes/inline-bot-execution';
+import { draftNetwork, networkName, writeWithinXLimit, X_LIMIT } from './social-draft-format';
 import { confirmationRequiredPayload, hasExplicitWriteConfirmation } from '@/shared/security/explicit-write-confirmation';
 import { publishToLinkedIn } from './social-publish';
 import { handOffPage } from './hand-off-page';
@@ -93,9 +95,6 @@ async function runOnBot(ctx: AppContext, kind: string, sub: string, prompt: stri
   return result.response;
 }
 
-/** X's limit on one post: a longer one is refused at publish. */
-const X_LIMIT = 280;
-
 /**
  * @description Draft an X post that fits X's limit. Sweep 14: the draft came back at 315 of 280 characters (the prompt
  * says "HARD LIMIT 280", nothing checked it) and the person had to trim it before it could publish. A draft over the
@@ -107,18 +106,7 @@ const X_LIMIT = 280;
  * @returns The draft, and its length against the limit when it is still over.
  */
 export async function draftWithinXLimit(ctx: AppContext, sub: string, prompt: string): Promise<{ draft: string; tooLong?: { length: number; max: number } }> {
-  let draft = String((await runOnBot(ctx, 'draft', sub, prompt)) || '').trim();
-  for (let attempt = 0; attempt < 2 && draft.length > X_LIMIT; attempt += 1) {
-    const shorter = String((await runOnBot(ctx, 'draft', sub, [
-      `This X post is ${draft.length} characters; X allows at most ${X_LIMIT}.`,
-      `Rewrite it in at most ${X_LIMIT - 20} characters, keeping its message and its hook.`,
-      'Output ONLY the post text — no preamble, no quotes.',
-      '',
-      draft,
-    ].join('\n'))) || '').trim();
-    if (shorter) draft = shorter;
-  }
-  return draft.length > X_LIMIT ? { draft, tooLong: { length: draft.length, max: X_LIMIT } } : { draft };
+  return writeWithinXLimit((next) => runOnBot(ctx, 'draft', sub, next), prompt);
 }
 
 /** Publish approved text to X/Twitter via the connector token (POST /2/tweets). */
@@ -303,28 +291,28 @@ export function createSocialRoutes(ctx: AppContext): Router {
     }
   });
 
-  /** POST /draft — the comms bot drafts a post for the chosen network (linkedin|twitter). */
+  /** POST /draft — the writer drafts a post for the chosen network. */
   router.post('/draft', async (req: Request, res: Response) => {
     const sub = callerSub(req);
     if (!sub) { res.status(401).json({ error: 'not_authenticated' }); return; }
     const body = req.body as { topic?: string; tone?: string; target?: string };
     const topic = body?.topic?.trim();
     const tone = body?.tone || 'professional and engaging';
-    const target = (body?.target || 'linkedin').toLowerCase();
+    const network = draftNetwork(body?.target);
     if (!topic) { res.status(400).json({ error: 'topic required' }); return; }
     try {
-      const prompt = (target === 'twitter' || target === 'x')
+      const prompt = network === 'twitter'
         ? [
             `Draft a single ${tone} X/Twitter post (a tweet) about: ${topic}`,
-            'HARD LIMIT 280 characters. One punchy hook, no thread, 0–2 hashtags.',
+            `HARD LIMIT ${X_LIMIT} characters. One punchy hook, no thread, 0–2 hashtags.`,
             'Output ONLY the tweet text — no preamble, no quotes.',
           ].join('\n')
         : [
-            `Draft a ${tone} LinkedIn post about: ${topic}`,
+            `Draft a ${tone} ${networkName(network)} post about: ${topic}`,
             'Hook first, 2–4 short paragraphs, 1–3 relevant hashtags at the end.',
             'Output ONLY the post text — no preamble, no quotes.',
           ].join('\n');
-      res.json((target === 'twitter' || target === 'x') ? await draftWithinXLimit(ctx, sub, prompt) : { draft: await runOnBot(ctx, 'draft', sub, prompt) });
+      res.json(network === 'twitter' ? await draftWithinXLimit(ctx, sub, prompt) : { draft: await runOnBot(ctx, 'draft', sub, prompt) });
     } catch (err) {
       logger.error({ err }, 'Draft failed');
       res.status(502).json({ error: (err as Error).message });

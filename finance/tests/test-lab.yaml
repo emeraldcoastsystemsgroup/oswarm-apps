@@ -857,3 +857,31 @@ cases:
     limits:
       timeoutMs: 120000
     installation: never
+
+  - id: native-statement-plan-browser
+    name: Import a same-day statement, review transactions and verify a plan
+    purpose: Run the exact signed-in Accounts, Transactions and Spending workflow with a private synthetic statement.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/finance-statement-native-browser.mjs
+    expected:
+      - FINANCE-NATIVE-STATEMENT-PLAN-001 previews both lines before importing and saves the final running balance when the dates tie.
+      - Re-importing the same file adds nothing. A saved category and review survive reload.
+      - Spending uses the imported transactions in the saved plan. Another signed-in person has an empty ledger.
+      - Undo asks for confirmation then removes the two imported transactions through reload.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-finance-ledger
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close both browser contexts and retire the synthetic actors, ledger, database and credential journal.
+    limits:
+      timeoutMs: 120000
+    installation: never

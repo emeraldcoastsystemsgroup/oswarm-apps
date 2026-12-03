@@ -71,7 +71,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Feeds** | [`feeds/`](feeds/) | 1.2.7 | ready | Your connected message feeds in one place — live stream, activity trends, hot channels, and trending topics over your own Slack messages. |
 | **Identity Hub** | [`identity/`](identity/) | 1.2.10 | ready | Every account you've connected, in one place — click to jump straight into Gmail, LinkedIn, your smart-home app, and more, reconnect a login that's expired, or connect a new one. |
 | **Intelligent Sports** | [`intelligent-sports/`](intelligent-sports/) | 1.0.4 | ready | One front door for sport. |
-| **Marketing Engine** | [`marketing-engine/`](marketing-engine/) | 0.6.10 | ready | Takes a built Open Swarm product to traffic, users, and revenue: campaign board with stage-gated intake, per-channel consent (explicit opt-in, default OFF), UTM-tagged links, a deterministic metrics scorecard, experiment registry, budget proposals a human approves, and weekly review tickets worked by inline concierge bots only after human approval. |
+| **Marketing Engine** | [`marketing-engine/`](marketing-engine/) | 0.6.11 | ready | Takes a built Open Swarm product to traffic, users, and revenue: campaign board with stage-gated intake, per-channel consent (explicit opt-in, default OFF), UTM-tagged links, a deterministic metrics scorecard, experiment registry, budget proposals a human approves, and weekly review tickets worked by inline concierge bots only after human approval. |
 | **Marketing** | [`marketing-suite/`](marketing-suite/) | 1.1.4 | ready | One front door for taking a product to market. |
 | **Orbit** | [`orbit-experience/`](orbit-experience/) | 1.1.8 | ready | Explore your admitted applications, relationships and recent work in the Orbit map. |
 | **Payments** | [`payments/`](payments/) | 1.1.5 | ready | Take payments through your own Stripe, Square or PayPal account. |
@@ -79,7 +79,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **AI Office** | [`presentations/`](presentations/) | 2.20.23 | ready | Edit PowerPoint slides, Word documents and Excel workbooks in place, with selectable content, typed properties, revision history, real Office exports and a pinned Concierge. |
 | **Program Instructions** | [`program-instructions/`](program-instructions/) | 0.1.9 | pending | Writes the instruction text Jarvis reads before it works inside a program on a person's computer, one program version at a time. |
 | **Shopping** | [`purchasing/`](purchasing/) | 1.5.2 | ready | Keeps your grocery and shopping list and makes the grocery order from it. |
-| **Social** | [`social/`](social/) | 1.7.5 | ready | Listens to your feeds, surfaces trends, and drafts posts and replies from your input — then publishes to multiple platforms at once (LinkedIn + Facebook + X). |
+| **Social** | [`social/`](social/) | 1.7.6 | ready | Listens to your feeds, surfaces trends, and drafts posts and replies from your input — then publishes to multiple platforms at once (LinkedIn + Facebook + X). |
 | **Storage** | [`storage/`](storage/) | 1.4.4 | ready | Your storage hub: choose where Open Swarm saves generated code vs files (GitHub / Dropbox / Open Swarm local), upload files to your connected cloud storage (Dropbox, Google Drive, OneDrive, GitHub, or Open Swarm local), and browse your files. |
 | **Studio** | [`studio-experience/`](studio-experience/) | 1.1.8 | ready | Applications, recent work and conversations in your established Studio workspace. |
 | **Switchboard** | [`switchboard/`](switchboard/) | 0.7.3 | ready | Every line, one board. |
@@ -103,7 +103,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | App | Folder | Version | Status | What it is |
 |---|---|---|---|---|
 | **Daily Trade Recap** | [`daily-trade-recap/`](daily-trade-recap/) | 1.3.11 | ready | Review saved trade-recap work and receive owner-qualified recorded-report updates in Jarvis. |
-| **Finance** | [`finance/`](finance/) | 1.8.7 | ready | Your household money in one place. |
+| **Finance** | [`finance/`](finance/) | 1.8.8 | ready | Your household money in one place. |
 | **Finance** | [`finance-experience/`](finance-experience/) | 1.0.1 | ready | Opens Finance as one application, with your money, trades, markets and world events and the work running on them. |
 | **Futures Research** | [`futures-research/`](futures-research/) | 1.2.0 | ready | Walk-forward CME and Micro futures study reviews, proposal review queue, and forward-call grading with explicit adoption in Intelligent Trades and zero order execution. |
 | **Intelligent Trades** | [`trading/`](trading/) | 1.62.10 | ready | Your stock portfolio and trading desk. |
@@ -148,7 +148,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Jarvis** | [`jarvis-experience/`](jarvis-experience/) | 1.1.7 | ready | Your assistant briefing, conversations, agenda and admitted applications. |
 | **Life** | [`life/`](life/) | 1.0.2 | ready | One desk for everything lifestyle: movies & TV, music, food delivery, rides, shopping, travel, payments, and the weekly AI Bake-Off — each already its own app, gathered here so you don't have to hunt the full catalog for them. |
 | **Little Monsters** | [`little-monsters/`](little-monsters/) | 1.9.11 | ready | SAT and ACT Study Lab with a shared question bank, private answer and timing history, progress dashboard, saved topic training, monster-taught lesson videos and a Jarvis study coach, plus class lectures, flashcards and tutoring. |
-| **Movies & TV** | [`movies/`](movies/) | 1.1.9 | ready | AI movies & TV concierge — search films and shows, see where they're streaming, watch trailers, get recommendations, build a watchlist, and find showtimes. |
+| **Movies & TV** | [`movies/`](movies/) | 1.1.10 | ready | AI movies & TV concierge — search films and shows, see where they're streaming, watch trailers, get recommendations, build a watchlist, and find showtimes. |
 | **Get a Ride** | [`rides/`](rides/) | 1.5.11 | ready | AI Uber Rides concierge on a real map — set pickup and destination by pin or address, see the measured distance, compare ride types with labelled fare estimates, and hand off a ready deep link you confirm and pay in your own Uber app. |
 | **Spaces** | [`spaces/`](spaces/) | 0.10.2 | ready | Turn a real space into an explorable 3D scene. |
 | **Spotify** | [`spotify/`](spotify/) | 1.1.10 | ready | AI music concierge — search your Spotify, see what's playing and your playlists, get recommendations from your taste, and build playlists on your account. |

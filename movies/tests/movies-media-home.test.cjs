@@ -70,7 +70,7 @@ function page(answers) {
       createElement: () => { const n = make('new'); Object.defineProperty(n, 'textContent', { set(v) { this._t = String(v); }, get() { return this._t; } }); Object.defineProperty(n, 'innerHTML', { set(v) { this._h = v; }, get() { return this._h !== undefined ? this._h : String(this._t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;'); } }); return n; },
       body: { style: {} } },
     localStorage: { getItem: () => '', setItem() {} }, setTimeout: (fn) => fn(), console: { log() {}, error() {} },
-    fetch: async (url) => ({ json: async () => (answers[String(url).split('?')[0]] || {}) }),
+    fetch: async (url) => ({ ok: true, json: async () => (answers[String(url).split('?')[0]] || {}) }),
     scrollTo() {}, addEventListener() {}, parent: null, MutationObserver: function () { this.observe = () => {}; },
   };
   sandbox.window = sandbox;

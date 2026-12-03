@@ -269,7 +269,7 @@
       "suite": "ai-finance",
       "displayName": "Finance",
       "description": "Your household money in one place. Bring in the statement files your bank lets you download (CSV, OFX or QFX), or link your banks and brokerages (via Plaid \u2014 Open Swarm never sees your bank password), to see balances, net worth, the bills coming due (found in your repeating payments or, when you turn it on, in your own Gmail, kept once you confirm them), every payment that repeats with what it costs a year (keep it, track it as a bill or mark it to cancel), spending by category and month against your own plan, and what you are saving for, with a plain-English brief; brokerage holdings count toward net worth as they stood at the last sync, and how investments performed over time is not tracked here. Finance pays no bill; nothing is traded or moved. No crypto.",
-      "version": "1.8.7",
+      "version": "1.8.8",
       "theme": "forest",
       "dependencies": {
         "apps": [],
@@ -353,7 +353,7 @@
       "suite": "ai-home",
       "displayName": "Movies & TV",
       "description": "AI movies & TV concierge \u2014 search films and shows, see where they're streaming, watch trailers, get recommendations, build a watchlist, and find showtimes.",
-      "version": "1.1.9",
+      "version": "1.1.10",
       "dependencies": {
         "apps": [],
         "tools": [],
@@ -800,7 +800,7 @@
       "suite": "ai-productivity",
       "displayName": "Social",
       "description": "Listens to your feeds, surfaces trends, and drafts posts and replies from your input \u2014 then publishes to multiple platforms at once (LinkedIn + Facebook + X). AI drafting runs on the comms bot; publishing uses your per-user connector tokens. Human-approved \u2014 nothing posts until you click Publish.",
-      "version": "1.7.5",
+      "version": "1.7.6",
       "theme": "light-blue",
       "dependencies": {
         "apps": [
@@ -2119,7 +2119,7 @@
       "suite": "ai-productivity",
       "displayName": "Marketing Engine",
       "description": "Takes a built Open Swarm product to traffic, users, and revenue: campaign board with stage-gated intake, per-channel consent (explicit opt-in, default OFF), UTM-tagged links, a deterministic metrics scorecard, experiment registry, budget proposals a human approves, and weekly review tickets worked by inline concierge bots only after human approval.",
-      "version": "0.6.10",
+      "version": "0.6.11",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],
