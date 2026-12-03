@@ -9,10 +9,11 @@
 # 4 | maintainer@emeraldcoastsystemsgroup.com | Map Little Monsters required Email component explicitly in every version-3 template; existing assignments require reviewed replacement.
 # 5 | maintainer@emeraldcoastsystemsgroup.com | Declare Email directly as required so the existing version-3 role member satisfies native import.
 # 6 | maintainer@emeraldcoastsystemsgroup.com | 1.0.6 (concierge audit T15, the store's PENDING list): the Classroom screen's concierge is the required member little-monsters' class-tutor (imported under dependencies.required.bots), the inline concierge Little Monsters offers beside its own screens, which make up most of this experience's surfaces, instead of the platform general-bot, which holds none of this experience's data. class-tutor needs app.open and tutor.execute in Little Monsters, which the student, teacher and admin roles this experience maps all grant. No member, role or authorization change.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.0.7: register the Native teacher-to-learner classwork and calendar replay.
 name: classroom-experience
 displayName: Classroom
 description: Classwork, class schedules and personal learning through existing school roles and roster rules.
-version: 1.0.6
+version: 1.0.7
 status: active
 suite: ai-knowledge
 rating:

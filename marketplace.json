@@ -1661,7 +1661,7 @@
       "suite": "ai-creative",
       "displayName": "Dungeon Master",
       "description": "Play D&D with an AI Dungeon Master on a cinematic shared board: claimed heroes and visible AI companions follow an explicit move, action, target, dice, result, and advance loop with natural narration, saved characters, multiplayer join codes, playback, and rewind. Open SRD 5.1 (CC-BY).",
-      "version": "0.22.13",
+      "version": "0.22.14",
       "dependencies": {
         "apps": [],
         "tools": [],
@@ -2048,7 +2048,7 @@
       "suite": "ai-finance",
       "displayName": "Venture Plan",
       "description": "Turn an idea into the venture document set a real decision needs \u2014 bill of materials, landed cost, channel margin, profit, cash and working capital, schedule, org, funding ask. Bots supply assumptions with a source, a band and a confidence; a deterministic engine does every calculation. Every number is either computed and traceable, or visibly a labelled guess you should go replace with a quote.",
-      "version": "1.5.8",
+      "version": "1.5.9",
       "theme": "graphite",
       "dependencies": {
         "apps": [],
@@ -3028,7 +3028,7 @@
       "suite": "ai-productivity",
       "displayName": "Business",
       "description": "Your schedule, projects, documents and explicitly connected business applications.",
-      "version": "1.0.5",
+      "version": "1.0.6",
       "dependencies": {
         "apps": [
           "presentations",
@@ -3103,7 +3103,7 @@
       "suite": "ai-knowledge",
       "displayName": "Classroom",
       "description": "Classwork, class schedules and personal learning through existing school roles and roster rules.",
-      "version": "1.0.6",
+      "version": "1.0.7",
       "dependencies": {
         "apps": [
           "little-monsters",

@@ -1,4 +1,7 @@
 <!DOCTYPE html>
+<!-- CHANGE LOG
+  1 | maintainer@emeraldcoastsystemsgroup.com | Distinguish saving an idea from generating its product scope in the console and portfolio.
+-->
 <!--
   VENTURE PLAN — the cockpit surface.
 
@@ -24,7 +27,7 @@
 
     GET    /ventures                                   -> { ventures: [...] }
     POST   /ventures            { idea, name?, targetLaunchDate? }
-                                                       -> 201 { venture, openQuestions? }
+                                                       -> 201 { venture, openQuestions?, scopeError? }
     GET    /ventures/:id                               -> { venture, scenarios?, counts?,
                                                             latestModel?, latestRun? }
     POST   /ventures/:id/runs   { kind }               -> 202 { runId, phases?, alreadyRunning? }
@@ -78,6 +81,20 @@
 <link rel="stylesheet" href="/shared/ui/css/app-view.css" />
 <script src="/shared/ui/js/app-view.js"></script>
 <script>
+/** A name or raw idea can be saved without any of the qualitative scope fields. */
+function ventureHasProductScope(venture) {
+  var spec = venture && venture.spec || {};
+  var text = [spec.productClass, spec.customer, spec.positioning];
+  return text.concat(Array.isArray(spec.constraints) ? spec.constraints : []).some(function (value) {
+    return typeof value === 'string' && !!value.trim();
+  });
+}
+
+function ventureDisplayStage(venture) {
+  var stage = venture.stage || 'scoped';
+  return stage === 'scoped' && !ventureHasProductScope(venture) ? 'Idea saved' : stage;
+}
+
 (function () {
   var A = window.AppView; if (!A) return;
   var OPTS = { credentials: 'same-origin', headers: { Accept: 'application/json' } };
@@ -110,7 +127,7 @@
   }
   function portfolioRow(x) {
     var v = x.v, d = x.d, m = d && d.latestModel, cov = d && d.coverage, p = m && POSTURE[m.posture];
-    return { cells: [v.name || 'Untitled venture', cap(v.stage), A.day(v.targetLaunchDate),
+    return { cells: [v.name || 'Untitled venture', cap(ventureDisplayStage(v)), A.day(v.targetLaunchDate),
       !d ? { text: 'Could not load', tone: 'bad' } : cov && cov.totalAssumptions ? A.pct(cov.estimatePct, true) : 'No assumptions',
       !d ? '—' : m ? { text: p ? p[0] : cap(m.posture), tone: p ? p[1] : null } : 'No model yet',
       m ? (m.canPublish ? { text: 'Publishable', tone: 'ok' } : { text: 'Will not publish', tone: 'bad' }) : '—',
@@ -1073,7 +1090,9 @@
       $('newCard').hidden = true;
       $('n_idea').value = ''; $('n_name').value = ''; $('n_date').value = '';
       var v = (r && r.venture) || r;
-      if (r && r.openQuestions && r.openQuestions.length) {
+      if (!ventureHasProductScope(v)) {
+        toast('Idea saved. The product scope is still empty.');
+      } else if (r && r.openQuestions && r.openQuestions.length) {
         toast('Scoped. ' + r.openQuestions.length + ' open question(s) recorded.', 'ok');
       } else { toast('Scoped.', 'ok'); }
       return loadVentures().then(function () { if (v && v.id) return selectVenture(v.id); });
@@ -1250,7 +1269,7 @@
   function renderRail() {
     var html = S.ventures.map(function (v) {
       var on = v.id === S.ventureId ? ' on' : '';
-      var meta = [v.stage || 'scoped', v.updatedAt ? String(v.updatedAt).slice(0, 10) : ''].filter(Boolean).join(' · ');
+      var meta = [ventureDisplayStage(v), v.updatedAt ? String(v.updatedAt).slice(0, 10) : ''].filter(Boolean).join(' · ');
       return '<button class="vitem' + on + '" type="button" data-vid="' + esc(v.id) + '">' +
              '<b>' + esc(v.name || v.ideaText || 'Untitled venture') + '</b>' +
              '<span class="meta">' + esc(meta) + '</span></button>';
@@ -1345,8 +1364,8 @@
     var m = S.model;
     var blockers = m ? (m.issues || []).filter(function (i) { return i.severity === 'block'; }) : [];
     var stages = [
-      { t: 'Scope', ok: !!S.venture,
-        need: 'Describe the idea and let the strategist turn it into a product spec.' },
+      { t: 'Scope', ok: ventureHasProductScope(S.venture),
+        need: S.venture ? 'Idea saved. The product scope is still empty.' : 'Describe the idea and let the strategist turn it into a product spec.' },
       { t: 'Assumptions', ok: S.assumptions.length > 0,
         need: 'No assumptions registered yet. Run the analysts, or add your own — every number needs one.' },
       { t: 'Model', ok: !!m,

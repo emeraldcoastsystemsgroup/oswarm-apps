@@ -10,10 +10,11 @@
 # 5 | maintainer@emeraldcoastsystemsgroup.com | The Business screen's concierge is the required member email-summarizer's communications-bot (imported under dependencies.required.bots), which reads the person's own mail and calendar - the schedule this page leads with - instead of the platform general-bot, which had no Business data and answered "As an AI, I don't have access". Guarded by scripts/check-store-bots.test.mjs.
 # 6 | maintainer@emeraldcoastsystemsgroup.com | 1.0.4: Social's Compose and Workspace are one application (social 1.7.0); the Business screen's social card mounts surface social-workspace, which opens on Compose and carries the company audience view.
 # 7 | maintainer@emeraldcoastsystemsgroup.com | 1.0.5: requires and maps only applications the public catalog or the kernel platform ships. 1.0.4 required four applications that live only in the private store and mapped their roles in all three templates and mounted its federal surface, so a kernel with the required-member check (crates/packages/src/loader/local.rs check_dependencies) refused this experience on every installation without the private store (the trial, 2026-11-16). Those four roles move to the private store's own Federal experience, which an installation that carries the private store assigns separately. Templates staff, manager and specialist are version 4: an assignment of version 3 grants less than was approved, so the kernel holds it for an administrator's review instead of carrying it over. Guard: scripts/app-dependency-declarations.test.mjs.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.0.6: register the signed-in project and Work assistant replay.
 name: business-experience
 displayName: Business
 description: Your schedule, projects, documents and explicitly connected business applications.
-version: 1.0.5
+version: 1.0.6
 status: active
 suite: ai-productivity
 rating:

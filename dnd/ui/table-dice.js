@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 2026-07-21 22:15:31 | roger.murphy@emeraldcoastsystemsgroup.com  | Present every exact authoritative die in event order, deduplicate persisted roll events, and keep initiative and turn progression behind the full visible queue.
  * 2026-07-23 09:30:00 | roger.murphy@emeraldcoastsystemsgroup.com  | Produce optional exact spoken dice, modifier, AC/DC, and outcome summaries.
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Give authoritative dice a focus target and wait for an opening cinematic to clear before painting them.
  */
 
 'use strict';
@@ -267,6 +268,9 @@ function landCombatDie(item, die, number, verdict) {
 function renderCombatDie(item) {
   const fact = item.fact, fixed = fact.face == null;
   const element = document.createElement('div'); element.className = 'dicebox combat-dice-box';
+  element.tabIndex = -1;
+  element.setAttribute('role', 'status');
+  element.setAttribute('aria-label', combatFactTitle(fact));
   element.innerHTML = `<div class="dice-ask">${esc(combatFactTitle(fact))} - everyone sees the same die</div><div class="die${fixed ? '' : ' tumble'}"><span class="dnum">${fixed ? fact.roll.total : fact.sides}</span></div><div class="dice-mod">${esc(combatFactModifier(fact))}</div><div class="dice-verdict"></div>`;
   item.element = element; $('stage').appendChild(element);
   const die = element.querySelector('.die'), number = element.querySelector('.dnum');
@@ -289,7 +293,7 @@ function drainCombatDice() {
     clearCombatDieTimers(combatDiceCurrent);
     combatDiceQueue.unshift(combatDiceCurrent); combatDiceCurrent = null; combatDieActive = false;
   }
-  if (combatDieActive || stage.querySelector('.dicebox')) { scheduleCombatDieDrain(300); return; }
+  if (combatDieActive || stage.querySelector('.dicebox, .intro')) { scheduleCombatDieDrain(300); return; }
   const next = combatDiceQueue.shift();
   if (!next) return;
   combatDieActive = true; combatDiceCurrent = next; renderCombatDie(next);

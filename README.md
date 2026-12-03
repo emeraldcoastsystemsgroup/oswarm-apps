@@ -63,7 +63,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 
 | App | Folder | Version | Status | What it is |
 |---|---|---|---|---|
-| **Business** | [`business-experience/`](business-experience/) | 1.0.5 | ready | Your schedule, projects, documents and explicitly connected business applications. |
+| **Business** | [`business-experience/`](business-experience/) | 1.0.6 | ready | Your schedule, projects, documents and explicitly connected business applications. |
 | **Calling Assistant** | [`calling-assistant/`](calling-assistant/) | 0.1.15 | ready | Configurable phone tasks with a reusable tool, operator bot, workflow, audio tests and call reports. |
 | **Capability Ideation** | [`capability-ideation/`](capability-ideation/) | 1.0.2 | ready | Turn a business process brief into a proposal with inputs, steps, connections to verify, and a measure of success. |
 | **Intelligent Communication** | [`email-summarizer/`](email-summarizer/) | 1.8.5 | ready | Your inbox, calendar, social channels and day in one surface. |
@@ -91,7 +91,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 |---|---|---|---|---|
 | **Career Coaching** | [`career-coaching/`](career-coaching/) | 0.1.3 | pending | Share a summary of your job search with your career coach for a few days, and stop sharing whenever you like. |
 | **Intelligent Career** | [`career-hunter/`](career-hunter/) | 1.80.32 | ready | Search employers' public job feeds, score selected recent openings against your private career profile, and save jobs to your board. |
-| **Classroom** | [`classroom-experience/`](classroom-experience/) | 1.0.6 | ready | Classwork, class schedules and personal learning through existing school roles and roster rules. |
+| **Classroom** | [`classroom-experience/`](classroom-experience/) | 1.0.7 | ready | Classwork, class schedules and personal learning through existing school roles and roster rules. |
 | **Intelligent Career** | [`intelligent-career/`](intelligent-career/) | 1.1.14 | ready | One front door for your job search: the board, search, resume and strengthen tools, your profile picture, and your LinkedIn and Facebook presence — with a setup page that shows what is connected and what still needs you. |
 | **Job Apply** | [`job-apply/`](job-apply/) | 1.2.0 | ready | Choose which connected device Career and Jarvis use when applying to jobs. |
 | **Ambient Recall** | [`person-model/`](person-model/) | 1.2.8 | pending | Ask what someone said across your own ambient transcripts, maintain your continuously learned personal profile (identity, address, contact details, preferences, and household facts), and build Eavesdrop Business Cards for people in your conversations — exact counts, verbatim quoted receipts with assistant-voice playback, open asks and commitments beside their source quotes, per-person consent controls, and weekly topic trends. |
@@ -110,7 +110,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Kalshi Prediction Markets** | [`kalshi/`](kalshi/) | 1.10.6 | ready | Browse Kalshi's open event contracts with a verdict on every one, and ask the quant why a bet is bad or good. |
 | **Payroll** | [`payroll/`](payroll/) | 2.4.3 | ready | Run payroll for your team, ADP-style, then pay, file and RECONCILE from the same place. |
 | **Sports Edge** | [`sports-edge/`](sports-edge/) | 0.12.6 | ready | Follow a team and really know its next game. |
-| **Venture Plan** | [`venture-plan/`](venture-plan/) | 1.5.8 | ready | Turn an idea into the venture document set a real decision needs — bill of materials, landed cost, channel margin, profit, cash and working capital, schedule, org, funding ask. |
+| **Venture Plan** | [`venture-plan/`](venture-plan/) | 1.5.9 | ready | Turn an idea into the venture document set a real decision needs — bill of materials, landed cost, channel margin, profit, cash and working capital, schedule, org, funding ask. |
 
 ### AI Creative
 
@@ -122,7 +122,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Camera Ops** | [`camera/`](camera/) | 1.2.10 | ready | Remote camera control — connect to a GoPro (and other Wi-Fi/USB cameras) and drive it: start/stop recording, take photos, switch modes, change settings, and run a low-latency preview. |
 | **Create** | [`create/`](create/) | 1.20.11 | ready | Generate a picture from a sentence, or draw one in editable layers. |
 | **Creative Studio** | [`creative-studio/`](creative-studio/) | 1.5.3 | ready | Edit and save story briefs and selectable storyboard scenes, with revision history, an AI partner and real editing handoffs. |
-| **Dungeon Master** | [`dnd/`](dnd/) | 0.22.13 | ready | Play D&D with an AI Dungeon Master on a cinematic shared board: claimed heroes and visible AI companions follow an explicit move, action, target, dice, result, and advance loop with natural narration, saved characters, multiplayer join codes, playback, and rewind. |
+| **Dungeon Master** | [`dnd/`](dnd/) | 0.22.14 | ready | Play D&D with an AI Dungeon Master on a cinematic shared board: claimed heroes and visible AI companions follow an explicit move, action, target, dice, result, and advance loop with natural narration, saved characters, multiplayer join codes, playback, and rewind. |
 | **Game Show** | [`game-show/`](game-show/) | 0.13.3 | ready | AI game night that plays like the real TV show. |
 | **Games** | [`games/`](games/) | 1.1.3 | ready | A focused cockpit toolbar with direct launchers for the AI Dungeon Master and Game Show. |
 | **LoRA Studio** | [`lora/`](lora/) | 1.10.14 | ready | Owned character identity and dataset captions with in-place editing, worker-confirmed synchronization and guarded training. |

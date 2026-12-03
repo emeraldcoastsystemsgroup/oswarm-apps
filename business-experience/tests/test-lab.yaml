@@ -3,6 +3,7 @@
 # SEQ                 | AUTHOR                      | DESCRIPTION
 # -----------------------------------------------------------------------------
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Register readiness and isolated source checks; deployed acceptance remains separate.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Register exact signed-in Business project and assistant replay.
 version: 1
 cases:
   - id: package-readiness
@@ -95,4 +96,31 @@ cases:
     limits:
       timeoutMs: 90000
       maxMemoryMb: 512
+    installation: never
+  - id: native-work-shelf-browser
+    name: Open a Business project and reopen a private Work assistant answer
+    purpose: Exercise actual project and assistant reads from the Business workspace with separate signed-in Staff people.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/business-native-work-shelf-browser.mjs
+    expected:
+      - BUSINESS-NATIVE-WORK-SHELF-001 reads the task shelf, tickets and assistant overview as an ordinary Staff member.
+      - Projects opens the owned description with the exact Cockpit link.
+      - The Work assistant saves the reply and reopens the exact conversation after reload.
+      - Another Staff member sees neither the project nor its owner's private answer.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-business-staff-and-loopback-assistant
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close both browser contexts and retire the disposable database and session journal.
+    limits:
+      timeoutMs: 110000
     installation: never

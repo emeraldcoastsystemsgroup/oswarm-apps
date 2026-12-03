@@ -4,6 +4,7 @@
 # -----------------------------------------------------------------------------
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Register readiness and isolated source checks; deployed acceptance remains separate.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | Register surface-labels: every composed surface has its own tab label (sweep 10: two tabs were labelled Classroom).
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Register the real teacher-to-learner classwork and calendar workflow.
 version: 1
 cases:
   - id: package-readiness
@@ -116,4 +117,30 @@ cases:
       mode: none
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: native-classwork-browser
+    name: Post dated classwork and keep it inside the class
+    purpose: Verify the real Classroom teacher form, the enrolled learner’s classwork and calendar, and isolation from a learner outside the class.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/classroom-native-classroom-browser.mjs
+    expected:
+      - CLASSROOM-NATIVE-CLASSWORK-001 uses the Teacher template and the configured synthetic school role to post one dated assignment at phone size.
+      - The browser displays the saved classwork. An enrolled Learner sees it in Classroom and receives its linked event in the class calendar.
+      - A different Learner has an empty classwork list and receives no event from that class.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-classroom-with-migrated-school
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser sessions and retire the school fixture database and session journal.
+    limits:
+      timeoutMs: 90000
     installation: never

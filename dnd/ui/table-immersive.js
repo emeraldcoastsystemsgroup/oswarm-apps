@@ -10,6 +10,7 @@
  * 2026-10-10 00:00:00 | maintainer@emeraldcoastsystemsgroup.com     | The rail portrait asks only for bundled art (tokenArtUrl); a token without it shows the plain portrait frame.
  * 2026-11-06 08:15:00 | maintainer@emeraldcoastsystemsgroup.com     | UX audit 2026-11-06 (dnd-table): the HUD's More menu (Timeline, Help, DM Settings, Full screen) opens from ⋯ More and closes on an item, an outside press or Escape; DM & Story keeps its name and reports aria-pressed, so the drawer's ✕ is its one close control; Full screen is plain words (phone fonts have no ⛶).
  * 2026-11-25 14:40:00 | maintainer@emeraldcoastsystemsgroup.com     | Display active concentration, condition, reaction, and effective AC badges in the right gameplay rail.
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Keep keyboard and assistive focus on the visible campaign opening or combat die and restore table controls afterward.
  */
 
 'use strict';
@@ -128,9 +129,51 @@ function wireMoreMenu() {
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !menu.classList.contains('hidden')) { setMoreMenu(false); $('moreBtn').focus(); } });
 }
 
+/** @description Remove only the covered branches of the tabletop from keyboard and assistive access. */
+function lockPresentationBackground(surface, locked) {
+  for (let branch = surface; branch.id !== 'app'; branch = branch.parentElement) {
+    for (const sibling of branch.parentElement.children) {
+      if (sibling === branch || sibling.inert) continue;
+      sibling.inert = true;
+      locked.add(sibling);
+    }
+  }
+}
+
+function restorePresentationFocus(previous) {
+  if (!document.hasFocus()) return;
+  if (previous?.getClientRects().length) previous.focus({ preventScroll: true });
+  if (document.activeElement !== document.body) return;
+  const overlay = $('overlay');
+  const fallback = overlay.classList.contains('hidden') ? $('moreBtn')
+    : overlay.querySelector('#playbackClose, button:not([disabled])');
+  fallback?.focus({ preventScroll: true });
+}
+
+/** @description Match focus to the top stage surface even when sync removes it directly. */
+function wirePresentationFocus() {
+  const stage = $('stage'), locked = new Set();
+  let surface = null, previous = null;
+  new MutationObserver(() => {
+    const next = stage.querySelector(':scope > .combat-dice-box') || stage.querySelector(':scope > .intro');
+    if (next === surface) {
+      if (next) lockPresentationBackground(next, locked);
+      return;
+    }
+    if (!surface) previous = document.activeElement;
+    locked.forEach(element => { element.inert = false; });
+    locked.clear();
+    surface = next;
+    if (!surface) { restorePresentationFocus(previous); previous = null; return; }
+    lockPresentationBackground(surface, locked);
+    if (document.hasFocus()) (surface.querySelector('.intro-skip') || surface).focus({ preventScroll: true });
+  }).observe(stage, { childList: true });
+}
+
 /** @description Install discoverable gameplay rail, chat, full-screen, and Escape controls. */
 function wireImmersiveTable() {
   wireMoreMenu();
+  wirePresentationFocus();
   $('fullscreenBtn').onclick = () => void toggleImmersiveTable();
   $('storyBtn').onclick = () => {
     const open = !$('story').classList.contains('open');

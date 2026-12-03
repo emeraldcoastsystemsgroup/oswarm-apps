@@ -51,6 +51,7 @@
 # 2026-11-26 01:55:00 | maintainer@emeraldcoastsystemsgroup.com    | 0.22.10 (Roadmap #1, game-neutral tabletop runtime): extract game-neutral lib/tabletop-runtime.js behind a versioned GameDefinition v1 contract and session/seat/turn/shared-roll/story/media/rewind delegation loops with zero D&D-specific rules or imports, register D&D 5e SRD (dnd-5e-srd) as the first ruleset pack in lib/dnd-ruleset-pack.js, expose authenticated read-only GET /api/dnd/runtime under the existing /api/dnd mount, and prove runtime neutrality with a synthetic starship-skirmish second pack and static leakage guard. No new route mounts, schema migrations, or permission changes.
 # 2026-11-28 01:45:00 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
 # 2026-12-01 11:42:00 | maintainer@emeraldcoastsystemsgroup.com | 0.22.12: repair native join-by-code and distinguish matching saved campaign titles.
+# 1 | maintainer@emeraldcoastsystemsgroup.com | 0.22.14: retain focus on the visible opening and initiative before returning it to the table.
 # 2026-12-02 07:13:00 | maintainer@emeraldcoastsystemsgroup.com | 0.22.13: use protected exact campaign attachments for Timeline Playback recaps.
 #
 # ─────────────────────────────────────────────────────────────────────────────
@@ -99,7 +100,7 @@ description: >-
   companions follow an explicit move, action, target, dice, result, and advance loop with
   natural narration, saved characters, multiplayer join codes, playback, and rewind. Open SRD
   5.1 (CC-BY).
-version: 0.22.13
+version: 0.22.14
 
 # ADR-139 wave 2 — "Send to…" destination (open mode): a D&D Beyond PDF or JSON export from
 # anywhere in the swarm imports through the table's existing lane and lands in My Characters.

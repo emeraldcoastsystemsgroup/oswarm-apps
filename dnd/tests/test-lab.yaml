@@ -29,6 +29,7 @@
 # 25 | maintainer@emeraldcoastsystemsgroup.com | 0.22.10: register tabletop-runtime (unit) for game-neutral TabletopRuntime contract validation, zero-D&D-leakage guard, D&D 5e SRD pack execution, synthetic starship-skirmish second pack proof, and read-only GET /api/dnd/runtime.
 # 26 | maintainer@emeraldcoastsystemsgroup.com | Register native-compatible join admission and distinguish same-title saved campaigns in the browser UX case.
 # 27 | maintainer@emeraldcoastsystemsgroup.com | Under replay-export, check exact protected binary transfers for readable Markdown, HTML and JSON.
+# 28 | maintainer@emeraldcoastsystemsgroup.com | Register the signed-in campaign opening and Timeline focus browser guard.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -560,4 +561,30 @@ cases:
       mode: none
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: opening-focus-browser
+    name: Keep keyboard focus on the campaign opening and initiative
+    purpose: Exercise the actual signed-in D&D opening, initiative and Timeline from a disposable campaign.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/browser/dnd-opening-focus-browser.mjs
+    expected:
+      - CATALOG-DND-TIMELINE-OPENING-002 focuses the cinematic Skip control and keeps covered table controls out of keyboard and assistive access.
+      - An authoritative initiative die owns focus while painted over the tabletop.
+      - After initiative the keyboard can open Timeline again and read the current saved board.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-dnd-host
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Quit the browser and retire the isolated campaign database and session journal.
+    limits:
+      timeoutMs: 110000
     installation: never

@@ -39,6 +39,7 @@
  * 2026-11-25 18:00:00 | maintainer@emeraldcoastsystemsgroup.com     | Synchronize live per-campaign cutaway budget indicators across campaign creation, resume, and menu exit.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
  * 2026-12-01 11:42:00 | maintainer@emeraldcoastsystemsgroup.com | Show the local creation date for same-title saved campaigns beside their Resume and More controls.
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Give the opening cinematic an accessible name so the focused Skip control has context.
  */
 
 'use strict';
@@ -80,6 +81,9 @@ function runIntroCards(cards, onDone, ms) {
   if (_introEl && _introEl._finish) _introEl._finish(true);
   else if (_introEl) _introEl.remove();
   const el = document.createElement('div'); el.className = 'intro'; _introEl = el;
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', 'Campaign opening');
   el.innerHTML = `<div class="intro-stage"></div><button class="big ghost intro-skip">Skip ▸</button>`;
   $('stage').appendChild(el);
   const stagebox = el.querySelector('.intro-stage');

@@ -31,6 +31,7 @@
 # 27 | maintainer@emeraldcoastsystemsgroup.com | 1.5.7: register venture-quote-inbox and venture-quote-inbox-browser suites, expect 14 tables in schema-bootstrap-postgres, and update rebaseline-live-acceptance pin to venture-plan 1.5.7.
 # 28 | maintainer@emeraldcoastsystemsgroup.com | 1.5.8: register APP-VENTURE-DOCX-STABLE-SHARE-001 and update the live installation pin.
 # -----------------------------------------------------------------------------
+# 29 | maintainer@emeraldcoastsystemsgroup.com | Register real Native analyst recovery and scope feedback.
 version: 1
 cases:
   - id: package-readiness
@@ -1294,4 +1295,56 @@ cases:
     limits:
       timeoutMs: 60000
       maxMemoryMb: 512
+    installation: never
+  - id: native-analyst-resume-browser
+    name: Resume an interrupted Venture Plan analyst and reopen its computed document
+    purpose: Scope a real disposable venture, identify the cut-off Operations reply, resume it and reopen the private saved model's document.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/venture-native-analyst-browser.mjs
+    expected:
+      - APP-VENTURE-ANALYST-RESUME-002 leaves the completed bill of materials and market phases intact after an interrupted Operations reply.
+      - The next run completes Operations and the computed logistics document reopens with the exact saved model value.
+      - A different signed-in member sees neither the venture, the run, nor its documents.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-venture-analyst
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser and remove the disposable ventures, sessions and database.
+    limits:
+      timeoutMs: 125000
+    installation: never
+  - id: native-scope-status-browser
+    name: Save the raw idea and report when the product scope is empty
+    purpose: Check real console and portfolio fallback when scoping is refused or returns an empty product spec.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/venture-native-analyst-browser.mjs
+    expected:
+      - APP-VENTURE-SCOPE-STATUS-001 tells the member that the idea saved and the scope is empty on either outcome.
+      - Reload reopens the exact saved idea, leaves the Scope step open and keeps Run the analysts available.
+      - The company portfolio labels the same owned venture Idea saved.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-venture-scope-fallback
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser and remove the disposable ventures, sessions and database.
+    limits:
+      timeoutMs: 125000
     installation: never

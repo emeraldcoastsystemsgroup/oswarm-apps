@@ -18,6 +18,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | The sell-through row's plan side is the share the plan's demand sells, min(demand.units, planned run) / planned run, not a fixed 100%: the package engine's own fixture with conservative demand 400 on a 1,000 run loses $5,469.34, needs 51.1% and sells 40%, and the row printed "+48.9% headroom". A threshold above 100% reads "impossible"; a missing demand or run figure shows no plan value instead of a made-up one.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Step 4 with documents stored and a model that will not publish says the documents are rendered and marked not publishable until the blockers clear; live it said "must clear before a document renders" while all 17 documents opened.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.5.3, UX audit venture-plan--venture-home: renderHeader also records the one status line's parts (posture, guessed figures, quoted assumptions, unsourced inputs, publish state) in S.statusParts, the same counts the posture tiles under the info button show.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Supply the real scope predicate and a scoped idea to the documents-blocked fixture.
  */
 'use strict';
 
@@ -41,7 +42,7 @@ function fnSource(name) {
 }
 
 const HELPERS = ['esc', 'isNum', 'group', 'usd', 'roundHalfUp', 'pctOfBps', 'pctOfRatio', 'count', 'fmtUnit', 'fmtLoose',
-  'figConfidence', 'findAssumption', 'pstat', 'postureWord', 'postureNote', 'documentsBlockedNeed'];
+  'figConfidence', 'findAssumption', 'pstat', 'postureWord', 'postureNote', 'documentsBlockedNeed', 'ventureHasProductScope'];
 const UNDER_TEST = ['parseWarnings', 'figValue', 'provenanceCounts', 'invRow', 'sellThroughRow', 'renderInversionCard', 'renderHeader', 'renderStages'];
 
 /** The page's functions bound to a state object and stub elements. */
@@ -159,7 +160,7 @@ test('stored "[severity] where: message" warnings are issues, so the refused mod
 
 test('the header and the stage strip agree with the issues and the guessed chips', () => {
   const model = { figures: FIGURES, posture: 'estimate', canPublish: false, traceability: { byConfidence: { low: 4 } }, issues: page({}).fns.parseWarnings(WARNINGS) };
-  const S = { venture: { name: 'Reading light' }, ventureId: 'v1', model, assumptions: ASSUMPTIONS, documents: [] };
+  const S = { venture: { name: 'Reading light', spec: { productClass: 'Desk accessory' } }, ventureId: 'v1', model, assumptions: ASSUMPTIONS, documents: [] };
   const { fns, els } = page(S);
   fns.renderHeader();
   assert.match(els.publishBanner.innerHTML, /This model will not publish\.<\/b> 1 blocking issue\(s\)/);
