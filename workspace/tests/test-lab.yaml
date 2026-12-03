@@ -1,0 +1,24 @@
+# CHANGE LOG
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register signed-in member navigation and private Files access.
+version: 1
+cases:
+  - id: native-member-files-browser
+    name: Switch among Home Workspace apps and download an owned file
+    purpose: Verify the signed-in Home Workspace ribbon and an exact private file download at phone and desktop widths.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/native-workspace-files-browser.mjs]
+    expected:
+      - HOME-WORKSPACE-NATIVE-FILES-001 opens Smart Home first, then Switchboard, Social, Career and Video Studio through the group.
+      - The group navigation remains available after My jobs in Cockpit and the Native shell. Dedicated Career keeps its own navigation in both shells.
+      - Files filters two owned files, previews the PNG and downloads the same bytes at both widths.
+      - A second Workspace user cannot list or download the first user's file. A signed-in outsider cannot open the Workspace profile.
+    prerequisites: [runner:node, runner:playwright, browser:chromium, fixture:disposable-native-home-workspace]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser and retire the fixture people, grants, credential journal and database.
+    limits: { timeoutMs: 135000 }
+    installation: never

@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Exercise the host contract for dedicated and borrowed Career pages.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01: Recruiters is its own section of the bar, next to My jobs (was under Profile & contacts).
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Both host shells yield their retired rail to the shared in-app concierge, scoped only to the exact Career frame.
  * -----------------------------------------------------------------------------
@@ -145,12 +146,30 @@ test('a query for the cockpit is percent-encoded with no plus sign, and empty va
   assert.match(query, /^[A-Za-z0-9_.~%-]+=[A-Za-z0-9_.~%-]*(?:&[A-Za-z0-9_.~%-]+=[A-Za-z0-9_.~%-]*)*$/, 'the shape the cockpit passes on');
 });
 
+test('Career takes over only an explicitly dedicated cockpit or native application', () => {
+  function host(search, { native = false, cockpit = true } = {}) {
+    return {
+      top: {}, self: {}, frameElement: { id: native ? 'active-app-frame' : '' },
+      parent: { location: { search }, document: { querySelector: () => cockpit ? {} : null } },
+    };
+  }
+  assert.equal(frame.hostKind(host('?app=career-hunter')), 'cockpit');
+  assert.equal(frame.hostKind(host('?profile=intelligent-career')), 'cockpit');
+  assert.equal(frame.hostKind(host('?app=intelligent-career', { native: true, cockpit: false })), 'native');
+  assert.equal(frame.hostKind(host('?app=workspace')), 'borrowed');
+  assert.equal(frame.hostKind(host('?app=workspace', { native: true, cockpit: false })), 'borrowed');
+  assert.equal(frame.hostKind(host('?screen=career-board')), 'borrowed');
+  assert.equal(frame.hostKind(host('', { cockpit: false })), 'other');
+  const top = {};
+  assert.equal(frame.hostKind({ top, self: top }), 'top');
+});
+
 test('the cockpit\'s chrome is hidden only while it is showing a Career page', () => {
   const css = frame.hostStyle();
-  const scope = 'body:has(.tool-view-container > iframe[src^="/api/career-hunter/"])';
+  const scope = 'body:has(.tool-view-container > iframe[data-career-dedicated])';
   for (const rule of css.split('}').map((part) => part.trim()).filter(Boolean)) {
     // Commas inside :is(...) and :has(...) belong to one selector.
-    for (const selector of rule.split('{')[0].split(/,(?![^()]*\))/)) assert.ok(selector.trim().startsWith(scope) || selector.trim().startsWith('body:has(#active-app-frame[src^="/api/career-hunter/"])'), selector.trim().slice(0, 80));
+    for (const selector of rule.split('{')[0].split(/,(?![^()]*\))/)) assert.ok(selector.trim().startsWith(scope) || selector.trim().startsWith('body:has(#active-app-frame[data-career-dedicated])'), selector.trim().slice(0, 80));
   }
   for (const part of ['.header-bar', '#ribbonContainer', '.status-bar', '.chat-panel', '.tool-view-header']) assert.ok(css.includes(scope + ' ' + part), part);
   assert.equal(/ \.chat-panel(?![.\w-])/.test(css), true, 'the retired rail yields to the shared Career assistant');

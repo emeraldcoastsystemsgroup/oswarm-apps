@@ -68,11 +68,11 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Capability Ideation** | [`capability-ideation/`](capability-ideation/) | 1.0.2 | ready | Turn a business process brief into a proposal with inputs, steps, connections to verify, and a measure of success. |
 | **Intelligent Communication** | [`email-summarizer/`](email-summarizer/) | 1.8.5 | ready | Your inbox, calendar, social channels and day in one surface. |
 | **Fantasy Football** | [`fantasy-football/`](fantasy-football/) | 0.4.5 | ready | Manage the fantasy football team you actually have. |
-| **Feeds** | [`feeds/`](feeds/) | 1.2.7 | ready | Your connected message feeds in one place — live stream, activity trends, hot channels, and trending topics over your own Slack messages. |
+| **Feeds** | [`feeds/`](feeds/) | 1.2.8 | ready | Your connected message feeds in one place — live stream, activity trends, hot channels, and trending topics over your own Slack messages. |
 | **Identity Hub** | [`identity/`](identity/) | 1.2.10 | ready | Every account you've connected, in one place — click to jump straight into Gmail, LinkedIn, your smart-home app, and more, reconnect a login that's expired, or connect a new one. |
 | **Intelligent Sports** | [`intelligent-sports/`](intelligent-sports/) | 1.0.5 | ready | One front door for sport. |
 | **Marketing Engine** | [`marketing-engine/`](marketing-engine/) | 0.6.11 | ready | Takes a built Open Swarm product to traffic, users, and revenue: campaign board with stage-gated intake, per-channel consent (explicit opt-in, default OFF), UTM-tagged links, a deterministic metrics scorecard, experiment registry, budget proposals a human approves, and weekly review tickets worked by inline concierge bots only after human approval. |
-| **Marketing** | [`marketing-suite/`](marketing-suite/) | 1.1.4 | ready | One front door for taking a product to market. |
+| **Marketing** | [`marketing-suite/`](marketing-suite/) | 1.1.5 | ready | One front door for taking a product to market. |
 | **Orbit** | [`orbit-experience/`](orbit-experience/) | 1.1.8 | ready | Explore your admitted applications, relationships and recent work in the Orbit map. |
 | **Payments** | [`payments/`](payments/) | 1.1.6 | ready | Take payments through your own Stripe, Square or PayPal account. |
 | **Phone & Device Control** | [`phone-control/`](phone-control/) | 1.20.5 | pending | Unified live-image console for computers (pointer in touch or mouse mode, keyboard, special keys, monitors, file transfer, clipboard, lock on end), RDP host setup with a port check, Android phones and Fire TV / Android TV over Wi-Fi, and iPhone AirPlay screen mirroring (UxPlay) with calibrated Bluetooth pointer & keyboard (OSHAL-KB), dedicated Phone/TV and Connection Concierge, screenshots, session recordings, quality presets, chat and whiteboard overlays. |
@@ -90,7 +90,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | App | Folder | Version | Status | What it is |
 |---|---|---|---|---|
 | **Career Coaching** | [`career-coaching/`](career-coaching/) | 0.1.3 | pending | Share a summary of your job search with your career coach for a few days, and stop sharing whenever you like. |
-| **Intelligent Career** | [`career-hunter/`](career-hunter/) | 1.80.34 | ready | Search employers' public job feeds, score selected recent openings against your private career profile, and save jobs to your board. |
+| **Intelligent Career** | [`career-hunter/`](career-hunter/) | 1.80.35 | ready | Search employers' public job feeds, score selected recent openings against your private career profile, and save jobs to your board. |
 | **Classroom** | [`classroom-experience/`](classroom-experience/) | 1.0.7 | ready | Classwork, class schedules and personal learning through existing school roles and roster rules. |
 | **Intelligent Career** | [`intelligent-career/`](intelligent-career/) | 1.1.14 | ready | One front door for your job search: the board, search, resume and strengthen tools, your profile picture, and your LinkedIn and Facebook presence — with a setup page that shows what is connected and what still needs you. |
 | **Job Apply** | [`job-apply/`](job-apply/) | 1.2.0 | ready | Choose which connected device Career and Jarvis use when applying to jobs. |
@@ -153,7 +153,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Spaces** | [`spaces/`](spaces/) | 0.10.4 | ready | Turn a real space into an explorable 3D scene. |
 | **Spotify** | [`spotify/`](spotify/) | 1.1.10 | ready | AI music concierge — search your Spotify, see what's playing and your playlists, get recommendations from your taste, and build playlists on your account. |
 | **Travel** | [`travel/`](travel/) | 1.3.8 | ready | AI travel concierge (ADR-059) — search flights through Duffel, see an honest price read from the swarm's shared price history, watch routes for a fare drop, and book via a deep-link handoff. |
-| **Home Workspace** | [`workspace/`](workspace/) | 1.0.1 | ready | One home ribbon for Smart Home, Switchboard, Social, Intelligent Career, Storage and Video Studio. |
+| **Home Workspace** | [`workspace/`](workspace/) | 1.0.2 | ready | One home ribbon for Smart Home, Switchboard, Social, Intelligent Career, Storage and Video Studio. |
 | **Kid Lens** | [`youtube-kids/`](youtube-kids/) | 1.4.2 | ready | Upload your YouTube Takeout watch history for each child in your household (up to 8 profiles) and get a parent-friendly brief on what each kid is into — top interests, what the unfamiliar channels actually are, gift ideas, and conversation openers. |
 
 ### AI Engineering

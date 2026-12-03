@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 17 | maintainer@emeraldcoastsystemsgroup.com | Keep the host navigation when another workspace borrows a Career page.
  * 16 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01 (recruiters sat under Profile & contacts, beside the LinkedIn profile and photo, far from the person's jobs): Recruiters is its own section of the bar, next to My jobs.
  * 15 | maintainer@emeraldcoastsystemsgroup.com | The Job market frame requests the pipeline counts used by its progress chip without counting New matches.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Shared concierge on Career pages and the native shell; hide the retired host rail and its unformatted application bar, while the résumé document keeps its own assistant.
@@ -208,15 +209,19 @@
   function isQuiet(view) { return QUIET.indexOf(String(view)) !== -1; }
 
   /**
-   * @description Who frames this page: nothing ('top'), the cockpit ('cockpit'), or something else ('other').
+   * @description A dedicated Career shell yields its chrome; another workspace keeps its own navigation.
    * @param {Window} win The page's window.
-   * @returns {'top'|'cockpit'|'other'} The host.
+   * @returns {'top'|'native'|'cockpit'|'borrowed'|'other'} The host.
    */
   function hostKind(win) {
     try {
       if (win.top === win.self) return 'top';
-      if (win.frameElement?.id === 'active-app-frame') return 'native';
-      return win.parent.document.querySelector('.cockpit-body, #ribbonContainer') ? 'cockpit' : 'other';
+      var native = win.frameElement?.id === 'active-app-frame';
+      if (!native && !win.parent.document.querySelector('.cockpit-body, #ribbonContainer')) return 'other';
+      var params = new URLSearchParams(win.parent.location.search);
+      var app = params.get('app') || params.get('profile');
+      if (!PROFILES.includes(app)) return 'borrowed';
+      return native ? 'native' : 'cockpit';
     } catch (_) { return 'other'; }
   }
 
@@ -266,10 +271,11 @@
    * @returns {string} The stylesheet text.
    */
   function hostStyle() {
-    var showing = 'body:has(.tool-view-container > iframe[src^="' + OWN_PREFIX + '"])';
+    // Native can replace the frame's address without replacing its src attribute.
+    var showing = 'body:has(.tool-view-container > iframe[data-career-dedicated])';
     var hidden = ['.header-bar', '.status-bar', '#ribbonContainer', '.ribbon-backdrop', '.chat-panel', '.panel-resize-handle', '.tool-view-header',
       '.zen-exit-btn', '#workspaceNavigation', '#workspaceNavigationMore'];
-    var native = 'body:has(#active-app-frame[src^="' + OWN_PREFIX + '"])';
+    var native = 'body:has(#active-app-frame[data-career-dedicated])';
     var nativeStyle = native + ' :is(#active-app-concierge, .app-focus-bar, #active-app-tools) { display:none !important; } ' +
       native + ' #surface-viewer-card { border:0 !important; border-radius:0 !important; box-shadow:none !important; margin:0 !important; } ';
     return nativeStyle + hidden.map(function (selector) { return showing + ' ' + selector; }).join(', ') + ' { display: none !important; } ' +
@@ -345,6 +351,7 @@
       if (kind !== 'cockpit' && kind !== 'native') return;
       try {
         var host = w.parent.document;
+        w.frameElement.setAttribute('data-career-dedicated', '');
         host.title = BRAND;
         if (host.getElementById(HOST_STYLE_ID) || !host.head) return;
         var style = host.createElement('style');
@@ -479,6 +486,7 @@
       if (kind !== 'cockpit' && kind !== 'native') return;
       try {
         var host = w.parent.document.documentElement;
+        w.frameElement?.removeAttribute('data-career-dedicated');
         if (host.hasAttribute('data-career-inset')) { host.style.removeProperty('--oshal-app-bottom-inset'); host.removeAttribute('data-career-inset'); }
       } catch (_) { /* nothing was set */ }
     }

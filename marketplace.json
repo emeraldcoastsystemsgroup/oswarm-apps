@@ -569,7 +569,7 @@
       "suite": "ai-knowledge",
       "displayName": "Intelligent Career",
       "description": "Search employers' public job feeds, score selected recent openings against your private career profile, and save jobs to your board. Move a selected job to your submission queue, choose any other experience to include, generate and review its r\u00e9sum\u00e9 and cover letter, then approve submission. Prepare for interviews after submitting. Track recorded applications and matching email updates in your private workspace. Your main r\u00e9sum\u00e9 is one record: edit it as a Word document on the My r\u00e9sum\u00e9 page or job by job on Work history, and each shows what the other saved. Work history also holds your expanded experience: the client engagements you did under each job, and your client accounts. One concierge on every page, and through Jarvis, reads and changes anything in Career for you: your saved jobs and applications, your r\u00e9sum\u00e9 and work history, your settings, the companies you want and your recruiters. A change to your r\u00e9sum\u00e9, and anything that spends or sends, waits for your approval, with Undo. The Download my data page lists every role, bullet, skill and history record Career keeps for you, with Download and Print.",
-      "version": "1.80.34",
+      "version": "1.80.35",
       "dependencies": {
         "apps": [],
         "tools": [],
@@ -919,7 +919,7 @@
       "suite": "ai-productivity",
       "displayName": "Feeds",
       "description": "Your connected message feeds in one place \u2014 live stream, activity trends, hot channels, and trending topics over your own Slack messages. Other swarm bots can ask the curator \"what did I miss\" and get a signal-first summary.",
-      "version": "1.2.7",
+      "version": "1.2.8",
       "theme": "ocean",
       "dependencies": {
         "apps": [],
@@ -2175,7 +2175,7 @@
       "suite": "ai-productivity",
       "displayName": "Marketing",
       "description": "One front door for taking a product to market. Marketing is a group with no work of its own: one toolbar that opens its member applications' screens, and a setup page that shows what is armed and what still needs you. Each member does its own work: Marketing Engine the campaign board with its consent gates and weekly scorecard, Switchboard the compose desk and scheduled calendar, Social your social presence and the signals you follow, and Brand Graphics, AI Office and Video Studio the graphics, decks and clips a launch needs.",
-      "version": "1.1.4",
+      "version": "1.1.5",
       "theme": "light-blue",
       "dependencies": {
         "apps": [
@@ -2256,7 +2256,7 @@
       "suite": "ai-home",
       "displayName": "Home Workspace",
       "description": "One home ribbon for Smart Home, Switchboard, Social, Intelligent Career, Storage and Video Studio. Each destination remains owned by its member app.",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "theme": "ocean",
       "dependencies": {
         "apps": [
@@ -2281,6 +2281,7 @@
           "dropbox",
           "github",
           "google-drive",
+          "microsoft",
           "outlook",
           "slack"
         ],
@@ -2311,6 +2312,7 @@
             "dropbox",
             "github",
             "google-drive",
+            "microsoft",
             "outlook",
             "slack"
           ]

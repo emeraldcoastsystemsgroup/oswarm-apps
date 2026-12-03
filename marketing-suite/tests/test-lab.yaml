@@ -1,0 +1,23 @@
+# CHANGE LOG
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register signed-in Marketing group member navigation and access.
+version: 1
+cases:
+  - id: native-member-views-browser
+    name: Open Marketing Suite and its signed-in member pages
+    purpose: Check that the real group toolbar opens the signed-in member's campaign, publishing, creative and optional Feeds screens.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/native-member-views-browser.mjs]
+    expected:
+      - MARKETING-GROUP-NATIVE-ENTRY-001 opens the campaign board, Switchboard Compose and Calendar, and Social Workspace and Accounts on phone and desktop.
+      - Brand Graphics, AI Office and Video Studio open after their named member roles are added. Optional Feeds opens with its own grant.
+      - The group-only account cannot open those four member routes. The ungranted account cannot open the Marketing group.
+    prerequisites: [runner:node, runner:playwright, browser:chromium, fixture:disposable-native-marketing-group]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser and retire the fixture people, grants, credential journal and database.
+    limits: { timeoutMs: 120000 }
+    installation: never

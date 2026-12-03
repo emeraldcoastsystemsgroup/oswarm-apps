@@ -1,6 +1,7 @@
 <!-- CHANGE LOG
 SEQ | AUTHOR | DESCRIPTION
 1 | maintainer@emeraldcoastsystemsgroup.com | The Marketing application group (ADR-141): one front door over the campaign engine, the compose desk, social presence and the creative studios, with a setup page driven by member readiness probes.
+2 | maintainer@emeraldcoastsystemsgroup.com | Explain the named member roles and optional Feeds access verified in Native.
 -->
 # Marketing (marketing-suite) — OSHAL application GROUP
 
@@ -25,14 +26,20 @@ criteria: [`marketing-engine/BACKLOG.md`](../marketing-engine/BACKLOG.md).
 Installing the group resolves every member fail-closed, and a member cannot be uninstalled while
 the group is active.
 
+In Native, a Marketing group grant opens the campaign board, Switchboard Compose and Calendar,
+and Social Workspace and Accounts. Ask your administrator for Brand Graphics Reader, AI Office
+Viewer, and Video Studio Reader access if you need their screens. Your administrator can assign
+additional roles for editing and production. Feeds appears when the optional Feeds app is installed
+and you have access to it.
+
 **Finance is deliberately not a member yet.** Holding a campaign budget as a finance project is
 phase P2 in the spec; until that link exists, making finance a member would force a personal
 finance app on anyone who installs this group.
 
 ## The setup page
 
-The kernel renders it from `setup:`. Each step asks the member's own readiness probe in your
-session, so a step is done only when the member says it is:
+The group declares five steps in `setup:`. Each readiness check uses the signed-in person's own
+member data. If Setup is unavailable in your Cockpit, open the relevant member from the toolbar.
 
 1. **Create your first campaign** — until one exists the daily ingest has no owner and no Monday
    review ticket is produced.

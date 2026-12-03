@@ -4,6 +4,7 @@
  * SEQ | AUTHOR | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Sync now with no Slack connection says so. The COMPILED route (routes/feeds-routes.js, framework imports stubbed, no token for the caller) answers POST /sync with 409 {error:'not connected', detail, connectUrl}, not a 404; the surface's own doSync, run in a sandbox against that answer, a refusal and a success, writes a visible note each time. Before, doSync ignored the status and swallowed errors, so the button changed nothing on screen.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Count all indexed rows including revisited messages and report refused conversations.
  *
  * Dependency-free `node --test` suite (the store-CI contract: plain node, no install).
  */
@@ -74,8 +75,10 @@ test('Sync now shows the not-connected answer, a refusal and a success on screen
   assert.equal(notConnected.button.disabled, false);
   assert.equal((await pressSync([500, { error: 'slack rate limited' }])).text, 'Sync failed: slack rate limited (HTTP 500).');
   const ok = await pressSync([200, { ok: true, stored: 3 }]);
-  assert.equal(ok.text, 'Synced: 3 new messages indexed.');
+  assert.equal(ok.text, 'Synced: 3 messages indexed.');
   assert.equal(ok.bad, false);
+  const partial = await pressSync([200, { ok: true, stored: 2, skipped: 1 }]);
+  assert.equal(partial.text, 'Synced: 2 messages indexed. Slack refused 1 conversation.');
 });
 
 test('the closed settings drawer is hidden and casts no shadow', () => {

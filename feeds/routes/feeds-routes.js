@@ -23,6 +23,7 @@
  *            | with 409 {error:'not connected', detail, connectUrl} instead of a 404 (the route exists; the
  *            | account has not connected Slack), so the dashboard's Sync now can say so. Guard:
  *            | feeds/tests/feeds-sync-not-connected.test.js.
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Use the connected person's brokered Native Slack egress and keep Native feed queries read-only.
  * ---------------------------------------------------------------------------
  * @module feeds-routes
  */
@@ -67,6 +68,7 @@ const fs = __importStar(require("fs"));
 const logger_1 = require("@/shared/logger");
 const connectors_routes_1 = require("@/app/routes/connectors-routes");
 const feeds_indexing_1 = require("@/app/routes/feeds-indexing");
+const kernel_slack_1 = require("./kernel-slack");
 const logger = (0, logger_1.createChildLogger)({ module: 'feeds-routes' });
 const MSG_DEFAULT = 200;
 const MSG_MAX = 500;
@@ -98,6 +100,16 @@ function callerSub(req) {
     }
     return null;
 }
+async function slackConnected(ctx, sub) {
+    if ((0, kernel_slack_1.nativeSlack)())
+        return (0, kernel_slack_1.hasNativeSlack)(ctx);
+    return !!(await (0, connectors_routes_1.getValidAccessToken)(ctx.pool, sub, 'slack'));
+}
+async function syncFeed(ctx, sub) {
+    if (!(0, kernel_slack_1.nativeSlack)())
+        return { stored: await (0, feeds_indexing_1.indexUserFeed)(ctx, sub), skipped: 0 };
+    return (0, kernel_slack_1.indexNativeSlack)(ctx, sub, await (0, feeds_indexing_1.getFeedSettings)(ctx.pool, sub));
+}
 /**
  * @description Feeds app sub-router.
  * @param ctx - app context (db pool + appPackageDir for the surface)
@@ -123,9 +135,9 @@ function createFeedsRoutes(ctx) {
             return;
         }
         try {
-            const token = await (0, connectors_routes_1.getValidAccessToken)(ctx.pool, sub, 'slack');
+            const connected = await slackConnected(ctx, sub);
             const settings = await (0, feeds_indexing_1.getFeedSettings)(ctx.pool, sub);
-            res.json({ connected: !!token, settings, connectUrl: '/api/connect/slack/start' });
+            res.json({ connected, settings, connectUrl: '/api/connect/slack/start' });
         }
         catch (err) {
             logger.error({ err }, 'feeds status failed');
@@ -141,8 +153,7 @@ function createFeedsRoutes(ctx) {
         }
         const limit = Math.min(MSG_MAX, Math.max(1, parseInt(String(req.query.limit || ''), 10) || MSG_DEFAULT));
         try {
-            const token = await (0, connectors_routes_1.getValidAccessToken)(ctx.pool, sub, 'slack');
-            if (!token) {
+            if (!(await slackConnected(ctx, sub))) {
                 res.json({
                     connected: false,
                     count: 0,
@@ -153,6 +164,12 @@ function createFeedsRoutes(ctx) {
                 return;
             }
             let rows = await readMessages(ctx, sub, limit);
+            if ((0, kernel_slack_1.nativeSlack)()) {
+                const settings = await (0, feeds_indexing_1.getFeedSettings)(ctx.pool, sub);
+                res.json({ count: rows.length, messages: rows, lastSyncedAt: settings.lastSyncedAt,
+                    sentimentEnabled: settings.sentimentEnabled, syncViaPost: true });
+                return;
+            }
             // First-ever open: index synchronously so the board isn't empty, then re-read.
             if (rows.length === 0) {
                 await (0, feeds_indexing_1.indexUserFeed)(ctx, sub).catch((err) => logger.warn({ err, sub }, 'first-open index failed'));
@@ -161,8 +178,8 @@ function createFeedsRoutes(ctx) {
             else {
                 (0, feeds_indexing_1.maybeSyncOnView)(ctx, sub); // warm in the background if stale
             }
-            const settings = await (0, feeds_indexing_1.getFeedSettings)(ctx.pool, sub);
-            res.json({ count: rows.length, messages: rows, lastSyncedAt: settings.lastSyncedAt, sentimentEnabled: settings.sentimentEnabled });
+            const synced = await (0, feeds_indexing_1.getFeedSettings)(ctx.pool, sub);
+            res.json({ count: rows.length, messages: rows, lastSyncedAt: synced.lastSyncedAt, sentimentEnabled: synced.sentimentEnabled });
         }
         catch (err) {
             logger.error({ err }, 'feeds messages failed');
@@ -214,18 +231,22 @@ function createFeedsRoutes(ctx) {
             return;
         }
         try {
-            const token = await (0, connectors_routes_1.getValidAccessToken)(ctx.pool, sub, 'slack');
             // 409, not 404: the route exists; this account has not connected Slack yet.
-            if (!token) {
+            if (!(await slackConnected(ctx, sub))) {
                 res.status(409).json({ error: 'not connected', detail: SLACK_NOT_CONNECTED, connectUrl: '/api/connect/slack/start' });
                 return;
             }
-            const stored = await (0, feeds_indexing_1.indexUserFeed)(ctx, sub);
+            const { stored, skipped } = await syncFeed(ctx, sub);
             const settings = await (0, feeds_indexing_1.getFeedSettings)(ctx.pool, sub);
-            res.json({ ok: true, stored, lastSyncedAt: settings.lastSyncedAt });
+            res.json({ ok: true, stored, ...((0, kernel_slack_1.nativeSlack)() ? { skipped } : {}), lastSyncedAt: settings.lastSyncedAt });
         }
         catch (err) {
             logger.error({ err }, 'feeds sync failed');
+            if ((0, kernel_slack_1.nativeSlack)()) {
+                const { status, detail } = (0, kernel_slack_1.slackFailure)(err);
+                res.status(status).json({ error: 'slack_sync_failed', detail });
+                return;
+            }
             res.status(500).json({ error: err.message });
         }
     });

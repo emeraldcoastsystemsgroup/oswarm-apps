@@ -8,6 +8,7 @@
 # 4 | maintainer@emeraldcoastsystemsgroup.com | Register connect-copy: not-connected instructions name the Connect Slack button, never the /utilities path (sweep 8).
 # 5 | maintainer@emeraldcoastsystemsgroup.com | Register feeds-status: behaviour coverage of the feeds-status tool and compiled GET /api/feeds/status route (connected/disconnected ownership, 401 refusal, 500 error).
 # 6 | maintainer@emeraldcoastsystemsgroup.com | Register feeds-messages: behaviour coverage of the feeds-messages tool and compiled GET /api/feeds/messages route (AGY-24).
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Register the real signed-in Slack index and restart replay in disposable Native.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -159,4 +160,23 @@ cases:
       mode: none
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: native-slack-feed-browser
+    name: Sync, read and reopen the person's private Slack feed
+    purpose: Verify the signed-in dashboard, kernel connection metadata and durable index using synthetic Slack replies at the package egress boundary.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/native-slack-feed-browser.mjs, tests/native-slack-provider.cjs]
+    expected:
+      - FEEDS-NATIVE-SLACK-INDEX-001 indexes the exact channel and DM messages and names the refused conversation.
+      - Repeated sync keeps two rows, filters non-message events, and opens the exact contents in the desktop Cockpit after Native restarts.
+      - A separate Feeds member stays disconnected, sees no private rows and is refused a sync. An ungranted person cannot read the feed.
+    prerequisites: [runner:node, runner:playwright, browser:chromium, fixture:disposable-native-feeds]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close all browser contexts and retire the fixture connection, database and local egress replacement.
+    limits: { timeoutMs: 120000 }
     installation: never

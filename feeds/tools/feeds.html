@@ -1,6 +1,7 @@
 <!doctype html>
 <!--
   Feeds — personal signal-watcher surface over the user's connected message feeds (Slack).
+  CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Refresh Native Slack when the person's live feed is due and show the stored sync receipt.
   Reads /api/feeds/messages (indexed) + /api/feeds/settings; Connect via /api/connect/slack/start.
   Framework surface conventions: local CSS vars overridden from the cockpit theme by the
   theme-sync script (light/dark aware); external nav breaks out of the iframe via window.top.
@@ -286,6 +287,7 @@ const POLL_MS = 15000;
 const COLORS = ['#00d3a7','#7c6cff','#f472b6','#ffb454','#a78bfa','#fb7185','#22d3ee','#4ade80'];
 const STOP = new Set('the a an and or but if then to of in on for with at by from is are was were be been being it this that these those i you he she we they them his her our your my me us as so not no do does did have has had will would can could just like get got out up down about into over also new'.split(' '));
 let seen = new Set(); let live = true; let timer = null; let settings = null;
+let nativeLastSync = null; let lastAttempt = 0; let nativeSync = false;
 
 const $ = id => document.getElementById(id);
 const colorFor = s => COLORS[[...String(s)].reduce((a,c)=>a+c.charCodeAt(0),0) % COLORS.length];
@@ -309,17 +311,17 @@ function renderTimeline(msgs){
   $('timeline').innerHTML=`<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:150px">${rects}</svg><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:4px"><span>${labels[0]}:00</span><span>${labels[8]}:00</span><span>${labels[16]}:00</span><span>now</span></div>`;
 }
 function renderHot(msgs){
-  const by={}; msgs.forEach(m=>{const c=by[m.channel]=by[m.channel]||{n:0,p:new Set(),s:[]};c.n++;if(m.user)c.p.add(m.user);if(m.sentiment!=null)c.s.push(m.sentiment);});
+  const by=Object.create(null); msgs.forEach(m=>{const c=by[m.channel]=by[m.channel]||{n:0,p:new Set(),s:[]};c.n++;if(m.user)c.p.add(m.user);if(m.sentiment!=null)c.s.push(m.sentiment);});
   const arr=Object.entries(by).map(([k,c])=>({k,v:c.n,people:c.p.size,s:c.s.length?c.s.reduce((a,b)=>a+b,0)/c.s.length:null})).sort((a,b)=>b.v-a.v).slice(0,4);
   const max=Math.max(1,...arr.map(a=>a.v));
   $('hotAreas').innerHTML=arr.map(a=>`<div class="hot-card"><div class="flame">&#128293;</div><div class="ch">${esc(a.k)}</div><div class="meta">${a.v} msgs · ${a.people} ${a.people===1?'person':'people'}</div>${a.s!=null?`<div class="senti" style="color:${sentiColor(a.s)}">${sentiWord(a.s)} mood</div>`:''}<div class="bar"><i style="width:${Math.round(a.v/max*100)}%"></i></div></div>`).join('')||'<div class="sub">No activity yet</div>';
 }
 function renderTopics(msgs){
-  const f={}; msgs.forEach(m=>clean(m.text).toLowerCase().replace(/[^a-z0-9'\s]/g,' ').split(/\s+/).forEach(w=>{if(w.length>=4&&!STOP.has(w))f[w]=(f[w]||0)+1;}));
+  const f=Object.create(null); msgs.forEach(m=>clean(m.text).toLowerCase().replace(/[^a-z0-9'\s]/g,' ').split(/\s+/).forEach(w=>{if(w.length>=4&&!STOP.has(w))f[w]=(f[w]||0)+1;}));
   const arr=Object.entries(f).filter(([,v])=>v>1).sort((a,b)=>b[1]-a[1]).slice(0,14);
   $('topics').innerHTML=arr.map(([w,v])=>`<span class="chip">${esc(w)}<b>${v}</b></span>`).join('')||'<div class="sub">Not enough text yet</div>';
 }
-function renderUsers(msgs){ const c={}; msgs.forEach(m=>{if(m.user)c[m.user]=(c[m.user]||0)+1;}); const arr=Object.entries(c).map(([k,v])=>({k,v})).sort((a,b)=>b.v-a.v).slice(0,6); bars($('topUsers'),arr,Math.max(1,...arr.map(a=>a.v))); }
+function renderUsers(msgs){ const c=Object.create(null); msgs.forEach(m=>{if(m.user)c[m.user]=(c[m.user]||0)+1;}); const arr=Object.entries(c).map(([k,v])=>({k,v})).sort((a,b)=>b.v-a.v).slice(0,6); bars($('topUsers'),arr,Math.max(1,...arr.map(a=>a.v))); }
 function renderStats(msgs){
   $('sMsgs').textContent=msgs.length; $('sChans').textContent=new Set(msgs.map(m=>m.channel)).size; $('sPeople').textContent=new Set(msgs.map(m=>m.user).filter(Boolean)).size;
   const scored=msgs.filter(m=>m.sentiment!=null);
@@ -339,6 +341,8 @@ async function load(first){
     const r=await fetch('/api/feeds/messages?limit=300',{credentials:'same-origin'});
     if(!r.ok) throw new Error('feed '+r.status);
     const d=await r.json();
+    nativeSync = d.syncViaPost === true;
+    nativeLastSync = Date.parse(d.lastSyncedAt) || 0;
     if(d.connected===false){setStatus(false);$('connectBanner').style.display='block';$('loading').style.display='none';$('content').style.display='none';return;}
     setStatus(true); $('connectBanner').style.display='none'; $('loading').style.display='none'; $('content').style.display='block';
     const msgs=d.messages||[];
@@ -350,13 +354,15 @@ async function load(first){
 /* Sync now always says what happened, under the header: an unconnected Slack (409) is named with what to do, any other
    refusal gives its reason and status, and a sync gives its count. It used to ignore the answer and swallow errors. */
 function syncNote(text,bad){ const n=$('syncNote'); n.textContent=text; n.hidden=false; n.classList.toggle('bad',!!bad); }
-async function doSync(){ const b=$('syncBtn'),o=b.textContent; b.textContent='Syncing…'; b.disabled=true;
+async function doSync(){ const b=$('syncBtn'); if(b.disabled) return;
+  const o=b.textContent; b.textContent='Syncing…'; b.disabled=true; lastAttempt=Date.now();
   try{
     const r=await fetch('/api/feeds/sync',{method:'POST',credentials:'same-origin'});
     const d=await r.json().catch(()=>({}));
-    if(r.status===409||d.error==='not connected') syncNote('Slack is not connected, so there is nothing to sync. Press Connect Slack below, then Sync now again.',true);
+    if(d.error==='not connected') syncNote('Slack is not connected, so there is nothing to sync. Press Connect Slack below, then Sync now again.',true);
     else if(!r.ok) syncNote('Sync failed: '+(d.detail||d.error||'the server gave no reason')+' (HTTP '+r.status+').',true);
-    else syncNote('Synced: '+(Number.isFinite(d.stored)?d.stored:0)+' new message'+(d.stored===1?'':'s')+' indexed.',false);
+    else syncNote('Synced: '+(Number.isFinite(d.stored)?d.stored:0)+' message'+(d.stored===1?'':'s')+' indexed.'+
+      (d.skipped ? ' Slack refused '+d.skipped+' conversation'+(d.skipped===1?'':'s')+'.' : ''),false);
     await load(false);
   }catch(e){ syncNote('Sync failed: '+e.message,true); }
   b.textContent=o; b.disabled=false; }
@@ -381,7 +387,13 @@ async function saveSettings(){ const p={pollEnabled:$('setPoll').classList.conta
   }catch(e){ msg.textContent='Not saved: '+(e.message||'the server did not store these settings'); }
   msg.style.display='inline'; setTimeout(()=>{msg.style.display='none';},saved?1800:5000); }
 
-function schedule(){ clearInterval(timer); if(live) timer=setInterval(()=>load(false),POLL_MS); }
+async function refresh(first){
+  await load(first);
+  if (!nativeSync || !live || !settings?.pollEnabled) return;
+  const interval = settings.pollIntervalMinutes * 60_000;
+  if (Date.now() - Math.max(nativeLastSync, lastAttempt) >= interval) await doSync();
+}
+function schedule(){ clearInterval(timer); if(live) timer=setInterval(()=>refresh(false),POLL_MS); }
 // External OAuth nav MUST break out of the cockpit iframe (Slack can't be framed) — top window.
 function connectSlack(){ (window.top||window).location.href='/api/connect/slack/start'; }
 
@@ -395,7 +407,7 @@ $('setInterval').onchange=saveSettings; $('setMaxCh').onchange=saveSettings;
 // ADR-164 D6: under an audience view only the head block's own reads run. The dashboard's start (settings, the
 // messages read that indexes on a first open and syncs in the background otherwise, the 15 s live poll) waits for
 // the kit's decision; without the kit, or without an audience, the dashboard starts as before.
-if (!window.AppView || !AppView.active()) loadSettings().then(()=>load(true)).then(schedule);
+if (!window.AppView || !AppView.active()) loadSettings().then(()=>refresh(true)).then(schedule);
 </script>
 </body>
 </html>

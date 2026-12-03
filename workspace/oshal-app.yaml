@@ -1,6 +1,7 @@
 # OSHAL Home Workspace — an ADR-141 group of six required, existing applications.
 # Every tile borrows a member's declared surface; this package owns no route, bot or business logic.
 # CHANGE LOG
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Register the signed-in member and private Files case and list Storage’s Microsoft connector.
 # 1 | maintainer@emeraldcoastsystemsgroup.com | 1.0.1: the Social Signals tile is merged into Social's Workspace · Engage (UX audit 2026-11-06, social--social-signals): its tile is removed here and the signals setup step opens the Workspace.
 name: workspace
 kind: group
@@ -14,7 +15,10 @@ displayName: Home Workspace
 description: >-
   One home ribbon for Smart Home, Switchboard, Social, Intelligent Career,
   Storage and Video Studio. Each destination remains owned by its member app.
-version: 1.0.1
+version: 1.0.2
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
 status: active
 scope: public
 chatBot: home-bot # Metadata-only concierge borrowed from the required Smart Home member.
@@ -31,7 +35,7 @@ dependencies:
   optional:
     apps: []
     # Only connectors declared by the six members; absence would expose the whole catalog.
-    connectors: [smartthings, google-home, linkedin, twitter, meta-business, facebook, google, anthropic, firecrawl, twilio, dropbox, github, google-drive, outlook, slack]
+    connectors: [smartthings, google-home, linkedin, twitter, meta-business, facebook, google, anthropic, firecrawl, twilio, dropbox, github, google-drive, microsoft, outlook, slack]
 
 toolbar:
   - { app: home,          surface: home-dashboard }

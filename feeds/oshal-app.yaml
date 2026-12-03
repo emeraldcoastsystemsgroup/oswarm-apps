@@ -6,6 +6,7 @@
 # 5 | maintainer@emeraldcoastsystemsgroup.com | 1.2.5 (UX audit 2026-11-06): before Slack is connected the bar withholds Live, Sync now and the settings gear (Connect Slack is the one action); the settings drawer is an opaque side sheet (full width on a phone) that saves each change as it is made and closes with Done; the page says it reads Slack channels and DMs, with a chat icon instead of RSS. Guard: tests/feeds-not-connected-controls.test.js.
 # 6 | maintainer@emeraldcoastsystemsgroup.com | 1.2.6: UX audit sweep (feeds--feeds-dashboard, D1=glass, D2=c). Drop manifest hardcoded theme: ocean, declare DS-00 collection contract and data-ds-work, hide repeated header title when framed, align radii/type/touch targets to the token scale, and wire browser Back dismissal on the opaque Feed settings sheet.
 # 7 | maintainer@emeraldcoastsystemsgroup.com | 1.2.7: retire the dead legacy slack_feed CLI tool (pointed at nonexistent /app/scripts/oshal-feeds.js; superseded by route-backed feeds-status and feeds-messages).
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.2.8: index the person's connected Slack feed through the Native credential boundary and keep indexed reads read-only.
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — feeds ("Feeds")
 # Carved out of OSHAL core 2026-07-19 (ADR-085 Wave 3, "skill with a surface" —
@@ -46,7 +47,7 @@ description: >-
   Your connected message feeds in one place — live stream, activity trends, hot
   channels, and trending topics over your own Slack messages. Other swarm bots can
   ask the curator "what did I miss" and get a signal-first summary.
-version: 1.2.7
+version: 1.2.8
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -82,6 +83,10 @@ dependencies:
     apps: []
     tools: []
     connectors: []
+
+egress:
+  - host: slack.com
+    credential: { connector: slack, header: authorization, prefix: 'Bearer ' }
 
 # Kernel skills this app declares (ADR-090 uses: contract, fail-closed at load).
 # `app-dependencies` is the compatibility floor for the tiered dependencies block above: a core

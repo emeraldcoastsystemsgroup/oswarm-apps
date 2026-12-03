@@ -3,6 +3,7 @@
 # CHANGE LOG
 # 1 | maintainer@emeraldcoastsystemsgroup.com | 1.1.3: the Social Signals tile is merged into Social's Workspace · Engage (UX audit 2026-11-06, social--social-signals): its tile is removed here and the signals setup step opens the Workspace.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | 1.1.4: the description says what this group is and gives each act to the member that does it. It listed the members' work as its own ("the compose desk and scheduled calendar, your social presence"), so asked to draft a LinkedIn post Jarvis asked "Social or Marketing?" (routing scoreboard, test installation, 2026-11-14) though a group carries no code and drafts nothing. No toolbar, setup, member or connector change.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.1.5 registers the signed-in borrowed toolbar and its member access requirements.
 #
 # A group carries NO code. It binds the installed applications a launch actually
 # uses into one front door with one toolbar and a setup dashboard:
@@ -47,7 +48,10 @@ description: >-
   and weekly scorecard, Switchboard the compose desk and scheduled calendar,
   Social your social presence and the signals you follow, and Brand Graphics,
   AI Office and Video Studio the graphics, decks and clips a launch needs.
-version: 1.1.4
+version: 1.1.5
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
 status: active
 scope: public
 theme: light-blue

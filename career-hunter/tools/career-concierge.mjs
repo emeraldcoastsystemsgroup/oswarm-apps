@@ -197,7 +197,7 @@ async function mount(win){
  word();
  const releaseTidy=tidyEarlier(win,assistant.element.querySelector('.ef-assistant-log'));
  let outer=null;
- try{if(win.parent!==win)outer=win.parent.document.documentElement;}catch{/* cross-origin host keeps its own controls */}
+ try{if(win.parent!==win&&win.CareerFrame?.kind!=='borrowed')outer=win.parent.document.documentElement;}catch{/* cross-origin host keeps its own controls */}
  function show(open){
   host.hidden=!open;html.dataset.careerConcierge=open?'open':'closed';
   doc.querySelectorAll('.cf-concierge-toggle').forEach(button=>{button.setAttribute('aria-expanded',String(open));button.removeAttribute('aria-busy');});

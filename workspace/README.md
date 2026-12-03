@@ -13,10 +13,15 @@ missing member/surface named; it does not silently shrink the composition.
 The Setup tile offers the three readiness probes currently declared by Career
 Hunter and Social, but those probes do not gate the six-app workspace.
 
-To verify an installation, open `/cockpit/?app=workspace` while signed in. The
-ribbon must show Smart Home, Switchboard, Social, Career Hunter, Storage and Video
-Studio destinations. Switching among them stays inside the group and every
-embedded action remains subject to its owning app's authorization checks.
+Open Home Workspace while signed in. Smart Home opens first. The ribbon
+keeps Switchboard, Social, and Files available as you move between member
+pages. Career Hunter and Video Studio require their own member assignments.
+Each destination uses the owning application's permissions and data.
+
+The Test Lab case `workspace:native-member-files-browser` opens all six
+member destinations on phone and desktop. It previews and downloads a local
+private file, checks the exact bytes, and verifies that a second Workspace
+user cannot retrieve it. The case requires a disposable Native environment.
 
 <!-- oshal-rating:start -->
 ## Models and requirements
