@@ -133,7 +133,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Pumpkin** | [`pumpkin/`](pumpkin/) | 1.4.5 | ready | Animated talking jack-o'-lantern Halloween prop - project a glowing procedural pumpkin face into an inflatable, with a lip-syncing mouth. |
 | **Scene Studio** | [`scene-studio/`](scene-studio/) | 0.4.11 | ready | Edit Blender objects, materials and keyframes, and Godot scene-node transforms, within saved native projects. |
 | **Video Studio** | [`video/`](video/) | 1.14.16 | ready | Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor. |
-| **Vids Studio** | [`vids/`](vids/) | 1.6.12 | ready | Saved editable video briefs with native AI source operations, recorded clip preview and handoff to the Video editor. |
+| **Vids Studio** | [`vids/`](vids/) | 1.6.13 | ready | Saved editable video briefs with native AI source operations, recorded clip preview and handoff to the Video editor. |
 
 ### AI Home & Lifestyle
 

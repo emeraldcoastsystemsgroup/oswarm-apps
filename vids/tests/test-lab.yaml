@@ -13,6 +13,7 @@
 # 12 | maintainer@emeraldcoastsystemsgroup.com | Register MEDIA-VIDS-NATIVE-WORKER-STATUS-001 in the workspace and tool-parity cases.
 # 13 | maintainer@emeraldcoastsystemsgroup.com | Register the finished-export permission controls in the phone workspace case.
 # 14 | maintainer@emeraldcoastsystemsgroup.com | Register an approved provider clip, private finished export and reopened Video timeline.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | Register the phone retry workflow across empty and registered worker states and the late worker refusal.
 version: 1
 cases:
   - id: installed-worker-render-handoff
@@ -177,6 +178,7 @@ cases:
       - Shared properties edit the actual source controls and preserve the native domain command path.
       - MEDIA-VIDS-NATIVE-WORKER-STATUS-001 explains unavailable native generation on the phone while briefs and finished video remain available.
       - MEDIA-VIDS-FINISHED-EXPORT-PERMISSION-001 explains who may attach a finished clip and keeps private playback and handoff available when the owner cannot change the export.
+      - MEDIA-VIDS-OFFLINE-RETRY-001 gives failed and cancelled jobs visible retry guidance while no worker is registered, then offers Retry for the same selected job when a registered worker appears even while offline.
       - Phone navigation and inspector remain usable without horizontal overflow or provider calls.
     prerequisites: [runner:node, browser:chromium, source:core-dependencies, source:kernel-shared-ui]
     sideEffects: fixture-write
@@ -253,6 +255,7 @@ cases:
       - "Lowercase portrait, landscape, and square normalize cleanly on POST /api/vids/jobs and POST /api/vids/story without 400 while invalid values return 400."
       - "Owned queued or running jobs cancel cleanly and notify registered workers; failed or cancelled jobs retry cleanly when a worker is online and return box_required preserving the original row when offline."
       - "Brand intro, Brand graphic, Story, Cancel, and Retry controls work in Chromium at 1440x900 and 412x915 with zero page errors and zero native dialogs."
+      - "If the worker becomes unregistered between viewing the job and clicking Retry, the browser shows the refusal and removes Retry after refreshing the worker status."
     prerequisites: [runner:node-test, runtime:canonical-store-toolchain, runtime:chromium]
     sideEffects: none
     isolation: {mode: none}

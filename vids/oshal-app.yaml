@@ -19,6 +19,7 @@
 # 12 | maintainer@emeraldcoastsystemsgroup.com | 1.6.10: retain private finished clips on the native lasting mount.
 # 13 | maintainer@emeraldcoastsystemsgroup.com | 1.6.11: Distinguish unavailable native generation from a supported worker registry with no worker.
 # 14 | maintainer@emeraldcoastsystemsgroup.com | 1.6.12: Register approved worker render and private Video handoff acceptance.
+# 15 | maintainer@emeraldcoastsystemsgroup.com | 1.6.13: Explain the worker prerequisite beside a failed or cancelled render.
 # -----------------------------------------------------------------------------
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — vids ("Vids Studio")
@@ -76,7 +77,7 @@ displayName: Vids Studio
 description: >-
   Saved editable video briefs with native AI source operations, recorded clip preview and
   handoff to the Video editor.
-version: 1.6.12
+version: 1.6.13
 lastingStorage: true
 authorization:
   version: 1

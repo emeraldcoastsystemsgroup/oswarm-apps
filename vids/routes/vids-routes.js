@@ -20,6 +20,7 @@
  * 15 | maintainer@emeraldcoastsystemsgroup.com | Use the owned bounded MP4 source when sending a finished clip to Video Studio.
  * 16 | maintainer@emeraldcoastsystemsgroup.com | Explain unavailable native generation while retaining saved briefs and finished video.
  * 17 | maintainer@emeraldcoastsystemsgroup.com | Match finished export controls to the current signed-in export authority.
+ * 18 | maintainer@emeraldcoastsystemsgroup.com | Explain why Retry needs a registered worker and preserve retries queued for workers that are offline.
  */
 /*
  * CHANGE LOG
@@ -663,7 +664,7 @@ const SURFACE_HTML = `<!doctype html>
     <p id="workerRuntimeNotice" role="status" hidden>Video generation is unavailable on this installation. You can still edit briefs and open saved videos.</p>
     <details class="worker-help" id="workerHelp" hidden>
       <summary>Help</summary>
-      <p class="sub" id="whint">No Vids worker is registered. A Vids worker is a computer with a screen and Chrome signed in to Google Vids, started by an administrator with <code>npx oshal-vids worker</code>; it shows here as online once it registers with this installation.</p>
+      <p class="sub" id="whint">A Vids worker is a computer with a screen and Chrome signed in to Google Vids. An administrator starts it with <code>npx oshal-vids worker</code>. A connected worker appears here as online.</p>
     </details>
   </div>
   <div class="card">
@@ -751,10 +752,11 @@ const SURFACE_HTML = `<!doctype html>
       var d=await r.json();
       if(!Array.isArray(d.jobs)||!Array.isArray(d.workers))throw new Error('Saved jobs reply was incomplete');
       var runtimeUnavailable = d.workerRuntimeAvailable === false;
+      var hasWorker = d.workers.length > 0;
       var w = !runtimeUnavailable && d.workers.find(function(x){return x.status==='online'||x.healthy;});
       var dot = document.getElementById('wdot'), txt = document.getElementById('wtxt');
       if (w){ dot.className='dot on'; txt.textContent = (w.name||w.clientId)+' · online'; go.hidden=false; go.disabled=dispatching; }
-      else { dot.className='dot'; txt.textContent=runtimeUnavailable?'generation unavailable':'no worker registered'; go.hidden=true; go.disabled=true; }
+      else { dot.className='dot'; txt.textContent=runtimeUnavailable?'generation unavailable':hasWorker?'no worker online':'no worker registered'; go.hidden=true; go.disabled=true; }
       document.getElementById('workerHelp').hidden = runtimeUnavailable || !!w;
       document.getElementById('workerRuntimeNotice').hidden = !runtimeUnavailable;
       document.getElementById('vidsModes').hidden = runtimeUnavailable;
@@ -780,7 +782,11 @@ const SURFACE_HTML = `<!doctype html>
         var stalled=runtimeUnavailable && (status==='queued' || status==='running');
         var artifact='—';
         if (status==='queued' || status==='running') artifact='<button type="button" data-job-action="cancel" data-job="'+esc(j.job_id)+'">Cancel</button>';
-        else if (!runtimeUnavailable && (status==='failed' || status==='cancelled')) artifact='<button type="button" data-job-action="retry" data-job="'+esc(j.job_id)+'">Retry</button>';
+        else if (!runtimeUnavailable && (status==='failed' || status==='cancelled')) {
+          artifact=hasWorker
+            ? '<button type="button" data-job-action="retry" data-job="'+esc(j.job_id)+'">Retry</button>'
+            : '<span class="unkept">Retry after a Vids worker is registered.</span>';
+        }
         else if (status==='done') artifact=finishedExportControls(j.job_id,artifacts[index],d.canManageExports===true);
         exportActions[j.job_id]=artifact;
         return '<tr><td><button data-select-job="'+esc(j.job_id)+'" title="Review this recorded video">Open</button><span class="st '+status+'">'+esc(stalled?'Generation unavailable':j.status)+'</span></td>'+

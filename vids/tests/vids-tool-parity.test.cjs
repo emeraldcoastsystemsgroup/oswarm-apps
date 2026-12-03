@@ -6,6 +6,7 @@
  * 1   | maintainer@emeraldcoastsystemsgroup.com     | 1.6.8 tool parity verification (CREATE-TOOL-VIDS-03, -05, -07, -08): proves case-insensitive orientation normalization on POST /jobs and POST /story, Brand intro/Brand graphic/Story screen controls and concierge schemas, finished-export status/publish/revoke/remove route-tool parity, owner-scoped POST /jobs/:id/cancel and POST /jobs/:id/retry (including worker cancel notification and box_required retry refusal preserving original failed jobs), and live Chromium UI flows at 1440x900 and 412x915 with zero page errors and zero native dialogs.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Verify native availability on the shipped job list and refusal routes.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Check that the job list exposes the current permission for editing a finished export.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Exercise refusal when the worker is unregistered between the job list and the Retry request.
  */
 'use strict';
 const test = require('node:test');
@@ -272,6 +273,14 @@ test('CREATE-TOOL-VIDS-08: cancel and retry enforce ownership, status transition
   assert.equal(h.state.jobs.get(jobId).status, 'cancelled', 'original row still preserved');
   assert.equal(h.state.jobs.get(retried.body.job_id).status, 'queued');
 
+  h.state.workers[0].status = 'offline';
+  h.state.workers[0].healthy = false;
+  const queuedForOfflineWorker = await h.call('POST', `/jobs/${jobId}/retry`);
+  assert.equal(queuedForOfflineWorker.status, 200);
+  assert.equal(queuedForOfflineWorker.body.status, 'queued');
+  assert.equal(h.state.jobs.get(queuedForOfflineWorker.body.job_id).client_id, 'w-1');
+  assert.equal(h.state.jobs.get(jobId).status, 'cancelled');
+
   // Queued job cannot be retried; foreign owner cannot retry.
   assert.equal((await h.call('POST', `/jobs/${retried.body.job_id}/retry`)).status, 409);
   assert.equal((await h.call('POST', `/jobs/${jobId}/retry`, { sub: 'owner-b' })).status, 404);
@@ -281,6 +290,7 @@ test('Chromium (1440x900 & 412x915): Brand intro/graphic, Story, Cancel and Retr
   const source = fs.readFileSync(path.join(PKG, 'routes', 'vids-routes.js'), 'utf8').match(/`(<!doctype html>[\s\S]*?<\/html>)`/i)[1];
   const html = new Function(`return \`${source}\`;`)();
   const requests = [];
+  let workerRegistered = true;
   const jobs = [
     { job_id: '11111111-1111-4111-8111-111111111111', status: 'queued', idea: 'Queued clip', orientation: 'Portrait', client_id: 'w-1', created_at: new Date().toISOString() },
     { job_id: '22222222-2222-4222-8222-222222222222', status: 'failed', idea: 'Failed clip', orientation: 'Landscape', client_id: null, created_at: new Date().toISOString() },
@@ -292,7 +302,12 @@ test('Chromium (1440x900 & 412x915): Brand intro/graphic, Story, Cancel and Retr
       const bodyText = Buffer.concat(chunks).toString('utf8');
       const body = bodyText ? JSON.parse(bodyText) : {};
       if (req.method === 'GET' && req.url === '/api/vids/app') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(html); return; }
-      if (req.method === 'GET' && req.url === '/api/vids/jobs') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ workers: [], jobs })); return; }
+      if (req.method === 'GET' && req.url === '/api/vids/jobs') {
+        const workers = workerRegistered ? [{ clientId: 'w-1', name: 'Fixture worker', status: 'online' }] : [];
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ workers, jobs }));
+        return;
+      }
       if (req.method === 'GET' && req.url === '/shared/ui/js/editor-foundation.js') {
         res.writeHead(200, { 'content-type': 'application/javascript' });
         res.end('export function createEditorFoundation(){return{refresh(){},hasPending(){return false;},flushPending(){return Promise.resolve();},discardPending(){},destroy(){}};}');
@@ -324,6 +339,7 @@ test('Chromium (1440x900 & 412x915): Brand intro/graphic, Story, Cancel and Retr
       }
       if (req.method === 'POST' && req.url.endsWith('/retry')) {
         requests.push({ url: req.url, body });
+        workerRegistered = false;
         res.writeHead(503, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ error: 'box_required', message: 'No Vids worker is registered.' }));
         return;
@@ -339,6 +355,7 @@ test('Chromium (1440x900 & 412x915): Brand intro/graphic, Story, Cancel and Retr
 
   for (const viewport of [{ width: 1440, height: 900 }, { width: 412, height: 915 }]) {
     jobs[0].status = 'queued';
+    workerRegistered = true;
     requests.length = 0;
     const context = await browser.newContext({ viewport });
     const page = await context.newPage();
@@ -362,6 +379,7 @@ test('Chromium (1440x900 & 412x915): Brand intro/graphic, Story, Cancel and Retr
     await page.locator('#vidsStatus').filter({ hasText: 'Job cancelled.' }).waitFor();
     await page.locator('button[data-job-action="retry"]').first().click();
     await page.locator('#vidsStatus').filter({ hasText: 'No Vids worker is registered.' }).waitFor();
+    await page.locator('button[data-job-action="retry"]').first().waitFor({ state: 'detached' });
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     assert.equal(overflow, false, `no horizontal overflow at ${viewport.width}x${viewport.height}`);

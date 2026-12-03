@@ -1421,7 +1421,7 @@
       "suite": "ai-creative",
       "displayName": "Vids Studio",
       "description": "Saved editable video briefs with native AI source operations, recorded clip preview and handoff to the Video editor.",
-      "version": "1.6.12",
+      "version": "1.6.13",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],
