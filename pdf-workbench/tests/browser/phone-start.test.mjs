@@ -2,6 +2,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | PDF workbench on a phone with real touch (Roger, trial.oswarm.ai, 2026-11-06, F5: "another unusable demo, the page is locked down"): from the empty state the one primary action, Upload a PDF, is on the first screen and opens the chosen PDF in one step; Blank page opens a blank Letter page; the Document menu opens as an opaque sheet that covers neither the app bar nor the pane bar and shows only what this seat can do. Real compiled routes, real PDF engine, disposable PostgreSQL and the kernel's shared editor from OSHAL_PLATFORM_ROOT. Taps are locator.tap(); the hidden upload input is never filled directly.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 0.2.4 (the trial check, 2026-11-06: 142 px of bars, "an empty, label-less link"): the app bar is one row (title, Save, More) and content starts within 74 px of the frame (120 px with the 46 px Today row); the start card's links are labelled and boxless; the Document menu waits in More and opens there in place; every item of the Properties sheet that is on screen is under the finger at its centre.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 0.3.0 (the oshal design standard §3.1, §4.3, §5.1): the first screen is a blank Letter page under one app row (the document menu, Undo, Redo, Add text, More) with the modes as the bottom bar; Upload a PDF is in the document menu and still opens the chosen PDF in one step; More lists only what this seat can do now as an opaque modal menu; every item of the Format sheet that is on screen is under the finger at its centre.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Hold the real startup permission reply and verify the first usable menu opens the chosen PDF.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,10 +14,13 @@ const {chromium}=requireRuntime('playwright');
 const PHONE={viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2.5};
 const overlaps=(a,b)=>Boolean(a&&b&&a.x<b.x+b.width&&b.x<a.x+a.width&&a.y<b.y+b.height&&b.y<a.y+a.height);
 
-async function open(t){
+async function open(t,prepare){
  const f=await fixture();t.after(()=>f.close());const browser=await chromium.launch({headless:true});t.after(()=>browser.close());
  const context=await browser.newContext(PHONE),page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));t.after(()=>assert.deepEqual(errors,[]));
- await page.goto(f.url+'/api/pdf-workbench/app');await page.locator('.ef-shell').waitFor();return{f,page};
+ await prepare?.(page);
+ await page.goto(f.url+'/api/pdf-workbench/app');
+ await page.locator(prepare ? '.ef-shell' : '.pdf-paper').waitFor();
+ return{f,page};
 }
 const hitTestable=(page,locator)=>locator.evaluate(element=>{const box=element.getBoundingClientRect();if(!box.width||box.bottom<=0||box.top>=innerHeight)return false;const hit=document.elementFromPoint(box.left+box.width/2,box.top+box.height/2);return Boolean(hit&&(hit===element||element.contains(hit)));});
 
@@ -25,6 +29,32 @@ test('Upload a PDF in the document menu opens the chosen PDF at its page in one 
  await page.locator('#doc-menu').tap();const chooser=page.waitForEvent('filechooser');await page.getByRole('menuitem',{name:'Upload a PDF…'}).tap();await (await chooser).setFiles(join(f.directory,'first.pdf'));
  await page.waitForFunction(()=>[...document.querySelectorAll('.pdf-page-surface img')].some(img=>img.naturalWidth>0),null,{timeout:60000});
  assert.ok(new URL(page.url()).searchParams.get('document'),'the document is open');assert.equal(await page.locator('.pdf-paper').isVisible(),false,'the blank page leaves once a document is open');
+});
+
+test('the first Document menu waits for access and uploads without reopening', async t => {
+ const pending = Promise.withResolvers();
+ const {f,page} = await open(t, page => page.route('**/api/pdf-workbench/permissions', async route => {
+  await pending.promise;
+  await route.continue();
+ }));
+ const document = page.locator('#doc-menu');
+ try {
+  assert.equal(await document.locator('#document-title').innerText(), 'Loading PDFs…');
+  assert.equal(await document.isEnabled(), false);
+  assert.equal(await page.getByRole('button', {name:'More', exact:true}).isEnabled(), false);
+ } finally {
+  pending.resolve();
+ }
+ await page.locator('.pdf-paper').waitFor();
+ await document.tap();
+ const [chooser] = await Promise.all([
+  page.waitForEvent('filechooser'),
+  page.getByRole('menuitem', {name:'Upload a PDF…'}).tap()
+ ]);
+ await chooser.setFiles(join(f.directory,'first.pdf'));
+ await page.waitForFunction(() => [...document.querySelectorAll('.pdf-page-surface img')]
+  .some(image => image.naturalWidth > 0), null, {timeout:60000});
+ assert.ok(new URL(page.url()).searchParams.get('document'));
 });
 
 test('the first screen is a blank page under one app row, with the modes in the bottom bar',async t=>{

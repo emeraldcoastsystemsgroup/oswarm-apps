@@ -13,6 +13,7 @@
 # 9 | maintainer@emeraldcoastsystemsgroup.com | 1.3.4: register phone-first-screen (lane mobilesweep2).
 # 10 | maintainer@emeraldcoastsystemsgroup.com | 1.3.5: register one-chat-window (the Travel Concierge is the kernel's one chat window beside the search, told the screen; a watch it opens shows under Watched routes without a reload; on a phone the sheet's Done closes it) and concierge-tools (what the page's chat route did is the concierge's tools: each declared over a route the router answers and named in the persona, the new notes kept only as the traveller states them, a fare watch with its return date, cabin and seen fare); not-connected tells the window's concierge of the missing rail through its screen and help line; ux-watch-and-tabs says a refused watch in the status line under the results.
 # 11 | maintainer@emeraldcoastsystemsgroup.com | Cover the rental car class instruction on the Kayak handoff.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Register search handoff ordering in the Chromium suite.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -196,6 +197,7 @@ cases:
       - On a phone the flight search is four rows starting within the top 30% (From and To with a whole 44 px Swap beside them, Depart and Return, Cabin and Search flights), the tagline is not drawn and the empty results line shows on the first screen (it was at 68%).
       - After a search that found options the form folds into one line naming the trip with Edit search, and the first option starts within the top 30%; Edit search opens the form with the typed trip.
       - The desktop keeps the form open and the tagline; nothing scrolls sideways; the Travel concierge button covers nothing at the end; searching writes nothing.
+      - APP-TRAVEL-SEARCH-ORDER-001 keeps the open tab and its latest hotel handoff when an older flight response or hotel refusal arrives afterward.
     prerequisites:
       - runner:node-test
       - runtime:store-pinned-toolchain

@@ -5,6 +5,7 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 0.3.0, the oshal design standard (docs/ux/design-standard.md §3, §4.3, §4.4, §4.10, §5.1; Acrobat and PDFgear, REFP CONVENTIONS §5.2). With no PDFs the editor opens on one blank Letter page with the text tool active: a tap types, and the first edit makes it an untitled PDF. With PDFs it opens on their thumbnails, newest first, with one New at the bottom right (Blank page, Upload a PDF). One app row: the document name opens the document menu, Search, Undo and Redo as icons, Save only while there is something to save, one primary (Add text on a blank page, then Export) and More. Editing is by mode (Annotate, Edit, Sign, Pages, Concierge), each mode one strip of tools with Done at the top left; Highlight and Note are placed on the page by a drag or a tap. Every menu and sheet is a modal top-layer dialog the phone's Back closes. The functions both references have and oshal does not yet are greyed "Not available yet" controls in their places (RP-PDF-01..10, RP-ALL-01), built by the shared planned-control helper.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 0.4.0: wire live RP-PDF-01..10 and RP-ALL-01 controls — QuadPoints word markup (highlight, underline, strikethrough), single-finger ink pen and eraser, saved caller signatures, check/cross form marks, blank page insertion, PDF from photos, file size reduction, Office conversions (.docx, .xlsx, .pptx), single/two-page views, night mode and suggested concierge prompts.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 0.4.2: wire Annotations list sheet (Edit/Move/Delete), read-only long-press text copy, Print menu item, reader zoom/page-jump/text-layer controller and surface-bridge pdf:go-to-page navigation.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Enable document menus after the initial permissions and documents have loaded.
  */
 import {contentObjects,PDF_FONTS,validateContentProperties,pdfErrorMessage,textCapabilities} from './content-model.mjs';
 import {MARKUP_COLORS,selectWordsForDrag,buildQuadMarkup,createWordSelector,startInkDraw,startEraserPass,placeMarkObject,syncResizeHandle,createViewController} from './editor-tools.mjs';
@@ -316,7 +317,7 @@ function setupShellChrome(ctx,main,center,right,left){
  undo.textContent='↶';undo.className='pdf-icon';undo.setAttribute('aria-label','Undo');undo.title='Undo';redo.textContent='↷';redo.className='pdf-icon';redo.setAttribute('aria-label','Redo');redo.title='Redo';
  save.className='pdf-save';save.textContent='Save';
  const search=icon('Search','⌕'),more=icon('More','⋯'),primary=el('button',{type:'button',className:'primary pdf-primary'}),done=el('button',{type:'button',className:'pdf-done',textContent:'Done',hidden:true});
- more.setAttribute('aria-haspopup','dialog');search.classList.add('pdf-search');search.onclick=ctx.act(()=>ctx.openSheet('Search',[ctx.sections['Find and OCR']]));
+ more.disabled=true;more.setAttribute('aria-haspopup','dialog');search.classList.add('pdf-search');search.onclick=ctx.act(()=>ctx.openSheet('Search',[ctx.sections['Find and OCR']]));
  actions.replaceChildren(search,undo,redo,save,primary,more);bar.querySelector('.wb-doc').before(done);
  const modebar=el('nav',{className:'pdf-modebar'}),modes=el('div',{className:'pdf-modes'}),strip=el('div',{className:'pdf-strip',hidden:true});modebar.setAttribute('aria-label','Editing modes');strip.dataset.dsToolrow='';
  const modeButtons={};
@@ -573,7 +574,9 @@ function attachStateAndEvents(ctx,{chrome,insertCtrl,inlineCtrl,localCtrl,quickF
   for(const b of insertCtrl.insertMenu.querySelectorAll('button'))b.disabled=!ctx.editable()||ctx.source(ctx.selectedPage())?.contentEditable===false;
   const s=ctx.snapshot(),v=ctx.view(),dirty=Boolean(s.ops.length||ctx.adapter.formDraft().length||inlineCtrl.hasInline()||ctx.foundation?.hasPending());
   chrome.undo.disabled=!ctx.editable()||!s.undo.length;chrome.redo.disabled=!ctx.editable()||!s.redo.length;quickFile.disabled=!s.permissions.create;
-  document.getElementById('document-title').textContent=s.saved?.title??(v==='home'?'Your PDFs':'Untitled PDF');
+  const loading=v==='loading';
+  chrome.docButton.disabled=chrome.more.disabled=loading;
+  document.getElementById('document-title').textContent=loading?'Loading PDFs…':s.saved?.title??(v==='home'?'Your PDFs':'Untitled PDF');
   chrome.save.hidden=!(s.saved&&dirty);chrome.primary.hidden=v==='home'||v==='loading';chrome.primary.textContent=v==='blank'?'Add text':'Export';chrome.primary.disabled=v==='blank'?!s.permissions.create:!s.saved||!s.permissions.export;
   chrome.search.hidden=v!=='document';chrome.undo.hidden=chrome.redo.hidden=v==='home'||v==='loading';chrome.modebar.hidden=v==='home'||v==='loading';
   for(const id of ['annotate','edit','sign'])chrome.modeButtons[id].disabled=!(s.saved?ctx.editable():s.permissions.create);

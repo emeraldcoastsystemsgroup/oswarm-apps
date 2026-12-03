@@ -52,6 +52,7 @@
  * 12 | maintainer@emeraldcoastsystemsgroup.com | Rename the open circuit with the keyboard and keep the stored name on cancel.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | A setup that fails part-way no longer hangs the suite to its time limit: teardown is null-safe and closes the fake engine it did start. In the Test Lab sandbox a missing catalog file failed setup after the engine was listening, and the open socket held the run for 120 s.
  * 13 | maintainer@emeraldcoastsystemsgroup.com | Download the selected saved run's files even when the contained response lacks an attachment header.
+ * 14 | maintainer@emeraldcoastsystemsgroup.com | Open the specific saved CAD part returned by the gearbox handoff.
  *
  * FRAMEWORK-COUPLED: needs a core checkout for express and playwright. Not part of the store-CI
  * wildcard; run locally: OSHAL_CORE_DIR=C:/Projects/oshal node --test tests/surface-editing.core.spec.mjs
@@ -519,4 +520,31 @@ test('APP-CIRCUIT-RUN-DOWNLOAD-001 the selected saved run downloads its own thre
   await panel.getByText('Run 2 files').waitFor();
   assert.equal(await panel.getByRole('link', { name: 'report', exact: true }).getAttribute('href'),
     root + '2/artifacts/report');
+});
+
+test('APP-CIRCUIT-GEAR-CAD-001 transfers the driven gear and opens the returned CAD part', async t => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+  t.after(() => page.close());
+  const savedId = '541bd58b-53ad-435a-8883-678ce587a3e5';
+  const target = fixture.baseUrl + '/api/cad-studio/app?model=' + savedId;
+  const builds = [];
+  await page.route('**/api/cad-studio/models', async route => {
+    assert.equal(route.request().method(), 'POST');
+    builds.push(route.request().postDataJSON());
+    await route.fulfill({ status: 201, json: { model: { model_id: savedId } } });
+  });
+  await page.route(target, route => route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Saved CAD gear</h1>' }));
+  await page.goto(fixture.baseUrl + '/api/circuit-lab/app');
+  await page.selectOption('#example-select', 'motor-gearbox');
+  await page.locator('#downloads').getByText('Run 1 files').waitFor();
+  const part = page.locator('svg#canvas g.part:has(text:text-is("G2")) path.fillbody');
+  const body = await part.boundingBox();
+  await part.click({ position: { x: body.width * 0.72, y: body.height * 0.57 } });
+  await Promise.all([page.waitForURL(target), page.getByRole('button', { name: 'Open in CAD Studio', exact: true }).click()]);
+  await page.getByRole('heading', { name: 'Saved CAD gear', exact: true }).waitFor();
+  const [gear] = builds;
+  assert.equal(builds.length, 1);
+  assert.equal(gear.source.partId, 'G2');
+  assert.equal(gear.source.teeth, 60);
+  assert.equal(gear.base.height, 8);
 });

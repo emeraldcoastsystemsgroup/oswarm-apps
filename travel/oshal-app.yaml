@@ -12,6 +12,7 @@
 # 8 | maintainer@emeraldcoastsystemsgroup.com | 1.3.5 (lane CHATCORE3; Roger, 2026-11-16: every concierge is the core Jarvis chat window, with its model menu). The page's own concierge chat over POST /api/travel/chat is replaced by the kernel's one chat window as the Travel Concierge (travel-concierge), told the screen before each turn (the tab, the trip in the form, the trip searched, the price read, the options with their ids and prices, the watched routes, whether this installation has a Duffel rail). What the page's chat route gave the bot in its prompt (the traveller's profile and remembered notes) and did on its reply (opening a fare watch, saving notes) are now its tools over the package's own routes: three new ones, read-travel-notes, remember-travel-note (new GET and POST /api/travel/notes) and list-fare-watches (GET /api/travel/watches), and create-fare-watch takes the return date, cabin and the fare the traveller saw. The persona's loop names them. Needs a kernel with /shared/ui/js/jarvis-chat-frame.js (00c62f98 or later).
 # 9 | maintainer@emeraldcoastsystemsgroup.com | 1.3.6: declare explicit posture: inline on travel-concierge and verify bot-tool contract on oshald.
 # 10 | maintainer@emeraldcoastsystemsgroup.com | 1.3.8: show where to select the requested rental car class in the provider handoff.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | 1.3.9: restrict visible search results to the latest active trip.
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — travel ("Travel", the AI travel concierge — ADR-059)
 # Carved out of OSHAL core 2026-07-19 (ADR-085 Wave 3, "skill with a surface" —
@@ -58,7 +59,7 @@ description: >-
   the swarm's shared price history, watch routes for a fare drop, and book via a deep-link
   handoff. Hotels and cars are deep-link handoffs (Google Flights, Booking.com, Kayak). Other swarm bots can ask it to plan a
   trip or check a fare on a traveller's behalf.
-version: 1.3.8
+version: 1.3.9
 
 testing:
   version: 1

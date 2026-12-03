@@ -39,6 +39,7 @@
  * 7 | maintainer@emeraldcoastsystemsgroup.com   | BACKLOG B3/B15: record engine-published sensor rateHz and node senses/tickHz in sensors & controller reads (never inventing rates), surface Pi bay thermal solve honesty on the Brief poster, and flag reasoned phases as unmeasured by any engine.
  * 8 | maintainer@emeraldcoastsystemsgroup.com   | 0.4.14 (found by the non-administrator proof, BACKLOG B12): an engine nobody has asked yet is not a stopped engine. CAD Studio and Circuit Lab answer connected false with contacted false until a first request reaches the engine, and the product page read that as "engine container is stopped — actions using it will not succeed until restarted" on a kernel whose CAD engine built the next part. Such an engine (pinned, ready, running, or prepared on first use, with no last error) now reads waiting and raises no banner; one that failed, or one the installation has none of, still reads stopped.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Show the bound CAD mass beside the brief target and withhold Design closure when the mass is over or unavailable.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Tie CAD Design approval to the measured parts and the current mass target.
  */
 window.DesignStudioStages = (function stages() {
   'use strict';
@@ -248,13 +249,15 @@ window.DesignStudioStages = (function stages() {
       return { stage: 'fit-unverified', tone: 'warn', figure: [`${fit.joints.length - fit.blockingJoints.length}/${fit.joints.length}`, 'joints verified'], line: said, met: false, ...fitFields, action: open, secondary: mechanism };
     }
     const mass = met ? cadMassBudget(project?.brief, built) : null;
+    const partsRevision = models.map((m) => `${m.model_id.slice(0, 8)}@r${m.revision}`).join('+') || 'none';
+    const revision = mass ? `cad-mass:${revisionOf({ parts: models.map((m) => [m.model_id, m.revision]), mass: [mass.targetG, mass.totalG] })}` : partsRevision;
     const figure = [`${built.length}/${ids.length}`, 'parts built'];
     if (mass?.stage) {
-      return { stage: mass.stage, tone: 'warn', figure, line: mass.line, met: false, ...fitFields, action: open, secondary: mechanism };
+      return { stage: mass.stage, tone: 'warn', figure, line: mass.line, met: false, revision, ...fitFields, action: open, secondary: mechanism };
     }
     const fitRead = hasJoints ? { verdict: fit.verdict, minClearanceMm: fit.minClearanceMm, summary: fit.summary, joints: fit.joints } : null;
     const line = mass ? `${buildLine} · ${mass.line}` : buildLine;
-    return { stage: met ? 'parts-complete' : 'sized', tone: met ? 'ok' : 'warn', figure, line, met, ...fitFields, evidence: line, revision: models.map((m) => `${m.model_id.slice(0, 8)}@r${m.revision}`).join('+') || 'none',
+    return { stage: met ? 'parts-complete' : 'sized', tone: met ? 'ok' : 'warn', figure, line, met, ...fitFields, evidence: line, revision,
       read: { route: r.url, readAt: now(), models: models.map((m) => ({ modelId: m.model_id, title: m.title, revision: m.revision, state: m.state, massG: m.report ? m.report.massG : null })), ...(mass ? { massBudget: { targetG: mass.targetG, totalG: mass.totalG } } : {}), ...(fitRead ? { fitCheck: fitRead } : {}), ...(fit ? { strength: fit.strength } : {}) }, action: open, secondary: mechanism };
   }
 

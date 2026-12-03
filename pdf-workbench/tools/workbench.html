@@ -6,6 +6,7 @@
   3 | maintainer@emeraldcoastsystemsgroup.com | An editor layout instead of a stack of cards (Roger, 2026-10-29: "this was about layout"): a top bar with the document and its actions, a left rail with documents and sources, the pages in the middle, a right inspector with the tools; the three panes fill the viewport and scroll on their own, and collapse to two columns, then one, on narrower screens.
   4 | maintainer@emeraldcoastsystemsgroup.com | 0.3.0, the oshal design standard (docs/ux/design-standard.md §5.1; reference products Acrobat and PDFgear, CONVENTIONS §5.2): the page declares its contract (an editor whose first action is typing, the pages as the work), the document name opens the document menu, the help paragraphs leave the canvas for Help, and the shared planned-control helper greys the functions both references have that oshal has not built yet.
   5 | maintainer@emeraldcoastsystemsgroup.com | 0.4.0: replace planned placeholders with live text markup (highlight, underline, strikethrough), freehand ink and eraser, drawn/image caller signatures, check/cross form marks, blank-page insertion, photo-to-PDF creation, size reduction, Office conversions, facing/single views and night reading mode.
+  6 | maintainer@emeraldcoastsystemsgroup.com | Show the initial PDF loading state on the document menu.
 -->
 <html lang="en" data-theme="light-blue" data-ds-category="editor" data-ds-first-action="type">
 <head>
@@ -22,7 +23,7 @@
 <main class="wb">
   <header class="wb-bar">
     <div class="wb-brand" data-ef-phone="brand"><p class="kicker">Documents</p><h1>PDF workbench</h1></div>
-    <div class="wb-doc"><button id="doc-menu" type="button" class="pdf-doc-button" aria-haspopup="dialog"><span id="document-title">Untitled PDF</span><span class="pdf-caret" aria-hidden="true">▾</span></button><p id="revision" class="help"></p></div>
+    <div class="wb-doc"><button id="doc-menu" type="button" class="pdf-doc-button" aria-haspopup="dialog" disabled><span id="document-title">Loading PDFs…</span><span class="pdf-caret" aria-hidden="true">▾</span></button><p id="revision" class="help"></p></div>
     <div id="actions" class="actions">
       <button id="undo" type="button">Undo</button>
       <button id="redo" type="button">Redo</button>

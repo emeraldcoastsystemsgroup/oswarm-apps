@@ -17,13 +17,14 @@
 # 0.4.5 | maintainer@emeraldcoastsystemsgroup.com | Make the original-owner PDF contract discoverable for ordinary edit requests.
 # 11 | maintainer@emeraldcoastsystemsgroup.com | 0.4.6: Keep the reading order of clearly independent prose columns in Word exports, alongside genuine tables.
 # 12 | maintainer@emeraldcoastsystemsgroup.com | 0.4.7: Declare editable Word table grids in PDF conversions.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 0.4.8: Keep the initial document menus closed until their actions are ready.
 name: pdf-workbench
 suite: ai-creative
 displayName: PDF Workbench
 description: >-
   Select and edit actual PDF text, images and shapes in a shared document workspace. Owned
   source assets, page organization, forms, annotations, history and native PDF exports.
-version: 0.4.7
+version: 0.4.8
 runtime: process
 lastingStorage: true
 status: active

@@ -27,6 +27,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com   | BACKLOG B9: render joint fit clearance line (#design-fit-note) and honest strength estimate line (#design-strength-note) on posters that carry them.
  * 7 | maintainer@emeraldcoastsystemsgroup.com   | BACKLOG B15: collect/fill the named Pi bay thermal solve brief option, display unmeasured/reasoned-only banners and closure lines so reasoned phases never read as engine-verified, and mark reasoned closures distinctly on the stepper.
  * 8 | maintainer@emeraldcoastsystemsgroup.com   | 0.4.14: the Settings status pill of an engine nobody has asked yet says "not asked yet" (the state the stages module now reads as waiting), not a stopped engine.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Describe an outdated closure when the brief or measured evidence changes.
  */
 window.DesignStudioScreens = (function screens() {
   'use strict';
@@ -115,7 +116,7 @@ window.DesignStudioScreens = (function screens() {
     const label = reasoned
       ? (closure.stale ? 'stale · closed (reasoned only — no engine measured this phase)' : 'closed (reasoned only — no engine measured this phase)')
       : (closure.stale ? 'stale · closed' : 'closed');
-    return el('p', { class: `closed${reasoned ? ' unmeasured' : ''}${closure.stale ? ' stale' : ''}`, dataset: reasoned ? { reasonedOnly: '1', measuredByEngine: '0' } : undefined }, `${label} ${when(closure.closed_at)} by ${closure.closed_by} at ${closure.revision}${closure.stale ? ' · the artifact has moved on; close it again' : ''}`);
+    return el('p', { class: `closed${reasoned ? ' unmeasured' : ''}${closure.stale ? ' stale' : ''}`, dataset: reasoned ? { reasonedOnly: '1', measuredByEngine: '0' } : undefined }, `${label} ${when(closure.closed_at)} by ${closure.closed_by} at ${closure.revision}${closure.stale ? ' · the evidence or brief changed. Review it again' : ''}`);
   }
   function renderStepper(rows) {
     const nav = $('phase-stepper');

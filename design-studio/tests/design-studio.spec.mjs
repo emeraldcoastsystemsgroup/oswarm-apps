@@ -13,6 +13,8 @@
  * 6   | maintainer@emeraldcoastsystemsgroup.com     | 0.4.14: the B9 case re-reads the open product with Reload after it binds a strength result. It went to the address it was already on, which makes no new read, and timed out waiting for one (the case failed the same way on main).
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Withhold ordinary Design closure when the CAD mass target is exceeded or cannot be measured.
  *
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Save through the visible brief editor while the phase-proposal section is hidden.
+ *
  * FRAMEWORK-COUPLED: OSHAL_CORE_ROOT=$HOME/Documents/projects/oshal/src node --test tests/design-studio.spec.mjs
  */
 import { test, before, after, afterEach } from 'node:test';
@@ -157,9 +159,15 @@ test('Close the phase binds the engine\'s read and records the closure; the body
   await page.click('#act-brief'); await page.locator('#studio[data-screen="new"][data-ready="1"]').waitFor({ timeout: 10000 });
   assert.equal(await text('#title'), 'Edit the brief'); assert.equal(await page.locator('#new-name').inputValue(), 'spider-18');
   assert.equal(await page.locator('#proposal-card').isHidden(), true, 'the chain is kept when the brief is edited');
+  assert.equal(await text('#create'), 'Save the brief');
+  assert.equal(await page.locator('#create').isVisible(), true);
+  await page.fill('#new-name', 'spider-18 revised');
+  await page.click('#create');
+  await page.locator('#title').filter({ hasText: 'spider-18 revised' }).waitFor({ timeout: 15000 });
+  assert.equal((await api('GET', `/projects/${id}`)).json.project.name, 'spider-18 revised');
   // A stale closure: the design moves on, the closure says so.
   f.design.massBudget.totalG += 1;
-  await goto(`#/product/${id}`);
+  await reload();
   assert.equal(await page.locator('#studio').getAttribute('data-screen'), 'product');
   assert.match(await text('#poster-design .closed'), /^stale · closed/);
   assert.equal(await text('#act-design'), 'Close the phase');

@@ -5,6 +5,7 @@ SEQ | AUTHOR | DESCRIPTION
 2 | maintainer@emeraldcoastsystemsgroup.com | 1.3.2 (UX audit travel--travel-concierge): on a phone (<=820px) the Travel concierge opens as an opaque bottom half sheet from one 48px neutral button instead of sitting below the form.
 3 | maintainer@emeraldcoastsystemsgroup.com | 1.3.4 (lane mobilesweep2, the phone first-screen sweep of 2026-11-16: results started 618 px down a 915 px phone, 68%, under a title, a tagline, the tabs and a seven-row search form with Swap on a row of its own): on a phone, as flight apps do, From and To stack with Swap beside them, Depart and Return share a row, Cabin and Search flights share a row, and the tagline steps aside; after a search that found options the form folds into one line naming the trip with Edit search, so the results start near the top. The desktop is unchanged.
 4 | maintainer@emeraldcoastsystemsgroup.com | 1.3.5 (lane CHATCORE3; Roger, 2026-11-16: every concierge is the core Jarvis chat window, with its model menu): the concierge column (on a phone the sheet behind the Travel concierge button) no longer draws a chat of its own over POST /api/travel/chat. In the same place it holds the kernel's one chat window as the Travel Concierge (travel-concierge), with its model menu, New conversation, Recent conversations, Files, Tap to talk and Keep trying; on a phone the sheet keeps its Done and is as tall as Eats' (82% of the screen, at most 720 px), so the window's message box and its controls fit under a conversation. Before each turn the window is told what this screen shows (context.screen_state): the tab, the trip in the form, the trip searched and its price read, the options with their ids and prices, the watched routes, and where this installation has no Duffel rail. After each answer the watched routes read again, so a watch the concierge opened shows at once. With no Duffel rail the window's help line is the no-rail greeting. A plan-trip hand-off fills the form and puts the brief in the window's message box. Watch and Stop watching say what happened in a status line under the results (they said it in the page's chat).
+5 | maintainer@emeraldcoastsystemsgroup.com | 1.3.9: keep results and handoff URLs tied to the latest active search.
 -->
 <html lang="en" data-theme="midnight">
 <head>
@@ -399,7 +400,7 @@ function showTab(kind){
   restoreForm(kind);
   // The results on screen belong to the tab that searched; a tab switch clears them, so nothing of that search is
   // offered to other apps under this tab's name.
-  LAST.search = null; LAST.items = []; LAST.deepLink = null; LAST.price = null;
+  LAST = { search:null, items:[], deepLink:null, price:null };
   document.getElementById('results').innerHTML = idleResults();
   document.getElementById('priceband').style.display='none';
 }
@@ -456,27 +457,34 @@ function render(data){
 
 async function doSearch(e){
   if(e) e.preventDefault();
+  // A newer search or a tab change replaces this object, invalidating this response.
+  const pending = { search:null, items:[], deepLink:null, price:null };
+  LAST = pending;
+  priceBand(null);
   document.getElementById('results').innerHTML = '<div class="empty">Searching…</div>';
   try {
-    let data;
+    let data, search;
     if(KIND==='flight'){
       const s = { origin:val('f_origin'), destination:val('f_dest'), departDate:val('f_depart'), returnDate:val('f_return')||undefined, cabin:val('f_cabin') };
-      LAST.search = s;
+      search = s;
       const qs = new URLSearchParams({origin:s.origin,destination:s.destination,departDate:s.departDate,cabin:s.cabin});
       if(s.returnDate) qs.set('returnDate', s.returnDate);
       data = await api('/flights?'+qs.toString());
     } else if(KIND==='hotel'){
       const qs = new URLSearchParams({city:val('h_city'),checkIn:val('h_in'),checkOut:val('h_out')});
-      LAST.search = Object.fromEntries(qs);
+      search = Object.fromEntries(qs);
       data = await api('/hotels?'+qs.toString());
     } else {
       const qs = new URLSearchParams({city:val('c_city'),pickupDate:val('c_in'),dropoffDate:val('c_out'),carClass:val('c_class')});
-      LAST.search = Object.fromEntries(qs);
+      search = Object.fromEntries(qs);
       data = await api('/cars?'+qs.toString());
     }
+    if(LAST !== pending) return false;
+    pending.search = search;
     render(data);
     foldSearch(true);
   } catch(err){
+    if(LAST !== pending) return false;
     if(err.status===503) showNotConnected();
     else document.getElementById('results').innerHTML = '<div class="empty">'+esc(err.message)+'</div>';
   }

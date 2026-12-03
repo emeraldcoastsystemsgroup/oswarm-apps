@@ -9,6 +9,7 @@
 # 5 | maintainer@emeraldcoastsystemsgroup.com | 0.4.14 (BACKLOG B12): register the check of Design Studio as a person who is not an administrator on a test slot (design-studio-nonadmin-live), the same check on a throwaway kernel with throwaway engines (design-studio-nonadmin-disposable), the ux-words case's new expectation that an engine nobody has asked yet reads waiting and raises no banner, and the model and route cases' new expectation that a bind cannot drop the bound parts.
 # 6 | maintainer@emeraldcoastsystemsgroup.com | Register design-list-projects, design-get-project, design-create-project, design-plan-phases, design-bind-artifact, design-close-phase, design-engine-order, design-order-status, design-set-mechanism, and design-phase-brief on routes-http.
 # -----------------------------------------------------------------------------
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Register visible brief save and CAD approval freshness after target changes.
 version: 1
 cases:
   - id: package-readiness
@@ -224,6 +225,7 @@ cases:
       files:
         - tests/design-studio.spec.mjs
     expected:
+      - APP-DESIGN-STUDIO-BRIEF-SAVE-001 saves an edited brief through its visible Save button and reopens the same product.
       - APP-DESIGN-STUDIO-CAD-MASS-001 shows the CAD mass and brief target, keeps the prototype print set available, and offers normal Design closure only when the measured mass meets the explicit target.
       - "Products starts empty with the one button New product; a hanger's walkthrough proposes four phases and Create lands on four posters."
       - "The spider example reads parts-complete, sized, drafted, specified, on-the-rail, certified and printable; every poster has exactly one button."
@@ -267,6 +269,7 @@ cases:
     expected:
       - Absent reads say the engine is not installed or not answering here; failed reads name the engine and what to do.
       - Only the next open phase keeps btn-primary.
+      - APP-DESIGN-STUDIO-BRIEF-CLOSURE-001 keeps CAD closure current only for the approved measured mass and target.
       - B3/B15: stages extract engine tickHz & sensor rateHz without inventing absent rates, and reasoned phases/Pi bay thermal solve render honest unmeasured banners and closure copy.
       - An engine nobody has asked yet (connected false, contacted false, no last error; pinned, ready, running or prepared on first use) reads waiting and raises no banner; a failed engine and an installation with no engine still read stopped.
     prerequisites:

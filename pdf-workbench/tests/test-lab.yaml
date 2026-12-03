@@ -322,6 +322,7 @@ cases:
         - tests/browser/phone-start.test.mjs
     expected:
       - Upload a PDF in the document menu opens the PDF in one step; More lists only what the seat can do as an opaque modal menu.
+      - MEDIA-PDF-COLD-START-001. With the real permission reply held, the document and More buttons wait and the first usable Document menu opens the PDF.
       - The first screen is a blank page under one app row (the document menu, Undo, Redo, Add text, More) with the modes as the bottom bar; every Format item on screen is under the finger.
     prerequisites:
       - runner:node

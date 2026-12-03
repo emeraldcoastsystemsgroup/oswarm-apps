@@ -27,6 +27,7 @@
 # 22 | maintainer@emeraldcoastsystemsgroup.com | Quote the case circuit-bot-tools-contract purpose in single quotes. The plain value held ": ", so the kernel's serde_yaml refused the whole catalog ("the catalog is not valid YAML") and this package's Test Lab showed no case; js-yaml and PyYAML refused it too. The text is unchanged and no case was added or removed.
 # 23 | maintainer@emeraldcoastsystemsgroup.com | Register the keyboard rename contract against the shipped editor and package route.
 # 24 | maintainer@emeraldcoastsystemsgroup.com | Register the exact historical run downloads in the normal browser.
+# 25 | maintainer@emeraldcoastsystemsgroup.com | Register the receiving CAD part selection after sending a driven gear.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -152,6 +153,7 @@ cases:
     expected:
       - CATALOG-CIRCUIT-RENAME-001. Rename opens the editor dialog with focus on the existing name. Cancel and Escape leave the stored circuit alone. Enter saves once and returns focus to Rename.
       - APP-CIRCUIT-RUN-DOWNLOAD-001. After two saved solves, selecting the earlier run offers its own three downloads with distinct names and exact protected bytes, even without an attachment header. Selecting the later run restores its links.
+      - APP-CIRCUIT-GEAR-CAD-001. Selecting the driven gear in the gearbox creates one part with the exact gear data and opens the CAD model ID returned by the receiving route.
       - Through the real core bridge client the page publishes the open design as a context envelope on the bridge channel (surface schematic, its record id, a digest naming the parts with a sketch as its line count, the circuit_action op) and a circuit_action delivered as the client's DOM event edits a part through the routes, solves once and toasts.
       - A resistor dropped at 75 % across and 80 % down the canvas is saved at (720, 380) with the contract's defaults and solved as run 2.
       - Pin-to-pin wiring, wire deletion, undo, redo, restore, a property edit, a group move and a wire re-route each produce a new run; a net voltage is written on a wire when values are on; a clicked wire's net joins the plots; no page errors.

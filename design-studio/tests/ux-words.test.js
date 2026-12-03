@@ -7,6 +7,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | BACKLOG B10/B13/B14: guard batched cad-edit execution in design-studio-orders.js, clear actionable 403 missing-access/role guidance without leaking routes, and pre-click engine container liveness diagnostics.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | BACKLOG B3/B15: guard sensors/controller rateHz & tickHz extraction in DesignStudioStages, reasoned-only unmeasured banners & closure lines in DesignStudioScreens, and Pi bay thermal solve brief collection/rendering.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 0.4.14 (BACKLOG B12, found by the non-administrator proof): an engine nobody has asked yet reads waiting and raises no banner, with the answers CAD Studio and Circuit Lab gave on a kernel; a failed or missing engine still reads stopped.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Verify approval freshness after changes to the CAD mass or the brief target.
  */
 'use strict';
 const test = require('node:test');
@@ -247,4 +248,27 @@ test('B15: reasoned phases and Pi bay thermal solve render honest unmeasured ban
   assert.match(closedP.textContent, /closed \(reasoned only — no engine measured this phase\)/);
   assert.equal(closedP.dataset.reasonedOnly, '1');
   assert.equal(closedP.dataset.measuredByEngine, '0');
+});
+
+test('APP-DESIGN-STUDIO-BRIEF-CLOSURE-001 keeps approval tied to the measured CAD parts and current brief target', () => {
+  const entry = { kind: 'design', engine: 'cad-studio' };
+  const id = '55b3db46-9a58-4ab4-8150-d15129a9c6c4';
+  const binding = { design: { artifact: { modelIds: [id] } } };
+  const model = { model_id: id, title: 'Label holder', revision: 1, state: 'built', features: [{ type: 'hole' }] };
+  const view = (target, measuredG) => S.phaseView(
+    { brief: { targets: target === undefined ? {} : { massG: target } } },
+    entry, { reads: { models: { ok: true, body: { models: [{ ...model, report: { massG: measuredG } }] } } } },
+    binding, [], {});
+  const approved = view(500, 22.164);
+  const history = [{ phase: 'design', revision: approved.revision, step: null }];
+  assert.equal(S.closureOf('design', history, approved).stale, false);
+  const over = view(1, 22.164);
+  assert.equal(over.stage, 'over-mass');
+  assert.equal(S.closureOf('design', history, over).stale, true);
+  const unknown = view(500, undefined);
+  assert.equal(unknown.stage, 'mass-unverified');
+  assert.equal(S.closureOf('design', history, unknown).stale, true);
+  assert.equal(S.closureOf('design', history, view(60, 22.164)).stale, true);
+  const noTarget = [{ phase: 'design', revision: '55b3db46@r1', step: null }];
+  assert.equal(S.closureOf('design', noTarget, view(undefined, 22.164)).stale, false);
 });

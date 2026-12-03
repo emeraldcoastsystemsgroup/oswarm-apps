@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com     | 1.3.4 (lane mobilesweep2, the phone first-screen sweep of 2026-11-16: the results started 618 px down a 915 px phone, 68%, under a title, a tagline, the tabs and a seven-row flight search with Swap on a row of its own). The real page (tools/travel-app.html) inside a stand-in for Today (tests/browser/today-phone-fixture.cjs; Today hides its own assistant button for Travel, so the stand-in draws none) with test-fare answers and every write refused. At 412x915, 390x844 and 360x780 with touch: the flight search is four rows (From and To with Swap beside them, Depart | Return, Cabin | Search flights) that start within the top 30%, the tagline is not drawn and the empty results line shows on the first screen; after a search that found options the form folds into one line naming the trip with Edit search and the first option starts within the top 30%; Edit search opens the form again with the typed trip. At 1440x900 the form stays open after the search and the tagline shows. Nothing scrolls sideways and the page's own Travel concierge button covers nothing at the end. Red on 1.3.3.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | APP-TRAVEL-SEARCH-ORDER-001 keeps the current handoff after delayed responses.
  */
 'use strict';
 const test = require('node:test');
@@ -88,3 +89,82 @@ for (const size of SIZES) {
     } finally { await context.close(); }
   });
 }
+
+const HANDOFF = 'https://www.booking.com/searchresults.html?ss=';
+const HANDOFF_READS = {
+  '/api/travel/config': { mode: 'test' },
+  '/api/travel/watches': { items: [] },
+  '/api/travel/hotels': url => ({
+    source: 'handoff', items: [], deepLink: HANDOFF + url.searchParams.get('city'),
+  }),
+};
+function deferred() {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return { resolve, promise };
+}
+
+async function hold(page, match, response) {
+  const called = deferred();
+  const release = deferred();
+  await page.route(match, async route => {
+    called.resolve();
+    await release.promise;
+    await route.fulfill(response);
+  }, { times: 1 });
+  return { called: called.promise, release: release.resolve };
+}
+
+async function finish(page, frame, match, release) {
+  const response = page.waitForResponse(reply => match(new URL(reply.url())));
+  release();
+  await (await response).finished();
+  await frame.locator('#results').evaluate(() =>
+    new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+async function submitHotel(frame, city) {
+  await frame.locator('#h_city').fill(city);
+  await frame.getByRole('button', { name: 'Search hotels' }).click();
+}
+
+async function assertHotel(frame, city) {
+  const result = frame.locator('#results a');
+  await result.waitFor();
+  assert.match(await result.innerText(), /Booking\.com/);
+  assert.equal(await result.getAttribute('href'), HANDOFF + city);
+}
+
+test('APP-TRAVEL-SEARCH-ORDER-001 an older response cannot replace the newer Travel handoff', { timeout: 45000 }, async () => {
+  const { context, page, frame, writes } = await openInToday(browser, { width: 390, height: 844 }, {
+    url: '/api/travel/app', files: { '/api/travel/app': PAGE }, reads: HANDOFF_READS, scripts: SCRIPTS,
+    ready: app => app.waitForSelector('#f_origin'),
+  });
+  try {
+    const flight = url => url.pathname === '/api/travel/flights';
+    const oldFlight = await hold(page, flight, {
+      json: { source: 'handoff', items: [], deepLink: 'https://www.google.com/travel/flights?q=VPS+DCA' },
+    });
+    await frame.getByLabel('From airport code').fill('VPS');
+    await frame.getByLabel('To airport code').fill('DCA');
+    await frame.getByRole('button', { name: 'Search flights' }).click();
+    await oldFlight.called;
+    await frame.getByRole('tab', { name: 'Hotels' }).click();
+    await submitHotel(frame, 'Washington');
+    await assertHotel(frame, 'Washington');
+    await finish(page, frame, flight, oldFlight.release);
+    await assertHotel(frame, 'Washington');
+
+    const boston = url => url.pathname === '/api/travel/hotels' && url.searchParams.get('city') === 'Boston';
+    const oldHotel = await hold(page, boston, { status: 503, json: { error: 'unavailable' } });
+    await submitHotel(frame, 'Boston');
+    await oldHotel.called;
+    await submitHotel(frame, 'Chicago');
+    await assertHotel(frame, 'Chicago');
+    await finish(page, frame, boston, oldHotel.release);
+    await assertHotel(frame, 'Chicago');
+    assert.deepEqual(writes, []);
+  } finally {
+    await context.close();
+  }
+});

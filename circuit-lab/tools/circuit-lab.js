@@ -59,6 +59,7 @@
  * 12 | maintainer@emeraldcoastsystemsgroup.com  | Shared document handoff: the open circuit registers with /shared/ui/js/document-handoff.js. Before Jarvis or the concierge reads, prepare() saves every pending edit through the lab's own routes (the autosave PUT, an inspector field not yet applied, a run setting not yet committed, an in-flight board PUT) and returns the design's id and updated_at as its revision; it refuses when a save was refused. After the turn refresh() re-reads GET /designs/:id and redraws a newer save, but keeps an edit the person is still making and says so in a toast. The poll no longer redraws over an unapplied inspector field.
  * 13 | maintainer@emeraldcoastsystemsgroup.com  | Rename in the editor with keyboard focus, cancellation and a visible write result.
  * 14 | maintainer@emeraldcoastsystemsgroup.com  | Keep the readings, waveforms and named downloads on the same saved run.
+ * 15 | maintainer@emeraldcoastsystemsgroup.com  | Open the exact part CAD Studio returns after a gear handoff.
  */
 (function () {
   'use strict';
@@ -199,14 +200,22 @@
   }
   async function gearToCad() {
     const sel = state.selection; if (!sel || sel.kind !== 'part' || !state.design) return;
+    const button = $('gear-to-cad');
+    if (button.disabled) return;
+    button.disabled = true;
     try {
       const out = await api('/designs/' + state.design.design_id + '/parts/' + sel.id + '/gear-profile');
       const res = await fetch(out.cadStudio.path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(out.cadStudio.body) });
       if (res.status === 404) { toast('CAD Studio is not installed on this box.', 'error'); return; }
       if (!res.ok) { let msg = 'HTTP ' + res.status; try { const b = await res.json(); msg = b.message || (b.build && (b.build.reason || b.build.error)) || b.error || msg; } catch (_) { /* keep */ } toast('CAD Studio refused the gear: ' + msg, 'error'); return; }
-      toast('Gear sent to CAD Studio (' + out.outline.points + ' outline points).', 'ok');
-      setTimeout(() => { window.top.location = out.next; }, 400);
+      const model = (await res.json())?.model?.model_id;
+      if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(model || '')) {
+        toast('CAD Studio saved the gear but did not return its part ID. Check the CAD Studio part list.', 'error');
+        return;
+      }
+      window.top.location = '/api/cad-studio/app?model=' + encodeURIComponent(model);
     } catch (e) { toast(e.message, 'error'); }
+    finally { button.disabled = false; }
   }
 
   // ── Designs ────────────────────────────────────────────────────────────────
