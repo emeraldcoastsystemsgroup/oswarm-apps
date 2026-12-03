@@ -1,11 +1,12 @@
 /** CHANGE LOG
- * 7 | maintainer@emeraldcoastsystemsgroup.com | Give explicit saved TXT downloads a file MIME type through the native response boundary.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Serve structured Office editing through original-person routes shared by browser and approval-held assistant operations.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 2.19.0: serve design.mjs, the editor's design-standard layer (app row, bottom bar, sheets and menus), from the same fixed asset list under the same view permission.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 2.20.0 (RP-OFF-01..07): serve collaboration and find UI modules, expose highlight/comment/tracked-change operations in CONTRACT, and mount sharing and collaborator routes.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Declare genuine saved Word RTF export without changing revision or original-actor authorization.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Mount bounded supplied Word model export through the same existing original-person export permissions without creating records.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Document per-slide speaker notes (`page` patch `{notes}`) in CONTRACT examples.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Give explicit saved TXT downloads a file MIME type through the native response boundary.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Serve explicit original-file downloads as binary without changing direct typed reads.
  */
 import{createRequire}from'node:module';
 import{randomUUID}from'node:crypto';
@@ -71,7 +72,13 @@ export function createOfficeEditorRoutes(ctx){
  route('delete','/documents/:id','delete',async(req,res,store)=>res.json(await store.remove(req.params.id,integer(req.body?.baseRevision,1,100))),jsonBody);
  route('post','/import/inspect','read',async(req,res,store)=>res.json(await store.inspect(req.body)),fileBody);
  route('post','/import','create',async(req,res,store)=>res.status(201).json(await store.import(req.body)),jsonBody);
- route('get','/documents/:id/original','export',async(req,res,store)=>{const result=await store.original(req.params.id);res.setHeader('Content-Type',result.mime);res.setHeader('Content-Disposition',attachment(result.name));res.setHeader('Cache-Control','private, no-store');res.send(result.bytes);});
+ route('get','/documents/:id/original','export',async(req,res,store)=>{
+  const result=await store.original(req.params.id);
+  res.setHeader('Content-Type',req.query.download==='1'?'application/octet-stream':result.mime);
+  res.setHeader('Content-Disposition',attachment(result.name));
+  res.setHeader('Cache-Control','private, no-store');
+  res.send(result.bytes);
+ });
  route('get','/documents/:id/revisions/:revision/content','export',async(req,res,store)=>{
   const result=await store.export(req.params.id,integer(Number(req.params.revision),1,100),req.query.format);
   // Native package responses carry Content-Type through the bridge. An explicit

@@ -602,6 +602,7 @@ cases:
       - Phone and desktop Word export menus download genuine RTF from the selected saved revision with unchanged revision state and current original-person export authority.
       - MEDIA-OFFICE-PROTECTED-DOWNLOAD-001 hands the browser the exact saved DOCX revision URL and preserves the newly saved text.
       - MEDIA-OFFICE-PROTECTED-TEXT-DOWNLOAD-002 returns the exact saved TXT as a file and keeps plain-text reads and original-owner authorization.
+      - MEDIA-OFFICE-ORIGINAL-DOWNLOAD-003 downloads the byte-exact original from the Export sheet after editing, keeps its typed read available to the owner, and refuses other owners and withdrawn export access.
     prerequisites: [runner:node-test, runtime:office-pinned-node-dependencies, service:disposable-postgres-35689, browser:chromium, source:kernel-shared-ui]
     sideEffects: fixture-write
     isolation:

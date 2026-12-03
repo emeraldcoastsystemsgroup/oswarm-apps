@@ -3,9 +3,13 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 2.19.0, the design standard's layout: Insert is the app row's menu on a desktop and the bottom bar's sheet on a phone; Format is the docked pane on a desktop and the bottom bar's sheet on a phone (closed with Done); Arrange's Send backward is in the selection bar's More; the document menu replaces File and Escape returns focus to its trigger; Objects is a sheet under More that closes on a choice; a saved document's address names it, so a reload reopens it.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Require a real accessible RTF download in the saved Word Export sheet on phone and desktop, excluding unsupported document kinds.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Verify DOCX downloads use the protected exact saved revision.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Exercise the original-file download from the export sheet and verify the exact imported bytes and owner scope.
  */
 import{test}from'node:test';import assert from'node:assert/strict';import{createRequire}from'node:module';import{randomUUID}from'node:crypto';
+import{readFile}from'node:fs/promises';
 import{fixture}from'./fixture.mjs';import{inspectOffice}from'../../routes/office-editor/importers.mjs';
+import{renderOffice}from'../../routes/office-editor/formats.mjs';
+import{initial}from'../../tools/office/model.mjs';
 const{chromium}=createRequire(import.meta.url)('playwright');
 async function setup(t,kind='pptx',width=1440){const f=await fixture({http:true}),browser=await chromium.launch({headless:true});t.after(async()=>{await browser.close();await f.close();});const page=await browser.newPage({viewport:{width,height:1000}}),errors=[];page.on('pageerror',error=>errors.push(error.message));page.on('dialog',dialog=>dialog.accept());t.after(()=>assert.deepEqual(errors,[]));await page.goto(f.origin+'/api/presentations/editor/app?kind='+kind);try{await page.locator('html[data-office-ready=true]').waitFor();}catch(error){console.error('Office startup diagnostic:',await page.locator('body').innerText(),errors);throw error;}return{f,page};}
 const capture=(page,name)=>process.env.OSHAL_OFFICE_SCREENSHOTS?page.screenshot({path:process.env.OSHAL_OFFICE_SCREENSHOTS+'/'+name+'.png',fullPage:true}):Promise.resolve();
@@ -71,4 +75,48 @@ test('MEDIA-OFFICE-PROTECTED-DOWNLOAD-001 uses the exact saved Word revision lin
  const received=await inspectOffice(Buffer.concat(chunks));
  assert.match(JSON.stringify(received.model),/Saved label count 14/);
  assert.equal((await model(page)).revision,saved.revision);
+});
+
+test('MEDIA-OFFICE-ORIGINAL-DOWNLOAD-003 downloads the exact imported original after editing', async t => {
+ const {f,page}=await setup(t,'docx');
+ const name='Retained source.docx';
+ const mime='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+ const original=await renderOffice(initial('docx','Retained source'));
+ await page.locator('#document-name').click();
+ const [chooser]=await Promise.all([
+  page.waitForEvent('filechooser'),
+  page.getByRole('menuitem',{name:'Open a file…',exact:true}).click(),
+ ]);
+ await chooser.setFiles({name,mimeType:mime,buffer:original});
+ const conversion=page.locator('#accept-conversion');
+ await page.locator('#import-review[open]').waitFor();
+ if(await conversion.isVisible())await conversion.check();
+ await page.locator('#confirm-import').click();
+ await page.locator('#import-review').waitFor({state:'hidden'});
+ await page.locator('.office-word-page [contenteditable=true]').first().fill('Changed editable copy');
+ await page.getByRole('button',{name:'Save',exact:true}).click();
+ await page.locator('#save-state').filter({hasText:'Saved · revision 2'}).waitFor();
+ const saved=await model(page);
+ await page.locator('#office-export').click();
+ const download=page.locator('.office-export-row').filter({hasText:'Original import'}).getByRole('button',{name:'Download',exact:true});
+ const [file]=await Promise.all([page.waitForEvent('download',{timeout:10000}),download.click()]);
+ const path=f.origin+'/api/presentations/editor/documents/'+saved.id+'/original';
+ assert.equal(file.url(),path+'?download=1');
+ assert.equal(file.suggestedFilename(),name);
+ assert.deepEqual(await readFile(await file.path()),original);
+ const [typed,attachment,other]=await Promise.all([
+  page.request.get(path),
+  page.request.get(path+'?download=1'),
+  page.request.get(path+'?download=1',{headers:{'x-office-test-owner':'bob'}}),
+ ]);
+ assert.equal(typed.headers()['content-type'],mime);
+ assert.equal(attachment.headers()['content-type'],'application/octet-stream');
+ assert.deepEqual(await typed.body(),original);
+ assert.equal(other.status(),404);
+ const alice=f.context('alice');
+ alice.state.denied.add('document.export');
+ assert.equal((await page.request.get(path+'?download=1')).status(),403);
+ const savedAfter=(await alice.store.read(saved.id)).document;
+ assert.equal(savedAfter.revision,2);
+ assert.match(JSON.stringify(savedAfter.model),/Changed editable copy/);
 });

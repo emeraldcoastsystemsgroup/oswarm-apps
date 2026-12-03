@@ -4,6 +4,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 2.19.0, the oshal design standard (docs/ux/design-standard.md §4.4, §4.8, DS-30): replacing an unsaved draft and deleting a document ask in the page (design.mjs's confirm sheet), never with the browser's native confirm; the documents list is kept in state for Your documents; New takes its kind from the menu that asked for it; a blank draft nobody touched is replaced without a question and does not hold the page.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 2.20.0 (RP-OFF-05): bind PDF (`.pdf`) and plain-text (`.txt`) export actions to the real multipage and text renderers.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Give the browser the protected URL of the exact saved export.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Download an imported original through its own protected attachment URL.
  */
 import{blank,uid,validate,clone}from'./model.mjs';
 import{state,identity,dirty,pristine,adopt,api,save,status,notify,flush}from'./state.mjs';
@@ -14,7 +15,21 @@ export async function refreshDocuments(){const result=await api('/documents');st
 export async function openDocument(id,revision,{discard=true}={}){if(discard&&!await mayReplace())return;const origin=identity();state.busy=true;notify();try{const result=await api('/documents/'+id+(revision?'?revision='+revision:''));if(identity()!==origin)throw new Error('The open document changed while reading.');adopt(result.document);state.historyRows=result.history;paintHistory();const url=new URL(location.href);url.searchParams.set('document',id);url.searchParams.delete('kind');history.replaceState(null,'',url);}finally{state.busy=false;notify();}}
 export function paintHistory(){$('saved-revisions').replaceChildren(...state.historyRows.map(row=>{const option=document.createElement('option');option.value=String(row.revision);option.textContent='Revision '+row.revision;return option;}));$('saved-revisions').value=String(state.revision);}
 export async function newDocument(kind){if(!await mayReplace())return false;const model=blank(kind,kind==='pptx'?'Untitled presentation':kind==='docx'?'Untitled document':'Untitled workbook');adopt({model,id:null,revision:0,currentRevision:0});state.blankPrint=JSON.stringify(state.model);state.historyRows=[];paintHistory();const url=new URL(location.href);url.searchParams.delete('document');url.searchParams.set('kind',kind);history.replaceState(null,'',url);return true;}
-function download(blob,name){const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+function download(url,name){
+ const link=document.createElement('a');
+ link.href=url;
+ link.download=name;
+ link.hidden=true;
+ document.body.append(link);
+ link.click();
+ link.remove();
+}
+function downloadOriginal(){
+ if(!state.id||!state.original||!state.permissions.export)throw new Error('An imported original is unavailable to download.');
+ const id=encodeURIComponent(state.id);
+ download('/api/presentations/editor/documents/'+id+'/original?download=1',state.original.name);
+ status('Download requested for the original import.');
+}
 export async function exportDocument(format=state.model.kind){
  await flush();
  if(!state.id||dirty())await save();
@@ -30,13 +45,8 @@ export async function exportDocument(format=state.model.kind){
     !Number.isSafeInteger(receipt.bytes)||receipt.bytes<1){
   throw new Error('The download does not match this saved revision.');
  }
- const link=document.createElement('a');
- link.href=receipt.downloadUrl;
- link.download=state.model.title.replace(/[^\p{L}\p{N} _-]/gu,'').slice(0,100)+'.'+(format==='json'?'office.json':format);
- link.hidden=true;
- document.body.append(link);
- link.click();
- link.remove();
+ const name=state.model.title.replace(/[^\p{L}\p{N} _-]/gu,'').slice(0,100)+'.'+(format==='json'?'office.json':format);
+ download(receipt.downloadUrl,name);
  status('Download requested for '+format.toUpperCase()+' · saved revision '+revision);
 }
 export async function readFile(file,{initial=false}={}){if(state.busy&&!initial)throw new Error('Wait for the current action to finish.');if(file.size>10485760)throw new Error('Office imports accept up to 10 MiB.');if(/\.json$/i.test(file.name)){const model=validate(JSON.parse(await file.text()));if(!initial&&!await mayReplace())return;adopt({model,id:null,revision:0,currentRevision:0});status('Opened editable JSON. Save to keep a private document.');return;}state.busy=true;notify();try{const result=await api('/import/inspect',{method:'POST',body:file});inspection=result;importFile=file;importIntent=uid();$('import-summary').textContent=file.name+' · '+result.kind.toUpperCase()+' · original SHA256 '+result.sha256;$('import-findings').replaceChildren(...result.findings.map(finding=>{const item=document.createElement('li');item.textContent=finding.message;return item;}));$('conversion-choice').hidden=!result.requiresConversion;$('accept-conversion').checked=false;$('confirm-import').disabled=result.requiresConversion;$('import-review').showModal();}finally{state.busy=false;notify();}}
@@ -46,7 +56,7 @@ export function bindFiles(){
 $('save-document').onclick=guard(async()=>{await save();await refreshDocuments();await updateHistory();});$('save-copy').onclick=guard(async()=>{await save(true);await refreshDocuments();await updateHistory();});$('refresh-documents').onclick=guard(refreshDocuments);$('open-file').onclick=()=>$('office-file').click();$('office-file').onchange=guard(async()=>{const file=$('office-file').files[0];$('office-file').value='';if(file)await readFile(file);});$('export-document').onclick=guard(()=>exportDocument());$('export-pdf').onclick=guard(()=>exportDocument('pdf'));$('export-txt').onclick=guard(()=>exportDocument('txt'));$('export-json').onclick=guard(()=>exportDocument('json'));
  $('accept-conversion').onchange=()=>{$('confirm-import').disabled=inspection?.requiresConversion&&!$('accept-conversion').checked;};$('confirm-import').onclick=guard(importAccepted);$('cancel-import').onclick=()=>{$('import-review').close();inspection=null;importFile=null;};
  $('open-revision').onclick=guard(()=>openDocument(state.id,Number($('saved-revisions').value)));$('restore-revision').onclick=guard(async()=>{if(!state.id||!await mayReplace())return;const id=state.id,target=Number($('saved-revisions').value),head=(await api('/documents/'+id)).document;state.busy=true;notify();try{const result=await api('/documents/'+id+'/revisions',{method:'POST',body:{baseRevision:head.currentRevision,restoreRevision:target,requestKey:uid()}});adopt(result.document);await updateHistory();}finally{state.busy=false;notify();}});
- $('download-original').onclick=guard(async()=>{const blob=await api('/documents/'+state.id+'/original',{bytes:true});download(blob,state.original.name);});$('delete-document').onclick=guard(async()=>{if(!state.id||!state.confirm||!await state.confirm({title:'Delete this document?',message:'This deletes "'+state.model.title+'", every saved revision and its retained original. This cannot be undone.',action:'Delete document',danger:true}))return;await api('/documents/'+state.id,{method:'DELETE',body:{baseRevision:state.currentRevision}});adopt({model:initial(state.model.kind),id:null,revision:0});state.historyRows=[];paintHistory();await refreshDocuments();});
+ $('download-original').onclick=guard(downloadOriginal);$('delete-document').onclick=guard(async()=>{if(!state.id||!state.confirm||!await state.confirm({title:'Delete this document?',message:'This deletes "'+state.model.title+'", every saved revision and its retained original. This cannot be undone.',action:'Delete document',danger:true}))return;await api('/documents/'+state.id,{method:'DELETE',body:{baseRevision:state.currentRevision}});adopt({model:initial(state.model.kind),id:null,revision:0});state.historyRows=[];paintHistory();await refreshDocuments();});
  window.addEventListener('beforeunload',event=>{if(dirty()&&!pristine()){event.preventDefault();event.returnValue='';}});
 }
 export async function updateHistory(){if(!state.id)return;const result=await api('/documents/'+state.id);state.historyRows=result.history;paintHistory();}

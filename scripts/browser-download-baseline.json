@@ -72,10 +72,6 @@
     "code": "link.download = fileName"
   },
   {
-    "path": "presentations/tools/office/files.mjs",
-    "code": "link.download=name"
-  },
-  {
     "path": "publishing-studio/tools/workbench.mjs",
     "code": "a.download=filename"
   },
