@@ -7,6 +7,7 @@
   1 | maintainer@emeraldcoastsystemsgroup.com | The Master record (1.51.0, Roger 2026-11-09: "give me every bullet and skill with the addendum history"). Read-only: the counts, then every role with its numbered bullets and skills, skills by group, additional experience, education and certifications, evidence, the history newest first (date, what was added, your own words), Strengthen answers and snapshot dates, and the documents kept outside Career. Download saves the server's Markdown as one .md file built here in the page (the kernel drops a package's download header); Print or save as PDF is in More. Career's private writing notes are shown last and are not in the download. Text is drawn as text, never as markup.
   2 | maintainer@emeraldcoastsystemsgroup.com | Career opens as its own application: load the page frame (career-frame.js and its stylesheet), which draws Career's top bar and takes the whole window when the page is the top window or the cockpit frames it.
   3 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, changes 4, 12, 13 and 14: one name for each page. The page is titled Download my data (was Master record); its links say My résumé and Other experience, the answers given on Improve it are headed Questions you answered, and its loading and error lines speak of the person's data, and the file it saves is named career-data and the date (was master-record). Guard: tests/career-page-names.test.mjs.
+  5 | maintainer@emeraldcoastsystemsgroup.com | 1.80.34 (CATALOG-CAREER-MASTER-DATA-DOWNLOAD-001: inside the cockpit Download said "Saved career-data-<date>.md." and no file arrived): Download hands the browser Career's own attachment link (GET /master-record/download) instead of a file built in the page, and says the browser was asked to save it.
   4 | maintainer@emeraldcoastsystemsgroup.com | 1.55.0: the page is named Improve my résumé. "Improve it" says nothing where the name stands alone (the workspace group's toolbar, the cockpit's main menu, a sentence that sends a person there); the line that sends a person there says the whole name.
 -->
 <html lang="en" data-career-surface="master-record" data-ds-category="dashboard" data-ds-first-action="tap">
@@ -214,15 +215,18 @@ async function load() {
   } finally { $('record').setAttribute('aria-busy', 'false'); }
 }
 
-/** Download builds the file here: the kernel drops a package's download header, so the page names and saves it. */
+/**
+ * Download asks the browser to save the file Career serves as a protected attachment (GET /master-record/download), which
+ * a browser saves inside the cockpit's frame as well as in a tab of its own; a file built in the page (a blob link) is
+ * dropped in the frame. The page cannot see the browser's downloads, so it says what it asked for, never "Saved".
+ */
 function download() {
   if (!current) return;
   const name = `career-data-${current.asOf.slice(0, 10)}.md`;
-  const url = URL.createObjectURL(new Blob([current.markdown], { type: 'text/markdown;charset=utf-8' }));
-  const link = el('a', { href: url, download: name });
+  const link = el('a', { href: '/api/career-hunter/master-record/download', download: name });
+  link.hidden = true;
   document.body.append(link); link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-  $('status').textContent = `Saved ${name}.`;
+  $('status').textContent = `Your browser was asked to save ${name}. Career cannot see your downloads; if no file arrives, try again.`;
 }
 
 $('download').onclick = download;

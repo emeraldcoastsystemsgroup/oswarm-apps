@@ -9,7 +9,7 @@
       "suite": "ai-productivity",
       "displayName": "Calling Assistant",
       "description": "Configurable phone tasks with a reusable tool, operator bot, workflow, audio tests and call reports.",
-      "version": "0.1.15",
+      "version": "0.1.16",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],
@@ -269,7 +269,7 @@
       "suite": "ai-finance",
       "displayName": "Finance",
       "description": "Your household money in one place. Bring in the statement files your bank lets you download (CSV, OFX or QFX), or link your banks and brokerages (via Plaid \u2014 Open Swarm never sees your bank password), to see balances, net worth, the bills coming due (found in your repeating payments or, when you turn it on, in your own Gmail, kept once you confirm them), every payment that repeats with what it costs a year (keep it, track it as a bill or mark it to cancel), spending by category and month against your own plan, and what you are saving for, with a plain-English brief; brokerage holdings count toward net worth as they stood at the last sync, and how investments performed over time is not tracked here. Finance pays no bill; nothing is traded or moved. No crypto.",
-      "version": "1.8.8",
+      "version": "1.8.9",
       "theme": "forest",
       "dependencies": {
         "apps": [],
@@ -569,7 +569,7 @@
       "suite": "ai-knowledge",
       "displayName": "Intelligent Career",
       "description": "Search employers' public job feeds, score selected recent openings against your private career profile, and save jobs to your board. Move a selected job to your submission queue, choose any other experience to include, generate and review its r\u00e9sum\u00e9 and cover letter, then approve submission. Prepare for interviews after submitting. Track recorded applications and matching email updates in your private workspace. Your main r\u00e9sum\u00e9 is one record: edit it as a Word document on the My r\u00e9sum\u00e9 page or job by job on Work history, and each shows what the other saved. Work history also holds your expanded experience: the client engagements you did under each job, and your client accounts. One concierge on every page, and through Jarvis, reads and changes anything in Career for you: your saved jobs and applications, your r\u00e9sum\u00e9 and work history, your settings, the companies you want and your recruiters. A change to your r\u00e9sum\u00e9, and anything that spends or sends, waits for your approval, with Undo. The Download my data page lists every role, bullet, skill and history record Career keeps for you, with Download and Print.",
-      "version": "1.80.33",
+      "version": "1.80.34",
       "dependencies": {
         "apps": [],
         "tools": [],
@@ -2918,7 +2918,7 @@
       "suite": "ai-productivity",
       "displayName": "Intelligent Sports",
       "description": "One front door for sport. Intelligent Sports is a group with no work of its own: one toolbar that opens its two member applications' screens. Fantasy Football manages your own fantasy football team, and Sports Edge follows a team's next game with an odds maker that is graded on closing-line value before it may stake anything. Each does its own work and keeps its own data.",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "theme": "light-blue",
       "dependencies": {
         "apps": [

@@ -96,7 +96,7 @@ description: >-
   your own plan, and what you are saving for, with a plain-English brief; brokerage holdings
   count toward net worth as they stood at the last sync, and how investments performed over
   time is not tracked here. Finance pays no bill; nothing is traded or moved. No crypto.
-version: 1.8.8
+version: 1.8.9
 testing:
   version: 1
   catalog: tests/test-lab.yaml

@@ -26,6 +26,7 @@
  * 21 | maintainer@emeraldcoastsystemsgroup.com   | 1.51.0: register the read-only Master record page and its data route (career-master-record-routes.ts).
  * 22 | maintainer@emeraldcoastsystemsgroup.com   | 1.52.0: register local editing export and version-preserving import routes for the master resume (career-local-roundtrip-routes.ts).
  * 23 | maintainer@emeraldcoastsystemsgroup.com   | 1.56.0, T6: Find jobs' remembered searches are kept on the account (GET and POST /search-memory, career-search-memory-routes.ts).
+ * 25 | maintainer@emeraldcoastsystemsgroup.com   | 1.80.34: register the browser download routes (career-download-routes): Download my data and the résumé downloads as protected attachments.
  * 24 | maintainer@emeraldcoastsystemsgroup.com   | 1.80.31, CAR-6 part 1: register the intro note routes (career-recruiter-outreach-routes), with the kernel context for its public page reader.
  */
 
@@ -60,6 +61,7 @@ import { registerCareerOnboardingRoutes } from './career-onboarding-routes';
 import { registerCareerProfileStudio } from './career-profile-studio-routes';
 import { registerCareerRecruiterRoutes } from './career-recruiter-routes';
 import { registerCareerRecruiterOutreachRoutes } from './career-recruiter-outreach-routes';
+import { registerCareerDownloadRoutes } from './career-download-routes';
 import { registerCareerResumeStudio } from './career-resume-studio-routes';
 import { registerCareerResumeUpload } from './career-resume-upload';
 import { registerCareerRunRoutes, startCareerCron } from './career-run-routes';
@@ -117,6 +119,7 @@ function registerExtractedRouteFamilies(router: Router, ctx: AppContext): void {
   registerCareerSearchMemoryRoutes(router);
   registerCareerRecruiterRoutes(router);
   registerCareerRecruiterOutreachRoutes(router, ctx);
+  registerCareerDownloadRoutes(router);
   registerCareerStrengthenRoutes(router, ctx);
   registerCareerApplicationMutationRoutes(router, ctx);
   registerCareerTestLabApplicationRoutes(router, ctx);

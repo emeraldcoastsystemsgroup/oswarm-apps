@@ -1,6 +1,7 @@
 # CHANGE LOG
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Register native callback proof and durable acknowledgement tests without claiming provider or database acceptance.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 split: register calls-view (Calls first, the no-Twilio empty state, the disabled Start call with its reason, answer rows, reports newest first with a filter).
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Register the signed-in Native Calling settings and retry regression.
 version: 1
 cases:
   - id: native-continuations
@@ -101,4 +102,24 @@ cases:
       mode: none
     limits:
       timeoutMs: 15000
+    installation: never
+
+  - id: native-connection-recheck-browser
+    name: Recover a Calling connection check and reopen private settings
+    purpose: Walk the exact signed-in Calling page at phone and desktop widths with a disconnected account.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/calling-native-disconnected-browser.mjs]
+    expected:
+      - CALLING-NATIVE-CONNECTION-CHECK-001 shows one inline retry message after a failed read, preserves keyboard focus, and replaces the error on success.
+      - Disabled Calling settings save and reopen under the same person, while a separate caller keeps independent settings and the ungranted caller is refused.
+      - The call form stays hidden while disconnected and the fixture places no call.
+    prerequisites: [runner:node, runner:playwright, browser:chromium, fixture:disposable-native-calling]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser and retire the fixture accounts, settings, private journal and database.
+    limits: {timeoutMs: 120000}
     installation: never

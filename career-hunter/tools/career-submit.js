@@ -8,6 +8,7 @@
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Explain exact native writer-busy refusals while retaining explicit submission recovery and every other error.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.68.0: approveAndStart(postingId, packetDigest) is the approve, bind and start that reviewAndSubmit always made, now named so My jobs' bulk Send runs the same three writes after the person confirmed the list. reviewAndSubmit is unchanged in what it asks and sends.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.68.9: workers() accepts the person's chosen Open Swarm Orbit computer from GET /api/apply-operator/workers alongside bound browser workers, never falls back silently when an explicit choice is offline, and reviewDialog names the chosen computer.
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | 1.80.34 (CATALOG-CAREER-WORKER-CONFIG-DOWNLOAD-005: inside the cockpit Create and connect worker said to install the downloaded configuration, no file arrived, and each press left one more registration): the registration Career made before is removed first (DELETE /api/computers/<id>, the owner's own) so a second press never leaves a second one; the configuration is handed to Career (POST /worker-setup) and the browser saves it from Career's fixed link, which names no secret, answers the caller only, for three minutes and never cached; three seconds later Career drops the credential (POST /worker-setup/handed). A press that cannot hand the file over removes the registration it just made. The sheet says the browser was asked to save the file, never that it was downloaded.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-CONCURRENT (Roger, 2026-11-25): request(path, body, {batch:true}) sends batch work (careerBatch) that keeps its own waiting, as Fill in several's advance does; every other submission change is the person's own and waits to save while a résumé is written (tools/career-pending-writes.js). Guard: tests/career-concurrent-writes.test.mjs.
  */
 (()=>{
@@ -75,19 +76,37 @@
       dialog.addEventListener('click',event=>{if(event.target===dialog)done(false);});
       connect.onclick=async()=>{
         connect.disabled=true;cancel.disabled=true;status.textContent='Connecting your dedicated worker…';
+        let made=null;
         try{
           const nativePost=async(path,body)=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
             const result=await r.json();if(!r.ok)throw Error('Worker connection was refused. Your account or node permission needs attention.');return result;};
+          const career=async(path,body)=>{const r=await fetch(BASE+path,{method:body?'POST':'GET',cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
+            const result=await r.json().catch(()=>({}));if(!r.ok)throw Error(result.error||'Career could not prepare the worker configuration.');return result;};
+          // The registration Career made for this person before is removed first, so a second press never leaves two.
+          const {pending}=await career('/worker-setup');
+          if(pending?.nodeId){
+            const removed=await fetch('/api/computers/'+encodeURIComponent(pending.nodeId),{method:'DELETE'});
+            if(!removed.ok&&removed.status!==404)throw Error('The worker you connected before could not be removed. Remove it on Computers, then try again.');
+            await career('/worker-setup/forget',{nodeId:pending.nodeId});
+          }
           const invite=await nativePost('/nodes/join-codes',{capabilities:[],lifetime_ms:300000});
           const enrolled=await nativePost('/nodes/join',{code:invite.code,kind:'remote',harness:{custom:'browser-form-v1'},capabilities:{browse:true}});
-          await nativePost('/nodes/'+enrolled.node.id+'/bots/'+BOT,{});
-          const config={version:1,kernelUrl:location.origin,nodeId:enrolled.node.id,deviceToken:enrolled.token,botId:BOT,
-            owner:enrolled.node.owner,tenant:enrolled.node.tenant};
-          const blob=new Blob([JSON.stringify(config,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
-          a.href=url;a.download='career-browser-worker.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
-          status.textContent='Worker connected to your account. Install the downloaded private configuration on this computer to bring it online.';
+          made=enrolled.node.id;
+          await nativePost('/nodes/'+made+'/bots/'+BOT,{});
+          const config={version:1,kernelUrl:location.origin,nodeId:made,deviceToken:enrolled.token,botId:BOT,owner:enrolled.node.owner,tenant:enrolled.node.tenant};
+          const kept=await career('/worker-setup',{config});
+          const link=document.createElement('a');link.href=kept.url;link.download='career-browser-worker.json';link.hidden=true;
+          document.body.append(link);link.click();link.remove();made=null;
+          // The browser has its request; Career keeps no copy of the credential after it.
+          setTimeout(()=>{career('/worker-setup/handed',{}).catch(()=>{});},3000);
+          status.textContent='Worker registered. Your browser was asked to save career-browser-worker.json, its private configuration: install it on this computer to bring the worker online. Career cannot see your downloads; if no file arrived, press Create and connect worker again, which replaces this worker.';
           connect.remove();cancel.disabled=false;cancel.textContent='Done';
-        }catch(error){status.textContent=error.message;connect.disabled=false;cancel.disabled=false;}
+        }catch(error){
+          let words=error.message;
+          if(made){const removed=await fetch('/api/computers/'+encodeURIComponent(made),{method:'DELETE'}).catch(()=>null);
+            words+=removed&&(removed.ok||removed.status===404)?' The registration this press made was removed.':' The registration this press made could not be removed; remove it on Computers.';}
+          status.textContent=words;connect.disabled=false;cancel.disabled=false;
+        }
       };
       const openDialog=wireModalBack(dialog,'connectWorker',()=>done(false));
       dialog.addEventListener('cancel',event=>{event.preventDefault();done(false);});document.body.append(dialog);openDialog();

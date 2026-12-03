@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Keep the existing edited-headline export proof on the shipped attachment routes and a disposable owner store over native loopback HTTP, preserving DOCX/RTF/PDF contents and ready-to-submit checks.
  * -----------------------------------------------------------------------------
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
@@ -13,6 +14,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import vm from 'node:vm';
+import {createRouter, loadCompiledModules} from './helpers/career-route-harness.mjs';
+import {nativeHttpFixture, downloadAnswer} from './helpers/native-download-fixture.mjs';
 import { playwright, tools, ORIGIN, DESKTOP } from './helpers/ux-page.mjs';
 
 const require = createRequire(import.meta.url);
@@ -20,6 +23,18 @@ const draft = require('../lib/career-application-draft');
 const board = require('../lib/career-board-state');
 const bank = require('../lib/career-experience-bank');
 const docxExport = require('../lib/career-docx-export');
+const downloadRoot = mkdtempSync(join(tmpdir(), 'career-edited-downloads-'));
+const previousRoot = process.env.JOBHUNTER_STORE_ROOT;
+process.env.JOBHUNTER_STORE_ROOT = downloadRoot;
+const {modules} = loadCompiledModules({downloads: 'routes/career-download-routes.js'});
+const downloadRouter = createRouter();
+modules.downloads.registerCareerDownloadRoutes(downloadRouter);
+after(() => {
+  if (previousRoot === undefined) delete process.env.JOBHUNTER_STORE_ROOT;
+  else process.env.JOBHUNTER_STORE_ROOT = previousRoot;
+  rmSync(downloadRoot, {recursive: true, force: true});
+});
+
 
 const API = '/api/career-hunter';
 const PY_TEST = resolve(import.meta.dirname, 'career-docx-pipeline.test.py');
@@ -155,10 +170,16 @@ test('browser E2E: edit headline -> Save & return to application -> 2 · Review 
   const context = await browser.newContext({ ...DESKTOP, acceptDownloads: true, locale: 'en-US', timezoneId: 'UTC' });
   t.after(() => context.close());
 
-  await context.route('**/*', async (route) => {
+  const httpFixture = await nativeHttpFixture(context, async (route) => {
     const req = route.request(), url = new URL(req.url()), p = url.pathname;
-    if (url.origin !== ORIGIN) return route.abort();
+    assert.equal(url.hostname, '127.0.0.1', 'no external service or employer page is reached');
     const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (p.startsWith(`${API}/downloads`)) {
+      const out = await downloadAnswer(downloadRouter, {method: req.method(), url, body: req.postDataJSON()}, 'edited-headline-owner');
+      if (out) return route.fulfill({status: out.status, headers: out.headers,
+        contentType: out.raw != null ? 'application/octet-stream' : 'application/json', body: out.raw ?? JSON.stringify(out.json)});
+    }
+
     if (p === `${API}/board-native`) {
       const file = /^[1-9]\d*$/.test(url.searchParams.get('application') || '') ? 'career-application.html' : 'career-job-lists.html';
       return route.fulfill({ status: 200, contentType: 'text/html', body: readFileSync(join(tools, file)) });
@@ -210,7 +231,7 @@ test('browser E2E: edit headline -> Save & return to application -> 2 · Review 
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));
 
-  await page.goto(`${ORIGIN}${API}/resume-studio?id=81&application=1`, { waitUntil: 'load' });
+  await page.goto(`${httpFixture.origin}${API}/resume-studio?id=81&application=1`, { waitUntil: 'load' });
   const headlineEl = page.locator('#sheet p.headline[contenteditable="true"]');
   await headlineEl.waitFor();
   await headlineEl.click();

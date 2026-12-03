@@ -14,6 +14,7 @@
   7 | maintainer@emeraldcoastsystemsgroup.com | Source maintenance in the Source health view, above the nightly review. "Needs you" lists each source Career could not connect, with what was tried, and Archive (the existing Remove) or Keep trying; a press is saved for the next nightly pull and the line says so. "For a developer" lists each open repair brief with Copy brief and Download. "New sources found" lists the employers connected to a job site last night and the suggestions, which take the existing Accept. Employer and board text is escaped. Guard: tests/browser/career-source-maintenance-page-proof.mjs.
   9 | maintainer@emeraldcoastsystemsgroup.com | Answer the same original-owner native decision ticket through explicit human confirmation and show queued/applied outcomes only after authoritative reconciliation.
   8 | maintainer@emeraldcoastsystemsgroup.com | "Suggested, not connected" lists every open suggestion the engine keeps, with the date it was found, in place of last night's only: a suggestion left the page after one night while the runbook does not return to an employer for weeks. A search that was stopped says it did not finish, and the count of employers reads right for one.
+  12 | maintainer@emeraldcoastsystemsgroup.com | 1.80.34 (CATALOG-CAREER-REPAIR-BRIEF-DOWNLOAD-004: inside the cockpit For a developer, Download saved nothing): each brief's Download links to Career's own attachment (GET /companies-admin/briefs/<id>/download) instead of a file built in the page, and the row says the browser was asked to save it.
   11 | maintainer@emeraldcoastsystemsgroup.com | A description setting sent through Resolve (setting:descriptions=off, ...) says what the pull did with it: saved, with its name and value, or not a setting the pull knows.
 -->
 
@@ -423,7 +424,6 @@ function day(value) {
 
 const REVIEW_WORDS = { nothing: 'nothing was found', blocked: 'the site refused the check', timeout: 'the check ran out of time', error: 'the check failed' };
 let BRIEFS = new Map();
-let BRIEF_LINKS = [];
 let DECISIONS = [], CURRENT_ACTIONS = [], DECISION_ERROR = null;
 
 /** What was tried for one source, in two short sentences. Employer and board text is escaped by whoever shows this. */
@@ -536,18 +536,17 @@ async function decideSource(button) {
 function developerHtml(briefs) {
   const n = (value) => Number(value || 0).toLocaleString();
   const word = (value) => String(value || '').replace(/[^A-Za-z0-9_-]/g, '_');
-  BRIEF_LINKS.forEach(link => URL.revokeObjectURL(link));
   BRIEFS = new Map(briefs.map(brief => [String(brief.id), String(brief.brief || '')]));
-  BRIEF_LINKS = briefs.map(brief => URL.createObjectURL(new Blob([String(brief.brief || '')], { type: 'text/markdown' })));
   const head = '<h2 id="forDeveloperTitle">For a developer</h2>';
   if (!briefs.length) return head + '<p class="sub">No reader needs a repair.</p>';
   return head + '<p class="sub">Readers whose reads keep ending part way, so jobs that left those boards stay open. Each brief says what is wrong, '
     + 'which employers it affects and what done means. Copy or download it and hand it to a developer.</p><ul>'
-    + briefs.map((brief, index) => '<li><strong>' + esc(brief.reader) + ' reader</strong><div class="sub">'
+    + briefs.map((brief) => '<li><strong>' + esc(brief.reader) + ' reader</strong><div class="sub">'
       + esc((PULL_REASONS[brief.reason] || 'The read ended with the code ' + brief.reason + '.') + ' ' + n(brief.employers?.count) + ' employers, '
         + n(brief.employers?.jobs) + ' open jobs stored.') + '</div><div class="rowactions">'
       + '<button type="button" class="quiet copy-brief" data-brief="' + esc(brief.id) + '">Copy brief</button>'
-      + '<a class="download" download="brief-' + esc(word(brief.reader)) + '-' + esc(word(brief.reason)) + '.md" href="' + esc(BRIEF_LINKS[index]) + '">Download</a>'
+      + '<a class="download" download="brief-' + esc(word(brief.reader)) + '-' + esc(word(brief.reason)) + '.md" href="/api/career-hunter/companies-admin/briefs/'
+        + encodeURIComponent(String(brief.id)) + '/download">Download</a>'
       + '</div><div class="msg" hidden></div></li>').join('') + '</ul>';
 }
 
@@ -856,6 +855,9 @@ async function load() {
     $('#forDeveloper').onclick = (event) => {
       const button = event.target.closest('button.copy-brief');
       if (button) copyBrief(button);
+      const link = event.target.closest('a.download'), msg = link?.closest('li')?.querySelector('.msg');
+      // Career's own link: the browser saves it inside Open Swarm too. The page cannot see the browser's downloads.
+      if (msg) { msg.hidden = false; msg.textContent = 'Your browser was asked to save ' + link.getAttribute('download') + '. Career cannot see your downloads; if no file arrives, try again.'; }
     };
     $('#newSources').onclick = (event) => {
       const button = event.target.closest('button.accept');

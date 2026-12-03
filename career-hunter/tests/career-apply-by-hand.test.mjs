@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | Exercise the shipped attachment routes on an isolated owner store and native loopback HTTP, including the eighth posting-text file; retain every Send, authorization and approval assertion.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Show approved press bounds and per-step evidence in actual approval, outcome and status screens.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Exercise non-question stop recovery from the actual application page.
  * -----------------------------------------------------------------------------
@@ -16,11 +17,29 @@
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createRouter, loadCompiledModules} from './helpers/career-route-harness.mjs';
+import {downloadAnswer} from './helpers/native-download-fixture.mjs';
 import { openScreen, playwright, PHONE, DESKTOP } from './helpers/ux-page.mjs';
 
 let browser;
 before(async () => { browser = await playwright().chromium.launch({ headless: true }); });
 after(async () => { await browser?.close(); });
+const downloadRoot = mkdtempSync(join(tmpdir(), 'career-by-hand-downloads-'));
+const previousRoot = process.env.JOBHUNTER_STORE_ROOT;
+process.env.JOBHUNTER_STORE_ROOT = downloadRoot;
+const {modules} = loadCompiledModules({downloads: 'routes/career-download-routes.js'});
+const downloadRouter = createRouter();
+modules.downloads.registerCareerDownloadRoutes(downloadRouter);
+let downloadOwner = 0;
+after(() => {
+  if (previousRoot === undefined) delete process.env.JOBHUNTER_STORE_ROOT;
+  else process.env.JOBHUNTER_STORE_ROOT = previousRoot;
+  rmSync(downloadRoot, {recursive: true, force: true});
+});
+
 
 const BOT = 'cb000000-0000-0000-0000-000000000004';
 /** One language and one clock: Pacific time, so a stored UTC evening is still the day before there. */
@@ -35,8 +54,11 @@ const ready = () => ({ id: 7, title: 'Office Manager', company: 'Example Co', lo
  * @returns {(req: {method: string, url: URL, body: any}) => object|null} The handler openScreen takes.
  */
 function application(state) {
+  const owner = 'hand-download-' + (++downloadOwner);
   const applied = () => Object.assign(state.job, { status: 'applied', application_source: 'manual-mark', applied_at: '2026-11-11 02:00:00' });
-  return ({ method, url, body }) => {
+  return async ({ method, url, body }) => {
+    const attachment = await downloadAnswer(downloadRouter, {method, url, body}, owner);
+    if (attachment) return attachment;
     const p = url.pathname;
     if (p === '/api/career-hunter/jobs/7' && method === 'GET') return { json: { job: state.job } };
     if (p === '/api/career-hunter/jobs/7/status' && method === 'POST') { state.writes.push({ path: p, body }); if (body.status === 'applied') applied(); return { json: { ok: true, status: body.status } }; }
@@ -57,7 +79,7 @@ function application(state) {
     return { json: {} };
   };
 }
-const open = (state, size) => openScreen(browser, 'career-application.html', application(state), at(size), '?view=queue&application=7');
+const open = (state, size) => openScreen(browser, 'career-application.html', application(state), at(size), '?view=queue&application=7', '/screen', {nativeHttp: true});
 const press = (size, target) => (size === PHONE ? target.tap() : target.click());
 /** Open step 3 from the documents step, the way a person arrives at it. */
 async function toSend(page, size) {
@@ -144,13 +166,20 @@ test('Download résumé and cover letter starts each document in Word, RTF and P
   const { page, context } = await open(state, DESKTOP);
   try {
     await toSend(page, DESKTOP);
-    const started = [];
-    page.on('download', (download) => started.push(download.suggestedFilename()));
+    const started = [], downloads = [];
+    page.on('download', (download) => { started.push(download.suggestedFilename()); downloads.push(download); });
     await page.getByRole('button', { name: 'Download résumé and cover letter', exact: true }).click();
     for (let waited = 0; started.length < 8 && waited < 240; waited++) await page.waitForTimeout(50);
     const base = 'Example Co - Office Manager - Job 7 - ';
     assert.deepEqual(started.sort(), [...['Resume', 'Cover Letter'].flatMap((doc) => ['docx', 'rtf', 'pdf'].map((ext) => base + doc + '.' + ext)), base + 'Resume (for upload).docx', base + 'Job Posting.txt'].sort(), 'eight named files from one press');
     assert.match(await page.locator('#downloadLinks').innerText(), /8 files, each named for this job/);
+    for (const download of downloads) {
+      const bytes = readFileSync(await download.path());
+      const name = download.suggestedFilename();
+      if (name.endsWith('Job Posting.txt')) assert.match(bytes.toString('utf8'), /^Office Manager\r?\nExample Co/);
+      else assert.equal(bytes.toString('utf8'), `%PDF ${name.includes('Cover Letter') ? 'cover' : name.includes('(for upload)') ? 'parse' : 'resume'}`);
+    }
+
     const links = await page.locator('#sendFiles a[data-file]').evaluateAll((nodes) => nodes.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('download')]));
     assert.deepEqual(links.slice(0, 4), [['Word (.docx)', '/api/career-hunter/resume?id=7&kind=resume&format=docx', base + 'Resume.docx'], ['RTF', '/api/career-hunter/resume?id=7&kind=resume&format=rtf', base + 'Resume.rtf'], ['PDF', '/api/career-hunter/resume?id=7&kind=resume&format=pdf', base + 'Resume.pdf'],
       ['For upload forms (.docx)', '/api/career-hunter/resume?id=7&kind=parse&format=docx', base + 'Resume (for upload).docx']], 'the résumé for upload forms sits beside Word, RTF and PDF');

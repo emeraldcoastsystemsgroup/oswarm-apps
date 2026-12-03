@@ -1,5 +1,6 @@
 /** CHANGE LOG
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Model the exact native revision-bound owner decision projection at the successful human response, retaining lost-response and refusal controls.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.80.34: a brief's Download is Career's own attachment route (GET /companies-admin/briefs/:id/download), answered here by the shipped handler with its own headers and bytes; the cockpit frame case is tests/career-cockpit-downloads.test.mjs.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Require ticket-derived application human endpoints and reject any fallback to global kernel-only confirmation routes.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Confirm the same native decision through real browser HTTP and preserve truthful outcomes across refusal or unreadable acknowledgements on phone and desktop.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | The suggestions on the page are the ones the engine keeps: two found two nights before the newest report, which itself suggested nothing, are listed with the date they were found, and one still takes Accept.
@@ -70,14 +71,17 @@ before(async () => {
     traffic.push({method:req.method,path:url.pathname,confirmation:req.headers['x-oshal-confirm'],outcome:body.outcome});
     if(nativeRoute(req,res,url,body))return;
     const route = url.pathname.replace('/api/career-hunter', '');
-    const handlers = url.pathname.startsWith('/api/career-hunter/') && routes.get(route);
+    const brief = /^\/companies-admin\/briefs\/([^/]+)\/download$/.exec(route);
+    const handlers = url.pathname.startsWith('/api/career-hunter/') && routes.get(brief ? '/companies-admin/briefs/:id/download' : route);
     if (handlers) {
       const reply = {statusCode: 200, setHeader: (k, v) => res.setHeader(k, v), status(code) { reply.statusCode = code; return reply; },
         json(value) {
           const answer = override && route === '/companies-admin/list' ? {...value, ...override} : value;
           res.statusCode = reply.statusCode; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(answer));
-        }};
-      const request = {sub: 'fixture-admin', body, query: Object.fromEntries(url.searchParams), path: route, accepts: () => 'json'};
+        },
+        send(value) { res.statusCode = reply.statusCode; res.end(value); }};
+      const request = {sub: 'fixture-admin', body, query: Object.fromEntries(url.searchParams), path: route, accepts: () => 'json',
+        params: brief ? {id: decodeURIComponent(brief[1])} : {}};
       handlers[0](request, reply, () => handlers[1](request, reply));
       return;
     }

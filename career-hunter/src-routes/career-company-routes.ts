@@ -17,6 +17,7 @@
  * 12 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, changes 4, 11, 12, 13 and 14: one name for each page and for each role. The page a refused person meets says job source administrator, the label the role template now carries (was Career Hunter administrator). Words only.
  * 13 | maintainer@emeraldcoastsystemsgroup.com | Prepare original-owner native human decision tickets, reconcile exact confirmed outcomes and refuse generic source-change bypasses.
  * 14 | maintainer@emeraldcoastsystemsgroup.com | 1.62.0 (Roger, 2026-11-14: one concierge that can do everything in the app): GET /companies-admin/list?q=<name>&limit=<1 to 25> answers only the employers whose name holds the words, for the concierge's career_companies tool; the whole list is past what one tool answer may carry, so a search with no name (search=1) answers none and says to name one. The Companies page sends neither and reads what it always read. Add, Remove, Put back and the board link take their inputs from the address, as the page sends them, or from the JSON body, as a tool sends its input. Guard: tests/career-concierge-tools.test.mjs.
+ * 15 | maintainer@emeraldcoastsystemsgroup.com | 1.80.34 (CATALOG-CAREER-REPAIR-BRIEF-DOWNLOAD-004: inside the cockpit Companies, Source health, For a developer, Download saved nothing): GET /companies-admin/briefs/:id/download answers one open repair brief as its Markdown file, an attachment the browser saves inside the cockpit's frame too, behind the same Career administrator check as the list it comes from.
  */
 
 /**
@@ -36,6 +37,7 @@ const { saveChange, sourceChanges, validTarget, addTarget, NEW_EMPLOYER, REMOVE,
 
 const decisions = require('../lib/career-source-decisions');
 
+const files = require('../lib/career-download-files');
 const logger = createChildLogger({ module: 'career-company-routes' });
 const CAREER_ADMIN_SUBS = new Set(
   (process.env.CAREER_HUNTER_ADMIN_SUBS || '')
@@ -441,6 +443,23 @@ async function setCompanyUrl(ctx: AppContext, req: Request, res: Response): Prom
   });
 }
 
+/** GET /companies-admin/briefs/:id/download: one open repair brief as the Markdown file a developer is handed. */
+function downloadBrief(req: Request, res: Response): void {
+  const userSub = callerSub(req);
+  const db = userSub && openCorpusDb();
+  if (!db) { res.status(404).json({ error: 'That repair brief is not available.' }); return; }
+  try {
+    const briefs = (sourceMaintenance(db)?.briefs || []) as Array<{ id: unknown; reader: string; reason: string; brief: string }>;
+    const brief = briefs.find((item) => String(item.id) === String(req.params.id));
+    if (!brief) { res.status(404).json({ error: 'That repair brief is not open any more.' }); return; }
+    const word = (value: unknown) => String(value || '').replace(/[^A-Za-z0-9_-]/g, '_');
+    files.sendAttachment(res, `brief-${word(brief.reader)}-${word(brief.reason)}.md`, Buffer.from(String(brief.brief || ''), 'utf8'));
+  } catch (err) {
+    logger.error({ err, userSub }, 'repair brief download failed');
+    res.status(500).json({ error: 'The repair brief could not be read.' });
+  } finally { db.close(); }
+}
+
 /**
  * @description Registers the administrator-only shared-company routes.
  * @param router - Authenticated Career Hunter router.
@@ -453,6 +472,7 @@ export function registerCareerCompanyRoutes(router: Router, ctx: AppContext): vo
     createCareerToolFileHandler('career-companies.html'),
   );
   router.get('/companies-admin/list', requireCareerAdmin, listCompanies);
+  router.get('/companies-admin/briefs/:id/download', requireCareerAdmin, downloadBrief);
   router.post('/companies-admin/seturl', requireCareerAdmin, (req, res) => {
     void setCompanyUrl(ctx, req, res);
   });

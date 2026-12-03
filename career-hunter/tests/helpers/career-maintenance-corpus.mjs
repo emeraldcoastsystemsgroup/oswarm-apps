@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.80.34: the company routes also read lib/career-download-files.js (a repair brief as an attachment).
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Supply the real ticket-port-shaped fixture and await the actual asynchronous response in source-decision route proofs.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | For the source maintenance route and page proofs: have the engine's own contract build the corpus six real nightly pulls leave, open it the way a request does (attached read-only as `corpus`), and load the shipped Companies routes over it with their real library and a real outbox folder.
  */
@@ -67,6 +68,7 @@ export function loadRoutes({db, owner}, ctx = {}, requestLibrary = sourceRequest
     '../lib/career-source-health': sourceHealth,
     '../lib/career-source-requests': requestLibrary,
     '../lib/career-source-decisions': require('../../lib/career-source-decisions'),
+    '../lib/career-download-files': require('../../lib/career-download-files'),
   };
   const before = process.env.CAREER_HUNTER_ADMIN_SUBS;
   process.env.CAREER_HUNTER_ADMIN_SUBS = 'fixture-admin';

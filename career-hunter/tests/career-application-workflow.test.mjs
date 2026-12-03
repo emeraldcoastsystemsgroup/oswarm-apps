@@ -1,5 +1,7 @@
 /** CHANGE LOG
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Deliver the existing real-route browser answers through owned loopback HTTP so attachment requests save native files, retaining workflow settings and exact document assertions.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Drive saved-job preparation settings, review and automatic readiness through the shipped owner writer with disposable people/jobs and external-work tripwires.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.80.34: the posting's Text (.txt) is handed to Career's real download routes (registered here) and saved from Career's own link; the fixture answers those routes with their own headers and bytes.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.69.3 (Roger, 2026-11-20: Workday refuses the PDF; he needs Word, RTF and PDF, named for the job): Send offers each document in Word, RTF and PDF and the posting as text, every file named <Company> - <Job title> - Job <id> - <document>.<ext>.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.72.0: Send's résumé row also offers For upload forms (.docx), the parse résumé (kind=parse), named <Company> - <Job title> - Job <id> - Resume (for upload).docx: seven links.
  */
@@ -11,16 +13,18 @@ import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {createRouter,loadCompiledModules} from './helpers/career-route-harness.mjs';
 import {playwright,PHONE,DESKTOP} from './helpers/ux-page.mjs';
+import {nativeHttpFixture} from './helpers/native-download-fixture.mjs';
 const require=createRequire(import.meta.url),Database=require('../../scripts/toolchain/node_modules/better-sqlite3');
 const root=mkdtempSync(join(tmpdir(),'career-workflow-')),previous=process.env.JOBHUNTER_STORE_ROOT;
 process.env.JOBHUNTER_STORE_ROOT=root;
 const starts=[];let refusal=false;
-const {modules}=loadCompiledModules({board:'routes/career-board-routes.js',store:'routes/career-user-store.js'}, {
+const {modules}=loadCompiledModules({board:'routes/career-board-routes.js',store:'routes/career-user-store.js',downloads:'routes/career-download-routes.js'}, {
  'better-sqlite3':Database,
  './career-engine-dispatch':{runCareerCliAsync:async(...args)=>{starts.push(args);return {started:!refusal,err:'Synthetic engine unavailable'};}},
  './career-engine-runner':{nativeRunInProgress:async()=>false},
 });
 const router=createRouter();modules.board.registerCareerBoardRoutes(router,{pool:{query(){throw Error('No external database, kernel, employer or submission service allowed');}}});
+modules.downloads.registerCareerDownloadRoutes(router);
 const board=require('../lib/career-board-state'),drafts=require('../lib/career-application-draft');
 let serial=0;
 function fixture(){
@@ -34,7 +38,7 @@ function fixture(){
 }
 function call(method,path,body,sub){
  const parsed=new URL(path,'http://fixture.test');const found=router.find(method,parsed.pathname);if(!found)return Promise.resolve({status:404,json:{error:'route missing'}});
- return new Promise((resolve,reject)=>{const out={status:200};const res={status(n){out.status=n;return res;},setHeader(){},json(json){resolve({...out,json});return res;}};
+ return new Promise((resolve,reject)=>{const out={status:200},headers={};const res={status(n){out.status=n;return res;},setHeader(n,v){headers[n.toLowerCase()]=String(v);return res;},json(json){resolve({...out,json});return res;},send(raw){resolve({...out,headers,raw});return res;}};
  Promise.resolve(found.handler({method,oidc:{user:sub?{sub}:null},params:found.params,body,query:Object.fromEntries(parsed.searchParams),headers:{}},res)).catch(reject);});
 }
 const settings=(f,mode='review',enabled=true)=>f.call('POST','/application-workflow',{enabled,mode});
@@ -104,8 +108,8 @@ test('failed and interrupted preparation remain unready with reasons; unavailabl
 let browser;
 async function screen(f,file,query=''){
  browser??=await playwright().chromium.launch({headless:true});const context=await browser.newContext(file.size||DESKTOP),requests=[];
- await context.route('**/*',async route=>{
-  const r=route.request(),url=new URL(r.url());assert.equal(url.origin,'http://workflow.fixture.test','no employer page or real service is fetched');
+ const httpFixture=await nativeHttpFixture(context,async route=>{
+  const r=route.request(),url=new URL(r.url());assert.equal(url.hostname,'127.0.0.1','no employer page or real service is fetched');
   const p=url.pathname;let response;
   if(p==='/screen')return route.fulfill({contentType:'text/html',body:readFileSync(new URL('../tools/'+file.name,import.meta.url),'utf8')});
   if(p.startsWith('/api/career-hunter/static/')){try{return route.fulfill({contentType:p.endsWith('.css')?'text/css':'application/javascript',body:readFileSync(new URL('../tools/'+p.split('/').at(-1),import.meta.url),'utf8')});}catch{}}
@@ -115,9 +119,9 @@ async function screen(f,file,query=''){
   if(path==='/resume')return route.fulfill({contentType:'text/html',body:'<p>Fictional document preview</p>'});
   if(router.find(r.method(),path)){response=await f.call(r.method(),path+url.search,body);}
   else response={status:200,json:path==='/run/refresh'?{refreshMode:'installation-managed',manualRefreshAvailable:false}:path==='/resume/state'?{hasResume:true}:path==='/title-profile/state'?{titleTerms:[],searchScope:{}}:p==='/api/v1/agent/schedules'?{schedules:[]}:path==='/submission-queue'?{items:[]}:path==='/companies-admin'?{error:'forbidden'}:{}};
-  await route.fulfill({status:response.status,contentType:'application/json',body:JSON.stringify(response.json)});
+  await route.fulfill(response.raw!==undefined?{status:response.status,headers:response.headers,body:response.raw}:{status:response.status,contentType:'application/json',body:JSON.stringify(response.json)});
  });
- const page=await context.newPage();page.setDefaultTimeout(8000);await page.goto('http://workflow.fixture.test/screen'+query);return {page,context,requests};
+ const page=await context.newPage();page.setDefaultTimeout(8000);await page.goto(httpFixture.origin+'/screen'+query);return {page,context,requests};
 }
 for(const [device,size]of [['phone',PHONE],['desktop',DESKTOP]])test(device+': actual Settings saves explicit choices through original-owner writer without enabling submission',async()=>{
  const f=fixture(),out=await screen(f,{name:'career-settings.html',size},'#refresh');const {page,context,requests}=out;

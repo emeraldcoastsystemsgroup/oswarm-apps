@@ -17,6 +17,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.8.0: Where you stand is read again when the person comes back to Home from a record page, so a statement brought in there shows without a reload (VER2 on the test slot saw the first-run steps until a reload).
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.8.0: Recurring is in the bar after Bills.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Saved banks and statement/manual records remain distinct in the real nested Finance navigation; bank amounts require an explicit unit.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Keep keyboard focus after opening a Finance section or dismissing More.
  * -----------------------------------------------------------------------------
  */
 'use strict';
@@ -451,3 +452,32 @@ test('Home never presents a statement-built saved summary as bank net worth', as
     assert.doesNotMatch(await f.page.locator('[data-journey="banks"]').innerText(), /\$100/);
   } finally { await f.context.close(); }
 });
+
+for (const width of [390, 1440]) {
+  test(`keyboard navigation retains focus at width ${width}`, async () => {
+    const { page, context } = await openApp(browser, {width, height:844});
+    try {
+      const nav = page.locator(width <= 720 ? '#fxBottom' : '#fxNav');
+      const more = nav.locator('summary');
+      await more.focus();
+      await page.keyboard.press('Enter');
+      const world = nav.locator('[data-section=finance-world]');
+      await world.focus();
+      await page.keyboard.press('Escape');
+      assert.equal(await nav.locator('details').getAttribute('open'), null);
+      assert.equal(await more.evaluate(node => node === document.activeElement), true);
+      await page.keyboard.press('Enter');
+      await world.focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await page.locator('#fxFrame').getAttribute('data-section'), 'finance-world');
+      assert.equal(await more.evaluate(node => node === document.activeElement), true);
+      const spending = nav.locator('[data-section=finance-spending]');
+      await spending.focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await page.locator('#fxFrame').getAttribute('data-section'), 'finance-spending');
+      assert.equal(await spending.evaluate(node => node === document.activeElement), true);
+    } finally {
+      await context.close();
+    }
+  });
+}

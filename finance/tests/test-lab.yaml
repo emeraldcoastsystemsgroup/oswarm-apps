@@ -408,6 +408,7 @@ cases:
     - The bar reads Home, Accounts, Transactions, Bills, Spending, Goals, Trades, More; Bank accounts and the authorized optional applications are in More; a phone's bar reads Home, Accounts, Bills, Spending, More. Home shows account summaries and finance jobs grouped by application
       with last run, result, next run and run counts, another application's job left out, and what needs attention first.
     - A section opens inside the page, the address keeps it across a reload, and Bank accounts keeps its Overview and Linked banks views.
+    - Escape closes More. Keyboard navigation keeps focus on the tab or its More summary.
     - A phone gets a bottom bar with controls at least 44 x 44 and no sideways scroll; inside the cockpit the cockpit's header and menu are hidden for this frame and restored when it is removed.
     - The page makes GET requests only.
     - Home names Statement and manual records separately from the dated bank snapshot; an empty ledger offers statement/manual entry, and View saved bank activity opens Transactions inside Finance. Missing bank currency stays unknown. Existing day figures and buttons retain their source and date.
@@ -884,4 +885,23 @@ cases:
       cleanup: Close both browser contexts and retire the synthetic actors, ledger, database and credential journal.
     limits:
       timeoutMs: 120000
+    installation: never
+  - id: finance-member-native-browser
+    name: Open Finance member sections and retain keyboard focus
+    purpose: >-
+      Run the browser file with the Playwright toolchain and a mode-0600 journal containing origin,
+      candidate true, and actor tokens keyed by full, limited, world and denied. Use a disposable
+      Native installation of Finance, Finance experience, Intelligent Trades, World and Kalshi.
+      Select all optional applications for full, none for limited and only World for world.
+    level: browser
+    runner: { kind: external, scope: package, files: [tests/finance-member-native-browser.mjs] }
+    expected:
+      - FINANCE-MEMBER-NAVIGATION-001 opens the approved member surfaces from Finance's real phone navigation.
+      - Escape closes More and restores focus to its summary. Opening a section keeps focus in Finance navigation at phone and desktop widths.
+      - Spending reopens on reload. The restricted members see only their granted optional routes and receive 403 for the others.
+      - The account without Finance gets 403. The case sends no application writes.
+    prerequisites: [runner:node, runtime:chromium, runtime:disposable-native, credential:finance-fixture-people]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Retire the isolated runtime and role fixtures. }
+    limits: { timeoutMs: 95000, maxMemoryMb: 1536 }
     installation: never

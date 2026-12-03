@@ -106,6 +106,10 @@
 # 62 | maintainer@emeraldcoastsystemsgroup.com | Register personal-match-consistency for the recovered experience and its actual data contracts.
 # 61 | maintainer@emeraldcoastsystemsgroup.com | Register recovered tracking and dated account evidence; refresh device overview expectations.
 # CHANGE LOG
+# 187 | maintainer@emeraldcoastsystemsgroup.com | Existing Send, saved-preparation and edited-document suites use owned loopback HTTP and disposable attachment stores; retire listeners and stores with their browser contexts while preserving download and authorization expectations.
+# 186 | maintainer@emeraldcoastsystemsgroup.com | The five cockpit download cases use a disposable loopback HTTP listener for native attachment delivery; close it with Chromium and the temporary stores. Professional résumé fixes its style before the person selects Word or PDF.
+# 185 | maintainer@emeraldcoastsystemsgroup.com | Register the lead's three more cockpit download cases (posting text, repair brief, worker configuration) and career-worker-setup (the configuration's credential handling and the brief route).
+# 184 | maintainer@emeraldcoastsystemsgroup.com | Register the lead's two cockpit download cases of 2026-12-02: catalog-career-master-data-download-001 and catalog-career-professional-download-002 (the Career page inside the cockpit's frame), and career-download-files (the attachment routes); master-record-browser and resume-downloads-browser follow the attachment links.
 # 182 | maintainer@emeraldcoastsystemsgroup.com | Review 1309: recruiter-intro-note checks a preferred search area different from the recorded residence and never presents the preference as where the person lives.
 # 181 | maintainer@emeraldcoastsystemsgroup.com | Review 1310: recruiter-find registers all-path and subdomain LinkedIn zero-fetch regressions beside the allowed non-LinkedIn read cases.
 # 180 | maintainer@emeraldcoastsystemsgroup.com | Review 1309: recruiter-intro-note records the clearance-status and zero-LinkedIn-fetch regressions through the shipped check route over synthetic per-person files.
@@ -2046,6 +2050,98 @@ cases:
     isolation: {mode: disposable, cleanup: "Close Chromium and remove the temporary store root."}
     limits: {timeoutMs: 120000, maxMemoryMb: 768}
     installation: never
+  - id: catalog-career-posting-text-download-003
+    name: CATALOG-CAREER-POSTING-TEXT-DOWNLOAD-003 3 · Send, Job posting, Text (.txt) saves the posting inside the cockpit's frame
+    purpose: The application page's Send step inside the same cockpit frame in Chromium at 390x844, with Career's real compiled download routes. Red on 1.80.24 (a blob link, dropped in the frame, and no words), green with Career's link.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/career-cockpit-downloads.test.mjs]}
+    expected:
+      - Text (.txt), by pointer and by Enter, makes the browser save "<company> - <title> - Job <n> - Job Posting.txt" whose bytes are exactly the text Career served, holding the title, employer and the description with its entities decoded.
+      - The page says the browser was asked to save the file, never that it was saved.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close Chromium and the owned loopback HTTP listener; remove the temporary store root."}
+    limits: {timeoutMs: 120000, maxMemoryMb: 768}
+    installation: never
+  - id: catalog-career-repair-brief-download-004
+    name: CATALOG-CAREER-REPAIR-BRIEF-DOWNLOAD-004 For a developer, Download saves the repair brief inside the cockpit's frame
+    purpose: The Companies page inside the same cockpit frame as a Career administrator, over the corpus the engine writes and the shipped Companies routes. Red on 1.80.24 (a blob link), green with Career's link.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/career-cockpit-downloads.test.mjs]}
+    expected:
+      - Download, by pointer and by Enter, makes the browser save brief-<reader>-<reason>.md whose bytes are exactly the saved brief.
+      - A Career member who is not an administrator is refused the brief (career-worker-setup).
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close Chromium and the owned loopback HTTP listener; remove the temporary corpus and store root."}
+    limits: {timeoutMs: 120000, maxMemoryMb: 768}
+    installation: never
+  - id: catalog-career-worker-config-download-005
+    name: CATALOG-CAREER-WORKER-CONFIG-DOWNLOAD-005 Create and connect worker saves the private configuration inside the cockpit's frame and never leaves a second registration
+    purpose: The worker setup sheet inside the same cockpit frame, with the kernel's node routes standing in as a person's own computers so every registration is counted, and Career's real compiled worker setup routes. Red on 1.80.24 (a blob link, and a second registration per press), green with Career's link.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/career-cockpit-downloads.test.mjs]}
+    expected:
+      - One press makes one registration and the browser saves career-browser-worker.json holding exactly that registration's configuration and credential; the sheet never says it was downloaded.
+      - Three seconds after the hand-over Career's store no longer holds the credential.
+      - A second press removes the first registration before it makes a new one (still one); a press whose file Career cannot keep removes the registration it made (none) and says so.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close Chromium and the owned loopback HTTP listener; remove the temporary store root."}
+    limits: {timeoutMs: 180000, maxMemoryMb: 768}
+    installation: never
+  - id: career-worker-setup
+    name: The worker configuration's credential is answered to its owner only, briefly, from a link with no secret, and a repair brief to an administrator only
+    purpose: The real compiled worker setup and Companies routes over a made-up store and the corpus the engine writes, with no browser.
+    level: integration
+    runner: {kind: node-test, scope: package, files: [tests/career-worker-setup.test.mjs]}
+    expected:
+      - The configuration is kept only in its exact shape for this installation, answered as an attachment to its owner only, never cached, for three minutes, and not after the hand-over, when the credential leaves the store; no refusal carries it.
+      - One open repair brief is answered as its Markdown file to an administrator and refused to a member with 403.
+    prerequisites: [runner:node-test]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Remove the temporary store root and corpus."}
+    limits: {timeoutMs: 60000, maxMemoryMb: 512}
+    installation: never
+  - id: catalog-career-master-data-download-001
+    name: CATALOG-CAREER-MASTER-DATA-DOWNLOAD-001 Download my data saves its Markdown file inside the cockpit's frame
+    purpose: The Master record page inside a same-origin frame with the kernel cockpit's own package surface sandbox and allow list (cockpit-view-controller.js PACKAGE_SURFACE_SANDBOX) in Chromium at 390x844, answered by the real compiled master record and download routes over a made-up person's store. Red on 1.80.24 (a blob link, dropped in the frame), green with the attachment link.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/career-cockpit-downloads.test.mjs]}
+    expected:
+      - Download by pointer and by Enter each makes the browser save career-data-<date>.md whose bytes are exactly the Markdown Career served, holding the made-up person's name and role.
+      - The status never says the file was saved; it says the browser was asked to save it.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close Chromium and the owned loopback HTTP listener; remove the temporary store root."}
+    limits: {timeoutMs: 120000, maxMemoryMb: 768}
+    installation: never
+  - id: catalog-career-professional-download-002
+    name: CATALOG-CAREER-PROFESSIONAL-DOWNLOAD-002 the Professional résumé saves its Word and PDF files inside the cockpit's frame
+    purpose: My résumé inside the same cockpit frame in Chromium at 390x844, with AI Office's real renderer answering its export and Career's real compiled download routes keeping the verified file. Red on 1.80.24 (a blob link, dropped in the frame), green with the attachment link.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/career-cockpit-downloads.test.mjs]}
+    expected:
+      - More, Professional résumé fixes Professional style; selecting Word or PDF and Download selected file makes the browser save a .docx and then a .pdf whose bytes are exactly what AI Office rendered (PK and %PDF- first bytes).
+      - The status names the file and its size and never says it was saved or that a download started.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close Chromium and the owned loopback HTTP listener; remove the temporary store root."}
+    limits: {timeoutMs: 180000, maxMemoryMb: 1024}
+    installation: never
+  - id: career-download-files
+    name: The browser download routes answer protected attachments and keep only a verified résumé file, for its owner, ten minutes
+    purpose: The real compiled download routes over a made-up person's store, with no browser.
+    level: integration
+    runner: {kind: node-test, scope: package, files: [tests/career-download-files.test.mjs]}
+    expected:
+      - Download my data answers the person's own data with a generic binary type, an attachment name career-data-<date>.md and no caching; a person with no data gets 404.
+      - A résumé file is kept only when it is Word, PDF or RTF by its own first bytes, at most 8 MiB, with the SHA-256 the page sent; only its owner reads it back, and after ten minutes it is gone.
+    prerequisites: [runner:node-test]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Remove the temporary store root."}
+    limits: {timeoutMs: 60000, maxMemoryMb: 512}
+    installation: never
   - id: recruiter-linked-messages
     name: A recruiter's mail and LinkedIn's notices about them are linked on their entry with a two-line summary
     purpose: CAR-RECRUITER-LINKED-001 runs the real mail check over a scripted mailbox (every call a GET) and the real compiled recruiter routes on a real per-person SQLite store, the linker over invented messages, then the shipped Recruiters page in Chromium.
@@ -2793,7 +2889,7 @@ cases:
       - The activity page shows its computer row only to a person who has had a computer, and a job Career only picked is not listed there.
     prerequisites: [runner:node-test, fixture:store-toolchain]
     sideEffects: none
-    isolation: {mode: disposable, cleanup: "Close the browser; every page and answer is a fixture and nothing is written."}
+    isolation: {mode: disposable, cleanup: "Close the browser and owned loopback listeners; remove the disposable attachment store and restore its environment. Every page and answer is a fixture."}
     limits: {timeoutMs: 300000, maxMemoryMb: 1024}
     installation: never
   - id: shared-pull-rule
@@ -3006,6 +3102,7 @@ cases:
     sideEffects: none
     isolation:
       mode: disposable
+      cleanup: "Close Chromium and the owned loopback listeners; remove the temporary SQLite owner stores and restore the scoped environment."
     limits:
       timeoutMs: 120000
     installation: never
@@ -4463,7 +4560,7 @@ cases:
       - Real-Chromium headline edit on My résumé returns directly to 2 · Review documents, downloads DOCX/RTF/PDF carrying the exact edited headline without degree-on-name pollution, and advances to 3 · Send with Orbit computer submit ready.
     prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
     sideEffects: fixture-write
-    isolation: {mode: disposable, fixtures: [tests/career-docx-pipeline.test.py], cleanup: "Remove disposable temp stores and close Chromium browser contexts."}
+    isolation: {mode: disposable, fixtures: [tests/career-docx-pipeline.test.py], cleanup: "Remove disposable document and attachment stores, restore the scoped environment, and close Chromium contexts and owned loopback listeners."}
     limits: {timeoutMs: 120000, maxMemoryMb: 1024}
     installation: never
   - id: native-read-specialist-bots

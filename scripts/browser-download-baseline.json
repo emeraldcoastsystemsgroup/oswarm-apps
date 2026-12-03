@@ -4,26 +4,6 @@
     "code": "a.download = name"
   },
   {
-    "path": "career-hunter/tools/career-application.js",
-    "code": "link.download=name"
-  },
-  {
-    "path": "career-hunter/tools/career-companies.html",
-    "code": "'<li><strong>' + esc(brief.reader) + ' reader</strong><div class=\"sub\">' + esc((PULL_REASONS[brief.reason] || 'The read ended with the code ' + brief.reason + '.') + ' ' + n(brief.employers?.count) + ' employers, ' + n(brief.employers?.jobs) + ' open jobs stored.') + '</div><div class=\"rowactions\">' + '<button type=\"button\" class=\"quiet copy-brief\" data-brief=\"' + esc(brief.id) + '\">Copy brief</button>' + '<a class=\"download\" download=\"brief-' + esc(word(brief.reader)) + '-' + esc(word(brief.reason)) + '.md\" href=\"' + esc(BRIEF_LINKS[index]) + '\">Download</a>' + '</div><div class=\"msg\" hidden></div></li>'"
-  },
-  {
-    "path": "career-hunter/tools/career-master-record.html",
-    "code": "download: name"
-  },
-  {
-    "path": "career-hunter/tools/career-resume-downloads.js",
-    "code": "link.download = result.filename"
-  },
-  {
-    "path": "career-hunter/tools/career-submit.js",
-    "code": "a.download='career-browser-worker.json'"
-  },
-  {
     "path": "create/specs/functional-gaps/prototypes/motion-studio/tools/workbench.mjs",
     "code": "a.download='composition.ecproj'"
   },

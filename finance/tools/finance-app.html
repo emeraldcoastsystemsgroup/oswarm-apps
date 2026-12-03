@@ -11,6 +11,8 @@
 
   8 | maintainer@emeraldcoastsystemsgroup.com | Name statement/manual records separately from saved bank snapshots, open saved bank activity in Transactions and keep a missing bank unit unknown.
 
+  9 | maintainer@emeraldcoastsystemsgroup.com | Keep keyboard focus in Finance navigation when a section opens and dismiss More with Escape.
+
   What it reads (all the caller's own, all GET):
     /api/ui/profile?name=finance        the sections the person may open (the server filters them)
     /api/v1/agent/schedules             the person's jobs; the finance ones are shown
@@ -258,18 +260,34 @@
     }).filter(function (s) { return s.url && s.name !== SELF && /^\/[^/]/.test(s.url) && !/[\\\u0000-\u0020]/.test(s.url); });
   }
 
-  function tab(section, where) {
+  function tab(section) {
     var on = state.current === section.name;
     return el('button', { type: 'button', class: 'fx-tab', 'aria-current': on ? 'page' : null, title: section.full, 'data-section': section.name,
-      on: { click: function () { open(section.name); closeMenus(); } } }, [section.label]);
+      on: { click: function (event) {
+        var nav = event.currentTarget.closest('nav');
+        open(section.name);
+        // Opening a section rebuilds the navigation and closes More. Focus the newly painted control.
+        var selected = Array.from(nav.querySelectorAll('[data-section]')).find(function (button) {
+          return button.dataset.section === section.name;
+        });
+        var menu = selected && selected.closest('.fx-more');
+        if (selected) (menu ? menu.querySelector('summary') : selected).focus();
+      } } }, [section.label]);
   }
   function closeMenus() { Array.prototype.forEach.call(document.querySelectorAll('details.fx-more[open]'), function (d) { d.open = false; }); }
   function moreMenu(list) {
     if (!list.length) return null;
     var on = list.some(function (s) { return s.name === state.current; });
-    return el('details', { class: 'fx-more' }, [
+    return el('details', { class: 'fx-more', on: { keydown: function (event) {
+      var menu = event.currentTarget;
+      if (event.key !== 'Escape' || !menu.open) return;
+      event.preventDefault();
+      event.stopPropagation();
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    } } }, [
       el('summary', { class: 'fx-tab', 'aria-current': on ? 'page' : null }, ['More']),
-      el('div', { class: 'fx-menu', role: 'menu' }, list.map(function (s) { return tab(s); }))
+      el('div', { class: 'fx-menu' }, list.map(function (s) { return tab(s); }))
     ]);
   }
   /** The bar: Home, the sections, then More for the rest. A phone gets Home, three sections and More at the bottom. */

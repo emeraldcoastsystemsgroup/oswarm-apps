@@ -1,4 +1,5 @@
 # CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Bind original-owner per-press evidence reads to career.read.
+# 41 | maintainer@emeraldcoastsystemsgroup.com | 1.80.34 (browser downloads inside the cockpit): bind GET /companies-admin/briefs/:id/download (one open repair brief as its file) to career.administer, as the list it comes from is; GET /worker-setup and /worker-setup/config (the caller's own worker registration and its configuration) to career.read and POST /worker-setup, /worker-setup/handed and /worker-setup/forget to career.change; bind GET /master-record/download (the caller's own data as its file) and GET /downloads/:token (a résumé file the caller's page handed over) to career.read, as GET /master-record is, and POST /downloads (keeping that file ten minutes in the caller's own folder) to career.change, as Career's other writes are. No new permission and no role change.
 # 40 | maintainer@emeraldcoastsystemsgroup.com | 1.80.32 (CAR-6 part 2): bind POST /recruiter-find (Find recruiters now, and the weekly career-recruiter-find schedule's step, which adds to the caller's own list) to career.change, as POST /recruiter-import is. No new permission and no role change.
 # 39 | maintainer@emeraldcoastsystemsgroup.com | 1.80.31 (CAR-6 part 1): bind GET /recruiter-outreach, the caller's own note settings and résumé link check, to career.read; POST /recruiter-outreach (save the two note settings), POST /recruiter-outreach/check (check the caller's own résumé link) and POST /recruiters/:id/intro (write or keep the note on the caller's own entry) to career.change, as their neighbours are.
 # 38 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27 (plan 2026-12-01 sections 4.1 and 4.2): bind GET /recruiter-leads, the caller's own read of the recruiter messages the mail check filed, to career.read; POST /recruiter-leads/:id (add one to the caller's list or set it aside) and POST /recruiter-import-linkedin (the caller's own LinkedIn export's messages file into their list) to career.change, as their neighbours are.
@@ -188,6 +189,14 @@ bindings:
     # The Master record (career-master-record-routes): the page, and everything Career keeps for the caller, read-only.
     - { id: master-record-ui, method: GET, path: /master-record-ui, allOf: [app.open] }
     - { id: master-record-read, method: GET, path: /master-record, allOf: [career.read] }
+    - { id: master-record-download, method: GET, path: /master-record/download, allOf: [career.read] }
+    - { id: browser-download-keep, method: POST, path: /downloads, allOf: [career.change] }
+    - { id: browser-download-read, method: GET, path: /downloads/:token, allOf: [career.read] }
+    - { id: worker-setup-read, method: GET, path: /worker-setup, allOf: [career.read] }
+    - { id: worker-setup-keep, method: POST, path: /worker-setup, allOf: [career.change] }
+    - { id: worker-setup-config, method: GET, path: /worker-setup/config, allOf: [career.read] }
+    - { id: worker-setup-handed, method: POST, path: /worker-setup/handed, allOf: [career.change] }
+    - { id: worker-setup-forget, method: POST, path: /worker-setup/forget, allOf: [career.change] }
     # Board, search and job detail (career-board-routes, career-browse-routes, career-job-guide).
     - { id: jobs, method: GET, path: /jobs, allOf: [career.read] }
     - { id: job, method: GET, path: /jobs/:id, allOf: [career.read] }
@@ -303,6 +312,7 @@ bindings:
     # page calls the list; the page is bound like the data it shows.
     - { id: companies-admin-ui, method: GET, path: /companies-admin, allOf: [career.administer] }
     - { id: companies-admin-list, method: GET, path: /companies-admin/list, allOf: [career.administer] }
+    - { id: companies-admin-brief-download, method: GET, path: /companies-admin/briefs/:id/download, allOf: [career.administer] }
     - { id: companies-admin-seturl, method: POST, path: /companies-admin/seturl, allOf: [career.administer] }
     - { id: companies-admin-add, method: POST, path: /companies-admin/add, allOf: [career.administer] }
     - { id: companies-admin-remove, method: POST, path: /companies-admin/remove, allOf: [career.administer] }

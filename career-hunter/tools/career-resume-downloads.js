@@ -2,6 +2,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Download one selected saved résumé or cover in a fixed format, with source epochs, bounded transport and no save or generation side effects.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Add FIPS-180-4 SHA-256 fallback so transient exports work on plain-HTTP LAN origins where crypto.subtle is unavailable.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.68.20: serve tailored packet Word (.docx), PDF, and RTF downloads directly from the server-side pure-stdlib OOXML executive pipeline (/api/career-hunter/resume?format=&family=) across all 4 template families (Standard, Professional, Leadership, Technical) for exact header/content parity while preserving Main résumé AI Office exports.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.80.34 (CATALOG-CAREER-PROFESSIONAL-DOWNLOAD-002: inside the cockpit Download selected file said "Saved document revision 1 · download started" and no file arrived; a file built in the page, a blob link, is dropped in the cockpit's frame): the verified file is handed to Career (POST /api/career-hunter/downloads, its SHA-256 checked there) and the browser saves it from Career's own link as a protected attachment, the way AI Office 2.20.22 and Publishing 0.5.17 deliver theirs. The status says the browser was asked to save the named file and that Career cannot see the browser's downloads; it never says a file was saved.
  */
 'use strict';
 {
@@ -21,8 +22,9 @@
   const schema = () => modelModule ||= import('/api/presentations/editor/assets/model.mjs');
   const rotr = (n, x) => (x >>> n) | (x << (32 - n));
 
-  async function sha256Hex(input) {
-    const raw = new TextEncoder().encode(input);
+  async function sha256Hex(input) { return sha256Bytes(new TextEncoder().encode(input)); }
+
+  async function sha256Bytes(raw) {
     if (root.crypto?.subtle) {
       const digest = await root.crypto.subtle.digest('SHA-256', raw);
       return [...new Uint8Array(digest)].map(v => v.toString(16).padStart(2, '0')).join('');
@@ -96,7 +98,7 @@
       if (!doc || doc.id !== source.documentId || !Number.isInteger(doc.revision) || doc.revision < 1 || doc.revision > 100 || doc.model?.kind !== 'docx') throw Error('The saved résumé revision could not be verified.');
       return {model: root.CareerExportModel.styled(doc.model, style), title: doc.title || doc.model.title,
         savedUrl: style === 'ats' ? OFFICE + '/documents/' + source.documentId + '/revisions/' + doc.revision + '/content' : null,
-        notice: 'Saved document revision ' + doc.revision};
+        notice: 'Main résumé, revision ' + doc.revision};
     }
     if (source.type !== 'packet' || !Number.isSafeInteger(source.id) || source.id < 1 || !['resume', 'cover'].includes(source.part)) throw Error('Choose a saved generated résumé or cover letter.');
     if (source.submitted) throw Error('Only the retained submitted PDF is available here. Use Download PDF above.');
@@ -141,6 +143,46 @@
     return verifyResponse(response, format, saved.title);
   }
 
+  /** @description The page's bytes as base64, in slices a string call can take. */
+  function base64Of(data) {
+    let text = '';
+    for (let i = 0; i < data.length; i += 0x8000) text += String.fromCharCode.apply(null, data.subarray(i, i + 0x8000));
+    return root.btoa(text);
+  }
+
+  /**
+   * @description Hand bytes the page made or verified to Career, which keeps them briefly in the person's own folder and
+   * answers the link the browser saves them from as a protected attachment. The answer must name the same bytes.
+   * @param {Uint8Array} data - The file's bytes.
+   * @param {string} name - Its name.
+   * @param {string} kind - docx, pdf, rtf or txt.
+   * @param {AbortSignal} [signal] - The download's own bound.
+   * @returns {Promise<{url: string, name: string, bytes: number}>} Where the browser saves it from.
+   */
+  async function handBytes(data, name, kind, signal) {
+    const sha256 = await sha256Bytes(data);
+    const response = await root.fetch(CAREER + '/downloads', {method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal,
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name, kind, base64: base64Of(data), sha256})});
+    const answer = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(answer.error || 'The file could not be handed to your browser. Try again.');
+    if (answer.sha256 !== sha256 || answer.bytes !== data.length || !/^\/api\/career-hunter\/downloads\/[a-f0-9]{32}$/.test(answer.url || '')) {
+      throw Error('The file Career kept does not match the one prepared. Try again.');
+    }
+    return {url: answer.url, name: answer.name, bytes: answer.bytes};
+  }
+
+  /** @description Hand a verified download (its blob and name) to Career. */
+  async function handOver(result, format, signal) {
+    return handBytes(new Uint8Array(await result.blob.arrayBuffer()), result.filename, format, signal);
+  }
+
+  /** @description Ask the browser to save a file from Career's own link (works inside Open Swarm's frame too). */
+  function saveFrom(handed) {
+    const link = root.document.createElement('a');
+    link.href = handed.url; link.download = handed.name; link.hidden = true;
+    root.document.body.append(link); link.click(); link.remove();
+  }
+
   function styleOptions(fixedStyle) {
     if (fixedStyle) return '<option value="ats">ATS / import-friendly</option><option value="professional">Professional / email</option>';
     return FAMILIES.map(([val, label]) => `<option value="${val}">${label}</option>`).join('');
@@ -168,13 +210,13 @@
   }
 
   function mount(host, options) {
-    const ui = controls(host, options.fixedStyle), urls = new Set();
+    const ui = controls(host, options.fixedStyle);
     if (options.fixedStyle) { ui.style.value = options.fixedStyle; ui.style.closest('label').hidden = true; ui.format.querySelector('[value=rtf]')?.remove(); }
     if (options.expanded) { host.querySelector('details').open = true; host.querySelector('summary').hidden = true; }
     let epoch = 0, active, disposed = false;
     const key = () => String(options.key());
     const part = () => options.parts ? ui.part.value : options.part?.() || 'resume';
-    const cancel = () => { epoch++; active?.abort(); active = null; ui.button.disabled = false; ui.status.textContent = ''; for (const url of urls) URL.revokeObjectURL(url); urls.clear(); };
+    const cancel = () => { epoch++; active?.abort(); active = null; ui.button.disabled = false; ui.status.textContent = ''; };
     function choose() { cancel(); ui.status.textContent = ''; choices(ui, options); }
     async function download() {
       if (active || disposed) return;
@@ -189,11 +231,10 @@
         const result = await abortable(artifact(saved, format, controller.signal), controller.signal);
         if (disposed || own !== epoch || selected !== key()) return;
         if (root.performance.now() >= deadline || controller.signal.aborted) throw Error('The download request ended.');
-        const url = URL.createObjectURL(result.blob), link = root.document.createElement('a'); urls.add(url);
-        link.href = url; link.download = result.filename;
-        link.hidden = true; root.document.body.append(link); link.click(); link.remove();
-        setTimeout(() => { URL.revokeObjectURL(url); urls.delete(url); }, 30000);
-        ui.status.textContent = saved.notice + ' · download started.';
+        const handed = await abortable(handOver(result, format, controller.signal), controller.signal);
+        if (disposed || own !== epoch || selected !== key()) return;
+        saveFrom(handed);
+        ui.status.textContent = `${saved.notice} · your browser was asked to save ${handed.name} (${handed.bytes} bytes). Career cannot see your downloads; if no file arrives, try again.`;
       } catch (error) { if (!disposed && own === epoch) ui.status.textContent = controller.signal.aborted ? 'Download canceled or timed out. Your saved source is unchanged; retry when ready.' : error.message; }
       finally { clearTimeout(timer); if (own === epoch) { active = null; ui.button.disabled = false; } }
     }
@@ -202,5 +243,5 @@
     ui.button.addEventListener('click', download); root.addEventListener('pagehide', cancel); choose();
     return {cancel, refresh: choose, dispose};
   }
-  root.CareerResumeDownloads = {mount, FAMILIES};
+  root.CareerResumeDownloads = {mount, FAMILIES, handBytes, saveFrom};
 }

@@ -64,13 +64,13 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | App | Folder | Version | Status | What it is |
 |---|---|---|---|---|
 | **Business** | [`business-experience/`](business-experience/) | 1.0.6 | ready | Your schedule, projects, documents and explicitly connected business applications. |
-| **Calling Assistant** | [`calling-assistant/`](calling-assistant/) | 0.1.15 | ready | Configurable phone tasks with a reusable tool, operator bot, workflow, audio tests and call reports. |
+| **Calling Assistant** | [`calling-assistant/`](calling-assistant/) | 0.1.16 | ready | Configurable phone tasks with a reusable tool, operator bot, workflow, audio tests and call reports. |
 | **Capability Ideation** | [`capability-ideation/`](capability-ideation/) | 1.0.2 | ready | Turn a business process brief into a proposal with inputs, steps, connections to verify, and a measure of success. |
 | **Intelligent Communication** | [`email-summarizer/`](email-summarizer/) | 1.8.5 | ready | Your inbox, calendar, social channels and day in one surface. |
 | **Fantasy Football** | [`fantasy-football/`](fantasy-football/) | 0.4.5 | ready | Manage the fantasy football team you actually have. |
 | **Feeds** | [`feeds/`](feeds/) | 1.2.7 | ready | Your connected message feeds in one place — live stream, activity trends, hot channels, and trending topics over your own Slack messages. |
 | **Identity Hub** | [`identity/`](identity/) | 1.2.10 | ready | Every account you've connected, in one place — click to jump straight into Gmail, LinkedIn, your smart-home app, and more, reconnect a login that's expired, or connect a new one. |
-| **Intelligent Sports** | [`intelligent-sports/`](intelligent-sports/) | 1.0.4 | ready | One front door for sport. |
+| **Intelligent Sports** | [`intelligent-sports/`](intelligent-sports/) | 1.0.5 | ready | One front door for sport. |
 | **Marketing Engine** | [`marketing-engine/`](marketing-engine/) | 0.6.11 | ready | Takes a built Open Swarm product to traffic, users, and revenue: campaign board with stage-gated intake, per-channel consent (explicit opt-in, default OFF), UTM-tagged links, a deterministic metrics scorecard, experiment registry, budget proposals a human approves, and weekly review tickets worked by inline concierge bots only after human approval. |
 | **Marketing** | [`marketing-suite/`](marketing-suite/) | 1.1.4 | ready | One front door for taking a product to market. |
 | **Orbit** | [`orbit-experience/`](orbit-experience/) | 1.1.8 | ready | Explore your admitted applications, relationships and recent work in the Orbit map. |
@@ -90,7 +90,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | App | Folder | Version | Status | What it is |
 |---|---|---|---|---|
 | **Career Coaching** | [`career-coaching/`](career-coaching/) | 0.1.3 | pending | Share a summary of your job search with your career coach for a few days, and stop sharing whenever you like. |
-| **Intelligent Career** | [`career-hunter/`](career-hunter/) | 1.80.33 | ready | Search employers' public job feeds, score selected recent openings against your private career profile, and save jobs to your board. |
+| **Intelligent Career** | [`career-hunter/`](career-hunter/) | 1.80.34 | ready | Search employers' public job feeds, score selected recent openings against your private career profile, and save jobs to your board. |
 | **Classroom** | [`classroom-experience/`](classroom-experience/) | 1.0.7 | ready | Classwork, class schedules and personal learning through existing school roles and roster rules. |
 | **Intelligent Career** | [`intelligent-career/`](intelligent-career/) | 1.1.14 | ready | One front door for your job search: the board, search, resume and strengthen tools, your profile picture, and your LinkedIn and Facebook presence — with a setup page that shows what is connected and what still needs you. |
 | **Job Apply** | [`job-apply/`](job-apply/) | 1.2.0 | ready | Choose which connected device Career and Jarvis use when applying to jobs. |
@@ -103,7 +103,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | App | Folder | Version | Status | What it is |
 |---|---|---|---|---|
 | **Daily Trade Recap** | [`daily-trade-recap/`](daily-trade-recap/) | 1.3.11 | ready | Review saved trade-recap work and receive owner-qualified recorded-report updates in Jarvis. |
-| **Finance** | [`finance/`](finance/) | 1.8.8 | ready | Your household money in one place. |
+| **Finance** | [`finance/`](finance/) | 1.8.9 | ready | Your household money in one place. |
 | **Finance** | [`finance-experience/`](finance-experience/) | 1.0.1 | ready | Opens Finance as one application, with your money, trades, markets and world events and the work running on them. |
 | **Futures Research** | [`futures-research/`](futures-research/) | 1.2.0 | ready | Walk-forward CME and Micro futures study reviews, proposal review queue, and forward-call grading with explicit adoption in Intelligent Trades and zero order execution. |
 | **Intelligent Trades** | [`trading/`](trading/) | 1.62.11 | ready | Your stock portfolio and trading desk. |

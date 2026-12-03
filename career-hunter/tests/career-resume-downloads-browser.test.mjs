@@ -1,6 +1,7 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Prove missing professional format choices in the existing My résumé More menu at phone and desktop widths, retaining its current download location without saving or generating.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Prove real transient Professional export bytes, mid-flight dialog cancellation, generated packet/cover format choices on Prepare application, and exact retained PDF withholding on submitted applications.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.80.34: the verified file is handed to Career (POST /api/career-hunter/downloads, the real compiled route over a made-up store) and saved from Career's own link; the status says the browser was asked to save it. The cockpit frame case is tests/career-cockpit-downloads.test.mjs.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.68.20: verify Prepare application offers all 4 executive template families (Professional, Standard, Leadership, Technical) across Word/PDF/RTF for both résumé and cover letter.
  */
 import {test, before, after} from 'node:test';
@@ -10,8 +11,27 @@ import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import {openScreen, playwright, PHONE, DESKTOP} from './helpers/ux-page.mjs';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createRouter, loadCompiledModules} from './helpers/career-route-harness.mjs';
 import {stableJSON} from '../../presentations/tools/office/model.mjs';
 import {renderOffice} from '../../presentations/routes/office-editor/formats.mjs';
+
+const storeRoot = mkdtempSync(join(tmpdir(), 'career-resume-downloads-'));
+process.env.JOBHUNTER_STORE_ROOT = storeRoot;
+const careerRouter = createRouter();
+loadCompiledModules({downloads: 'routes/career-download-routes.js'}).modules.downloads.registerCareerDownloadRoutes(careerRouter);
+after(() => rmSync(storeRoot, {recursive: true, force: true}));
+/** Career's real download routes for the made-up person, with their own headers and bytes. */
+async function careerDownloads(route) {
+  const req = route.request(), url = new URL(req.url()), found = careerRouter.find(req.method(), url.pathname.slice('/api/career-hunter'.length));
+  const out = {status: 200, headers: {'content-type': 'application/json'}, body: Buffer.alloc(0)};
+  const res = {status(c) { out.status = c; return res; }, setHeader(n, v) { out.headers[n.toLowerCase()] = String(v); return res; },
+    json(v) { out.body = Buffer.from(JSON.stringify(v)); return res; }, send(v) { out.body = Buffer.isBuffer(v) ? v : Buffer.from(String(v)); return res; }};
+  await found.handler({oidc: {user: {sub: 'synthetic'}}, body: req.postData() ? JSON.parse(req.postData()) : {}, query: {}, params: found.params, headers: {}}, res);
+  return route.fulfill({status: out.status, headers: out.headers, body: out.body});
+}
 
 let browser;
 before(async () => { browser = await playwright().chromium.launch({headless: true}); });
@@ -72,6 +92,7 @@ test('professional dialog downloads real transient DOCX bytes and cancels cleanl
         body: readFileSync(resolve(import.meta.dirname, '../../presentations/tools/office', name))
       });
     });
+    await page.route('**/api/career-hunter/downloads**', careerDownloads);
     await page.route('**/api/presentations/editor/exports', async route => {
       const req = route.request(), payload = JSON.parse(req.postData());
       assert.equal(payload.modelSha256, createHash('sha256').update(stableJSON(payload.model)).digest('hex'));
@@ -88,7 +109,7 @@ test('professional dialog downloads real transient DOCX bytes and cancels cleanl
     await dialog.getByRole('button', {name: 'Download selected file', exact: true}).click();
     const downloaded = await downloadWait;
     assert.match(downloaded.suggestedFilename(), /\.docx$/);
-    await page.waitForFunction(() => document.querySelector('#professionalDownloads [data-export-status]')?.textContent?.includes('download started.'));
+    await page.waitForFunction(() => document.querySelector('#professionalDownloads [data-export-status]')?.textContent?.includes('your browser was asked to save'));
     hold = true;
     await dialog.getByRole('button', {name: 'Download selected file', exact: true}).click();
     await page.waitForFunction(() => document.querySelector('#professionalDownloads [data-export-start]')?.disabled === true);

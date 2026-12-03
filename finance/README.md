@@ -1,5 +1,9 @@
 # finance ("Finance") — an OSHAL app package
 
+Finance 1.8.9 keeps keyboard focus on the current tab or its More summary. Escape closes More.
+The signed-in Test Lab case `finance-member-native-browser` covers the full and restricted
+member roles and tests the navigation on phone and desktop.
+
 Link your banks and brokerages via Plaid and see everything in one place — net worth,
 accounts, holdings, spending — with a plain-English brief reasoned by the accountable
 finance-analyst bot (cost lands in `chat_tasks` under its own agent id). Includes the

@@ -1,0 +1,22 @@
+# CHANGE LOG
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register the signed-in Sports group toolbar and inherited member grants.
+version: 1
+cases:
+  - id: native-sports-group-browser
+    name: Open the two Intelligent Sports member pages from the group
+    purpose: Verify the borrowed toolbar and scoped access through the actual signed-in Cockpit on a phone and desktop.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/native-sports-group-browser.mjs]
+    expected:
+      - SPORTS-GROUP-NATIVE-ENTRY-001 opens Fantasy Football first and Sports Edge from Odds under one group grant at both widths.
+      - A person with only Sports Edge can open its standalone page. The group toolbar is withheld from a person without the group grant.
+    prerequisites: [runner:node, runner:playwright, browser:chromium, fixture:disposable-native-sports-group]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser and retire the fixture people, grants, credential journal and database.
+    limits: { timeoutMs: 120000 }
+    installation: never

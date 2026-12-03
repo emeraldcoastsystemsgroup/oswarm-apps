@@ -20,7 +20,9 @@ The group activates only when both members are installed and active. A missing m
 borrowed surface fails activation with the member or surface named; it never silently shrinks.
 
 To verify an installation, open `/cockpit/?app=intelligent-sports` while signed in: the ribbon opens
-on Fantasy Football, with Sports Edge under Odds and its review page in the bottom tray.
+on Fantasy Football, with Sports Edge under **Odds**. Granting the group provides access to both required
+members. A grant to Sports Edge alone opens its standalone page. The registered `native-sports-group-browser`
+case exercises these paths at phone and desktop widths.
 
 <!-- oshal-rating:start -->
 ## Models and requirements

@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Bind the real download-files library in the strict Companies route fixture while retaining existing concierge and administrator assertions.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.62.0 (Roger, 2026-11-14: "there is no point having the career hunter bot .. every time i ask him to do something with my resume he cant ... i want one concierge for the entire app that can do everything that needs to be done in the app"). The manifest, the catalog and the personas as the kernel reads them: one bot answers a person and the worker is declared as the engine's worker, its persona text unchanged to the byte (the kernel hashes it into the scoring model identity); the concierge carries a tool for everything a person does in Career, each one calling a route the package serves and bound to exactly that route's permission (the kernel's own rule: it withholds a tool bound differently); the tool list fits the kernel's limits (64 route tools, eight names in Jarvis's catalog, one answer under 64 KiB); the concierge's persona names every tool, never sends the person to another assistant or another page, and is told that My résumé shows the main résumé. The administrator's employer search is checked through the shipped route. Made-up data only.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.62.1 (Lane JH1's store line): the two workers carry conversation: false, which a kernel with 210edbc7 reads to leave them out of Jarvis's catalog and the bot list and to answer a person's message to them with the concierge; the concierge, the application's chatBot, carries no mark (a marked chatBot fails the load there).
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.62.1: the persona says each of two cards is its own call, the second written after the first's answer (the kernel runs the first tool call of a model reply).
@@ -254,6 +255,7 @@ function companyRoutes(db, owner) {
     '../lib/career-source-health': require('../lib/career-source-health'),
     '../lib/career-source-requests': require('../lib/career-source-requests'),
     '../lib/career-source-decisions': require('../lib/career-source-decisions'),
+    '../lib/career-download-files': require('../lib/career-download-files'),
   };
   const before = process.env.CAREER_HUNTER_ADMIN_SUBS;
   process.env.CAREER_HUNTER_ADMIN_SUBS = 'fixture-admin';

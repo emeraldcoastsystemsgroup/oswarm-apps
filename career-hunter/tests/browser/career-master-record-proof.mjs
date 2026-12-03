@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | The Master record page (tools/career-master-record.html, 1.51.0) in Chromium at 412x915 and 1280x900, its data answered by the REAL compiled route and reader over a made-up person's store: every bullet and every history date is on screen, Download saves one .md holding every bullet, skill and history record (and none of Career's private writing notes), Print or save as PDF is in More and calls the browser's print, Download is the one primary, and nothing scrolls sideways. Screenshots go to CAREER_PROOF_SHOTS when it names a folder.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.80.34: Download asks the browser to save Career's own attachment (GET /master-record/download), answered here by the real compiled download route, so the saved file is the route's bytes; the cockpit frame case is tests/career-cockpit-downloads.test.mjs.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Page names, judge's report 2026-11-11 (tests/career-page-names.test.mjs holds them): the file the page saves is named career-data and the date.
  */
 import { after, before, test } from 'node:test';
@@ -24,10 +25,20 @@ const priorRoot = process.env.JOBHUNTER_STORE_ROOT;
 process.env.JOBHUNTER_STORE_ROOT = root;
 writeStore(path.join(root, 'default', 'alex'), { mark: 'ALEX' });
 const profile = madeUpProfile('ALEX');
-const { modules } = loadCompiledModules({ routes: 'routes/career-master-record-routes.js' }, { 'better-sqlite3': sqliteAdapter() });
+const { modules } = loadCompiledModules({ routes: 'routes/career-master-record-routes.js', downloads: 'routes/career-download-routes.js' },
+  { 'better-sqlite3': sqliteAdapter() });
+const downloads = {};
+modules.downloads.registerCareerDownloadRoutes({ get: (route, handler) => { downloads[route] = handler; }, post() {} });
 
 /** The real route's answer for the signed-in made-up person, as the page fetches it. */
 function career({ url }) {
+  if (url.pathname === '/api/career-hunter/master-record/download') {
+    let status = 200, body = '';
+    const res = { status(code) { status = code; return res; }, json(value) { body = JSON.stringify(value); return res; }, setHeader() { return res; },
+      send(value) { body = Buffer.isBuffer(value) ? value.toString('utf8') : String(value); return res; } };
+    downloads['/master-record/download']({ query: {}, headers: {}, oidc: { user: { sub: 'alex' } } }, res);
+    return { status, text: body };
+  }
   if (url.pathname !== '/api/career-hunter/master-record') return null;
   let status = 200, json;
   const res = { status(code) { status = code; return res; }, json(value) { json = value; return res; }, setHeader() { return res; } };
