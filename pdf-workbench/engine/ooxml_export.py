@@ -1,6 +1,7 @@
 """Standards-compliant OOXML (.docx, .xlsx, .pptx) export from extracted PDF page layout.
 CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Extract text runs, tabular grids and embedded images into valid Word, Excel and PowerPoint packages.
 CHANGE LOG: 2 | maintainer@emeraldcoastsystemsgroup.com | In Word, read strongly identified prose columns left to right before resuming normal page flow.
+CHANGE LOG: 3 | maintainer@emeraldcoastsystemsgroup.com | Declare the grid of material Word tables for independent editable cell access.
 """
 import io
 import math
@@ -242,7 +243,25 @@ def _word_paragraph(run):
             f'<w:t xml:space="preserve">{_xml_text(run["text"])}</w:t></w:r></w:p>')
 
 
+def _word_table(rows, content_width):
+    columns = max(map(len, rows))
+    width = max(1, content_width // columns)
+    grid = "<w:tblGrid>" + f'<w:gridCol w:w="{width}"/>' * columns + "</w:tblGrid>"
+    body = []
+    for row in rows:
+        padded = row + [""] * (columns - len(row))
+        cells = [f'<w:tc><w:p><w:r><w:t xml:space="preserve">{_xml_text(cell)}</w:t></w:r></w:p></w:tc>'
+                 for cell in padded]
+        body.append("<w:tr>" + "".join(cells) + "</w:tr>")
+    properties = ('<w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="CBD5E1"/>'
+                  '<w:bottom w:val="single" w:sz="4" w:color="CBD5E1"/><w:insideH w:val="single" w:sz="4" w:color="E2E8F0"/>'
+                  '<w:insideV w:val="single" w:sz="4" w:color="E2E8F0"/></w:tblBorders></w:tblPr>')
+    return "<w:tbl>" + properties + grid + "".join(body) + "</w:tbl>"
+
+
 def export_docx(pages, title):
+    w_pt, h_pt = int(pages[0]["width"] * 20), int(pages[0]["height"] * 20)
+    margin = 1080
     body, rels, media = [], ['<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'], []
     next_rel = 2
     for p_idx, page in enumerate(pages):
@@ -254,11 +273,7 @@ def export_docx(pages, title):
             elif block.get("word_columns"):
                 body.extend(_word_paragraph(run) for column in block["word_columns"] for run in column)
             else:
-                cols = max(len(r) for r in block["rows"])
-                trs = [f"<w:tr>{''.join(f'<w:tc><w:p><w:r><w:t xml:space=\"preserve\">{_xml_text(c)}</w:t></w:r></w:p></w:tc>' for c in (row + [''] * (cols - len(row))))}</w:tr>" for row in block["rows"]]
-                body.append('<w:tbl><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="CBD5E1"/>'
-                            '<w:bottom w:val="single" w:sz="4" w:color="CBD5E1"/><w:insideH w:val="single" w:sz="4" w:color="E2E8F0"/>'
-                            '<w:insideV w:val="single" w:sz="4" w:color="E2E8F0"/></w:tblBorders></w:tblPr>' + "".join(trs) + "</w:tbl>")
+                body.append(_word_table(block["rows"], w_pt - 2 * margin))
         for img in page["images"]:
             rid, name = f"rId{next_rel}", f"image{next_rel}.png"
             next_rel += 1
@@ -268,8 +283,7 @@ def export_docx(pages, title):
             body.append(_docx_drawing(rid, max(36.0, img["width"] * scale), max(36.0, img["height"] * scale), next_rel))
         if not page["blocks"] and not page["images"]:
             body.append('<w:p><w:r><w:t> </w:t></w:r></w:p>')
-    w_pt, h_pt = int(pages[0]["width"] * 20), int(pages[0]["height"] * 20)
-    sect = f'<w:sectPr><w:pgSz w:w="{w_pt}" w:h="{h_pt}"/><w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080"/></w:sectPr>'
+    sect = f'<w:sectPr><w:pgSz w:w="{w_pt}" w:h="{h_pt}"/><w:pgMar w:top="{margin}" w:right="{margin}" w:bottom="{margin}" w:left="{margin}"/></w:sectPr>'
     return _write_docx_zip(body, sect, rels, media, title)
 
 

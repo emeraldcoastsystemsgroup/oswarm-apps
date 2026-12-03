@@ -367,6 +367,7 @@ cases:
         - tests/video-editor-browser.test.mjs
     expected:
       - Enter commits the project name at phone width and the name persists with an aspect-ratio change after reloading.
+      - "MEDIA-VIDEO-PROJECT-MENU-LOAD-002: The already-open phone Project menu enables Open when the delayed saved-project list arrives and reopens the saved revision."
       - Long title glyphs fit the preview on desktop and phone, and the preview uses the same canvas-relative font size as export.
       - Two clips and a music file come in through the native file picker; trim, split at the playhead (S) and reorder ([ and ]) on the keyboard give exactly the saved segments, with a title, clip volume and music volume.
       - "MEDIA-VIDEO-ADD-MEDIA-ERROR-001: On a touch phone, Add media announces the refused format beside its file controls. Retrying with H.264 MP4 clears the warning and adds exactly one clip to the same draft."

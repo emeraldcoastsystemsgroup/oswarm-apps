@@ -17,6 +17,9 @@
  *     |                                         | Console and Pod console mount jarvis-chat-frame.js as ops-concierge for
  *     |                                         | conversational Q&A with live screen_state, while specialist packet analyses
  *     |                                         | run on caller-owned ops-specialist tickets without auto-executing.
+ * 3   | maintainer@emeraldcoastsystemsgroup.com | Wait for Today's real chat dock acknowledgement and reveal the native
+ *     |                                         | message-options disclosure on the current frame before checking its controls;
+ *     |                                         | retain visible Keep trying and capture bounded layout diagnostics on failure.
  */
 'use strict';
 
@@ -139,9 +142,55 @@ async function openAt(urlPath, width, height) {
       ? route.continue()
       : (outside.push(route.request().url()), route.abort())
   ));
-  const press = phone ? (locator) => locator.tap() : (locator) => locator.click();
+  const press = phone ? (locator, options) => locator.tap(options) : (locator, options) => locator.click(options);
   await page.goto(`${env.origin}${urlPath}`);
   return { context, page, errors, outside, press };
+}
+
+/** Only fixture layout/readiness state: never conversation contents, requests or caller credentials. */
+async function todayChatDiagnostics(page) {
+  return page.evaluate(() => {
+    const panel = document.getElementById('chatPanel');
+    const frame = document.getElementById('chatWorkspaceFrame');
+    const state = { src: frame?.getAttribute('src')?.slice(0, 512), docked: panel?.getAttribute('data-core-chat'),
+      collapsed: panel?.classList.contains('collapsed'), frameWidth: frame?.getBoundingClientRect().width };
+    try {
+      const doc = frame?.contentDocument;
+      const visibility = node => node ? { display: doc.defaultView.getComputedStyle(node).display,
+        visibility: doc.defaultView.getComputedStyle(node).visibility, width: node.getBoundingClientRect().width,
+        height: node.getBoundingClientRect().height } : null;
+      return { ...state, readyState: doc?.readyState, innerWidth: doc?.defaultView?.innerWidth,
+        optionsOpen: doc?.querySelector('details.jc-composer-more')?.open,
+        summary: visibility(doc?.querySelector('details.jc-composer-more > summary')),
+        keepTrying: visibility(doc?.getElementById('effortToggle')) };
+    } catch { return { ...state, frameDocument: 'unavailable' }; }
+  }).catch(error => ({ diagnosticsUnavailable: error.message.slice(0, 240) }));
+}
+
+/** Follow the current docked document and open its native disclosure, without forcing DOM state or skipping controls. */
+async function todayChatControls(page, press) {
+  try {
+    await page.waitForFunction(() => {
+      const panel = document.getElementById('chatPanel');
+      return panel?.getAttribute('data-core-chat') === 'docked' && !panel.classList.contains('collapsed');
+    }, null, { timeout: 15000 });
+    const chat = await helper.chatWindow(page, '#chatWorkspaceFrame');
+    await chat.locator('.jc-header .jc-panel-close').waitFor({ state: 'visible', timeout: 15000 });
+    const toggle = chat.locator('#effortToggle');
+    const more = chat.locator('details.jc-composer-more:not([open]) > summary');
+    const ready = chat.locator('#effortToggle:visible, details.jc-composer-more:not([open]) > summary:visible').first();
+    const deadline = Date.now() + 15000;
+    while (!(await toggle.isVisible())) {
+      const remaining = deadline - Date.now();
+      assert.ok(remaining > 0, 'the docked chat must expose Keep trying through its native message options');
+      await ready.waitFor({ state: 'visible', timeout: remaining });
+      if (!(await toggle.isVisible())) await press(more, { timeout: Math.max(1, deadline - Date.now()) });
+    }
+    await helper.windowControls(chat);
+    return chat;
+  } catch (error) {
+    throw new Error(`${error.message}; Today chat readiness: ${JSON.stringify(await todayChatDiagnostics(page))}`, { cause: error });
+  }
 }
 
 for (const [width, height] of [[1440, 900], [412, 915]]) {
@@ -215,8 +264,7 @@ for (const [width, height] of [[1440, 900], [412, 915]]) {
         assert.equal(addr.path, '/api/jarvis/');
         assert.equal(addr.app, 'intelligent-operations');
         assert.equal(addr.bot, CONCIERGE_BOT_ID);
-        const chat = await helper.chatWindow(page, '#chatWorkspaceFrame');
-        await helper.windowControls(chat);
+        const chat = await todayChatControls(page, press);
         const turn = await helper.sendInWindow(chat, 'What needs my attention in operations?', press, env.kernel);
         assert.equal(turn.ask.bot, CONCIERGE_BOT_ID);
         assert.equal(turn.ask.context?.app, 'intelligent-operations');

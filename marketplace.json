@@ -1375,7 +1375,7 @@
       "suite": "ai-creative",
       "displayName": "Video Studio",
       "description": "Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor.",
-      "version": "1.14.16",
+      "version": "1.14.17",
       "theme": "graphite",
       "dependencies": {
         "apps": [],
@@ -3666,7 +3666,7 @@
       "suite": "ai-engineering",
       "displayName": "Intelligent Operations",
       "description": "Watch monitored installations and recorded server health: last-heard times, firing alerts, and healthy, degraded or unknown assets. Inspect source-owned telemetry, recorded topology and incident work in an operator workspace. Stored-query filtering, noise reduction and bounded evidence packets support accountable RCA investigation and review. A separately configured personal Kubernetes connection enables current pod inspection, logs and reviewed commands; the evidence-only analysis bot receives selected results and no cluster credential. Report acceptance does not establish verified recovery. A generated response (remediate.sh, verify.sh, rollback.md, verify.md) can be approved as exact artifacts for one exec on one observed pod through that same personal connection, then verified against a resolved signal before the canonical ticket is updated. Four monitoring desks over the same pipeline, App Ops, Sec Ops, Platform Ops and Dev Ops, each with its own alert rules, alert topic and role: what is firing in security, in the platform, in the applications or in releases.",
-      "version": "1.9.18",
+      "version": "1.9.19",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],
@@ -3875,7 +3875,7 @@
       "suite": "ai-creative",
       "displayName": "PDF Workbench",
       "description": "Select and edit actual PDF text, images and shapes in a shared document workspace. Owned source assets, page organization, forms, annotations, history and native PDF exports.",
-      "version": "0.4.6",
+      "version": "0.4.7",
       "theme": "midnight",
       "dependencies": {
         "apps": [],

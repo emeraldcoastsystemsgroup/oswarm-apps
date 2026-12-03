@@ -127,12 +127,12 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Games** | [`games/`](games/) | 1.1.3 | ready | A focused cockpit toolbar with direct launchers for the AI Dungeon Master and Game Show. |
 | **LoRA Studio** | [`lora/`](lora/) | 1.10.14 | ready | Owned character identity and dataset captions with in-place editing, worker-confirmed synchronization and guarded training. |
 | **Motion Studio** | [`motion-studio/`](motion-studio/) | 0.4.16 | ready | Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos. |
-| **PDF Workbench** | [`pdf-workbench/`](pdf-workbench/) | 0.4.6 | pending | Select and edit actual PDF text, images and shapes in a shared document workspace. |
+| **PDF Workbench** | [`pdf-workbench/`](pdf-workbench/) | 0.4.7 | pending | Select and edit actual PDF text, images and shapes in a shared document workspace. |
 | **Portrait Studio** | [`portrait-studio/`](portrait-studio/) | 1.17.15 | ready | Turn your own photo of a person or a pet into a portrait worth framing: a professional headshot, a character portrait with the face in a themed costume and scene, or one group scene with every face from a single photo. |
 | **Publishing Studio** | [`publishing-studio/`](publishing-studio/) | 0.5.17 | pending | Original-owned bounded English print and animated layouts, starter templates, linked stories, styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output. |
 | **Pumpkin** | [`pumpkin/`](pumpkin/) | 1.4.5 | ready | Animated talking jack-o'-lantern Halloween prop - project a glowing procedural pumpkin face into an inflatable, with a lip-syncing mouth. |
 | **Scene Studio** | [`scene-studio/`](scene-studio/) | 0.4.11 | ready | Edit Blender objects, materials and keyframes, and Godot scene-node transforms, within saved native projects. |
-| **Video Studio** | [`video/`](video/) | 1.14.16 | ready | Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor. |
+| **Video Studio** | [`video/`](video/) | 1.14.17 | ready | Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor. |
 | **Vids Studio** | [`vids/`](vids/) | 1.6.13 | ready | Saved editable video briefs with native AI source operations, recorded clip preview and handoff to the Video editor. |
 
 ### AI Home & Lifestyle
@@ -173,7 +173,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Embodied Swarm** | [`embodied/`](embodied/) | 0.20.7 | ready | Drones are the eyes, a detached rolling six-axis arm is the hands, the swarm plans and you hold command — and the machine knows only what its sensors have seen. |
 | **Engineering shelf** | [`engineering-shelf/`](engineering-shelf/) | 1.0.0 | ready | One role for the engineering applications. |
 | **Hello Open Swarm** | [`hello-oshal/`](hello-oshal/) | 1.2.6 | ready | The minimal working example — two route modules (one application route plus the /_smoke readiness route) and one ribbon tile. |
-| **Intelligent Operations** | [`intelligent-operations/`](intelligent-operations/) | 1.9.18 | ready | Watch monitored installations and recorded server health: last-heard times, firing alerts, and healthy, degraded or unknown assets. |
+| **Intelligent Operations** | [`intelligent-operations/`](intelligent-operations/) | 1.9.19 | ready | Watch monitored installations and recorded server health: last-heard times, firing alerts, and healthy, degraded or unknown assets. |
 | **Intelligent Processing** | [`intelligent-processing/`](intelligent-processing/) | 1.1.1 | ready | A queue for self-monitoring alerts that need a root cause: file the alert as a ticket and it runs Intelligent Operations' RCA pipeline (investigate, review, revise), proposing a fix for an operator to run. |
 | **Ocean Lab** | [`ocean-lab/`](ocean-lab/) | 1.3.8 | ready | Ambient-energy design lab — model a machine that moves on tidal and current flow or on the soil thermal gradient, size its rotor with real blade-element momentum theory, and export printable geometry. |
 | **Sat Ops** | [`sat-ops/`](sat-ops/) | 1.2.8 | ready | Satellite fleet plane — a 3D orbit console with fleet attitude telemetry (MEKF health, wheel momentum, ADCS mode), ground tracks and pass windows from SGP4, pairwise conjunction screening, and an approval-gated command console (point / detumble / desat / safe). |

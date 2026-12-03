@@ -556,6 +556,7 @@ cases:
       yellow image pixels on an output page.
     - Spreadsheet output is checked for detected cells, with no image preservation promise.
     - APP-PDF-WORD-COLUMNS-001 keeps the complete left prose before the right prose, with genuine table cells and the following page retained.
+    - APP-PDF-WORD-TABLE-GRID-002 declares a positive grid column width for every material table column and retains its editable cells.
     prerequisites:
     - runner:python
     - runtime:pdf-pinned-python

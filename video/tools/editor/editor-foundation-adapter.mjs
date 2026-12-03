@@ -9,6 +9,7 @@
  * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.14.4: load shared editor modules in parallel and honor any Concierge press recorded by editor-concierge-early.js while Video's editor modules were still loading so Today's bar opens Video's own concierge instead of swallowing an early press.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.14.5: add New project and Aspect ratio sheets to the Project menu while keeping #projectAspectRatio accessible in the app bar.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | 1.14.6 (CREATE-TOOL-VIDEO-04, -09, -12): add Version history sheet to Project menu, Duplicate clip tool to clip tool row, and refresh uploaded library when opening Add media.
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | Keep Open available in the visible Project menu as saved projects arrive.
  */
 import * as timeline from './timeline-model.mjs';
 import {applyMultitrack} from './multitrack-model.mjs';
@@ -164,7 +165,15 @@ export async function bindVideoFoundation(adapter){
  const tool=(label,glyph,run)=>{const button=make('button','video-tool');button.type='button';button.append(make('span','video-glyph',glyph),make('span','video-word',label));button.firstChild.setAttribute('aria-hidden','true');button.onclick=act(run);return button;};
  const menu=(title,items,anchor)=>{const layer=layers.create(title,'ds-menu'),list=make('div','ds-menu-list');list.setAttribute('role','menu');
   for(const item of items){if(item==='-'){list.append(make('hr','ds-menu-sep'));continue;}if(item.planned){list.append(plannedControl(document,{backlog:item.planned,label:item.label,variant:'menu',className:'ds-menu-row'}));continue;}
-   const entry=make('button','ds-menu-row'+(item.danger?' ds-danger':''),item.label);entry.type='button';entry.disabled=Boolean(item.disabled);entry.setAttribute('role','menuitem');entry.onclick=act(async()=>{await layers.close(layer.dialog);await item.run();});list.append(entry);}
+   const entry=make('button','ds-menu-row'+(item.danger?' ds-danger':''),item.label);entry.type='button';entry.disabled=Boolean(item.disabled);entry.setAttribute('role','menuitem');
+   if(item.disabledFrom){
+    const sync=()=>{entry.disabled=item.disabledFrom.disabled;};
+    const observer=new MutationObserver(sync);
+    sync();
+    observer.observe(item.disabledFrom,{attributes:true,attributeFilter:['disabled']});
+    layer.dialog.addEventListener('close',()=>observer.disconnect(),{once:true});
+   }
+   entry.onclick=act(async()=>{await layers.close(layer.dialog);await item.run();});list.append(entry);}
   layer.body.append(list);return layers.open(layer,{anchor});};
  const help=make('p','video-help','Space plays · ←/→ one frame (Shift: one second) · S splits at the playhead · [ and ] move · Delete removes · Ctrl+Z undoes · Ctrl+S saves.');
  const moreTools=button=>menu('More tools',[{label:'Track, keyframe and caption tools…',run:()=>sheet('Tracks and captions',[advanced])},{label:'Link a Motion composition…',run:()=>sheet('Motion',[$('motionImportPanel')])},{label:'Render preview…',run:()=>openExport()},'-',{label:'Keyboard shortcuts',run:()=>sheet('Keyboard shortcuts',[],[help])}],button);
@@ -203,7 +212,7 @@ export async function bindVideoFoundation(adapter){
   tools.append(...controls.slice(1));layer.body.append(rows,tools);
  }
  exportButton.onclick=act(()=>openExport());
- projectMenu.onclick=act(()=>{const s=adapter.state;return menu('Project',[{label:'New project',run:()=>rp.openNewProjectSheet(),disabled:$('newProject').disabled},{label:'Aspect ratio…',run:()=>rp.openAspectRatioSheet(),disabled:!adapter.editable()},{label:'Open…',run:()=>openProjects(),disabled:$('projectList').disabled},{label:'Version history…',run:()=>rp.openRevisionsSheet(),disabled:!s.projectId||!adapter.permissions().read},{label:'Duplicate',run:()=>$('saveAsNew').click(),disabled:$('saveAsNew').disabled},'-',{label:'Delete project',danger:true,run:()=>confirmDelete(),disabled:$('deleteProject').disabled||!s.projectId}],projectMenu);});
+ projectMenu.onclick=act(()=>{const s=adapter.state;return menu('Project',[{label:'New project',run:()=>rp.openNewProjectSheet(),disabled:$('newProject').disabled},{label:'Aspect ratio…',run:()=>rp.openAspectRatioSheet(),disabled:!adapter.editable()},{label:'Open…',run:()=>openProjects(),disabledFrom:$('projectList')},{label:'Version history…',run:()=>rp.openRevisionsSheet(),disabled:!s.projectId||!adapter.permissions().read},{label:'Duplicate',run:()=>$('saveAsNew').click(),disabled:$('saveAsNew').disabled},'-',{label:'Delete project',danger:true,run:()=>confirmDelete(),disabled:$('deleteProject').disabled||!s.projectId}],projectMenu);});
  function openProjects(){const list=make('div','ds-menu-list');for(const option of [...$('projectList').options].filter(option=>option.value)){const entry=make('button','ds-menu-row',option.textContent);entry.type='button';entry.onclick=act(async()=>{await layers.close(layers.top());$('projectList').value=option.value;$('projectList').dispatchEvent(new Event('change'));});list.append(entry);}return sheet('Your projects',[],[list]);}
  function confirmDelete(){const layer=layers.create('Delete this project?','ds-sheet ds-confirm'),text=make('p','',`Delete "${adapter.doc().name}" and its exports? This cannot be undone.`),actionsRow=make('div','ds-confirm-actions'),cancel=make('button','ds-layer-done','Cancel'),remove=make('button','ds-danger-fill','Delete project');
   cancel.type=remove.type='button';remove.dataset.dsDestructive='';cancel.onclick=()=>void layers.close(layer.dialog);remove.onclick=act(async()=>{await layers.close(layer.dialog);adapter.confirmNext();$('deleteProject').click();});actionsRow.append(cancel,remove);layer.body.append(text,actionsRow);return layers.open(layer);}

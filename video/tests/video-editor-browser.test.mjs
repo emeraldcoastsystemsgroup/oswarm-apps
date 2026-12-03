@@ -11,6 +11,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Compare actual title preview bounds and font scale with the compiled export on desktop and phone.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Confirm an entered project name on a phone before any other control takes focus.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | A refused upload explains the format in the open Add media sheet and a compatible retry keeps the draft.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Keep the open Project menu in sync with a delayed real saved-project list.
  */
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -192,6 +193,45 @@ test('the phone Add media sheet explains a refused format and allows a retry', a
   assert.equal(await page.locator('#projectName').inputValue(), 'Camera recording');
   assert.equal((await segments(page)).length, 1);
   assert.deepEqual(errors, []);
+});
+
+test('the open phone Project menu follows the delayed saved project list', async t => {
+  const { page, api, errors, external } = await openSourceEditor(t, browser, database, {
+    viewport: { width: 390, height: 844 },
+    device: { isMobile: true, hasTouch: true },
+  });
+  const name = 'Saved while Project loads';
+  await page.locator('#projectName').fill(name);
+  await page.locator('#projectName').press('Enter');
+  await page.locator('#addClip').setInputFiles(file('Harbor.mp4', 'video', clipProbe({ seconds: 1 })));
+  await status(page, 'Harbor.mp4 added.');
+  await page.locator('#saveProject').click();
+  await status(page, 'Saved · revision 1');
+
+  const savedProjects = Promise.withResolvers();
+  await page.route('**/api/video/editor/projects', async route => {
+    await savedProjects.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto(api.origin + '/api/video/editor', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Project', exact: true }).click();
+    const projectMenu = page.getByRole('dialog', { name: 'Project', exact: true });
+    const open = projectMenu.getByRole('menuitem', { name: 'Open…', exact: true });
+    assert.equal(await open.isDisabled(), true);
+    savedProjects.resolve();
+    const label = name + ' · revision 1';
+    await page.locator('#projectList option').filter({ hasText: label }).waitFor({ state: 'attached' });
+    assert.equal(await open.isEnabled(), true, 'MEDIA-VIDEO-PROJECT-MENU-LOAD-002: The already-open menu enables Open when saved projects arrive');
+    await open.click();
+    await page.getByRole('dialog', { name: 'Your projects' }).getByRole('button', { name: label, exact: true }).click();
+    await status(page, 'Saved · revision 1');
+    assert.equal(await page.locator('#projectName').inputValue(), name);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  } finally {
+    savedProjects.resolve();
+  }
 });
 
 test('every portal palette and a phone-width layout keep the editor readable and usable', async t => {

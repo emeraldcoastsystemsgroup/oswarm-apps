@@ -3,6 +3,7 @@
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Independently open genuine PDF-converted Office artifacts and retain exact text, archive and rendered evidence.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | Bind acceptance to this package and verify actual rendered image colors with independent decoders.
 # 3 | maintainer@emeraldcoastsystemsgroup.com | Verify independently authored columns stay in reading order while the actual table and page break remain editable in Word.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Verify the Word table grid and addressable cells in the direct document.
 """On demand: pinned PDF Python tests/office-opening-acceptance.py --execute [--output proof-root]."""
 import argparse
 import hashlib
@@ -181,6 +182,10 @@ def check_word_column_order(convert):
     assert actual_order == columns, "APP-PDF-WORD-COLUMNS-001: Word must read all left prose before right prose"
     tables = body.findall(word + "tbl")
     assert len(tables) == 1, "Independent prose must not become additional table rows"
+    grid = tables[0].findall(f"{word}tblGrid/{word}gridCol")
+    grid_widths = [int(column.get(word + "w", "0")) for column in grid]
+    assert len(grid_widths) == len(expected_table[0]), "APP-PDF-WORD-TABLE-GRID-002: A material table needs one grid column per cell"
+    assert all(width > 0 for width in grid_widths), "The Word table must declare usable grid widths"
     actual_table = [[text(cell) for cell in row.findall(word + "tc")] for row in tables[0].findall(word + "tr")]
     assert actual_table == expected_table
     assert sum(break_.get(word + "type") == "page" for break_ in body.iter(word + "br")) == 1
@@ -189,7 +194,7 @@ def check_word_column_order(convert):
     rowwise_tables = word_body(rowwise).findall(word + "tbl")
     assert len(rowwise_tables) == 2, "Row-ordered runs must remain tabular"
     return {"state": "pass", "paragraphs": actual_order, "tables": len(tables),
-            "dataCells": actual_table, "rowwiseTables": len(rowwise_tables)}
+            "dataCells": actual_table, "tableGridWidths": grid_widths, "rowwiseTables": len(rowwise_tables)}
 
 
 
