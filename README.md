@@ -67,7 +67,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Calling Assistant** | [`calling-assistant/`](calling-assistant/) | 0.1.15 | ready | Configurable phone tasks with a reusable tool, operator bot, workflow, audio tests and call reports. |
 | **Capability Ideation** | [`capability-ideation/`](capability-ideation/) | 1.0.2 | ready | Turn a business process brief into a proposal with inputs, steps, connections to verify, and a measure of success. |
 | **Intelligent Communication** | [`email-summarizer/`](email-summarizer/) | 1.8.5 | ready | Your inbox, calendar, social channels and day in one surface. |
-| **Fantasy Football** | [`fantasy-football/`](fantasy-football/) | 0.4.4 | ready | Manage the fantasy football team you actually have. |
+| **Fantasy Football** | [`fantasy-football/`](fantasy-football/) | 0.4.5 | ready | Manage the fantasy football team you actually have. |
 | **Feeds** | [`feeds/`](feeds/) | 1.2.7 | ready | Your connected message feeds in one place — live stream, activity trends, hot channels, and trending topics over your own Slack messages. |
 | **Identity Hub** | [`identity/`](identity/) | 1.2.10 | ready | Every account you've connected, in one place — click to jump straight into Gmail, LinkedIn, your smart-home app, and more, reconnect a login that's expired, or connect a new one. |
 | **Intelligent Sports** | [`intelligent-sports/`](intelligent-sports/) | 1.0.4 | ready | One front door for sport. |
@@ -82,7 +82,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Social** | [`social/`](social/) | 1.7.6 | ready | Listens to your feeds, surfaces trends, and drafts posts and replies from your input — then publishes to multiple platforms at once (LinkedIn + Facebook + X). |
 | **Storage** | [`storage/`](storage/) | 1.4.4 | ready | Your storage hub: choose where Open Swarm saves generated code vs files (GitHub / Dropbox / Open Swarm local), upload files to your connected cloud storage (Dropbox, Google Drive, OneDrive, GitHub, or Open Swarm local), and browse your files. |
 | **Studio** | [`studio-experience/`](studio-experience/) | 1.1.8 | ready | Applications, recent work and conversations in your established Studio workspace. |
-| **Switchboard** | [`switchboard/`](switchboard/) | 0.7.3 | ready | Every line, one board. |
+| **Switchboard** | [`switchboard/`](switchboard/) | 0.7.5 | ready | Every line, one board. |
 | **System** | [`system/`](system/) | 1.0.3 | ready | One desk for account infrastructure: Identity Hub, Storage, and Cloud accounts — each already its own app, gathered here so you don't have to hunt the full catalog. |
 
 ### AI Knowledge

@@ -17,6 +17,8 @@
 # 13 | maintainer@emeraldcoastsystemsgroup.com | UX audit batch 7: register switchboard-ux-batch7 covering Stage merge into Compose, Threads merge into Inbox (?group=person), and Inbox/Today layout guards.
 # 14 | maintainer@emeraldcoastsystemsgroup.com | 0.7.0: register publish-media: an attached image is uploaded to X (chunked v2 upload on api.twitter.com) and the post names its media id; a refused upload posts nothing; Streams, Stage and the Calendar executor carry the image; the Composer offers Attach to posts.
 # 15 | maintainer@emeraldcoastsystemsgroup.com | 0.7.2 (NAV-02): register switchboard-nav-phone Chromium browser test verifying single-row phone (412x915) navigation strips with 44px targets and zero horizontal overflow plus desktop (1440x900) cleanliness across Switchboard surfaces.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | Register the signed-in Streams editorial state and save-refusal replay.
+# 17 | maintainer@emeraldcoastsystemsgroup.com | Verify the reviewed post opens from Cockpit Approvals and a second account is refused.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -307,3 +309,26 @@ cases:
       timeoutMs: 60000
       maxMemoryMb: 512
     installation: never
+  - id: native-streams-editorial-browser
+    name: Preserve the reviewed and approved Streams copy
+    purpose: Follow a private synthetic Streams post through actual editorial states on disposable Native.
+    level: browser
+    runner:
+      kind: external
+      command: node tests/switchboard-native-editorial-browser.mjs <fixture-journal> <toolchain-package-json>
+    expected:
+      - SWITCHBOARD-STREAMS-REVIEW-001 saves newer text and variants before review and approval. A refused save leaves the draft and its editor intact.
+      - A revision can carry a request-changes note. Scheduling survives reload and Unschedule returns the same post to Approved.
+      - SWITCHBOARD-STREAMS-APPROVAL-LINK-002 follows the Cockpit Approvals link to the exact reviewed copy and confirms a separate person receives 404 at that address.
+      - No external publishing is attempted.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+      - fixture:disposable-native-streams-actors-and-scheduler-disabled
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close browser contexts, stop the disposable kernel, and erase the two fixture actors with their database.
+    limits:
+      timeoutMs: 120000
+    installation: local-gate

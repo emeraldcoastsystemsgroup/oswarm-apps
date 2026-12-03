@@ -16,6 +16,7 @@
 # 15 | maintainer@emeraldcoastsystemsgroup.com | 0.4.3 (Backlog A2): register fantasy-playoff-sim proving deterministic remaining-schedule P(playoffs) simulation, two-games-out vs bubble variance preference on waivers and trades, graceful degradation without standings/fixtures, compiled route integration, and UI/form round-trip.
 # 16 | maintainer@emeraldcoastsystemsgroup.com | Name Tier-B API tools fantasy_quant_waivers and fantasy_quant_matchup on their backing fantasy-quant case (AGY-24).
 # 17 | maintainer@emeraldcoastsystemsgroup.com | Guard the read-only recovery when the lineup recorder is unavailable.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | Verify a delayed prior league ledger cannot append to the selected lineup.
 version: 1
 cases:
   - id: package-readiness
@@ -828,6 +829,7 @@ cases:
       - The page draws no transcript, composer or chat request of its own, nothing scrolls sideways, no page error; the window's Close hides the rail and the Concierge button brings the same conversation back.
       - A set_lineup card runs only after Approve, once, and the board of the hand-typed league on screen is read again.
       - APP-FANTASY-LINEUP-RECOVERY-001 makes one read for the selected league after a recorder 503, shows the lineup and says recording could not be confirmed. A second refusal names the unavailable lineup and offers the existing retry.
+      - FANTASY-SELECTED-HISTORY-002 switches leagues while the previous start/sit record is loading. Only the selected league’s history appears beneath its lineup.
     prerequisites:
       - runner:node-test
       - runtime:store-pinned-toolchain

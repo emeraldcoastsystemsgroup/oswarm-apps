@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Verify Switchboard declares `approvals:` on `/api/switchboard/streams/posts` and `formatStreamApprovals` projects only `in_review` stream posts onto the existing `/transition` approve/reject descriptors.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Verify Switchboard's `approvals:` manifest block declares the exact `approve` and `decline` `/transition` action templates matched by `ApprovalsView.js`.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Check that the approval link targets the individual post.
  */
 'use strict';
 const test = require('node:test');
@@ -32,7 +33,7 @@ test('formatStreamApprovals projects only in_review posts onto transition approv
   assert.equal(items[0].id, 'post-review-1');
   assert.equal(items[0].title, 'Q4 Launch Thread');
   assert.match(items[0].summary, /^x, linkedin · Shipping native parity today\./);
-  assert.equal(items[0].openHref, '/cockpit/?app=switchboard&screen=switchboard-streams');
+  assert.equal(items[0].openHref, '/api/switchboard/streams?postId=' + encodeURIComponent(items[0].id));
   assert.deepEqual(items[0].approve, {
     method: 'POST',
     path: '/api/switchboard/streams/posts/post-review-1/transition',

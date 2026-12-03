@@ -23,7 +23,9 @@
        after the turn the page re-reads GET /posts/:id and redraws a changed post, but keeps an editor the person is still
        changing and says so in the error bar. Save and open share those same request helpers.
      3 | maintainer@emeraldcoastsystemsgroup.com | 0.7.2 (NAV-02): harden phone .snav horizontal strip with overscroll-behavior-x,
-       touch scrolling, hidden webkit scrollbar, max-width:100%, and flex:0 0 auto 44px buttons. -->
+       touch scrolling, hidden webkit scrollbar, max-width:100%, and flex:0 0 auto 44px buttons.
+     4 | maintainer@emeraldcoastsystemsgroup.com | Save visible Streams edits before an editorial transition and preserve the editor when saving fails.
+     5 | maintainer@emeraldcoastsystemsgroup.com | Honor the selected post from Approvals when opening Streams. -->
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
 <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
 <script src="/shared/ui/js/surface-theme.js"></script>
@@ -772,7 +774,7 @@
     if(p.state==="published"&&p.publishedAt){ html+='<div class="notebar" style="color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent);border-color:color-mix(in srgb,var(--ok) 34%,transparent)"><svg><use href="#i-check"/></svg><span>Published <b>'+esc(whenAt(p.publishedAt))+'</b></span></div>'; }
     if(p.state==="failed"&&p.publishError){ html+='<div class="errbar show"><svg><use href="#i-warn"/></svg><span><b>Publish failed:</b> '+esc(p.publishError)+'</span></div>'; }
 
-    html+='<div class="errbar" id="edErr"><svg><use href="#i-warn"/></svg><span id="edErrMsg"></span></div>';
+    html+='<div class="errbar" id="edErr" role="alert"><svg><use href="#i-warn"/></svg><span id="edErrMsg"></span></div>';
 
     // fields
     html+='<div class="fld"><label for="eTitle">Title</label>'
@@ -897,7 +899,7 @@
       if(act==="pub"){ startPublish(btn); return; }
       if(act==="sched"){ toggleSched(); return; }
       if(act==="del"){ doDelete(btn); return; }
-      if(act.indexOf("t:")===0){ doTransition(act.slice(2), null, btn); return; }
+      if(act.indexOf("t:")===0){ doTransition(act.slice(2), null); return; }
       if(act.indexOf("n:")===0){ openNotePrompt(act.slice(2)); return; }
     });
 
@@ -910,7 +912,7 @@
       var act=$("noteprompt").getAttribute("data-action")||"";
       var note=$("noteInput").value.trim();
       if(!note){ $("noteInput").focus(); return; }
-      doTransition(act, note, $("noteGo"));
+      doTransition(act, note);
     });
     $("noteCancel").addEventListener("click", function(){ $("noteprompt").classList.remove("show"); });
 
@@ -1066,22 +1068,45 @@
     np.classList.add("show"); $("schedrow").classList.remove("show");
     $("noteInput").focus();
   }
-  function doTransition(action, note, btn){
+  async function doTransition(action, note){
     if(state.preview){ toast("Preview — connect the Streams backend to move posts", false); return; }
-    var p=state.selected; if(!p) return;
-    if(btn){ btn.disabled=true; }
-    var payload={ action:action }; if(note) payload.note=note;
-    api("/posts/"+encodeURIComponent(p.postId)+"/transition",{ method:"POST", body:JSON.stringify(payload) })
-      .then(parse)
-      .then(function(res){
-        if(!res.ok){ edErr((res.j&&(res.j.message||res.j.error))||("That action isn't valid here ("+res.status+")")); return; }
-        state.selected=res.j.post||state.selected;
-        renderEditor();
-        loadPosts(false);
-        toast(STLABEL[state.selected.state]? "Moved to "+STLABEL[state.selected.state] : "Done");
-      })
-      .catch(function(){ edErr("Transition request failed."); })
-      .finally(function(){ if(btn) btn.disabled=false; });
+    var post=state.selected, editor=$("editor");
+    if(!post||editor.getAttribute("aria-busy")==="true") return;
+    if(editor.querySelector("#saveBtn:disabled, #draftVarsBtn:disabled")){
+      edErr("Wait for the current save or draft request to finish, then try again.");
+      return;
+    }
+    var dirty=editorDirty();
+    var controls=editor.querySelectorAll("button:enabled, input:enabled, textarea:enabled");
+    edErrClear();
+    editor.setAttribute("aria-busy", "true");
+    controls.forEach(function(control){ control.disabled=true; });
+    try {
+      if(dirty){
+        var saved=await patchPost(post);
+        if(state.selected!==post) return;
+        state.selected=post=saved;
+      }
+      var payload={ action:action }; if(note) payload.note=note;
+      var res=await api("/posts/"+encodeURIComponent(post.postId)+"/transition",
+        { method:"POST", body:JSON.stringify(payload) }).then(parse, function(){ throw new Error("Transition request failed."); });
+      if(state.selected!==post) return;
+      if(!res.ok) throw new Error((res.j&&(res.j.message||res.j.error))||("That action isn't valid here ("+res.status+")"));
+      state.selected=post=res.j.post||post;
+      if(dirty){
+        var detail=await fetchPost(post.postId).catch(function(){ return null; });
+        if(state.selected!==post) return;
+        if(detail) showPost(detail);
+        else renderEditor();
+      } else renderEditor();
+      loadPosts(false);
+      toast(STLABEL[state.selected.state]? "Moved to "+STLABEL[state.selected.state] : "Done");
+    } catch(e) {
+      if(state.selected===post) edErr(e.message||"Transition request failed.");
+    } finally {
+      editor.removeAttribute("aria-busy");
+      controls.forEach(function(control){ control.disabled=false; });
+    }
   }
 
   // ── delete (DELETE /posts/:id with confirm:true after the person confirms) ──
@@ -1359,7 +1384,22 @@
     +'<div class="skelrow"><div class="shimmer" style="width:55%;height:13px"></div><div class="shimmer" style="width:60%;height:10px;margin-top:9px"></div></div>'
     +'<div class="skelrow"><div class="shimmer" style="width:64%;height:13px"></div><div class="shimmer" style="width:38%;height:10px;margin-top:9px"></div></div>';
   renderEditor();
-  loadWorkspaces().then(function(){ loadPosts(false); });
+  loadWorkspaces().then(async function(){
+    var id=new URLSearchParams(window.location.search).get("postId");
+    if(id){
+      try {
+        var detail=await fetchPost(id);
+        state.state=detail.post.state;
+        var workspace=$("wsfilter");
+        workspace.value=detail.post.workspaceId||"";
+        state.workspace=workspace.value;
+        showPost(detail);
+      } catch(e) {
+        toast("Couldn't open the post — "+(e.message||e), false);
+      }
+    }
+    loadPosts(false);
+  });
 })();
 </script>
 </body>

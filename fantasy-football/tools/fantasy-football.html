@@ -11,6 +11,7 @@
     Sports opens this same page.
   2 | maintainer@emeraldcoastsystemsgroup.com | 0.4.3 (Backlog A2): surface remaining-schedule P(playoffs) on Season, Waivers and Trades beside SV, and add optional playoff spots and standings inputs to the hand-typed league form (omitted when blank).
   3 | maintainer@emeraldcoastsystemsgroup.com | Read the same lineup once if its recorder is unavailable and report whether recording was confirmed.
+4 | maintainer@emeraldcoastsystemsgroup.com | Keep the start/sit record attached to the selected league and lineup request.
 -->
 <html lang="en" data-theme="midnight" data-ds-category="dashboard" data-ds-first-action="tap">
 <head>
@@ -535,9 +536,12 @@ function recordLeagueKey() {
 
 function loadFantasyRecord() {
   var key = recordLeagueKey();
-  jget(API + '/record?limit=50' + (key ? '&leagueKey=' + encodeURIComponent(key) : '')).then(function (d) {
+  if (!key) return;
+  var seq = boardSeq;
+  jget(API + '/record?limit=50&leagueKey=' + encodeURIComponent(key)).then(function (d) {
+    if (seq !== boardSeq || key !== recordLeagueKey()) return;
     if (!d.record.graded && !(d.calls || []).length && !(d.weeks && d.weeks.weeks)) return;
-    el('lineupBody').innerHTML += recordHtml(d);
+    el('lineupBody').insertAdjacentHTML('beforeend', recordHtml(d));
   }).catch(function () { /* the record is additive; its absence must not blank the lineup */ });
 }
 

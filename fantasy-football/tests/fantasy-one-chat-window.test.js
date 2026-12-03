@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 0.4.2 (Roger, 2026-11-16, "for the last time": every chat surface is the core Jarvis chat window, with its model menu). Fantasy Football's Concierge rail (and Intelligent Sports, which opens the same page) is the kernel's one chat window as Fantasy Quant's concierge. In Chromium, over the shipped page and a kernel platform export that carries the window (OSHAL_KERNEL_PLATFORM; without one the suite fails, it never skips), at 1440x900 and at 412x915 on a touch screen: the rail holds the window (concierge=fantasy-football, bot=fantasy-quant) and the window fills it, with its model menu, Files, Tap to talk, Keep trying and New and Recent conversations; a model picked for the request rides on the turn; the turn reaches fantasy-quant's door as Fantasy Football with the screen on context.screen_state (the view, the board, the league on screen with the ids the Fantasy Quant tools take, the leagues in the League menu and the board's own words: the activeView, activeBoard and selectedLeague keys the old rail sent never reached the model); the page draws no transcript, composer or chat request of its own; nothing runs sideways; no page error; the window's Close hides the rail and the Concierge button brings the same conversation back. A lineup card the person approves in the window runs once, and the board on screen is read again. Doubled: the model (a scripted answer), the kernel routes the window reads (scripts/one-chat-window/kernel-window.mjs) and Fantasy Football's reads (page-shaped answers; the routes have their own suites).
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Check that a failed lineup recorder recovers once through the same league's read-only route.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | A late ledger reply stays off the new league’s Lineup.
  */
 'use strict';
 
@@ -209,6 +210,46 @@ test('a timed-out recorder still shows the same lineup through one read', { time
     await page.locator('#lineupBody').getByText('The lineup is temporarily unavailable. Choose Lineup to try again.').waitFor({ timeout: 7000 });
     assert.deepEqual(requests, [...oneAttempt, ...oneAttempt]);
   } finally { await context.close(); }
+});
+
+test('FANTASY-SELECTED-HISTORY-002 keeps a late record off the newly selected lineup', { timeout: 30000 }, async () => {
+  const { context, page } = await open(390, 844, true);
+  const reply = name => ({
+    record: { graded: 1, actualPoints: 4, projectedPoints: 3, right: 1 },
+    calls: [{ week: 1, start_player_name: name, sit_player_name: 'Previous starter', projected_gain: 3, actual_gain: 4, settled: true }],
+    weeks: { weeks: 0 },
+  });
+  let releaseOld, holdStarted;
+  const started = new Promise(resolve => { holdStarted = resolve; });
+  const gate = new Promise(resolve => { releaseOld = resolve; });
+  const match = url => url.pathname === '/api/fantasy-football/record';
+  try {
+    await page.route(match, async route => {
+      const previous = new URL(route.request().url()).searchParams.get('leagueKey') === '4242';
+      if (previous) {
+        holdStarted();
+        await gate;
+      }
+      await route.fulfill({ json: reply(previous ? 'Earlier league reserve' : 'Selected league reserve') });
+    });
+    await page.getByRole('button', { name: 'Lineup', exact: true }).click();
+    await started;
+    await page.getByRole('combobox', { name: 'League', exact: true }).selectOption('manual|2026|7');
+    await page.getByText('Selected league reserve', { exact: true }).waitFor();
+    const oldResponse = page.waitForResponse(url => match(new URL(url.url())) && new URL(url.url()).searchParams.get('leagueKey') === '4242');
+    releaseOld();
+    assert.equal((await oldResponse).status(), 200);
+    const previousVisible = await page.getByText('Earlier league reserve', { exact: true })
+      .waitFor({ state: 'visible', timeout: 1200 }).then(() => true, error => {
+        if (error.name !== 'TimeoutError') throw error;
+        return false;
+      });
+    assert.equal(previousVisible, false, 'a delayed previous league must not add its record to the selected lineup');
+    assert.equal(await page.getByRole('heading', { name: 'Start/sit record', exact: true }).count(), 1);
+  } finally {
+    releaseOld();
+    await context.close();
+  }
 });
 
 test('412x915 touch: the Concierge opens the one chat window over the whole screen, with the board on the turn', { timeout: 120000 }, async () => {
