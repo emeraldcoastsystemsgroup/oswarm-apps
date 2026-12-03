@@ -2847,7 +2847,7 @@
       "suite": "ai-engineering",
       "displayName": "Developer Workspace Index",
       "description": "Build a bounded, dev-console-only index of the local Open Swarm documentation and ask Jarvis for cited developer references.",
-      "version": "0.2.6",
+      "version": "0.2.7",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],

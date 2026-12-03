@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Carry the browser action proof in JSON across Native and verify same-origin HTTPS at the proxy seam.
  * -----------------------------------------------------------------------------
  * SEQ                 | AUTHOR                      | DESCRIPTION
  * -----------------------------------------------------------------------------
@@ -98,8 +99,20 @@ function toolInput(input) {
   return { query, limit: input.limit ?? 5 };
 }
 
+const DEV_MODE_ACTION = 'developer-workspace.dev-mode';
+
 function sameOrigin(req) {
-  return req.get('origin') === `${req.protocol}://${req.get('host')}` && req.get('x-oshal-dev-workspace') === '1' && req.get('sec-fetch-site') !== 'cross-site';
+  const origin = req.get('origin');
+  const host = req.get('host');
+  const site = req.get('sec-fetch-site');
+  if (!origin || !host || site === 'cross-site' || site === 'same-site') return false;
+  const mediaType = req.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+  const marked = req.get('x-oshal-dev-workspace') === '1' ||
+    (mediaType === 'application/json' && req.body?.action === DEV_MODE_ACTION);
+  if (!marked) return false;
+  // TLS can end at a reverse proxy. In that case only browser same-origin metadata
+  // and an exact HTTPS authority match can confirm the external browser origin.
+  return origin === `${req.protocol}://${host}` || (site === 'same-origin' && origin === `https://${host}`);
 }
 
 function truthy(value) {
@@ -239,7 +252,9 @@ function reasonText(code){var s={dev_console_disabled:'The developer console is 
 function refusal(status,body){var code=(body&&(body.reason||body.error))||('HTTP '+status);return reasonText(code);}
 function say(text){out.textContent=text;}
 function onOff(v){return v?'on':'off';}
-function call(method,path){return fetch(base+path,{method:method,credentials:'same-origin',headers:{'x-oshal-dev-workspace':'1','content-type':'application/json'}}).then(function(r){return r.json().catch(function(){return {};}).then(function(b){return {s:r.status,b:b};});});}
+function call(method,path){var options={method:method,credentials:'same-origin'};
+ if(method==='POST'||method==='DELETE'){options.headers={'content-type':'application/json','x-oshal-dev-workspace':'1'};options.body=JSON.stringify({action:'${DEV_MODE_ACTION}'});}
+ return fetch(base+path,options).then(function(r){return r.json().catch(function(){return {};}).then(function(b){return {s:r.status,b:b};});});}
 function refresh(){call('GET','/dev-mode').then(function(x){
  if(x.s!==200){state.textContent=refusal(x.s,x.b);return;}
  var b=x.b;settings=b.settings||{};

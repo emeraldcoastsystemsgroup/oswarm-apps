@@ -1,3 +1,5 @@
+# CHANGE LOG
+# 1 | maintainer@emeraldcoastsystemsgroup.com | Register the signed-in Native workspace toggle and cited search.
 version: 1
 cases:
   - id: developer-workspace-index
@@ -97,4 +99,24 @@ cases:
       mode: none
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: native-same-origin-workspace-browser
+    name: Turn on Developer Workspace and find a cited document
+    purpose: Exercise the actual administrator browser through Native HTTP and proxied HTTPS.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/native-same-origin-browser.mjs]
+    expected:
+      - DEV-WORKSPACE-NATIVE-ORIGIN-001 opens the actual page and enables dev mode with the signed-in administrator.
+      - The indexed path, document identifier and matching excerpt appear in the browser.
+      - Turning dev mode off refuses the same search again.
+      - A wrong origin, a missing action marker and an ordinary developer are refused.
+    prerequisites: [runner:node, runner:playwright, browser:chromium, fixture:disposable-native-workspace-index]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser and retire the disposable runtime, index, test proxy and fixture identities.
+    limits: { timeoutMs: 75000 }
     installation: never
