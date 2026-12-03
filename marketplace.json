@@ -1131,7 +1131,7 @@
       "suite": "ai-home",
       "displayName": "Spaces",
       "description": "Turn a real space into an explorable 3D scene. Film a walkthrough (or import an iPhone/LiDAR/drone capture), walk the Gaussian splat in a WebGL viewer, get live \"walk/pan\" guidance while you film, and paint Wi-Fi coverage onto the map. Handheld, imported, or sim-drone capture \u2014 one 3D space.",
-      "version": "0.10.3",
+      "version": "0.10.4",
       "dependencies": {
         "apps": [],
         "tools": [],
@@ -3666,7 +3666,7 @@
       "suite": "ai-engineering",
       "displayName": "Intelligent Operations",
       "description": "Watch monitored installations and recorded server health: last-heard times, firing alerts, and healthy, degraded or unknown assets. Inspect source-owned telemetry, recorded topology and incident work in an operator workspace. Stored-query filtering, noise reduction and bounded evidence packets support accountable RCA investigation and review. A separately configured personal Kubernetes connection enables current pod inspection, logs and reviewed commands; the evidence-only analysis bot receives selected results and no cluster credential. Report acceptance does not establish verified recovery. A generated response (remediate.sh, verify.sh, rollback.md, verify.md) can be approved as exact artifacts for one exec on one observed pod through that same personal connection, then verified against a resolved signal before the canonical ticket is updated. Four monitoring desks over the same pipeline, App Ops, Sec Ops, Platform Ops and Dev Ops, each with its own alert rules, alert topic and role: what is firing in security, in the platform, in the applications or in releases.",
-      "version": "1.9.19",
+      "version": "1.9.20",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],
@@ -3700,7 +3700,7 @@
       "suite": "ai-engineering",
       "displayName": "Intelligent Processing",
       "description": "A queue for self-monitoring alerts that need a root cause: file the alert as a ticket and it runs Intelligent Operations' RCA pipeline (investigate, review, revise), proposing a fix for an operator to run. On this installation no alert source opens these tickets and the platform's System Health and Pipeline Admin screens are not available, so tickets are filed by hand with the alert text.",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "theme": "midnight",
       "dependencies": {
         "apps": [

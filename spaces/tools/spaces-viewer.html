@@ -704,16 +704,20 @@
     if (pitch < -lim) pitch = -lim;
   }
 
-  // Mouse: left-drag orbit, right/middle-drag pan, wheel dolly.
-  let dragging = false, dragBtn = 0, lastX = 0, lastY = 0;
-  canvas.addEventListener("mousedown", (e) => {
-    dragging = true; dragBtn = e.button; lastX = e.clientX; lastY = e.clientY;
+  // Drag to orbit, right/middle-drag to pan, and wheel to zoom.
+  let dragPointer = null, dragBtn = 0, lastX = 0, lastY = 0;
+  canvas.addEventListener("pointerdown", (e) => {
+    if (dragPointer !== null) return;
+    dragPointer = e.pointerId; dragBtn = e.button; lastX = e.clientX; lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
     canvas.focus();
     e.preventDefault();
   });
-  window.addEventListener("mouseup", () => { dragging = false; });
-  window.addEventListener("mousemove", (e) => {
-    if (!dragging) return;
+  canvas.addEventListener("lostpointercapture", (e) => {
+    if (e.pointerId === dragPointer) dragPointer = null;
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== dragPointer) return;
     const dx = e.clientX - lastX, dy = e.clientY - lastY;
     lastX = e.clientX; lastY = e.clientY;
     if (dragBtn === 0) {
@@ -799,6 +803,7 @@
       lastSortTime = now;
       needSort = false;
     }
+    return doSort;
   }
 
   /* ======================================================================== */
@@ -808,36 +813,46 @@
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
     const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
+    if (canvas.width === w && canvas.height === h) return false;
+    canvas.width = w;
+    canvas.height = h;
+    return true;
+  }
+
+  function clearCanvas() {
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0.043, 0.059, 0.078, 1); // #0b0f14
+    gl.clear(gl.COLOR_BUFFER_BIT);
   }
 
   let lastFrame = performance.now();
+  let drawnState = null;
+  let drawnView = null;
   function render() {
     requestAnimationFrame(render);
     const now = performance.now();
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
 
-    applyMovement(dt);
-    resizeIfNeeded();
-
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.clearColor(0.043, 0.059, 0.078, 1); // #0b0f14
-    gl.clear(gl.COLOR_BUFFER_BIT);
-
-    if (state !== "ready" || N === 0) return;
+    if (pressed.size) applyMovement(dt);
+    const resized = resizeIfNeeded();
+    const stateChanged = drawnState !== state;
+    drawnState = state;
+    if (state !== "ready" || N === 0) {
+      if (resized || stateChanged) clearCanvas();
+      return;
+    }
 
     const eye = computeEye();
     const view = lookAt(eye, target, WORLD_UP);
+    const sorted = maybeSort(view, eye, now);
+    if (!resized && !stateChanged && !sorted && drawnView && !view.some((value, i) => value !== drawnView[i])) return;
+    drawnView = view;
+    clearCanvas();
     const aspect = canvas.width / canvas.height;
     const near = Math.max(0.01, sceneScale * 0.002);
     const far = (camDist + sceneScale) * 8 + 10;
     const proj = perspective(FOVY, aspect, near, far);
-
-    maybeSort(view, eye, now);
 
     const focal = 0.5 * canvas.height / Math.tan(FOVY / 2);
 

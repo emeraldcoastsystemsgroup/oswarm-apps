@@ -41,7 +41,7 @@ function page() {
   const els = { 'live-capture': element({ href: '/api/spaces/capture?target=room' }), 'phase-note': element() };
   const sandbox = { document: { getElementById: (id) => els[id] || (els[id] = element()) }, esc: (s) => String(s) };
   vm.createContext(sandbox);
-  vm.runInContext(`let unavailable = null; const captureBusy = new Set(); const retry = {};\n${fn('setCaptureAvailability')}\n${fn('applyAvailability')}\n${fn('setLiveCapture')}\nglobalThis.applyAvailability = applyAvailability;`, sandbox);
+  vm.runInContext(`let unavailable = null, importReady = false, nativeImportMode = false; const captureBusy = new Set(); const retry = {};\n${fn('setCaptureAvailability')}\n${fn('applyAvailability')}\n${fn('setLiveCapture')}\nglobalThis.applyAvailability = applyAvailability;`, sandbox);
   return { els, applyAvailability: sandbox.applyAvailability };
 }
 

@@ -12,9 +12,50 @@
 # 8 | maintainer@emeraldcoastsystemsgroup.com | Register spaces-surfaces, which now also guards the empty viewer copy: it names the upload form's own labels instead of 'on the left', which was wrong at phone width.
 # 9 | maintainer@emeraldcoastsystemsgroup.com | Register the scene-source case: GET /scenes answers the shared file picker's page (items, at most 100 ready scans) as well as artifacts.
 # 10 | maintainer@emeraldcoastsystemsgroup.com | Guard first-load availability and retry on the Spaces phone screen.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Register Native capture storage, conversion, reload and owner isolation.
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Register the signed-in Native capture browser and restart acceptance.
+# 13 | maintainer@emeraldcoastsystemsgroup.com | Cover a binary room model at the full Native viewer size in the storage case.
+# 14 | maintainer@emeraldcoastsystemsgroup.com | Guard idle render behavior and touch orbit in the installed browser replay.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
+  - id: native-capture-store
+    name: Import and reopen a private 3D capture
+    purpose: Use the Native capture store with synthetic PLY and SPLAT files and two person identities.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/spaces-native-capture-store.test.js] }
+    expected:
+      - A fresh store instance reopens the same saved record and the exact original file.
+      - PLY vertices appear in the packed viewer model, and imported SPLAT bytes remain exact.
+      - A valid binary PLY fills the 8 MiB packed viewer buffer within the worker's memory limit.
+      - Another admitted person cannot list, read, download or delete the capture.
+      - A rejected file leaves no saved capture.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: native-capture-browser
+    name: Import, view and download a saved capture on Native
+    purpose: >-
+      Run the browser file with the pinned Playwright toolchain and a mode-0600 JSON journal containing origin,
+      owner and other for two newly admitted people on disposable Native. Restart the same daemon and repeat
+      with the first run's synthetic capture ID as the journal's saved field. Run again with dense set to true
+      to use a binary room instead of the three-point ASCII fixture.
+    level: browser
+    runner: { kind: external, scope: package, files: [tests/browser/spaces-native-import.mjs] }
+    expected:
+      - SPACES-NATIVE-IMPORT-001 imports a PLY through the phone cockpit, renders all three points, and downloads the exact original named room.ply.
+      - The dense replay renders all 262,144 points of the binary room from the full 8 MiB viewer response.
+      - The idle viewer holds the current frame and a phone drag renders an orbited view.
+      - The capture opens after reload and restart. The home summary records one ready import.
+      - A second admitted person sees an empty list and cannot read the capture or either model file.
+      - Deleting the synthetic capture through the owner's screen removes its row and viewer file.
+    prerequisites: [runner:node, runtime:chromium, runtime:disposable-native, credential:spaces-fixture-people]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Retire only the disposable Native workspace and database with both fixture people. }
+    limits: { timeoutMs: 180000, maxMemoryMb: 1536 }
+    installation: never
   - id: scene-source-page
     name: Scenes in the shared file picker
     purpose: Drive the compiled sceneSourcePage() that GET /scenes answers with, over synthetic scans.

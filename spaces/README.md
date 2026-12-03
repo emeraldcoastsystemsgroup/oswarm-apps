@@ -71,6 +71,8 @@ built image for as long as any installed app declares it.
 | (embedded) | `/api/spaces/viewer` | Self-contained WebGL splat viewer |
 | (phone) | `/api/spaces/capture` | Live guided-capture HUD (walk vs pan arrows); remembers its session for the upload |
 
+On Native installations without a scan engine, import a finished PLY or SPLAT file up to 8 MiB. Spaces saves it to your account, opens the converted model in the 3D viewer, and offers the original file for download. Dimensions use relative units. Video reconstruction, guided capture, and connected scan features require a scan engine.
+
 ## Family audience view (0.9.1)
 
 The Home shell opens the surface as `/api/spaces/app?audience=family` (ADR-164 D6). The shared kit

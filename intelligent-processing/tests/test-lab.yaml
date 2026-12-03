@@ -68,3 +68,24 @@ cases:
     isolation: { mode: none }
     limits: { timeoutMs: 15000 }
     installation: never
+  - id: native-alert-filing-browser
+    name: File an alert and show the actual investigation outcome
+    purpose: >-
+      Run the browser file with the Playwright toolchain and a mode-0600 journal with origin,
+      owner, other and denied tokens for disposable people. Set requireFixed true and run withReader
+      false and true. The owner and the other person hold Processing editor access. In the second
+      run give the owner the existing Intelligent Operations Reader role. For the Reader run use an
+      isolated Native scheduler and a loopback synthetic provider. Set the journal answer to its
+      expected answer text.
+    level: browser
+    runner: { kind: external, scope: package, files: [tests/native-alert-filing-browser.mjs] }
+    expected:
+      - PROCESSING-NATIVE-ALERT-FILING-001 shows one held alert and a truthful result for Start the investigation now.
+      - A Processing editor without the required Operations role sees the saved alert and its dispatch refusal, with a direct link to that exact ticket.
+      - An editor with Operations Reader sees a queued investigation, all three phases complete, and the exact answer downloads from Work Artifacts.
+      - Reload and the ticket link preserve the filed alert. A separate editor sees no alert and the ungranted caller receives 403 from the queue.
+    prerequisites: [runner:node, runtime:chromium, runtime:disposable-native, credential:processing-fixture-people]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Retire the isolated database and all three disposable people. }
+    limits: { timeoutMs: 135000, maxMemoryMb: 1536 }
+    installation: never

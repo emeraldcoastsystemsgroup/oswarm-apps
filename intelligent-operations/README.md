@@ -6,8 +6,9 @@ input it still waits on. The judges' walk-through is in
 [docs/event-to-action/DEMO.md](docs/event-to-action/DEMO.md).
 
 Operations runs as an Open Swarm experience slice. The first Kubernetes deployment uses native sign-in and roles, saved source mappings, durable alert records, historical pod/container topology and current-user connection status. See the [deployment and acceptance guide](deploy/README.md).
-It uses the existing root-cause-analysis pipeline. File an incident as a ticket of type
-`intelligent-operations`; three phases run:
+It uses the existing root-cause-analysis pipeline. Open **Tickets** in Intelligent Operations,
+choose **Create Ticket**, and select the **Intelligent Operations** queue. The filed ticket runs
+three phases:
 
 1. **investigate** (`ops-rca-specialist`): classifies the incident (A remediation, B info-request,
    C escalate), states one root cause, the impact, and operator-run remediation or evidence
@@ -34,9 +35,10 @@ SSH commands and Pod console (1.9.5, caller-owned `ops-specialist` tickets carry
   (`infra-runbooks`), the graph tier and shell access are not available to a native bot, so paste
   the evidence you have into the ticket.
 - The Operations experience opens at `/api/ui/experiences/intelligent-operations/open`. Native `reader` and `operator` grants control access; records are scoped to the signed-in person.
-- The incident workspace remains at `/apps/intelligent-operations/ui/index.html`.
-  Overview and Incident tickets read the caller's authorized native ticket projection for Operations
-  and Processing. Similar titles remain separate tickets. A finished workflow is not proof of recovery.
+- **RCA library** opens from the Operations menu at
+  `/cockpit/?app=intelligent-operations&screen=operations-library`. It lists the caller's authorized
+  Operations and Processing tickets, including queued incidents. Choose **Open original ticket** to
+  return to its ticket details. Similar titles remain separate. A finished workflow is not proof of recovery.
 - The older incident workspace Source preview checks the draft JSON alert profile and explicit adapter field mappings entirely
   in the browser. Mapping errors block the preview; source and event ID remain envelope fields. It sends and saves
   nothing, does not authenticate a source, and does not resolve an asset or ingest an event.

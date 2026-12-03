@@ -51,7 +51,8 @@ description: >-
   Handheld, imported, or sim-drone capture — one 3D space.
 # 0.10.1: GET /scenes (artifacts.provides) answers the shared file picker's `items` page; the picker refused the listing without it.
 # 0.10.3: confirm scan availability before offering capture actions and permit retry after a failed read.
-version: 0.10.3
+# 0.10.4: import, view and download owner-scoped models on Native.
+version: 0.10.4
 
 # ADR-139 wave 2 — "Send to…" destination: a walkthrough video from anywhere in the swarm
 # starts a reconstruction (relay ceiling ~50MB bounds the clip; .ply/.splat models keep the
@@ -75,6 +76,7 @@ testing:
   version: 1
   catalog: tests/test-lab.yaml
 status: active
+lastingStorage: true
 
 source:
   type: git-subdir

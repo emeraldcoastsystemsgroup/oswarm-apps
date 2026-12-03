@@ -1,14 +1,28 @@
-/** Saved spaces evidence. GET is owner-scoped, bounded, and side-effect free. */
-import { Router } from 'express';
+/** Saved spaces evidence. GET is owner-scoped, bounded, and side-effect free.
+ * CHANGE LOG
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Summarize the Native capture store without reading model bytes.
+ */
+import { Router, type Request, type Response } from 'express';
 import type { AppContext } from '@/app/composition/app-context';
 const clip = (v: unknown, cap = 400) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0,cap);
 const date = (v: unknown) => { const d = new Date(String(v)); return Number.isFinite(d.getTime()) ? d.toISOString() : 'date unavailable'; };
+
+function nativeSummary(ctx: AppContext) {
+ if (!process.env.OSHAL_PACKAGE_DATA_DIR) return null;
+ const { SpatialMappingService } = require('@/features/spatial-mapping') as typeof import('@/features/spatial-mapping');
+ const { nativeCaptureRoot, nativeCaptureSummary } = require('./native-capture-routes') as typeof import('./native-capture-routes');
+ const root = nativeCaptureRoot(new SpatialMappingService(ctx.pool));
+ return root ? (req: Request, res: Response) => nativeCaptureSummary(req, res, root) : null;
+}
+
 export function createHomeSummaryRoutes(ctx: AppContext): Router {
  const router = Router();
+ const summarize = nativeSummary(ctx);
  router.get('/', async (req, res) => {
   res.setHeader('Cache-Control','no-store');
   const oidc = (req as any).oidc, sub = oidc?.user?.sub || oidc?.user?.oid;
   if (!sub || oidc?.isAuthenticated?.() !== true) { res.status(401).json({error:'not_authenticated'}); return; }
+  if (summarize) { await summarize(req, res); return; }
   const now = new Date();
   const result = await Promise.allSettled([
   "SELECT count(*) FILTER(WHERE status IN ('queued','reconstructing'))::text AS active,count(*) FILTER(WHERE status='failed')::text AS failed,count(*) FILTER(WHERE status='ready' AND (provider='sim' OR source_kind='sim-mission'))::text AS simulated,count(*) FILTER(WHERE status='ready' AND provider IN ('edge','import') AND source_kind<>'sim-mission')::text AS ready FROM spatial_scans WHERE user_sub = $1 AND created_at<=$2 AND updated_at<=$2",

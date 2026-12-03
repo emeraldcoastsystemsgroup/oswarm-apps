@@ -4,6 +4,7 @@
  * SEQ | AUTHOR | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | The queue screen's model, kept apart from the page so it is tested as it ships: which of the caller's tickets belong to this queue (kind intelligent-processing), which are still open (a ticket is closed only when the kernel calls it done, failed or cancelled), and one row per alert (the same title, compared without case or spacing, is one alert with a count, so a repeating alert never floods the screen). The newest ticket of an alert is the one a row opens.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Describe the saved alert and the separate Native dispatch outcome.
  */
 (function (root) {
   'use strict';
@@ -66,5 +67,27 @@
     return body;
   }
 
-  root.IntelligentProcessingQueue = { QUEUE: QUEUE, isOpen: isOpen, fingerprint: fingerprint, rows: rows, filing: filing };
+  /**
+   * @description Explain the outcome of a successful ticket save and its separate start attempt.
+   * @param {boolean} requested Whether the editor asked to start investigation.
+   * @param {object} reply Native ticket save envelope.
+   * @returns {{error: boolean, message: string}} The filing feedback.
+   */
+  function filingNotice(requested, reply) {
+    if (!requested) return { error: false, message: 'Filed. It waits in the queue for a person.' };
+    var attempt = reply.start || {};
+    if (attempt.status === 'queued') return { error: false, message: 'Filed. Investigation queued.' };
+    if (attempt.status === 'awaiting_approval') return { error: false, message: 'Filed. Investigation is waiting for approval.' };
+    if (attempt.status === 'refused' && attempt.refused === 'deny_tier') {
+      return { error: true, message: 'Filed. The investigation did not start. Ask for Intelligent Operations Reader access.' };
+    }
+    if (attempt.status === 'refused' || attempt.status === 'needs_input') {
+      return { error: true, message: 'Filed. The investigation did not start.' + (attempt.detail ? ' ' + attempt.detail + '.' : '') };
+    }
+    return { error: true, message: 'Filed. Open the ticket to check whether the investigation started.' };
+  }
+
+  root.IntelligentProcessingQueue = {
+    QUEUE: QUEUE, isOpen: isOpen, fingerprint: fingerprint, rows: rows, filing: filing, filingNotice: filingNotice
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -8,6 +8,7 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | The queue screen: the tile opens the package's own asset page, which loads its model and calls only the kernel's GET /api/tickets and POST /api/v1/tickets; the model (run as shipped in a VM context) keeps only this queue's tickets, counts a repeating alert once with its newest ticket and status, separates open, waiting and all, and files with this queue's kind.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Regression (UX audit 2026-11-05, F): the application opens on its own queue screen. ribbon.defaultView named the framework `tickets` view, so opening the application showed the global Tickets list of every application; defaultView must name a tile this package declares.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.1.0 (concierge audit T15): the front-desk concierge reads this queue through one native route, so the package declares exactly two routes, the canonical readiness route and the queue read (routes/processing-queue.js, compiled from src-routes/processing-queue.ts; its behaviour is tests/processing-queue-route.test.cjs), and exactly one tool, the route-backed GET processing-queue over that read. A platform TypeScript port and a CLI executor tool are still refused.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Cover held, admitted and refused Native alert starts.
  */
 'use strict';
 const { test } = require('node:test');
@@ -107,4 +108,19 @@ test('the application opens on its own queue screen, never the framework Tickets
   assert.equal(manifest.ribbon?.defaultView, 'intelligent-processing-queue');
   assert.ok(tools.includes(manifest.ribbon.defaultView), 'defaultView names a declared tile');
   assert.notEqual(manifest.ribbon.defaultView, 'tickets');
+});
+
+
+test('filing feedback distinguishes a held ticket, queued dispatch, and refusal', () => {
+  const context = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(root, 'ui', 'queue-model.js'), 'utf8'), context);
+  const { filingNotice } = context.IntelligentProcessingQueue;
+  const refused = filingNotice(true, { start: { status: 'refused', detail: 'Worker access is unavailable' } });
+  assert.equal(refused.error, true);
+  assert.match(refused.message, /filed.*did not start.*worker access is unavailable/i);
+  assert.match(filingNotice(true, { start: { status: 'refused', refused: 'deny_tier' } }).message, /Intelligent Operations Reader/);
+  assert.match(filingNotice(false, {}).message, /waits in the queue/);
+  assert.match(filingNotice(true, { start: { status: 'queued' } }).message, /Investigation queued/);
+  assert.match(filingNotice(true, { start: { status: 'awaiting_approval' } }).message, /waiting for approval/);
+  assert.equal(filingNotice(true, {}).error, true);
 });

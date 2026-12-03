@@ -1,3 +1,4 @@
+/* CHANGE LOG: 37 | maintainer@emeraldcoastsystemsgroup.com | Pin 1.9.20 and keep the README on the installed RCA library route. */
 /* CHANGE LOG: 36 | maintainer@emeraldcoastsystemsgroup.com | 1.9.19: the pinned version. */
 /* CHANGE LOG: 35 | maintainer@emeraldcoastsystemsgroup.com | 1.9.18: the pinned version, and the processing schedule runs every two minutes with an offer that says so. */
 /* CHANGE LOG: 34 | maintainer@emeraldcoastsystemsgroup.com | 1.9.17: the pinned version (the kernel fleet check's system rows). */
@@ -119,7 +120,7 @@ test('no screen points at a platform-only route', () => {
 });
 
 test('Operations owns its workspace and Test Lab catalog while preserving specialist and workflow identities', () => {
-  assert.equal(manifest.version, '1.9.19');
+  assert.equal(manifest.version, '1.9.20');
   assert.equal(manifest.ribbon.defaultView, 'operations-estate');
   assert.deepEqual(manifest.ribbon.hideFrameworkItems, ['chat','calendar','addressbook','dashboard','logs','settings','operations']);
   assert.equal(manifest.ribbon.showPlatformTools, false);
@@ -139,6 +140,14 @@ test('Operations owns its workspace and Test Lab catalog while preserving specia
   const catalog = yaml.load(fs.readFileSync(path.join(root, manifest.testing.catalog), 'utf8'));
   assert.ok(manifest.uses.includes('test-catalog'));
   for (const entry of catalog.cases) for (const file of entry.runner.files || []) assert.ok(fs.existsSync(path.join(root, file)), file);
+});
+
+test('the incident guide points to the installed RCA library', () => {
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const library = manifest.ui.static.find(tile => tile.toolName === 'operations-library');
+  assert.equal(library.iframeUrl, '/api/intelligent-operations/app#library');
+  assert.ok(readme.includes('/cockpit/?app=intelligent-operations&screen=' + library.toolName));
+  assert.doesNotMatch(readme, /\/apps\/intelligent-operations\/ui\/index\.html/);
 });
 
 test('SAP Incident is described as not yet ported, with its persona in the archived core trunk, never as missing from every repository', () => {

@@ -58,6 +58,7 @@
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Register Systems projection, renderer and controller checks alongside the existing package cases.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | Register retained telemetry and actual host/cloud replay acceptance.
 # 56 | maintainer@emeraldcoastsystemsgroup.com | 1.9.18: register intake-repeat-before-begin (tests/intake-repeat-before-begin.test.cjs): an existing delivery is looked up by id before any transaction and records only its attempt.
+# 57 | maintainer@emeraldcoastsystemsgroup.com | Register the signed-in incident intake and exact RCA library handoff on disposable Native.
 version: 1
 cases:
   - id: first-use-processing
@@ -444,6 +445,23 @@ cases:
     sideEffects: none
     isolation: { mode: disposable, cleanup: Close the browser and all loopback fixture server connections in finally. }
     limits: { timeoutMs: 60000, maxMemoryMb: 768 }
+    installation: never
+  - id: incident-intake-native-browser
+    name: File and reopen an owned Operations incident
+    purpose: >-
+      Run the browser file with the pinned Playwright toolchain and a mode-0600 journal containing origin,
+      owner, other and denied credentials for three disposable people. The owner and other person have the
+      Operations operator role and editor standing. Disable the scheduler for the isolated incident filing.
+    level: browser
+    runner: { kind: external, scope: package, files: [tests/incident-intake-native-browser.mjs] }
+    expected:
+      - OPERATIONS-NATIVE-INCIDENT-INTAKE-001 files one synthetic ticket with the Operations queue from the signed-in Tickets view.
+      - RCA library shows it as queued after reload. Open original ticket selects the same exact ticket.
+      - A separate admitted editor sees no matching incident. The account without access gets 404 on the ticket.
+    prerequisites: [runner:node, runtime:chromium, runtime:disposable-native, credential:operations-fixture-people]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Retire the disposable Native workspace and database with the three fixture people. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
     installation: never
   - id: local-lab-contract
     name: Local lab isolation and resource bounds

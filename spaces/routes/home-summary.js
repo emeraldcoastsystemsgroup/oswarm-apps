@@ -1,17 +1,33 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.createHomeSummaryRoutes = createHomeSummaryRoutes;
-/** Saved spaces evidence. GET is owner-scoped, bounded, and side-effect free. */
+/** Saved spaces evidence. GET is owner-scoped, bounded, and side-effect free.
+ * CHANGE LOG
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Summarize the Native capture store without reading model bytes.
+ */
 const express_1 = require("express");
 const clip = (v, cap = 400) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, cap);
 const date = (v) => { const d = new Date(String(v)); return Number.isFinite(d.getTime()) ? d.toISOString() : 'date unavailable'; };
+function nativeSummary(ctx) {
+    if (!process.env.OSHAL_PACKAGE_DATA_DIR)
+        return null;
+    const { SpatialMappingService } = require('@/features/spatial-mapping');
+    const { nativeCaptureRoot, nativeCaptureSummary } = require('./native-capture-routes');
+    const root = nativeCaptureRoot(new SpatialMappingService(ctx.pool));
+    return root ? (req, res) => nativeCaptureSummary(req, res, root) : null;
+}
 function createHomeSummaryRoutes(ctx) {
     const router = (0, express_1.Router)();
+    const summarize = nativeSummary(ctx);
     router.get('/', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         const oidc = req.oidc, sub = oidc?.user?.sub || oidc?.user?.oid;
         if (!sub || oidc?.isAuthenticated?.() !== true) {
             res.status(401).json({ error: 'not_authenticated' });
+            return;
+        }
+        if (summarize) {
+            await summarize(req, res);
             return;
         }
         const now = new Date();
@@ -37,4 +53,3 @@ function createHomeSummaryRoutes(ctx) {
     });
     return router;
 }
-//# sourceMappingURL=home-summary.js.map

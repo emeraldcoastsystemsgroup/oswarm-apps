@@ -10,6 +10,7 @@
   SEQ | AUTHOR                                    | DESCRIPTION
   ---------------------------------------------------------------------------
   1   | maintainer@emeraldcoastsystemsgroup.com   | The queue screen on the native kernel (served from this package's own assets at /apps/intelligent-processing/ui/index.html). The platform's /intelligent-processing page had no native route, so the cockpit rail item opened an empty 404. It lists the caller's tickets on this queue from GET /api/tickets, one row per alert with its count, newest status and a link that opens the newest ticket in the cockpit, and files a new alert with POST /api/v1/tickets (kind intelligent-processing), started now or held for a person. The grouping and filing rules are queue-model.js.
+  2   | maintainer@emeraldcoastsystemsgroup.com   | Show the actual start result and link to the saved alert even when dispatch refuses.
 -->
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
 <script src="/shared/ui/js/surface-theme.js"></script>
@@ -67,6 +68,9 @@
   }
   function say(text, error) { var s = $('status'); s.textContent = text; s.className = error ? 'err' : 'muted'; }
   function when(ms) { return ms > 0 ? new Date(ms).toLocaleString() : ''; }
+  function ticketLink(id, label) {
+    return '<a target="_top" href="/cockpit/today?ticket=' + encodeURIComponent(id) + '">' + esc(label) + '</a>';
+  }
   function render() {
     var list = Q.rows(tickets, $('filter').value);
     if (!list.length) {
@@ -75,7 +79,7 @@
     }
     $('rows').innerHTML = '<div class="table-scroll"><table><thead><tr><th>Alert</th><th>Tickets</th><th>Newest status</th><th>Newest filed</th><th></th></tr></thead><tbody>' +
       list.map(function (row) {
-        var link = row.ticketId ? '<a target="_top" href="/cockpit/today?ticket=' + encodeURIComponent(row.ticketId) + '">Open</a>' : '';
+        var link = row.ticketId ? ticketLink(row.ticketId, 'Open') : '';
         return '<tr><td><b>' + esc(row.title) + '</b></td><td>' + row.count + (row.open ? ' (' + row.open + ' open)' : '') + '</td><td>' +
           esc(row.status.replace(/_/g, ' ')) + '</td><td>' + esc(when(row.latest)) + '</td><td>' + link + '</td></tr>';
       }).join('') + '</tbody></table></div>';
@@ -106,7 +110,10 @@
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (b) {
           if (!r.ok) { out.className = 'err'; out.textContent = 'Not filed (HTTP ' + r.status + ')' + (b.detail ? ': ' + b.detail : '') + '.'; return; }
-          out.className = 'ok'; out.textContent = body.start ? 'Filed, and the investigation started.' : 'Filed. It waits in the queue for a person.';
+          var notice = Q.filingNotice(body.start, b);
+          var id = b.ticket && b.ticket.id;
+          out.className = notice.error ? 'err' : 'ok';
+          out.innerHTML = esc(notice.message) + (id ? ' ' + ticketLink(id, 'Open filed alert') : '');
           $('alert-title').value = ''; $('alert-text').value = ''; load();
         });
       })
