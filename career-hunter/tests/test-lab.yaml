@@ -106,8 +106,9 @@
 # 62 | maintainer@emeraldcoastsystemsgroup.com | Register personal-match-consistency for the recovered experience and its actual data contracts.
 # 61 | maintainer@emeraldcoastsystemsgroup.com | Register recovered tracking and dated account evidence; refresh device overview expectations.
 # CHANGE LOG
-# 180 | maintainer@emeraldcoastsystemsgroup.com | Review 1309: recruiter-intro-note checks a preferred search area different from the recorded residence and never presents the preference as where the person lives.
-# 179 | maintainer@emeraldcoastsystemsgroup.com | Review 1309: recruiter-intro-note records the clearance-status and zero-LinkedIn-fetch regressions through the shipped check route over synthetic per-person files.
+# 182 | maintainer@emeraldcoastsystemsgroup.com | Review 1309: recruiter-intro-note checks a preferred search area different from the recorded residence and never presents the preference as where the person lives.
+# 181 | maintainer@emeraldcoastsystemsgroup.com | Review 1310: recruiter-find registers all-path and subdomain LinkedIn zero-fetch regressions beside the allowed non-LinkedIn read cases.
+# 180 | maintainer@emeraldcoastsystemsgroup.com | Review 1309: recruiter-intro-note records the clearance-status and zero-LinkedIn-fetch regressions through the shipped check route over synthetic per-person files.
 # 58 | maintainer@emeraldcoastsystemsgroup.com | 1.56.0, T6: local-search also runs career-search-memory-routes (Find jobs' searches kept on the account: two browsers of one person through the compiled route, another person isolated, refusals change nothing).
 # 59 | maintainer@emeraldcoastsystemsgroup.com | 1.57.0, T9: register create-concierge (career-concierge is the front desk, career-hunter the worker).
 # 60 | maintainer@emeraldcoastsystemsgroup.com | listed-boards also runs the ManpowerGroup contract (career-manpowergroup.test.mjs): Experis and Manpower read from their own search to the total it states.
@@ -183,6 +184,7 @@
 # 173 | maintainer@emeraldcoastsystemsgroup.com | Register build 4 of the Career assessment of 2026-12-01 (recruiters, first slice): recruiters-found.
 # 176 | maintainer@emeraldcoastsystemsgroup.com | Register plan 2026-12-01 sections 4.1 and 4.2 (recruiter messages reach Career): recruiter-messages.
 # 178 | maintainer@emeraldcoastsystemsgroup.com | Register CAR-6 part 1 (the intro note a person sends a recruiter): recruiter-intro-note.
+# 179 | maintainer@emeraldcoastsystemsgroup.com | Register CAR-6 part 2 (Find recruiters now and the weekly run): recruiter-find.
 version: 1
 cases:
   - id: keyword-search-relevance
@@ -2038,6 +2040,22 @@ cases:
       - Marking a recruiter Contacted records today and sets a follow-up 7 days on that Home names on its day; a date given is kept.
       - Keeping an agency adds it once from the job list. The page shows the agencies with the posting each came from and the June list; Home says 2 new recruiters in your area.
       - Recruiters is its own section of the bar, next to My jobs.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close Chromium and remove the temporary store root."}
+    limits: {timeoutMs: 120000, maxMemoryMb: 768}
+    installation: never
+  - id: recruiter-find
+    name: Find recruiters searches the web from the person's own record and area, never inside LinkedIn, and adds each recruiter once with an intro note
+    purpose: CAR-RECRUITER-FIND-001 runs the finder over an invented person's record and scripted search results, then the real compiled recruiter and note routes on a real per-person SQLite store and job list with a scripted kernel web search, then the shipped Recruiters page in Chromium.
+    level: integration
+    runner: {kind: node-test, scope: package, files: [tests/career-recruiter-find.test.mjs, tests/career-recruiter-find-safety.test.mjs, tests/career-recruiter-find-overlap.test.mjs]}
+    expected:
+      - The searches come only from the record (skills, latest title), the area and the employers and agencies near the person, at most 4 a run; with no area no place is invented.
+      - A result is a person only when its title names someone in a recruiting role, in-house recruiters included; an engineer at a staffing firm and a careers page are not.
+      - A LinkedIn profile address is kept as a link and never read; another site's page is read once for the e-mail that carries the person's name; nobody kept or repeated is added; a run adds at most 20 and starts no search after 40 seconds.
+      - Find recruiters now adds each found person once with role, place, profile link, where found and the intro note; a second run adds nobody; the weekly run does nothing until the person turns it on; an installation without the search says so.
+      - New this week shows Find recruiters with the sentence that nothing is done inside LinkedIn, and the people found with Open profile, at phone and desktop widths.
     prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Close Chromium and remove the temporary store root."}

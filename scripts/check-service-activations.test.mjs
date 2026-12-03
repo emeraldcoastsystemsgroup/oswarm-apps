@@ -20,6 +20,7 @@
  * 15 | maintainer@emeraldcoastsystemsgroup.com  | Pin Career's career-regenerate (runsAs: user, lane CAREER-REGEN): the person's own every-minute job that moves their Generate again queue on one step, so new documents keep coming with no Career page open; it does nothing when no job waits and submits nothing.
  * 16 | maintainer@emeraldcoastsystemsgroup.com   | Pin Career's career-apply-queue (runsAs: user, 1.78.0): the person's own job that moves their Fill in several queue on with no Career page open.
  * 17 | maintainer@emeraldcoastsystemsgroup.com   | Pin Career's career-answers-review (runsAs: user, 1.79.0): the person's own job that keeps what their jobs wait on for Answers to review, has Career's specialist write the written answers from their record, and puts jobs back in Fill in several once they answered, with no Career page open.
+ * 18 | maintainer@emeraldcoastsystemsgroup.com   | Pin Career's career-recruiter-find (runsAs: user, 1.80.32, CAR-6 part 2): the person's own weekly job that finds recruiters from their own record and area, which does nothing until they turn on Find recruiters for me every week.
  */
 
 import test from 'node:test';
@@ -39,6 +40,7 @@ const DECLARED = [
   ['career-hunter', 'career-nightly-matches', 'user'],
   ['career-hunter', 'career-source-maintenance', 'user'],
   ['career-hunter', 'career-answers-review', 'user'],
+  ['career-hunter', 'career-recruiter-find', 'user'],
   ['career-hunter', 'career-regenerate', 'user'],
   ['career-hunter', 'career-apply-queue', 'user'],
   ['daily-trade-recap', 'daily-trade-recap-recorded-reports', 'system'],

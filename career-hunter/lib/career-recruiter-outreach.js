@@ -1,7 +1,8 @@
 /**
  * CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.31, CAR-6 part 1: what the intro note needs besides the record. The person's note settings (the travel they tell recruiters and the résumé link, each falling back to their Saved answers and record), kept in their own folder as recruiter-outreach.json, and the check that the résumé link answers and shows their current résumé before a note is offered (on 2026-12-01 the page behind the owner's link was out of date). The check reads the page through the kernel's public page reader when the installation offers it (ctx.web.read) and passes when the page names the record's latest employer and latest title; otherwise the person opens the link and says it shows their current résumé. A check holds until the link or the latest role changes, and for 7 days (Career's) or 30 (the person's).
- * 2 | maintainer@emeraldcoastsystemsgroup.com | Review 1309: identify LinkedIn and its subdomains before a
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.32, CAR-6 part 2: the settings also keep Find recruiters for me every week (findWeekly, off until the person turns it on) and what the last finder run did (lastFind: when, searches, failures, people added).
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Review 1309: identify LinkedIn and its subdomains before a
  * public-page read, so those résumé links use only the person's own confirmation.
  */
 'use strict';
@@ -34,7 +35,7 @@ function read(fs, dir) {
   const file = path.join(dir, FILE);
   let stat;
   try { stat = fs.lstatSync(file); } catch (error) {
-    if (error.code === 'ENOENT') return { version: 1, travel: '', resumeLink: '', check: null };
+    if (error.code === 'ENOENT') return { version: 1, travel: '', resumeLink: '', check: null, findWeekly: false, lastFind: null };
     throw error;
   }
   if (!stat.isFile() || stat.size > MAX_FILE) throw Object.assign(new Error('Your note settings could not be read.'), { status: 503 });
@@ -42,7 +43,8 @@ function read(fs, dir) {
   try { value = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { value = null; }
   const own = value && typeof value === 'object' ? value : {};
   return { version: 1, travel: intro.TRAVEL.includes(own.travel) ? own.travel : '', resumeLink: typeof own.resumeLink === 'string' ? own.resumeLink : '',
-    check: own.check && typeof own.check === 'object' ? own.check : null };
+    check: own.check && typeof own.check === 'object' ? own.check : null, findWeekly: own.findWeekly === true,
+    lastFind: own.lastFind && typeof own.lastFind === 'object' ? own.lastFind : null };
 }
 
 /** @description Write the settings whole, so a reader never sees half a file. */

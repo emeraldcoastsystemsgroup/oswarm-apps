@@ -10,6 +10,7 @@
   4 | maintainer@emeraldcoastsystemsgroup.com | Career opens as its own application: load the page frame (career-frame.js and its stylesheet), which draws Career's top bar and takes the whole window when the page is the top window or the cockpit frames it.
   2 | maintainer@emeraldcoastsystemsgroup.com | Sweep 10: in a fresh conversation the concierge answered "Which recruiter did I just add?" with "not visible in the current view" while the row sat at the end of a long list, beyond what its screen snapshot carries, and nothing on the screen said which row was new (the "Added" toast lasts two seconds). The All view names the latest added recruiter and its bucket above the list (the highest id, so it survives a reload). Guard: tests/recruiters-latest.test.cjs.
   12 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27, review of Store 1300: an agency card says "of N in the roles the job list follows", not "in your kind of work": the count is the shared job list's tracked roles (target_role), the installation's lane, not the person's own record.
+  10 | maintainer@emeraldcoastsystemsgroup.com | 1.80.32, CAR-6 part 2: New this week opens with Find recruiters: Find recruiters now (the web search from the person's own record and area, up to 20 new people a run, each with an intro note when the link check holds), Find recruiters for me every week (off until they turn it on; turning it on also turns on their own weekly job), what the last run did, and in plain words that Career searches the web, never inside LinkedIn, and a LinkedIn profile a search names is only a link for them to open. An installation that cannot search says so. Found people show their role, place, profile link and where they were found.
   9 | maintainer@emeraldcoastsystemsgroup.com | 1.80.31, CAR-6 part 1 (Add a recruiter stays the one filled button: Save and Copy note are ordinary buttons, and Your note waits until the list has someone in it): Your list opens with Your note: the résumé link the note ends with and its check (Check my link reads it through the installation when it can; otherwise Open my link and It shows my current résumé), the travel told to recruiters, the sentence of what the person is open to, and in plain words that Career does not search, connect or send inside LinkedIn and no automation reads LinkedIn pages (its User Agreement 8.2). Each entry has Intro note: Write note (from the person's own record and criteria, refused until the link's check holds), the note in a 300-character box with its count, Copy note, Open profile and Save my wording. Nothing is sent.
   8 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27, plan 2026-12-01 sections 4.1 and 4.2: New this week starts with the recruiter messages the mail check filed (GET /recruiter-leads): "LinkedIn message from <name>" with Open in LinkedIn, or "E-mail from <name>" with Open in Gmail, each with Add to my list and Not a lead. Import a list also takes the messages file of the person's LinkedIn data export. Nothing is sent.
   7 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01 (first slice): the page opens on New this week, then Agencies and Your list (?view=new|agencies|list). Agencies are the staffing agencies in the shared job list (GET /recruiter-agencies), each with what it places, its open roles in the person's area and the posting Career found it through, and Keep in my list. Import a list takes pasted text or a file once (POST /recruiter-import) and says how many were added and merged. Each entry says where it came from ("June list"), its follow-up date and the person's own jobs at that firm. Nothing is sent.
@@ -265,6 +266,7 @@ async function loadNoteSettings(){
   $('travel').innerHTML='<option value="">From Saved answers</option>'+noteData.travelChoices.map(t=>`<option${noteData.travelSaved===t?' selected':''}>${esc(t)}</option>`).join('');
   $('openTo').textContent=noteData.openTo?'The note says: "'+noteData.openTo+'"':'Save your area in Settings so the note can say what you are open to.';
   showCheck(noteData.check);
+  if(view==='new') renderFound();
 }
 function showCheck(check){
   setMsg($('checkMsg'),check.reason,check.state==='failed');
@@ -315,7 +317,43 @@ function agencyCard(a){
     ${a.places.length?`<p>Places: ${a.places.map(esc).join(', ')}</p>`:''}${found}<div class="acts">${keep}</div></article>`;
 }
 function entryCard(r){
-  return `<article class="card"><h3>${esc(r.firm)}</h3><p>${esc(r.contact_name||'')}${r.contact_email?' · '+esc(r.contact_email):''}</p><p>From: ${esc(r.source_label||'Your list')}${r.source_date?' · '+esc(r.source_date):''}</p></article>`;
+  const profile=/^https?:\/\//i.test(r.contact_link||'')?` · <a href="${esc(r.contact_link)}" target="_blank" rel="noopener">Open profile</a>`:'';
+  return `<article class="card" data-entry="${r.id}"><h3>${esc(r.contact_name||r.firm)}</h3><p>${esc([r.contact_role,r.contact_name?r.firm:'',r.area].filter(Boolean).join(' · '))}${r.contact_email?' · '+esc(r.contact_email):''}${profile}</p>
+    <p>From: ${esc(r.source_label||'Your list')}${r.source_date?' · '+esc(r.source_date):''}${r.notes&&r.source==='web-search'?' · '+esc(r.notes):''}</p>${r.intro_note?'<p class="src">Intro note ready in Your list</p>':''}</article>`;
+}
+/** Find recruiters: the button, the weekly switch, the last run, and what Career does not do in LinkedIn. */
+function findCard(){
+  const n=noteData||{}, last=n.lastFind;
+  const can=n.careerSearches===true;
+  return `<article class="card" id="findCard"><h3>Find recruiters</h3>
+    <p>Career searches the web for recruiters for your skills, your area and the employers near you where you keep a job, from your Career record only, and adds up to 20 new ones to Your list, each with an intro note once your résumé link is checked. It never searches, connects or sends inside LinkedIn; a LinkedIn profile a search names is only a link for you to open.</p>
+    ${can?'':'<p class="msg bad" role="alert">This installation does not let Career search the web yet. Import a list or add recruiters by hand.</p>'}
+    <div class="acts"><button type="button" class="ck-primary" id="findNow"${can?'':' disabled'}>Find recruiters now</button>
+    <label class="ck-field"><span><input type="checkbox" id="findWeekly"${n.findWeekly?' checked':''}${can?'':' disabled'}> Find recruiters for me every week</span></label></div>
+    <p class="msg" id="findMsg" role="status">${last?`Last run ${esc(String(last.at).slice(0,10))}: ${last.searched} searches, ${last.added} new recruiter${last.added===1?'':'s'}${last.failed?', '+last.failed+' searches did not answer':''}.`:''}</p></article>`;
+}
+async function findNow(){
+  const btn=$('findNow'); btn.disabled=true; setMsg($('findMsg'),'Searching the web for recruiters. This takes up to a minute.');
+  try { const out=await post('/api/career-hunter/recruiter-find',{});
+    if(noteData) noteData.lastFind=out; await load(); renderFound();
+    setMsg($('findMsg'),`${out.added} new recruiter${out.added===1?'':'s'} added to Your list from ${out.searched} searches`+(out.notes?', each with an intro note.':'. Check your résumé link in Your note to get their intro notes.'));
+  } catch(e){ setMsg($('findMsg'),e.message,true); }
+  finally { const b=$('findNow'); if(b) b.disabled=false; }
+}
+async function setWeekly(on){
+  try { await post('/api/career-hunter/recruiter-outreach',{findWeekly:on}); if(noteData) noteData.findWeekly=on;
+    if(on){ const job=await turnOnWeekly(); setMsg($('findMsg'),job.on?'Career will find recruiters for you each Monday morning.':'Saved, but your weekly job could not be turned on: '+job.why,!job.on); }
+    else setMsg($('findMsg'),'Career will not search for recruiters on its own.');
+  } catch(e){ setMsg($('findMsg'),e.message,true); }
+}
+/** Turn on the person's own career-recruiter-find job (the platform's schedules), as Generate again turns on its own. */
+async function turnOnWeekly(){
+  try { const r=await fetch('/api/v1/agent/schedules',{cache:'no-store'}); if(!r.ok) throw Error('HTTP '+r.status);
+    const job=((await r.json()).schedules||[]).find(x=>x.app==='career-hunter'&&x.name==='career-recruiter-find');
+    if(!job?.id) throw Error('this installation has not registered it'); if(job.status==='active') return {on:true};
+    const t=await fetch('/api/v1/agent/schedules/'+encodeURIComponent(job.id)+'/activate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({class:'person',configuration:{timeoutMs:60000}})});
+    if(!t.ok){ const d=await t.json().catch(()=>({})); throw Error(d.message||d.error||'HTTP '+t.status); } return {on:true};
+  } catch(e){ return {on:false,why:String(e.message||e)}; }
 }
 function leadCard(l){
   const title=l.source==='linkedin'?`LinkedIn message from ${esc(l.name)}`:`E-mail from ${esc(l.name)}${l.firm?' ('+esc(l.firm)+')':''}`;
@@ -325,13 +363,14 @@ function leadCard(l){
 }
 function renderFound(){
   const el=$('found'), agencies=agencyData?.agencies||[];
-  if(!agencyData){ el.innerHTML='<p class="sub" aria-busy="true">Reading the job list…</p>'; return; }
-  if(agencyData.error){ el.innerHTML=`<div class="ck-alert" role="alert"><p>${esc(agencyData.error)}</p></div>`; return; }
+  const top=view==='new'?findCard():'';
+  if(!agencyData){ el.innerHTML=top+'<p class="sub" aria-busy="true">Reading the job list…</p>'; return; }
+  if(agencyData.error){ el.innerHTML=top+`<div class="ck-alert" role="alert"><p>${esc(agencyData.error)}</p></div>`; return; }
   const area=agencyData.area?`<p class="sub">Your area: ${esc(agencyData.area)}</p>`:'<p class="sub">Save your area in Settings to see the roles near you.</p>';
   if(view==='agencies'){ el.innerHTML=area+(agencies.map(agencyCard).join('')||'<div class="ck-empty"><h2>No staffing agencies in the job list yet</h2></div>'); return; }
   const fresh=agencies.filter(a=>a.isNew&&!a.trackedId), added=rows.filter(r=>r.source_date&&Date.now()-Date.parse(r.source_date)<=7*DAY);
   const leads=(leadData?.leads||[]).filter(l=>l.state==='new');
-  el.innerHTML=area+(leads.map(leadCard).join('')+fresh.map(agencyCard).join('')+added.map(entryCard).join('')||'<div class="ck-empty"><h2>Nothing new this week</h2><p>Agencies shows every staffing agency in the job list; Your list holds the recruiters you keep.</p></div>');
+  el.innerHTML=area+top+(leads.map(leadCard).join('')+fresh.map(agencyCard).join('')+added.map(entryCard).join('')||'<div class="ck-empty"><h2>Nothing new this week</h2><p>Agencies shows every staffing agency in the job list; Your list holds the recruiters you keep.</p></div>');
 }
 function showView(){
   $('views').querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
@@ -364,7 +403,8 @@ async function keepAgency(id){
   } catch(e){ toast('Couldn’t keep it: '+e.message,true); }
 }
 $('views').addEventListener('click',e=>{ const b=e.target.closest('[data-view]'); if(!b) return; view=b.dataset.view; chosen=true; history.replaceState(null,'','?view='+view); showView(); });
-$('found').addEventListener('click',e=>{ const k=e.target.closest('[data-keep]'); if(k) keepAgency(k.dataset.keep);
+$('found').addEventListener('change',e=>{ if(e.target.id==='findWeekly') setWeekly(e.target.checked); });
+$('found').addEventListener('click',e=>{ if(e.target.closest('#findNow')){ findNow(); return; } const k=e.target.closest('[data-keep]'); if(k) keepAgency(k.dataset.keep);
   const a=e.target.closest('[data-lead-add]'); if(a) settleLead(a.dataset.leadAdd,'add');
   const d=e.target.closest('[data-lead-dismiss]'); if(d) settleLead(d.dataset.leadDismiss,'dismiss'); });
 $('importLinkedIn').addEventListener('change',async e=>{ const f=e.target.files[0]; if(!f) return;

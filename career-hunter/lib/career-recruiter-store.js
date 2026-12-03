@@ -1,10 +1,14 @@
 /**
  * CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.24, build 4 of the Career assessment of 2026-12-01 (first slice): the recruiter tracker's new fields (source, kind, what they place, area, where Career found them, e-mail and phone) added to an existing store on its next write; staffing agencies read from the shared job list in the person's own area, with the posting each was found through; an import that merges duplicates by firm and e-mail and never replaces what the person saved; and the person's own jobs at each firm. Reads never write.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.32, CAR-6 part 2: the employers of the person's own kept jobs in their area, newest first (where in-house recruiters are looked for), and found recruiters put in the list once, as To contact, marked as found by a web search with the search they came from.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.31, CAR-6 part 1: two more columns added on the next write, the entry's intro note (intro_note, at most 300 plain-ASCII characters) and when it was written (intro_at).
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Recheck current recruiter identities after BEGIN IMMEDIATE using
+ * the finder's shared keys, so overlapping searches preserve existing contacts and insert only new people.
  */
 'use strict';
 const sources = require('./career-recruiter-sources');
+const finder = require('./career-recruiter-find');
 
 /** Columns this release adds to recruiter_firms, created on the store's next write. */
 const NEW_COLUMNS = ['source', 'source_label', 'kind', 'places', 'area', 'source_url', 'source_date', 'contact_email', 'contact_phone',
@@ -137,4 +141,55 @@ function ownJobsByFirm(db) {
   return byFirm;
 }
 
-module.exports = { NEW_COLUMNS, FOLLOW_UP_DAYS, NEW_DAYS, ensureColumns, keepOrigin, agencies, importEntries, ownJobsByFirm };
+/**
+ * @description The employers of the person's own kept jobs, newest first, inside their area when one is saved; staffing
+ * agencies left out (they are searched as agencies).
+ * @param {object} db - The person's read handle with the corpus attached.
+ * @param {string|null} areaSql - The person's area as a predicate on alias p, or null.
+ * @param {number} limit - How many.
+ * @returns {string[]} Employer names as the job list writes them.
+ */
+function ownEmployers(db, areaSql, limit) {
+  return db.prepare(`SELECT c.name AS company, MAX(s.posting_id) AS latest FROM user_signals s
+    JOIN corpus.postings_corpus p ON p.id = s.posting_id JOIN corpus.companies c ON c.id = p.company_id
+    WHERE s.status IN (${OWN_JOB_STATUSES.map(() => '?').join(',')})${areaSql ? ` AND (${areaSql})` : ''}
+    GROUP BY c.name ORDER BY latest DESC LIMIT 40`).all(...OWN_JOB_STATUSES)
+    .map((row) => row.company).filter((name) => name && !sources.isAgency(name)).slice(0, limit);
+}
+
+/**
+ * @description Put new recruiters in the list, as To contact, checking current identities under the write lock so
+ * overlapping searches leave existing contacts untouched. Each new entry names the search it came from.
+ * @param {object} db - The person's writable store, with this release's columns.
+ * @param {Array<object>} found - career-recruiter-find.js find()'s people, each with an optional intro note.
+ * @param {string} today - YYYY-MM-DD.
+ * @returns {number[]} The new entries' ids.
+ */
+function addFound(db, found, today) {
+  const insert = db.prepare(`INSERT INTO recruiter_firms (firm, contact_name, contact_role, contact_link, contact_email, area, kind, bucket,
+    status, source, source_label, source_url, source_date, notes, intro_note, intro_at, sort_order, updated_at)
+    VALUES (?,?,?,?,?,?,?,?, 'To contact', 'web-search', ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE datetime('now') END,
+    (SELECT COALESCE(MAX(sort_order),0)+1 FROM recruiter_firms), datetime('now'))`);
+  const ids = [];
+  db.prepare('BEGIN IMMEDIATE').run();
+  try {
+    const current = db.prepare('SELECT firm, contact_name, contact_email, contact_link FROM recruiter_firms').all();
+    const seen = new Set(current.flatMap(finder.identityKeys));
+    for (const who of found) {
+      const keys = finder.identityKeys(who);
+      if (keys.some((key) => seen.has(key))) continue;
+      const agency = sources.isAgency(who.firm);
+      ids.push(Number(insert.run(who.firm, who.contact_name, who.contact_role || null, who.contact_link || null, who.contact_email || null,
+        who.area || null, agency ? 'agency' : 'in-house', agency ? 'Agency' : 'In-house', `Found ${today}`, who.found_url || null, today,
+        `Found by a web search: ${who.why}`, who.intro_note || null, who.intro_note || null).lastInsertRowid));
+      keys.forEach((key) => seen.add(key));
+    }
+    db.prepare('COMMIT').run();
+  } catch (error) {
+    db.prepare('ROLLBACK').run();
+    throw error;
+  }
+  return ids;
+}
+
+module.exports = { NEW_COLUMNS, ownEmployers, addFound, FOLLOW_UP_DAYS, NEW_DAYS, ensureColumns, keepOrigin, agencies, importEntries, ownJobsByFirm };
