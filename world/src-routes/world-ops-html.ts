@@ -7,6 +7,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Review fixes before release: a failed change keeps its error on screen (the refresh after it no longer clears the banner); a cadence preset tighter than the server's minimum interval is offered disabled; a source that is both switched off and off in .env says both, and every source names the .env flags that govern it.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Configure and run bounded native collectors under the signed-in owner; unconfigured is never labeled off in manifest.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | A firehose feed whose own switch and flags are on says why it is not pulling while the whole firehose pass is switched off (core blockedBy), and a collector run that ended partial reads as a warning.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Render retained collector outcomes and record counts in operator-facing language.
  */
 
 /**
@@ -65,7 +66,7 @@ export const WORLD_OPS_HTML = String.raw`<!doctype html>
   <a href="/api/world/app">&larr; Dashboard</a>
 </header>
 <main>
-  <div id="banner"></div>
+  <div id="banner" role="status" aria-live="polite"></div>
   <section class="card">
     <h2>Schedules</h2>
     <div class="note" id="sched-note">Loading&hellip;</div>
@@ -186,13 +187,36 @@ function gateText(s) {
   else if (s.blockedBy) parts.push('<span class="warn">not pulling: ' + esc(s.blockedBy) + '</span>');
   return parts.length ? parts.join('<br>') : '<span class="ok">pulling</span>';
 }
+function collectorMessage(outcome, detail) {
+  if (outcome === 'skipped') {
+    return detail.reason === 'source_disabled' ? 'Pull skipped. The source is switched off.' : 'Pull skipped.';
+  }
+  if (outcome === 'failed') return 'The source could not be read. Check the source and try again.';
+  if (outcome !== 'ok' && outcome !== 'partial') return 'No collection result was returned. Check Activity before retrying.';
+  var parts = [outcome === 'partial' ? 'Partial result.' : 'Pull complete.'];
+  if (Number.isSafeInteger(detail.written) && detail.written >= 0) {
+    parts.push(detail.written === 0 ? 'No new records saved.'
+      : detail.written + (detail.written === 1 ? ' new record saved.' : ' new records saved.'));
+  }
+  if (Number.isSafeInteger(detail.unchanged) && detail.unchanged > 0) parts.push(detail.unchanged + ' unchanged.');
+  if (Number.isSafeInteger(detail.rejectedRows) && detail.rejectedRows > 0) parts.push(detail.rejectedRows + ' rejected.');
+  if (Number.isSafeInteger(detail.pendingRecords) && detail.pendingRecords > 0) parts.push(detail.pendingRecords + ' pending.');
+  if (detail.sourceMode === 'public-mirror') parts.push('Public mirror with limited filing history.');
+  return parts.join(' ');
+}
+
+function collectorFailure(error) {
+  if (error.message === 'world_collector_unavailable') return collectorMessage('failed', {});
+  if (error.message === 'native_world_collector_unavailable') return 'The collector is unavailable on this installation.';
+  if (error.message === 'Only a swarm operator can see and change World schedules and sources.') return error.message;
+  return 'The pull could not finish. Check Activity before retrying.';
+}
+
 function activity(s) {
   if (s.kind === 'collector') {
     if (!s.lastRun) return '<span class="muted">no run recorded yet</span>';
     var r = s.lastRun, cls = r.outcome === 'ok' ? 'ok' : r.outcome === 'failed' ? 'bad' : 'warn';
-    var d = r.detail || {}, bits = [];
-    Object.keys(d).forEach(function (k) { if (typeof d[k] !== 'object') bits.push(k + ' ' + d[k]); });
-    return when(r.ranAt) + ' <span class="' + cls + '">' + esc(r.outcome) + '</span><div class="muted">' + esc(bits.slice(0, 5).join(' · ')) + '</div>';
+    return when(r.ranAt) + '<div class="' + cls + '">' + esc(collectorMessage(r.outcome, r.detail || {})) + '</div>';
   }
   if (s.id === 'firehose') return '<span class="muted">see each feed below</span>';
   if (!s.last24h) return '<span class="muted">no successful pull in 24 h</span>';
@@ -257,8 +281,21 @@ document.addEventListener('click', function (ev) {
   } else if (t.dataset.runCollector) {
     var source=t.dataset.runCollector;
     if (!['congress-trades','insider-trades'].includes(source)) {banner('Configure explicit tickers in a collector job before running earnings or FINRA.',true);return;}
-    t.disabled=true;
-    request('/api/world/operations/collectors/'+encodeURIComponent(source)+'/run','POST',{days:7,tickers:[]}).then(function(result){banner(esc(source)+': '+esc(JSON.stringify(result)));refresh();}).catch(function(e){banner(esc(source)+': '+esc(e.message),true);refresh();}).finally(function(){t.disabled=false;});
+    if (t.disabled) return;
+    var label = source === 'congress-trades' ? 'Congress disclosures' : 'Insider disclosures';
+    t.disabled = true;
+    banner(esc(label + ' · Checking source…'));
+    request('/api/world/operations/collectors/' + encodeURIComponent(source) + '/run', 'POST', {days:7,tickers:[]})
+      .then(function (result) {
+        var detail = result || {};
+        banner(esc(label + ' · ' + collectorMessage(detail.feed, detail)), detail.feed === 'failed');
+        refresh();
+      })
+      .catch(function (error) {
+        banner(esc(label + ' · ' + collectorFailure(error)), true);
+        refresh();
+      })
+      .finally(function () { t.disabled = false; });
   } else if (t.dataset.apply) {
     var input = document.querySelector('input[data-custom="' + t.dataset.apply + '"]');
     var cron = input ? input.value.trim() : '';

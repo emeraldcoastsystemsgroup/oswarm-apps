@@ -96,7 +96,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Job Apply** | [`job-apply/`](job-apply/) | 1.2.0 | ready | Choose which connected device Career and Jarvis use when applying to jobs. |
 | **Ambient Recall** | [`person-model/`](person-model/) | 1.2.8 | pending | Ask what someone said across your own ambient transcripts, maintain your continuously learned personal profile (identity, address, contact details, preferences, and household facts), and build Eavesdrop Business Cards for people in your conversations — exact counts, verbatim quoted receipts with assistant-voice playback, open asks and commitments beside their source quotes, per-person consent controls, and weekly topic trends. |
 | **Print Ingest** | [`print-ingest/`](print-ingest/) | 0.5.4 | ready | An inbound virtual printer for the swarm: a document printed to the Open Swarm virtual printer, or sent to its inbox, is filed into the swarm's knowledge, never printed on paper. |
-| **World Intelligence** | [`world/`](world/) | 1.4.10 | ready | Shared world intelligence — multi-source news feeds classified into a bias-aware sentiment graph read through Open Swarm's own observed outlet ratings (each source's lean and reliability against the other sources, with the counts and dates behind it), entity co-mention graph, and historical series. |
+| **World Intelligence** | [`world/`](world/) | 1.4.11 | ready | Shared world intelligence — multi-source news feeds classified into a bias-aware sentiment graph read through Open Swarm's own observed outlet ratings (each source's lean and reliability against the other sources, with the counts and dates behind it), entity co-mention graph, and historical series. |
 
 ### AI Finance
 

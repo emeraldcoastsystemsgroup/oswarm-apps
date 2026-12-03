@@ -2,6 +2,7 @@
 # -----------------------------------------------------------------------------
 # SEQ                 | AUTHOR                      | DESCRIPTION
 # -----------------------------------------------------------------------------
+# 13 | maintainer@emeraldcoastsystemsgroup.com | 1.4.11: enforce the admitted World operator role and show readable manual pull outcomes.
 # 1 | maintainer@emeraldcoastsystemsgroup.com | 1.2.1: register every shipped test and preserve the existing readiness smoke for versioned Test Lab discovery.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | 1.2.3: declare the world-data kernel compatibility floor for every package route that imports the shared engine.
 # 3 | maintainer@emeraldcoastsystemsgroup.com | 1.2.4: the World Intelligence page provides the company audience view for the Business shell (ADR-164 D6): a coverage desk painted by the shared kit from /entities, /home-summary and /pulls, with the dashboard's own start gated on the kit. No route, schema or connector change.
@@ -75,7 +76,7 @@ description: >-
   and reliability against the other sources, with the counts and dates behind it),
   entity co-mention graph, and historical series. Ask the analyst "what's the press
   saying about X" and get a structured, bias-contextualized read, not a misleading average.
-version: 1.4.10
+version: 1.4.11
 
 testing:
   version: 1
@@ -333,8 +334,7 @@ routes:
     factory: createHomeSummaryRoutes
     mountPath: /api/world/home-summary
     auth: oidc
-  # 1.4.0 — the operator Sources & schedules page and its source switches. auth: operator puts
-  # requiresAuth + requiresOperator on the mount, so none of it reaches a non-operator. The kernel's
+  # The operations router checks the admitted operator role. The kernel's
   # mounter runs the longest matching mount first, so this path is reached before the public
   # /api/world router. The schedules on the page are read and changed through core's operator
   # routes (/api/swarm/apps/world/schedules).

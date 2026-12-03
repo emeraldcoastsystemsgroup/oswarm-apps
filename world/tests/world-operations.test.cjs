@@ -6,6 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0: the operator Sources & schedules route, compiled bytes with the kernel modules stubbed: the manifest mounts it auth: operator ahead of the public /api/world router; /ping and /app answer; /sources returns core's description and 503s when World is off; PATCH /sources/:id refuses a non-boolean and an unknown id before touching the store, and records the switch under the caller's subject.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | /ping answers 503 on a core without World source control (so the dashboard keeps its link hidden). The declaration-order assertion is gone: it matched the change-log line, so it could not fail, and the kernel mounter runs the longest mount first anyway.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Exercise compiled collector routes, current writer admission, bounded input and truthful partial/provider outcomes.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Verify the trusted operator role before the World operations handler.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -19,8 +20,10 @@ function load(world, kernel = 'current') {
   const handlers = {};
   const switches = [];
   const logs = [];
+  const middleware = [];
   const module = { exports: {} };
   const router = {
+    use: (fn) => { middleware.push(fn); },
     get: (p, fn) => { handlers['GET ' + p] = fn; },
     patch: (p, fn) => { handlers['PATCH ' + p] = fn; },
     post: (p, fn) => { handlers['POST ' + p] = fn; },
@@ -28,7 +31,14 @@ function load(world, kernel = 'current') {
   new Function('require', 'module', 'exports', fs.readFileSync(path.join(PKG, 'routes/world-operations.js'), 'utf8'))((name) => {
     if (name === 'express') return { Router: () => router };
     if (name === '@/shared/logger') return { createChildLogger: () => Object.fromEntries(['info','warn','error'].map(level => [level, (...args) => logs.push({level,args})])) };
-    if (name === '@/shared/middleware/authz') return { getCaller: (req) => ({ sub: req.oidc?.user?.sub, email: null }) };
+    if (name === '@/shared/middleware/authz') return {
+      getCaller: (req) => ({ sub: req.oidc?.user?.sub, email: null }),
+      requireOperator: (req, res) => {
+        if (req.operator === true) return true;
+        res.status(403).json({ error: 'Operator privilege required' });
+        return false;
+      },
+    };
     if (name === '@/features/world-data') return {
       createWorldIntelligenceService: () => (world === false ? null : world && typeof world === 'object' ? world : {
         sourceControl: () => ({ setSwitch: async (id, enabled, actor) => { switches.push({ id, enabled, actor }); } }),
@@ -44,7 +54,13 @@ function load(world, kernel = 'current') {
   module.exports.createWorldOperationsRoutes();
   const call = async (key, req = {}) => {
     const res = { code: 200, headers: {}, setHeader(k, v) { this.headers[k] = v; }, status(c) { this.code = c; return this; }, json(b) { this.body = b; }, send(b) { this.body = b; } };
-    await handlers[key]({ params: {}, body: {}, oidc: { user: { sub: 'operator-fixture' } }, ...req }, res);
+    const request = { params: {}, body: {}, oidc: { user: { sub: 'operator-fixture' } }, operator: true, ...req };
+    for (const guard of middleware) {
+      let admitted = false;
+      await guard(request, res, () => { admitted = true; });
+      if (!admitted) return res;
+    }
+    await handlers[key](request, res);
     return res;
   };
   return { call, switches, logs };
@@ -70,6 +86,16 @@ test('/ping and /app answer', async () => {
   const app = await call('GET /app');
   assert.match(app.body, /World Sources and Schedules/);
   assert.equal(app.headers['content-type'], 'text/html; charset=utf-8');
+});
+
+test('World operations require a verified signed-in operator across the router', async () => {
+  const { call, switches } = load();
+  const methods = ['GET /ping', 'GET /app', 'GET /sources', 'PATCH /sources/:id', 'POST /collectors/:id/run'];
+  for (const method of methods) {
+    assert.equal((await call(method, { operator: false })).code, 403, method);
+    assert.equal((await call(method, { oidc: undefined, operator: false })).code, 401, method);
+  }
+  assert.deepEqual(switches, []);
 });
 
 test('/sources returns core\'s description, and 503 when World is not configured', async () => {

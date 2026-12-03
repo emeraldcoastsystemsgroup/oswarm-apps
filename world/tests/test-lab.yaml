@@ -11,6 +11,7 @@
 # 7 | maintainer@emeraldcoastsystemsgroup.com | K4: register pulls-cold-read - a World archive read that runs past the kernel's read bound on a cold start is retried once; a second timeout is a plain 503, never 500 read failed.
 # 8 | maintainer@emeraldcoastsystemsgroup.com | Register metric-and-neighbors: behaviour coverage of the world-metric and world-neighbors tools and their compiled GET /api/world/metric and GET /api/world/neighbors routes (defaults, overrides, 400/503 refusals, 500 error masking).
 # 9 | maintainer@emeraldcoastsystemsgroup.com | Register world-pulls, world-sentiment, and world-entities on pulls-cold-read (with compiled GET /entities coverage) and cross-reference world-entities on audience-view.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Register World operator authorization and readable collector receipt regressions.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -177,6 +178,7 @@ cases:
         - tests/world-operations.test.cjs
     expected:
       - The manifest mounts the route with auth operator, and ping answers only on a core that carries World source control.
+      - WORLD-OPERATIONS-OPERATOR-001 requires the trusted signed-in operator before any operations handler runs.
       - The sources read returns the core description and answers 503 when World is not configured.
       - A switch refuses a non-boolean and an unknown source before touching the store, and records the caller subject.
       - Five explicit collector requests check current native writer admission and preserve actual partial results.
@@ -204,6 +206,7 @@ cases:
       - The page script parses as a classic script and carries no backtick or dollar-brace.
       - Every schedule and source renders with names and URLs escaped, and a cadence that differs names the manifest default.
       - Each control sends its documented PATCH, and a non-operator is told the page is operator-only.
+      - WORLD-COLLECTOR-RECEIPT-001 presents complete, partial, skipped and failed pulls in readable language and preserves explicit zero-record outcomes.
     prerequisites:
       - runner:node-test
     sideEffects: none

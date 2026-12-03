@@ -6,6 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.4.0: the operator Sources & schedules page, both copies (source template and compiled route). Its one inline script parses as a classic script and is safe inside String.raw; run in a vm against synthetic answers it renders every schedule and source (escaping names and URLs), sends the documented PATCH for a schedule toggle, a preset, a custom cron, a reset and a source switch, and names the operator requirement on a 403.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | A refused change keeps its error in the banner after the refresh; presets under the server's minimum interval are offered disabled; a source both switched off and off in .env says both, and every source names its governing flags.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | A firehose feed blocked by the switched-off pass says so.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Cover readable complete, partial, skipped, and failed pull outcomes.
  */
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -162,12 +163,21 @@ for (const rel of COPIES) {
    assert.equal(page.calls.filter(c=>c.method==='PATCH').length,0);assert.match(page.els.banner.innerHTML,/valid collector/);
   }
  });
- test('manual Congress pull retains partial result and refused pull stays visible ('+rel+')',async()=>{
-  for(const outcome of [{status:200,body:{feed:'partial',summary:{trades:42}}},{status:503,body:{error:'world_collector_unavailable'}}]){
+ test('manual pull shows a readable outcome and retains the specific source result ('+rel+')',async()=>{
+  const outcomes = [
+    [{status:200,body:{feed:'partial',written:0,unchanged:1,rejectedRows:2,pendingRecords:3,sourceMode:'public-mirror'}},
+     /Partial result.*No new records saved.*1 unchanged.*2 rejected.*3 pending.*Public mirror/s],
+    [{status:200,body:{feed:'ok',written:1}}, /Pull complete.*1 new record saved/s],
+    [{status:200,body:{feed:'skipped',reason:'source_disabled'}}, /Pull skipped.*source is switched off/s],
+    [{status:503,body:{error:'world_collector_unavailable'}}, /source could not be read/i],
+  ];
+  for (const [outcome, expected] of outcomes) {
    const page=runPage(script,(url)=>url.endsWith('/congress-trades/run')?outcome:answers(url));await page.settle();
    const target={dataset:{runCollector:'congress-trades'}};await page.fire('click',target);
    const call=page.calls.find(c=>c.method==='POST');assert.equal(call.url,'/api/world/operations/collectors/congress-trades/run');assert.deepEqual(call.body,{days:7,tickers:[]});
-   assert.match(page.els.banner.innerHTML,outcome.status===200?/partial/:/world_collector_unavailable/);assert.equal(target.disabled,false);
+   assert.match(page.els.banner.innerHTML,expected);
+   assert.doesNotMatch(page.els.banner.innerHTML,/world_collector_unavailable|&quot;feed&quot;|congress-trades:/);
+   assert.equal(target.disabled,false);
   }
  });
 }

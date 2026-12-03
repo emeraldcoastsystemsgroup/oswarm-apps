@@ -1627,7 +1627,7 @@
       "suite": "ai-knowledge",
       "displayName": "World Intelligence",
       "description": "Shared world intelligence \u2014 multi-source news feeds classified into a bias-aware sentiment graph read through Open Swarm's own observed outlet ratings (each source's lean and reliability against the other sources, with the counts and dates behind it), entity co-mention graph, and historical series. Ask the analyst \"what's the press saying about X\" and get a structured, bias-contextualized read, not a misleading average.",
-      "version": "1.4.10",
+      "version": "1.4.11",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],

@@ -1,5 +1,7 @@
 # World Intelligence — OSHAL app package
 
+World 1.4.11 restricts Sources & schedules to signed-in operators. On-demand pulls and the retained Activity row show the result, including partial coverage, zero new records, and records still pending.
+
 ## Sources and schedules (1.4.0)
 
 Operators get a **Sources & schedules** page (link in the dashboard header, served at `/api/world/operations/app`). Everyone else never sees the link: the page and its routes are mounted `auth: operator`.
