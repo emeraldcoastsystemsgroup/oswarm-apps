@@ -14,6 +14,7 @@
     and then the form or "Still not connected"; the payment-link form shows disabled with "Connect Stripe first". The
     primary is a solid accent with on-accent ink and no underline; actions keep 8px apart; Recent payments gets a
     status filter. No money action, confirmation or request changed.
+  4 | maintainer@emeraldcoastsystemsgroup.com | Keep focus and a single inline result when checking a payment connection again.
   Payments surface — take payments through a connected merchant account (Stripe / Square / PayPal).
   Self-contained iframe page served by createPaymentsRoutes at /api/payments/. The merchant
   connects their account on /utilities (Payments category); this page picks a connected rail,
@@ -113,7 +114,7 @@
   .btn { border:none; border-radius:8px; padding:9px 15px; cursor:pointer; font-size:13px; font-weight:600; }
   .btn.primary { background:var(--accent); color:#03121f; }
   .btn.ghost { background:var(--panel2); border:1px solid var(--line); color:var(--text); }
-  .btn:disabled { opacity:.5; cursor:default; }
+  .btn:disabled, .btn[aria-disabled="true"] { opacity:.5; cursor:default; }
   .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:22px; margin-bottom:16px; }
   .panel h2 { font-size:16px; margin:0 0 12px; }
   .tabs { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
@@ -352,16 +353,35 @@ function recheckControl() {
 }
 /** Check again: a spinner while /providers is re-read, then the form (now connected) or "Still not connected". */
 async function recheckProviders() {
-  const btn = $('recheckBtn'); if (btn) { btn.disabled = true; btn.innerHTML = '<span class="dot"></span> Checking…'; }
+  const button = $('recheckBtn');
+  if (!button || button.getAttribute('aria-disabled') === 'true') return;
+  button.setAttribute('aria-disabled', 'true');
+  button.innerHTML = '<span class="dot"></span> Checking…';
+  const status = $('recheckMsg');
+  status.className = 'sub';
+  status.textContent = '';
   try {
     providers = (await api('/providers')).providers || [];
+    const returnFocus = document.activeElement === button;
     render();
-    const now = providers.find((x) => x.provider === active);
-    const msg = $('recheckMsg');
-    if (msg && now && !now.connected) { msg.className = 'sub err'; msg.textContent = 'Still not connected.'; }
-  } catch (e) {
-    if (btn) { btn.disabled = false; btn.textContent = 'Check again'; }
-    main.insertAdjacentHTML('afterbegin', '<div class="panel err">Could not check the connection: ' + esc(e.message) + '</div>');
+    const now = providers.find((p) => p.provider === active);
+    const message = $('recheckMsg');
+    if (message && now && !now.connected) {
+      message.className = 'sub err';
+      message.textContent = 'Still not connected.';
+    }
+    if (returnFocus) {
+      const replacement = $('recheckBtn');
+      const heading = document.querySelector('#formPanel h2');
+      if (!replacement && heading) heading.tabIndex = -1;
+      (replacement || heading)?.focus();
+    }
+  } catch (error) {
+    if (!button.isConnected) return;
+    button.removeAttribute('aria-disabled');
+    button.textContent = 'Check again';
+    status.className = 'sub err';
+    status.textContent = 'Could not check the connection: ' + error.message;
   }
 }
 

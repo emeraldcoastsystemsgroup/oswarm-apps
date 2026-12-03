@@ -31,11 +31,12 @@ function extract(name) {
 }
 
 function surface(answer) {
-  const nodes = { recheckBtn: { disabled: false, textContent: '', innerHTML: '' }, recheckMsg: { className: '', textContent: '' } };
+  const nodes = { recheckBtn: { getAttribute: () => null, setAttribute() {}, innerHTML: '' },
+    recheckMsg: { className: '', textContent: '' } };
   let renders = 0;
   const ctx = {
     esc: (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`),
-    $: (id) => nodes[id] || null, main: { insertAdjacentHTML() {} }, active: 'stripe',
+    $: (id) => nodes[id] || null, document: { activeElement: null }, active: 'stripe',
     api: async () => answer, render: () => { renders += 1; nodes.recheckMsg = { className: 'sub', textContent: 'The connection opens in a new tab; this page stays here.' }; },
     STRIPE_MODE: {},
   };

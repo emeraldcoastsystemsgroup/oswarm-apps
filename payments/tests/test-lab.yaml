@@ -9,6 +9,7 @@
 # 5 | maintainer@emeraldcoastsystemsgroup.com | Register the Stripe rail suites: stripe-rail (routes against a local fake Stripe server: request shapes, mode, confirmations, isolation, no key in answers or logs) and stripe-page (the panel's mode badges and two-step LIVE confirmation).
 # 6 | maintainer@emeraldcoastsystemsgroup.com | Register connections-recheck: connect links open a new tab and the page checks the connection again in place.
 # 7 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06: register not-connected-card (one card, one primary Connect Stripe, Check again with its answer, the disabled form, no title card, the status filter).
+# 8 | maintainer@emeraldcoastsystemsgroup.com | Register the signed-in Native keyboard and connection retry regression.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -159,4 +160,25 @@ cases:
       mode: none
     limits:
       timeoutMs: 15000
+    installation: never
+
+  - id: native-connection-recheck-browser
+    name: Recheck an unconnected payment provider with the keyboard
+    purpose: Open the regular signed-in Payments frame and exercise connections and retry at phone and desktop widths.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/payments-native-disconnected-browser.mjs
+    expected:
+      - PAYMENTS-NATIVE-RECHECK-001 keeps keyboard focus on Check again when the disconnected state returns.
+      - Two provider read refusals show one inline explanation. A successful retry replaces it with the current connection state.
+      - The real Connections page opens in a separate tab and Payments stays open with checkout disabled. An ungranted person cannot read providers.
+    prerequisites: [runner:node, runner:playwright, browser:chromium, fixture:disposable-native-payments]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser and retire the synthetic users, credential journal and disposable Native database. No provider credential is used.
+    limits: { timeoutMs: 120000 }
     installation: never
