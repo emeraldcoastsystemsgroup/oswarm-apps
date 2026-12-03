@@ -74,13 +74,5 @@
   {
     "path": "publishing-studio/tools/workbench.mjs",
     "code": "a.download=filename"
-  },
-  {
-    "path": "trading/tools/ui/native-paper-books.js",
-    "code": "a.download='oshal-report-'+LOCAL_REPORT.sessionDate+'.json'"
-  },
-  {
-    "path": "trading/tools/ui/view-accounts.js",
-    "code": "a.download = 'schwab-executions-' + model.accountMasked.replace(/[^0-9]/g,'') + '.csv'"
   }
 ]

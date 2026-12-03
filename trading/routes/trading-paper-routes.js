@@ -9,6 +9,8 @@
  *   GET  /decisions   the decision behind each fill, newest first
  *   GET  /today       what the caller's saved records say about every account, for the first screen (reads only)
  *   GET  /values      every daily value recorded for the caller's connected accounts, for the overview's charts (reads only)
+ *   GET  /reports/:reportId/export    the receipt for one saved report's file: its size, name and the exact link (reads only)
+ *   GET  /reports/:reportId/download  that file as an attachment, the caller's own report only, with no-store (reads only)
  *
  * Paper only: the engine prices every fill from the kernel's prices intents and writes it to the
  * caller's own scope. Nothing in this module or routes/paper/ can reach a broker; there is no order
@@ -27,6 +29,7 @@
  * 7 | maintainer@emeraldcoastsystemsgroup.com   | 1.57.0: GET /today, the one read behind the first screen (routes/today/read.js). It is handed the pool and this module's logger and nothing else, so it sends SELECT statements only and cannot reach a broker, a price read or an order service. Mounted here because this router is hand-written JavaScript outside the order-authority set: no compiled file, manifest route, tool or schedule changes.
  * 5 | maintainer@emeraldcoastsystemsgroup.com   | 1.51.0: the film routes render inside Trading (paper/report-film.js through the kernel's voice.speak and the package's lasting storage); the routes and their shapes are unchanged.
  * 8 | maintainer@emeraldcoastsystemsgroup.com   | 1.58.0: GET /values, the read behind the portfolio overview (routes/today/values.js): every daily value recorded for the caller's connected accounts. Like /today it is handed the pool and this module's logger and nothing else, so it sends one SELECT and cannot reach a broker, a price read or an order service. No compiled file, manifest route, tool or schedule changes.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com   | 1.62.11: Download report saves from the app's own GET link, as a page inside the cockpit frame must (its Blob download saved nothing there). GET /reports/:reportId/export is the receipt the page checks and GET /reports/:reportId/download answers the owner's saved report as an attachment; both read one report by owner and id, answer 404 for any other, and say no-store. route() answers a handler's file as application/octet-stream with Content-Disposition attachment.
  *
  * @module trading-paper-routes
  */
@@ -146,6 +149,11 @@ function paperHandlers(ctx, clock = () => new Date()) {
     async bookArchive(req){return {status:200,body:await books.setArchived(deps,callerOf(req),req.params.ref,true,clock())};},
     async bookRestore(req){return {status:200,body:await books.setArchived(deps,callerOf(req),req.params.ref,false,clock())};},
     async reports(req){return {status:200,body:{ok:true,reports:await reports.listReports(deps.pool,callerOf(req))}};},
+    async reportExport(req){
+      const file=await reports.reportFile(deps.pool,callerOf(req),req.params.reportId);if(!file)return reportGone();
+      return {status:200,noStore:true,body:{status:'ready',reportId:file.reportId,sessionDate:file.sessionDate,bytes:file.bytes.length,name:file.name,downloadUrl:'/api/trading/paper/reports/'+encodeURIComponent(file.reportId)+'/download'}};
+    },
+    async reportDownload(req){const file=await reports.reportFile(deps.pool,callerOf(req),req.params.reportId);return file?{status:200,noStore:true,file}:reportGone();},
     async report(req){return {status:200,body:{ok:true,report:await reports.generateReport(ctx,callerOf(req),clock(),{scheduled:header(req,'x-oshal-trigger')==='schedule'})}};},
     async presenter(req){return {status:200,body:await reports.savePreferences(deps.pool,callerOf(req),req.body,clock())};},
     async videosTick(req){return reportVideo().tickVideos(deps,callerOf(req),req.body||{},clock());},
@@ -160,9 +168,12 @@ function paperHandlers(ctx, clock = () => new Date()) {
   };
 }
 
+/** @returns {object} The answer for a report the caller does not have: another person's, an unknown id, or one no longer kept. */
+function reportGone(){return {status:404,noStore:true,body:{error:'report_not_found',message:'This saved report is not available. Refresh the report and try again.'}};}
+
 /**
  * @description Wrap a handler as an Express route: 401 without an admitted caller, the handler's own answer, and
- * a refusal's status/code (or 500) when it throws.
+ * a refusal's status/code (or 500) when it throws. A handler's `file` is sent as an attachment, and `noStore` keeps the answer out of every cache.
  * @param {string} name - Handler name (log field).
  * @param {Function} handler - (req) => {status, body}.
  * @returns {Function} Express handler.
@@ -175,6 +186,14 @@ function route(name, handler) {
     try {
       const out = await handler(req);
       logger.info({ route: name, status: out.status, durationMs: Date.now() - started }, 'paper route answered');
+      if (out.noStore) res.setHeader('Cache-Control', 'private, no-store');
+      if (out.file) {
+        // A file is an attachment from the app's own link, which a page inside the cockpit frame can save.
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('Content-Disposition', 'attachment; filename="' + String(out.file.name).replace(/[^A-Za-z0-9_.-]/g, '_') + '"');
+        res.status(out.status).send(out.file.bytes);
+        return;
+      }
       res.status(out.status).json(out.body);
     } catch (err) {
       const status = Number(err && err.status) >= 400 && Number(err.status) < 500 ? Number(err.status) : 500;
@@ -213,6 +232,8 @@ function createTradingPaperRoutes(ctx, makeRouter) {
   router.get('/reports',route('reports',h.reports));
   router.post('/reports',route('report',h.report));
   router.post('/presenter',route('presenter',h.presenter));
+  router.get('/reports/:reportId/export',route('report-export',h.reportExport));
+  router.get('/reports/:reportId/download',route('report-download',h.reportDownload));
   router.get('/reports/videos',route('report-videos',h.videos));
   router.post('/reports/videos/tick',route('report-videos-tick',h.videosTick));
   router.post('/reports/videos/presenter',route('report-videos-presenter',h.videoPresenter));

@@ -27,6 +27,8 @@
  * 7 | maintainer@emeraldcoastsystemsgroup.com   | The native paper book on the landing: on the native kernel the book store lists no books, so GET /accounts and GET /summary answered an empty roster and $0 ("No accounts yet - connect a Schwab login") while the person's paper book held $100,000. GET /accounts now lists that paper book (paper/landing.js rosterBook) and GET /summary carries its balances, day change and held names in the total and the positions rollup, or says it has not been started. A host that lists a stored paper book, or whose paper rail is connected, keeps its answers exactly.
  * 8 | maintainer@emeraldcoastsystemsgroup.com   | GET /summary counts each native Schwab account's measured day change toward totalDayChange; the headline read "$0 today" while the account cards showed their Day P&L.
  * 2026-10-25 | maintainer@emeraldcoastsystemsgroup.com | Expose separate real and paper capital in the consolidated summary; native research lives in the portfolio route module.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com   | 1.62.11: the execution CSV is the app's own GET attachment link (a page inside the cockpit frame saved nothing from a Blob). GET /reconciliation/history/export is its receipt (rows, unsupported records, binding, size, the exact link) and GET /reconciliation/history/download answers the file. Both read the same account-bound history as GET /reconciliation/history, over one exact window of at most a year in the page's 55-day chunks, verify it as the page does, build the page's 15 columns byte for byte, answer the signed-in caller only with no-store, and make no file from a failed, foreign or inconsistent read.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Bind both execution CSV reads to the SHA256 of the exact bytes the person reviewed; count and size cannot certify unchanged fills. Refuse content drift before a receipt or attachment without writing state.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.PARITY_KNOBS = void 0;
@@ -34,6 +36,7 @@ exports.parityKnobsOf = parityKnobsOf;
 exports.registerTradingAccountRoutes = registerTradingAccountRoutes;
 exports.routeBook = routeBook;
 const trading_portfolio_model_1 = require("./trading-portfolio-model");
+const node_crypto_1 = require("node:crypto");
 const logger_1 = require("@/shared/logger");
 const trading_1 = require("@/features/trading");
 const trading_routes_helpers_1 = require("@/app/routes/trading-routes-helpers");
@@ -66,6 +69,60 @@ function parityKnobsOf(raw) {
     const n = (0, trading_strategy_lab_sim_1.normalizeConfig)(Object.fromEntries(exports.PARITY_KNOBS.map((k) => [k, src[k]])));
     const pick = (k) => (typeof n[k] === 'number' && Number.isFinite(n[k]) ? n[k] : null);
     return { marketGapFilterPct: pick('marketGapFilterPct'), exitPlanSessions: pick('exitPlanSessions'), yieldSleeveFloatPct: pick('yieldSleeveFloatPct') };
+}
+const HISTORY_CHUNK_MS = 55 * 86400000, HISTORY_MAX_MS = 366 * 86400000;
+const HISTORY_COLUMNS = ['accountId', 'accountBinding', 'windowFrom', 'windowTo', 'unsupportedRecords', 'transactionId', 'orderId', 'symbol', 'side', 'qty', 'price', 'fees', 'netAmount', 'tradeDate', 'activityAt'];
+/**
+ * @description The execution file's selectors: the account and its connection as the history read takes them, one exact ISO
+ * window of at most a year, and the account's shown digits that name the file.
+ * @param query - The request query (untrusted).
+ * @returns The selectors and their link query, or null when one is missing or out of bounds.
+ */
+function historyFileInput(query) {
+    const { accountId, connection, from, to, sha256 } = query, digits = query.digits === undefined ? '' : query.digits;
+    if (![accountId, connection, from, to].every(value => typeof value === 'string' && value.length > 0 && value.length <= 200))
+        return null;
+    if (typeof digits !== 'string' || !/^[0-9]{0,12}$/.test(digits) || typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256))
+        return null;
+    const start = Date.parse(from), end = Date.parse(to);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || new Date(start).toISOString() !== from || new Date(end).toISOString() !== to)
+        return null;
+    if (end <= start || end - start > HISTORY_MAX_MS)
+        return null;
+    const selectors = { accountId: accountId, connection: connection, from: from, to: to, digits, sha256 };
+    return { ...selectors, query: new URLSearchParams(selectors).toString() };
+}
+/**
+ * @description Read the window in the history page's 55-day chunks, verify every chunk as the page does (the account, one
+ * binding, lists, no conflicting copy of a fill) and build the CSV the page offers, byte for byte.
+ * @param ctx - Route context; the kernel binds every read to the signed-in person and this account.
+ * @param input - The checked selectors.
+ * @returns The file.
+ */
+async function historyFile(ctx, input) {
+    const start = Date.parse(input.from), end = Date.parse(input.to), trades = new Map();
+    let unsupported = 0, binding = null;
+    for (let from = start; from < end; from += HISTORY_CHUNK_MS) {
+        const to = Math.min(from + HISTORY_CHUNK_MS, end);
+        const result = await (0, trading_native_reads_1.readNativeHistory)(ctx, { accountId: input.accountId, connection: input.connection, from: new Date(from).toISOString(), to: new Date(to).toISOString() });
+        if (!result || !Array.isArray(result.transactions) || !Array.isArray(result.unsupported) || typeof result.accountBinding !== 'string' || !result.accountBinding || result.accountId !== input.accountId)
+            throw new Error('Schwab history did not contain verifiable account evidence.');
+        if (binding !== null && binding !== result.accountBinding)
+            throw new Error('The account binding changed during the history read.');
+        binding = result.accountBinding;
+        unsupported += result.unsupported.length;
+        for (const row of result.transactions) {
+            const prior = trades.get(row.transactionId);
+            if (prior && JSON.stringify(prior) !== JSON.stringify(row))
+                throw new Error('Schwab returned conflicting copies of a fill.');
+            trades.set(row.transactionId, row);
+        }
+    }
+    const rows = [...trades.values()].sort((a, b) => String(a.tradeDate).localeCompare(String(b.tradeDate)) || String(a.transactionId).localeCompare(String(b.transactionId)));
+    const quote = (value) => '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"';
+    const fixed = { accountId: input.accountId, accountBinding: binding, windowFrom: new Date(start).toISOString(), windowTo: new Date(end).toISOString(), unsupportedRecords: unsupported };
+    const csv = [HISTORY_COLUMNS.join(','), ...rows.map(row => { const line = { ...fixed, ...row }; return HISTORY_COLUMNS.map(key => quote(line[key])).join(','); })].join('\r\n');
+    return { bytes: Buffer.from(csv, 'utf8'), name: 'schwab-executions-' + input.digits + '.csv', rows: rows.length, unsupported, binding: binding };
 }
 /** Resolve + 401 helper shared by every handler. */
 function sub(req, res) {
@@ -117,6 +174,46 @@ function registerTradingAccountRoutes(router, ctx) {
             res.status(502).json({ error: 'history_read_failed', message: 'Schwab execution history could not be verified. No reconciliation or ledger changes were made.' });
         }
     });
+    /** The execution history as a file from the app's own GET link: a page inside the cockpit frame saves no Blob download.
+     *  /export is the receipt the page checks against the history it shows; /download answers the file. Both are the signed-in
+     *  caller's only, as the history read is, and are answered with no-store. */
+    for (const kind of ['export', 'download'])
+        router.get('/reconciliation/history/' + kind, async (req, res) => {
+            res.setHeader('Cache-Control', 'no-store');
+            const s = sub(req, res);
+            if (!s)
+                return;
+            if (!(0, trading_native_reads_1.nativeSchwabReads)()) {
+                res.status(503).json({ error: 'history_unavailable', message: 'Native execution history is unavailable on this host.' });
+                return;
+            }
+            const input = historyFileInput(req.query);
+            if (!input) {
+                res.status(400).json({ error: 'history_file_input_required', message: 'Select an account, its connection and an exact history window of at most a year.' });
+                return;
+            }
+            let file;
+            try {
+                file = await historyFile(ctx, input);
+            }
+            catch (err) {
+                logger.error({ err }, 'native execution history file failed');
+                res.status(502).json({ error: 'history_file_failed', message: 'Schwab execution history could not be verified, so no file was made. View the execution history again.' });
+                return;
+            }
+            const sha256 = (0, node_crypto_1.createHash)('sha256').update(file.bytes).digest('hex');
+            if (sha256 !== input.sha256) {
+                res.status(409).json({ error: 'history_file_changed', message: 'Execution history changed since it was reviewed, so no file was made. View the execution history again.' });
+                return;
+            }
+            if (kind === 'export') {
+                res.json({ status: 'ready', accountId: input.accountId, accountBinding: file.binding, rows: file.rows, unsupportedRecords: file.unsupported, bytes: file.bytes.length, sha256, name: file.name, downloadUrl: '/api/trading/reconciliation/history/download?' + input.query });
+                return;
+            }
+            res.setHeader('Content-Type', 'application/octet-stream');
+            res.setHeader('Content-Disposition', 'attachment; filename="' + file.name + '"');
+            res.status(200).send(file.bytes);
+        });
     for (const action of ['preview', 'apply'])
         router.post('/reconciliation/' + action, async (req, res) => {
             res.setHeader('Cache-Control', 'no-store');

@@ -1,3 +1,5 @@
+1.62.11: Download report and Download execution CSV now save a file when Trading is open inside Open Swarm, as they already did in a tab of its own; before, nothing was saved and nothing was said. The browser saves the file from Trading's own private link, after Trading has checked that the file matches the report or history on screen. The execution file is read again for your own account only and is never kept in a cache. If the file cannot be prepared, the page says so in words instead of claiming a download. Nothing places an order.
+
 1.62.10: A paper pass refuses a time slot older than the passes it keeps, so a pass that arrives hours late can never run a second time for a slot whose record was cleared. A replay of three sessions of strategy passes, with and without the 1.62.9 clearing, gives the same result on every pass. Nothing any strategy or paper account decides changes.
 
 1.62.9: Trading reads less of its own records in the background, with the same results. In the evening the Quant desk chose which companies' SEC details to refresh by reading every saved company and fund record twice a minute; it now reads one short summary of when each was last read and picks exactly the same names. Paper accounts keep their latest 100 passes instead of every pass since they started (screens and strategies only ever read the latest 20), so each paper pass reads far fewer rows. Nothing any strategy or paper account decides changes.
@@ -1370,6 +1372,19 @@ and RFC3339 `from`/`to` timestamps (at most 55 days). The kernel resolves the ex
 current caller's account and returns normalized fills plus explicit unsupported records.
 Failed reads and ambiguous history cannot certify a clean ledger. This endpoint does
 not place orders, arm accounts or apply historical corrections.
+
+Execution file (1.62.11): `GET /api/trading/reconciliation/history/export` (the receipt) and
+`GET /api/trading/reconciliation/history/download` (the file) take the same `accountId` and
+`connection`, one exact window (`from`/`to` as ISO timestamps, at most a year) and the
+account's shown `digits` for the file name, and the `sha256` digest of the exact CSV the
+person reviewed on the page. Both later reads hash their actual bytes and refuse content
+changes, including fills whose new values have the same count and byte length. The
+receipt includes the digest and binds it into the final download link. Both read that window through the same
+account-bound history read in 55-day chunks, verify it as the history page does and build
+its 15 CSV columns; they answer the signed-in caller only, with `Cache-Control: no-store`, and
+a failed, foreign or inconsistent read makes no file. The page saves the file from this link
+(a page inside the cockpit frame saves no Blob download). The saved report works the same way:
+`GET /api/trading/paper/reports/:reportId/export` and `/download`.
 
 History status (1.33.5): a completed or failed history read replaces the loading sentence.
 The October 14 reconciliation appended only venue-proven missing closes and preserved

@@ -36,6 +36,9 @@
  * 11 | maintainer@emeraldcoastsystemsgroup.com | 1.57.0: the first screen is drawn by view-home.js from saved records (one card per account: state, plan, today, value). This landing stays whole as that screen's closed section "Balances and holdings, read from your broker now" and as the fallback when the saved-record read cannot be made, where one line says why. The skeleton is split so the closed section can draw the balances without a second watchlist or connected-login list; opening the Accounts screen no longer starts the GET /portfolio read that fills each tile's status line.
  * 12 | maintainer@emeraldcoastsystemsgroup.com | 1.58.0: the Accounts screen opens on the portfolio overview (view-overview.js); the saved-record cards are its Trading status tab (?view=accounts&sub=status). Either one, when its saved-record read cannot be made, leaves this landing with the same one line saying why.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | The design standard, UI only: the real-capital hero is drawn only once a real account is connected or its read failed (a dashboard shows no tile without a figure, §5.4), the account tiles are the page's declared work, a tile is a card rather than a button around its own buttons, the connected-login roster with Discover opens from ⚙ Settings instead of the landing, an idle paper tile says it is not started in one sentence without empty balance rows, a paper tile no longer repeats its type, and the positions rollup with no position is not drawn.
+ * 13 | maintainer@emeraldcoastsystemsgroup.com | 1.62.11: Download execution CSV saves through the app's own GET attachment link (GET /reconciliation/history/download) once its receipt (GET /reconciliation/history/export) matches the history shown; inside the cockpit frame the Blob download saved nothing and said nothing. The page says the download was requested, or in words why it was not.
+ * 14 | maintainer@emeraldcoastsystemsgroup.com | Hash the exact displayed execution CSV and bind its receipt and final GET to that digest; equal-length fill changes refuse instead of becoming a different reviewed file.
+ * 15 | maintainer@emeraldcoastsystemsgroup.com | Target the protected attachment at one owned hidden frame: successful Content-Disposition downloads stay native, while a final same-origin JSON refusal is observable and replaces the requested status without navigating the History page.
  */
 
 /* The tile models of the CURRENT paint, in display order — the delegated click handler resolves a
@@ -665,14 +668,51 @@ async function nativeHistoryView(model) {
     if ($('nativeHistoryStatus')) $('nativeHistoryStatus').textContent = 'Schwab execution history · read only.';
     host.innerHTML = '<p>Schwab · ' + rows.length + ' equity executions · through ' + esc(new Date(end).toLocaleString()) + '. This history does not certify that the ledger is reconciled.</p>' +
       (unsupported ? '<p class="err">' + unsupported + ' records require review because they are not unambiguous equity fills. Automatic reconciliation is withheld.</p>' : '') +
-      '<button class="btn sm" id="downloadNativeHistory">Download execution CSV</button><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Side</th><th>Symbol</th><th>Quantity</th><th>Price</th><th>Fees</th></tr></thead><tbody>' +
+      '<button class="btn sm" id="downloadNativeHistory">Download execution CSV</button><p id="nativeHistoryDownload" role="status"></p><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Side</th><th>Symbol</th><th>Quantity</th><th>Price</th><th>Fees</th></tr></thead><tbody>' +
       rows.slice().reverse().map(row => '<tr><td>' + esc(row.tradeDate) + '</td><td>' + esc(row.side) + '</td><td>' + esc(row.symbol) + '</td><td>' + esc(String(row.qty)) + '</td><td>' + money(row.price) + '</td><td>' + money(row.fees) + '</td></tr>').join('') + '</tbody></table></div>';
-    $('downloadNativeHistory').onclick = () => {
+    // A page inside the cockpit frame saves no Blob download: the browser saves the app's own GET attachment link, once its
+    // receipt matches this history (account, binding, rows, unsupported records, size and the exact link).
+    let fileFrame = null;
+    $('downloadNativeHistory').onclick = async () => {
+      if (fileFrame) { fileFrame.remove(); fileFrame = null; }
+      const button = $('downloadNativeHistory'), said = $('nativeHistoryDownload');
       const columns = ['accountId','accountBinding','windowFrom','windowTo','unsupportedRecords','transactionId','orderId','symbol','side','qty','price','fees','netAmount','tradeDate','activityAt'];
       const quote = value => '"' + String(value == null ? '' : value).replace(/"/g,'""') + '"';
       const csv = [columns.join(','), ...rows.map(row => columns.map(key => quote(({accountId:model.accountId,accountBinding:binding,windowFrom:new Date(start).toISOString(),windowTo:new Date(end).toISOString(),unsupportedRecords:unsupported,...row})[key])).join(','))].join('\r\n');
-      const blob = new Blob([csv],{type:'text/csv;charset=utf-8'}), url = URL.createObjectURL(blob), a = document.createElement('a');
-      a.href = url; a.download = 'schwab-executions-' + model.accountMasked.replace(/[^0-9]/g,'') + '.csv'; a.click(); URL.revokeObjectURL(url);
+      const selectors = new URLSearchParams({accountId:model.accountId,connection:model.connectionKey,from:new Date(start).toISOString(),to:new Date(end).toISOString(),digits:String(model.accountMasked || '').replace(/[^0-9]/g,'')});
+      button.disabled = true; said.textContent = 'Preparing the execution CSV…';
+      try {
+        if (!globalThis.crypto?.subtle) throw new Error('This browser cannot verify the execution file. Open Trading over HTTPS or localhost and try again.');
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(csv));
+        if (stale(token) || $('downloadNativeHistory') !== button) return;
+        const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2,'0')).join('');
+        selectors.set('sha256',sha256);
+        const url = '/api/trading/reconciliation/history/download?' + selectors;
+        const receipt = await api('/reconciliation/history/export?' + selectors);
+        if (stale(token) || $('downloadNativeHistory') !== button) return;
+        if (receipt.status !== 'ready' || receipt.accountId !== model.accountId || receipt.accountBinding !== binding || receipt.rows !== rows.length || receipt.unsupportedRecords !== unsupported ||
+          receipt.bytes !== new TextEncoder().encode(csv).length || receipt.sha256 !== sha256 || receipt.downloadUrl !== url) throw new Error('the file does not match the history shown. View the execution history again.');
+        const target = document.createElement('iframe');
+        target.hidden = true; target.name = 'trading-history-file-' + token; target.dataset.historyDownload = '';
+        target.onload = () => {
+          if (stale(token) || fileFrame !== target || $('downloadNativeHistory') !== button) return;
+          try {
+            if (target.contentWindow.location.href !== new URL(receipt.downloadUrl, location.href).href) return;
+            const refusal = JSON.parse(target.contentDocument.body.textContent || '{}');
+            if (typeof refusal.error !== 'string') return;
+            const words = String(refusal.message || 'The file request was refused. View the execution history again.');
+            said.textContent = 'Execution CSV not downloaded: ' + words.charAt(0).toUpperCase() + words.slice(1);
+          } catch { /* A native attachment has no readable error document; the browser owns its save. */ }
+        };
+        fileFrame = target; host.append(target);
+        const link = document.createElement('a');
+        link.href = receipt.downloadUrl; link.target = target.name; link.hidden = true; document.body.append(link); link.click(); link.remove();
+        said.textContent = 'Download requested for ' + rows.length + ' equity execution' + (rows.length === 1 ? '' : 's') + ' · ' + receipt.name + '.';
+      } catch (error) {
+        if (stale(token) || $('downloadNativeHistory') !== button) return;
+        const words = String(error && error.message || 'the file could not be prepared.');
+        said.textContent = 'Execution CSV not downloaded: ' + words.charAt(0).toUpperCase() + words.slice(1);
+      } finally { if ($('downloadNativeHistory') === button) button.disabled = false; }
     };
   } catch (error) {
     if (!stale(token) && $('nativeHistoryBody') === host && $('nativeHistoryStatus')) $('nativeHistoryStatus').textContent = 'Execution history unavailable.';

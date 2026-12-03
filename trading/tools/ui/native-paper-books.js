@@ -1,4 +1,5 @@
 /* CHANGE LOG
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.62.11: Download report saves through the app's own GET attachment link once its receipt matches the shown report (inside the cockpit frame the Blob download saved nothing and said nothing); the page says the download was requested, or in words why it was not.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.53.5: allow assigning or clearing a saved portfolio strategy directly on each local paper account card and surface the active strategy name alongside simulated posture.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.51.1: the film panel's status line survives the redraw that replaced it after every pass, so the countdown and the final or refusal message reach the person; only one film loop runs at a time and its buttons read disabled meanwhile.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.51.0: Film today's report / Film again repeat the pass until every account is filmed (one account per call), and the copy no longer names a studio engine: the films are made inside Trading.
@@ -107,6 +108,21 @@ async function reportSendClip(){
  const bytes=new Uint8Array(await blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode.apply(null,bytes.subarray(i,i+32768));
  await api('/paper/reports/videos/presenter',jbody('POST',{dataBase64:btoa(binary)}));
 }
+/** Save the shown report through the app's own GET attachment link once its receipt matches: a page inside the cockpit frame saves no Blob download. */
+async function reportDownload(host,button){
+ const said=$('orMsg'),report=LOCAL_REPORT;
+ try{
+  if(!report||!report.reportId)throw Error('there is no saved report to download yet. Refresh report now first.');
+  const id=encodeURIComponent(report.reportId),url='/api/trading/paper/reports/'+id+'/download';
+  button.disabled=true;said.textContent='Preparing the report file…';
+  const receipt=await api('/paper/reports/'+id+'/export');
+  if($('tabbody')!==host)return;
+  if(LOCAL_REPORT!==report)throw Error('the report changed while its file was prepared. Download it again.');
+  if(receipt.status!=='ready'||receipt.reportId!==report.reportId||receipt.downloadUrl!==url||!Number.isSafeInteger(receipt.bytes)||receipt.bytes<1)throw Error('the file does not match this saved report. Refresh the report and try again.');
+  const link=document.createElement('a');link.href=receipt.downloadUrl;link.download=receipt.name;link.hidden=true;document.body.append(link);link.click();link.remove();
+  said.textContent='Download requested for the report of '+report.sessionDate+' · '+receipt.name+'.';
+ }catch(err){if($('tabbody')!==host)return;const words=String(err&&err.message||'the file could not be prepared.');said.textContent='Report not downloaded: '+words.charAt(0).toUpperCase()+words.slice(1);}
+}
 async function renderOshalReport(){
  REPORT_FILM_STATUS='';
  const host=$('tabbody'),gen=host?.getAttribute('data-gen');if(!host)return;host.innerHTML='<div class="panel">'+spinner('Reading saved Open Swarm reports…')+'</div>';
@@ -124,7 +140,7 @@ async function renderOshalReport(){
    if(action==='next'||action==='previous'){LOCAL_REPORT_SLIDE=(LOCAL_REPORT_SLIDE+(action==='next'?1:-1)+LOCAL_REPORT.storyboard.length)%LOCAL_REPORT.storyboard.length;reportPaintSlide();}
    if(action==='stop'){if(window.speechSynthesis)window.speechSynthesis.cancel();$('orPresenterVideo')?.pause();}
    if(action==='play'){const visual=$('orPresenterVideo');if(visual){visual.muted=true;visual.play().catch(()=>{});}if(!window.speechSynthesis)throw Error('This browser has no narration voice. The script is available below.');const voice=speechSynthesis.getVoices().find(v=>v.localService&&/^en\b/i.test(v.lang))||speechSynthesis.getVoices().find(v=>v.localService);if(!voice)throw Error('No local narration voice is available yet. Use the presenter script below; remote voices are not used for account data.');speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(LOCAL_REPORT.narration);utterance.voice=voice;utterance.rate=.95;speechSynthesis.speak(utterance);}
-   if(action==='export'){const url=URL.createObjectURL(new Blob([JSON.stringify(LOCAL_REPORT,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='oshal-report-'+LOCAL_REPORT.sessionDate+'.json';a.click();URL.revokeObjectURL(url);}
+   if(action==='export')await reportDownload(host,b);
   }catch(err){if($('orMsg'))$('orMsg').textContent=err.message;}finally{b.disabled=false;}};
  }catch(e){if($('tabbody')===host)host.innerHTML='<div class="panel err">'+esc(e.message)+'</div>';}
 }

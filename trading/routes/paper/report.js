@@ -3,6 +3,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Preserve an optional private native Video clip reference per owner; external URLs are refused and footage remains separate from current narration.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Native evidence-backed OSHAL report, including local paper results and retained research. No desktop worker, publication, orders or model spend.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.62.11: reportFile, the owner's saved report by id as the JSON file the report screen offers (the bytes its Blob download held), for the app's own GET attachment link.
  */
 'use strict';
 const {randomUUID}=require('node:crypto');
@@ -86,6 +87,21 @@ async function generateReport(ctx,owner,now,{scheduled=false,readLive=liveRows}=
  await ctx.pool.query(SQL.insert,[owner,reportId,report.sessionDate,JSON.stringify(report),now.toISOString()]);
  return {...report,reportId};
 }
+/** A report id is a UUID or daily-<date>; anything else names no report. */
+const REPORT_ID=/^[A-Za-z0-9-]{1,64}$/;
+/**
+ * @description The owner's saved report as the JSON file the report screen offers: the listed report, two-space indented.
+ * @param {object} pool - Package pool.
+ * @param {string} owner - The signed-in caller.
+ * @param {string} reportId - The report's id.
+ * @returns {Promise<{reportId:string,sessionDate:string,name:string,bytes:Buffer}|null>} The file, or null when the owner has no report by that id.
+ */
+async function reportFile(pool,owner,reportId){
+ if(typeof reportId!=='string'||!REPORT_ID.test(reportId))return null;
+ const row=(await pool.query(SQL.get,[owner,reportId])).rows[0];if(!row)return null;
+ const report={...JSON.parse(row.payload),reportId:row.report_id};
+ return {reportId:row.report_id,sessionDate:report.sessionDate,name:'oshal-report-'+String(report.sessionDate).replace(/[^0-9-]/g,'')+'.json',bytes:Buffer.from(JSON.stringify(report,null,2),'utf8')};
+}
 async function listReports(pool,owner){return (await pool.query(SQL.list,[owner])).rows.map(r=>({...JSON.parse(r.payload),reportId:r.report_id}));}
 async function savePreferences(pool,owner,body,now){
  const name=String(body?.presenterName||'').trim();if(!name||name.length>80)throw Object.assign(new Error('Use a presenter name of at most 80 characters.'),{status:400,code:'presenter_invalid'});
@@ -94,4 +110,4 @@ async function savePreferences(pool,owner,body,now){
  if(url&&!/^\/api\/video\/editor\/media\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(url))throw Object.assign(new Error('Choose a private Open Swarm Video Studio clip link.'),{status:400,code:'presenter_media_invalid'});
  await pool.query(SQL.savePreferences,[owner,name,url,now.toISOString()]);return {ok:true,presenterName:name,presenterVideoUrl:url};
 }
-module.exports={SQL,paperRow,paperRows,composeReport,generateReport,listReports,savePreferences,liveRows};
+module.exports={SQL,paperRow,paperRows,composeReport,generateReport,listReports,reportFile,savePreferences,liveRows};

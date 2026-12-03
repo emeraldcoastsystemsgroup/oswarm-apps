@@ -9,6 +9,7 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com   | /performance series are strictly ascending (today's snapshot is one point carrying the current equity).
  * 5 | maintainer@emeraldcoastsystemsgroup.com   | 1.57.0: the paper router's pinned surface lists GET /today, the first screen's read of saved records (tests/native-today-read.test.js proves it sends SELECT statements only and calls no kernel intent). Every other route is unchanged.
  * 6 | maintainer@emeraldcoastsystemsgroup.com   | 1.58.0: the paper router's pinned surface lists GET /values, the portfolio overview's read of recorded daily values (tests/native-portfolio-overview.test.js proves it sends one SELECT and calls no kernel intent).
+ * 7 | maintainer@emeraldcoastsystemsgroup.com   | 1.62.11: the paper router's pinned surface lists GET /reports/:reportId/export and GET /reports/:reportId/download, the saved report's receipt and its file from the app's own link.
  */
 'use strict';
 
@@ -212,7 +213,7 @@ test('the router mounts the paper surface and refuses a caller with no admitted 
   const routes = [];
   const router = { get: (p, fn) => routes.push(['GET', p, fn]), post: (p, fn) => routes.push(['POST', p, fn]) };
   createTradingPaperRoutes(t.ctx, () => router);
-  assert.deepEqual(routes.map(([m, p]) => `${m} ${p}`), ['GET /', 'POST /arm', 'POST /disarm', 'POST /tick', 'GET /orders', 'GET /decisions', 'GET /today', 'GET /values', 'GET /books','POST /books','POST /reset','GET /books/:ref','POST /books/:ref/arm','POST /books/:ref/disarm','POST /books/:ref/strategy','POST /books/:ref/archive','POST /books/:ref/restore','GET /reports','POST /reports','POST /presenter','GET /reports/videos','POST /reports/videos/tick','POST /reports/videos/presenter','GET /reports/videos/:session/:file']);
+  assert.deepEqual(routes.map(([m, p]) => `${m} ${p}`), ['GET /', 'POST /arm', 'POST /disarm', 'POST /tick', 'GET /orders', 'GET /decisions', 'GET /today', 'GET /values', 'GET /books','POST /books','POST /reset','GET /books/:ref','POST /books/:ref/arm','POST /books/:ref/disarm','POST /books/:ref/strategy','POST /books/:ref/archive','POST /books/:ref/restore','GET /reports','POST /reports','POST /presenter','GET /reports/:reportId/export','GET /reports/:reportId/download','GET /reports/videos','POST /reports/videos/tick','POST /reports/videos/presenter','GET /reports/videos/:session/:file']);
   const res = () => { const r = { code: 0, body: null, status(c) { r.code = c; return r; }, json(b) { r.body = b; return r; } }; return r; };
   const tick = routes.find(([, p]) => p === '/tick')[2];
   const anon = res();

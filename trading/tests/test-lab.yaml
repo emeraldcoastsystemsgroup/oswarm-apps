@@ -1,3 +1,5 @@
+# CHANGE LOG: 53 | maintainer@emeraldcoastsystemsgroup.com | Bind the exact reviewed execution CSV digest to both read-only receipt and attachment; equal-count, equal-length drift before either read refuses without changing order authority or the paper report.
+# CHANGE LOG: 52 | maintainer@emeraldcoastsystemsgroup.com | 1.62.11: local-paper-books, native-schwab-history and account-details-history-browser also prove Download report and Download execution CSV save the right bytes from the app's own GET link inside the cockpit frame, and say so in words when they cannot.
 # CHANGE LOG: 51 | maintainer@emeraldcoastsystemsgroup.com | 1.62.10: register paper-tick-replay (`tests/paper-tick-replay.test.js`).
 # CHANGE LOG: 50 | maintainer@emeraldcoastsystemsgroup.com | 1.62.9: register quant-enrich-index (`tests/native-quant-enrich-index.test.js`) and paper-tick-retention (`tests/paper-tick-retention.test.js`).
 # CHANGE LOG: 49 | maintainer@emeraldcoastsystemsgroup.com | Review of 1.62.8 (S1295): assignment-borrowing-rule runs every case against the shipped route and against the route compiled from its TypeScript source, and covers a version 2 strategy saved above 100%.
@@ -551,6 +553,8 @@ cases:
     expected:
       - Only the selected account, connection and date window reach the kernel intent; caller identity is never supplied by route input.
       - Unauthenticated, invalid and failed reads never return an empty successful history.
+      - The execution file's receipt and link read one exact window of at most a year in the page's 55-day chunks for the signed-in caller only, answer the page's 15 columns byte for byte with no-store, and make no file from a failed, foreign, rebound or conflicting read.
+      - Both later reads require the SHA256 of the exact CSV reviewed on the page; a changed fill with equal row count and byte length refuses before any receipt or attachment, and a newly reviewed digest accepts only its own bytes.
     prerequisites: [runner:node-test]
     sideEffects: none
     isolation: { mode: none }
@@ -1611,6 +1615,7 @@ cases:
       - Stale archive prices use only explicit read-only native market intents and incomplete candles never create history.
       - Private reports distinguish every connected account’s real/manual/partial executions, daily local-paper fills, effective authority and historical backtests; incomplete history is explicit.
       - Desktop and phone iframe controls create a paper account, require an explicit simulated reset confirmation and present a report.
+      - Inside the cockpit frame (the shell's sandbox), Download report saves the saved report byte for byte from the app's own GET link by click and by Enter; a report that is gone saves nothing and the page says so; the link answers the owner's report only, with no-store.
     prerequisites: [runner:node-test, dependency:pg, browser:chromium]
     sideEffects: fixture-write
     isolation: { mode: disposable, cleanup: Close fixture servers and browsers and drop only UUID-named test databases on the explicit loopback PostgreSQL fixture. }
@@ -2001,6 +2006,8 @@ cases:
       - It compares the change in value with SPY on matching dates, and switching the period redraws both.
       - It never calls the account-details read that saves before it reads, sends no statement but reads, and no request that is not GET or HEAD.
       - A card on the overview opens the same page with the history drawn.
+      - Inside the cockpit frame (the shell's sandbox), Manage strategy, Holdings & execution history, View execution history and Download execution CSV save both synthetic fills, all 15 columns, the quoted order identifier, the binding, the window and the unsupported count from the app's own GET link by click and by Enter; a failed read saves nothing and the page says so.
+      - The sandboxed page sends its exact displayed CSV digest; equal-length changes before the receipt or after that receipt refuse without saving changed bytes. Only authenticated GET reads occur and the CSV path attempts no SQL mutation.
     prerequisites: [runner:node-test, runtime:store-pinned-toolchain]
     sideEffects: none
     isolation: { mode: disposable, cleanup: Close local fixture listener and browser. }
