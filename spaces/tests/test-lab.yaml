@@ -11,6 +11,7 @@
 # 7 | maintainer@emeraldcoastsystemsgroup.com | Phone layout case: nothing is drawn over the toast (the fixed diagnostic-brief panel covered it) and the hand-off panel is in the page flow; the "Choose a video first" toast is checked too.
 # 8 | maintainer@emeraldcoastsystemsgroup.com | Register spaces-surfaces, which now also guards the empty viewer copy: it names the upload form's own labels instead of 'on the left', which was wrong at phone width.
 # 9 | maintainer@emeraldcoastsystemsgroup.com | Register the scene-source case: GET /scenes answers the shared file picker's page (items, at most 100 ready scans) as well as artifacts.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | Guard first-load availability and retry on the Spaces phone screen.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -142,7 +143,8 @@ cases:
       - The capture forms are laid out at their natural height (no inner scroll box) and the last control is reachable by scrolling the page.
       - The 3D viewer follows the forms and is at least 300px tall; nothing is wider than the screen and nothing is written.
       - With a connected engine, tapping the drone scan after scrolling to it shows its refusal toast inside the visible screen; the only write is that refused POST.
-      - Each toast (the refused drone scan, and "Choose a video first" with the native unavailable reason) is the topmost thing at its centre; the "Prepare a diagnostic brief" panel sits in the page flow, not fixed over the page.
+      - Each toast (the refused drone scan, and "Choose a video first" with an available engine) is the topmost thing at its centre; the "Prepare a diagnostic brief" panel sits in the page flow, not fixed over the page.
+      - SPACES-STARTUP-READINESS-001 keeps import and capture disabled during the first read and after a refusal, then enables them from a successful retry.
     prerequisites: [runner:node-test, dependency:playwright, browser:chromium]
     sideEffects: none
     isolation: { mode: none, cleanup: Each case closes its browser context; pages and answers are synthetic and served inside the browser with no network or server. }

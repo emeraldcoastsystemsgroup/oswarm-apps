@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com     | The audience view contract of this package's page (ADR-164 D6): the shared kit is loaded right after the theme bootstrap, the page boots the kit with exactly the audiences it provides and its own application name, the full-page start is gated on the kit's decision, the head block parses, and every read in it stays on this package's own routes (plus the framework connect list where the page already reads it). Static, no browser, no network.
  * 2   | maintainer@emeraldcoastsystemsgroup.com     | The Spaces family view asserted as behaviour over the package's REAL home-summary route (routes/home-summary.js loaded with only express stubbed and a stub pool, its answers JSON round-tripped as Express sends them). On open the view makes exactly one read, GET /api/spaces/home-summary, whose route only SELECTs the caller's own scans; the head block names no other Spaces route (the scan and scene lists run the orphaned-scan self-heal, an UPDATE; a scan's dimensions, scene, artifact and geometry each read the whole model file). The saved scans paint as plain stats (real spaces ready, practice rooms, being built, did not finish), a title ladder and tiles naming how each scan was made and where it stands, with no tile that opens or changes anything; a count the route could not check, a scan query it could not run, odd rows, signed out (the route's own 401), refused (403), the route's own 503, an unreadable answer and an unreachable server each read as what they are. The full page's main script and its connected-actions script are gated: under the view they bind nothing, read nothing, start no refresh and mount no offer; without it (or without the kit) they run.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | The full view binds retry while the audience view performs only its summary read.
  * -----------------------------------------------------------------------------
  * @module audience-view.test
  */
@@ -278,7 +279,7 @@ test('the main script is gated: under the view it binds, reads and starts nothin
   assert.ok(firstStatement(MAIN).startsWith(GATE), 'the script\x27s one statement carries the gate');
   assert.equal(MAIN.trimEnd().split('\n').pop(), '})();', 'the gated statement runs to the end of the script');
   assert.deepEqual(runMain('family'), { listeners: [], reads: [], timers: 0 });
-  const full = { listeners: ['submit', 'submit', 'click', 'click'], reads: ['GET /api/spaces/scans'], timers: 1 };
+  const full = { listeners: ['submit', 'submit', 'click', 'click', 'click'], reads: ['GET /api/spaces/scans'], timers: 1 };
   assert.deepEqual(runMain(null), full, 'the full page wires its forms and buttons, reads the scan list and starts the refresh');
   assert.deepEqual(runMain(undefined), full, 'a core without the shared kit runs the full page');
 });

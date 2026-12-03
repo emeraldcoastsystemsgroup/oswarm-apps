@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                     | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com     | ADR-169 L7, store half: the capture session reaches the upload. The two surfaces' own inline scripts run here against stand-ins for the browser (elements that record their listeners, a recording fetch, a FormData that keeps its fields, a storage that can be made to refuse). The guided capture page remembers the id of the session its telemetry carries, when the capture starts and again when it ends. The upload page names that session on the walk-through upload and on the import, forgets it once an upload has carried it, keeps it when the upload fails, and sends no session when the remembered one is older than two hours, unreadable, or the storage refuses. What the route does with the field is proven in tests/capture-anchor.core.test.js. Dependency-free `node --test` suite, matching the store CI contract.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Wait for the initial admitted scan read before exercising the upload and import controls.
  */
 'use strict';
 
@@ -37,6 +38,8 @@ function element(id) {
     querySelectorAll() { return []; },
     querySelector() { return null; },
     getAttribute() { return null; },
+    setAttribute() {},
+    removeAttribute() {},
     reset() { this.value = ''; this.files = []; },
     focus() {},
   };
@@ -100,6 +103,7 @@ function openUploadPage(storage, answer) {
 
 /** Choose a file on a form's input and submit the form. */
 async function submit(page, formId, inputId, filename) {
+  await settle();
   page.document.getElementById(inputId).files = [{ name: filename }];
   await page.document.getElementById(formId).listeners.submit({ preventDefault() {} });
   await settle();

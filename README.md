@@ -150,7 +150,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Little Monsters** | [`little-monsters/`](little-monsters/) | 1.9.11 | ready | SAT and ACT Study Lab with a shared question bank, private answer and timing history, progress dashboard, saved topic training, monster-taught lesson videos and a Jarvis study coach, plus class lectures, flashcards and tutoring. |
 | **Movies & TV** | [`movies/`](movies/) | 1.1.10 | ready | AI movies & TV concierge — search films and shows, see where they're streaming, watch trailers, get recommendations, build a watchlist, and find showtimes. |
 | **Get a Ride** | [`rides/`](rides/) | 1.5.11 | ready | AI Uber Rides concierge on a real map — set pickup and destination by pin or address, see the measured distance, compare ride types with labelled fare estimates, and hand off a ready deep link you confirm and pay in your own Uber app. |
-| **Spaces** | [`spaces/`](spaces/) | 0.10.2 | ready | Turn a real space into an explorable 3D scene. |
+| **Spaces** | [`spaces/`](spaces/) | 0.10.3 | ready | Turn a real space into an explorable 3D scene. |
 | **Spotify** | [`spotify/`](spotify/) | 1.1.10 | ready | AI music concierge — search your Spotify, see what's playing and your playlists, get recommendations from your taste, and build playlists on your account. |
 | **Travel** | [`travel/`](travel/) | 1.3.8 | ready | AI travel concierge (ADR-059) — search flights through Duffel, see an honest price read from the swarm's shared price history, watch routes for a fare drop, and book via a deep-link handoff. |
 | **Home Workspace** | [`workspace/`](workspace/) | 1.0.1 | ready | One home ribbon for Smart Home, Switchboard, Social, Intelligent Career, Storage and Video Studio. |

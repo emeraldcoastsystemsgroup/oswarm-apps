@@ -1131,7 +1131,7 @@
       "suite": "ai-home",
       "displayName": "Spaces",
       "description": "Turn a real space into an explorable 3D scene. Film a walkthrough (or import an iPhone/LiDAR/drone capture), walk the Gaussian splat in a WebGL viewer, get live \"walk/pan\" guidance while you film, and paint Wi-Fi coverage onto the map. Handheld, imported, or sim-drone capture \u2014 one 3D space.",
-      "version": "0.10.2",
+      "version": "0.10.3",
       "dependencies": {
         "apps": [],
         "tools": [],
