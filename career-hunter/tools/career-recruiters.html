@@ -10,6 +10,7 @@
   4 | maintainer@emeraldcoastsystemsgroup.com | Career opens as its own application: load the page frame (career-frame.js and its stylesheet), which draws Career's top bar and takes the whole window when the page is the top window or the cockpit frames it.
   2 | maintainer@emeraldcoastsystemsgroup.com | Sweep 10: in a fresh conversation the concierge answered "Which recruiter did I just add?" with "not visible in the current view" while the row sat at the end of a long list, beyond what its screen snapshot carries, and nothing on the screen said which row was new (the "Added" toast lasts two seconds). The All view names the latest added recruiter and its bucket above the list (the highest id, so it survives a reload). Guard: tests/recruiters-latest.test.cjs.
   12 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27, review of Store 1300: an agency card says "of N in the roles the job list follows", not "in your kind of work": the count is the shared job list's tracked roles (target_role), the installation's lane, not the person's own record.
+  11 | maintainer@emeraldcoastsystemsgroup.com | 1.80.33, CAR-6 part 3: each entry in Your list shows Messages (N): the mail and LinkedIn messages and notices linked to that recruiter, newest first, each in two lines (when, kind and subject; then its first words) with Open in Gmail or Open in LinkedIn.
   10 | maintainer@emeraldcoastsystemsgroup.com | 1.80.32, CAR-6 part 2: New this week opens with Find recruiters: Find recruiters now (the web search from the person's own record and area, up to 20 new people a run, each with an intro note when the link check holds), Find recruiters for me every week (off until they turn it on; turning it on also turns on their own weekly job), what the last run did, and in plain words that Career searches the web, never inside LinkedIn, and a LinkedIn profile a search names is only a link for them to open. An installation that cannot search says so. Found people show their role, place, profile link and where they were found.
   9 | maintainer@emeraldcoastsystemsgroup.com | 1.80.31, CAR-6 part 1 (Add a recruiter stays the one filled button: Save and Copy note are ordinary buttons, and Your note waits until the list has someone in it): Your list opens with Your note: the résumé link the note ends with and its check (Check my link reads it through the installation when it can; otherwise Open my link and It shows my current résumé), the travel told to recruiters, the sentence of what the person is open to, and in plain words that Career does not search, connect or send inside LinkedIn and no automation reads LinkedIn pages (its User Agreement 8.2). Each entry has Intro note: Write note (from the person's own record and criteria, refused until the link's check holds), the note in a 300-character box with its count, Copy note, Open profile and Save my wording. Nothing is sent.
   8 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27, plan 2026-12-01 sections 4.1 and 4.2: New this week starts with the recruiter messages the mail check filed (GET /recruiter-leads): "LinkedIn message from <name>" with Open in LinkedIn, or "E-mail from <name>" with Open in Gmail, each with Add to my list and Not a lead. Import a list also takes the messages file of the person's LinkedIn data export. Nothing is sent.
@@ -62,6 +63,8 @@
   .intro textarea, #noteSettings input, #noteSettings select { width:100%; font:inherit; font-size:15px; padding:8px; border:1px solid var(--ds-line-control); border-radius:var(--ds-radius-m); background:var(--ds-surface); color:var(--ds-ink); }
   .intro textarea { min-height:120px; } .intro .count { font-size:13px; color:var(--ds-ink-2); } .intro .count.over { color:var(--ds-bad); }
   .intro .acts, #noteSettings .acts { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; } .intro .acts > *, #noteSettings .acts > * { min-height:44px; display:inline-flex; align-items:center; }
+  .msgs { flex-basis:100%; font-size:14px; } .msgs summary { min-height:44px; display:flex; align-items:center; cursor:pointer; color:var(--ds-accent-ink); }
+  .msgitem { padding:6px 0; border-top:1px solid var(--ds-edge); overflow-wrap:anywhere; } .msgitem a { display:inline-flex; min-height:44px; align-items:center; color:var(--ds-accent-ink); }
   .intro .msg, #noteSettings .msg { font-size:14px; color:var(--ds-ink-2); margin:6px 0 0; } .msg.bad { color:var(--ds-bad); }
   #noteSettings { margin:0 0 14px; } .wrap.is-empty #noteSettings { display:none; } #noteSettings .ck-field { display:grid; gap:4px; margin:8px 0; }
   .toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--ds-surface); border:1px solid var(--ds-edge); border-radius:9px; padding:9px 15px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; } .toast.show { opacity:1; } .toast.err { border-color:var(--ds-bad); color:var(--ds-bad); }
@@ -155,8 +158,13 @@ function row(r){
     <input class="note" value="${esc(r.next_action||'')}" placeholder="Next action" aria-label="Next action for ${esc(r.firm)}" data-field="next_action">
     <div class="rowtail"><select aria-label="Status of ${esc(r.firm)}" data-field="status">${opts}</select>
     <button class="ck-icon" type="button" aria-haspopup="menu" aria-label="More for ${esc(r.firm)}" data-menu="${r.id}">⋯</button></div>
-    ${introPanel(r)}
+    ${messagesPanel(r)}${introPanel(r)}
   </div>`;
+}
+/** The messages linked to this recruiter: two lines each, with where to open it. */
+function messagesPanel(r){
+  const items=r.messages||[]; if(!items.length) return '';
+  return `<details class="msgs" data-messages="${r.id}"><summary>Messages (${items.length})</summary>${items.map(m=>`<div class="msgitem" data-message="${esc(m.id)}"><div><b>${esc(m.summary[0])}</b></div><div>${esc(m.summary[1])}</div>${m.link?`<a href="${esc(m.link)}" target="_blank" rel="noopener">${/linkedin\.com/.test(m.link)?'Open in LinkedIn':'Open in Gmail'}</a>`:''}</div>`).join('')}</details>`;
 }
 /** The entry's intro note: Write note, the note with its count, Copy note, Open profile and Save my wording. */
 function introPanel(r){

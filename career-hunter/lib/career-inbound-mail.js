@@ -1,6 +1,7 @@
 /**
  * CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.27, plan 2026-12-01 "Career's mail matching, LinkedIn messages and signing in", sections 4.1 M6 and 4.2 (a) (the owner's decisions: recruiter and agency messages in his mailbox may be read by Career, and it sends nothing; LinkedIn pages are read by no automation). Messages from other places reach the person's Recruiters as leads, from a list of sources, not code per source: LinkedIn's own "new message" and InMail e-mails, kept only when the mail's own authentication says linkedin.com sent it (DKIM and DMARC pass) and it links to a LinkedIn conversation; and a person's own e-mail about a role, an interview or a call that fits none of the person's applications (no no-reply sender, no mailing list, no job board's alert). A lead records who wrote, the subject, the preview the mail carries and where to open it. Nothing replies, marks anything read, opens LinkedIn or creates an application.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.33, CAR-6 part 3 (the owner, 2026-12-01: "Any comms with the recruiter over email would be referenced and summarized and maybe linked"): two more kinds of message are kept, for the recruiters already in the person's list (the check hands them in as `kept`): any mail from a kept recruiter's own address (a third source, `from:` those addresses, whatever its words), and LinkedIn's own notification mails (signed by linkedin.com, as before) whose subject names a kept recruiter in full ("<name> accepted your invitation"), kept with no link of LinkedIn's. Both are filed as `linked`, never as new leads, and show on that recruiter's entry. Sends nothing; no LinkedIn page is opened.
  */
 'use strict';
 
@@ -15,6 +16,8 @@ const BOARD_DOMAINS = /(?:^|\.)(?:indeed\.com|ziprecruiter\.com|dice\.com|glassd
 const NOT_A_PERSON = /^(?:no-?reply|do-?not-?reply|notifications?|alerts?|jobs?|careers?|talent-?community|newsletters?|marketing|info|support|hello|team|news|updates|mailer-daemon|postmaster)\b/i;
 const ROLE_WORDS = /\b(?:role|roles|position|positions|opportunity|opportunities|opening|openings|requisition|contract|full[- ]time|w-?2|c2c|hiring)\b/i;
 const CONTACT_WORDS = /\b(?:interview|call|chat|connect|speak|talk|resume|résumé|background|experience|interested|availability|available|rate)\b/i;
+/** The most kept addresses one search names. */
+const KEPT_ADDRESSES = 30;
 const MESSAGING_LINK = /https:\/\/(?:www\.)?linkedin\.com\/(?:comm\/)?messaging\/thread\/([A-Za-z0-9_=-]{4,200})/;
 
 /** The sources, each a row: its Gmail search and how one of its messages becomes a lead (or not). */
@@ -52,16 +55,49 @@ function fromLinkedIn(message) {
 }
 
 /** @description A LinkedIn "new message" or InMail e-mail as a lead, or null. The link keeps only the conversation's path. */
-function linkedInLead(message, text) {
+function linkedInLead(message, text, context) {
   if (!fromLinkedIn(message)) return null;
   const thread = text.match(MESSAGING_LINK);
-  if (!thread) return null;
   const subject = header(message, 'subject');
+  if (!thread) return noticeLead(subject, context);
   const named = sender(message).name.replace(/\s+via LinkedIn$/i, '').trim();
   const fromSubject = subject.match(/^(?:New message from |)(.+?)(?: sent you a (?:new )?message| just messaged you|:)/i)?.[1];
   const name = (!/^linkedin\b/i.test(named) && named) || (fromSubject || '').trim();
   if (!name) return null;
   return { name: name.slice(0, 120), subject: subject.slice(0, 200), link: `https://www.linkedin.com/messaging/thread/${thread[1]}/` };
+}
+
+/** @description Words as names are compared: plain ASCII, lower case, single-spaced. */
+function nameKey(name) {
+  return String(name || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z' -]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** @description A LinkedIn notification whose subject names a kept recruiter in full, kept with no link of LinkedIn's; else null. */
+function noticeLead(subject, context) {
+  const words = ` ${nameKey(subject)} `;
+  const who = (context?.kept || []).find((kept) => nameKey(kept.name).includes(' ') && words.includes(` ${nameKey(kept.name)} `));
+  return who ? { name: who.name.slice(0, 120), subject: subject.slice(0, 200), link: null, kind: 'notice', linked: true } : null;
+}
+
+/** @description Any mail from the address of a recruiter already in the list, whatever its words; else null. */
+function keptLead(message, text, context) {
+  const who = sender(message);
+  const kept = (context?.kept || []).find((entry) => entry.email && entry.email === who.address);
+  if (!kept || who.address === context.mailbox || context.isApplicationReply(message)) return null;
+  return { name: (who.name || kept.name || who.address).slice(0, 120), email: who.address, subject: header(message, 'subject').slice(0, 200),
+    link: message.threadId ? `https://mail.google.com/mail/u/0/#all/${encodeURIComponent(message.threadId)}` : null, linked: true };
+}
+
+/**
+ * @description The sources one check reads: LinkedIn's mail, mail from the kept recruiters' own addresses (when any), then
+ * people's own mail about a role.
+ * @param {Array<{name:string, email:string}>} kept The recruiters already in the person's list.
+ * @returns {Array<object>} Sources, as SOURCES.
+ */
+function sourcesFor(kept) {
+  const addresses = [...new Set((kept || []).map((entry) => entry.email).filter((email) => /^[^\s@()"]+@[^\s@()"]+$/.test(email || '')))].slice(0, KEPT_ADDRESSES);
+  const own = addresses.length ? [{ id: 'kept', label: 'E-mail', query: `from:(${addresses.join(' OR ')})`, read: keptLead }] : [];
+  return [SOURCES[0], ...own, SOURCES[1]];
 }
 
 /** @description A person's own e-mail about a role, an interview or a call, or null: no system sender, list, board or own mail. */
@@ -96,8 +132,9 @@ function leadOf(source, message, content, context) {
   const found = source.read(message, text, context);
   const at = Number(message.internalDate);
   if (!found || !Number.isFinite(at)) return null;
-  return { id: String(message.id), source: source.id, label: source.label, ...found, preview: String(message.snippet || '').slice(0, 240),
-    date: new Date(at).toISOString(), state: 'new' };
+  const { linked, ...lead } = found;
+  return { id: String(message.id), source: source.id === 'kept' ? 'mail' : source.id, label: lead.kind === 'notice' ? 'LinkedIn notice' : source.label,
+    ...lead, preview: String(message.snippet || '').slice(0, 240), date: new Date(at).toISOString(), state: linked ? 'linked' : 'new' };
 }
 
 /**
@@ -112,14 +149,15 @@ async function readSources(options) {
   const seen = new Set(state.seen.concat(state.leads.map((lead) => lead.id)));
   let added = 0;
   try {
-    for (const source of SOURCES) {
+    const sources = sourcesFor(options.kept);
+    for (const source of sources) {
       const q = `after:${after} ${source.query}`;
       const list = await options.api(`messages?maxResults=${PER_SOURCE}&q=${encodeURIComponent(q)}&fields=messages(id%2CthreadId)`);
       for (const row of list.messages || []) {
         if (seen.has(row.id)) continue;
         const message = await options.api('messages/' + encodeURIComponent(row.id) + '?format=full', true);
         // Each message is tried by every source, so one a source's search also finds is never lost to another.
-        const lead = message && SOURCES.map((each) => leadOf(each, message, options.content, options)).find(Boolean);
+        const lead = message && sources.map((each) => leadOf(each, message, options.content, options)).find(Boolean);
         if (lead) { state.leads.push(lead); added++; }
         seen.add(row.id); state.seen.push(row.id);
       }
@@ -141,8 +179,8 @@ function writeLeads(fs, file, state) {
 
 /** @description The leads a person sees: newest first, without the bookkeeping. */
 function publicLeads(state) {
-  return state.leads.slice().reverse().map(({ id, source, label, name, email, firm, subject, preview, link, date, state: s }) =>
-    ({ id, source, label, name, email: email || null, firm: firm || null, subject, preview, link: link || null, date, state: s }));
+  return state.leads.slice().reverse().map(({ id, source, label, kind, name, email, firm, subject, preview, link, date, state: s }) =>
+    ({ id, source, label, kind: kind || 'message', name, email: email || null, firm: firm || null, subject, preview, link: link || null, date, state: s }));
 }
 
-module.exports = { FILE, SOURCES, readSources, readLeads, writeLeads, publicLeads, fromLinkedIn, linkedInLead, personLead, sender };
+module.exports = { FILE, SOURCES, sourcesFor, keptLead, noticeLead, nameKey, readSources, readLeads, writeLeads, publicLeads, fromLinkedIn, linkedInLead, personLead, sender };

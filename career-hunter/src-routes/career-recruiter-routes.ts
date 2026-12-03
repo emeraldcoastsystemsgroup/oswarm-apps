@@ -7,6 +7,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com   | The tracker opens the caller's own database alone (recruiters never read the shared corpus), and the first write creates it with the engine's own per-user schema (engine/jobhunter/db.py USER_SCHEMA). Add recruiter answered 404 {error:'no data'} for anyone who had not ingested a resume, because openUserDb returns null until the corpus AND the per-user database exist. Guard: tests/career-recruiter-first-write.test.mjs.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27, plan 2026-12-01 sections 4.1 M6 and 4.2 (a) and (c): GET /recruiter-leads lists the recruiter messages the mail check filed (LinkedIn message mails and people's own mail about a role), POST /recruiter-leads/:id adds one to the list or sets it aside (Not a lead); POST /recruiter-import-linkedin takes the messages file of the person's LinkedIn data export once and keeps the conversations that read as recruiters as past contacts. Nothing is sent, nothing on LinkedIn is opened.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01 (first slice): GET /recruiter-agencies lists the staffing agencies in the shared job list with their roles in the person's area and the posting each was found through; POST /recruiter-import takes a pasted or uploaded list once, duplicates merged by firm and e-mail; an entry carries where it came from (one kept before reads as its month's list, "June list"), what it places and the person's own jobs at that firm; marking one Contacted sets a follow-up 7 days on unless a date is given. Nothing is sent.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.80.33, CAR-6 part 3: GET /recruiters gives each entry its messages: the mail and LinkedIn messages and notices the mail check kept that are from its own e-mail address or name it in full, newest first, each with a two-line summary and where to open it (lib/career-recruiter-messages.js). Reads only.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.80.31, CAR-6 part 1: openRecruiterDb is exported for the intro note routes (career-recruiter-outreach-routes), which write the note on the caller's own entry.
  * 3 | maintainer@emeraldcoastsystemsgroup.com   | UX audit 2026-11-06 (grade F): after a status change every list answered 500 "unable to open database file" (production journal 05:24:25Z-05:24:47Z, principal admin) and the screen showed 0 of 18 firms. The tracker was the one Career reader that opened a person's store plainly read-only: a store whose header still says WAL (the engine writes in WAL and only switches back at exit) cannot create its -shm on the kernel's read pin. Reads now open it the way openUserDb does (immutable when the owner mount holds no pending WAL), and a tracker write leaves the file in rollback-journal mode so the generation it publishes opens anywhere. Guard: tests/career-recruiter-read-after-write.test.mjs.
  */
@@ -28,6 +29,7 @@ const sources = require('../lib/career-recruiter-sources');
 const store = require('../lib/career-recruiter-store');
 const inbound = require('../lib/career-inbound-mail');
 const exported = require('../lib/career-linkedin-messages');
+const linked = require('../lib/career-recruiter-messages');
 const logger = createChildLogger({ module: 'career-recruiter-routes' });
 const RECRUITER_FIELDS = new Set([
   'firm', 'bucket', 'website', 'contact_name', 'contact_role', 'contact_link', 'channel',
@@ -127,8 +129,9 @@ function listRecruiters(req: Request, res: Response): void {
       "SELECT COALESCE(NULLIF(status,''),'(none)') AS status, COUNT(*) AS n " +
       "FROM recruiter_firms GROUP BY COALESCE(NULLIF(status,''),'(none)') ORDER BY n DESC",
     ).all();
-    const jobs = ownJobs(userSub);
+    const jobs = ownJobs(userSub), kept = keptMessages(userSub);
     for (const row of recruiters as Record<string, unknown>[]) {
+      row.messages = linked.messagesFor(row, kept);
       row.source_label = sources.sourceLabel(row);
       row.jobs = jobs.get(sources.firmKey(row.firm)) || [];
     }
@@ -137,6 +140,16 @@ function listRecruiters(req: Request, res: Response): void {
     logger.error({ err, userSub }, 'career recruiters list failed');
     res.status(500).json({ error: 'read failed' });
   } finally { try { db.close(); } catch (err) { logger.warn({ err }, 'recruiter database close failed'); } }
+}
+
+/** Every message the mail check kept for the caller, or none when they cannot be read now. */
+function keptMessages(userSub: string): Array<Record<string, unknown>> {
+  try {
+    return inbound.readLeads(fs, path.join(userPaths(userSub).userDir, inbound.FILE)).leads;
+  } catch (err) {
+    logger.warn({ err, userSub }, 'recruiter messages unavailable');
+    return [];
+  }
 }
 
 /** The caller's own jobs by firm, or none when the store or the job list cannot be read now. */

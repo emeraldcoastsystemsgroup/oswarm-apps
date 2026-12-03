@@ -185,6 +185,7 @@
 # 176 | maintainer@emeraldcoastsystemsgroup.com | Register plan 2026-12-01 sections 4.1 and 4.2 (recruiter messages reach Career): recruiter-messages.
 # 178 | maintainer@emeraldcoastsystemsgroup.com | Register CAR-6 part 1 (the intro note a person sends a recruiter): recruiter-intro-note.
 # 179 | maintainer@emeraldcoastsystemsgroup.com | Register CAR-6 part 2 (Find recruiters now and the weekly run): recruiter-find.
+# 183 | maintainer@emeraldcoastsystemsgroup.com | Register CAR-6 part 3 (a recruiter's mail and LinkedIn notices linked on their entry): recruiter-linked-messages.
 version: 1
 cases:
   - id: keyword-search-relevance
@@ -2040,6 +2041,21 @@ cases:
       - Marking a recruiter Contacted records today and sets a follow-up 7 days on that Home names on its day; a date given is kept.
       - Keeping an agency adds it once from the job list. The page shows the agencies with the posting each came from and the June list; Home says 2 new recruiters in your area.
       - Recruiters is its own section of the bar, next to My jobs.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close Chromium and remove the temporary store root."}
+    limits: {timeoutMs: 120000, maxMemoryMb: 768}
+    installation: never
+  - id: recruiter-linked-messages
+    name: A recruiter's mail and LinkedIn's notices about them are linked on their entry with a two-line summary
+    purpose: CAR-RECRUITER-LINKED-001 runs the real mail check over a scripted mailbox (every call a GET) and the real compiled recruiter routes on a real per-person SQLite store, the linker over invented messages, then the shipped Recruiters page in Chromium.
+    level: integration
+    runner: {kind: node-test, scope: package, files: [tests/career-recruiter-linked-messages.test.mjs]}
+    expected:
+      - Mail from a kept recruiter's own address is kept whatever its words, and LinkedIn's signed notice naming a kept recruiter in full is kept with no link of LinkedIn's, both as linked and never as new leads; a look-alike notice and one naming a stranger are not kept.
+      - Each entry lists its own messages newest first with two lines (when, kind and subject; then its first sentences without the greeting) and where to open them; an entry added later links the mail that came before it.
+      - Messages link by e-mail or full name only (accents and case ignored), never by a one-word name or a message set aside, at most five; a summary stays within 160 characters.
+      - An entry shows Messages (N) with its two lines and Open in Gmail at phone and desktop widths.
     prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Close Chromium and remove the temporary store root."}
