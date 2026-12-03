@@ -9,6 +9,7 @@
 # 5 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 split: register review-views (Brief by default with Develop this idea sending the brief to the concierge, the de-duplicated Capability directory with search and a suite filter).
 # -----------------------------------------------------------------------------
 # 6 | maintainer@emeraldcoastsystemsgroup.com | Verify the standalone review carries its draft into the Cockpit.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | Register the signed-in Native proposal and follow-up browser case.
 version: 1
 cases:
   - id: audience-view
@@ -103,4 +104,30 @@ cases:
       mode: none
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: native-proposal-browser
+    name: Develop a complete proposal and revisit its follow-up
+    purpose: Verify the ordinary operator flow from the standalone brief to the Capability Ideator concierge with deterministic loopback inference on disposable Native.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/ideator-native-proposal-browser.mjs
+    expected:
+      - APP-IDEATOR-NATIVE-PROPOSAL-001 labels the standalone navigation Open in Cockpit and preserves the full brief. Develop this idea then sends it once to the selected concierge.
+      - The complete proposal includes its trigger, outcome, workflow, dependencies and measure. A coordinator approving the proposed workflow stays part of the draft and creates no approval prompt.
+      - A follow-up uses the retained proposal context, and both answers reopen after reload. A separate non-operator cannot open this operator application or read the saved answer.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-operator-and-loopback-inference
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser sessions and retire the temporary database, token journal and loopback inference process.
+    limits:
+      timeoutMs: 145000
     installation: never

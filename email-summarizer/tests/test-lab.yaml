@@ -411,3 +411,31 @@ cases:
       mode: none
     limits: { timeoutMs: 15000, maxMemoryMb: 256 }
     installation: never
+
+  - id: native-my-day-cache-browser
+    name: Reopen My Day and keep the saved summary during a failed refresh
+    purpose: Exercise the signed-in full My Day page with one synthetic mailbox message and a bounded local writer.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/email-native-cached-digest-browser.mjs
+    expected:
+      - EMAIL-NATIVE-MY-DAY-CACHE-001 uses the first generated summary and seals it through Native.
+      - Reopening My Day displays the exact saved text without a POST to the writer.
+      - A deliberately refused refresh gives visible feedback and keeps the same saved text. A separate person has no cached summary.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-demo-mail
+      - fixture:loopback-synthetic-inference
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser contexts and retire the writer, temporary database and session journal.
+    limits:
+      timeoutMs: 120000
+    installation: never

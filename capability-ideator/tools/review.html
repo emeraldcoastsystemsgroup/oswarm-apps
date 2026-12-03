@@ -8,6 +8,7 @@
     are de-duplicated chips with their target application, and Use in a brief fills the composer and opens Brief.
     The 6,700px table of repeated action strings and its 43 identical buttons are gone; sort headers are 44px.
   2 | maintainer@emeraldcoastsystemsgroup.com | Keep the standalone brief and open the Cockpit that can actually send it.
+  3 | maintainer@emeraldcoastsystemsgroup.com | Name standalone navigation separately from the Cockpit send action.
 --><html lang="en" data-theme="midnight"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Capability Ideator</title><link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
 <script src="/shared/ui/js/surface-theme.js"></script>
 <!-- Audience view (ADR-164 D6). The Business shells open this page with ?audience=company: the signed-in account's
@@ -128,7 +129,7 @@
 @media(max-width:640px){main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}header h1{font-size:26px}.view-bar{position:fixed;left:0;right:0;bottom:0;z-index:20;margin:0;height:calc(56px + env(safe-area-inset-bottom,0px));padding:0 72px env(safe-area-inset-bottom,0px) 8px;border-top:1px solid var(--border);border-bottom:0;background:var(--bg-primary,#10131e)}.view-tab{flex:1;flex-direction:column;justify-content:center;gap:2px;min-height:56px;padding:0 4px;font-size:12px;border-bottom:0;border-top:2px solid transparent}.view-tab[aria-selected=true]{border-top-color:var(--accent)}.brief-actions .primary{flex:1 1 100%}.dir-tools{grid-template-columns:1fr}.dir-head{flex-wrap:wrap}.dir-head>button:last-child{flex:1 1 100%}}
 </style><script src="/ui/kernel/table.js" defer></script></head><body><main><header><div class="eyebrow">Tools for better business processes</div><h1>AI Capability Ideator</h1><p class="hint">Shape the next brief and develop it with the concierge, or find an installed application's actions in the directory.</p></header>
 <nav class="view-bar" role="tablist" aria-label="Capability Ideator views"><button type="button" class="view-tab" role="tab" id="tab-brief" data-view="brief" aria-controls="view-brief" aria-selected="true"><span aria-hidden="true">✎</span><span>Brief</span></button><button type="button" class="view-tab" role="tab" id="tab-directory" data-view="directory" aria-controls="view-directory" aria-selected="false"><span aria-hidden="true">☷</span><span>Capability directory</span></button></nav>
-<section class="view" id="view-brief" role="tabpanel" aria-labelledby="tab-brief"><div class="layout"><section class="panel" id="composer"><h2>Your next brief</h2><label>Title<input id="title" maxlength="120" placeholder="What should happen next?"></label><label>Brief<textarea id="notes" maxlength="2000" placeholder="Describe the business process: what starts it, what should come out, and what is missing."></textarea></label><label>Source link<input id="sourceUrl" type="url" maxlength="2000"></label><div class="brief-actions"><button type="button" class="primary" id="develop">Develop this idea</button><button type="button" id="saveDraft">Save draft</button></div><div class="connected-app-actions"></div><p id="status" role="status" aria-live="polite"></p><p class="hint">Develop this idea sends the brief to the concierge, which answers in its panel. Save draft keeps the brief on this device.</p></section><section class="panel"><h2>Recorded work</h2><div id="metrics" aria-label="Saved work metrics"></div><div id="records">Loading saved evidence…</div><button id="refresh">Refresh evidence</button></section></div></section>
+<section class="view" id="view-brief" role="tabpanel" aria-labelledby="tab-brief"><div class="layout"><section class="panel" id="composer"><h2>Your next brief</h2><label>Title<input id="title" maxlength="120" placeholder="What should happen next?"></label><label>Brief<textarea id="notes" maxlength="2000" placeholder="Describe the business process: what starts it, what should come out, and what is missing."></textarea></label><label>Source link<input id="sourceUrl" type="url" maxlength="2000"></label><div class="brief-actions"><button type="button" class="primary" id="develop">Develop this idea</button><button type="button" id="saveDraft">Save draft</button></div><div class="connected-app-actions"></div><p id="status" role="status" aria-live="polite"></p><p class="hint" id="developHint">Develop this idea sends the brief to the concierge, which answers in its panel. Save draft keeps the brief on this device.</p></section><section class="panel"><h2>Recorded work</h2><div id="metrics" aria-label="Saved work metrics"></div><div id="records">Loading saved evidence…</div><button id="refresh">Refresh evidence</button></section></div></section>
 <section class="view" id="view-directory" role="tabpanel" aria-labelledby="tab-directory" hidden><section class="panel"><h2>Capability directory</h2><div class="dir-tools"><input id="dirSearch" type="search" placeholder="Search applications and actions" aria-label="Search the directory" autocomplete="off"><select id="dirSuite" aria-label="Suite"><option value="">All suites</option></select></div><div id="loadedApps">Checking loaded applications…</div><p class="hint"><a href="/workflow-studio/" target="_blank" rel="noopener">Open Workflow Studio</a> to run the existing Capability Ideation workflow.</p></section></section></main><script type="module">
 import {receiveHandoff} from '/cockpit/js/app-handoff.js';
 import {mountConnectedActions} from '/cockpit/js/app-workflows.js';
@@ -144,6 +145,13 @@ for(const id of ['brief','directory'])document.querySelector('#tab-'+id).addEven
 setView(/(^|[#&])view=directory\b/.test(location.hash)?'directory':'brief');
 // No route stores a brief (routes/: review, home-summary, package-smoke), so Save draft keeps it on this device.
 const DRAFT='capability-ideator-brief-draft';
+const standalone = window.parent === window;
+const develop = document.querySelector('#develop');
+if (standalone) {
+  develop.textContent = 'Open in Cockpit';
+  document.querySelector('#developHint').textContent =
+    'Open in Cockpit keeps this brief ready to send. In Cockpit, choose Develop this idea. Save draft keeps the brief on this device.';
+}
 const briefText=()=>[
   'Develop this business process idea into a capability proposal: the trigger, the expected outcome, the tools or integrations it needs, the connections to review and how to measure success.',
   'Write the complete proposal in this reply. Mark missing information as an assumption or an open question.',
@@ -159,11 +167,11 @@ function keepBrief() {
 }
 function developIdea() {
   if (!notes.value.trim()) {
-    status.textContent='Write the brief first, then press Develop this idea.';
+    status.textContent='Write the brief first.';
     notes.focus();
     return;
   }
-  if (window.parent === window) {
+  if (standalone) {
     if (keepBrief()) window.location.assign('/cockpit/?app='+app);
     else status.textContent='This browser could not keep the draft. Copy your brief before opening Capability Ideator in Cockpit.';
     return;
@@ -171,7 +179,7 @@ function developIdea() {
   window.parent.postMessage({type:'app-ask', app, text:briefText()}, window.location.origin);
   status.textContent='Sent to the concierge. Its answer appears in the concierge panel.';
 }
-document.querySelector('#develop').addEventListener('click',developIdea);
+develop.addEventListener('click',developIdea);
 document.querySelector('#saveDraft').addEventListener('click',()=>{
   status.textContent=keepBrief()?'Draft saved on this device.':'This browser would not keep the draft.';
 });

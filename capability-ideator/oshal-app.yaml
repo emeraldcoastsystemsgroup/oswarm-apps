@@ -4,6 +4,7 @@
 # 3 | maintainer@emeraldcoastsystemsgroup.com | 1.1.8: UX audit split (capability-ideation--capability-ideation-review): Brief by default, the composer first with one primary Develop this idea that sends the brief to the concierge and Save draft on this device; the Capability directory lists each application once with de-duplicated action chips, a search and a suite filter, and Use in a brief.
 # 4 | maintainer@emeraldcoastsystemsgroup.com | 1.1.9: the review page's buttons are on the design standard's scale (docs/ux/design-standard.md §4.1; Roger F14, 2026-11-06: "not following the general sizing of objects"): body-size labels at 600 (15px on a desktop with a fine pointer), 44px tall with 16px sides, radius m, a solid secondary fill with the control edge, and the label on one line, so a button hugs its label instead of wrapping into a two-line bubble.
 # 5 | maintainer@emeraldcoastsystemsgroup.com | 1.1.10: preserve standalone drafts on the way to Cockpit and request a proposal in the reply.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.1.11: label the standalone action Open in Cockpit and register the signed-in Native proposal and follow-up replay.
 name: capability-ideator
 suite: ai-engineering
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -20,7 +21,7 @@ displayName: Capability Ideator
 description: >-
   Discover sourced tools and integration opportunities for business processes, grounded in installed applications and
   explicit connection requirements.
-version: 1.1.10
+version: 1.1.11
 testing:
   version: 1
   catalog: tests/test-lab.yaml

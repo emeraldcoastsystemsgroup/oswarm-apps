@@ -4,6 +4,7 @@
  * SEQ | AUTHOR | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Guard safe HTML link and attachment metadata extraction on GET /api/email/message/:id (Gmail multipart, HTML-only, security/hygiene bounds, MIME attachments, Outlook Graph HTML body, and communications-bot manifest/persona contract).
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Keep the tool and persona assertions independent of the package release number.
  */
 'use strict';
 
@@ -290,7 +291,6 @@ test('Outlook / Graph HTML body extracts plain body and safe links', async () =>
 test('manifest and communications-bot persona document email-message links and attachments', () => {
   const manifest = yaml.load(fs.readFileSync(path.join(ROOT, 'oshal-app.yaml'), 'utf8'));
   const persona = yaml.load(fs.readFileSync(path.join(ROOT, 'personas', 'email-summarizer.yaml'), 'utf8'));
-  assert.equal(manifest.version, '1.8.2');
   const tool = manifest.tools.find((t) => t.name === 'email-message');
   assert.ok(tool);
   assert.match(`${tool.description} ${tool.usageInstructions}`, /\blinks\b/i);

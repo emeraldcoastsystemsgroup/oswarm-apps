@@ -11,6 +11,7 @@
  *   and suite filter, and Use in a brief filling the composer and opening Brief.
  *
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Exercise standalone navigation, draft retention, and storage failure.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Assert the standalone action and sending instructions match the navigation.
  * Runs the page's module script (imports stripped, top-level await as an async function body) over a small fake DOM.
  */
 'use strict';
@@ -97,8 +98,13 @@ test('Develop this idea sends the brief to the concierge; an empty brief is refu
   assert.match(r.q('#status').textContent, /Sent to the concierge/);
 });
 
-test('standalone Develop keeps the exact draft and opens the real Cockpit without a false send receipt', async () => {
+test('Open in Cockpit keeps the exact standalone draft for the next send action', async () => {
   const r = await run({ standalone: true });
+  assert.equal(r.q('#develop').textContent, 'Open in Cockpit');
+  assert.match(r.q('#developHint').textContent, /In Cockpit, choose Develop this idea/);
+  r.q('#develop').fire('click');
+  assert.equal(r.q('#status').textContent, 'Write the brief first.');
+  assert.deepEqual(r.navigated, []);
   r.q('#title').value = 'Reading checklist';
   r.q('#notes').value = 'Use two fictional book notes.';
   r.q('#sourceUrl').value = 'https://example.test/reading-notes';

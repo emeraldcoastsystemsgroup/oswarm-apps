@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Native-port contract: the package declares something runnable (the platform left only an inert declaration that opened nothing). Every workflow phase and the concierge name a bot this package declares or imports, every declared bot is inline with a persona file inside the package that answers in plain prose and teaches no shell, CLI script, workspace path or platform HTTP call, and no screen points at a platform-only route.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | The only route a ported package may declare is the store's canonical service-authenticated readiness route, byte-identical to the reviewed brand-graphics module; any other route module (a platform TypeScript port) is still refused.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | The app owns the persona for its person-scoped concierge and proposal workflow.
  */
 'use strict';
 const { test } = require('node:test');
@@ -60,4 +61,15 @@ test('no screen points at a platform-only route', () => {
   for (const tile of manifest.ui?.static || []) {
     assert.ok(!PLATFORM_ONLY.some(prefix => tile.iframeUrl.startsWith(prefix)), tile.iframeUrl);
   }
+});
+
+test('the person-scoped workflow and Cockpit use the package’s own proposal concierge', () => {
+  assert.equal(manifest.scope, 'person');
+  const bot = manifest.bots.find(bot => bot.name === manifest.chatBot);
+  assert.ok(bot, 'the person can use a bot owned by this package');
+  assert.equal(manifest.workflow.phases[0].bot, bot.name);
+  assert.deepEqual(imported, []);
+  const persona = yaml.load(fs.readFileSync(path.join(root, bot.persona), 'utf8'));
+  assert.equal(persona.scope, 'user');
+  assert.equal(persona.authorizations, undefined);
 });

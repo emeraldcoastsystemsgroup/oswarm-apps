@@ -11,6 +11,7 @@
 # 7 | maintainer@emeraldcoastsystemsgroup.com | 0.5.0 (lane QUANTLIB1; Roger 2026-11-17: "does the quant have finance books and finance research papers loaded in its rag"): Print owns the quant library shelf `quant-library` (tenant, rag.bot) whose audience is Intelligent Trades' trading-concierge (optional dependency + bot import), so the quant reads it through the engine's knowledge rail (kernel K1, db68776d). The curated shelf source is shelves/quant-library/ (works.json with every licence read at build time, documents.jsonl passages that each start with their citation line); scripts/load-shelf.mjs files it through Print's own intake and approval, re-runnable. No route, schedule, migration or authorization.yaml change.
 # 8 | maintainer@emeraldcoastsystemsgroup.com | 0.5.2: ordinary Send to routes through the owner-bound native Word reader.
 # 9 | maintainer@emeraldcoastsystemsgroup.com | 0.5.3: register private filing and the destination-result test suite.
+# 10 | maintainer@emeraldcoastsystemsgroup.com | 0.5.4: register a disposable browser case for private filing and Jarvis retrieval.
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — Print Ingest
 #
@@ -43,7 +44,7 @@ description: >-
   paper. Everything lands in one inbox with a recommended filing — a bot's corpus, the
   swarm's shared knowledge, or private to you — and nothing is written until you
   approve it. It cannot print to a home or office printer.
-version: 0.5.3
+version: 0.5.4
 
 # ADR-139 wave 1 — "Send to…" destination: any document becomes a print-inbox intake
 # (extracted to text on the kernel rail, then the normal dedupe/rules/approval queue).

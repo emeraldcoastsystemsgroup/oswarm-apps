@@ -171,3 +171,30 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
+
+  - id: native-workflow-availability-browser
+    name: Reopen a private benchmark and show why comparison is unavailable
+    purpose: Verify the real signed-in Bake-Off console and private benchmark when Native has no separate comparison lanes.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/bake-off-native-workflow-browser.mjs
+    expected:
+      - BAKE-OFF-NATIVE-JOB-ENV-001 saves an arithmetic benchmark through the normal console and reopens the same prompt after reload.
+      - The lane roster explains that Native has no distinct lanes. Run stays unavailable and the job has no comparison report.
+      - A separate signed-in person has an empty benchmark list.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-no-distinct-lanes
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser contexts and retire the temporary database and session journal.
+    limits:
+      timeoutMs: 65000
+    installation: never

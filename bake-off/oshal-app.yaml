@@ -61,7 +61,7 @@ description: >-
   grade every output on the shared quality judge against your own rubric, and get one
   recommendation: the cheapest lane that still clears your quality bar, and what switching saves
   per month. Refuses to recommend anything it cannot honestly measure.
-version: 1.1.9
+version: 1.1.10
 testing:
   version: 1
   catalog: tests/test-lab.yaml

@@ -11,6 +11,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | The Inbox lists fifty at a time (max=50) and pages; with no `next` in the answer it asks for nothing more, so the reads and drafts below still follow the one list request.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06: a missing mailbox is an empty state with ONE primary that opens the connect sheet (no Mail connections link, no /utilities path); My Day greets by local time, hides the mailbox switch until a mailbox is connected, falls back from a saved mailbox that is not connected, and shows the greyed skeleton of what it holds; the Inbox search states its real scope and is disabled with its reason where it cannot search.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (little-monsters--lm-email): with no mailbox connected, the Inbox withholds the Any mailbox switch, Refresh button, disabled search row, search help and stored-copy caption, and reveals them once a mailbox is linked.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | My Day reads the saved summary on open and keeps it visible after a refused manual refresh.
  */
 
 import assert from 'node:assert/strict';
@@ -42,7 +43,8 @@ async function runSurface(file, answers, stored = null) {
     fetch: async (url, init = {}) => {
       calls.push({ url, method: init.method || 'GET' });
       const next = answers.shift() ?? {};
-      return { ok: true, status: 200, json: async () => next };
+      const status = next.http ?? 200;
+      return { ok: status >= 200 && status < 300, status, json: async () => next.http === undefined ? next : next.body };
     },
   };
   // The global is its own `window`, as in a browser. No AppView is loaded here, so My Day's audience-view head
@@ -129,9 +131,10 @@ test('no surface offers Yahoo: no switch option, no saved Yahoo request, no "or 
 
 test("My Day summarizes the digest's own mailbox and names the missing one", async () => {
   const digest = { provider: 'outlook', date: '2026-09-27', unreadCount: 1, total: 1, events: [], topSenders: [] };
-  const ready = await runSurface('email-my-day.html', [digest, { summary: 'Busy day' }], 'outlook');
+  const ready = await runSurface('email-my-day.html', [digest, { cached: null }, { summary: 'Busy day' }], 'outlook');
   assert.deepEqual(ready.calls.map((c) => [c.url, c.method]), [
     ['/api/email/digest?surface=1&provider=outlook', 'GET'],
+    ['/api/email/summary/cached', 'GET'],
     ['/api/email/summary?provider=outlook', 'POST'],
   ]);
   assert.equal(ready.byId('aiBody').textContent, 'Busy day');
@@ -151,9 +154,23 @@ test("My Day summarizes the digest's own mailbox and names the missing one", asy
 
 test('My Day reads any connected mailbox when the saved one is not connected, because the switch is hidden', async () => {
   const digest = { provider: 'outlook', date: '2026-09-27', unreadCount: 0, total: 0, events: [], topSenders: [] };
-  const run = await runSurface('email-my-day.html', [{ connected: false, provider: 'google', error: 'no_google_connection' }, digest, { summary: 'Quiet' }], 'google');
+  const run = await runSurface('email-my-day.html', [{ connected: false, provider: 'google', error: 'no_google_connection' }, digest, { cached: null }, { summary: 'Quiet' }], 'google');
   assert.deepEqual(run.calls.slice(0, 2).map((c) => c.url), ['/api/email/digest?surface=1&provider=google', '/api/email/digest?surface=1']);
   assert.equal(run.byId('provider').hidden, false);
+});
+
+test('My Day reads a saved summary without regenerating it and preserves it on a failed refresh', async () => {
+  const digest = { provider: 'outlook', date: '2026-12-03', unreadCount: 1, total: 1, events: [], topSenders: [] };
+  const cached = { summary: 'Saved Outlook summary', updatedAt: '2026-12-03T07:00:00Z' };
+  const run = await runSurface('email-my-day.html', [digest, { cached }, { http: 502 }], 'outlook');
+  assert.deepEqual(run.calls.map((c) => c.method), ['GET', 'GET']);
+  assert.equal(run.byId('aiBody').textContent, cached.summary);
+  assert.match(run.byId('aiStatus').textContent, /^Last saved /);
+  await run.byId('aiRefresh').onclick();
+  assert.deepEqual(run.calls.at(-1), { url: '/api/email/summary?provider=outlook', method: 'POST' });
+  assert.equal(run.byId('aiBody').textContent, cached.summary);
+  assert.equal(run.byId('aiStatus').textContent, 'Could not refresh. Showing your last saved summary.');
+  assert.equal(run.byId('aiRefresh').disabled, false);
 });
 
 test('My Day greets by the local time of day instead of a fixed "Good day"', async () => {

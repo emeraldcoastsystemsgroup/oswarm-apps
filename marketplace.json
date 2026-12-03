@@ -1455,7 +1455,7 @@
       "suite": "ai-productivity",
       "displayName": "Intelligent Communication",
       "description": "Your inbox, calendar, social channels and day in one surface. Reads the signed-in user's own connected Gmail + Google Calendar or Outlook / Microsoft 365 mail + calendar, builds a prioritized \"My Day\" digest, drafts replies with the communications bot, and publishes to the person's own X, LinkedIn, Facebook Page, Slack and Mastodon accounts from a Buffer-style desk: write once, customize per channel, add to the queue, schedule or post now, answer Slack and X mentions in place, and announce a live stream on every channel. Sending mail is a single explicit-confirm gated action; every social publish goes out on the person's own connection through the kernel. The bot does the reasoning on its own harness/model with cost captured per user.",
-      "version": "1.8.4",
+      "version": "1.8.5",
       "theme": "gray",
       "dependencies": {
         "apps": [],
@@ -1770,7 +1770,7 @@
       "suite": "ai-engineering",
       "displayName": "AI Bake-Off",
       "description": "Race one job across every AI lane you already have \u2014 each bot x harness x provider pairing \u2014 grade every output on the shared quality judge against your own rubric, and get one recommendation: the cheapest lane that still clears your quality bar, and what switching saves per month. Refuses to recommend anything it cannot honestly measure.",
-      "version": "1.1.9",
+      "version": "1.1.10",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],
@@ -2366,7 +2366,7 @@
       "suite": "ai-knowledge",
       "displayName": "Print Ingest",
       "description": "An inbound virtual printer for the swarm: a document printed to the Open Swarm virtual printer, or sent to its inbox, is filed into the swarm's knowledge, never printed on paper. Everything lands in one inbox with a recommended filing \u2014 a bot's corpus, the swarm's shared knowledge, or private to you \u2014 and nothing is written until you approve it. It cannot print to a home or office printer.",
-      "version": "0.5.3",
+      "version": "0.5.4",
       "dependencies": {
         "apps": [],
         "tools": [],
@@ -2486,7 +2486,7 @@
       "suite": "ai-engineering",
       "displayName": "Capability Ideator",
       "description": "Discover sourced tools and integration opportunities for business processes, grounded in installed applications and explicit connection requirements.",
-      "version": "1.1.10",
+      "version": "1.1.11",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],
@@ -3757,36 +3757,24 @@
       "name": "capability-ideation",
       "suite": "ai-productivity",
       "displayName": "Capability Ideation",
-      "description": "Describe a business process as a ticket and Capability Ideator proposes up to three tools or integrations for it, each with the inputs, steps, what it needs to verify and how to measure it. Opens Capability Ideator's review screen, where recorded work continues in Presentations or Venture Plan.",
-      "version": "1.0.1",
+      "description": "Turn a business process brief into a proposal with inputs, steps, connections to verify, and a measure of success. Continue the brief in Presentations or Venture Plan when available.",
+      "version": "1.0.2",
       "theme": "midnight",
       "dependencies": {
-        "apps": [
-          "capability-ideator"
-        ],
+        "apps": [],
         "tools": [],
         "connectors": [],
-        "bots": [
-          {
-            "app": "capability-ideator",
-            "name": "capability-ideator"
-          }
-        ],
+        "bots": [],
         "required": {
-          "apps": [
-            "capability-ideator"
-          ],
-          "bots": [
-            {
-              "app": "capability-ideator",
-              "name": "capability-ideator"
-            }
-          ],
+          "apps": [],
+          "bots": [],
           "tools": [],
           "connectors": []
         },
         "optional": {
-          "apps": [],
+          "apps": [
+            "capability-ideator"
+          ],
           "tools": [],
           "connectors": []
         }

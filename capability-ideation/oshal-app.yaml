@@ -6,6 +6,7 @@
 # 2 | maintainer@emeraldcoastsystemsgroup.com | Ship the store's canonical service-authenticated package-readiness route (routes/package-smoke.js, byte-identical to the reviewed module) and its smoke expectation, which the store security contract requires of every package except Pumpkin and the four front-door groups. It reads only this manifest; no screen, user data or model call.
 # 3 | maintainer@emeraldcoastsystemsgroup.com | 1.0.1: UX design-standard sweep (D1=glass, D2=c, capability-ideation--capability-ideation-review): ship Capability Ideation's own Brief + Capability directory surface at /apps/capability-ideation/ui/index.html so it no longer mounts a duplicate /api/capability-ideator/review tile, sends app-ask turns to capability-ideation's own concierge, stacks directory rows on phone with a row menu, and keeps sort headers and controls at 44px on the design-standard scale.
 # 4 | maintainer@emeraldcoastsystemsgroup.com | Register existing package-contract test and package-readiness smoke in tests/test-lab.yaml under testing.catalog.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.0.2: open the preserved standalone brief in Cockpit and use a concierge owned by this person-scoped app.
 name: capability-ideation
 suite: ai-productivity
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -20,11 +21,9 @@ rating:
       degrade: disable
 displayName: Capability Ideation
 description: >-
-  Describe a business process as a ticket and Capability Ideator proposes up to three tools or
-  integrations for it, each with the inputs, steps, what it needs to verify and how to measure it.
-  Opens Capability Ideator's review screen, where recorded work continues in Presentations or
-  Venture Plan.
-version: 1.0.1
+  Turn a business process brief into a proposal with inputs, steps, connections to verify, and a
+  measure of success. Continue the brief in Presentations or Venture Plan when available.
+version: 1.0.2
 status: active
 scope: person
 source:
@@ -57,14 +56,12 @@ routes:
     requiresAi: false
 dependencies:
   required:
-    apps: [capability-ideator]
-    bots:
-      - app: capability-ideator
-        name: capability-ideator
+    apps: []
+    bots: []
     tools: []
     connectors: []
   optional:
-    apps: []
+    apps: [capability-ideator]
     tools: []
     connectors: []
 
@@ -73,10 +70,30 @@ workflow:
   name: Capability Ideation
   phases:
     - name: ideate
-      bot: capability-ideator
+      bot: ideation-brief-concierge
     - name: deliver
       action: complete
-chatBot: capability-ideator
+chatBot: ideation-brief-concierge
+bots:
+  - name: ideation-brief-concierge
+    agentId: 348913a4-c176-4e0a-9920-ca8eb29e9684
+    role: ai-engineering/capability-ideation
+    persona: personas/brief-concierge.yaml
+    capabilities: [capability-discovery, proposal-generation]
+integrations:
+  offers:
+    - id: prepare-document
+      label: Develop an implementation brief
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: explore-venture
+      label: Explore the business process
+      targetApp: venture-plan
+      targetAction: research-idea
+      contextType: research-brief
+      version: 1
 ui:
   static:
     - toolName: capability-ideation-review

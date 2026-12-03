@@ -6,6 +6,7 @@
  * 1   | maintainer@emeraldcoastsystemsgroup.com     | The audience view contract of this package's page (ADR-164 D6): the shared kit is loaded right after the theme bootstrap, the page boots the kit with exactly the audiences it provides and its own application name, the full-page start is gated on the kit's decision, the head block parses, and every read in it stays on this package's own routes (plus the framework connect list where the page already reads it). Static, no browser, no network.
  * 2   | maintainer@emeraldcoastsystemsgroup.com     | The Print Ingest company view asserted as behaviour over the package's REAL routes: GET /documents from routes/print-ingest-routes.js (the whole router, loaded with only express and the framework aliases stubbed, a stub pool, walked the way Express walks it) and GET /home-summary from routes/home-summary.js, their answers JSON round-tripped as Express sends them. On open the view makes exactly those two reads and every query behind them is a SELECT of the caller's own rows; it never approves, rejects, imports, reads the destinations or the readiness count, and never writes. The inbox paints as four stats (awaiting approval, failed or partial, received in 5 days from the route's counts; fully filed from the list), a title ladder, a table of the newest ten (state, origin, characters, the machine's proposal or where each copy went, received), a failed-or-partly-filed list with the route's reasons and the route's notes. The 200-row cap, odd rows, counts the summary could not check, signed out, refused (the catalog-less admin-only admission named), the route's own failure, an unreadable answer and an unreachable server each read as what they are. The page's body script binds and reads nothing under the view and runs its whole start without it or without the kit; the full page keeps its own colour scheme under the bootstrap.
  * 3   | maintainer@emeraldcoastsystemsgroup.com     | 0.4.0 (T11): the full page's start first takes the documents printed to the owner's computers (POST /printed/collect), then reads the inbox; under an audience view the body script still reads nothing.
+ * 4   | maintainer@emeraldcoastsystemsgroup.com     | Build the read fixture with native authorization and assert the portal token theme on the full view.
  * -----------------------------------------------------------------------------
  * @module audience-view.test
  */
@@ -155,7 +156,14 @@ async function dispatch(router, method, url, req, res) {
 async function realDocuments({ rows = [], signedIn = true } = {}) {
   const { createPrintIngestRoutes } = requirePackage('routes/print-ingest-routes.js');
   const pool = stubPool((text) => (/FROM print_intake\b/.test(text) ? rows : new Error('unexpected query: ' + text)));
-  const router = createPrintIngestRoutes({ pool, appPackageDir: ROOT });
+  const registered = new Set();
+  const authorization = {
+    storageModel: 'kernel-scoped-documents',
+    currentActor: () => signedIn ? { principalId: 'person-1', sub: SUB, issuer: 'fixture', tenantIds: ['tenant-1'], isActive: true } : null,
+    registerResource: (resource) => registered.add(resource),
+  };
+  const router = createPrintIngestRoutes({ pool, appPackageDir: ROOT, package: APP, authorization });
+  assert.deepEqual([...registered], ['app', 'intake', 'rag.private', 'rag.shared', 'rag.bot']);
   const res = response();
   assert.ok(await dispatch(router, 'get', '/documents', { oidc: oidc(signedIn), params: {}, query: {}, headers: {}, body: {} }, res), 'a real route answers GET /documents');
   return { http: res.statusCode, body: res.body, calls: pool.calls };
@@ -391,9 +399,12 @@ test('under an audience view the body script binds nothing and reads nothing; th
   assert.deepEqual(await runBody(undefined), full);
 });
 
-test('the theme bootstrap leaves the full page its own colour scheme and gives the view the skin', () => {
+test('the theme bootstrap and portal tokens skin the full page and the audience view', () => {
   assert.match(html, /^<!doctype html>\n<html lang="en" data-theme="midnight">/);
   const style = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
   assert.ok(html.indexOf('<style>') > start, 'the page style follows the kit');
-  assert.match(style, /html:not\(\[data-audience\]\) \{ color-scheme: normal; \}/);
+  assert.match(style, /--bg: var\(--bg-primary,/);
+  assert.match(style, /--card: var\(--bg-card,/);
+  assert.match(style, /--ink: var\(--text-primary,/);
+  assert.match(style, /body \{[^}]*background-color: var\(--bg\); color: var\(--ink\);/);
 });

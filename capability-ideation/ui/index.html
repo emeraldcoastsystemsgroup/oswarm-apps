@@ -5,6 +5,7 @@
   SEQ | AUTHOR                                    | DESCRIPTION
   -----------------------------------------------------------------------------
   1   | maintainer@emeraldcoastsystemsgroup.com   | Capability Ideation's own Brief + Capability directory screen (UX audit 2026-11-06, capability-ideation--capability-ideation-review, D1=glass, D2=c): removes the shared duplicate mount of /api/capability-ideator/review, opens on Brief with one primary 'Develop this idea' sending an app-ask turn to capability-ideation's concierge plus 'Save draft' on this device, and splits the searchable, suite-filtered, de-duplicated Capability directory with 44px sortable headers and phone row menus.
+  2 | maintainer@emeraldcoastsystemsgroup.com | Preserve the standalone brief, open Cockpit, and keep proposal history available through the app’s own concierge.
 -->
 <html lang="en" data-theme="midnight" data-ds-category="form" data-ds-first-action="type">
 <head>
@@ -28,20 +29,24 @@
     }, function () { return { ok: false, status: 0, body: {} }; });
   }
   function isRun(item) { return Array.isArray(item.actions) && item.actions.length > 0; }
+  function openIdeation() { window.location.assign(window.location.pathname); }
   function company() {
     return read('/home-summary').then(function (res) {
-      if (res.status === 401 || res.status === 403) {
-        return { kicker: KICKER, title: res.status === 401 ? 'Sign in to see discovery runs' : 'This account cannot open Capability Ideation',
-          lede: 'Saved capability discovery runs belong to the signed-in account.' };
+      if (!res.ok) {
+        return {
+          kicker: KICKER,
+          title: res.status === 401 ? 'Sign in to see discovery runs' : 'Workflow run records unavailable',
+          lede: 'Open Capability Ideation to work with briefs and reopen proposals in the concierge.',
+          actions: [{ label: 'Open Capability Ideation', primary: true, onClick: openIdeation }]
+        };
       }
-      if (!res.ok) throw new Error('Saved evidence cannot be checked right now.');
       var items = Array.isArray(res.body.items) ? res.body.items : [], runs = items.filter(isRun);
       var metrics = Array.isArray(res.body.metrics) ? res.body.metrics : [];
       return {
         kicker: KICKER,
         title: runs.length ? runs.length + ' recent discovery run' + (runs.length === 1 ? '' : 's') : 'No discovery runs recorded yet',
         lede: LEDE,
-        actions: [{ label: 'Open Capability Ideation', primary: true, onClick: function () { window.location.assign(window.location.pathname); } }],
+        actions: [{ label: 'Open Capability Ideation', primary: true, onClick: openIdeation }],
         stats: metrics.map(function (m) { return { id: m.id, label: m.label, value: m.value }; }),
         sections: [{ kind: 'table', id: 'runs', title: 'Recent discovery runs', empty: 'No discovery runs recorded yet.',
           columns: ['Workflow', 'Detail'], rows: runs.map(function (i) { return [i.text || 'Discovery', i.detail || '—']; }) }]
@@ -173,6 +178,7 @@
         </div>
         <div class="connected-app-actions"></div>
         <p id="status" role="status" aria-live="polite"></p>
+        <p id="developHint" class="hint" hidden>Open in Cockpit keeps this brief ready. In Cockpit, choose Develop this idea.</p>
       </section>
       <section class="panel" id="recordedPanel" data-no-glass>
         <h2>Recorded work</h2>
@@ -238,28 +244,40 @@ if (!window.AppView || !window.AppView.active()) {
   function briefText() {
     return [
       'Develop this business process idea into a capability proposal: trigger, expected outcome, tools or integrations, required connections, and success metric.',
+      'Write the complete proposal in this reply. Mark missing information as an assumption or an open question.',
       title.value.trim() ? 'Title: ' + title.value.trim() : '',
       'Brief: ' + notes.value.trim(),
       sourceUrl.value.trim() ? 'Source: ' + sourceUrl.value.trim() : ''
     ].filter(Boolean).join('\n');
   }
 
-  document.querySelector('#develop').addEventListener('click', () => {
+  const develop = document.querySelector('#develop');
+  if (!framed) {
+    develop.textContent = 'Open in Cockpit';
+    document.querySelector('#developHint').hidden = false;
+  }
+  develop.addEventListener('click', () => {
     if (!notes.value.trim()) {
       status.textContent = 'Write the brief first.';
       notes.focus();
       return;
     }
-    if (framed) window.parent.postMessage({ type: 'app-ask', app, text: briefText() }, window.location.origin);
-    status.textContent = 'Sent to the concierge.';
+    if (!framed) {
+      if (saveDraft()) window.location.assign('/cockpit/?app=' + app);
+      return;
+    }
+    window.parent.postMessage({ type: 'app-ask', app, text: briefText() }, window.location.origin);
+    status.textContent = 'Check the concierge panel for the result.';
   });
 
   function saveDraft() {
     try {
       localStorage.setItem(DRAFT, JSON.stringify({ title: title.value, notes: notes.value, sourceUrl: sourceUrl.value }));
       status.textContent = 'Saved';
+      return true;
     } catch (_) {
       status.textContent = 'Could not save draft on this device.';
+      return false;
     }
   }
   document.querySelector('#saveDraft').addEventListener('click', saveDraft);
@@ -271,7 +289,7 @@ if (!window.AppView || !window.AppView.active()) {
 
   receiveHandoff((c) => fill(c));
   await mountConnectedActions({
-    app: 'capability-ideator',
+    app,
     element: document.querySelector('.connected-app-actions'),
     contextForOffer: () => notes.value.trim() ? { title: title.value.trim(), notes: notes.value.trim(), sourceUrl: sourceUrl.value.trim() } : null
   });
@@ -374,7 +392,12 @@ if (!window.AppView || !window.AppView.active()) {
     const refreshBtn = document.querySelector('#refresh');
     try {
       const r = await fetch('/api/capability-ideator/home-summary', { cache: 'no-store' });
-      if (!r.ok) { list.textContent = 'No discovery runs yet.'; metrics.hidden = true; return; }
+      if (!r.ok) {
+        list.textContent = 'Workflow run records are unavailable. Open the concierge’s recent conversations to find your proposals.';
+        metrics.hidden = true;
+        refreshBtn.hidden = false;
+        return;
+      }
       const data = await r.json();
       list.replaceChildren();
       metrics.replaceChildren();
@@ -427,8 +450,9 @@ if (!window.AppView || !window.AppView.active()) {
       list.append(wrap);
       if (window.KernelTable) window.KernelTable.enhance(list);
     } catch (_) {
-      list.textContent = 'No discovery runs yet.';
+      list.textContent = 'Workflow run records are unavailable. Open the concierge’s recent conversations to find your proposals.';
       metrics.hidden = true;
+      refreshBtn.hidden = false;
     }
   }
 

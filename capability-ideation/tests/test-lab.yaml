@@ -3,6 +3,7 @@
 # SEQ | AUTHOR                                   | DESCRIPTION
 # -----------------------------------------------------------------------------
 # 1   | maintainer@emeraldcoastsystemsgroup.com  | Register the existing package-contract suite and declared package-readiness smoke in Test Lab.
+# 2   | maintainer@emeraldcoastsystemsgroup.com  | Register the Native person-scoped proposal browser replay.
 version: 1
 cases:
   - id: package-readiness
@@ -29,4 +30,30 @@ cases:
     sideEffects: none
     isolation: { mode: none }
     limits: { timeoutMs: 15000 }
+    installation: never
+  - id: native-proposal-handoff-browser
+    name: Preserve a standalone brief and develop a private proposal
+    purpose: Exercise the person-scoped briefing form, its own Cockpit concierge, the saved answer and independent caller isolation in a phone-sized browser.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/ideation-native-handoff-browser.mjs
+    expected:
+      - APP-IDEATION-NATIVE-HANDOFF-001 opens Cockpit with exact title, brief and source link and sends no request until Develop this idea is pressed in Cockpit.
+      - One request goes to the Capability Ideation concierge. The whole proposal displays and reopens from saved history without a workflow approval prompt.
+      - A separate person with the same application roles cannot read the owner's saved answer or open the separate operator Ideator.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-person-and-loopback-inference
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close both browser sessions and retire the database, token journal and loopback inference process.
+    limits:
+      timeoutMs: 120000
     installation: never

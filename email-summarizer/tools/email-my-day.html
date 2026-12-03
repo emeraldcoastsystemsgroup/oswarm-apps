@@ -4,6 +4,7 @@
   SEQ | AUTHOR | DESCRIPTION
   1 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (email-summarizer--email-myday, FIX-LAYOUT): with no mailbox the landing screen is an empty state (a 48px icon, "Connect a mailbox to see your day", one sentence, ONE primary "Connect a mailbox" that opens a sheet with the Google (Gmail) and Outlook / Microsoft 365 rows; the separate "Mail connections" link is gone) over a greyed skeleton of what My Day holds (Priority mail, Follow-ups, Today: blocks only, no invented mail). The mailbox switch is hidden until a mailbox is connected and is 44px tall when shown; a saved choice whose mailbox is not connected falls back to any connected one. The greeting follows local time. Primary labels use the theme's on-accent ink (Graphite painted white on pale silver, about 1.4:1). Guarded by tests/surface-provider.test.mjs and tests/mailbox-connect.test.cjs.
   2 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (little-monsters--lm-email): pass the active cockpit or Little Monsters Email return path (?return=...) to /connectors/<id>/authorize so OAuth sign-in returns to the screen that started it.
+  3 | maintainer@emeraldcoastsystemsgroup.com | Reopen the owner’s last saved summary before asking the writer. Refresh is explicit after the first summary and keeps the saved text visible on failure.
 -->
 <head>
 <meta charset="UTF-8" />
@@ -164,6 +165,9 @@
   .summary { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px 22px; margin-bottom:26px; }
   .summary h3 { margin:0 0 10px; font-size:13px; color:var(--accent2); text-transform:uppercase; letter-spacing:.6px; }
   .summary .body { white-space:pre-wrap; line-height:1.65; font-size:15px; color:var(--text); }
+  .summary .summary-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin-top:12px; }
+  .summary .btn { min-height:44px; background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:9px; padding:8px 12px; font:inherit; cursor:pointer; }
+  .summary .btn:disabled { opacity:.65; cursor:default; }
   .section { margin-bottom:26px; }
   .section h3 { font-size:14px; margin:0 0 12px; color:var(--text); }
   .ev, .se { background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:11px 14px; margin-bottom:8px; display:flex; gap:12px; align-items:center; }
@@ -327,11 +331,59 @@ providerEl.value = savedProvider();
 function evTime(s){ const t=Date.parse(s); if(!t) return 'all day'; return new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}); }
 
 document.getElementById('greet').textContent = greeting();
+let latestRead = 0;
+
+async function refreshSummary(provider, view){
+  if (view.refresh.disabled) return;
+  view.refresh.disabled = true;
+  providerEl.disabled = true;
+  view.status.textContent = 'Summarizing…';
+  try {
+    const reply = await fetch(withProvider('/api/email/summary', provider), { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+    if (!reply.ok) throw new Error('Summary refresh failed');
+    const { summary } = await reply.json();
+    view.body.textContent = summary;
+    view.refresh.textContent = 'Refresh summary';
+    view.status.textContent = 'Summary updated just now.';
+  } catch (error) {
+    view.status.textContent = view.body.textContent
+      ? 'Could not refresh. Showing your last saved summary.'
+      : 'Summary unavailable right now. Try again.';
+  } finally {
+    view.refresh.disabled = false;
+    providerEl.disabled = false;
+  }
+}
+
+async function loadSummary(provider, read){
+  const view = { body: document.getElementById('aiBody'), refresh: document.getElementById('aiRefresh'), status: document.getElementById('aiStatus') };
+  view.refresh.onclick = () => refreshSummary(provider, view);
+  try {
+    const reply = await fetch('/api/email/summary/cached', { cache:'no-store' });
+    if (!reply.ok) throw new Error('Saved summary unavailable');
+    const { cached } = await reply.json();
+    if (read !== latestRead) return;
+    view.refresh.disabled = false;
+    if (!cached?.summary) return refreshSummary(provider, view);
+    view.body.textContent = cached.summary;
+    const savedAt = new Date(cached.updatedAt);
+    view.status.textContent = Number.isFinite(savedAt.getTime()) ? `Last saved ${savedAt.toLocaleString()}` : 'Last saved summary';
+    view.refresh.textContent = 'Refresh summary';
+  } catch (error) {
+    if (read !== latestRead) return;
+    view.status.textContent = 'Could not load the saved summary.';
+    view.refresh.disabled = false;
+  }
+}
+
 async function run(){
+  const read = ++latestRead;
   content.innerHTML = '<div class="spin">Pulling your inbox and calendar…</div>';
-  const r = await fetch(withProvider('/api/email/digest?surface=1', providerEl.value));
-  if (!r.ok) { content.innerHTML = '<div class="notice">Could not load your day ('+r.status+').</div>'; return; }
+  const r = await fetch(withProvider('/api/email/digest?surface=1', providerEl.value)).catch(() => null);
+  if (read !== latestRead) return;
+  if (!r?.ok) { content.textContent = r ? `Could not load your day (${r.status}).` : 'Could not load your day. Try again.'; return; }
   const d = await r.json();
+  if (read !== latestRead) return;
   // A saved choice whose mailbox is not connected: read any connected one instead, because the switch is hidden.
   if (d.connected === false && providerEl.value) { providerEl.value = ''; return run(); }
   providerEl.hidden = d.connected === false;
@@ -347,16 +399,12 @@ async function run(){
       <div class="card"><div class="n">${d.total}</div><div class="l">Recent (24h)</div></div>
       <div class="card"><div class="n">${d.events.length}</div><div class="l">Events today</div></div>
     </div>
-    <div class="summary"><h3>Your day, summarized</h3><div class="body" id="aiBody"><span class="spin">Thinking…</span></div></div>
+    <div class="summary"><h3>Your day, summarized</h3><div class="body" id="aiBody"></div>
+      <div class="summary-actions"><button type="button" class="btn" id="aiRefresh" disabled>Summarize my day</button><span class="muted" id="aiStatus" role="status">Reading saved summary…</span></div></div>
     <div class="section"><h3>📅 Today's calendar</h3>${events}</div>
     <div class="section"><h3>📨 Who's emailing you</h3>${senders}</div>`;
 
-  // Kick off the AI narrative (separate call — it's the slow part).
-  const sr = await fetch(withProvider('/api/email/summary', d.provider), { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
-  const aiBody = document.getElementById('aiBody');
-  if (!sr.ok) { aiBody.innerHTML = '<span class="muted">Summary unavailable right now.</span>'; return; }
-  const { summary } = await sr.json();
-  aiBody.textContent = summary;
+  return loadSummary(d.provider, read);
 }
 // The full page only: under an audience view the shared kit paints instead (see the head script), so My Day neither
 // reads the digest nor asks the communications bot for a summary on open.

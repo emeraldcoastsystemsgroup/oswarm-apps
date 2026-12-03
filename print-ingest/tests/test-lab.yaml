@@ -10,6 +10,7 @@
 # 6 | maintainer@emeraldcoastsystemsgroup.com | Register shelf-ops-undo: version-controlled publisher ops.mjs and undo.py require explicit receipt/tenant/publisher arguments, carry zero hardcoded UUIDs or home paths, and run dry-run plans safely.
 # 7 | maintainer@emeraldcoastsystemsgroup.com | Cover Send to text extraction in the native document intake case.
 # 8 | maintainer@emeraldcoastsystemsgroup.com | Register private filing and accurate handling of failed destinations.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | Register owner-only filing and Jarvis retrieval through signed-in browsers on Native.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -33,7 +34,7 @@ cases:
       - On open the company view makes two reads, GET /api/print-ingest/documents and /home-summary, and the real routes behind them (the whole print-ingest router and the Home summary route) only SELECT the caller's own rows; it never approves, rejects, imports, reads the destinations or the readiness count, and writes nothing.
       - Fed by the package's real routes, the inbox reads as four stats (awaiting approval, failed or partial, received in 5 days, fully filed), a title ladder, a table of the newest ten with state, origin, characters, the machine's proposal or where each copy went and the receipt time, a failed-or-partly-filed list with the route's reasons and the route's notes; the declared user, client address and document text never reach the view.
       - A full 200-row list, odd rows, counts the summary could not check, signed out, refused (the catalog-less admin-only admission named), the route's own failure, an unreadable answer and an unreachable server each read as what they are; the one action opens the full Print Inbox in the frame without the audience.
-      - Under the company view the body script binds no approve, reject or tab listener and reads nothing; the full page, and a core without the kit, still run the inbox read and every listener, and the full page keeps its own colour scheme under the theme bootstrap.
+      - Under the company view the body script binds no approve, reject or tab listener and reads nothing; the full page, and a core without the kit, still run the inbox read and every listener, and the full page uses the portal background, card and text tokens.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -201,4 +202,30 @@ cases:
       cleanup: Temporary receipt and fake docker directory removed on teardown.
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: native-private-retrieval-browser
+    name: File a document privately and retrieve it only as the filer
+    purpose: Approve an extracted-text intake through the real Print Inbox and ask Jarvis the same question from two separate signed-in browser sessions.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/print-native-private-retrieval-browser.mjs
+    expected:
+      - APP-PRINT-NATIVE-PRIVATE-RETRIEVAL-001 approves only the private destination and shows Private to me — filed after reopening the inbox.
+      - Jarvis retrieves the synthetic fact for the owner. The local fixture inference checks that the answer was grounded in Print Inbox's private source and that the question did not include the answer.
+      - A second signed-in person has an empty inbox, receives no match to the same question, and gets HTTP 404 on the owner's saved turn.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-print-jarvis-loopback-inference
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close both browser sessions and retire the database, session journal, and loopback inference process.
+    limits:
+      timeoutMs: 125000
     installation: never
