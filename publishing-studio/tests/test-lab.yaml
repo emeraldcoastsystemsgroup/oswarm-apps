@@ -18,6 +18,7 @@
 # 17 | maintainer@emeraldcoastsystemsgroup.com | Register the image refusal, saved-layout retention and valid retry browser proof.
 # 18 | maintainer@emeraldcoastsystemsgroup.com | Register recovery of PDF jobs left queued after a late commit.
 # 19 | maintainer@emeraldcoastsystemsgroup.com | Register the native saved-revision PDF download.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | Register the explicit prepared export link and saved-revision boundary.
 
 version: 1
 cases:
@@ -339,6 +340,7 @@ cases:
       - MEDIA-PUBLISHING-PDF-LOCK-001. A committed job without a continuation keeps the same request key and revision and downloads one real PDF on retry.
       - MEDIA-PUBLISHING-PDF-DOWNLOAD-001. Download PDF at phone width hands the browser the protected saved-revision URL. The downloaded bytes match that revision.
       - MEDIA-PUBLISHING-ATTACHMENTS-003. The workbench downloads layout JSON, the selected page PNG and MP4 through protected saved-revision attachments. Each browser file matches its typed read.
+      - MEDIA-PUBLISHING-PREPARED-DOWNLOAD-004. After an automatic delivery drops, the prepared link saves the exact protected attachment. Reopening Share and export retains the link for the same revision, and switching publications clears it.
       - MEDIA-PUBLISHING-PDF-TIMEOUT-001. An expired native-shaped receipt keeps the saved revision, explains the timeout and lets Download PDF render the same revision.
       - The concierge is the one chat window; the person's words alone reach publishing-editor with the saved publication at revision 4 on the context, Approve on the window's card runs the held operations and the page shows revision 5 in single view, and on a phone the window's message box is inside the Concierge sheet with nothing wider than the screen.
     prerequisites:

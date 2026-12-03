@@ -1,6 +1,7 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Prove real native staged render publication, source lineage, retries, original ownership, cancellation and integrity.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Verify the ten-minute budget and legacy timed-out receipt, and the phone size choice in the real browser flow.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Decode all 60 frames of a historical revision after a shorter revision is saved.
  */
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,6 +28,51 @@ async function clear(id){await service().cancel(id);const files=await disk(id);a
 async function bytes(id,size=8192){const pieces=[];let n=0;for(;;){const c=await service().chunk(id,n,size),b=Buffer.from(c.dataBase64,'base64');assert.equal(c.bytes,b.length);assert.equal(c.sha256,hash(b));assert.ok(b.length<=size);pieces.push(b);if(c.complete){assert.equal(c.nextOffset,null);break;}n=c.nextOffset;}return Buffer.concat(pieces);}
 test('actual native MP4 completes exactly once with immutable source, bounded verified chunks and decodable red pixels',async()=>{const request=input(),jobs=service(),started=await jobs.begin(request);try{assert.equal(started.render.state,'queued');assert.equal((await jobs.begin(request)).render.id,started.render.id);assert.equal((await jobs.begin(request)).created,false);await assert.rejects(jobs.chunk(started.render.id,0),e=>e.code==='motion_render_not_ready');await assert.rejects(jobs.begin({...request,maxSide:80}),e=>e.code==='motion_render_replay_conflict');await jobs.produce(started.render.id);const ready=await jobs.status(started.render.id);assert.equal(ready.state,'ready');assert.equal(ready.revision,1);assert.equal(ready.frames,3);assert.equal(ready.completedFrames,3);const content=await bytes(ready.id);assert.equal(content.length,ready.bytes);assert.equal(hash(content),ready.sha256);const file=(await disk(ready.id)).data,probe=JSON.parse((await exec('ffprobe',['-v','error','-count_frames','-show_streams','-of','json',file])).stdout);assert.equal(probe.streams[0].nb_read_frames,'3');const rgb=(await exec('ffmpeg',['-v','error','-i',file,'-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','pipe:1'],{encoding:'buffer',maxBuffer:1024*1024})).stdout;assert.ok(rgb[(45*160+80)*3]>245);await assert.rejects(jobs.produce(ready.id),e=>e.code==='motion_render_not_queued');assert.equal((await store.get(project.id)).revision,1);}finally{await clear(started.render.id);}});
 test('transparent native sequence is readable only after completion and64KiB artifact fragments preserve full bundle SHA',async()=>{const jobs=service(),started=await jobs.begin(input('png-sequence'));try{await jobs.produce(started.render.id);const ready=await jobs.status(started.render.id),content=await bytes(ready.id,65536);assert.equal(hash(content),ready.sha256);assert.equal(ready.transparent,true);const listing=(await exec('tar',['-tf',(await disk(ready.id)).data])).stdout;assert.match(listing,/render.json/);assert.match(listing,/000000000002.png/);const bundles=new MotionBundleTransfers(ctx,fixture.dataDir),bundle=await bundles.prepareExport(store,project.id,1,randomUUID());try{const part=await bundles.readFragment(store,bundle.id,0);assert.equal(part.sha256,hash(Buffer.from(part.dataBase64,'base64')));assert.equal(part.bytes,Math.min(65536,bundle.bytes));assert.equal(part.totalBytes,bundle.bytes);assert.equal(part.nextOffset,part.complete?null:part.bytes);}finally{await bundles.cancel(bundle.id,'export');}}finally{await clear(started.render.id);}});
+
+test('MEDIA-MOTION-FULL-PROFILE-001 renders all 60 frames from the historical source revision', async () => {
+  const blank = await motionEngine(ctx, { op: 'create' });
+  const edited = await motionEngine(ctx, {
+    op: 'edit', document: blank.document, commands: [
+      { command: 'comp.new', params: { name: 'Two-second preview', width: 640, height: 360, frameRate: 30, duration: 2 } },
+      { command: 'layer.newSolid', params: { name: 'Red', color: '#ff0000', width: 640, height: 360 } },
+    ],
+  });
+  const original = await store.create({ title: 'Saved full preview', document: edited.document, requestKey: randomUUID() });
+  let renderId;
+  try {
+    const latest = await store.save(original.id, {
+      baseRevision: original.revision, title: original.title, document: project.document, requestKey: randomUUID(),
+    });
+    assert.equal(latest.revision, original.revision + 1);
+    const comp = Object.values(original.document.items).find((item) => item.kind.type === 'Comp');
+    const jobs = service();
+    const { render } = await jobs.begin({
+      project: original.id, revision: original.revision, compId: String(comp.id),
+      requestKey: randomUUID(), format: 'mp4', maxSide: 320,
+    });
+    renderId = render.id;
+    assert.equal(render.frames, 60);
+    await assert.rejects(jobs.chunk(renderId, 0), (error) => error.code === 'motion_render_not_ready');
+    await jobs.produce(renderId);
+    const ready = await jobs.status(renderId);
+    assert.equal(ready.state, 'ready');
+    assert.equal(ready.revision, original.revision);
+    assert.equal(ready.documentSha256, render.documentSha256);
+    assert.equal(ready.completedFrames, 60);
+    assert.equal((await store.get(original.id)).revision, latest.revision);
+    assert.equal(hash(await bytes(renderId)), ready.sha256);
+    const file = (await disk(renderId)).data;
+    const entries = 'stream=codec_name,width,height,r_frame_rate,duration,nb_read_frames';
+    const { stdout } = await exec('ffprobe', ['-v', 'error', '-count_frames', '-show_entries', entries, '-of', 'json', file]);
+    assert.deepEqual(JSON.parse(stdout).streams, [{
+      codec_name: 'h264', width: 320, height: 180, r_frame_rate: '30/1', duration: '2.000000', nb_read_frames: '60',
+    }]);
+    await exec('ffmpeg', ['-v', 'error', '-xerror', '-i', file, '-f', 'null', '-']);
+  } finally {
+    try { if (renderId) await clear(renderId); }
+    finally { await store.delete(original.id); }
+  }
+});
 test('foreign owners, current revoked grants and cancellation during native production cannot publish output',async()=>{const jobs=service(),started=await jobs.begin(input('png-sequence')),bob=fixture.service('bob'),other=source(bob);try{await assert.rejects(service(bob,other).status(started.render.id),e=>e.code==='motion_render_not_found');fixture.deny('alice','project.export');await assert.rejects(jobs.status(started.render.id),e=>e.status===403);fixture.allow('alice','project.export');let stopped=false;const intercepted={...ctx,intent:async(name,value)=>{if(name==='engine.exchange'&&!stopped){stopped=true;await service().cancel(started.render.id);}return ctx.intent(name,value);}};await assert.rejects(service(intercepted,source(intercepted)).produce(started.render.id));const status=await jobs.status(started.render.id);assert.equal(status.state,'cancelled');await assert.rejects(jobs.chunk(status.id,0));await assert.rejects(readFile((await disk(status.id)).data),e=>e.code==='ENOENT');}finally{await clear(started.render.id);}});
 test('corrupted bytes and hardlinked staged outputs refuse downloads; expired or orphaned jobs never become ready',async()=>{const jobs=service(),started=await jobs.begin(input());try{await jobs.produce(started.render.id);const files=await disk(started.render.id),original=await readFile(files.data);await writeFile(files.data,Buffer.from(original.map((v,i)=>i===0?v^1:v)));await assert.rejects(jobs.chunk(started.render.id,0),e=>e.code==='motion_render_integrity_error');await writeFile(files.data,original);const extra=files.data+'.link';await link(files.data,extra);await assert.rejects(jobs.chunk(started.render.id,0),e=>e.code==='motion_render_unsafe_file');await unlink(extra);const meta=JSON.parse(await readFile(files.meta,'utf8'));meta.state='rendering';delete meta.output;delete meta.chunkHashes;meta.created=Date.now()-310000;meta.runUntil=meta.created+300000;meta.expires=meta.created+3600000;await writeFile(files.meta,JSON.stringify(meta));const timedOut = await jobs.status(meta.id);assert.equal(timedOut.state,'failed');assert.equal(timedOut.error,'motion_export_timeout');meta.created=Date.now()-3601000;meta.runUntil=meta.created+300000;meta.expires=meta.created+3600000;await writeFile(files.meta,JSON.stringify(meta));await assert.rejects(jobs.status(meta.id),e=>e.status===410);meta.created=Date.now();meta.runUntil=meta.created+300000;meta.expires=meta.created+3600000;await writeFile(files.meta,JSON.stringify(meta));await unlink(files.data);await symlink('/etc/passwd',files.data);await assert.rejects(jobs.produce(meta.id),e=>e.code==='motion_render_not_queued');await unlink(files.data);}finally{await clear(started.render.id);}});
 

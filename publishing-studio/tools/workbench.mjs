@@ -17,6 +17,7 @@
  * 15 | maintainer@emeraldcoastsystemsgroup.com | Use the protected saved revision download for browser sessions.
  * 16 | maintainer@emeraldcoastsystemsgroup.com | Release the refused file selection so the same path can be picked after correcting its bytes.
  * 17 | maintainer@emeraldcoastsystemsgroup.com | Use protected native browser downloads for saved layout, PNG and MP4.
+ * 18 | maintainer@emeraldcoastsystemsgroup.com | Keep the verified saved-file links available for a manual download.
  */
 import {bindPublishingFoundation,publishingSelection} from './editor-foundation-adapter.mjs';
 let editorFoundation;
@@ -24,6 +25,7 @@ const $=id=>document.getElementById(id),base='/api/publishing-studio',copy=value
 const state={document:null,model:null,ops:[],undo:[],redo:[],page:0,item:null,editingMaster:null,masterItem:null,selectedIds:new Set(),multiSelect:false,comments:[],assets:[],previews:new Map(),busy:false,renderStarting:false,job:null,videoJob:null,saveKey:null,viewGeneration:0,renderGeneration:0,renderAttempt:null,createAttempt:null,restoreAttempt:null,rendered:false,videoRendered:false,liveKey:null,newSize:null,documents:[],view:'editor',loaded:false};
 // The page's own layers (publishing-shell.mjs): an in-page confirm and hooks after each paint/open. Until the shell is ready nothing is discarded.
 const ui={confirm:async()=>false,painted:()=>{},decorateBoard:null,onDocumentLoaded:null,wirePageThumb:null,syncParity:null,syncParityDisabled:null};
+const preparedDownloads=new Map();
 /** The blank page shown before anything is saved: US Letter with its margins (design standard §5.1). */
 const BLANK_PAGE={id:'blank',width:612,height:792,bleed:9,margin:54,guides:{x:[54,558],y:[54,738]},masterId:null,objects:[],frames:[]};
 
@@ -403,6 +405,7 @@ function controls(){
  $('discard-fields').disabled=state.busy||!pendingFields.size;$('discard-fields').hidden=!pendingFields.size;
  $('field-edits').textContent=pendingFields.size?'Some fields are changed but not applied. Apply their form, or discard them.':'';
  ui.syncParityDisabled?.(blocked);
+ syncPreparedDownloads();
  editorFoundation?.refresh();
  const context=$('chat-context');if(context)context.textContent=d?`Saved revision ${d.revision} · page ${state.page+1}${draft?' · Your changes are saved before the concierge reads them.':''}`:'Ask for a layout idea, or add a text frame to start.';
 }
@@ -478,6 +481,17 @@ async function render(){
   throw new Error('The PDF render status could not be checked. Your saved revision is still here. Reopen the publication to check the output.');
  }finally{if(current()){state.renderStarting=false;controls();}}
 }
+function syncPreparedDownloads(){
+ const ready=state.view==='editor'&&!state.busy&&!hasDraft();
+ for(const link of document.querySelectorAll('[data-prepared-export]')){
+  const entry=preparedDownloads.get(link.dataset.preparedExport);
+  const current=ready&&entry&&sameView(entry.view)&&(entry.page===null||entry.page===state.page+1);
+  link.hidden=!current;
+  if(!current){link.removeAttribute('href');continue;}
+  link.href=entry.url;
+  link.download=entry.filename;
+ }
+}
 async function downloadSaved(d, view, kind, pageNumber, filename){
  const navigationAttachment=kind!=='pdf';
  const body={revision:d.revision,format:kind,...(pageNumber?{page:pageNumber}:{}),...(navigationAttachment?{download:true}:{})};
@@ -489,6 +503,8 @@ async function downloadSaved(d, view, kind, pageNumber, filename){
     !Number.isSafeInteger(receipt.bytes)||receipt.bytes<1){
   throw new Error('The download does not match this saved revision.');
  }
+ preparedDownloads.set(kind,{url:receipt.contentUrl,filename,view,page:pageNumber??null});
+ syncPreparedDownloads();
  const link=document.createElement('a');
  link.href=receipt.contentUrl;
  link.download=filename;
@@ -496,7 +512,7 @@ async function downloadSaved(d, view, kind, pageNumber, filename){
  document.body.append(link);
  link.click();
  link.remove();
- status('Download requested for saved revision '+d.revision+'.');
+ status('Download requested for saved revision '+d.revision+'. The file link is in Share and export.');
 }
 async function download(kind,pageNumber){
  requireDocument();requireAppliedFields();if(state.ops.length||editorFoundation?.hasPending())await save();
@@ -729,7 +745,7 @@ void import('/shared/ui/js/document-handoff.js').then(({registerDocumentSession}
 })).catch(error=>status('The concierge cannot synchronize this document: '+error.message,true));
 
 void bindPublishingFoundation({state,selected,page,hasDraft,requireAppliedFields,guardFields,edit,layout,request,locked,loadDocument,open,refresh,save,render,download,viewSnapshot,sameView,uid,copy,editable,requireDocument,untitled,prepare:prepareDocumentHandoff,refreshDocument:refreshDocumentHandoff,
- ui,hasContent,addItem,duplicateItem,duplicateDocument,newPublication,showList,downloadPdf,downloadPagePng,selectPage,paint,boards,controls,status,action,
+ ui,hasContent,addItem,duplicateItem,duplicateDocument,newPublication,showList,downloadPdf,downloadPagePng,syncPreparedDownloads,selectPage,paint,boards,controls,status,action,
  run:key=>boundActions.get(key)(),fields,
  actions:{
  undo:()=>boundActions.get('undo:click')(),redo:()=>boundActions.get('redo:click')(),

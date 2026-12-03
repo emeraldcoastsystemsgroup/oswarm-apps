@@ -31,6 +31,7 @@
 # 28 | maintainer@emeraldcoastsystemsgroup.com | Register native media file picking on the first motion edit.
 # 29 | maintainer@emeraldcoastsystemsgroup.com | Register visible quick Text pixels over a default solid and a direct render link that opens its output.
 # 30 | maintainer@emeraldcoastsystemsgroup.com | Register recovery instructions for an expired render link.
+# 31 | maintainer@emeraldcoastsystemsgroup.com | Register the full 60-frame saved-revision render replay.
 version: 1
 cases:
   - id: storage-busy-retry
@@ -1329,6 +1330,7 @@ cases:
       files: [tests/render-jobs.test.mjs]
     expected:
       - Real native MP4 and transparent PNG output preserve source revision and exact ticks.
+      - MEDIA-MOTION-FULL-PROFILE-001 renders a historical two-second revision to all 60 H.264 frames at 320 × 180 and 30 fps after a shorter revision is saved.
       - At phone width a selected smaller output size reaches the actual detached job and its verified file.
       - A named elapsed-receipt response seam shows the frame count and recovery action, with download disabled.
       - Cancel, revoked grants, foreign owners, expiry, retries and unsafe files refuse publication.

@@ -3830,7 +3830,7 @@
       "suite": "ai-creative",
       "displayName": "Motion Studio",
       "description": "Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos.",
-      "version": "0.4.16",
+      "version": "0.4.17",
       "dependencies": {
         "apps": [],
         "tools": [],
@@ -3897,7 +3897,7 @@
       "suite": "ai-creative",
       "displayName": "Publishing Studio",
       "description": "Original-owned bounded English print and animated layouts, starter templates, linked stories, styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output.",
-      "version": "0.5.17",
+      "version": "0.5.18",
       "theme": "midnight",
       "dependencies": {
         "apps": [],

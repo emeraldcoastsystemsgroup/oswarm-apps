@@ -29,13 +29,14 @@
 # 16 | maintainer@emeraldcoastsystemsgroup.com | 0.5.15: Download the exact saved PDF through its protected native route.
 # 17 | maintainer@emeraldcoastsystemsgroup.com | 0.5.16: Keep the phone Image sheet open after a file-picker cancel and permit same-path retry.
 # 18 | maintainer@emeraldcoastsystemsgroup.com | 0.5.17: Download layout JSON, page PNG and MP4 from protected saved revisions.
+# 19 | maintainer@emeraldcoastsystemsgroup.com | 0.5.18: keep prepared files reachable in Share and export.
 name: publishing-studio
 suite: ai-creative
 displayName: Publishing Studio
 description: >-
   Original-owned bounded English print and animated layouts, starter templates, linked stories,
   styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output.
-version: 0.5.17
+version: 0.5.18
 runtime: process
 lastingStorage: true
 status: active

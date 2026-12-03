@@ -12,6 +12,7 @@
  * 11 | maintainer@emeraldcoastsystemsgroup.com | Download the saved PDF from its protected revision URL at phone width.
  * 12 | maintainer@emeraldcoastsystemsgroup.com | Exercise a phone file-picker cancel and a corrected PNG from the same path over the mounted editor.
  * 13 | maintainer@emeraldcoastsystemsgroup.com | Verify real saved layout, page PNG and MP4 browser attachments against the protected revision.
+ * 14 | maintainer@emeraldcoastsystemsgroup.com | Recover a dropped automatic attachment with a visible, revision-scoped link.
  * Bot/controller responses are explicit transport seams here, not installed/provider proof.
  */
 import test from 'node:test';
@@ -368,6 +369,47 @@ test('MEDIA-PUBLISHING-ATTACHMENTS-003: the phone downloads protected layout, pa
    assert.ok(expected.length>0);
    assert.deepEqual(await readFile(await file.path()),expected);
   }
+ }finally{
+  await browser.close();
+  await f.close();
+ }
+});
+
+test('MEDIA-PUBLISHING-PREPARED-DOWNLOAD-004: a prepared link recovers a dropped automatic download', {timeout:30000}, async () => {
+ const f=await fixture({http:true,extend:mountSharedEditor});
+ const browser=await chromium.launch({headless:true});
+ try {
+  const publication=await createPublication(f,{title:'Prepared layout',size:'letter'});
+  await createPublication(f,{title:'Another publication',size:'letter'});
+  const page=await browser.newPage({acceptDownloads:true,viewport:{width:390,height:844}});
+  await page.addInitScript(() => {
+   const click=HTMLAnchorElement.prototype.click;
+   HTMLAnchorElement.prototype.click=function(){
+    if(this.hidden&&this.href.includes('/content?format=layout'))return;
+    return click.call(this);
+   };
+  });
+  await openStudio(page,f.url,publication.id);
+  await pick(page,'#document-menu','Share and export…');
+  const sheet=page.getByRole('dialog',{name:'Share and export'});
+  const link=sheet.getByRole('link',{name:'Save prepared layout'});
+  assert.equal(await link.count(),0);
+  await sheet.getByRole('button',{name:'Download layout',exact:true}).click();
+  await link.waitFor({timeout:8000});
+  const prefix=`/api/publishing-studio/documents/${publication.id}/revisions/1/content`;
+  assert.equal(await link.getAttribute('href'),prefix+'?format=layout&download=1');
+  await sheet.getByRole('button',{name:'Done',exact:true}).click();
+  await pick(page,'#document-menu','Share and export…');
+  const [file]=await Promise.all([page.waitForEvent('download',{timeout:8000}),link.click()]);
+  assert.equal(file.suggestedFilename(),'Prepared_layout.json');
+  const expected=await page.request.get(f.url+prefix+'?format=layout');
+  assert.equal(expected.status(),200);
+  assert.deepEqual(await readFile(await file.path()),await expected.body());
+  await sheet.getByRole('button',{name:'Done',exact:true}).click();
+  await page.getByRole('button',{name:'Your publications',exact:true}).click();
+  await page.getByRole('button',{name:/Another publication/}).click();
+  await pick(page,'#document-menu','Share and export…');
+  assert.equal(await link.count(),0,'a different publication cannot use this link');
  }finally{
   await browser.close();
   await f.close();

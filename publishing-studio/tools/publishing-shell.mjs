@@ -5,6 +5,7 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 0.5.4 (Roger, 2026-11-17, in production: the concierge entry points of the editors inside Today were broken). Your publications, the first screen whenever a person has publications, draws neither the tool row nor the side pane's tabs, so on a phone it had no concierge entry at all: Today hides its ball and its bar's Concierge there because the shared editor says it holds its own. The list's heading row now carries Concierge (on a desktop it steps aside while Today's bar opens the concierge, or while the concierge is open, so there is one entry). On a phone the Concierge sheet now closes with the one chat window's own Close, as with its Done: the window's Close is announced from the pane inside the sheet, outside the editor shell that listens for it.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 0.5.6: wire publishing-parity controls (page drag-reorder, master canvas mode, named styles, in-place object tools, and Download page PNG in Share and export).
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Keep a sheet open when a nested file picker cancels.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Show a direct link for each verified file in Share and export.
  */
 import {createPublishingFeatures} from './publishing-features.mjs';
 import {createPublishingTimeline} from './publishing-timeline.mjs';
@@ -194,6 +195,13 @@ export function createPublishingShell(api,{foundation,assistant}){
    social.onclick=act(async()=>{await layers.close(layer.dialog);await features.openSocialSheet();});
    const borrow=(node,host)=>{const mark=doc.createComment('export');node.before(mark);host.append(node);node.hidden=false;return()=>mark.replaceWith(node);};
    const back=[borrow($('export-png'),png),borrow($('export-layout'),layoutRow),borrow($('render'),check),borrow($('cancel-render'),check),borrow($('preflight'),layer.body)];
+   for(const [kind,row,label] of [['pdf',pdf,'Save prepared PDF'],['preview',png,'Save prepared page PNG'],['mp4',mp4,'Save prepared MP4'],['layout',layoutRow,'Save prepared layout']]){
+    const link=make(doc,'a','pub-prepared-export',label);
+    link.dataset.preparedExport=kind;
+    link.hidden=true;
+    row.append(link);
+   }
+   api.syncPreparedDownloads();
    layer.dialog.addEventListener('close',()=>{for(const undo of back.reverse())undo();},{once:true});
   });
  }
