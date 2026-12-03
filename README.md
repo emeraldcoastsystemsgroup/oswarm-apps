@@ -90,7 +90,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | App | Folder | Version | Status | What it is |
 |---|---|---|---|---|
 | **Career Coaching** | [`career-coaching/`](career-coaching/) | 0.1.2 | pending | Share a summary of your job search with your career coach for a few days, and stop sharing whenever you like. |
-| **Intelligent Career** | [`career-hunter/`](career-hunter/) | 1.80.27 | ready | Search employers' public job feeds, score selected recent openings against your private career profile, and save jobs to your board. |
+| **Intelligent Career** | [`career-hunter/`](career-hunter/) | 1.80.31 | ready | Search employers' public job feeds, score selected recent openings against your private career profile, and save jobs to your board. |
 | **Classroom** | [`classroom-experience/`](classroom-experience/) | 1.0.6 | ready | Classwork, class schedules and personal learning through existing school roles and roster rules. |
 | **Intelligent Career** | [`intelligent-career/`](intelligent-career/) | 1.1.14 | ready | One front door for your job search: the board, search, resume and strengthen tools, your profile picture, and your LinkedIn and Facebook presence — with a setup page that shows what is connected and what still needs you. |
 | **Job Apply** | [`job-apply/`](job-apply/) | 1.2.0 | ready | Choose which connected device Career and Jarvis use when applying to jobs. |
@@ -144,7 +144,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Drone Ops** | [`drone/`](drone/) | 1.4.4 | ready | Drone fleet automation control — arm, take off, fly waypoint missions, and coordinate multi-drone fleet plans inside a hard geofence with deterministic separation checks. |
 | **Eats** | [`eats/`](eats/) | 1.5.10 | ready | AI food-delivery concierge: the real restaurants near your delivery address from Google Places, your tastes and allergies remembered, and a one-tap hand-off into Uber Eats at your address with the restaurant you chose. |
 | **Smart Home** | [`home/`](home/) | 1.9.5 | ready | Control your smart home by chat. |
-| **Home** | [`home-experience/`](home-experience/) | 1.0.7 | ready | Your schedule, shopping list, household updates and explicitly connected applications in the established Home layout. |
+| **Home** | [`home-experience/`](home-experience/) | 1.0.8 | ready | Your schedule, shopping list, household updates and explicitly connected applications in the established Home layout. |
 | **Jarvis** | [`jarvis-experience/`](jarvis-experience/) | 1.1.7 | ready | Your assistant briefing, conversations, agenda and admitted applications. |
 | **Life** | [`life/`](life/) | 1.0.2 | ready | One desk for everything lifestyle: movies & TV, music, food delivery, rides, shopping, travel, payments, and the weekly AI Bake-Off — each already its own app, gathered here so you don't have to hunt the full catalog for them. |
 | **Little Monsters** | [`little-monsters/`](little-monsters/) | 1.9.11 | ready | SAT and ACT Study Lab with a shared question bank, private answer and timing history, progress dashboard, saved topic training, monster-taught lesson videos and a Jarvis study coach, plus class lectures, flashcards and tutoring. |

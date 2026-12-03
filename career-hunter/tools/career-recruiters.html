@@ -10,6 +10,7 @@
   4 | maintainer@emeraldcoastsystemsgroup.com | Career opens as its own application: load the page frame (career-frame.js and its stylesheet), which draws Career's top bar and takes the whole window when the page is the top window or the cockpit frames it.
   2 | maintainer@emeraldcoastsystemsgroup.com | Sweep 10: in a fresh conversation the concierge answered "Which recruiter did I just add?" with "not visible in the current view" while the row sat at the end of a long list, beyond what its screen snapshot carries, and nothing on the screen said which row was new (the "Added" toast lasts two seconds). The All view names the latest added recruiter and its bucket above the list (the highest id, so it survives a reload). Guard: tests/recruiters-latest.test.cjs.
   12 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27, review of Store 1300: an agency card says "of N in the roles the job list follows", not "in your kind of work": the count is the shared job list's tracked roles (target_role), the installation's lane, not the person's own record.
+  9 | maintainer@emeraldcoastsystemsgroup.com | 1.80.31, CAR-6 part 1 (Add a recruiter stays the one filled button: Save and Copy note are ordinary buttons, and Your note waits until the list has someone in it): Your list opens with Your note: the résumé link the note ends with and its check (Check my link reads it through the installation when it can; otherwise Open my link and It shows my current résumé), the travel told to recruiters, the sentence of what the person is open to, and in plain words that Career does not search, connect or send inside LinkedIn and no automation reads LinkedIn pages (its User Agreement 8.2). Each entry has Intro note: Write note (from the person's own record and criteria, refused until the link's check holds), the note in a 300-character box with its count, Copy note, Open profile and Save my wording. Nothing is sent.
   8 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27, plan 2026-12-01 sections 4.1 and 4.2: New this week starts with the recruiter messages the mail check filed (GET /recruiter-leads): "LinkedIn message from <name>" with Open in LinkedIn, or "E-mail from <name>" with Open in Gmail, each with Add to my list and Not a lead. Import a list also takes the messages file of the person's LinkedIn data export. Nothing is sent.
   7 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01 (first slice): the page opens on New this week, then Agencies and Your list (?view=new|agencies|list). Agencies are the staffing agencies in the shared job list (GET /recruiter-agencies), each with what it places, its open roles in the person's area and the posting Career found it through, and Keep in my list. Import a list takes pasted text or a file once (POST /recruiter-import) and says how many were added and merged. Each entry says where it came from ("June list"), its follow-up date and the person's own jobs at that firm. Nothing is sent.
   5 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, change 1: a new person's list opened on eighteen firms they never added, under a form. The engine no longer seeds any (db.py 19), so the page opens on "No recruiters yet" with what the list is for and one filled button, Add a recruiter, which reveals the form (a sheet on a phone, in the page on a computer); a store with no firm in it shows that same empty state instead of "All 0 · No recruiters in this view". "Bucket" reads "Type" in every label (the stored field keeps its name), and the type example is an ordinary one. Guard: tests/career-recruiters-screen.test.mjs.
@@ -56,6 +57,12 @@
   .row .src, .row .due, .row .ownjobs { font-size:13px; color:var(--ds-ink-2); overflow-wrap:anywhere; }
   .importform { display:grid; gap:10px; margin:10px 0 18px; padding:14px; border:1px solid var(--ds-edge); border-radius:var(--ds-radius-l); background:var(--ds-surface); }
   .importform[hidden] { display:none; } .importform textarea { min-height:140px; font:inherit; font-size:14px; padding:8px; border:1px solid var(--ds-line-control); border-radius:var(--ds-radius-m); background:var(--ds-surface); color:var(--ds-ink); }
+  .intro { flex-basis:100%; font-size:14px; } .intro summary { min-height:44px; display:flex; align-items:center; cursor:pointer; color:var(--ds-accent-ink); }
+  .intro textarea, #noteSettings input, #noteSettings select { width:100%; font:inherit; font-size:15px; padding:8px; border:1px solid var(--ds-line-control); border-radius:var(--ds-radius-m); background:var(--ds-surface); color:var(--ds-ink); }
+  .intro textarea { min-height:120px; } .intro .count { font-size:13px; color:var(--ds-ink-2); } .intro .count.over { color:var(--ds-bad); }
+  .intro .acts, #noteSettings .acts { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; } .intro .acts > *, #noteSettings .acts > * { min-height:44px; display:inline-flex; align-items:center; }
+  .intro .msg, #noteSettings .msg { font-size:14px; color:var(--ds-ink-2); margin:6px 0 0; } .msg.bad { color:var(--ds-bad); }
+  #noteSettings { margin:0 0 14px; } .wrap.is-empty #noteSettings { display:none; } #noteSettings .ck-field { display:grid; gap:4px; margin:8px 0; }
   .toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--ds-surface); border:1px solid var(--ds-edge); border-radius:9px; padding:9px 15px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; } .toast.show { opacity:1; } .toast.err { border-color:var(--ds-bad); color:var(--ds-bad); }
   @media (max-width:640px){
     .wrap { padding:14px 12px 48px; }
@@ -86,6 +93,17 @@
   </div>
   <section id="found" aria-live="polite" hidden></section>
   <div id="listView">
+  <section class="card" id="noteSettings" aria-labelledby="noteTitle">
+    <h3 id="noteTitle">Your note</h3>
+    <p>Career writes each recruiter's intro note from your Career record and your saved criteria only: at most 300 plain characters, ending with the link to your résumé. You open the recruiter's profile, paste the note and send it yourself.</p>
+    <p id="linkedinRule">Career does not search, connect or send messages inside LinkedIn, and no automation reads LinkedIn pages: LinkedIn's User Agreement (section 8.2) forbids software that does, and your account is your job search. Career prepares the link and the text.</p>
+    <label class="ck-field"><span>Link to your résumé (the note ends with it)</span><input id="resumeLink" inputmode="url" placeholder="https://"></label>
+    <p class="msg" id="checkMsg" role="status"></p>
+    <div class="acts"><button type="button" class="ck-btn" id="checkLink">Check my link</button><a class="ck-btn" id="openLink" target="_blank" rel="noopener" hidden>Open my link</a><button type="button" class="ck-tertiary" id="confirmLink" hidden>It shows my current résumé</button></div>
+    <label class="ck-field"><span>Travel you tell recruiters</span><select id="travel"></select></label>
+    <p class="msg" id="openTo"></p>
+    <div class="acts"><button type="button" class="ck-btn" id="saveNoteSettings">Save</button></div>
+  </section>
   <div class="toolbar">
     <div class="ck-seg" id="tabs" role="toolbar" aria-label="Filter by status"></div>
     <input id="search" type="search" placeholder="Search firms" aria-label="Search firms" hidden>
@@ -120,7 +138,7 @@
 <script>
 const STATUSES=["To contact","Contacted","Replied","Call scheduled","Submitted me","On radar","Dead"];
 const $=id=>document.getElementById(id); const listEl=$('list'), tabsEl=$('tabs'), toastEl=$('toast'), wrapEl=document.querySelector('.wrap');
-let activeStatus='', rows=[], menuFor=null;
+let activeStatus='', rows=[], menuFor=null, openIntro=null, noteData=null;
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(m,err){ toastEl.textContent=m; toastEl.className='toast show'+(err?' err':''); setTimeout(()=>toastEl.className='toast',2200); }
 
@@ -136,7 +154,17 @@ function row(r){
     <input class="note" value="${esc(r.next_action||'')}" placeholder="Next action" aria-label="Next action for ${esc(r.firm)}" data-field="next_action">
     <div class="rowtail"><select aria-label="Status of ${esc(r.firm)}" data-field="status">${opts}</select>
     <button class="ck-icon" type="button" aria-haspopup="menu" aria-label="More for ${esc(r.firm)}" data-menu="${r.id}">⋯</button></div>
+    ${introPanel(r)}
   </div>`;
+}
+/** The entry's intro note: Write note, the note with its count, Copy note, Open profile and Save my wording. */
+function introPanel(r){
+  const profile=/^https?:\/\//i.test(r.contact_link||'')?`<a class="ck-btn" href="${esc(r.contact_link)}" target="_blank" rel="noopener" data-open-profile>Open profile</a>`:'';
+  const note=r.intro_note||'';
+  return `<details class="intro" data-intro="${r.id}"${r.id===openIntro?' open':''}><summary>Intro note${note?' ('+note.length+' characters)':''}</summary>
+    <textarea aria-label="Intro note for ${esc(r.contact_name||r.firm)}" data-note>${esc(note)}</textarea><div class="count" data-count>${note.length}/300</div>
+    <div class="acts"><button type="button" class="ck-btn" data-write>${note?'Write it again':'Write note'}</button><button type="button" class="ck-btn" data-copy${note?'':' disabled'}>Copy note</button>${profile}<button type="button" class="ck-tertiary" data-save-note>Save my wording</button></div>
+    <p class="msg" data-msg role="status"></p></details>`;
 }
 
 /** DS-41: a list that does not answer 200 is an error with Retry, never the empty state. */
@@ -206,6 +234,49 @@ async function del(id){
   try { const r=await fetch('/api/career-hunter/recruiters/'+id,{method:'DELETE'}); if(!r.ok) throw new Error('HTTP '+r.status); toast('Deleted'); load(); }
   catch(e){ toast('Couldn’t delete: '+e.message+'. Try again.',true); }
 }
+async function post(url,body){ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+  const out=await r.json().catch(()=>({})); if(!r.ok) throw Object.assign(new Error(out.error||'HTTP '+r.status),{out}); return out; }
+function setMsg(el,text,bad){ el.textContent=text||''; el.classList.toggle('bad',!!bad); }
+async function writeNote(panel,own){
+  const id=Number(panel.dataset.intro), box=panel.querySelector('[data-note]'), msg=panel.querySelector('[data-msg]');
+  try { const out=await post('/api/career-hunter/recruiters/'+id+'/intro',own?{text:box.value}:{});
+    box.value=out.note; showCount(panel); const r=rows.find(x=>x.id===id); if(r) r.intro_note=out.note;
+    setMsg(msg,own?(out.changed?'Saved. Characters a pasted note cannot carry were made plain.':'Saved.'):'Written from your Career record and criteria. Read it before you send it.');
+  } catch(e){ setMsg(msg,e.message,true); }
+}
+function showCount(panel){ const box=panel.querySelector('[data-note]'), n=box.value.length, c=panel.querySelector('[data-count]');
+  c.textContent=n+'/300'; c.classList.toggle('over',n>300); panel.querySelector('[data-copy]').disabled=!box.value.trim()||n>300; }
+async function copyNote(panel){
+  const box=panel.querySelector('[data-note]'), msg=panel.querySelector('[data-msg]');
+  try { await navigator.clipboard.writeText(box.value); }
+  catch(e){ box.select(); document.execCommand('copy'); }
+  setMsg(msg,'Copied ('+box.value.length+' characters). Open the profile, choose Connect, Add a note, and paste it.');
+}
+listEl.addEventListener('click',e=>{ const panel=e.target.closest('.intro'); if(!panel) return; openIntro=Number(panel.dataset.intro);
+  if(e.target.closest('[data-write]')) writeNote(panel,false);
+  else if(e.target.closest('[data-save-note]')) writeNote(panel,true);
+  else if(e.target.closest('[data-copy]')) copyNote(panel); });
+listEl.addEventListener('input',e=>{ const panel=e.target.closest('.intro'); if(panel&&e.target.matches('[data-note]')) showCount(panel); });
+/** Your note: the résumé link and its check, the travel told to recruiters and the open-to sentence. */
+async function loadNoteSettings(){
+  try { const r=await fetch('/api/career-hunter/recruiter-outreach',{cache:'no-store'}); noteData=await r.json(); if(!r.ok) throw new Error(noteData.error); }
+  catch(e){ setMsg($('checkMsg'),'Your note settings could not be read. Try again in a moment.',true); return; }
+  $('resumeLink').value=noteData.resumeLink||'';
+  $('travel').innerHTML='<option value="">From Saved answers</option>'+noteData.travelChoices.map(t=>`<option${noteData.travelSaved===t?' selected':''}>${esc(t)}</option>`).join('');
+  $('openTo').textContent=noteData.openTo?'The note says: "'+noteData.openTo+'"':'Save your area in Settings so the note can say what you are open to.';
+  showCheck(noteData.check);
+}
+function showCheck(check){
+  setMsg($('checkMsg'),check.reason,check.state==='failed');
+  const link=$('resumeLink').value.trim(); $('openLink').hidden=!/^https?:\/\//i.test(link); if(!$('openLink').hidden) $('openLink').href=link;
+  $('confirmLink').hidden=!(noteData&&!noteData.careerReads||check.state==='failed')||!link;
+  $('checkLink').hidden=noteData&&!noteData.careerReads;
+}
+$('saveNoteSettings').onclick=async()=>{ try { await post('/api/career-hunter/recruiter-outreach',{resumeLink:$('resumeLink').value.trim(),travel:$('travel').value}); toast('Saved'); loadNoteSettings(); }
+  catch(e){ toast('Couldn’t save: '+e.message,true); } };
+async function runCheck(confirm){ try { const out=await post('/api/career-hunter/recruiter-outreach/check',confirm?{confirm:true}:{}); showCheck(out.check); }
+  catch(e){ setMsg($('checkMsg'),e.message,true); if(e.out?.manual){ $('confirmLink').hidden=false; } } }
+$('checkLink').onclick=()=>runCheck(false); $('confirmLink').onclick=()=>runCheck(true);
 listEl.addEventListener('change',e=>{ const f=e.target.dataset.field, id=e.target.closest('.row')?.dataset.id; if(f&&id) upd(id,f,e.target.value); });
 listEl.addEventListener('click',e=>{
   const m=e.target.closest('[data-menu]'); if(m){ menuFor=m.dataset.menu; const menu=$('rowMenu');
@@ -311,6 +382,6 @@ $('importForm').addEventListener('submit',async e=>{ e.preventDefault();
     toast(`Imported ${out.label}: ${out.added} added, ${out.merged} already in your list`+(out.duplicates?`, ${out.duplicates} repeated in the list`:'')); load();
   } catch(err){ toast('Couldn’t import: '+err.message,true); }
 });
-showView(); load(); loadAgencies(); loadLeads();
+showView(); load(); loadAgencies(); loadLeads(); loadNoteSettings();
 </script>
 </body></html>

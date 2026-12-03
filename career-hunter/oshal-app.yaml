@@ -4,6 +4,7 @@
 # -----------------------------------------------------------------------------
 # 207 | maintainer@emeraldcoastsystemsgroup.com | Unreleased (lane CAREER-LOCATION): career_resume_patch sets a job's location
 # 262 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27 (CHANGELOG.md 262); entries 166 to 211 (1.67.0 to 1.76.4) archived verbatim in CHANGELOG.md, within the 112 KiB budget
+# 266 | maintainer@emeraldcoastsystemsgroup.com | 1.80.31 (CHANGELOG.md 266); uses public-web, the kernel's web search and public page reader
 # 259 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24 (CHANGELOG.md 259)
 # 206 | maintainer@emeraldcoastsystemsgroup.com | Unreleased (lane CAREER-CONCURRENT) (CHANGELOG.md, manifest 206)
 # 254 | maintainer@emeraldcoastsystemsgroup.com | 1.80.18 (CHANGELOG.md 254)
@@ -112,7 +113,7 @@ description: >-
   Your main résumé is one record: edit it as a Word document on the My résumé page or job by job on Work history, and each shows what the other saved. Work history also holds your expanded experience: the client engagements you did under each job, and your client accounts.
   One concierge on every page, and through Jarvis, reads and changes anything in Career for you: your saved jobs and applications, your résumé and work history, your settings, the companies you want and your recruiters. A change to your résumé, and anything that spends or sends, waits for your approval, with Undo.
   The Download my data page lists every role, bullet, skill and history record Career keeps for you, with Download and Print.
-version: 1.80.27
+version: 1.80.31
 
 localEditing:
   itemId: master
@@ -159,6 +160,10 @@ uses:
   # runs the package verifier first, refreshes the grant owner and checks career.execute before
   # routes/career-worker-rail.js runs as that owner.
   - signed-package-callbacks
+  # CAR-6 (1.80.31): the kernel's web search and public page reader (ctx.web), for checking that the person's
+  # résumé link shows their current résumé and, next, finding recruiters on public pages. GET only, through the
+  # installation's fence; a kernel that does not offer it ignores this line and Career asks the person instead.
+  - public-web
   - experience-roles
   - experience
 

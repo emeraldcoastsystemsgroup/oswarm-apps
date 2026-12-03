@@ -11,11 +11,12 @@
 # 6 | maintainer@emeraldcoastsystemsgroup.com | Map Little Monsters required Email component explicitly in every version-3 template; existing assignments require reviewed replacement.
 # 7 | maintainer@emeraldcoastsystemsgroup.com | Declare Email directly as required so the existing version-3 role member satisfies native import.
 # 8 | maintainer@emeraldcoastsystemsgroup.com | 1.0.7 (UX audit 2026-11-05, purchasing shop-concierge MERGE and shop-browse/shop-deals HIDE): Shopping is one List screen (purchasing 1.4.0), so Home composes only shop-lists. The Assistant, Browse and Deals surfaces it also required are no longer declared by purchasing, and a required surface that is missing makes Home unavailable (component_unavailable) for everyone holding it.
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 1.0.8: Add a Trial member role with every Home component at a supported non-administrator tier.
 name: home-experience
 displayName: Home
 description: Your schedule, shopping list, household updates and explicitly connected applications in the established
   Home layout.
-version: 1.0.7
+version: 1.0.8
 status: active
 suite: ai-home
 rating:
@@ -213,6 +214,34 @@ experience:
           role: '@app-admin'
         - app: email-summarizer
           role: '@app-admin'
+    - id: trial
+      version: 1
+      label: Trial member
+      members:
+        - app: home-experience
+          role: adult
+        - app: purchasing
+          role: app-editor
+        - app: home
+          role: app-editor
+        - app: finance
+          role: app-editor
+        - app: little-monsters
+          role: student
+        - app: movies
+          role: app-editor
+        - app: spotify
+          role: app-editor
+        - app: travel
+          role: app-editor
+        - app: presentations
+          role: editor
+        - app: calendar
+          role: app-editor
+        - app: circuit-lab
+          role: app-editor
+        - app: email-summarizer
+          role: app-editor
 routes:
   - module: routes/experience.js
     factory: createExperienceRoutes

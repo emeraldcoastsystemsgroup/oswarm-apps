@@ -1,4 +1,5 @@
 # CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Bind original-owner per-press evidence reads to career.read.
+# 39 | maintainer@emeraldcoastsystemsgroup.com | 1.80.31 (CAR-6 part 1): bind GET /recruiter-outreach, the caller's own note settings and résumé link check, to career.read; POST /recruiter-outreach (save the two note settings), POST /recruiter-outreach/check (check the caller's own résumé link) and POST /recruiters/:id/intro (write or keep the note on the caller's own entry) to career.change, as their neighbours are.
 # 38 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27 (plan 2026-12-01 sections 4.1 and 4.2): bind GET /recruiter-leads, the caller's own read of the recruiter messages the mail check filed, to career.read; POST /recruiter-leads/:id (add one to the caller's list or set it aside) and POST /recruiter-import-linkedin (the caller's own LinkedIn export's messages file into their list) to career.change, as their neighbours are.
 # 37 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 (recruiters, first slice): bind GET /recruiter-agencies, the caller's own read of the staffing agencies in the shared job list and their area, to career.read, and POST /recruiter-import, a list going into the caller's own tracker, to career.change, as their neighbours GET /recruiters and POST /recruiters are.
 # 36 | maintainer@emeraldcoastsystemsgroup.com | Bind the original owner's choice for a stored application email to career.change.
@@ -253,6 +254,10 @@ bindings:
     - { id: recruiter-leads, method: GET, path: /recruiter-leads, allOf: [career.read] }
     - { id: recruiter-lead-settle, method: POST, path: /recruiter-leads/:id, allOf: [career.change] }
     - { id: recruiter-import-linkedin, method: POST, path: /recruiter-import-linkedin, allOf: [career.change] }
+    - { id: recruiter-outreach, method: GET, path: /recruiter-outreach, allOf: [career.read] }
+    - { id: recruiter-outreach-save, method: POST, path: /recruiter-outreach, allOf: [career.change] }
+    - { id: recruiter-outreach-check, method: POST, path: /recruiter-outreach/check, allOf: [career.change] }
+    - { id: recruiter-intro, method: POST, path: /recruiters/:id/intro, allOf: [career.change] }
     - { id: recruiter-create, method: POST, path: /recruiters, allOf: [career.change] }
     - { id: recruiter-update, method: POST, path: /recruiters/:id, allOf: [career.change] }
     - { id: recruiter-delete, method: DELETE, path: /recruiters/:id, allOf: [career.change] }

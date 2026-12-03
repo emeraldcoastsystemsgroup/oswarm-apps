@@ -10,6 +10,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Sweep 12: the page title is the application's display name alone (it read '<name> · your swarm', which the concierge repeated as the screen's name).
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Prove every template covers the actual transitive required application closure, including Little Monsters Email, with an exact reviewed role.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Mirror native import's direct declaration requirement for every role template member, independently of transitive closure coverage.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Pin the Trial Home role to all existing components and reviewed member roles.
  */
 'use strict';
 const test = require('node:test');
@@ -76,9 +77,10 @@ test('each named application role includes the whole bundle without component se
   assert.match(dependencyBlock, /optional:\r?\n    apps: \[\]/);
   const roleBlock = manifest.slice(manifest.indexOf('  roleTemplates:'), manifest.indexOf('routes:'));
   const bundles = roleBlock.split(/    - id: /).slice(1);
-  assert.deepEqual(bundles.map(row => row.split(/\r?\n/)[0]), ["adult", "child", "guest"]);
+  assert.deepEqual(bundles.map(row => row.split(/\r?\n/)[0]), ["adult", "child", "guest", "trial"]);
   for (const bundle of bundles) {
-    assert.match(bundle, /      version: 4/);
+    const name = bundle.split(/\r?\n/)[0];
+    assert.match(bundle, name === 'trial' ? /      version: 1\b/ : /      version: 4\b/);
     const apps = [...bundle.matchAll(/        - app: ([a-z0-9-]+)/g)].map(match => match[1]);
     assert.deepEqual(apps, ['home-experience', ...required]);
     assert.equal(new Set(apps).size, apps.length);
@@ -86,10 +88,22 @@ test('each named application role includes the whole bundle without component se
 });
 
 test('household guest receives the same learning components with the ordinary student role', () => {
-  const guest = read('oshal-app.yaml').split('    - id: guest')[1].split('routes:')[0];
+  const guest = read('oshal-app.yaml').split('    - id: guest')[1].split('    - id: trial')[0];
   assert.match(guest, /app: little-monsters\r?\n          role: student/);
   assert.match(guest, /app: circuit-lab\r?\n          role: '@app-admin'/);
   assert.doesNotMatch(guest, /role: (teacher|admin)\b/);
+});
+
+test('the Trial member uses the complete Home bundle with explicit lower roles', () => {
+  const trial = read('oshal-app.yaml').split('    - id: trial')[1].split('routes:')[0];
+  const members = [...trial.matchAll(/        - app: ([a-z0-9-]+)\r?\n          role: ([a-z-]+)/g)]
+    .map(([, app, role]) => [app, role]);
+  assert.deepEqual(Object.fromEntries(members), {
+    'home-experience': 'adult', purchasing: 'app-editor', home: 'app-editor', finance: 'app-editor',
+    'little-monsters': 'student', movies: 'app-editor', spotify: 'app-editor', travel: 'app-editor',
+    presentations: 'editor', calendar: 'app-editor', 'circuit-lab': 'app-editor', 'email-summarizer': 'app-editor',
+  });
+  assert.doesNotMatch(trial, /role: .*admin/);
 });
 
 /** The Routines page reads schedules through window.OSHAL_LIVE_VIEWS; homebase-data.js refuses with routine_reader_missing without it. */
@@ -130,8 +144,8 @@ test('every template maps the real transitive dependency closure including perso
     const members = [...template.matchAll(/        - app: ([a-z0-9-]+)\r?\n          role: ['"]?([^'"\r\n]+)['"]?/g)];
     const mapped = members.map(member => member[1]);
     assert.deepEqual([...mapped].sort(), [...required].sort(), `${name} maps every actual required application exactly once`);
-    assert.equal(members.find(member => member[1] === 'email-summarizer')?.[2], '@app-admin', `${name} reviews Email's existing package role`);
-    assert.match(template, /      version: 4\b/, `${name} advances the changed role contract`);
+    const emailRole = name === 'trial' ? 'app-editor' : '@app-admin';
+    assert.equal(members.find(member => member[1] === 'email-summarizer')?.[2], emailRole, `${name} maps Email's reviewed role`);
   }
 });
 

@@ -106,6 +106,8 @@
 # 62 | maintainer@emeraldcoastsystemsgroup.com | Register personal-match-consistency for the recovered experience and its actual data contracts.
 # 61 | maintainer@emeraldcoastsystemsgroup.com | Register recovered tracking and dated account evidence; refresh device overview expectations.
 # CHANGE LOG
+# 180 | maintainer@emeraldcoastsystemsgroup.com | Review 1309: recruiter-intro-note checks a preferred search area different from the recorded residence and never presents the preference as where the person lives.
+# 179 | maintainer@emeraldcoastsystemsgroup.com | Review 1309: recruiter-intro-note records the clearance-status and zero-LinkedIn-fetch regressions through the shipped check route over synthetic per-person files.
 # 58 | maintainer@emeraldcoastsystemsgroup.com | 1.56.0, T6: local-search also runs career-search-memory-routes (Find jobs' searches kept on the account: two browsers of one person through the compiled route, another person isolated, refusals change nothing).
 # 59 | maintainer@emeraldcoastsystemsgroup.com | 1.57.0, T9: register create-concierge (career-concierge is the front desk, career-hunter the worker).
 # 60 | maintainer@emeraldcoastsystemsgroup.com | listed-boards also runs the ManpowerGroup contract (career-manpowergroup.test.mjs): Experis and Manpower read from their own search to the total it states.
@@ -180,6 +182,7 @@
 # 169 | maintainer@emeraldcoastsystemsgroup.com | Register per-employer browser containment, unreadable-pull failure and Job market freshness.
 # 173 | maintainer@emeraldcoastsystemsgroup.com | Register build 4 of the Career assessment of 2026-12-01 (recruiters, first slice): recruiters-found.
 # 176 | maintainer@emeraldcoastsystemsgroup.com | Register plan 2026-12-01 sections 4.1 and 4.2 (recruiter messages reach Career): recruiter-messages.
+# 178 | maintainer@emeraldcoastsystemsgroup.com | Register CAR-6 part 1 (the intro note a person sends a recruiter): recruiter-intro-note.
 version: 1
 cases:
   - id: keyword-search-relevance
@@ -2035,6 +2038,24 @@ cases:
       - Marking a recruiter Contacted records today and sets a follow-up 7 days on that Home names on its day; a date given is kept.
       - Keeping an agency adds it once from the job list. The page shows the agencies with the posting each came from and the June list; Home says 2 new recruiters in your area.
       - Recruiters is its own section of the bar, next to My jobs.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close Chromium and remove the temporary store root."}
+    limits: {timeoutMs: 120000, maxMemoryMb: 768}
+    installation: never
+  - id: recruiter-intro-note
+    name: The intro note to a recruiter is written from the person's own record and criteria, plain and at most 300 characters, after the résumé link is checked
+    purpose: CAR-RECRUITER-INTRO-001 runs the note writer over an invented person's record, then the real compiled recruiter and note routes on a real per-person SQLite store with a scripted kernel page reader, then the shipped Recruiters page in Chromium.
+    level: integration
+    runner: {kind: node-test, scope: package, files: [tests/career-recruiter-intro.test.mjs, tests/career-recruiter-intro-safety.test.mjs]}
+    expected:
+      - The note says only what the record and the criteria hold (years at the named employers, the latest title, the clearance, the place, the travel told to recruiters, the résumé link and the name it signs with) and the recruiter's first name; their specialty, city and firm change nothing else.
+      - A note never passes 300 characters; the person's longer wording is refused and a record that cannot fit is refused, never cut. No character outside plain ASCII reaches a note.
+      - The criteria alone decide what the person is open to, and "remote" never stands without its travel; with no saved area there is no such sentence.
+      - No note is written before the résumé link's check holds; the kernel's reader passes a page naming the latest employer and title and fails an out-of-date one or an error; without a reader the person's own word is kept; a new latest role voids the check.
+      - A clearance with no recorded active status never gains Active. LinkedIn and its subdomains are never read for a résumé check even when a reader exists; only the person's confirmation approves them, while another host still uses the reader.
+      - A matching area different from the recorded residence is described only as where the person is looking for work.
+      - Your note says in plain words that Career does not search, connect or send inside LinkedIn; Write note, Copy note and Open profile work on an entry at phone and desktop widths.
     prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Close Chromium and remove the temporary store root."}

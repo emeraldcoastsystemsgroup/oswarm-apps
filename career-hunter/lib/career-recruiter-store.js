@@ -1,12 +1,14 @@
 /**
  * CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.24, build 4 of the Career assessment of 2026-12-01 (first slice): the recruiter tracker's new fields (source, kind, what they place, area, where Career found them, e-mail and phone) added to an existing store on its next write; staffing agencies read from the shared job list in the person's own area, with the posting each was found through; an import that merges duplicates by firm and e-mail and never replaces what the person saved; and the person's own jobs at each firm. Reads never write.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.31, CAR-6 part 1: two more columns added on the next write, the entry's intro note (intro_note, at most 300 plain-ASCII characters) and when it was written (intro_at).
  */
 'use strict';
 const sources = require('./career-recruiter-sources');
 
 /** Columns this release adds to recruiter_firms, created on the store's next write. */
-const NEW_COLUMNS = ['source', 'source_label', 'kind', 'places', 'area', 'source_url', 'source_date', 'contact_email', 'contact_phone'];
+const NEW_COLUMNS = ['source', 'source_label', 'kind', 'places', 'area', 'source_url', 'source_date', 'contact_email', 'contact_phone',
+  'intro_note', 'intro_at'];
 /** Days before a follow-up falls due after a recruiter is contacted. */
 const FOLLOW_UP_DAYS = 7;
 /** An agency is new while its newest posting in the person's area is this many days old or less. */

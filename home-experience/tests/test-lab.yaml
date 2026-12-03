@@ -5,6 +5,7 @@
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Register readiness and isolated source checks; deployed acceptance remains separate.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | Register attention source/asset admission and actual owned browser behavior in the existing executable cases.
 # 3 | maintainer@emeraldcoastsystemsgroup.com | Register surface-labels: every composed surface has its own tab label (sweep 9: three tabs were labelled Home).
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Check the complete Trial Home role and the original household member sets.
 version: 1
 cases:
   - id: package-readiness
@@ -37,6 +38,7 @@ cases:
       - Home owns one configuration and uses existing shared rendering and transport.
       - The owned attention asset loads before the renderer and only composes the exact Home document.
       - Member roles are explicit and host roles grant no household or school relationship.
+      - The Trial template keeps the complete Home bundle with explicit lower roles. The original household templates remain available.
     prerequisites:
       - runner:node-test
     sideEffects: none

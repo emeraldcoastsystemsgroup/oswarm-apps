@@ -27,6 +27,7 @@
  * 21 | maintainer@emeraldcoastsystemsgroup.com   | 1.51.0: register the read-only Master record page and its data route (career-master-record-routes.ts).
  * 22 | maintainer@emeraldcoastsystemsgroup.com   | 1.52.0: register local editing export and version-preserving import routes for the master resume (career-local-roundtrip-routes.ts).
  * 23 | maintainer@emeraldcoastsystemsgroup.com   | 1.56.0, T6: Find jobs' remembered searches are kept on the account (GET and POST /search-memory, career-search-memory-routes.ts).
+ * 24 | maintainer@emeraldcoastsystemsgroup.com   | 1.80.31, CAR-6 part 1: register the intro note routes (career-recruiter-outreach-routes), with the kernel context for its public page reader.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.userPaths = exports.openUserDb = exports.listStoreUsers = exports.callerSub = exports.isCareerAdmin = exports.buildJobFilters = exports.enqueueForUser = void 0;
@@ -58,6 +59,7 @@ const career_master_record_routes_1 = require("./career-master-record-routes");
 const career_onboarding_routes_1 = require("./career-onboarding-routes");
 const career_profile_studio_routes_1 = require("./career-profile-studio-routes");
 const career_recruiter_routes_1 = require("./career-recruiter-routes");
+const career_recruiter_outreach_routes_1 = require("./career-recruiter-outreach-routes");
 const career_resume_studio_routes_1 = require("./career-resume-studio-routes");
 const career_resume_upload_1 = require("./career-resume-upload");
 const career_run_routes_1 = require("./career-run-routes");
@@ -114,6 +116,7 @@ function registerExtractedRouteFamilies(router, ctx) {
     (0, career_browse_routes_1.registerCareerBrowseRoutes)(router);
     (0, career_search_memory_routes_1.registerCareerSearchMemoryRoutes)(router);
     (0, career_recruiter_routes_1.registerCareerRecruiterRoutes)(router);
+    (0, career_recruiter_outreach_routes_1.registerCareerRecruiterOutreachRoutes)(router, ctx);
     (0, career_strengthen_routes_1.registerCareerStrengthenRoutes)(router, ctx);
     (0, career_application_routes_1.registerCareerApplicationMutationRoutes)(router, ctx);
     (0, career_test_lab_applications_1.registerCareerTestLabApplicationRoutes)(router, ctx);
