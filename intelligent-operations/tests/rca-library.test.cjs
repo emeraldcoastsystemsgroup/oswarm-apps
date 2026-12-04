@@ -1,3 +1,4 @@
+// CHANGE LOG: 2 | maintainer@emeraldcoastsystemsgroup.com | Verify RCA library requests /api/tickets?description=true so untitled tickets are named from their kernel-bounded 400-char description (kernel PR #671).
 // CHANGE LOG: ux audit library | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06: a report-files refusal names its fix (no shared workspace), states as words, severity from the alert label.
 /** CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Verify historical RCA citations, exact original-ticket downloads, partial lineage, refusal and stale selection clearing in shipped UI. */
 'use strict';
@@ -17,14 +18,18 @@ test('artifact links require this original ticket and an exact accepted-work sel
  const valid='/api/v1/workspace/'+one+'/files?work='+work+'&artifact=0';assert.equal(artifactUrl(valid,one),true);
  for(const bad of [valid.replace(one,two),'//evil.example/x','javascript:alert(1)',valid+'&redirect=https://evil.example',valid.replace('&artifact=0','&artifact=-1'),'/code?folder=/workspace/'+one])assert.equal(artifactUrl(bad,one),false);
 });
-async function fixture(){
- const root=path.resolve(__dirname,'../experience');let denied=false,held=null,readCount=0;
- const tickets=[{id:one,kind:'intelligent-operations',title:'Database timeout',status:'done',updated_at:2},{id:two,kind:'intelligent-operations',title:'Other incident',status:'failed',updated_at:1}];
+async function fixture(customTickets){
+ const root=path.resolve(__dirname,'../experience');let denied=false,held=null,readCount=0;const ticketUrls=[];
+ const tickets=customTickets||[{id:one,kind:'intelligent-operations',title:'Database timeout',status:'done',updated_at:2},{id:two,kind:'intelligent-operations',title:'Other incident',status:'failed',updated_at:1}];
  const workBody={work:[{id:work,state:'completed',receipt:'receipt-original',phase:{name:'investigate'},bot:'specialist',answer:'Recorded finding <img src=x onerror=bad()>',input:{complete:false,inputDigest:'input-sha',files:[{path:'evidence/packet.json',sha256:'original-sha',byteLength:12}]}}]};
  const files={success:true,unavailableRuns:[],files:[{name:'answer.md',size:42,digest:Array(32).fill(7),downloadUrl:'/api/v1/workspace/'+one+'/files?work='+work+'&artifact=0',phase:{name:'investigate'}}]};
  const server=http.createServer((req,res)=>{
-  const route=new URL(req.url,'http://fixture').pathname;res.setHeader('Cache-Control','no-store');
-  if(route==='/api/tickets'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({tickets}));return;}
+  const url=new URL(req.url,'http://fixture'),route=url.pathname;res.setHeader('Cache-Control','no-store');
+  if(route==='/api/tickets'){
+   const withDesc=url.searchParams.get('description')==='true';ticketUrls.push(req.url);
+   const projected=tickets.map(({description,...rest})=>withDesc&&typeof description==='string'?{...rest,description:description.slice(0,400)}:{...rest});
+   res.setHeader('Content-Type','application/json');res.end(JSON.stringify({tickets:projected}));return;
+  }
   if(route.startsWith('/tickets/')||route.startsWith('/api/v1/workspace/')){
    readCount++;res.setHeader('Content-Type','application/json');if(denied){res.writeHead(403);res.end('{}');return;}
    if(held&&route==='/tickets/'+one+'/work'){const fn=held;held=null;fn(()=>res.end(JSON.stringify(workBody)));return;}
@@ -38,7 +43,7 @@ async function fixture(){
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const {chromium}=dependency('playwright'),browser=await chromium.launch({headless:true,args:['--disable-gpu']}),page=await browser.newPage();page.setDefaultTimeout(5000);
  await page.goto('http://127.0.0.1:'+server.address().port+'/api/intelligent-operations/app#library');await page.locator('.rca-catalogue-row').first().waitFor();
- return {page,deny(){denied=true;},hold(fn){held=fn;},get reads(){return readCount;},async close(){await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));}};
+ return {page,ticketUrls,deny(){denied=true;},hold(fn){held=fn;},get reads(){return readCount;},async close(){await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));}};
 }
 test('real library shows original receipts, safe report text, lineage gaps and artifact citations on phone and desktop',async()=>{
  const f=await fixture();try{await f.page.getByRole('button',{name:/Database timeout/}).click();const detail=f.page.locator('#rca-detail');await detail.getByText('Accepted report artifacts',{exact:true}).waitFor();
@@ -52,4 +57,15 @@ test('a late historical result cannot overwrite a newer selection or restore dat
  const f=await fixture();let release;try{f.hold(fn=>{release=fn;});await f.page.getByRole('button',{name:/Database timeout/}).click();await f.page.getByRole('button',{name:/Other incident/}).click();await f.page.locator('#rca-detail h2').getByText('Other incident',{exact:true}).waitFor();assert.ok(release);release();release=null;await f.page.waitForTimeout(30);assert.equal(await f.page.locator('#rca-detail h2').innerText(),'Other incident');
   f.deny();await f.page.getByRole('button',{name:/Database timeout/}).click();await f.page.getByText('Access changed.',{exact:false}).waitFor();assert.equal(await f.page.locator('#rca-detail').innerText(),'');
  }finally{release?.();await f.close();}
+});
+test('RCA library requests /api/tickets?description=true so untitled tickets are named from their bounded 400-char description',async()=>{
+ const f=await fixture([
+  {id:one,kind:'intelligent-operations',title:'Untitled',description:'Checkout API 502 spike across eu-west-1 ingress',status:'done',updated_at:2},
+  {id:two,kind:'intelligent-operations',title:'',description:' '.repeat(380)+'Bounded at 400 chars'+' BEYOND_400_TAIL',status:'awaiting_approval',updated_at:1}
+ ]);
+ try{
+  const titles=await f.page.locator('.rca-catalogue-row strong').allInnerTexts();
+  assert.deepEqual(titles,['Checkout API 502 spike across eu-west-1 ingress','Bounded at 400 chars']);
+  assert.ok(f.ticketUrls.length>=1&&f.ticketUrls.every(u=>u==='/api/tickets?description=true'),JSON.stringify(f.ticketUrls));
+ }finally{await f.close();}
 });

@@ -1,3 +1,4 @@
+/* CHANGE LOG: 38 | maintainer@emeraldcoastsystemsgroup.com | Pin 1.9.21: RCA library and Overview request /api/tickets?description=true for untitled ticket descriptions (kernel PR #671). */
 /* CHANGE LOG: 37 | maintainer@emeraldcoastsystemsgroup.com | Pin 1.9.20 and keep the README on the installed RCA library route. */
 /* CHANGE LOG: 36 | maintainer@emeraldcoastsystemsgroup.com | 1.9.19: the pinned version. */
 /* CHANGE LOG: 35 | maintainer@emeraldcoastsystemsgroup.com | 1.9.18: the pinned version, and the processing schedule runs every two minutes with an offer that says so. */
@@ -120,7 +121,7 @@ test('no screen points at a platform-only route', () => {
 });
 
 test('Operations owns its workspace and Test Lab catalog while preserving specialist and workflow identities', () => {
-  assert.equal(manifest.version, '1.9.20');
+  assert.equal(manifest.version, '1.9.21');
   assert.equal(manifest.ribbon.defaultView, 'operations-estate');
   assert.deepEqual(manifest.ribbon.hideFrameworkItems, ['chat','calendar','addressbook','dashboard','logs','settings','operations']);
   assert.equal(manifest.ribbon.showPlatformTools, false);

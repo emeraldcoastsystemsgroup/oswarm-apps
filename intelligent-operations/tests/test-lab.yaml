@@ -59,6 +59,7 @@
 # 2 | maintainer@emeraldcoastsystemsgroup.com | Register retained telemetry and actual host/cloud replay acceptance.
 # 56 | maintainer@emeraldcoastsystemsgroup.com | 1.9.18: register intake-repeat-before-begin (tests/intake-repeat-before-begin.test.cjs): an existing delivery is looked up by id before any transaction and records only its attempt.
 # 57 | maintainer@emeraldcoastsystemsgroup.com | Register the signed-in incident intake and exact RCA library handoff on disposable Native.
+# 58 | maintainer@emeraldcoastsystemsgroup.com | 1.9.21: historical-rca-references and operator-workspace also expect /api/tickets?description=true so untitled tickets are named from their bounded 400-char description (kernel PR #671).
 version: 1
 cases:
   - id: first-use-processing
@@ -757,6 +758,7 @@ cases:
       - Missing lineage stays explicit and report text cannot execute HTML.
       - Denied or older reads cannot restore private report content.
       - Phone and desktop use the shared resource workbench layout.
+      - Historical ticket reads request /api/tickets?description=true so untitled tickets are named from their bounded 400-char description.
     prerequisites: [runner:node-test, browser:chromium]
     sideEffects: none
     isolation: { mode: disposable, cleanup: Close only owned loopback fixture server and browser. }
@@ -805,6 +807,7 @@ cases:
       - Desktop and phone views fit the viewport; stale ticket responses cannot restore withdrawn data.
       - With more than 1,000 tickets of other applications the incident card still lists the Operations tickets, and both incident lists name them by their alert.
       - Browsing and navigation issue no mutation request; workspace reads cover ops-handoffs (GET /delegations) and ops-investigations (GET /investigations).
+      - Overview incident reads request /api/tickets?description=true so untitled tickets without an investigation label use their bounded 400-char description.
     prerequisites: [runner:node-test, browser:chromium, dependency:playwright]
     sideEffects: none
     isolation: { mode: disposable, cleanup: Close the local fixture server and browser. }
