@@ -134,6 +134,7 @@ cases:
     expected:
       - A sandboxed job gets EACCES for AF_INET, AF_INET6 and netlink sockets and EPERM for ptrace and io_uring_setup.
       - The scrub kills job processes and orphans and spares PID 1, the bridge and docker-exec sessions.
+      - APP-SCENE-EXPORT-STABLE-001 exports one saved Godot revision at two engine clocks with identical ZIP bytes, Deflate compression and unchanged project files.
     prerequisites:
       - runner:node-test
       - python3

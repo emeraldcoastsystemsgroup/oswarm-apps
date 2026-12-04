@@ -17,6 +17,7 @@
  *                     |                             | requests, times out, reports an exit).
  * 2 | maintainer@emeraldcoastsystemsgroup.com   | 0.1.1: create_scene refuses a scenePath that already exists (godot-mcp
  *                     |                             | would silently replace it) and accepts a new one.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com   | Repeated Godot exports keep identical ZIP bytes across engine clock changes.
  */
 'use strict';
 const test = require('node:test');
@@ -113,6 +114,40 @@ test('collecting a project never follows a symlink and refuses a tree past the l
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('one saved Godot revision exports identical ZIP bytes across clock changes', () => {
+  const out = py([
+    'from pathlib import Path',
+    'from tempfile import TemporaryDirectory',
+    'from unittest.mock import patch',
+    'import io, time, zipfile, scene_ops',
+    'with TemporaryDirectory() as folder:',
+    '    root = Path(folder)',
+    '    project = root / "project"',
+    '    project.mkdir()',
+    '    (project / "main.tscn").write_text("[gd_scene format=3]")',
+    '    (project / "project.godot").write_text("config_version=5")',
+    '    (project / ".godot").mkdir()',
+    '    (project / ".godot" / "cache").write_bytes(b"derived")',
+    '    outputs = []',
+    '    for second in (2, 4):',
+    '        dest = root / f"{second}.zip"',
+    '        clock = time.struct_time((2026, 12, 3, 22, 4, second, 3, 337, 0))',
+    '        with patch("zipfile.time.localtime", return_value=clock):',
+    '            scene_ops._zip_project(project, dest)',
+    '        outputs.append(dest.read_bytes())',
+    '    with zipfile.ZipFile(io.BytesIO(outputs[0])) as archive:',
+    '        files = {name: archive.read(name).decode() for name in archive.namelist()}',
+    '        compressed = all(info.compress_type == zipfile.ZIP_DEFLATED for info in archive.infolist())',
+    '    print(json.dumps({"sameArchive": outputs[0] == outputs[1], "files": files, "compressed": compressed}))',
+  ].join('\n'));
+  assert.deepEqual(out.files, {
+    'main.tscn': '[gd_scene format=3]',
+    'project.godot': 'config_version=5',
+  });
+  assert.equal(out.compressed, true);
+  assert.equal(out.sameArchive, true);
 });
 
 test('a bad file map and an engine-owned argument are refused', () => {

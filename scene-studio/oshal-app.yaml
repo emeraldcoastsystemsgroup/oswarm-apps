@@ -46,6 +46,7 @@
 # 17 | maintainer@emeraldcoastsystemsgroup.com | 0.4.10: replace person-facing OSHAL product references with Open Swarm (BRAND-4).
 # 18 | maintainer@emeraldcoastsystemsgroup.com | 0.4.11 opens the stock 2-D game on Run and keeps the 3-D preview for supported scenes.
 # 19 | maintainer@emeraldcoastsystemsgroup.com | 0.4.12 preserves the project and revision name for browser exports.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | 0.4.13 keeps repeated exports of the same saved revision byte-identical. Rebuild the paired engine.
 
 name: scene-studio
 suite: ai-creative   # ADR-097: primary catalog shelf — exactly one (games and models are creative deliverables)
@@ -61,7 +62,7 @@ rating:
       degrade: disable
 displayName: Scene Studio
 description: "Edit Blender objects, materials and keyframes, and Godot scene-node transforms, within saved native projects."
-version: 0.4.12
+version: 0.4.13
 status: active
 scope: person
 
