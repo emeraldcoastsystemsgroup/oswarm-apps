@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | The smart build (design apply-smart-design-2026-11-26, section 2.4 and guard I3): the lookup of one verification code in the person's own mailbox, POST /apply-code, over a made-up person's real store and Career's real routes, against a stand-in Gmail behind the injected fetcher (never a real mailbox). Proved: it makes only the listed Gmail GETs (profile, one list, at most three messages in full) and requires nothing that could ask a model; the list query is bounded by the moment the code was asked for and by the approved senders, and Career checks each message's time and sender domain again itself (a subdomain is the sender, a name that only ends the same is not, a message from before is not used, and a request cannot name senders or reach before the approval); the code is taken by the two closed patterns and an ordinary word is never one; two different codes are ambiguous; a mailbox that is not the application's email, a refused or unreachable mailbox are unavailable; with the switch off, for a run that is not his, not being filled in or of another attempt, nothing is read; the code is in no log line; and the route answers only the kernel's own run, never a browser.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.79.3 (Roger's Chainguard Greenhouse run, 2026-11-27): Greenhouse's security code came from no-reply@us.greenhouse-mail.io. On a Greenhouse job the lookup takes that message, because the packet's senders now name greenhouse-mail.io beside greenhouse.io; the 1.79.0 packet named greenhouse.io alone, and the lookup answered none. The message's body here is a stand-in: Greenhouse's own words were not seen.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.80.37 (production, 2026-12-01 to 2026-12-04: Gmail answered Career's application mail check's message list 204 with no body, and parsing it threw "Unexpected end of JSON input"): the stand-in Gmail can answer the list the same way, a Response with a null body as the kernel's egress fetch builds it. Proved: the lookup answers none ("No message with a code has arrived from this site yet."), not unavailable, after the profile and the one list; and a profile, or the newest message, answered with no body is unavailable, "Your mailbox could not be read: Gmail sent an empty answer.", with no code taken from an older message. The two cases share one started run, since the harness's ticket stand-in names at most nine tickets.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,14 +42,17 @@ function gmail(address, messages, fail = {}) {
     if (fail.status) return new Response('{}', { status: fail.status });
     const path = String(url).slice(GMAIL.length), json = (value) => new Response(JSON.stringify(value), { status: 200, headers: { 'content-type': 'application/json' } });
     if (!String(url).startsWith(GMAIL)) return new Response('', { status: 404 });
-    if (path === 'profile') return json({ emailAddress: address });
+    if (path === 'profile') return fail.emptyProfile ? new Response(null, { status: 204 }) : json({ emailAddress: address });
     if (path.startsWith('messages?')) {
+      // An empty list with no body: a 204, built the way the kernel's egress fetch builds it.
+      if (fail.emptyList) return new Response(null, { status: 204 });
       const asked = new URLSearchParams(path.slice(9)), q = asked.get('q'), after = Number(/after:(\d+)/.exec(q)[1]), words = /from:\(([^)]*)\)/.exec(q)[1].split(' OR ');
       const found = messages.filter((m) => Number(m.internalDate) / 1000 >= after && words.some((word) => m.payload.headers[0].value.toLowerCase().includes(word)))
         .sort((a, b) => Number(b.internalDate) - Number(a.internalDate)).slice(0, Number(asked.get('maxResults')));
       return json({ messages: found.map((m) => ({ id: m.id, threadId: m.threadId })) });
     }
     const one = /^messages\/([^?]+)\?format=full$/.exec(path), held = one && messages.find((m) => m.id === decodeURIComponent(one[1]));
+    if (held && held.id === fail.emptyMessage) return new Response(null, { status: 204 });
     return held ? json(held) : new Response('{}', { status: 404 });
   };
   return { fetcher, requests };
@@ -158,6 +162,31 @@ test('a mailbox that is not the application’s email, a refused one and an unre
     assert.equal(answer.status, 'unavailable', JSON.stringify(fail));
     assert.match(answer.why, words);
     assert.equal(/gmail is not connected|Utilities/.test(answer.why), false, 'the kernel’s own refusal words are not passed on');
+  }
+});
+
+/**
+ * One started run for the cases of an answer with no body, made once: a lookup only reads the run, and the harness's
+ * ticket stand-in names at most nine tickets.
+ */
+let emptyRun;
+const emptyAnswerRun = () => (emptyRun ??= started('dana-code-empty'));
+
+test('a message list answered 204 with no body is no message yet, never an unreadable mailbox', async () => {
+  const run = await emptyAnswerRun(), since = run.approvedAt + 1000;
+  const box = gmail('dana@example.test', [], { emptyList: true });
+  const answer = await codes.lookup(run.dir, ask(run, since), { fetcher: box.fetcher });
+  assert.deepEqual(answer, { status: 'none', why: 'No message with a code has arrived from this site yet.' });
+  assert.deepEqual(box.requests.map((r) => r.url.slice(GMAIL.length).split('?')[0]), ['profile', 'messages'], 'the profile and the one list, nothing more');
+});
+
+test('a profile or a message answered with no body is a mailbox that could not be read, and no code is taken', async () => {
+  const run = await emptyAnswerRun(), since = run.approvedAt + 1000;
+  // The newest message answers with no body; an older one from the same site holds a code.
+  const mail = [message('newer', since + 20, SITE, 'Code', `Your verification code is ${CODE}.`), message('older', since + 10, SITE, 'Code', 'Your verification code is 731204.')];
+  for (const fail of [{ emptyProfile: true }, { emptyMessage: 'newer' }]) {
+    const answer = await codes.lookup(run.dir, ask(run, since), { fetcher: gmail('dana@example.test', mail, fail).fetcher });
+    assert.deepEqual(answer, { status: 'unavailable', why: 'Your mailbox could not be read: Gmail sent an empty answer.' }, JSON.stringify(fail));
   }
 });
 

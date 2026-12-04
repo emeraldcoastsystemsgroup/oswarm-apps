@@ -4,6 +4,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.77.5 (production, 2026-11-27: six applications, all six employers confirmed within two seconds, two confirmations linked to nothing): a Workday-hosted confirmation whose words did not read as one, and a SmartRecruiters-hosted one that named the employer and no job. Both shapes link to the one application at that employer from that hour; two applications there leave the confirmation for review; a confirmation three hours later, and a rejection, interview or offer that names only the employer, link to nothing; the receipt words never turn a rejection into an acknowledgement; and the first check after the change reads again, once, the newest fifty messages it had linked to nothing, in the room its own reading leaves. The mailbox answers 404 for a message it does not hold, as Gmail does for a deleted one, and a fixture message may carry a From header (the reader does not read it).
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.80.2 (production, 2026-11-28: an employer's Greenhouse-hosted receipt, "your application has been received!" followed by a "What to Expect" section about the hiring stages, moved its job from applied to interview). Made-up person, employer and role, with the receipt's subject and opening in the words it had and its stages written for this test; receipts in the wording patterns of Lever, Ashby, Workday and SmartRecruiters with stages of their own; real invitations (an invitation to interview, a request to choose a time or share availability, a scheduling link, a calendar invitation with its .ics part, a next step named outside a receipt); a receipt read through the real check and then an invitation two days later. A fixture message may carry other parts whole.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Use generated Gmail-shaped receipts for bounded scanning, thread ancestry, original-owner choices, and the correction of stored interview labels.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.80.37 (production, 2026-12-01 to 2026-12-04: every 15-minute check ended "Unexpected end of JSON input" and asked the same window again; the kernel's log shows the profile answered 200 and the message list 204 with no body). A stand-in Gmail answers through Responses built the way the kernel's egress fetch builds them, keeps only the fields a `fields` mask names, and answers 204 with no body when the mask leaves nothing. Proved: a window whose list is that answer completes, with the status connected and lastSuccessAt at its end; and from the state production is in (a kept window minutes after a lastSuccessAt three days old) the checks that follow file each of six made-up replies once, read no message twice, join their windows without a gap, and stay within the time budget; the test counts the checks the backlog needs. Only a message list with no body is an empty list: a message whose first full read answers with no body is not read, the check fails with words that say the mailbox could not be read and keeps it queued, and the next check files it once and moves its job; a profile with no body fails the same way and never says the mailbox is the wrong one. `empty` names the profile or messages whose first answer has no body.
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -653,5 +654,193 @@ test('re-reading historical interview labels corrects receipts without granting 
     assert.deepEqual(mail.read(person.dir).events.map(event=>event.kind),['acknowledged','interview','interview']);
     await mail.check(person.dir,person.db,fixture.fetcher,at+3*MINUTE);
     assert.deepEqual(fixture.reads,['stronger-old','genuine-old','receipt-old'],'migration reads historical events once');
+  }finally{person.close();}
+});
+
+/** 1.80.37: the mailbox's profile, as Gmail answers it. */
+const PROFILE={emailAddress:'applicant@example.test',messagesTotal:4210,threadsTotal:3175,historyId:'918273'};
+const PROFILE_BYTES=Buffer.byteLength(JSON.stringify(PROFILE));
+/** A response as a `fields` mask leaves it: only the top-level fields the mask names. */
+function masked(data,fields){
+  if(!fields)return data;
+  const names=[];let depth=0,name='';
+  for(const char of fields+','){
+    if(char===','&&!depth){names.push(name.replace(/\(.*$/s,''));name='';continue;}
+    if(char==='(')depth++;else if(char===')')depth--;
+    name+=char;
+  }
+  return Object.fromEntries(Object.entries(data).filter(([key])=>names.includes(key)));
+}
+/**
+ * 1.80.37: a stand-in Gmail behind the package's fetch. It answers through Responses built the way the kernel's egress
+ * fetch builds them (an answer with no bytes, or a 204, has a null body), keeps only the fields a `fields` mask names,
+ * and answers 204 with no body when the mask leaves nothing, which is what production's log shows for every check's
+ * message list from 2026-12-01. It lists newest first by after:, before:, maxResults and pageToken, lists for the search
+ * stage only the records marked `keyword`, and holds no recruiter messages. Each call costs `latency` of the check's
+ * clock. `empty` names the profile or messages whose first answer has no body. It records every call (its kind, status
+ * and bytes), each window asked and each message read.
+ */
+function maskedMailbox(records,{latency=0,empty=[]}={}){
+  const calls=[],windows=[],reads=[],byId=new Map(records.map(({mail})=>[mail.id,mail])),once=new Set(empty);
+  let elapsed=0;
+  const answer=(kind,data,status=200)=>{
+    const text=Object.keys(data).length?JSON.stringify(data):'';
+    calls.push({kind,status:text?status:204,bytes:Buffer.byteLength(text)});
+    return text?new Response(text,{status,headers:{'content-type':'application/json; charset=UTF-8'}}):new Response(null,{status:204});
+  };
+  async function fetcher(target,options){
+    elapsed+=Math.min(latency,options.timeoutMs);
+    if(latency>options.timeoutMs)throw Error('Simulated gateway deadline');
+    const url=new URL(target),asked=url.searchParams,part=url.pathname.split('/').at(-1);
+    if(part==='profile')return answer('profile',once.delete(part)?{}:PROFILE);
+    if(part!=='messages'){
+      reads.push(part);
+      if(once.delete(part))return answer('message',{});
+      return byId.has(part)?answer('message',byId.get(part)):answer('message',{error:{code:404}},404);
+    }
+    const q=asked.get('q'),after=Number(/after:(\d+)/.exec(q)[1]),before=Number(/before:(\d+)/.exec(q)?.[1]||0);
+    const search=q.includes('{application '),kind=!before?'recruiters':search?'search':'threads';
+    if(before)windows.push({after,before,search});
+    const listed=!before?[]:records.filter(({mail,keyword})=>Number(mail.internalDate)>after*1000&&Number(mail.internalDate)<before*1000&&(!search||keyword))
+      .map(({mail})=>mail).sort((a,b)=>Number(b.internalDate)-Number(a.internalDate));
+    const first=Number(asked.get('pageToken')||0),next=first+Number(asked.get('maxResults'));
+    // Gmail leaves out an empty list and the last page's token.
+    const full={...(listed.length>first?{messages:listed.slice(first,next).map(mail=>({id:mail.id,threadId:mail.threadId}))}:{}),
+      ...(next<listed.length?{nextPageToken:String(next)}:{}),resultSizeEstimate:listed.length};
+    return answer(kind,masked(full,asked.get('fields')));
+  }
+  return {fetcher,calls,windows,reads,clock:()=>elapsed};
+}
+
+test('a message list answered 204 with no body is an empty window: the check completes it and asks the next one',async()=>{
+  // Production's error is what parsing that answer throws.
+  await assert.rejects(new Response(null,{status:204}).json(),{name:'SyntaxError',message:'Unexpected end of JSON input'});
+  const person=store([LANTERN]),box=maskedMailbox([]);
+  const last=Date.parse('2026-12-01T20:52:03.000Z'),first=Date.parse('2026-12-01T21:07:00.000Z');
+  try{
+    mail.write(person.dir,earlierState([],[],{lastSuccessAt:new Date(last).toISOString(),readerRevision:2}));
+    const checks=[];
+    for(const at of [first,first+15*MINUTE]){
+      const from=box.calls.length,result=await mail.check(person.dir,person.db,box.fetcher,at,{clock:box.clock});
+      checks.push({status:result.status,error:result.error,pending:result.pending,lastSuccessAt:result.lastSuccessAt,
+        window:mail.read(person.dir).window??null,calls:box.calls.slice(from).map(call=>call.kind+' '+call.status+' '+call.bytes)});
+    }
+    const kept={after:Math.floor(last/1000)-1,before:Math.floor(first/1000)+1},next={after:kept.before-1,before:Math.floor((first+15*MINUTE)/1000)+1};
+    // The profile, the empty message list, then the recruiter-message searches, whose lists are empty the same way.
+    const calls=['profile 200 '+PROFILE_BYTES,'search 204 0','recruiters 204 0','recruiters 204 0'];
+    assert.deepEqual(checks,[
+      {status:'connected',error:null,pending:false,lastSuccessAt:new Date(kept.before*1000).toISOString(),window:null,calls},
+      {status:'connected',error:null,pending:false,lastSuccessAt:new Date(next.before*1000).toISOString(),window:null,calls}]);
+    assert.deepEqual(box.windows,[{...kept,search:true},{...next,search:true}],'each window is asked once, the second from where the first ended');
+  }finally{person.close();}
+});
+
+/** 1.80.37: five made-up applications from the days before the last check that succeeded. */
+const ALDER={id:41,company:'Alderpoint Systems',title:'Cloud Security Engineer',status:'applied',applied_at:'2026-12-01T15:00:00.000Z'};
+const BIRCH={id:42,company:'Birchfield Labs',title:'Site Reliability Engineer',status:'applied',applied_at:'2026-12-01T16:30:00.000Z'};
+const CEDAR={id:43,company:'Cedarline Health',title:'Data Platform Engineer',status:'applied',applied_at:'2026-11-30T14:00:00.000Z'};
+const DUNMORE={id:44,company:'Dunmore Freight',title:'DevOps Engineer',status:'applied',applied_at:'2026-11-29T13:00:00.000Z'};
+const ELM={id:45,company:'Elmstead Bank',title:'Platform Reliability Lead',status:'applied',applied_at:'2026-12-01T19:40:00.000Z'};
+
+test('from the state production is in, the checks that follow catch three days up and file each reply once',async t=>{
+  const jobs=[ALDER,BIRCH,CEDAR,DUNMORE,ELM],person=store(jobs);
+  const last=Date.parse('2026-12-01T20:52:03.000Z'),failedAt=Date.parse('2026-12-01T21:07:00.000Z'),now=Date.parse('2026-12-04T15:00:00.000Z');
+  // The window the first failed check opened, as startWindow and scan left it when the list call threw.
+  const kept={after:Math.floor(last/1000)-1,before:Math.floor(failedAt/1000)+1,stage:'search',legacyPage:false};
+  const thread='thread-dunmore',joined=kept.before*1000;
+  // Six replies. Two are where the windows meet: one in the second both windows cover, one at the first instant only the next covers.
+  const replies=[
+    {mail:message('dunmore-reply','Re: Next steps',joined-600,{threadId:thread,text:'Thanks for your note. We have your materials and will be in touch.'}),keyword:false},
+    {mail:message('birch-invite','Interview invitation: Site Reliability Engineer at Birchfield Labs',joined,{text:'Hi Avery,\n\nWe would like to invite you to interview for the Site Reliability Engineer role at Birchfield Labs.'}),keyword:true},
+    {mail:message('elm-receipt','Thank you for applying to Elmstead Bank',Date.parse('2026-12-02T08:00:00Z'),{text:'We have received your application for the Platform Reliability Lead role at Elmstead Bank.'}),keyword:true},
+    {mail:message('alder-receipt','Thank you for applying to Alderpoint Systems - Cloud Security Engineer!',Date.parse('2026-12-02T14:00:00Z'),{text:'Your application for Cloud Security Engineer at Alderpoint Systems has been received.'}),keyword:true},
+    {mail:message('cedar-rejection','Your application to Cedarline Health',Date.parse('2026-12-03T09:12:00Z'),{text:'Thank you for applying for the Data Platform Engineer role at Cedarline Health. After careful consideration, we have decided not to move forward with your application.'}),keyword:true},
+    {mail:message('dunmore-invite','Re: Next steps',Date.parse('2026-12-04T10:30:00Z'),{threadId:thread,text:'Let’s set up a call next week.'}),keyword:false}];
+  // The rest of the mailbox: a message every ten minutes (144 a day), a third of them with the search words and naming
+  // no application. The kept window holds none with those words, as its 204 shows.
+  const other=[];
+  for(let at=kept.after*1000+MINUTE,index=0;at<now;at+=10*MINUTE,index++)
+    other.push({mail:message('other-'+index,'Weekly roundup '+index,at,{text:index%3===2?'Five tips for your next application.':'News from the neighbourhood.'}),keyword:index%3===2&&at>=joined});
+  const box=maskedMailbox([...replies,...other],{latency:450});
+  try{
+    // An application the earlier checks linked by its thread, and the state production answers: pending, unavailable.
+    const receipt={...stored(DUNMORE,'Thank you for applying to Dunmore Freight',2000,{kind:'acknowledged',threadId:thread}),messageId:'dunmore-receipt'};
+    mail.write(person.dir,earlierState(['dunmore-receipt'],[receipt],{lastSuccessAt:new Date(last).toISOString(),readerRevision:2,window:kept,
+      status:'unavailable',error:'Unexpected end of JSON input',lastCheckedAt:'2026-12-04T14:45:00.000Z'}));
+    assert.equal(mail.publicState(mail.read(person.dir),null).pending,true);
+    // The 15-minute checks, until the window that covers the first of them has been read.
+    const checks=[];
+    for(let at=now;checks.length<20;at+=15*MINUTE){
+      const start=box.clock(),result=await mail.check(person.dir,person.db,box.fetcher,at,{clock:box.clock});
+      checks.push({status:result.status,error:result.error,spent:box.clock()-start});
+      if(!result.pending&&Date.parse(result.lastSuccessAt)>=now)break;
+    }
+    const state=mail.read(person.dir),filed=id=>state.events.filter(event=>event.messageId===id).length;
+    assert.deepEqual({
+      checks:[...new Set(checks.map(check=>check.status+' '+check.error))],caughtUp:!state.window&&Date.parse(state.lastSuccessAt)>=now,
+      filed:Object.fromEntries(replies.map(({mail})=>[mail.id,filed(mail.id)])),jobs:Object.fromEntries(jobs.map(job=>[job.id,person.status(job.id)])),
+    },{
+      checks:['connected null'],caughtUp:true,
+      filed:{'dunmore-reply':1,'birch-invite':1,'elm-receipt':1,'alder-receipt':1,'cedar-rejection':1,'dunmore-invite':1},
+      jobs:{41:'applied',42:'interview',43:'rejected',44:'interview',45:'applied'},
+    });
+    assert.equal(new Set(state.events.map(event=>event.messageId)).size,state.events.length,'no message is filed twice');
+    assert.equal(new Set(box.reads).size,box.reads.length,'no message is read twice');
+    const asked=[...new Map(box.windows.map(window=>[window.after+'-'+window.before,[window.after,window.before]])).values()];
+    assert.deepEqual(asked,[[kept.after,kept.before],[kept.before-1,Math.floor((now+15*MINUTE)/1000)+1]],'the kept window, then one from where it ended to the check that opened it');
+    assert.equal(state.lastSuccessAt,new Date(asked[1][1]*1000).toISOString());
+    assert.ok(checks.every(check=>check.spent<=42000),JSON.stringify(checks.map(check=>check.spent)));
+    const kinds=Object.entries(Object.groupBy(box.calls,call=>call.kind)).map(([kind,rows])=>kind+' '+rows.length).join(', ');
+    t.diagnostic(`backlog of ${other.length+replies.length} messages: ${checks.length} checks (${checks.map(check=>check.spent+' ms').join(', ')}), ${box.calls.length} Gmail calls (${kinds})`);
+    // A check has 42 s; at 450 ms a Gmail call that is 93 calls, one of them the profile. The kept window takes the first
+    // check. The three days take 144 calls: in the search stage two lists (100 a page) and a read of each of the 136
+    // messages with the search words, in the thread stage five lists and a read of the one reply in a known thread. That
+    // is two checks more.
+    assert.deepEqual([checks.length,box.calls.length,box.reads.length],[3,154,138]);
+    // The next check reads nothing already read and files nothing again.
+    const events=state.events.length,reads=box.reads.length;
+    const next=await mail.check(person.dir,person.db,box.fetcher,now+checks.length*15*MINUTE,{clock:box.clock});
+    assert.deepEqual([next.status,mail.read(person.dir).events.length,box.reads.length],['connected',events,reads]);
+  }finally{person.close();}
+});
+
+/** The words a check ends with when Gmail sent the profile or one message with no body. */
+const UNREAD='The submission mailbox could not be read: Gmail sent an empty answer (HTTP 204). The next check tries again.';
+
+test('a message whose full read answers with no body is not read: the check fails, keeps it queued, and the next check files it once',async()=>{
+  const person=store([BIRCH]),last=Date.parse('2026-12-04T09:00:00.000Z');
+  const invite=message('birch-invite','Interview invitation: Site Reliability Engineer at Birchfield Labs',last+5*MINUTE,
+    {text:'Hi Avery,\n\nWe would like to invite you to interview for the Site Reliability Engineer role at Birchfield Labs.'});
+  // Its first full read answers 204 with no body; every later one whole.
+  const box=maskedMailbox([{mail:invite,keyword:true}],{empty:['birch-invite']});
+  try{
+    mail.write(person.dir,earlierState([],[],{lastSuccessAt:new Date(last).toISOString(),readerRevision:2}));
+    const checks=[];
+    for(const at of [last+15*MINUTE,last+30*MINUTE,last+45*MINUTE]){
+      const result=await mail.check(person.dir,person.db,box.fetcher,at,{clock:box.clock}),state=mail.read(person.dir);
+      checks.push({status:result.status,error:result.error,pending:result.pending,queued:(state.pendingIds||[]).map(row=>row.id),
+        seen:state.seen.includes('birch-invite'),filed:state.events.filter(event=>event.messageId==='birch-invite').length});
+    }
+    assert.deepEqual({checks,reads:box.reads,job:person.status(42)},{checks:[
+      {status:'unavailable',error:UNREAD,pending:true,queued:['birch-invite'],seen:false,filed:0},
+      {status:'connected',error:null,pending:false,queued:[],seen:true,filed:1},
+      {status:'connected',error:null,pending:false,queued:[],seen:true,filed:1}],
+    reads:['birch-invite','birch-invite'],job:'interview'});
+  }finally{person.close();}
+});
+
+test('a profile answered with no body is a mailbox that could not be read, never the wrong mailbox',async()=>{
+  const person=store([LANTERN]),last=Date.parse('2026-12-04T09:00:00.000Z'),box=maskedMailbox([],{empty:['profile']});
+  try{
+    mail.write(person.dir,earlierState([],[],{lastSuccessAt:new Date(last).toISOString(),readerRevision:2}));
+    const checks=[];
+    for(const at of [last+15*MINUTE,last+30*MINUTE]){
+      const from=box.calls.length,result=await mail.check(person.dir,person.db,box.fetcher,at,{clock:box.clock});
+      checks.push({status:result.status,error:result.error,lastSuccessAt:result.lastSuccessAt,calls:box.calls.slice(from).map(call=>call.kind+' '+call.status)});
+    }
+    const end=Math.floor((last+30*MINUTE)/1000)+1;
+    assert.deepEqual(checks,[
+      {status:'unavailable',error:UNREAD,lastSuccessAt:new Date(last).toISOString(),calls:['profile 204']},
+      {status:'connected',error:null,lastSuccessAt:new Date(end*1000).toISOString(),calls:['profile 200','search 204','recruiters 204','recruiters 204']}]);
   }finally{person.close();}
 });

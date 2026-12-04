@@ -1,5 +1,32 @@
 # Career presentation
 
+## 1.80.37 Application mail check — open items
+
+- **A mail check that failed shows as failed where the owner looks.** From 2026-12-01 to 2026-12-04 every 15-minute
+  check of the owner's mailbox failed (`GET /api/career-hunter/jobs/updates` answered `status: "unavailable"`,
+  `error: "Unexpected end of JSON input"`), while the schedule `career-application-updates` recorded every run of
+  `POST /api/career-hunter/jobs/updates/check` as `completed`, HTTP 200: the route answers 200 with the check's result
+  whatever it is (`routes/career-board-routes.js`, `checkJobUpdates`). Nothing on the Jobs screen showed it for three
+  days. Done when: a check that failed shows as failed where the owner looks, and a passing outage does not stop the
+  schedule.
+- **One message that can never be read stops every check.** The scan reads the message at the head of its queue
+  (`lib/career-email-scan.js:115`) and takes it off the queue only after the read (`:125`); a read that fails throws
+  (`:45-55`), so the check ends and the next check starts with the same message. A message over the kernel's 4 MiB
+  package egress ceiling (`oshal-kernel` `crates/oshald/src/package_egress.rs:76,185`) is refused
+  (`crates/egress/src/client.rs:372-381`), and so is every later read of it: every check then fails the same way the
+  checks of 2026-12-01 to 2026-12-04 did. Done when: a message that can never be read does not stop the checks from
+  reading the mail after it, and it is not passed over without the owner being told.
+- **After an outage the recruiter pass reads only the newest 20 messages of each source.** Each source's search asks for
+  `PER_SOURCE` messages (`lib/career-inbound-mail.js:11`, `:155`), and the pass then moves its `after` to the check's
+  time (`:165`). Recruiter mail from an outage beyond the 20 newest of a source is never read. Done when: every recruiter
+  message that arrived during an outage is read once the checks succeed again.
+- **The mail check's time depends on the reconciliation before it, and nothing measures that.** `checkJobUpdates` sets
+  its deadline to 45 seconds from the request (`routes/career-board-routes.js:1063`) and then awaits
+  `reconcileCareerSubmissions` (`:1075`), which syncs up to 50 application tickets with no deadline of its own
+  (`lib/career-submission-routes.js:57-59`). The mail check gets 42 seconds or 45 seconds less the reconciliation's
+  time, whichever is less (`lib/career-email-scan.js:8`, `:36`). How long the reconciliation takes is measured nowhere.
+  Done when: the reconciliation's time before each mail check is measured, and the mail check's own time is known from it.
+
 ## UX audit 2026-11-06 — open items
 
 These come from the coordinator decisions in Roger's UX audit (2026-11-05). They were measured, not built tonight.

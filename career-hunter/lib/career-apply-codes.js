@@ -1,5 +1,6 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | The smart build of Fill it in on my Chrome (design apply-smart-design-2026-11-26, section 2.4; Roger, 2026-11-26: "it only needs to pull the email to get the key so none of this is public"): POST /apply-code, the lookup of one verification code in the person's own mailbox, for the kernel's assisted application run and nobody else (a browser's request does not carry the kernel's mark and is refused). No model reads anything: it is five fixed steps. (1) The run is the caller's own, is being filled in now, and its approved input, read back from the frozen file, says task.assist.mailCodes with this route; else `off`. (2) The connected Gmail mailbox must be the email fact of that approved input; else `unavailable`. (3) One list request, messages?maxResults=5&q=after:<since in seconds> from:(<the approved senders>), then at most the three newest messages read in full; kept are those that arrived at or after `since` from a sender whose domain is one of the approved input's senders or a subdomain of one. The senders come from the approved input, never from the request. (4) The code is taken by two closed patterns over the subject and the text (a plain-text part, else the HTML with its tags removed; the first 24,000 characters): a token of 4 to 10 letters or digits that ends within 40 characters after the word code, passcode or PIN; else a line that is only such a token. A token counts only when it holds a digit or is six or more capital letters, so an ordinary word is never a code. Two different candidates in one message is `ambiguous`. (5) The answer is {status: found, code, from, at, messageId} or {status: none | ambiguous | off | unavailable, why}. What is logged is the run, the status, the sender's domain and the message's time, never the code. It makes only Gmail GETs through the kernel's egress, which holds the person's connection; Career holds no token.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.80.37 (production, 2026-12-01 to 2026-12-04: Gmail answered Career's application mail check's message list 204 with no body, and parsing it threw "Unexpected end of JSON input"). This lookup parsed its answers the same way, so a list answered so read as a mailbox that could not be read (unavailable). A message list with no body (204 or 205, or a Response whose body is null, as the kernel's egress fetch builds an empty answer) is now an empty list, {}, and answers none. The profile or a message read in full with no body is a mailbox that could not be read: unavailable, "Your mailbox could not be read: Gmail sent an empty answer.", and no code is taken. The rule is written here rather than taken from lib/career-email-scan.js because this lookup requires only the run and help modules.
  */
 'use strict';
 const runs=require('./career-apply-runs'),help=require('./career-apply-help');
@@ -108,8 +109,20 @@ function gmail(fetcher){
   try{response=await fetcher(GMAIL+path,{method:'GET',signal:AbortSignal.timeout(TIMEOUT_MS)});}
   catch{throw Object.assign(Error('mailbox unreachable'),{why:'Your mailbox could not be read. '+CONNECT});}
   if(!response.ok)throw Object.assign(Error('mailbox refused'),{why:[401,403].includes(response.status)?CONNECT:`Your mailbox could not be read (HTTP ${response.status}).`});
-  return response.json();
+  return contentOf(path,response);
  };
+}
+/**
+ * @description An answer's JSON. A message list with no body (a 204 or 205, or a Response whose body is null, as the
+ * kernel's egress fetch builds an empty answer) holds no message: Gmail answered the application mail check's message
+ * list so (production, 2026-12-01 to 2026-12-04). The profile or a message with no body was not read, so the mailbox
+ * could not be read and no code is taken. @param {string} path The call, after users/me/. @param {Response} response
+ * An answer that is ok. @returns {Promise<object>|object}
+ */
+function contentOf(path,response){
+ if(response.status!==204&&response.status!==205&&response.body!==null)return response.json();
+ if(/^messages\?/.test(path))return {};
+ throw Object.assign(Error('mailbox sent nothing'),{why:'Your mailbox could not be read: Gmail sent an empty answer.'});
 }
 /**
  * @description The messages that may hold the code: one list request, then at most the three newest read in full; kept
