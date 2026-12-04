@@ -9,6 +9,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.70.0 (Fill it in on my Chrome, design APPLY-ORBIT 5.1): what Step 3 · Send shows of an assisted application. Fill it in on my Chrome is offered when the person's Job Apply device (the one they chose, else their only connected Open Swarm Orbit computer that can) reports the feature browser-apply. Its approval screen lists the exact files with their versions and which one is uploaded, the facts Career may type, the jobs on this résumé with their dates (a year alone says Career asks for the months), education, the saved answers Career may use, the site, the computer and the stop at Review, then Approve and start. A run reads as one line each: Opening the form, Waiting for you to sign in, Uploading your résumé, My Information: 3 fixed, Needs your answer (the kernel's question card inline, read from GET /api/apply/cards in the person's own session: the card's exact words, its options or a text box, Keep this answer for next time, Answer and I'll answer it on the page; what he kept is handed to Career's POST /apply-runs/:id/kept), Ready for you to submit, Submitted by you, Not seen yet, Paused (Go on), Stopped (why); Stop ends it through the kernel's own ticket cancel.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Career 1.78.0: answerCard(id, {option}|{answer}) gives a card the answer the person's own record settled (POST /apply-runs/:id/record-answers), in their own session, without Keep: it is read from the record again each time.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0, Apply for me: a run the person's Apply for me setting approved says so on the job's page, Approved by Apply for me with when, and Approved again with your answers as they are now when Fill in several approved the same packet again before it started.
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (the owner, 2026-12-04: a job in Getting ready with its documents prepared had "no path to submit them"; his saved Job Apply computer named an entry his account no longer had, so offer() drew nothing): offer() never draws nothing for a person whose computer is connected. With the saved computer gone, not connected or not able, or none chosen among several, the card says which and offers Use for each connected computer that can fill in a form, or Check again when none can (tools/career-apply-ready.js); Career picks none itself. While Applications paused is on the card says so, with Turn the pause off, and the button is off until he lifts it. device() reads the kernel's reason selected_apply_device_gone as no computer chosen that can be used, so the card, the approval and Fill in several agree.
  */
 (()=>{'use strict';
  const API='/api/career-hunter',MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -25,13 +26,27 @@
   */
  function device(availability){
   const orbits=(availability?.workers||[]).filter(w=>w.kind==='orbit'),can=w=>!!w&&w.available===true&&Array.isArray(w.features)&&w.features.includes('browser-apply');
+  if(availability?.reason==='selected_apply_device_gone')return {ready:false,name:''};
   if(availability?.selectionConfigured){const chosen=orbits.find(w=>String(w.id||w.clientId)===String(availability.selectedDeviceId));return can(chosen)?{ready:true,name:chosen.hostname||'Your computer'}:{ready:false,name:''};}
   const offered=orbits.filter(can);return offered.length===1?{ready:true,name:offered[0].hostname||'Your computer'}:{ready:false,name:''};
  }
- /** @description The first way to send, when it can run. @param {object|null} availability @returns {string} Markup, or ''. */
- function offer(availability){
-  const chosen=device(availability);if(!chosen.ready)return '';
-  return `<section class="send-assist" id="sendAssist" aria-labelledby="sendAssistTitle"><h3 id="sendAssistTitle">Fill it in on my Chrome</h3><p>Career opens the employer’s form in your Chrome, uploads this job’s résumé, fixes what the site read wrong, and stops at Review. You press Submit.</p><p class="hint">On <b>${esc(chosen.name)}</b></p><div class="actions">${btn('Fill it in on my Chrome','assist',true)}</div></section>`;
+ /**
+  * @description The first way to send. On the person's Job Apply computer it is the button; while Applications paused is on
+  * the button is off and the card says so with Turn the pause off. When the saved computer is gone, not connected or not
+  * able, or none was chosen among several, the card says which and offers each connected computer that can (Use …), or
+  * Check again when none can (tools/career-apply-ready.js). '' for a person with no computer connected and none chosen.
+  * @param {object|null} availability CareerSubmit.workers(). @param {{on:boolean,since:string|null}|null} [paused] Applications paused.
+  * @returns {string} Markup, or ''.
+  */
+ function offer(availability,paused){
+  const chosen=device(availability),ready=window.CareerApplyReady,card=inner=>`<section class="send-assist" id="sendAssist" aria-labelledby="sendAssistTitle"><h3 id="sendAssistTitle">Fill it in on my Chrome</h3>${inner}</section>`;
+  if(!chosen.ready){
+   const found=ready?ready.standing(availability):null;
+   if(!found||found.state==='unread'||(found.state==='none'&&!found.why))return '';
+   return card(ready.choice(found,{id:'assistDevice',use:option=>`data-action="assist-use" data-device="${esc(option.id)}" data-name="${esc(option.name)}"`,again:'data-action="assist-again"'}));
+  }
+  const held=paused?.on===true&&ready?`<div class="notice" id="assistPaused" role="status"><p><b>Applications are paused.</b> ${esc(ready.pausedWords(paused))}</p>${btn('Turn the pause off','assist-unpause',true)}</div>`:'';
+  return card(`${held}<p>Career opens the employer’s form in your Chrome, uploads this job’s résumé, fixes what the site read wrong, and stops at Review. You press Submit.</p><p class="hint">On <b>${esc(chosen.name)}</b></p><div class="actions">${held?'<button type="button" class="btn" data-action="assist" disabled>Fill it in on my Chrome</button>':btn('Fill it in on my Chrome','assist',true)}</div>`);
  }
  /** @description A recorded date as words: 2019-04 is Apr 2019, a year stays a year. @param {string|null} value @returns {string} */
  function date(value){const found=/^(\d{4})(?:-(\d{2}))?$/.exec(String(value||''));return found?(found[2]?MONTHS[Number(found[2])-1]+' '+found[1]:found[1]):'';}

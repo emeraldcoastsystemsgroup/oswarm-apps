@@ -1,0 +1,306 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                  | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (the owner, 2026-12-04, on a job in Getting ready whose documents were prepared: "there is no path to submit them"; and: "i connected everything properly so there is a process problem"). The shipped My jobs and job pages in Chromium at 1440x900 and 412x915, for made-up people: every Career call goes to Career's real routes on the person's real store (the approval, the run, Saved answers and Applications paused); the job list and the kernel's own routes are stood in, the Job Apply device routes with the shape the kernel answers (crates/api/src/browser_observations.rs: the saved choice, each computer, selected_apply_device_not_connected). Red on 1.80.37: with a saved Job Apply computer that is no longer one of the person's computers, and two of them connected and able, Send drew no Fill it in on my Chrome and said No computer is connected, and Getting ready had no way to start one. Now Send and Getting ready say the choice is gone and offer each connected computer; one press saves it with the kernel's own PUT and, on Send, opens the approval of the exact packet, which starts nothing until Approve and start. With no choice and two able computers Career asks which, and the page does not say none is connected. The kernel's reason selected_apply_device_gone, and a reason Career does not know for a chosen computer that is switched off, both give the same one-press choice and never No computer is connected. With no choice and the person's only computer switched off, Send says none is connected with Check again, and My jobs shows no panel. A chosen computer whose Chrome is not linked says so with Check again. A row with documents has Fill it in on my Chrome and opens that approval. While Applications paused is on, Send and My jobs say so with Turn the pause off, which switches it off in the person's store; until then nothing starts. Each button is a 44px target and nothing is wider than the screen.
+ */
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { playwright, tools, ORIGIN, PHONE, DESKTOP } from './helpers/ux-page.mjs';
+import { applyHarness, WORKDAY } from './helpers/career-apply-fixture.mjs';
+
+const API = '/api/career-hunter', ABLE = ['holds-person-mark', 'browser-apply'];
+const GONE = 'The computer you chose for applying is no longer on your account. A computer that was set up again is listed as a new one.';
+let browser, h;
+before(async () => { browser = await playwright().chromium.launch({ headless: true }); h = await applyHarness(); });
+after(async () => { await browser?.close(); await h?.stop(); });
+
+/** One of the person's computers as the kernel lists it. */
+const computer = (id, hostname, more = {}) => ({ id, clientId: id, kind: 'orbit', hostname, platform: 'linux', arch: 'x64', connected: true, canControl: true,
+  tools: ['browser.control'], features: ABLE, owned: true, available: true, state: 'ready', ...more });
+const laptop = () => computer('orbit-laptop', 'Dana’s laptop'), desk = () => computer('orbit-desk', 'Dana’s desk computer');
+/**
+ * @description The kernel's Job Apply device routes for one made-up person: the answer of GET and PUT
+ * /api/apply-operator/workers as the kernel shapes it, and every PUT it was sent.
+ * @param {object[]} workers The person's computers. @param {string|null} chosen The saved choice, which may name none of them.
+ * @returns {{puts:object[],chosen:string|null,answer:Function,put:Function}}
+ */
+function jobApply(workers, chosen) {
+  const kernel = { puts: [], chosen };
+  kernel.answer = () => {
+    const hit = workers.find((worker) => worker.id === kernel.chosen), available = hit?.available === true;
+    if (!kernel.chosen) return { workers, selectedDeviceId: null, selectedDeviceName: null, selectionConfigured: false, defaultClientId: null, available: false, reason: 'application_submission_dispatcher_not_connected', observedBrowserNodes: [] };
+    return { workers, selectedDeviceId: kernel.chosen, selectedDeviceName: hit?.hostname ?? null, selectionConfigured: true, defaultClientId: available ? kernel.chosen : null, available,
+      reason: available ? null : 'selected_apply_device_not_connected', observedBrowserNodes: [] };
+  };
+  kernel.put = (body) => {
+    kernel.puts.push(body);
+    if (!workers.some((worker) => worker.id === body.deviceId)) return { status: 403, body: { error: 'deny_tier', detail: 'You can only choose a device connected to your own account.' } };
+    kernel.chosen = body.deviceId;
+    return { status: 200, body: kernel.answer() };
+  };
+  return kernel;
+}
+const listJob = (id, company, extra = {}) => ({ id, company, title: 'Office Manager', status: 'generated', favorite: true, active: 1, has_resume: 1, has_cover: 1, workplaceType: 'onsite',
+  location: 'Springfield, IL', url: id === 7 ? WORKDAY : `https://example${id}.wd1.myworkdayjobs.com/job/${id}`, description: 'A made-up description.', board: { favorite: true, savedAt: '2026-11-20T15:00:00Z' }, ...extra });
+const JOBS = [listJob(7, 'Example Freight Co'), listJob(11, 'Sample Freight Five', { status: 'promoted', has_resume: 0, has_cover: 0 })];
+
+/**
+ * @description Open My jobs or a job's page for one made-up person, at the address Career serves them. Career's apply
+ * and Saved answers routes are the real ones; the job list and the kernel's routes are stood in.
+ * @returns {Promise<{page:object,context:object}>}
+ */
+async function open(sub, size, query, kernel) {
+  const context = await browser.newContext({ ...size, locale: 'en-US', timezoneId: 'UTC' });
+  await context.route('**/*', async (route) => {
+    const req = route.request(), url = new URL(req.url()), p = url.pathname, json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (url.origin !== ORIGIN) return route.abort();
+    // The page the real route serves at this address (routes/career-surface-routes.js): a job's page when it names one.
+    if (p === `${API}/board-native`) return route.fulfill({ status: 200, contentType: 'text/html', body: readFileSync(join(tools, /^[1-9]\d{0,14}$/.test(url.searchParams.get('application') || '') ? 'career-application.html' : 'career-job-lists.html')) });
+    const asset = p.match(/^\/api\/career-hunter\/static\/([\w.-]+)$/);
+    if (asset && existsSync(join(tools, asset[1]))) return route.fulfill({ status: 200, contentType: asset[1].endsWith('.css') ? 'text/css' : 'application/javascript', body: readFileSync(join(tools, asset[1])) });
+    if (/^\/api\/career-hunter\/(apply-review|apply-runs|apply-batch|saved-answers)/.test(p)) {
+      const answer = await fetch(h.origin + p + url.search, { method: req.method(), headers: { 'content-type': 'application/json', 'x-test-person': sub }, body: req.postData() || undefined });
+      return route.fulfill({ status: answer.status, contentType: answer.headers.get('content-type') || 'application/json', body: Buffer.from(await answer.arrayBuffer()) });
+    }
+    if (/^\/(shared|cockpit|ui)\//.test(p)) return route.fulfill({ status: 200, contentType: p.endsWith('.css') ? 'text/css' : 'application/javascript', body: '' });
+    if (p === '/api/apply-operator/workers') {
+      if (req.method() === 'GET') return json(kernel.answer());
+      if (req.method() === 'PUT') { const said = kernel.put(JSON.parse(req.postData())); return json(said.body, said.status); }
+      return json({ error: 'method' }, 405);
+    }
+    if (p === '/api/auth/user') return json({ authenticated: true, sub, tenant: 'tenant-1', principal_id: sub });
+    if (p === '/api/guest/session') return json({ guest: false });
+    if (p === `${API}/jobs`) return json({ jobs: JOBS, exhausted: true, exclusions: [], home: { known: true, label: 'Springfield, IL', radiusMiles: 50, line: '', settingsUrl: `${API}/settings` } });
+    const one = p.match(/^\/api\/career-hunter\/jobs\/(\d+)$/);
+    if (one) return json({ job: { ...JOBS.find((job) => job.id === Number(one[1])), has_resume: true, has_cover: true, generated_at: '2026-11-20T12:00:00.000Z', application: { needsGeneration: false, draft: { revision: 1, guidance: '', experienceIds: [] } } } });
+    if (p === `${API}/jobs/stats`) return json({ saved: JOBS.length, byStatus: [] });
+    if (p === `${API}/resume/state`) return json({ hasResume: true, roles: 3, indexing: false });
+    if (p === `${API}/resume`) return route.fulfill({ status: 200, contentType: 'text/html', body: '<p>document</p>' });
+    if (p === `${API}/experience-bank`) return json({ version: 1, revision: 'r1', entries: [] });
+    if (p === `${API}/submission-queue`) return json({ items: [] });
+    if (p === `${API}/applications`) return json({ applications: [] });
+    if (p === '/api/apply/cards') return json({ cards: [], kept: [] });
+    if (p === '/confirmations') return json({ confirmation: 'confirm-1' });
+    return json({});
+  });
+  const page = await context.newPage();
+  await page.goto(`${ORIGIN}${API}/board-native?${query}`, { waitUntil: 'load' });
+  return { page, context };
+}
+const SEND = 'view=queue&application=7&step=review', READY = 'view=queue';
+const press = (size, target) => (size === PHONE ? target.tap() : target.click());
+const fits = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+const text = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ').trim();
+const names = (locator) => locator.evaluateAll((nodes) => nodes.map((node) => node.textContent.replace(/\s+/g, ' ').trim()));
+const tall = async (locator) => Math.round((await locator.boundingBox()).height);
+/** The person's runs of job 7, read from Career's own route. */
+const runs = async (sub) => (await h.call('GET', '/apply-runs?postingId=7', null, sub)).body.runs;
+/** Applications paused as the person's store keeps it. */
+const paused = (person) => JSON.parse(readFileSync(join(person.dir, 'apply_profile.json'), 'utf8')).applications_paused;
+/** Switch Applications paused on for a made-up person through Career's own route, as the Saved answers switch does. */
+async function pause(sub) {
+  const now = await h.call('GET', '/saved-answers', null, sub), said = await h.call('POST', '/saved-answers', { revision: now.body.revision, paused: { on: true } }, sub);
+  assert.equal(said.code, 200); assert.equal(said.body.paused.on, true);
+}
+async function sendStep(page) {
+  await page.getByRole('heading', { name: 'Send your application' }).waitFor();
+  await page.locator('#sendComputer:not(:has([role="status"]))').waitFor();
+}
+
+for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
+  test(`${label}: Send with a Job Apply computer that is gone says so, offers each connected one, and one press saves it and opens the approval`, async () => {
+    const sub = `dana-gone-${label}`; h.person(sub);
+    const kernel = jobApply([laptop(), desk()], 'orbit-retired'), started = h.port.started.length;
+    const { page, context } = await open(sub, size, SEND, kernel);
+    try {
+      await sendStep(page);
+      await page.locator('#sendAssist').waitFor();
+      assert.equal(await text(page.locator('#sendAssist h3')), 'Fill it in on my Chrome');
+      assert.equal(await text(page.locator('#assistDevice')), GONE, 'the card says the saved choice is gone');
+      assert.deepEqual(await names(page.locator('#sendAssist button')), ['Use Dana’s laptop', 'Use Dana’s desk computer'], 'and offers each connected computer that can fill in a form');
+      assert.doesNotMatch(await text(page.locator('main')), /No computer is connected/, 'two computers are connected: the page never says none is');
+      assert.match(await text(page.locator('#computerNeeded')), /^The computer you chose for applying is no longer on your account\./);
+      assert.ok((await page.locator('#sendAssist').boundingBox()).y < (await page.locator('.send-ways').boundingBox()).y, 'it is the first way to send');
+      for (const button of await page.locator('#sendAssist button').all()) assert.ok(await tall(button) >= 44, 'a 44px target');
+      assert.ok(await fits(page), 'nothing is wider than the screen');
+      assert.deepEqual(kernel.puts, [], 'Career saved no choice by itself');
+      await press(size, page.getByRole('button', { name: 'Use Dana’s desk computer' }));
+      await page.getByRole('heading', { name: 'Approve Career filling in this form' }).waitFor();
+      assert.deepEqual(kernel.puts, [{ deviceId: 'orbit-desk' }], 'the one press saved that computer with the kernel’s own request');
+      assert.match(await text(page.locator('main')), /Your computer Dana’s desk computer \(ready\)/, 'the approval names the computer he picked');
+      assert.equal((await runs(sub)).length, 0, 'choosing a computer approves and starts nothing');
+      assert.equal(h.port.started.length, started);
+      await press(size, page.getByRole('button', { name: 'Approve and start' }));
+      await page.locator('#assistState').waitFor();
+      assert.equal(await text(page.locator('#assistState')), 'Opening the form');
+      assert.equal((await runs(sub)).length, 1, 'his Approve and start is what starts it');
+      assert.equal(h.port.started.length, started + 1);
+    } finally { await context.close(); }
+  });
+
+  test(`${label}: with no choice saved and two computers that can fill in a form, Send asks which; a refused save changes nothing and says why`, async () => {
+    const sub = `dana-two-${label}`; h.person(sub);
+    const kernel = jobApply([laptop(), desk()], null);
+    const { page, context } = await open(sub, size, SEND, kernel);
+    try {
+      await sendStep(page);
+      assert.equal(await text(page.locator('#assistDevice')), 'More than one of your computers can fill in a form.');
+      assert.deepEqual(await names(page.locator('#sendAssist button')), ['Use Dana’s laptop', 'Use Dana’s desk computer']);
+      assert.equal(await page.locator('#sendAssist .btn.primary').count(), 0, 'neither is picked for him');
+      assert.equal(await text(page.locator('#computerNeeded')), 'You have not chosen a computer for Career to send from, so Career cannot send this for you yet. Choose one under Fill it in on my Chrome, above. You can apply yourself with the buttons above.',
+        'two computers are connected: the page never says none is');
+      kernel.put = (body) => { kernel.puts.push(body); return { status: 403, body: { error: 'deny_tier', detail: 'You can only choose a device connected to your own account.' } }; };
+      await press(size, page.getByRole('button', { name: 'Use Dana’s laptop' }));
+      await page.locator('#message.error').waitFor();
+      assert.equal(await text(page.locator('#message')), 'You can only choose a device connected to your own account.');
+      assert.equal(await page.getByRole('heading', { name: 'Approve Career filling in this form' }).count(), 0);
+      assert.equal((await runs(sub)).length, 0);
+    } finally { await context.close(); }
+  });
+
+  test(`${label}: whatever reason the kernel gives for a chosen computer it cannot use, Send offers the choice and never says No computer is connected`, async () => {
+    const sub = `dana-reasons-${label}`; h.person(sub);
+    // A kernel that tells a choice that is gone from one that is not connected says so itself, with no name for it.
+    const gone = jobApply([laptop(), desk()], 'orbit-retired'), read = gone.answer;
+    gone.answer = () => ({ ...read(), reason: gone.chosen === 'orbit-retired' ? 'selected_apply_device_gone' : null });
+    let opened = await open(sub, size, SEND, gone);
+    try {
+      await sendStep(opened.page);
+      assert.equal(await text(opened.page.locator('#assistDevice')), GONE);
+      assert.deepEqual(await names(opened.page.locator('#sendAssist button')), ['Use Dana’s laptop', 'Use Dana’s desk computer']);
+      assert.equal(await text(opened.page.locator('#computerNeeded')), `${GONE} Choose one under Fill it in on my Chrome, above. You can apply yourself with the buttons above.`);
+    } finally { await opened.context.close(); }
+    // A reason Career has never heard of, for a chosen computer that is listed and switched off, while another can apply.
+    const off = computer('orbit-laptop', 'Dana’s laptop', { connected: false, available: false, state: 'offline' }), odd = jobApply([off, desk()], 'orbit-laptop'), was = odd.answer;
+    odd.answer = () => ({ ...was(), ...(odd.chosen === 'orbit-laptop' ? { reason: 'a_reason_career_does_not_know' } : {}) });
+    opened = await open(sub, size, SEND, odd);
+    try {
+      await sendStep(opened.page);
+      assert.equal(await text(opened.page.locator('#assistDevice')), 'Dana’s laptop is not connected right now.');
+      assert.deepEqual(await names(opened.page.locator('#sendAssist button')), ['Use Dana’s desk computer'], 'the one computer that can apply is offered; Career does not switch to it by itself');
+      assert.deepEqual(odd.puts, []);
+      assert.equal(await text(opened.page.locator('#computerNeeded')), 'Your chosen device (Dana’s laptop) is not connected right now, so Career cannot send this for you yet. You can apply yourself with the buttons above.');
+      assert.doesNotMatch(await text(opened.page.locator('main')), /No computer is connected/);
+      await press(size, opened.page.getByRole('button', { name: 'Use Dana’s desk computer' }));
+      await opened.page.getByRole('heading', { name: 'Approve Career filling in this form' }).waitFor();
+      assert.deepEqual(odd.puts, [{ deviceId: 'orbit-desk' }]);
+      assert.equal((await runs(sub)).length, 0);
+    } finally { await opened.context.close(); }
+  });
+
+  test(`${label}: with no choice saved and the person's only computer switched off, Send says none is connected with Check again, and My jobs shows no panel`, async () => {
+    const sub = `dana-off-${label}`; h.person(sub);
+    const off = computer('orbit-laptop', 'Dana’s laptop', { connected: false, available: false, state: 'offline' }), kernel = jobApply([off], null);
+    let opened = await open(sub, size, SEND, kernel);
+    try {
+      await sendStep(opened.page);
+      assert.equal(await text(opened.page.locator('#assistDevice')), 'None of your computers is connected right now. Start Open Swarm Orbit on the computer you apply from, then press Check again.');
+      assert.deepEqual(await names(opened.page.locator('#sendAssist button')), ['Check again']);
+      assert.equal(await text(opened.page.locator('#computerNeeded')), 'No computer is connected, so Career cannot send this for you yet. You can apply yourself with the buttons above.');
+      Object.assign(off, { connected: true, available: true, state: 'ready' });
+      await press(size, opened.page.getByRole('button', { name: 'Check again' }));
+      await opened.page.getByRole('button', { name: 'Fill it in on my Chrome' }).waitFor();
+    } finally { await opened.context.close(); }
+    Object.assign(off, { connected: false, available: false, state: 'offline' });
+    opened = await open(sub, size, READY, kernel);
+    try {
+      await opened.page.locator('.job-row[data-job-id="7"]').waitFor();
+      await opened.page.waitForFunction(() => window.CareerApplyReady && document.querySelector('#applyReady'));
+      await opened.page.waitForTimeout(600);
+      assert.equal(await opened.page.locator('#applyReady').isHidden(), true, 'a person who never chose a computer is not told about one above their jobs');
+      assert.equal(await opened.page.getByRole('button', { name: 'Fill it in on my Chrome' }).count(), 0);
+    } finally { await opened.context.close(); }
+  });
+
+  test(`${label}: a chosen computer whose Chrome is not linked says so on Send, with Check again and nothing to press that could start it`, async () => {
+    const sub = `dana-unlinked-${label}`; h.person(sub);
+    const unlinked = computer('orbit-laptop', 'Dana’s laptop', { features: ['holds-person-mark'] }), kernel = jobApply([unlinked], 'orbit-laptop');
+    const { page, context } = await open(sub, size, SEND, kernel);
+    try {
+      await sendStep(page);
+      assert.equal(await text(page.locator('#assistDevice')), 'Dana’s laptop is connected, but Chrome there is not linked to Open Swarm Orbit right now. Open Chrome on it with the Orbit Browser add-on turned on and up to date.');
+      assert.deepEqual(await names(page.locator('#sendAssist button')), ['Check again']);
+      unlinked.features = ABLE;
+      await press(size, page.getByRole('button', { name: 'Check again' }));
+      await page.getByRole('button', { name: 'Fill it in on my Chrome' }).waitFor();
+      assert.equal(await text(page.locator('#sendAssist .hint')), 'On Dana’s laptop');
+      assert.deepEqual(kernel.puts, []);
+    } finally { await context.close(); }
+  });
+
+  test(`${label}: while Applications paused is on, Send says so on the card with Turn the pause off; switching it off there is what lets him start`, async () => {
+    const sub = `dana-paused-${label}`, dana = h.person(sub);
+    await pause(sub);
+    const kernel = jobApply([laptop()], 'orbit-laptop');
+    const { page, context } = await open(sub, size, SEND, kernel);
+    try {
+      await sendStep(page);
+      await page.locator('#assistPaused').waitFor();
+      assert.match(await text(page.locator('#assistPaused')), /^Applications are paused\. You paused all applications on [A-Z][a-z]{2} \d{1,2}\. Career starts no application until you turn the pause off\. Turn the pause off$/);
+      assert.equal(await page.getByRole('button', { name: 'Fill it in on my Chrome' }).isDisabled(), true, 'the action is there and cannot be pressed while paused');
+      assert.ok(await tall(page.locator('#assistPaused button')) >= 44);
+      assert.ok(await fits(page));
+      assert.equal(paused(dana).on, true, 'opening the page lifted nothing');
+      await press(size, page.locator('#assistPaused').getByRole('button', { name: 'Turn the pause off' }));
+      await page.locator('#assistPaused').waitFor({ state: 'detached' });
+      assert.equal(paused(dana).on, false, 'his press switched Applications paused off in his own store');
+      assert.equal(await text(page.locator('#message')), 'The pause is off. Career starts only what you approve.');
+      assert.equal((await runs(sub)).length, 0, 'lifting the pause starts nothing');
+      assert.equal(await page.getByRole('button', { name: 'Fill it in on my Chrome' }).isDisabled(), false);
+      await press(size, page.getByRole('button', { name: 'Fill it in on my Chrome' }));
+      await page.getByRole('heading', { name: 'Approve Career filling in this form' }).waitFor();
+    } finally { await context.close(); }
+  });
+
+  test(`${label}: Getting ready says a gone Job Apply computer at its top with each connected one; a row with documents has Fill it in on my Chrome and opens its approval`, async () => {
+    const sub = `dana-ready-${label}`; h.person(sub);
+    const kernel = jobApply([laptop(), desk()], 'orbit-retired');
+    const { page, context } = await open(sub, size, READY, kernel);
+    try {
+      await page.locator('#applyReady:not([hidden])').waitFor();
+      assert.equal(await text(page.locator('#applyReady h2')), 'Choose the computer Career applies from');
+      assert.equal(await text(page.locator('#applyReadyWhy')), GONE);
+      assert.deepEqual(await names(page.locator('#applyReady button')), ['Use Dana’s laptop', 'Use Dana’s desk computer']);
+      const row = (id) => page.locator(`.job-row[data-job-id="${id}"]`);
+      await row(7).getByRole('button', { name: 'Fill it in on my Chrome' }).waitFor();
+      assert.equal(await row(11).getByRole('button', { name: 'Fill it in on my Chrome' }).count(), 0, 'a job with no documents yet has none');
+      assert.deepEqual(await names(row(7).locator('.row-actions .btn.primary')), ['Fill it in on my Chrome'], 'it is the row’s one filled button');
+      for (const button of await page.locator('#applyReady button, .job-row[data-job-id="7"] .row-actions button').all()) assert.ok(await tall(button) >= 44, 'a 44px target');
+      assert.ok(await fits(page), 'nothing is wider than the screen');
+      await press(size, page.getByRole('button', { name: 'Use Dana’s laptop' }));
+      await page.locator('#applyReady[hidden]').waitFor({ state: 'attached' });
+      assert.deepEqual(kernel.puts, [{ deviceId: 'orbit-laptop' }]);
+      assert.equal(await text(page.locator('#actionState')), 'Career applies from Dana’s laptop now.');
+      await row(7).getByRole('button', { name: 'Fill it in on my Chrome' }).waitFor();
+      await press(size, row(7).getByRole('button', { name: 'Fill it in on my Chrome' }));
+      await page.getByRole('heading', { name: 'Approve Career filling in this form' }).waitFor();
+      assert.match(await text(page.locator('main')), /Employer Example Freight Co Position Office Manager/);
+      assert.match(await text(page.locator('main')), /Your computer Dana’s laptop \(ready\)/);
+      assert.equal((await runs(sub)).length, 0, 'the row’s button opens the approval; it starts nothing');
+      assert.doesNotMatch(new URL(page.url()).search, /fill=/, 'the address does not keep the press, so reloading does not open the approval again');
+    } finally { await context.close(); }
+  });
+
+  test(`${label}: while Applications paused is on, My jobs says so above the jobs with Turn the pause off, which switches it off in his store`, async () => {
+    const sub = `dana-ready-paused-${label}`, dana = h.person(sub);
+    await pause(sub);
+    const kernel = jobApply([laptop()], 'orbit-laptop');
+    const { page, context } = await open(sub, size, READY, kernel);
+    try {
+      await page.locator('#applyBatchPaused').waitFor();
+      assert.match(await text(page.locator('#applyBatchPaused')), /^Applications are paused\./);
+      const off = page.locator('#applyBatch').getByRole('button', { name: 'Turn the pause off' });
+      assert.ok(await tall(off) >= 44);
+      assert.ok(await fits(page));
+      assert.equal(paused(dana).on, true);
+      await press(size, off);
+      await page.locator('#applyBatchPaused').waitFor({ state: 'detached' });
+      assert.equal(paused(dana).on, false, 'his press switched Applications paused off in his own store');
+      assert.equal((await runs(sub)).length, 0, 'and started nothing');
+    } finally { await context.close(); }
+  });
+}

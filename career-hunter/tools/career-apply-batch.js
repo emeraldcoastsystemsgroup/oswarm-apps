@@ -6,6 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Lane APPLY-BATCH (Roger, 2026-11-21: "i really need to be able to post 200 resumes by monday ... these local jobs will fill up fast"): Fill in several on my Chrome, on My jobs and on a job's page. The approval sheet lists each selected job with its company, title, files (the résumé for upload forms is the one uploaded), site and engine, says How Career fills it in and what it does in his name once for the whole batch, says in words that one batch holds at most 50 jobs, and says how many selected jobs still need documents with Prepare them; Approve and start approves each job's own packet (POST /apply-batch, a few at a time) and starts the first. The queue panel shows each job's state and one line (In line, Filling in, Waiting for you, Ready for you, Submitted, Skipped, Failed), the counts, and Next job, Skip this job, Pause the queue, Go on, Stop the queue, Approve again and Clear; it moves the queue on (POST /apply-batch/advance) every few seconds while it runs, hands what he kept on a question card to Career, and stops the job on his computer through the kernel's own confirmed ticket cancel before Skip, Next job or Stop, which leaves its Chrome tab open.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.78.0 (design career-self-improving-applications-2026-11-27 parts 1 and 3): approving a batch turns on his own career-apply-queue and career-regenerate jobs (the platform's schedules), so the queue moves on every minute with no page open and stale documents are written again; while the panel is open, each waiting question card of the job on his computer that a rule of his own record settles (POST /apply-runs/:id/record-answers) is answered on the card in his session, and the others stay his.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0, Apply for me: a job the person's Apply for me setting approved says Approved by Apply for me in the panel.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (the owner, 2026-12-04: a job with prepared documents and "no path to submit them"; what holds an application is said, and lifted, on the screen he is on): under the Applications paused line the panel has Turn the pause off. His press switches the pause off in his store through Career's own POST /saved-answers with the revision just read (tools/career-apply-ready.js lift()), says The pause is off. Career starts only what you approve., and tells the page (options.onPause). It approves and starts nothing; until he presses it every start is refused as before.
  */
 (()=>{'use strict';
  const API='/api/career-hunter',MOST=50,CHUNK=5,EVERY=4000,DONE=new Set(['applied','interview','offer','rejected']);
@@ -157,9 +158,9 @@
   * @description The queue panel: heading, counts, the one line of what is happening, each job, and the buttons it offers now.
   * @param {object} queue publicQueue. @param {{compact?:boolean}} [options] @returns {string} Markup.
   */
- /** @description The banner of Applications paused, linked to Saved answers, or '' when applications are not paused. @returns {string} */
+ /** @description The banner of Applications paused, linked to Saved answers, with Turn the pause off under it, or '' when applications are not paused. @returns {string} */
  function pausedLine(){
-  return paused?.on?`<p class="ab-paused" id="applyBatchPaused" role="status" data-ab-paused><b>Applications are paused.</b> ${esc(paused.words.replace(/^Applications are paused\.\s*/,''))} <a href="${API}/saved-answers-ui">Saved answers</a></p>`:'';
+  return paused?.on?`<p class="ab-paused" id="applyBatchPaused" role="status" data-ab-paused><b>Applications are paused.</b> ${esc(paused.words.replace(/^Applications are paused\.\s*/,''))} <a href="${API}/saved-answers-ui">Saved answers</a></p>${window.CareerApplyReady?'<div class="ab-actions ab-unpause"><button type="button" class="ck-btn" data-ab-unpause>Turn the pause off</button></div>':''}`:'';
  }
  function panel(queue,{compact=false}={}){
   if(!queue)return pausedLine();
@@ -181,7 +182,7 @@
  /**
   * @description Show his queue in `host` and keep it moving while it runs: every few seconds the queue is moved on, and
   * what he kept on a question card of the job on his computer is handed to Career. Survives a reload: it reads the queue
-  * from his store. @param {Element} host @param {{say:Function,compact?:boolean,prepare?:Function,onChange?:Function}} options
+  * from his store. @param {Element} host @param {{say:Function,compact?:boolean,prepare?:Function,onChange?:Function,onPause?:Function}} options
   * @returns {{refresh:Function}}
   */
  function mount(host,options){
@@ -221,6 +222,16 @@
     next:'Left open in its Chrome window. Career goes on with the next job.',clear:'Cleared.'}[name]);
    draw();if(moving())timer=setTimeout(tick,EVERY);
   }
+  /** His own press on Turn the pause off: Applications paused is switched off in his store (Career's POST /saved-answers), which starts nothing. */
+  async function unpause(){
+   const now=await window.CareerApplyReady.lift();
+   paused={...(paused||{}),on:now.on,since:now.since};draw();
+   if(!now.on)say(window.CareerApplyReady.LIFTED);
+   if(options.onPause)options.onPause(now);
+   void tick();
+  }
+  host.addEventListener('click',event=>{const off=event.target.closest&&event.target.closest('[data-ab-unpause]');if(!off||pressing)return;
+   pressing=true;off.disabled=true;unpause().catch(error=>{say(error.message);draw();}).finally(()=>{pressing=false;});});
   host.addEventListener('click',event=>{const button=event.target.closest&&event.target.closest('[data-ab]');if(!button||pressing)return;
    pressing=true;host.querySelectorAll('[data-ab]').forEach(each=>{each.disabled=true;});
    press(button.dataset.ab).catch(error=>{say(error.message);draw();if(moving())timer=setTimeout(tick,EVERY);}).finally(()=>{pressing=false;});});

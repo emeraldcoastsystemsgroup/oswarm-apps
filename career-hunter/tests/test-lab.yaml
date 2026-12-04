@@ -106,6 +106,7 @@
 # 62 | maintainer@emeraldcoastsystemsgroup.com | Register personal-match-consistency for the recovered experience and its actual data contracts.
 # 61 | maintainer@emeraldcoastsystemsgroup.com | Register recovered tracking and dated account evidence; refresh device overview expectations.
 # CHANGE LOG
+# 189 | maintainer@emeraldcoastsystemsgroup.com | 1.80.38: register getting-ready-fill-in (tests/career-getting-ready-submit-browser.test.mjs, the shipped My jobs and job pages in Chromium at both sizes over Career's real apply and Saved answers routes on made-up people's real stores, the kernel's Job Apply device routes stood in with the kernel's answer shape). Red on 1.80.37: with a saved Job Apply computer that was no longer one of the person's computers, Send drew no Fill it in on my Chrome and said No computer is connected while two were, and Getting ready had no action. Also getting-ready-fill-in-live (tests/career-getting-ready-submit-live-proof.mjs), the same on an installed Career on a test slot as a test person. On the test slot on 2026-12-04 it passed every step but the approval: the person career-regenerate-live-proof.mjs makes has a name and no email on the record, and Career answers Add your name and email to your record before Career fills in a form; the case says so.
 # 188 | maintainer@emeraldcoastsystemsgroup.com | 1.80.37: application-mail-workflow also expects a message list answered 204 with no body to be an empty window the check completes (production, 2026-12-01 to 2026-12-04, failed "Unexpected end of JSON input" and asked the same window again), and the three-day backlog from that state to be read in three checks with each reply filed once; assisted-application also expects such a list to answer the emailed-code lookup with none, never unavailable. Only a message list with no body is empty: a message or a profile with no body is a failed read (application-mail-workflow: kept queued and filed once by the next check; assisted-application: unavailable, no code taken).
 # 187 | maintainer@emeraldcoastsystemsgroup.com | Existing Send, saved-preparation and edited-document suites use owned loopback HTTP and disposable attachment stores; retire listeners and stores with their browser contexts while preserving download and authorization expectations.
 # 186 | maintainer@emeraldcoastsystemsgroup.com | The five cockpit download cases use a disposable loopback HTTP listener for native attachment delivery; close it with Chromium and the temporary stores. Professional résumé fixes its style before the person selects Word or PDF.
@@ -4694,6 +4695,59 @@ cases:
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Close the browser contexts and remove the disposable store root; the kernel's own routes are stood in."}
     limits: {timeoutMs: 180000, maxMemoryMb: 1536}
+    installation: never
+  - id: getting-ready-fill-in
+    name: A prepared job always says where Fill it in on my Chrome stands, on Send and on Getting ready
+    purpose: Prove on the shipped My jobs and job pages in Chromium at 1440x900 and 412x915 that a person with a prepared job and a connected computer reaches the approval of the exact packet from the screen he is on, every Career call going to Career's real routes on a made-up person's real store and the kernel's Job Apply device routes stood in with the kernel's answer shape.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/career-getting-ready-submit-browser.test.mjs]}
+    expected:
+      - With a saved Job Apply computer that is no longer one of the person's computers and two connected ones that can fill in a form, Send shows the Fill it in on my Chrome card saying the choice is gone with a Use button for each, and never says No computer is connected; one press saves that computer with the kernel's own PUT and opens the approval, and only Approve and start starts a run. On 1.80.37 the card was not drawn and the page said No computer is connected.
+      - With no choice saved and two able computers Career asks which, fills neither button and saves nothing by itself; a save the kernel refuses changes nothing and shows the kernel's words.
+      - The kernel's reason selected_apply_device_gone, and a reason Career does not know for a chosen computer that is switched off, give the same one-press choice; a chosen computer whose Chrome is not linked says so with Check again, which reads the kernel again.
+      - On Getting ready the same choice is at the top of the page, a row whose résumé and cover letter are written leads with Fill it in on my Chrome and a row without documents has none; the row's button opens that job's approval, starts nothing, and the address does not keep the press.
+      - While Applications paused is on, Send says so on the card with its button off, and My jobs says so above the jobs; Turn the pause off switches it off in the person's store and starts nothing.
+      - Each button is a 44px target and nothing is wider than the screen.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain, fixture:python-engine]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close the browser contexts and remove the disposable store root; the kernel's ticket port and Job Apply device routes are scripted stand-ins and no employer site is contacted."}
+    limits: {timeoutMs: 180000, maxMemoryMb: 1536}
+    installation: never
+  - id: getting-ready-fill-in-live
+    name: On the installed package a test person reaches the approval from Getting ready, and the pages say what holds it
+    purpose: >-
+      On a test slot with this Career installed, as a test person with a made-up résumé and two prepared jobs, signed in on
+      /login, at 1366x900 and 412x915: Getting ready and step 3 · Send with a saved Job Apply computer that is gone, with
+      no computer connected, and with Applications paused. A test person has no computer, and one enrolled on a test slot
+      is copied into production's device records, so the kernel's Job Apply device answer is stood in for the check's
+      browser only; Career and the rest of the kernel are the slot's own. Make the person with
+      career-regenerate-live-proof.mjs person; run node career-hunter/tests/career-getting-ready-submit-live-proof.mjs
+      check http://127.0.0.1:38798 <person file> <out folder>. The approval opens only for a person whose record holds a
+      name and an email. The person that script makes has a name and no email, so with that person the check stops
+      after Use at Career's own sentence, Add your name and email to your record before Career fills in a form, and
+      exits 1 (seen on the test slot, 2026-12-04); every other step passed there.
+    level: live
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/career-getting-ready-submit-live-proof.mjs
+    expected:
+      - With the saved computer gone and two able, Getting ready shows the panel with a Use button for each and the prepared job's row leads with Fill it in on my Chrome; Send's card says the choice is gone and never No computer is connected; one press on Use sends the kernel's own PUT with that computer and the approval opens naming it; no run is made.
+      - With no computer on the person's account the slot's own kernel answers none; Send has no card and says No computer is connected; with one computer switched off the card says none is connected with Check again.
+      - While Applications paused is on, Send's card says so with its button off and My jobs says so above the jobs; Turn the pause off switches it off in the person's store and makes no run.
+      - Nothing scrolls sideways, every button is a 44px target, Career answers no error to its own pages, the only writes are the sign-in and sign-out, the person's own pause switch and the cockpit's recents, and the check exits 0. Approve and start is never pressed.
+    prerequisites:
+      - runner:node
+      - credential:test-person
+      - install:career-hunter-1.80.38
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: >-
+        The check ends its sessions and leaves the test person's pause off. Remove the person with
+        career-regenerate-live-proof.mjs remove.
+    limits: {timeoutMs: 600000, maxMemoryMb: 1536}
     installation: never
   - id: answers-put-back-all
     name: A job goes back in Fill in several only when every question it stopped on settles

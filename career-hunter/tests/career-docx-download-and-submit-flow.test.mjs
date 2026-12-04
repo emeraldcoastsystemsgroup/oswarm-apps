@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38: the chosen computer's name is read from the Applies from line (#chosenApplyDevice). The Fill it in on my Chrome card now also names it when it says why Chrome there cannot be used, so the name is on the page twice.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Keep the existing edited-headline export proof on the shipped attachment routes and a disposable owner store over native loopback HTTP, preserving DOCX/RTF/PDF contents and ready-to-submit checks.
  * -----------------------------------------------------------------------------
  * SEQ | AUTHOR                                  | DESCRIPTION
@@ -273,7 +274,7 @@ test('browser E2E: edit headline -> Save & return to application -> 2 · Review 
   await page.getByRole('button', { name: 'Continue to send' }).click();
   await page.getByRole('heading', { name: 'Send your application' }).waitFor();
   assert.equal((await page.locator('.steps [aria-current="step"]').innerText()).trim(), '3 · Send');
-  await page.getByText('Home Orbit Workstation').waitFor();
+  await page.locator('#chosenApplyDevice').getByText('Home Orbit Workstation').waitFor();
   await page.getByRole('button', { name: 'Send it for me from my computer' }).click();
   await page.getByRole('heading', { name: 'Approve this application' }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Approve & submit' }).isVisible(), true);
