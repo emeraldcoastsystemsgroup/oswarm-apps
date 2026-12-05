@@ -106,6 +106,7 @@
 # 62 | maintainer@emeraldcoastsystemsgroup.com | Register personal-match-consistency for the recovered experience and its actual data contracts.
 # 61 | maintainer@emeraldcoastsystemsgroup.com | Register recovered tracking and dated account evidence; refresh device overview expectations.
 # CHANGE LOG
+# 191 | maintainer@emeraldcoastsystemsgroup.com | 1.80.40: register posting-gone (tests/career-posting-gone-browser.test.mjs: every approval first reads the employer's posting, over Career's real routes on a made-up person's real store held to the kernel's write rule, with the kernel's egress stood in and the shipped pages in Chromium at 1366x900 and 412x915), and add to getting-ready-fill-in the line Career applies from <computer name> with Change computer on Send and on Getting ready. Register posting-gone-screens-live (tests/career-getting-ready-submit-live-proof.mjs screens: what 1.80.40 shows on an installed test slot, with no approval made).
 # 190 | maintainer@emeraldcoastsystemsgroup.com | 1.80.39: register letter-loop (tests/career-letter-loop-browser.test.mjs: Approve and start on documents that do not match the record, over Career's real routes on a made-up person's real store held to the kernel's rule that a request answered 400 or above keeps none of its writes, in Chromium at 1366x900 and 412x915) and letter-loop-live (tests/career-letter-loop-live-proof.mjs: the same on an installed test slot, as a test person whose letter the check dates one day back by the kernel's own store protocol).
 # 189 | maintainer@emeraldcoastsystemsgroup.com | 1.80.38: register getting-ready-fill-in (tests/career-getting-ready-submit-browser.test.mjs, the shipped My jobs and job pages in Chromium at both sizes over Career's real apply and Saved answers routes on made-up people's real stores, the kernel's Job Apply device routes stood in with the kernel's answer shape). Red on 1.80.37: with a saved Job Apply computer that was no longer one of the person's computers, Send drew no Fill it in on my Chrome and said No computer is connected while two were, and Getting ready had no action. Also getting-ready-fill-in-live (tests/career-getting-ready-submit-live-proof.mjs), the same on an installed Career on a test slot as a test person. On the test slot on 2026-12-04 it passed every step but the approval: the person career-regenerate-live-proof.mjs makes has a name and no email on the record, and Career answers Add your name and email to your record before Career fills in a form; the case says so.
 # 188 | maintainer@emeraldcoastsystemsgroup.com | 1.80.37: application-mail-workflow also expects a message list answered 204 with no body to be an empty window the check completes (production, 2026-12-01 to 2026-12-04, failed "Unexpected end of JSON input" and asked the same window again), and the three-day backlog from that state to be read in three checks with each reply filed once; assisted-application also expects such a list to answer the emailed-code lookup with none, never unavailable. Only a message list with no body is empty: a message or a profile with no body is a failed read (application-mail-workflow: kept queued and filed once by the next check; assisted-application: unavailable, no code taken).
@@ -4708,6 +4709,7 @@ cases:
       - The kernel's reason selected_apply_device_gone, and a reason Career does not know for a chosen computer that is switched off, give the same one-press choice; a chosen computer whose Chrome is not linked says so with Check again, which reads the kernel again.
       - On Getting ready the same choice is at the top of the page, a row whose résumé and cover letter are written leads with Fill it in on my Chrome and a row without documents has none; the row's button opens that job's approval, starts nothing, and the address does not keep the press.
       - While Applications paused is on, Send says so on the card with its button off, and My jobs says so above the jobs; Turn the pause off switches it off in the person's store and starts nothing.
+      - With a chosen computer that can fill in a form, the Send card and the top of Getting ready say Career applies from and that computer's name, with Change computer; Saved does not show the line. Change computer lists the person's connected computers only, the one in use, Use for each other one that can, and why for one that cannot; Use saves the pick with the kernel's own PUT, opens no approval and starts nothing; Keep closes the list and sends nothing. With one connected computer the list says there is no other.
       - Each button is a 44px target and nothing is wider than the screen.
     prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain, fixture:python-engine]
     sideEffects: fixture-write
@@ -4796,6 +4798,59 @@ cases:
       - runner:node
       - credential:test-person
       - install:career-hunter-1.80.39
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: >-
+        The check ends its sessions. Remove the person with career-regenerate-live-proof.mjs remove.
+    limits: {timeoutMs: 600000, maxMemoryMb: 1536}
+    installation: never
+  - id: posting-gone
+    name: An approval first reads the employer's posting, and one that is gone is refused, removed and opens nothing
+    purpose: Prove over Career's real routes on a made-up person's real store, held to the kernel's write rule (a request answered 400 or above keeps none of its store writes), that every approval first has Career read the employer's posting itself, and in Chromium at 1366x900 and 412x915 what the shipped job page and Removed list then say. The kernel's egress is stood in and answers as each case says, so no employer's site is read; the kernel's ticket port and Job Apply device routes are stood in too.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/career-posting-gone-browser.test.mjs]}
+    expected:
+      - A posting whose detail address answers 404 or 410 is refused under 400 with code posting_closed and a sentence that names the job; the job is dismissed in that person's own store with the note postingCheck closed and when, no run and no ticket exist, nothing was started, and the host dropped no write. The read is one GET with Accept application/json and no redirect followed.
+      - An answer of 403, a 429 or 200 security-check page, a 200 without the posting, a redirect, a 500 or no connection closes nothing; the approval is accepted with a run and answers posting read unread with the words Career could not read the employer's posting just now.
+      - A posting that reads open is approved and clears an older closed note; a posting on a site Career has no reader for is approved with no read; with two admitted addresses the job is closed only when both answer gone.
+      - Fill in several refuses the job whose posting is gone with the same code and words, moves it to Removed and queues the others. A list shares one allowance of time for these reads, and once it is spent the rest is approved without a read and unchanged.
+      - A paused account and a packet that is not the one reviewed are refused before any read. A site that answered 429 is not read by the next approval for about a minute, and a site that does not answer in time is given up on at the limit and rests.
+      - On the job page, Approve and start on a gone posting shows the named sentence, the Fill it in on my Chrome card says the posting is no longer open with nothing to press, and the only Career write was the approval. On a posting that could not be read the run starts and the page says so under it. Removed says Removed by Career with the reason for that job and Removed for a job the person removed.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain, fixture:python-engine]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close the browser contexts and remove the disposable store root; the kernel's egress, its ticket port and its Job Apply device routes are scripted stand-ins and no employer site is contacted."}
+    limits: {timeoutMs: 240000, maxMemoryMb: 1536}
+    installation: never
+  - id: posting-gone-screens-live
+    name: On the installed package the pages say which computer Career applies from and what they say of a job Career closed
+    purpose: >-
+      On a test slot with this Career installed, as a test person with a made-up résumé and two prepared jobs, signed in
+      on /login, at 1366x900 and 412x915. No application is approved on a slot under this version, so the posting check
+      itself is proved by posting-gone; this check shows the installed pages. A test person has no computer, so the
+      kernel's Job Apply device answer and its PUT are stood in for the check's browser only. No job on a slot is
+      closed, so for the check's browser only the person's own prepared jobs are answered as removed from Career's real
+      answers, the first with the note Career's check writes. It writes nothing in Career; the writes it lets through
+      are the sign-in, the sign-out and the cockpit's own note of the page opened. Make the person with
+      career-regenerate-live-proof.mjs person; run node career-hunter/tests/career-getting-ready-submit-live-proof.mjs
+      screens http://127.0.0.1:38798 <person file> <out folder>. On 1.80.39 it fails on four lines at each size:
+      Getting ready has no line, Send says On Test laptop, Removed says Removed for both jobs, and the Send step of
+      the closed job still offers Fill it in on my Chrome.
+    level: live
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/career-getting-ready-submit-live-proof.mjs
+    expected:
+      - Getting ready says Career applies from Test laptop with Change computer; pressed, it lists Test laptop as the one in use and Use Test desk computer, with Keep Test laptop, and Keep closes the list and sends nothing.
+      - The Send step says the same on the Fill it in on my Chrome card; Use Test desk computer sends the kernel's own PUT with that computer, the card and the page say Career applies from Test desk computer, no approval opens and the job has no more runs than before.
+      - Removed says Removed by Career with the reason for the job with the note and Removed for the other, under a list line that names both kinds of removal; that job's Send step says the posting is no longer open with the day of the read and has no button on the card.
+      - No Career write was tried, Career answered no error to its own pages, the session is signed out, and the check exits 0.
+    prerequisites:
+      - runner:node
+      - credential:test-person
+      - install:career-hunter-1.80.40
     sideEffects: external-write
     isolation:
       mode: live

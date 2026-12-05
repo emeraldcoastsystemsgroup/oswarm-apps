@@ -1,5 +1,78 @@
 # Career presentation
 
+## 1.80.40 Posting check and assisted runs — open items
+
+Read on 2026-12-04 while building the posting check (the owner: "it opens like 10 jobs in 10 tabs. some of them are no
+longer there"). Nothing below is built. The first two are not Career's to build: the kernel's and the Orbit Browser
+add-on's.
+
+- **(Kernel) A run that waits on a page Career does not know keeps what that page was.** A run's work record keeps, for
+  each page, a label and counts (`apply.pages[]`: `label`, `filled`, `fixed`, `answered`, `added`, `deleted`;
+  `apply.page.label`; `apply.commands`), and no address or words of the page. Of 34 earlier runs on one site family
+  (2026-11-26 to 2026-11-28), 8 ended at "Career does not know this page", 6 of them with an empty label after 3 or 4
+  commands. From that record a posting the site no longer serves cannot be told from a live one whose opening press
+  did not happen. Done when: at every wait for a page Career does not know, the kernel keeps on the run's work record
+  the page's address without its query and the words of its buttons and links, and the run's page in Career shows them.
+- **(Orbit Browser add-on) A finished run's tab closes at the next open unless he is using it.** The add-on's source
+  has that rule (`oshal-kernel` `desktop/oshal-node/browser-extension/background.js`, `closeFinished`, run at an open
+  that names the runs still working; a tab in use or kept for the person stays). The owner still had ten tabs on
+  2026-12-04. Which of them belonged to a run that had ended, and which add-on version his Chrome runs, was not read.
+  Done when: on the add-on as he has it installed, opening the form for a run closes the tab of every earlier run that
+  has ended, except the tab he has in front, and a run on a made-up person's Orbit shows ten ended runs leave one tab.
+- **The nightly source read closes a posting the site no longer serves.** On 2026-12-04 at 22:34Z one posting's detail
+  address answered 403 with a 116-byte body, three times, while another posting of the same employer answered 200; the
+  employer's own page for it said the job was gone. Its corpus row read `active 1`, and so did the corpus rows of all
+  20 of the jobs read that day on that site family. Done when: after the nightly read of that source, corpus posting
+  2698887 reads inactive, and any posting its site no longer serves does within one night.
+- **A refused read of a posting that is gone still opens a tab.** The check closes a job only for 404, 410 or the
+  reader's own closed shape (`lib/career-posting-check.js` `read`); 403, 429 and a security-check page close nothing,
+  by decision, and Career never works around such a check. The site family above answers 403 for a posting it no
+  longer serves, so that job is approved and its tab opens. Done when: a posting the nightly read has closed (the item
+  above) is refused at approval with the same words and moved to Removed, with no second read of the site.
+- **Go on is not checked.** The read is made at approval only (`approve()` in `lib/career-apply-routes.js`);
+  `POST /apply-runs/:id/go-on` opens the form of an earlier approval without it. Done when: Go on of a run whose
+  posting the site answers as gone ends that run with the same words, moves the job to Removed and opens nothing.
+- **"Career could not read the employer's posting just now" lasts only while the page is open.** The words come back
+  with the approval (`posting.said`) and are kept in the page's memory (`postingNote`, `tools/career-application.js`);
+  the run's row does not hold them. Done when: the run keeps that its posting was not read, and the job's page says so
+  after a reload.
+- **Career's run stays "waiting" after the kernel ended it.** On 2026-12-04 a run the kernel had ended (work record
+  `completed`, the run paused at "Career does not know this page") still read `waiting` in `GET /apply-runs`. Done
+  when: a run the kernel has ended reads ended in Career after one sync, with the kernel's own words for how it ended.
+- **A letter from an earlier day costs two presses.** Since 1.80.39, Approve and start on a job whose cover letter is
+  dated an earlier day writes the documents again, and the person presses again when the page says they are new
+  (`lib/career-documents-check.js` `gate`). Done when: a letter whose only difference from the record is its date is
+  dated today at approval, and one press starts the run.
+- **A record without an email cannot be completed on any Career screen.** A person whose record was made by uploading
+  a résumé has a name and no email; **Fill it in on my Chrome** answers 409 `profile_incomplete`, "Add your name and
+  email to your record before Career fills in a form." (`lib/career-apply-packet.js` `build`), and no screen takes the
+  email. Seen on the test slot on 2026-12-04 with a made-up person
+  (`tests/career-getting-ready-submit-live-proof.mjs` stopped at that sentence). Done when: the page asks for what is
+  missing, puts it on the person's record, and opens the approval.
+- **Routes that write and then answer 400 or above lose the write.** The kernel publishes none of a Career request's
+  store writes when it answers 400 or above. 1.80.39 fixed the documents check and Go on; these have the same shape
+  (lines at store `main` before 1.80.39):
+  - `POST /apply-runs`: a clean documents check followed by `run_conflict` or `runs_full`
+    (`lib/career-apply-runs.js:167,169`) loses the clearing of an old note and the archive move; `packet_too_large`
+    (`:185`) comes after the approval at `:176`.
+  - `POST /jobs/:id/generate` (`src-routes/career-board-routes.ts:519-551`): the guidance, the Other experience choice
+    and the "refused" mark, when the engine's start is refused.
+  - `POST /submission-queue/:id/cancel` (`lib/career-submission-cancel.js:4-9`); `POST /answers-to-review/approve`
+    (the saved answer, `lib/career-answers-review.js:765`); `POST /apply-batch/advance`, `/tick`, `/go-on`, `/skip`,
+    `/next` (`lib/career-apply-batch-routes.js:263,266`); `POST /answers-to-review/refresh`, `/skip`, `/reopen`;
+    `POST /apply-runs/:id/kept`, `/sync`; `POST /regenerate/advance`, `/go-on`; `POST /apply-batch` (`:88`);
+    `POST /submission-queue`, `/submission-queue/:id/sync`, `/resolve`; `POST /jobs/:id/status`;
+    `POST /application-workflow`; `POST /applications/:postingId/applied`, `/deny`.
+
+  Done when: each of these routes either answers under 400 after it has written or writes nothing before it refuses,
+  and a test behind the host's write rule (`kernelWriteRule` in `tests/helpers/career-apply-fixture.mjs`) shows it for
+  each.
+- **Words that say something was kept when the request failed.** `POST /apply-batch`, `/apply-batch/tick`,
+  `POST /answers-to-review/approve`, `/refresh`, `POST /submission-queue` (`lib/career-submission-routes.js:107`),
+  `POST /recruiter-find`, `/artifacts/upload`, `/artifacts/import` answer 400 or above with a sentence that says a
+  thing was kept, which the kernel's rule makes untrue. Done when: no sentence of these routes says anything was kept
+  for a request answered 400 or above.
+
 ## 1.80.37 Application mail check — open items
 
 - **A mail check that failed shows as failed where the owner looks.** From 2026-12-01 to 2026-12-04 every 15-minute

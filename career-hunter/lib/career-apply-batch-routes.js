@@ -8,12 +8,13 @@
  * 7 | maintainer@emeraldcoastsystemsgroup.com | The employer limit at the start (the owner's queue, 2026-11-29: three jobs at one employer waiting while a fourth there was applied, his limit 2, every one put back by Answers to review; the queue started whatever waited). Before it starts a job Career put in line on its own (Apply for me, Answers to review's put-back, or an entry with no marker), the queue counts the person's applications to that employer and this queue's jobs already started there (career-employer-limit atStart); when they fill the limit the job ends skipped with the words naming them, its approval that never started is stopped with them, and the queue goes on to the next job. A job the person approved by hand starts. POST /apply-batch marks its jobs as the person's own (by you); approveJobs keeps every marker on the entry and Apply for me's alone on the run.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.15 (the quality plan of 2026-11-30, item 1: on 11-30 Fill in several had ended and Apply for me was off, yet Answers to review's put-back made a new queue and the every-minute tick started Samsara's job on the owner's Chrome): Applications paused (career-apply-paused.js). While it is on, POST /apply-batch refuses the person's approval with its words before anything is read (approveJobs, which Apply for me and Answers to review's put-backs approve through too), advance and the tick read the job on the computer but start no job and say why (the queue's reason), Go on is refused with the words, and every answer of the queue's routes carries paused ({on, since, words}) for the panel.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.10: the tick hands Apply for me's step which of its ended jobs a question on Answers to review still holds (parts.questionsHeld, career-answers-review-routes heldJobs over the person's own record), so a job that ended while it waited for an answer is chosen again once none holds it (career-apply-for-me-ends.js). Without it no such job is given back.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40: every approval now has Career read the employer's posting first (lib/career-posting-check.js), so a list of approvals hands each of them one shared allowance of time for those reads (postingAllowance). Once it is spent the rest of the list is approved without a read, so a list of fifty jobs cannot spend the 60 seconds the kernel gives one package call.
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto');
 const {createChildLogger}=require('@/shared/logger');
 const queue=require('./career-submission-queue'),drafts=require('./career-application-draft'),runs=require('./career-apply-runs'),applySync=require('./career-apply-sync');
-const batch=require('./career-apply-batch'),turn=require('./career-documents-turn'),regenRoutes=require('./career-regenerate-routes'),regen=require('./career-regenerate');
+const batch=require('./career-apply-batch'),postingCheck=require('./career-posting-check'),turn=require('./career-documents-turn'),regenRoutes=require('./career-regenerate-routes'),regen=require('./career-regenerate');
 const board=require('./career-board-state'),questionBank=require('./career-apply-question-bank'),forMeStep=require('./career-apply-for-me-step');
 const limit=require('./career-employer-limit'),paused=require('./career-apply-paused');
 const logger=createChildLogger({module:'career-apply-batch-routes'});
@@ -70,7 +71,7 @@ async function approveJobs(dir,sub,body,deps,{by}={}){
  // Applications paused: nothing is approved into the queue, by the person's press or by anything of Career's.
  paused.assertOff(dir);
  const answer=await batch.locked(dir,async()=>{
-  const now=Date.now(),state=current(dir,now),waiting=new Set(batch.open(state).map(entry=>entry.postingId)),folders=regen.packetFolders(dir);
+  const now=Date.now(),state=current(dir,now),waiting=new Set(batch.open(state).map(entry=>entry.postingId)),folders=regen.packetFolders(dir),postingAllowance=postingCheck.allowance();
   let room=MOST-waiting.size;
   for(const job of jobs){
    try{
@@ -79,7 +80,7 @@ async function approveJobs(dir,sub,body,deps,{by}={}){
     if(sentBefore(dir,job.postingId))fail('already_submitted','Career already sent this application. A job is filled in only once.');
     const why=staleOf(dir,deps.posting(job.postingId),folders,now);
     if(why){stale.push(job.postingId);fail('documents_stale',turn.staleWords(why));}
-    const result=await deps.approve(dir,sub,{postingId:job.postingId,packetDigest:job.packetDigest,approved:true},{waitMs:batch.WAIT_MS,...(by===batch.BY.forMe?{by}:{})});
+    const result=await deps.approve(dir,sub,{postingId:job.postingId,packetDigest:job.packetDigest,approved:true},{waitMs:batch.WAIT_MS,postingAllowance,...(by===batch.BY.forMe?{by}:{})});
     state.entries=state.entries.filter(entry=>entry.postingId!==job.postingId).concat(entryOf(result,now,by));room-=1;waiting.add(job.postingId);
    }catch(error){if(!known(error))throw error;refused.push({postingId:job.postingId,code:error.code||'refused',why:error.message});}
   }

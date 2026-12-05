@@ -11,6 +11,8 @@
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0, Apply for me: a run the person's Apply for me setting approved says so on the job's page, Approved by Apply for me with when, and Approved again with your answers as they are now when Fill in several approved the same packet again before it started.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (the owner, 2026-12-04: a job in Getting ready with its documents prepared had "no path to submit them"; his saved Job Apply computer named an entry his account no longer had, so offer() drew nothing): offer() never draws nothing for a person whose computer is connected. With the saved computer gone, not connected or not able, or none chosen among several, the card says which and offers Use for each connected computer that can fill in a form, or Check again when none can (tools/career-apply-ready.js); Career picks none itself. While Applications paused is on the card says so, with Turn the pause off, and the button is off until he lifts it. device() reads the kernel's reason selected_apply_device_gone as no computer chosen that can be used, so the card, the approval and Fill in several agree.
  * 12 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39 (the owner on production, 2026-12-04: Approve and start said "Career is writing them again now; approve it once they are new" on every press and nothing was written again): rewriting() is what the approval shows while Career writes a job's documents again (#assistRewrite: the job's sentence, where Generate again is with it and when it began; Go to 1 · Tailor when it could not), review() leads its buttons with NEW, "The documents are new. Press Approve and start.", once they are, and approve() marks an error that came after the approval was recorded (error.approved), so a page says "Your approval is kept" only then.
+ * 13 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner's design, 2026-12-04, and his words the same day: "some of them are no longer there. if they are no longer there then we should archive the job or classify it as closed"): offer() takes the note of Career's own read of the posting (postingCheck, lib/career-posting-check.js) and, for a job Career moved to Removed because the employer's site answered that its posting is gone, draws the card with those words and the day of the read and nothing to press (closedWords). approve() returns the run with postingNote when the approval answered that Career could not read the posting, and unread() is the line the job page draws under that run.
+ * 14 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner's design, 2026-12-04): the Fill it in on my Chrome card says Career applies from <computer name> where it said On <name>, with Change computer under it (tools/career-apply-ready.js line): pressed, the card lists the person's connected computers, and Use saves the pick with the kernel's own PUT /api/apply-operator/workers and nothing else. offer() takes whether the list is open.
  */
 (()=>{'use strict';
  const API='/api/career-hunter',MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -37,18 +39,39 @@
   * able, or none was chosen among several, the card says which and offers each connected computer that can (Use …), or
   * Check again when none can (tools/career-apply-ready.js). '' for a person with no computer connected and none chosen.
   * @param {object|null} availability CareerSubmit.workers(). @param {{on:boolean,since:string|null}|null} [paused] Applications paused.
+  * @param {{state:string,at?:string}|null} [closed] The note of Career's own read on a job it moved to Removed
+  *   (lib/career-posting-check.js): the card then says the posting is no longer open and offers nothing to press.
+  * @param {boolean} [changing] Change computer was pressed: the card lists the person's connected computers under the
+  *   line that names the one Career applies from (tools/career-apply-ready.js line).
   * @returns {string} Markup, or ''.
   */
- function offer(availability,paused){
+ function offer(availability,paused,closed,changing){
   const chosen=device(availability),ready=window.CareerApplyReady,card=inner=>`<section class="send-assist" id="sendAssist" aria-labelledby="sendAssistTitle"><h3 id="sendAssistTitle">Fill it in on my Chrome</h3>${inner}</section>`;
+  if(closed?.state==='closed')return card(`<p id="assistClosed">${esc(closedWords(closed))}</p>`);
   if(!chosen.ready){
    const found=ready?ready.standing(availability):null;
    if(!found||found.state==='unread'||(found.state==='none'&&!found.why))return '';
    return card(ready.choice(found,{id:'assistDevice',use:option=>`data-action="assist-use" data-device="${esc(option.id)}" data-name="${esc(option.name)}"`,again:'data-action="assist-again"'}));
   }
   const held=paused?.on===true&&ready?`<div class="notice" id="assistPaused" role="status"><p><b>Applications are paused.</b> ${esc(ready.pausedWords(paused))}</p>${btn('Turn the pause off','assist-unpause',true)}</div>`:'';
-  return card(`${held}<p>Career opens the employer’s form in your Chrome, uploads this job’s résumé, fixes what the site read wrong, and stops at Review. You press Submit.</p><p class="hint">On <b>${esc(chosen.name)}</b></p><div class="actions">${held?'<button type="button" class="btn" data-action="assist" disabled>Fill it in on my Chrome</button>':btn('Fill it in on my Chrome','assist',true)}</div>`);
+  const from=(ready?.line?ready.line(ready.standing(availability),availability,{id:'assistFrom',change:'data-action="assist-change"',use:option=>`data-action="assist-use" data-device="${esc(option.id)}" data-name="${esc(option.name)}"`,keep:'data-action="assist-keep"'},changing===true):'')
+   ||`<p class="hint" id="assistFrom">Career applies from <b>${esc(chosen.name)}</b></p>`;
+  return card(`${held}<p>Career opens the employer’s form in your Chrome, uploads this job’s résumé, fixes what the site read wrong, and stops at Review. You press Submit.</p>${from}<div class="actions">${held?'<button type="button" class="btn" data-action="assist" disabled>Fill it in on my Chrome</button>':btn('Fill it in on my Chrome','assist',true)}</div>`);
  }
+ /**
+  * @description What a page says of a job Career moved to Removed because the employer's site answered that its posting
+  * is gone, with the day Career read it. @param {{at?:string}} closed The job's postingCheck note. @returns {string}
+  */
+ function closedWords(closed){
+  const at=new Date(closed?.at||''),day=Number.isNaN(at.getTime())?'':' on '+at.toLocaleDateString(undefined,{month:'short',day:'numeric'});
+  return `The employer’s posting is no longer open: its site answered that the job is gone when Career read it${day}. Career moved this job to Removed and opens nothing for it.`;
+ }
+ /**
+  * @description The line under a run whose approval could not read the employer's posting: Career says so, and that it
+  * did not check the job is still open. @param {{run:string,said:string}|null} note What the approval answered, for which run.
+  * @param {object|null} run The run shown. @returns {string} Markup, or ''.
+  */
+ function unread(note,run){return note&&run&&note.run===run.id&&note.said?`<p class="hint" id="assistPosting" role="status">${esc(note.said)}</p>`:'';}
  /** @description A recorded date as words: 2019-04 is Apr 2019, a year stays a year. @param {string|null} value @returns {string} */
  function date(value){const found=/^(\d{4})(?:-(\d{2}))?$/.exec(String(value||''));return found?(found[2]?MONTHS[Number(found[2])-1]+' '+found[1]:found[1]):'';}
  function span(item){
@@ -137,11 +160,12 @@
  /**
   * @description Approve this exact packet, bind its ticket and start it; each write is safe to repeat. An error after the
   * approval was recorded says so (error.approved), so the page tells the person only then that the approval is kept.
-  * @returns {Promise<object>} The run.
+  * @returns {Promise<object>} The run; with postingNote, Career's words when it could not read the employer's posting
+  *   before this approval (the approval's own answer, lib/career-posting-check.js).
   */
  async function approve(postingId,packetDigest){
-  const approved=await request('/apply-runs',{postingId,packetDigest,approved:true});
-  try{await request('/apply-runs/'+approved.run.id+'/bind',{});return (await request('/apply-runs/'+approved.run.id+'/start',{})).run;}
+  const approved=await request('/apply-runs',{postingId,packetDigest,approved:true}),note=typeof approved.posting?.said==='string'?approved.posting.said:'';
+  try{await request('/apply-runs/'+approved.run.id+'/bind',{});const run=(await request('/apply-runs/'+approved.run.id+'/start',{})).run;return note?{...run,postingNote:note}:run;}
   catch(error){error.approved=true;throw error;}
  }
  const sync=id=>request('/apply-runs/'+encodeURIComponent(id)+'/sync',{}).then(answer=>answer.run);
@@ -182,5 +206,5 @@
  }
  /** @description Give one card an answer the person's record settled ({option} or {answer}), in the person's own session. @returns {Promise<object>} */
  const answerCard=(id,body)=>press(id,'/answer',{...body,keep:false});
- window.CareerApplyAssist={POLLING,SHOWN,NEW,device,offer,review,rewriting,rewriteNote,state,latest,approve,sync,goOn,stop,cards,keep,answer,answerCard,onPage};
+ window.CareerApplyAssist={POLLING,SHOWN,NEW,device,offer,closedWords,unread,review,rewriting,rewriteNote,state,latest,approve,sync,goOn,stop,cards,keep,answer,answerCard,onPage};
 })();

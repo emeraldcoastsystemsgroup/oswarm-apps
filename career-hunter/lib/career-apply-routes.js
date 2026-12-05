@@ -25,6 +25,7 @@
  * 24 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.16 (the quality plan of 2026-11-30, item 7): the router also mounts GET /apply-quality, the quality panel's figures on My jobs (career-apply-quality.js register). Nothing else here changed.
  * 25 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.17 (the quality plan of 2026-11-30, item 4, AI question analysis): every approval (a job approved here, by Fill in several or put back by Answers to review) also asks Career's specialist, in the background, to read the person's record for the questions forms ask that nothing they recorded settles at that job (career-answers-review-routes readForApproval: at most six, never while another Career run of theirs holds their store), so the next packet carries what the reading found before the form opens; a failure is logged and the approval stands. Where a direct answer the reading gave while the form was open came from (why, rule analysis-direct) is the reading's own words.
  * 26 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39 (CHANGELOG.md 274; the owner on production, 2026-12-04: Approve and start said "Career is writing them again now; approve it once they are new" on every press and nothing was written again): a refusal that wrote first is answered 200 {ok:false, refused:true, error, code, documents}, because the kernel publishes none of a Career request's store writes when the request answers 400 or above (crates/host-process/src/host/career.rs). That is the documents check's refusals on POST /apply-runs, whose sentence now names the job (documentsCheck.said, documents.job), and a start refused after Go on bound a ticket or published the next attempt (startAfterWrite). The wrapper's words for a failure it does not know no longer say the approval is kept: nothing of that request is.
+ * 27 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (CHANGELOG.md 275; the owner, 2026-12-04: "it opens like 10 jobs in 10 tabs. some of them are no longer there. if they are no longer there then we should archive the job or classify it as closed"): every approval (the person's own Approve and start, Fill in several, Apply for me, Answers to review's put-back: all go through approveAndRead) first has Career read the employer's posting (lib/career-posting-check.js), once the packet is the one reviewed and before the documents check writes anything. A posting the site answers as gone is refused with posting_closed, answered under 400 because the refusal moved the job to Removed; POST /apply-runs says it with the job's name. A read that could not tell changes nothing, and the approval's answer carries posting {read:'unread', said} for the screen. A list of approvals hands in its shared allowance of time for these reads (options.postingAllowance, lib/career-apply-batch-routes.js).
  */
 'use strict';
 const {Router}=require('express'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -44,7 +45,7 @@ const {createCareerToolFileHandler}=require('../routes/career-surface-routes');
 const answersReview=require('./career-answers-review-routes'),documentsCheck=require('./career-documents-check'),regenRoutes=require('./career-regenerate-routes');
 const applyQuality=require('./career-apply-quality');
 const settleLive=require('./career-apply-settle'),batch=require('./career-apply-batch'),paused=require('./career-apply-paused'),rules=require('./career-apply-record-rules');
-const analysis=require('./career-answers-analysis');
+const analysis=require('./career-answers-analysis'),postingCheck=require('./career-posting-check');
 const logger=createChildLogger({module:'career-apply-routes'});
 const DONE=['applied','interview','offer','rejected'],MAX_DOCUMENT=350000,MAX_RECORD=4*1024*1024;
 const LIMITS={wall_ms:2*60*60*1000,output_tokens:16000,artifact_bytes:12*1024*1024};
@@ -140,19 +141,24 @@ const roomFor=(sub,dir)=>({rows:ids=>didntGoThrough.jobRows(sub,ids),queued:()=>
 /**
  * @description Approve one job's exact packet: the digest the person reviewed must be the packet as it is now. Publishes
  * the first attempt's frozen input; starts nothing. by: 'apply-for-me' when the person's Apply for me setting approves it.
- * Refused with its words while Applications paused is on (career-apply-paused.js). @returns {Promise<object>} {ok, deduped, run}
+ * Refused with its words while Applications paused is on (career-apply-paused.js). posting: the check of the employer's
+ * posting (career-posting-check.js gate), made once the packet is the one reviewed and before anything is written: it
+ * refuses a posting the employer's site no longer serves, and what it could not read goes back with the approval.
+ * @returns {Promise<object>} {ok, deduped, run, site, posting?}
  */
-async function approve(dir,sub,body,{waitMs,by}={}){
+async function approve(dir,sub,body,{waitMs,by,posting}={}){
  if(Object.keys(body||{}).some(key=>!['postingId','packetDigest','approved'].includes(key)))fail('invalid_request','Only the job and the exact packet you reviewed are accepted.',400);
  // Applications paused: no job is approved, by the person or anything of Career's, before anything else is read.
  paused.assertOff(dir);
  const found=await material(sub,Number(body?.postingId)),built=packet.build(found);
  if(body.approved!==true||body.packetDigest!==built.packetDigest)fail('packet_review_required','Review this job, its documents and the facts Career may type before approving.',428);
+ // Before any document is written again for it: the employer's site still serves the posting, by Career's own read.
+ const read=posting?await posting(found.posting):null;
  // The last check before the approval is recorded: the résumé and cover letter match the person's own record.
  await documentsCheck.gate({dir,row:found.posting,folder:found.folder,record:found.packetRecord,careerDb:found.careerDb,regenerate:rewriter(sub,dir)});
  const {run,deduped}=runs.approve(dir,built,found.posting,Date.now(),{by,room:roomFor(sub,dir)});
  if(!run.attempts.length)runs.publish(dir,run.id,packet.input({id:run.id,attempt:1,expiresAt:Date.parse(run.expiresAt),task:built.task,waitMs}));
- return {ok:true,deduped,run:runs.publicRun(runs.get(dir,run.id)),site:{id:built.site.id,name:built.site.name}};
+ return {ok:true,deduped,run:runs.publicRun(runs.get(dir,run.id)),site:{id:built.site.id,name:built.site.name},...(read?.said?{posting:read}:{})};
 }
 /** @description Generate again for documents that did not match the person's record, with the problems named. */
 const rewriter=(sub,dir)=>(ids,because)=>regenRoutes.queueBecause(sub,dir,ids,because);
@@ -347,8 +353,10 @@ function createCareerApplyRoutes(ctx){
  const persons=(sub,dir,ids)=>recordPerson.forJobs(sub,dir,ids,{profile:loadAutofillProfile,posting:postingRow,home:homeOf});
  // Every approval also asks Career's specialist to read the record for the questions its form is likely to ask; it starts
  // before the answer goes back (a background run is kept alive only from inside its request) and never fails the approval.
+ // Every approval, the person's own or a list's, first has Career read the employer's posting (career-posting-check.js).
+ // A list hands in its allowance of time for those reads (options.postingAllowance).
  const approveAndRead=async(dir,sub,body,options)=>{
-  const answer=await approve(dir,sub,body,options);
+  const answer=await approve(dir,sub,body,{...options,posting:row=>postingCheck.gate(ctx,{sub,dir,row,allowance:options?.postingAllowance})});
   try{await answersReview.readForApproval(ctx,sub,dir,Number(body?.postingId),{persons});}catch(error){logger.error({err:error},'questions not read for an approval');}
   return answer;
  };
@@ -371,6 +379,8 @@ function createCareerApplyRoutes(ctx){
   catch(error){
    // The documents check's refusal as this page says it: it names the job, and says when to press again.
    if(error?.documents){const job=String(postingRow(sub,Number(req.body?.postingId))?.title||'');error.documents={...error.documents,job};error.message=documentsCheck.said(error.documents,job);}
+   // A posting the employer's site no longer serves, as this page says it: it names the job.
+   if(error?.code==='posting_closed')error.message=postingCheck.said(postingRow(sub,Number(req.body?.postingId))?.title);
    throw error;
   }
  }));

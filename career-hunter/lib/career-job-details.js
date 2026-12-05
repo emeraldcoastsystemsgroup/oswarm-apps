@@ -1,5 +1,6 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.68.6 (Roger, 2026-11-16: "there are a bunch of jobs from torch technology that i want to apply for but in the my jobs initial screen the popup says that there is no information about the job"): the posting sheet's description when the corpus has none. Workday lists carry no description (engine ats.py Workday.fetch) and the pull's description stage leaves Workday, Oracle Recruiting Cloud and SmartRecruiters to the person's own reads, which only the nightly pass (50 a night) and Check my fit or Prepare made; the sheet showed "No description was provided." for every such job nobody had read. A job with no description is now read here, once, through the kernel's egress at the one structured address the engine's readers use (lib/career-employer-detail.js admits it, as it does for the engine's rail), its text taken from the same fields, with paragraph and list breaks kept as the pull keeps a description (engine posting_page.detail_text), and kept as the person's own copy in the engine's format (engine job_context.py: version 2, employer-detail, bound to the listing) so the sheet, the Concierge, preparation and scoring reuse it with no new read. A job no such address fits, or whose read fails, gets a plain reason. POST /jobs/:id/details reads and keeps; GET /jobs/:id?details=read reads for that view only (a read cannot write, and a write waits while Career is preparing the person's applications). Guards: tests/career-job-details.test.mjs, tests/career-job-details-contract.py.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner, 2026-12-04: "some of them are no longer there. if they are no longer there then we should archive the job or classify it as closed"): readDescription also returns reasons, why each read gave no description, in order. The check before an approval (lib/career-posting-check.js) calls a posting closed only when every read said closed; reason, the first read's, is unchanged for the job sheet.
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -145,12 +146,14 @@ function describe(kind,data,jobId){
  * @param {{http:{fetch:Function}}} ctx - Kernel context (its egress).
  * @param {object} posting - The corpus row.
  * @param {object} company - Its employer's source.
- * @returns {Promise<{description?:string,reason?:string,kind?:string,reads:number}>} The description, or why there is none.
+ * @returns {Promise<{description?:string,reason?:string,kind?:string,reads:number,reasons?:string[]}>} The description, or why
+ *   there is none: `reason` is the first read's, `reasons` every read's in order (lib/career-posting-check.js calls a
+ *   posting closed only when every read said so).
  */
 async function readDescription(ctx,posting,company){
   const addresses=detailAddresses(posting,company),jobId=String(posting?.ats_job_id??'');
   if(!addresses.length)return {reason:'no-reader',reads:0};
-  let first=null,reads=0;
+  let first=null,reads=0;const reasons=[];
   for(const {kind,url} of addresses){
     const started=Date.now();let outcome;
     try{outcome=await employerDetailGet(ctx,{operation:'employer-detail-get',url});}
@@ -162,9 +165,9 @@ async function readDescription(ctx,posting,company){
     else result={reason:status===404||status===410?'closed':status!==null&&status<500&&status!==429?'refused':'unavailable'};
     logger.info({postingId:posting.id,kind,employerStatus:status,found:Boolean(result.description),durationMs:Date.now()-started},'career job description read');
     if(result.description)return {description:result.description,kind,reads};
-    first=first||result;
+    first=first||result;reasons.push(result.reason);
   }
-  return {reason:first.reason,reads};
+  return {reason:first.reason,reads,reasons};
 }
 
 /**

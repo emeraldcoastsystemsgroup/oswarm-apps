@@ -17,6 +17,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.70.0: the made-up person's address is held as a person's record holds it, in profile.application_contact (address1, city, state, state_abbrev, postal_code, country), beside profile.phone.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.70.0: the shared harness of the career-apply suites. A made-up person (Dana Example: four recorded roles, one held by year only and one current, two schools) with one prepared Workday job whose résumé carries three of them (the fourth ended more than 20 years ago, so no résumé must carry it), stored the way Career stores it (the engine's own SQLite schemas, the packet folder, the preparation receipt) under a disposable store root; Career's real lib/career-apply-routes.js over real Express and HTTP, the real user store, autofill profile reader, containment checks and docx_resume.py; the main résumé's month edit runs the real engine program over the person's folder. Only the kernel's ticket port is stood in (a scripted work record), because the kernel is outside the package.
  * 14 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39: applyHarness({kernelWrites: true}) holds Career's routes to the kernel's write rule (crates/host-process/src/host/career.rs: a request answered 400 or above keeps none of its store writes): kernelWriteRule runs one person's requests one at a time, copies their store before a request that may write and puts the copy back when the answer is 400 or above, listing each in harness.dropped. Every harness now mounts Generate again's routes with a stand-in for the engine's generation (generateStandIn: the documents written again from the record as it is and a letter dated today, as the engine dates it; harness.generated, harness.rewrites). letterDate and writeLetter write a cover letter page as the engine's template lays it out.
+ * 15 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40: the harness gives Career's routes the kernel's egress (ctx.http.fetch), stood in. Every read Career makes of an employer's posting is listed in `employerReads` (address, method, headers, redirect) and answered as open in the shape the reader of that site reads (openPosting: Workday, Oracle, SmartRecruiters), so the check before an approval (lib/career-posting-check.js) passes for every suite as it does for a posting that is there. A case sets `employer` to answer as the employer's site would for a posting that is gone, refused or not answered. A person's `signal(id)` reads the row of any of their jobs (job 7 when no id is given, as before).
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -161,10 +162,23 @@ function generateStandIn(modules, harness, sub, id, body) {
   return { status: 202, body: { ok: true } };
 }
 /**
+ * @description An employer's own answer for a posting that is open, in the shape Career's reader of that site reads
+ * (lib/career-job-details.js describe): Workday's jobPostingInfo, Oracle's one item with the asked id, SmartRecruiters'
+ * jobAd sections. Invented text. @param {string} url The detail address Career asked. @returns {{status:number,body:string}}
+ */
+export function openPosting(url) {
+  const address = new URL(url), text = '<p>A made-up description of the job.</p>';
+  const oracle = /Id=%22([^%]+)%22/.exec(address.search), smart = /^\/v1\/companies\/[^/]+\/postings\/(\d+)$/.exec(address.pathname);
+  const body = oracle ? { items: [{ Id: oracle[1], ExternalDescriptionStr: text }] } : smart ? { id: smart[1], jobAd: { sections: { jobDescription: { text } } } } : { jobPostingInfo: { jobDescription: text } };
+  return { status: 200, body: JSON.stringify(body) };
+}
+/**
  * @description The harness: a disposable store root, the real route module over HTTP, and people in it.
  * @param {{root?:string,kernelWrites?:boolean}} [options] root: a store root a case already made, served instead of a
  *   fresh one (removed on stop too). kernelWrites: hold the routes to the kernel's rule for a person's store
- *   (kernelWriteRule): the writes of a request answered 400 or above are dropped; `dropped` lists each.
+ *   (kernelWriteRule): the writes of a request answered 400 or above are dropped; `dropped` lists each. The kernel's
+ *   egress is stood in too: `employerReads` lists every read Career makes of an employer's posting, answered as open
+ *   (openPosting) unless a case sets `employer`.
  * @returns {Promise<object>} person, call, raw, kernel, input, stop and the store root. Generate again's routes are served
  *   too (lib/career-regenerate-routes.js), with the engine's run stood in (generateStandIn; `generated` lists each).
  */
@@ -187,12 +201,19 @@ export async function applyHarness({ root: given, kernelWrites = false } = {}) {
   if (kernelWrites) app.use(kernelWriteRule(modules, root, dropped));
   modules.regenerate.register(again, { generate: async (sub, id, body) => generateStandIn(modules, harness, sub, id, body), runInFlight: async () => false });
   app.use('/api/career-hunter', again);
-  app.use('/api/career-hunter', modules.apply.createCareerApplyRoutes({ pool: {}, ticketService: port }));
+  // The kernel's egress, stood in: every read Career makes of an employer's posting is listed, and answered as open
+  // unless a case sets `harness.employer` (the address -> {status, body, contentType}, or a promise of it).
+  const employerReads = [], http = { fetch: async (url, init = {}) => {
+    employerReads.push({ url: String(url), method: init.method || 'GET', headers: { ...(init.headers || {}) }, redirect: init.redirect || '' });
+    const answer = await (harness.employer || openPosting)(String(url));
+    return new Response(answer.body ?? '', { status: answer.status, headers: { 'content-type': answer.contentType || 'application/json' } });
+  } };
+  app.use('/api/career-hunter', modules.apply.createCareerApplyRoutes({ pool: {}, ticketService: port, http }));
   const server = app.listen(0, '127.0.0.1'); await new Promise((done) => server.once('listening', done));
   const origin = 'http://127.0.0.1:' + server.address().port;
   const raw = (method, route, body, sub) => fetch(origin + '/api/career-hunter' + route, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(sub ? { 'x-test-person': sub } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const call = async (method, route, body, sub) => { const response = await raw(method, route, body, sub); return { code: response.status, body: await response.json().catch(() => null) }; };
-  const harness = { root, origin, port, engineCalls, asyncCalls, engineAsync: null, dropped, generated, rewrites: null, call, raw, person: (sub, options) => person(modules, sub, options), job: (sub, id, options) => addJob(modules, sub, id, options),
+  const harness = { root, origin, port, engineCalls, asyncCalls, engineAsync: null, dropped, generated, rewrites: null, employer: null, employerReads, call, raw, person: (sub, options) => person(modules, sub, options), job: (sub, id, options) => addJob(modules, sub, id, options),
     async stop() { await new Promise((done) => server.close(done)); if (previous === undefined) delete process.env.JOBHUNTER_STORE_ROOT; else process.env.JOBHUNTER_STORE_ROOT = previous; fs.rmSync(root, { recursive: true, force: true }); } };
   async function runAsync(_pool, sub, args, extra = {}) {
     const paths = modules.store.userPaths(sub); asyncCalls.push({ sub, args, extra });
@@ -234,7 +255,7 @@ function person(modules, sub, { url = WORKDAY, word = WORD, executive = null, co
   const job = { id: 7, status: 'generated', has_resume: true, has_cover: true, resume_path: path.join(folder, 'Resume_ATS.pdf'), cover_path: path.join(folder, 'CoverLetter.pdf') };
   draft.begin(dir, 7, job, { revision: 0, guidance: '', experienceIds: [], experienceRevision: bank.read(dir).revision, experienceChosen: true }, 'req-7', true);
   board.updateBoardState(dir, 7, { requestId: 'req-7', phase: 'ready', completedAt: new Date().toISOString() });
-  const signal = () => { const d = new Database(paths.userDb); try { return d.prepare('SELECT * FROM user_signals WHERE posting_id=7').get(); } finally { d.close(); } };
+  const signal = (id = 7) => { const d = new Database(paths.userDb); try { return d.prepare('SELECT * FROM user_signals WHERE posting_id=?').get(id); } finally { d.close(); } };
   const mark = (id, status) => { const d = new Database(paths.userDb); try { d.prepare('UPDATE user_signals SET status=? WHERE posting_id=?').run(status, id); } finally { d.close(); } };
   assert.ok(dir.startsWith(fs.realpathSync(os.tmpdir())) || dir.startsWith(os.tmpdir()), 'the made-up person stays inside the disposable root');
   return { sub, dir, folder, signal, mark };
