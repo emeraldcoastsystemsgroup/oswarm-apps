@@ -1,10 +1,3 @@
-/**
- * CHANGE LOG
- * -----------------------------------------------------------------------------
- * SEQ | AUTHOR                                    | DESCRIPTION
- * -----------------------------------------------------------------------------
- * 1   | maintainer@emeraldcoastsystemsgroup.com   | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
- */
 "use strict";
 /**
  * Email Routes — Email Summarizer app surface (Intelligent Communication, ADR-037).
@@ -61,6 +54,8 @@
  * 24 | maintainer@emeraldcoastsystemsgroup.com | Run checkCallerWatches after POST /sync finishes so installations running mail-copy also seed EMAIL_DEFAULT_WATCHES and evaluate mailbox watches against newly synced Gmail rows.
  * 25 | maintainer@emeraldcoastsystemsgroup.com | Extract safe HTML links and MIME attachment metadata on GET /message/:id via shared mail-content helpers so multipart and HTML emails preserve actionable URLs (such as payment and invoice links) alongside plain-text body.
  * 26 | maintainer@emeraldcoastsystemsgroup.com | A stored-copy pass stops starting Gmail reads after 30 s, not 40 s: the watch check that follows it and a statement already in flight (each reads the whole copy on the native kernel) took a pass past the 60 s call cap on 2026-11-30 (PackageScheduleRefused).
+ * 27 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+ * 28 | maintainer@emeraldcoastsystemsgroup.com | Add caller-scoped GET /api/email/message/:id/attachment/:attachmentId across Gmail, inline MIME parts, and Outlook Graph attachments.
  */
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
     if (k2 === undefined) k2 = k;
@@ -160,6 +155,7 @@ function gmailMailbox(token) {
                 attachments: content.attachments,
             };
         },
+        attachment: (id, attachmentId, hint) => gmailAttachment(token, id, attachmentId, hint),
         eventsToday: () => eventsToday(token),
         ownAddress: async () => String((await gget(token, `${GMAIL}/profile`)).emailAddress || ''),
         send: (mail) => ((0, kernel_mail_1.kernelEgress)() ? (0, kernel_mail_1.kernelSendGmail)(mail) : (0, email_routes_1.sendGmail)(token, mail)),
@@ -186,6 +182,7 @@ function outlookMailbox(token) {
         list: (days, max) => (0, outlook_mailbox_1.listOutlookInbox)(token, { days, max }, graph),
         page: (days, max, cursor) => (0, outlook_mailbox_1.pageOutlookInbox)(token, { days, max, page: cursor }, graph),
         message: (id) => (0, outlook_mailbox_1.getOutlookMessage)(token, id, graph),
+        attachment: (id, attachmentId) => (0, outlook_mailbox_1.getOutlookAttachment)(token, id, attachmentId, graph),
         eventsToday: () => (0, outlook_mailbox_1.outlookEventsToday)(token, graph),
         ownAddress: () => (0, outlook_mailbox_1.outlookOwnAddress)(token, graph),
         send: (mail) => ((0, kernel_mail_1.kernelEgress)() ? (0, kernel_mail_1.kernelSendOutlook)(mail) : (0, email_routes_1.sendOutlookMail)(token, mail)),
@@ -263,6 +260,7 @@ function demoMailbox(ctx, sub) {
                 throw new mail_provider_1.MailboxRefusal(404, 'google', { error: 'not_found', message: 'That sample message is not in this mailbox.' });
             return found;
         },
+        attachment: () => Promise.reject(new mail_provider_1.MailboxRefusal(404, 'google', { error: 'attachment_not_found', message: 'Sample messages carry no stored attachment bytes.' })),
         eventsToday: async () => (0, mail_store_1.demoEventsToday)(),
         ownAddress: async () => 'visitor@example.com',
         send: () => Promise.reject(new mail_provider_1.MailboxRefusal(403, 'google', { error: 'demo_mail_only', message: 'This is sample mail: nothing is sent from a demo mailbox.' })),
@@ -299,10 +297,65 @@ function yahooMailbox(reader, sub, fallback) {
         list,
         page: async (days, max) => ({ messages: await list(days, max), next: null }),
         message: () => yahooUnsupported('Opening a message'),
+        attachment: () => yahooUnsupported('Downloading attachments'),
         eventsToday: async () => [],
         ownAddress: () => yahooUnsupported('Sending'),
         send: () => yahooUnsupported('Sending'),
     };
+}
+const INLINE_SAFE_MIME = new Set([
+    'application/pdf', 'text/plain', 'text/csv', 'image/png', 'image/jpeg', 'image/webp', 'image/gif',
+]);
+/** Sniff safe attachment binary headers so inline responses never render HTML/SVG scripts. */
+function sniffAttachmentMime(data, hintMime, hintName) {
+    if (data.subarray(0, 5).toString('latin1') === '%PDF-')
+        return 'application/pdf';
+    if (data.length >= 8 && data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47)
+        return 'image/png';
+    if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff)
+        return 'image/jpeg';
+    const cleanHint = String(hintMime || '').split(';')[0].trim().toLowerCase();
+    if (INLINE_SAFE_MIME.has(cleanHint))
+        return cleanHint;
+    if (/\.pdf$/i.test(String(hintName || '')))
+        return 'application/pdf';
+    return 'application/octet-stream';
+}
+/** Sanitize Content-Disposition filename for HTTP attachment headers. */
+function safeAttachmentFilename(raw, mimeType) {
+    const cleaned = String(raw || '').replace(/[\r\n\u0000-\u001f"\\/]+/g, ' ').trim().slice(0, 180);
+    if (cleaned)
+        return cleaned;
+    return mimeType === 'application/pdf' ? 'attachment.pdf' : 'attachment.bin';
+}
+/** Fetch Gmail attachment bytes via `attachments.get` or inline MIME payload fallback. */
+async function gmailAttachment(token, messageId, attachmentId, hint) {
+    if (attachmentId.startsWith('inline-')) {
+        const m = await gget(token, `${GMAIL}/messages/${encodeURIComponent(messageId)}?format=full`);
+        const inline = (0, mail_content_1.findGmailAttachmentPart)(m.payload, attachmentId);
+        if (!inline) {
+            throw new mail_provider_1.MailboxRefusal(404, 'google', { error: 'attachment_not_found', message: 'Attachment not found on message.' });
+        }
+        if (inline.data.length > outlook_mailbox_1.MAX_ATTACHMENT_BYTES) {
+            throw new mail_provider_1.MailboxRefusal(413, 'google', { error: 'attachment_too_large', message: 'Attachment exceeds the 7 MB limit.' });
+        }
+        const mimeType = sniffAttachmentMime(inline.data, inline.mimeType, inline.filename);
+        return { filename: safeAttachmentFilename(inline.filename, mimeType), mimeType, size: inline.data.length, data: inline.data };
+    }
+    const att = await gget(token, `${GMAIL}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`);
+    if (typeof att.data !== 'string' || !att.data) {
+        throw new mail_provider_1.MailboxRefusal(404, 'google', { error: 'attachment_not_found', message: 'Attachment data was empty.' });
+    }
+    const declared = Number(att.size);
+    if (Number.isFinite(declared) && declared > outlook_mailbox_1.MAX_ATTACHMENT_BYTES) {
+        throw new mail_provider_1.MailboxRefusal(413, 'google', { error: 'attachment_too_large', message: 'Attachment exceeds the 7 MB limit.' });
+    }
+    const data = Buffer.from(att.data.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+    if (data.length > outlook_mailbox_1.MAX_ATTACHMENT_BYTES) {
+        throw new mail_provider_1.MailboxRefusal(413, 'google', { error: 'attachment_too_large', message: 'Attachment exceeds the 7 MB limit.' });
+    }
+    const mimeType = sniffAttachmentMime(data, hint?.mimeType, hint?.filename);
+    return { filename: safeAttachmentFilename(hint?.filename, mimeType), mimeType, size: data.length, data };
 }
 /** Today's events, or [] when the calendar read fails (logged — the digest still renders). */
 async function eventsOrEmpty(mailbox) {
@@ -649,6 +702,48 @@ function readMessage(ctx) {
         }
     };
 }
+/** GET /message/:id/attachment/:attachmentId — stream one caller-owned attachment safely. */
+function readMessageAttachment(ctx) {
+    return async (req, res) => {
+        const mailbox = await openMailbox(req, res, ctx);
+        if (!mailbox)
+            return;
+        const id = (0, outlook_mailbox_1.validMessageId)(req.params.id);
+        const attachmentId = (0, outlook_mailbox_1.validAttachmentId)(req.params.attachmentId);
+        if (!id || !attachmentId) {
+            res.status(400).json({ error: !id ? 'invalid_message_id' : 'invalid_attachment_id' });
+            return;
+        }
+        try {
+            if (!mailbox.attachment) {
+                throw new mail_provider_1.MailboxRefusal(400, mailbox.provider, {
+                    error: 'not_supported_for_provider',
+                    message: 'Downloading attachments is not available for this mailbox.',
+                });
+            }
+            const hint = {
+                filename: typeof req.query.filename === 'string' ? req.query.filename : undefined,
+                mimeType: typeof req.query.mimeType === 'string' ? req.query.mimeType : undefined,
+            };
+            const payload = await mailbox.attachment(id, attachmentId, hint);
+            const safeMime = sniffAttachmentMime(payload.data, payload.mimeType, payload.filename);
+            const safeName = safeAttachmentFilename(payload.filename, safeMime);
+            const forceDownload = req.query.download === '1' || !INLINE_SAFE_MIME.has(safeMime);
+            res.setHeader('Content-Type', safeMime);
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('Cache-Control', 'private, no-store');
+            res.setHeader('Content-Disposition', `${forceDownload ? 'attachment' : 'inline'}; filename="${safeName}"`);
+            res.status(200).send(payload.data);
+        }
+        catch (err) {
+            if (err?.message === 'attachment_too_large') {
+                res.status(413).json({ error: 'attachment_too_large', message: 'Attachment exceeds the 7 MB limit.' });
+                return;
+            }
+            providerFailure(req, res, err, 'Attachment fetch failed', mailbox.provider);
+        }
+    };
+}
 /** GET /digest — the last day's mail + today's calendar as counts and priority lists. */
 function dayDigest(ctx) {
     return async (req, res) => {
@@ -902,6 +997,7 @@ function createEmailRoutes(ctx) {
     router.get('/email-store.js', servePage(assetRoot, 'email-store.js'));
     router.get('/messages', listMessages(ctx));
     router.get('/message/:id', readMessage(ctx));
+    router.get('/message/:id/attachment/:attachmentId', readMessageAttachment(ctx));
     router.post('/sync', syncMail(ctx));
     router.post('/demo-mail', plantMail(ctx));
     router.get('/sync/status', syncStatus(ctx));

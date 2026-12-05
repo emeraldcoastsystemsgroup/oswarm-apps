@@ -88,3 +88,10 @@ test('lmSpeak plays the server voice and falls back to the browser voice only wh
     server.close();
   }
 });
+
+test('lm-voice.js keeps neural TTS payloads strictly within the 3000-character server limit', () => {
+  const voiceJs = fs.readFileSync(path.join(TOOLS, 'lm-voice.js'), 'utf8');
+  const match = voiceJs.match(/\.slice\(0,\s*(\d+)\)/);
+  assert.ok(match, 'lm-voice.js slices sanitized text cleanly');
+  assert.ok(Number(match[1]) <= 3000, `expected <= 3000 slice cap, got ${match[1]}`);
+});

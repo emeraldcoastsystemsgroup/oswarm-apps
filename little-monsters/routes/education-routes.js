@@ -29,6 +29,7 @@
  * 18  | maintainer@emeraldcoastsystemsgroup.com     | Mount the book routes (education-book-routes: /my-books and a book's chapter)
  * 20  | maintainer@emeraldcoastsystemsgroup.com     | Lesson media through education-prep-media: videos stream from lasting storage with byte ranges
  * 21  | maintainer@emeraldcoastsystemsgroup.com     | The old /index.html address answers a hand-off page to the arcade. It called res.redirect, which the native kernel's response does not have, and answered HTTP 500 there (found 2026-11-11).
+ * 22  | maintainer@emeraldcoastsystemsgroup.com     | Mount Read to Me audio/video tape, Study Lens, bookmark, and email-watch routes at /api/education/read-to-me.
  * ---------------------------------------------------------------------------
  *
  * @module education-routes
@@ -86,6 +87,7 @@ const education_study_routes_1 = require("./education-study-routes");
 const education_teacher_routes_1 = require("./education-teacher-routes");
 const education_tutor_routes_1 = require("./education-tutor-routes");
 const education_prep_routes_1 = require("./education-prep-routes");
+const education_read_to_me_routes_1 = require("./education-read-to-me-routes");
 const education_prep_media_1 = require("./education-prep-media");
 const education_schema_1 = require("./education-schema");
 const education_authorization_1 = require("./education-authorization");
@@ -172,6 +174,7 @@ function mountEducationFeatureRoutes(router, ctx) {
     router.use((0, education_catalog_routes_1.createEducationCatalogRoutes)(ctx));
     router.use((0, education_assignment_routes_1.createEducationAssignmentRoutes)(ctx));
     router.use((0, education_progress_routes_1.createEducationProgressRoutes)(ctx));
+    router.use((0, education_read_to_me_routes_1.createEducationReadToMeRoutes)(ctx));
 }
 /** Create and compose all Little Monsters education API and UI routes. */
 function createEducationRoutes(ctx) {
@@ -187,4 +190,3 @@ function createEducationRoutes(ctx) {
     logger.info('Education routes registered (ribbon UIs owned by swarm-app manifest)');
     return router;
 }
-//# sourceMappingURL=education-routes.js.map

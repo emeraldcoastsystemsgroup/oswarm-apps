@@ -28,6 +28,7 @@
  * 18  | maintainer@emeraldcoastsystemsgroup.com     | Mount the book routes (education-book-routes: /my-books and a book's chapter)
  * 20  | maintainer@emeraldcoastsystemsgroup.com     | Lesson media through education-prep-media: videos stream from lasting storage with byte ranges
  * 21  | maintainer@emeraldcoastsystemsgroup.com     | The old /index.html address answers a hand-off page to the arcade. It called res.redirect, which the native kernel's response does not have, and answered HTTP 500 there (found 2026-11-11).
+ * 22  | maintainer@emeraldcoastsystemsgroup.com     | Mount Read to Me audio/video tape, Study Lens, bookmark, and email-watch routes at /api/education/read-to-me.
  * ---------------------------------------------------------------------------
  *
  * @module education-routes
@@ -56,6 +57,7 @@ import { createEducationStudyRoutes } from './education-study-routes';
 import { createEducationTeacherRoutes } from './education-teacher-routes';
 import { createEducationTutorRoutes } from './education-tutor-routes';
 import { createEducationPrepRoutes } from './education-prep-routes';
+import { createEducationReadToMeRoutes } from './education-read-to-me-routes';
 import { createPrepMediaHandler } from './education-prep-media';
 import { ensureEducationSchema } from './education-schema';
 import { registerEducationAuthorization } from './education-authorization';
@@ -145,6 +147,7 @@ function mountEducationFeatureRoutes(router: Router, ctx: AppContext): void {
   router.use(createEducationCatalogRoutes(ctx));
   router.use(createEducationAssignmentRoutes(ctx));
   router.use(createEducationProgressRoutes(ctx));
+  router.use(createEducationReadToMeRoutes(ctx));
 }
 
 /** Create and compose all Little Monsters education API and UI routes. */

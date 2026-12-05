@@ -20,6 +20,7 @@
  * @module outlook-mailbox
  * 2 | maintainer@emeraldcoastsystemsgroup.com | pageOutlookInbox: one Graph page of the inbox ($top = the page size) with its nextLink as the cursor for the next, so the Inbox can page a Microsoft 365 mailbox; a cursor is followed only when safeNextLink accepts it. listOutlookInbox (digest, search) is unchanged.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Extract safe HTML links and attachment metadata on getOutlookMessage via shared mail-content helpers.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Expand attachments with id on getOutlookMessage, validate attachmentIds, and export getOutlookAttachment for owner-scoped download.
  */
 
 import type { summarizeGmailMetadata } from '@/app/routes/email-routes';
@@ -46,12 +47,21 @@ export interface CalendarEvent {
   location: string;
 }
 
+/** Downloaded attachment bytes and sanitized metadata returned by mailbox providers. */
+export interface MailAttachmentPayload {
+  filename: string;
+  mimeType: string;
+  size: number;
+  data: Buffer;
+}
+
 /** The fetch signature the adapter needs; injectable so tests record every request. */
 export type FetchLike = (url: string, init?: { headers?: Record<string, string> }) => Promise<{
   ok: boolean;
   status: number;
   json(): Promise<unknown>;
   text(): Promise<string>;
+  arrayBuffer?: () => Promise<ArrayBuffer>;
 }>;
 
 const GRAPH_ORIGIN = 'https://graph.microsoft.com';
@@ -60,6 +70,7 @@ const GRAPH_BASE = `${GRAPH_ORIGIN}/v1.0`;
 export const OUTLOOK_MAX_LIST = 50;
 /** Pages followed through @odata.nextLink before the adapter stops, whatever the cap. */
 export const OUTLOOK_MAX_PAGES = 5;
+export const MAX_ATTACHMENT_BYTES = 7 * 1024 * 1024;
 const MAX_DAYS = 30;
 const SNIPPET_MAX = 300;
 const BODY_MAX = 20000;
@@ -273,6 +284,13 @@ export function validMessageId(value: unknown): string | null {
   return id && id.length <= ID_MAX && !/[\u0000-\u001f\s]/.test(id) ? id : null;
 }
 
+/** Validate a message or attachment id and refuse path-segment traversal. */
+export function validAttachmentId(value: unknown): string | null {
+  const id = validMessageId(value);
+  if (!id || id.split(/[\\/]/).some((seg) => seg === '.' || seg === '..')) return null;
+  return id;
+}
+
 /**
  * @description Open one message of the caller's mailbox with the recipients, a bounded
  * text body (Graph `Prefer: outlook.body-content-type="text"`), safe extracted HTML links,
@@ -283,7 +301,10 @@ export function validMessageId(value: unknown): string | null {
  * @returns The summary plus `to`, `body`, `links`, and `attachments`.
  */
 export async function getOutlookMessage(token: string, id: string, fetchImpl: FetchLike): Promise<MailDetail> {
-  const query = new URLSearchParams({ $select: DETAIL_SELECT });
+  const query = new URLSearchParams({
+    $select: DETAIL_SELECT,
+    $expand: 'attachments($select=id,name,contentType,size,isInline)',
+  });
   const url = `${GRAPH_BASE}/me/messages/${encodeURIComponent(id)}?${query.toString()}`;
   const m = (await graphGet(token, url, fetchImpl, 'outlook.body-content-type="text"')) as GraphMessage;
   const raw = String(m.body?.content || '');
@@ -296,6 +317,35 @@ export async function getOutlookMessage(token: string, id: string, fetchImpl: Fe
     links: isHtml ? extractHtmlLinks(raw) : [],
     attachments: normalizeGraphAttachments(m.attachments),
   };
+}
+
+/** Fetch one Microsoft Graph attachment's bytes for the signed-in caller. */
+export async function getOutlookAttachment(
+  token: string,
+  messageId: string,
+  attachmentId: string,
+  fetchImpl: FetchLike,
+): Promise<MailAttachmentPayload> {
+  const base = `${GRAPH_BASE}/me/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`;
+  const meta = (await graphGet(token, base, fetchImpl)) as {
+    name?: unknown; contentType?: unknown; size?: unknown; contentBytes?: unknown;
+  };
+  const declared = Number(meta.size);
+  if (Number.isFinite(declared) && declared > MAX_ATTACHMENT_BYTES) {
+    throw new Error('attachment_too_large');
+  }
+  const filename = clean(meta.name, 255) || 'attachment';
+  const mimeType = String(meta.contentType ?? '').replace(/[\r\n;\u0000-\u001f]+/g, ' ').trim().toLowerCase() || 'application/octet-stream';
+  let data: Buffer;
+  if (typeof meta.contentBytes === 'string' && meta.contentBytes.length > 0) {
+    data = Buffer.from(meta.contentBytes, 'base64');
+  } else {
+    const rawRes = await fetchImpl(`${base}/$value`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!rawRes.ok) throw new GraphRequestError(rawRes.status, (await rawRes.text()).slice(0, 200));
+    data = rawRes.arrayBuffer ? Buffer.from(await rawRes.arrayBuffer()) : Buffer.from(await rawRes.text(), 'binary');
+  }
+  if (data.length > MAX_ATTACHMENT_BYTES) throw new Error('attachment_too_large');
+  return { filename, mimeType, size: data.length, data };
 }
 
 /** Graph dateTimeTimeZone → an instant the surface can parse ('Z' added for bare UTC values). */

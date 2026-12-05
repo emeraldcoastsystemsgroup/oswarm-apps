@@ -27,6 +27,7 @@
  * 10  | maintainer@emeraldcoastsystemsgroup.com     | The trial check (412x915): the door's floating '← All apps' pill (body > .visitor-back, bottom-left in the host) covered the bottom bar's Home. The host style lifts it by --oshal-app-bottom-inset, the same lift the orb takes.
  * 11  | maintainer@emeraldcoastsystemsgroup.com     | Activate Parent summary in the phone More sheet and desktop More ▾ linking to /api/education/dashboard?view=guardian (RP-LM-01).
  * 12  | maintainer@emeraldcoastsystemsgroup.com     | Preserve the cockpit Concierge panel (#chatPanel) and resize handle alongside Little Monsters instead of adding body.zen-mode or hiding .chat-panel; flex .main-content cleanly beside the open Concierge rail.
+ * 13  | maintainer@emeraldcoastsystemsgroup.com     | Include read-to-me after email in SHEET_ORDER so Read to Me appears predictably in the mobile More sheet.
  * ---------------------------------------------------------------------------
  *
  * @module lm-mascot
@@ -375,7 +376,7 @@ var LM_FRAME = (function () {
   var BOTTOM_LABEL = { dashboard: 'Home', tutor: 'Tutor', flashcards: 'Flashcards', arcade: 'Games' };
   var BOTTOM_ICON = { dashboard: '🏠', tutor: '💬', flashcards: '🃏', arcade: '🎮' };
   /** The bottom bar's More sheet order; anything else the caller is admitted to follows. */
-  var SHEET_ORDER = ['test-prep', 'myday', 'monsters', 'recorder', 'presentations', 'timelines', 'stem', 'citations', 'files', 'email'];
+  var SHEET_ORDER = ['test-prep', 'myday', 'monsters', 'recorder', 'presentations', 'timelines', 'stem', 'citations', 'files', 'email', 'read-to-me'];
   /** On a phone these live in the top bar's ⋯ (with All applications and who is signed in), not in the sheet. */
   var PHONE_MORE = ['voice-settings', 'teacher'];
   var GUARDIAN_SUMMARY_HREF = '/api/education/dashboard?view=guardian';

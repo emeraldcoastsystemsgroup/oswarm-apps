@@ -11,6 +11,7 @@
  * -----------------------------------------------------------------------------
  * 2026-06-13 19:00:00 | roger.murphy@agenticfederal.us | Initial neural read-aloud helper (replaces per-page browser speechSynthesis)
  * 2026-07-12 03:00:00 | roger.murphy@emeraldcoastsystemsgroup.com | Send the saved voice as `voice` (the key SynthesizeRequestSchema actually reads) — as `voiceId` alone the user's chosen voice was silently ignored and every read-aloud used the server default. voiceId kept for older deployments.
+ * 2026-12-04 23:25:00 | maintainer@emeraldcoastsystemsgroup.com   | Cap sanitized read-aloud text at 2800 chars (strictly within the server 3000-char voice.speak cap) and normalize lowercase Kokoro-safe voice preference when configured.
  */
 (function () {
   var current = null; // the in-flight <audio> element, so a new call cancels it
@@ -79,7 +80,7 @@
     var p = prefs();
     if (!p.enabled) return; // read-aloud turned off in Voice Settings
     window.lmStopSpeak();
-    text = sanitize(text).slice(0, 4500); // clean (no emoji/markup) + keep within TTS limits
+    text = sanitize(text).slice(0, 2800); // clean (no emoji/markup) + keep strictly within 3000-char TTS limits
     if (!text) return; // nothing speakable after cleaning
     try {
       var body = { text: text };

@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Monsters — Read to Me</title>
+<!--
+  CHANGE LOG
+  ---------------------------------------------------------------------------
+  SEQ | AUTHOR                                     | DESCRIPTION
+  ---------------------------------------------------------------------------
+  1   | maintainer@emeraldcoastsystemsgroup.com    | Read to Me Tape Deck & Study Lens workspace: synced audio + highlighted MP4 playback, page/section rail, durable bookmarks with "OK stop" ambient barge-in, camera reading/tutor explanation, and automated email assignment watch rules.
+-->
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js" data-theme-default="classroom"></script>
+<link rel="stylesheet" href="/api/education/education.css">
+<link rel="stylesheet" href="/api/education/read-to-me.css">
+</head>
+<body>
+<main class="lm-page rtm-page">
+  <header class="lm-hero">
+    <div>
+      <div class="lm-eyebrow">Read to Me</div>
+      <h1 class="lm-display">Read to Me</h1>
+      <p class="lm-lead">Listen, follow highlighted text, snap worksheets, or turn teacher email PDFs into ready tapes.</p>
+    </div>
+    <img class="lm-hero-art" src="/api/education/logo-256.png" alt="" width="168" height="162">
+  </header>
+
+  <section class="rtm-toolbar" aria-label="Add reading material">
+    <button type="button" class="lm-btn lm-btn-primary" id="btnUploadPdf">📄 Upload PDF</button>
+    <input type="file" id="pdfInput" accept=".pdf,application/pdf,.txt,text/plain" hidden>
+    <button type="button" class="lm-btn lm-btn-ghost" id="btnOpenCamera">📷 Study Lens</button>
+    <button type="button" class="lm-btn lm-btn-ghost" id="btnToggleWatches">📧 Email Watches</button>
+    <button type="button" class="lm-btn lm-btn-ghost" id="btnPicker" hidden>🗂️ Open Swarm Files</button>
+    <button type="button" class="rtm-mic-pill" id="btnMicGuard" aria-pressed="false" title="Say 'OK stop', 'bookmark', 'rewind', 'next question', 'read this', or 'explain how to get the answer'">
+      <span class="rtm-mic-dot" aria-hidden="true"></span>
+      <span id="micGuardLabel">Voice: "OK stop" Off</span>
+    </button>
+  </section>
+
+  <div id="rtmStatus" class="lm-status lm-mb-md" role="status" aria-live="polite" hidden></div>
+
+  <section class="lm-card rtm-drawer" id="cameraDrawer" hidden aria-label="Study Lens camera">
+    <div class="lm-section-head">
+      <h2>📷 Study Lens</h2>
+      <button type="button" class="lm-btn lm-btn-ghost lm-btn-sm" id="btnCloseCamera">Close</button>
+    </div>
+    <p class="lm-help lm-mb-sm">Point at a paper or choose a worksheet photo, then click or say <strong>"Read this"</strong> or <strong>"Explain how to get the answer"</strong>.</p>
+    <div class="rtm-camera-box" id="liveVideoWrap" hidden>
+      <video id="lensVideo" autoplay playsinline muted></video>
+    </div>
+    <div class="lm-row lm-mt-md" style="flex-wrap:wrap;gap:10px;">
+      <label class="lm-btn lm-btn-ghost" for="lensFileInput" style="cursor:pointer;">🖼️ Snap / Choose Photo</label>
+      <input type="file" id="lensFileInput" accept="image/*" capture="environment" hidden>
+      <button type="button" class="lm-btn lm-btn-primary" id="btnLensRead">🔊 Read this</button>
+      <button type="button" class="lm-btn lm-btn-accent" id="btnLensExplain">💡 Explain how to get the answer</button>
+    </div>
+    <input type="text" class="lm-input lm-mt-md" id="lensQuestion" placeholder="Optional question for the tutor (e.g., How do I solve number 3?)" maxlength="300">
+  </section>
+
+  <section class="lm-card rtm-drawer" id="watchesDrawer" hidden aria-label="Email Assignment Watches">
+    <div class="lm-section-head">
+      <h2>📧 Assignment Email Watches</h2>
+      <div class="lm-row" style="gap:8px;">
+        <button type="button" class="lm-btn lm-btn-primary lm-btn-sm" id="btnSyncWatches">↻ Sync Email Assignments</button>
+        <button type="button" class="lm-btn lm-btn-ghost lm-btn-sm" id="btnCloseWatches">Close</button>
+      </div>
+    </div>
+    <p class="lm-help lm-mb-md">Automatically turns matching PDF attachments from connected Gmail or Outlook into Read to Me tapes.</p>
+    <form id="watchForm" class="rtm-watch-grid lm-mb-md">
+      <input type="text" class="lm-input" id="watchLabel" placeholder="Rule name (e.g., Ms. Smith Reading)" maxlength="120" required>
+      <input type="text" class="lm-input" id="watchSender" placeholder="From sender (e.g., ms.smith@school.org)" maxlength="180">
+      <input type="text" class="lm-input" id="watchSubject" placeholder="Subject keyword (e.g., assignment)" maxlength="180">
+      <select class="lm-input" id="watchMode" aria-label="Watch mode">
+        <option value="read">Mode: Read aloud + highlight</option>
+        <option value="explain">Mode: Tutor explanation</option>
+      </select>
+      <button type="submit" class="lm-btn lm-btn-primary">Save Watch Rule</button>
+    </form>
+    <div id="watchList" class="lm-stack"></div>
+  </section>
+
+  <section id="tapesStrip" class="rtm-tapes-strip" aria-label="Saved reading tapes"></section>
+
+  <section id="emptyTapeState" class="lm-card lm-empty" hidden>
+    <div class="lm-empty-icon">🎧</div>
+    <strong>No reading tapes yet.</strong>
+    <span>Upload a PDF worksheet, open Study Lens to read a page, or set up an Assignment Email Watch above.</span>
+  </section>
+
+  <section id="deckRoot" class="rtm-deck" hidden>
+    <aside class="rtm-rail" aria-label="Pages, sections, and bookmarks">
+      <div class="rtm-rail-head">Pages &amp; Sections</div>
+      <div class="rtm-markers" id="railMarkers"></div>
+      <div class="rtm-rail-head">Bookmarks (<span id="bmCount">0</span>)</div>
+      <div id="railBookmarks" class="lm-stack"></div>
+    </aside>
+
+    <div class="rtm-canvas">
+      <div class="rtm-canvas-head">
+        <div class="rtm-canvas-title">
+          <h2 id="activeTapeTitle">Tape</h2>
+          <small class="lm-subtle" id="activeTapeMeta"></small>
+        </div>
+        <div class="rtm-view-tabs" role="tablist" aria-label="Tape view">
+          <button type="button" role="tab" id="tabTranscript" aria-selected="true">Transcript</button>
+          <button type="button" role="tab" id="tabPage" aria-selected="false">Original Page</button>
+          <button type="button" role="tab" id="tabVideo" aria-selected="false">MP4 Tape</button>
+        </div>
+        <label class="lm-row" style="gap:6px;font-size:13px;font-weight:700;cursor:pointer;">
+          <input type="checkbox" id="chkWorksheetPause"> Pause after each Q
+        </label>
+        <button type="button" class="lm-btn lm-btn-ghost lm-btn-sm" id="btnDeleteTape" aria-label="Delete tape">🗑️</button>
+      </div>
+
+      <div id="transcriptView" class="rtm-segments"></div>
+      <div id="pageView" hidden>
+        <img id="pagePreviewImg" class="rtm-page-img" alt="Original worksheet page preview">
+        <p id="pagePreviewEmpty" class="lm-help" hidden>No rasterized preview for this text page.</p>
+      </div>
+      <div id="videoView" hidden>
+        <div class="lm-row lm-mb-md" style="flex-wrap:wrap;gap:10px;">
+          <button type="button" class="lm-btn lm-btn-primary" id="btnRenderVideo">🎬 Build Highlighted MP4</button>
+          <a id="btnDownloadVideo" class="lm-btn lm-btn-ghost" hidden href="#">⬇️ Save MP4</a>
+          <span id="videoProgressLabel" class="lm-subtle"></span>
+        </div>
+        <video id="tapeVideoEl" class="rtm-video-el" controls playsinline preload="metadata" hidden></video>
+      </div>
+    </div>
+  </section>
+
+  <section id="transportBar" class="rtm-transport" hidden aria-label="Tape transport controls">
+    <div class="rtm-scrub-row">
+      <span id="timeCurrent" class="lm-small">0:00</span>
+      <div class="rtm-scrub-wrap">
+        <input type="range" id="scrubRange" min="0" max="100" step="0.1" value="0" aria-label="Seek timeline">
+        <div id="scrubFlags" aria-hidden="true"></div>
+      </div>
+      <span id="timeTotal" class="lm-small">0:00</span>
+    </div>
+    <div class="rtm-controls-row">
+      <button type="button" class="lm-btn lm-btn-ghost" id="btnPrevSec" aria-label="Previous section">⏮ Prev</button>
+      <button type="button" class="lm-btn lm-btn-ghost" id="btnRewind10" aria-label="Rewind 10 seconds">↺ 10s</button>
+      <button type="button" class="lm-btn lm-btn-primary" id="btnPlayPause" aria-label="Play or Pause">▶ Play</button>
+      <button type="button" class="lm-btn lm-btn-ghost" id="btnForward10" aria-label="Forward 10 seconds">↻ 10s</button>
+      <button type="button" class="lm-btn lm-btn-ghost" id="btnNextSec" aria-label="Next section">Next ⏭</button>
+      <select id="rateSelect" class="lm-input" style="width:auto;min-height:44px;" aria-label="Playback speed">
+        <option value="0.85">0.85×</option>
+        <option value="1" selected>1.0×</option>
+        <option value="1.15">1.15×</option>
+        <option value="1.3">1.3×</option>
+        <option value="1.5">1.5×</option>
+      </select>
+      <button type="button" class="lm-btn rtm-stop-bm" id="btnStopBookmark">⏹ Stop &amp; Bookmark</button>
+    </div>
+  </section>
+</main>
+<script src="/api/education/mascot.js"></script>
+<script src="/api/education/lm-voice.js"></script>
+<script src="/api/artifacts/picker.js"></script>
+<script src="/api/education/read-to-me.js"></script>
+</body>
+</html>

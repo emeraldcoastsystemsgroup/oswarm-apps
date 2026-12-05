@@ -8,6 +8,7 @@
 # 7 | maintainer@emeraldcoastsystemsgroup.com | Lectures from Jarvis: POST /lectures/:lectureId/summary-pdf bound to app.open + lecture.export; POST /flashcards/generate moves from class-study.generate to study.generate (the route now admits only the class's owner or a tenant admin, so a student generates cards for their own class); tool bindings for lm-my-lectures, lm-lecture-notes, lm-make-flashcards, lm-make-quiz and lm-lecture-summary-pdf. This moves the catalog revision (contract change).
 # 8 | maintainer@emeraldcoastsystemsgroup.com | Bind GET/HEAD /email and /storage to app.open: the Email and Storage tabs open these Little Monsters pages, which keep the top bar above the standard email viewer and personal file browser. This moves the catalog revision (contract change).
 # 9 | maintainer@emeraldcoastsystemsgroup.com | Bind GET/HEAD /my-books and /materials/:materialId/chapters/:chapter, and the tools lm-my-books and lm-book-chapter, to app.open + study.read (the material file read): Jarvis lists a student's class books and reads one chapter for flashcards and a lesson summary. This moves the catalog revision (contract change).
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Bind Read to Me HTTP endpoints, five lm-read-to-me-* tools, and the read-to-me ADR-139 artifact action.
 # Own scope describes the caller and their existing school relationships, not every school record.
 # Teacher and admin structural grants also require a current issuer-bound teacher/admin roster row.
 # No wildcard HTTP binding: unknown paths, tool operations and jobs remain denied.
@@ -315,6 +316,26 @@ bindings:
     - {id: head-storage, method: HEAD, path: /storage, allOf: [app.open]}
     - {id: get-quiz, method: GET, path: /quiz, allOf: [app.open]}
     - {id: head-quiz, method: HEAD, path: /quiz, allOf: [app.open]}
+    - {id: get-read-to-me, method: GET, path: /read-to-me, allOf: [app.open]}
+    - {id: head-read-to-me, method: HEAD, path: /read-to-me, allOf: [app.open]}
+    - {id: get-read-to-me-js, method: GET, path: /read-to-me.js, allOf: [app.open]}
+    - {id: head-read-to-me-js, method: HEAD, path: /read-to-me.js, allOf: [app.open]}
+    - {id: get-read-to-me-css, method: GET, path: /read-to-me.css, allOf: [app.open]}
+    - {id: head-read-to-me-css, method: HEAD, path: /read-to-me.css, allOf: [app.open]}
+    - {id: get-read-to-me-tapes, method: GET, path: /read-to-me/tapes, allOf: [app.open, study.read]}
+    - {id: head-read-to-me-tapes, method: HEAD, path: /read-to-me/tapes, allOf: [app.open, study.read]}
+    - {id: get-read-to-me-tapes-tapeid, method: GET, path: /read-to-me/tapes/:tapeId, allOf: [app.open, study.read]}
+    - {id: head-read-to-me-tapes-tapeid, method: HEAD, path: /read-to-me/tapes/:tapeId, allOf: [app.open, study.read]}
+    - {id: get-read-to-me-tapes-tapeid-audio, method: GET, path: /read-to-me/tapes/:tapeId/audio/:chunkIndex, allOf: [app.open, study.read]}
+    - {id: head-read-to-me-tapes-tapeid-audio, method: HEAD, path: /read-to-me/tapes/:tapeId/audio/:chunkIndex, allOf: [app.open, study.read]}
+    - {id: get-read-to-me-tapes-tapeid-pages, method: GET, path: /read-to-me/tapes/:tapeId/pages/:pageNum, allOf: [app.open, study.read]}
+    - {id: head-read-to-me-tapes-tapeid-pages, method: HEAD, path: /read-to-me/tapes/:tapeId/pages/:pageNum, allOf: [app.open, study.read]}
+    - {id: get-read-to-me-tapes-tapeid-video, method: GET, path: /read-to-me/tapes/:tapeId/video, allOf: [app.open, study.read]}
+    - {id: head-read-to-me-tapes-tapeid-video, method: HEAD, path: /read-to-me/tapes/:tapeId/video, allOf: [app.open, study.read]}
+    - {id: get-read-to-me-tapes-tapeid-bookmarks, method: GET, path: /read-to-me/tapes/:tapeId/bookmarks, allOf: [app.open, study.read]}
+    - {id: head-read-to-me-tapes-tapeid-bookmarks, method: HEAD, path: /read-to-me/tapes/:tapeId/bookmarks, allOf: [app.open, study.read]}
+    - {id: get-read-to-me-watches, method: GET, path: /read-to-me/watches, allOf: [app.open, study.read]}
+    - {id: head-read-to-me-watches, method: HEAD, path: /read-to-me/watches, allOf: [app.open, study.read]}
     - {id: get-recorder, method: GET, path: /recorder, allOf: [app.open]}
     - {id: head-recorder, method: HEAD, path: /recorder, allOf: [app.open]}
     - {id: get-rewards, method: GET, path: /rewards, allOf: [app.open, study.read]}
@@ -369,6 +390,17 @@ bindings:
     - {id: post-process-transcript, method: POST, path: /process-transcript, allOf: [app.open, lecture.create]}
     - {id: post-quiz-results, method: POST, path: /quiz-results, allOf: [app.open, study.change]}
     - {id: post-quiz-generate, method: POST, path: /quiz/generate, allOf: [app.open, study.generate]}
+    - {id: post-read-to-me-tapes, method: POST, path: /read-to-me/tapes, allOf: [app.open, study.create]}
+    - {id: post-read-to-me-from-artifact, method: POST, path: /read-to-me/from-artifact, allOf: [app.open, study.create]}
+    - {id: post-read-to-me-camera, method: POST, path: /read-to-me/camera, allOf: [app.open, study.generate]}
+    - {id: post-read-to-me-tapes-tapeid-synthesize, method: POST, path: /read-to-me/tapes/:tapeId/synthesize, allOf: [app.open, study.generate]}
+    - {id: post-read-to-me-tapes-tapeid-video, method: POST, path: /read-to-me/tapes/:tapeId/video, allOf: [app.open, study.generate]}
+    - {id: post-read-to-me-tapes-tapeid-bookmarks, method: POST, path: /read-to-me/tapes/:tapeId/bookmarks, allOf: [app.open, study.create]}
+    - {id: post-read-to-me-watches, method: POST, path: /read-to-me/watches, allOf: [app.open, study.create]}
+    - {id: post-read-to-me-watches-record-hit, method: POST, path: /read-to-me/watches/record-hit, allOf: [app.open, study.create]}
+    - {id: delete-read-to-me-tapes-tapeid, method: DELETE, path: /read-to-me/tapes/:tapeId, allOf: [app.open, study.delete]}
+    - {id: delete-read-to-me-tapes-tapeid-bookmarks-bookmarkid, method: DELETE, path: /read-to-me/tapes/:tapeId/bookmarks/:bookmarkId, allOf: [app.open, study.delete]}
+    - {id: delete-read-to-me-watches-watchid, method: DELETE, path: /read-to-me/watches/:watchId, allOf: [app.open, study.delete]}
     - {id: post-rewards-equip, method: POST, path: /rewards/equip, allOf: [app.open, study.change]}
     - {id: post-rewards-open, method: POST, path: /rewards/open, allOf: [app.open, study.change]}
     - {id: post-students, method: POST, path: /students, allOf: [app.open, roster.change]}
@@ -398,6 +430,11 @@ bindings:
     - {id: lm-lecture-summary-pdf, allOf: [app.open, lecture.export]}
     - {id: lm-my-books, allOf: [app.open, study.read]}
     - {id: lm-book-chapter, allOf: [app.open, study.read]}
+    - {id: lm-read-to-me-tapes, allOf: [app.open, study.read]}
+    - {id: lm-read-to-me-create, allOf: [app.open, study.create]}
+    - {id: lm-read-to-me-bookmark, allOf: [app.open, study.create]}
+    - {id: lm-read-to-me-watches, allOf: [app.open, study.read]}
+    - {id: lm-read-to-me-watch-save, allOf: [app.open, study.create]}
   bots:
     - {id: ed000000-0000-0000-0000-000000000007, allOf: [app.open, tutor.execute]}
     - {id: ed000000-0000-0000-0000-000000000001, allOf: [app.open, lecture.create]}
@@ -409,3 +446,4 @@ bindings:
   artifactActions:
     - {id: tutor, allOf: [app.open, tutor.execute]}
     - {id: class-material, allOf: [app.open, material.create, material.share]}
+    - {id: read-to-me, allOf: [app.open, study.create]}

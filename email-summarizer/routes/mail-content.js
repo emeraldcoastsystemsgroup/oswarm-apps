@@ -11,6 +11,7 @@
  * SEQ | AUTHOR                                     | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com    | Extract safe http(s) HTML anchor links (entity-decoded, deduplicated, bounded, tracking-pixel filtered), plain-text bodies, and MIME attachment metadata for Gmail and Outlook message reads.
+ * 2   | maintainer@emeraldcoastsystemsgroup.com    | Retain Gmail and Microsoft Graph attachmentId locators on MailAttachment and decode inline Gmail MIME attachment bytes by locator.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.decodeHtmlEntities = decodeHtmlEntities;
@@ -19,6 +20,7 @@ exports.stripHtml = stripHtml;
 exports.extractHtmlLinks = extractHtmlLinks;
 exports.extractGmailContent = extractGmailContent;
 exports.normalizeGraphAttachments = normalizeGraphAttachments;
+exports.findGmailAttachmentPart = findGmailAttachmentPart;
 const MAX_HTML_SCAN = 512 * 1024;
 const MAX_LINKS = 30;
 const MAX_ATTACHMENTS = 30;
@@ -180,7 +182,15 @@ function walkGmailParts(payload, state, depth) {
         if (state.attachments.length < MAX_ATTACHMENTS) {
             const rawSize = Number(p.body?.size);
             const size = Number.isFinite(rawSize) && rawSize >= 0 ? Math.trunc(rawSize) : 0;
-            state.attachments.push({ filename, mimeType: mimeType || 'application/octet-stream', size });
+            const partId = cleanMeta(p.partId, 64);
+            const rawId = cleanMeta(p.body?.attachmentId, 512);
+            const attachmentId = rawId || (p.body?.data ? `inline-${partId || state.attachments.length}` : '');
+            state.attachments.push({
+                filename,
+                mimeType: mimeType || 'application/octet-stream',
+                size,
+                ...(attachmentId ? { attachmentId } : {}),
+            });
         }
         return;
     }
@@ -217,7 +227,40 @@ function normalizeGraphAttachments(raw) {
             continue;
         const mimeType = cleanMeta(item.contentType, 128).toLowerCase() || 'application/octet-stream';
         const rawSize = Number(item.size);
-        out.push({ filename, mimeType, size: Number.isFinite(rawSize) && rawSize >= 0 ? Math.trunc(rawSize) : 0 });
+        const attachmentId = cleanMeta(item.id, 512);
+        out.push({
+            filename,
+            mimeType,
+            size: Number.isFinite(rawSize) && rawSize >= 0 ? Math.trunc(rawSize) : 0,
+            ...(attachmentId ? { attachmentId } : {}),
+        });
     }
     return out;
+}
+/** Find and decode an inline Gmail MIME attachment part by synthetic `inline-*` or body attachmentId. */
+function findGmailAttachmentPart(payload, targetId, state = { count: 0 }, depth = 0) {
+    if (!payload || typeof payload !== 'object' || depth > MAX_MIME_DEPTH)
+        return null;
+    const p = payload;
+    const filename = cleanMeta(p.filename, MAX_FILENAME_LEN);
+    const mimeType = cleanMeta(p.mimeType, 128).toLowerCase() || 'application/octet-stream';
+    if (filename) {
+        const partId = cleanMeta(p.partId, 64);
+        const rawId = cleanMeta(p.body?.attachmentId, 512);
+        const locator = rawId || (p.body?.data ? `inline-${partId || state.count}` : '');
+        state.count += 1;
+        if (locator === targetId && p.body?.data) {
+            const normalized = String(p.body.data).replace(/-/g, '+').replace(/_/g, '/');
+            return { filename, mimeType, data: Buffer.from(normalized, 'base64') };
+        }
+        return null;
+    }
+    if (!Array.isArray(p.parts))
+        return null;
+    for (const child of p.parts) {
+        const hit = findGmailAttachmentPart(child, targetId, state, depth + 1);
+        if (hit)
+            return hit;
+    }
+    return null;
 }

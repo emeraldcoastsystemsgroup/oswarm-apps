@@ -63,6 +63,7 @@
 # 47  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.9 registers the disposable shared-school lecture retirement reproduction in Test Lab.
 # 48  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.10 removes the class lecture workspace on authorized native retirement and allows the archived class to retry after an interrupted cleanup.
 # 49  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.11 shows pending school class deletions on Home and restores the retry control after reopening.
+# 50  | maintainer@emeraldcoastsystemsgroup.com     | 1.9.12: Add Read to Me tape deck, Study Lens camera/explanation modes, bookmarks, and automated assignment email watches (migrations 043-044).
 # -----------------------------------------------------------------------------
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL App Package — Little Monsters
@@ -112,7 +113,7 @@ description: >-
   SAT and ACT Study Lab with a shared question bank, private answer and timing history, progress
   dashboard, saved topic training, monster-taught lesson videos and a Jarvis study coach, plus
   class lectures, flashcards and tutoring.
-version: 1.9.11
+version: 1.9.12
 lastingStorage: true
 chatBot: class-tutor # Concierge the cockpit offers beside this application's screens.
 
@@ -174,6 +175,13 @@ artifacts:
       icon: 📚
       keywords: [class, classroom, handout, material, school]
       useWhen: Choose a class before filing this owner-bound image or PDF as a class material.
+      types: [image/*, application/pdf]
+      mode: open
+    - id: read-to-me
+      label: Read to Me
+      icon: 🎧
+      keywords: [read, audio, video, worksheet, accessibility, bookmark]
+      useWhen: Turn this PDF or image into a synced audio and highlighted video tape with bookmarks.
       types: [image/*, application/pdf]
       mode: open
 status: active
@@ -967,6 +975,89 @@ tools:
     usageInstructions: Read lm-my-books first. Write lesson summaries and answers from the chapter text only. When found is false, say the chapter was not found and list the chapters it has (or that its text has no chapter headings).
     routingTags: [school, textbooks, education]
     tags: [education, route-backed]
+  - name: lm-read-to-me-tapes
+    displayName: Read to Me Tapes
+    type: api
+    category: education
+    description: List saved Read to Me audio and highlighted video tapes with page counts, duration, and bookmark counts.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/read-to-me/tapes" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call to find tapeId values before bookmarking or opening a Read to Me tape.
+    routingTags: [school, reading, audio, video, education]
+    tags: [education, route-backed]
+  - name: lm-read-to-me-create
+    displayName: Create Read to Me Tape
+    type: api
+    category: education
+    description: Turn provided worksheet or passage text into a Read to Me audio tape with page and section markers.
+    executor: { executorType: api, apiEndpoint: "POST /api/education/read-to-me/tapes" }
+    defaultAuthMode: ask
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        title: { type: string, maxLength: 180 }
+        text: { type: string, minLength: 1, maxLength: 20000 }
+        mode: { type: string, enum: [read, explain] }
+      required: [title, text]
+    usageInstructions: Call when the person asks to read or save a passage as a Read to Me tape; reply with a link to /api/education/read-to-me.
+    routingTags: [school, reading, audio, education]
+    tags: [education, route-backed]
+  - name: lm-read-to-me-bookmark
+    displayName: Bookmark Read to Me Tape
+    type: api
+    category: education
+    description: Save a durable bookmark at a page, section, and timestamp on a Read to Me tape.
+    executor: { executorType: api, apiEndpoint: "POST /api/education/read-to-me/tapes/{input.tapeId}/bookmarks" }
+    defaultAuthMode: ask
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        tapeId: { type: string, format: uuid }
+        pageNumber: { type: integer, minimum: 1 }
+        sectionLabel: { type: string, maxLength: 80 }
+        timestampSec: { type: number, minimum: 0 }
+        phrase: { type: string, maxLength: 300 }
+      required: [tapeId, pageNumber, timestampSec]
+    usageInstructions: Use when the person says to bookmark their place on a Read to Me tape.
+    routingTags: [school, reading, bookmark, education]
+    tags: [education, route-backed]
+  - name: lm-read-to-me-watches
+    displayName: Assignment Email Watches
+    type: api
+    category: education
+    description: List the person's Read to Me email assignment watch rules and recently synced emailed PDFs.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/read-to-me/watches" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call to check configured assignment email watch rules before adding or reporting watches.
+    routingTags: [school, email, reading, education]
+    tags: [education, route-backed]
+  - name: lm-read-to-me-watch-save
+    displayName: Save Assignment Email Watch
+    type: api
+    category: education
+    description: Create or update an email watch rule so matching assignment PDFs become Read to Me audio and video tapes automatically.
+    executor: { executorType: api, apiEndpoint: "POST /api/education/read-to-me/watches" }
+    defaultAuthMode: ask
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        label: { type: string, maxLength: 140 }
+        senderFilter: { type: string, maxLength: 180 }
+        subjectFilter: { type: string, maxLength: 180 }
+        filenameFilter: { type: string, maxLength: 80 }
+        mode: { type: string, enum: [read, explain] }
+        autoRender: { type: boolean }
+      required: [label]
+    usageInstructions: Call when the person asks to watch incoming emails from a teacher or sender for assignments and turn PDFs into Read to Me tapes; direct them to /api/education/read-to-me to open synced tapes.
+    routingTags: [school, email, reading, video, education]
+    tags: [education, route-backed]
 
 # ─────────────────────────────────────────────────────────────────────────────
 # UI SURFACES — toolbar/ribbon config (ADR-085 `toolbar`). Static entries are
@@ -1000,6 +1091,7 @@ ui:
     # shown below the Little Monsters top bar by tools/standard-view.html. Saved lecture PDFs and decks live
     # in My Files -> Saved (?view=saved), and /api/education/storage opens /api/education/files?view=saved.
     - { toolName: lm-email,         label: Email,             icon: codicon codicon-mail,                iframeUrl: /api/education/email,            section: top }
+    - { toolName: lm-read-to-me,    label: Read to Me,        icon: codicon codicon-play-circle,         iframeUrl: /api/education/read-to-me,       section: top }
     - { toolName: lm-teacher,       label: Teacher,           icon: codicon codicon-mortar-board,        iframeUrl: /api/education/teacher,          section: bottom }
     - { toolName: lm-voice-settings, label: Voice,            icon: codicon codicon-unmute,              iframeUrl: /api/education/voice-settings,   section: bottom }
   dynamic:
@@ -1077,6 +1169,8 @@ migrations:
   - migrations/040-test-prep-records.sql
   - migrations/041-test-prep-bank.sql
   - migrations/042-reference-features.sql
+  - migrations/043-read-to-me.sql
+  - migrations/044-read-to-me-rls.sql
   - migrations/native/001-little-monsters.sql
 # The native kernel applies the final-shape native file above in place of the PostgreSQL-only
 # forms below (it accepts no PL/pgSQL triggers, catalog-probing DO guards or platform tables).
@@ -1102,6 +1196,9 @@ nativeMigrations:
   - id: migrations/037-authorization-audit.sql
     native: skip
     reason: "Its lm_authorization_audit table and indexes are in migrations/native/001-little-monsters.sql; its PL/pgSQL stamp and append-only triggers are PostgreSQL-only."
+  - id: migrations/044-read-to-me-rls.sql
+    native: skip
+    reason: "PostgreSQL forced row-level security policies; native kernel scoping is enforced declaratively via storage/relationships.json on student_id and tenant_id."
 
 # Voice channels (provider ids from the swarm voice-providers registry; swarm-default defers).
 voice:

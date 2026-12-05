@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Guard safe HTML link and attachment metadata extraction on GET /api/email/message/:id (Gmail multipart, HTML-only, security/hygiene bounds, MIME attachments, Outlook Graph HTML body, and communications-bot manifest/persona contract).
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Keep the tool and persona assertions independent of the package release number.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Verify attachmentId retention on Gmail and Outlook Graph message reads plus GET /message/:id/attachment/:attachmentId safety, download, and size checks.
  */
 'use strict';
 
@@ -251,9 +252,117 @@ test('nested Gmail MIME attachments are extracted as { filename, mimeType, size 
     { label: 'pay online', url: 'https://app.mymusicstaff.com/pay/88' },
   ]);
   assert.deepEqual(res.body.attachments, [
-    { filename: 'Murphy-Invoice-2026-11-13.pdf', mimeType: 'application/pdf', size: 48120 },
-    { filename: 'notes.txt', mimeType: 'text/plain', size: 39 },
+    { filename: 'Murphy-Invoice-2026-11-13.pdf', mimeType: 'application/pdf', size: 48120, attachmentId: 'ANGjdJ-pdf-1' },
+    { filename: 'notes.txt', mimeType: 'text/plain', size: 39, attachmentId: 'inline-1' },
   ]);
+});
+
+async function callAttachmentRoute({ id, attachmentId, meta = GOOGLE, query = {}, fetchImpl }) {
+  const savedFetch = globalThis.fetch;
+  process.env.OSHAL_EGRESS = 'kernel';
+  globalThis.fetch = fetchImpl;
+  const ctx = {
+    pool: { query: async () => ({ rows: [] }) },
+    intent: async (name) => {
+      assert.equal(name, 'connectors.metadata');
+      return meta;
+    },
+  };
+  const headers = {};
+  const res = {
+    statusCode: 200,
+    headers,
+    setHeader(k, v) { headers[k.toLowerCase()] = v; },
+    status(n) { this.statusCode = n; return this; },
+    json(b) { this.body = b; },
+    send(b) { this.body = b; },
+  };
+  try {
+    await createEmailRoutes(ctx).routes['GET /message/:id/attachment/:attachmentId'](
+      { oidc: { user: { sub: 'alice' } }, query, params: { id, attachmentId } },
+      res,
+    );
+  } finally {
+    globalThis.fetch = savedFetch;
+    delete process.env.OSHAL_EGRESS;
+  }
+  return res;
+}
+
+test('GET /message/:id/attachment/:attachmentId fetches Gmail PDF bytes safely and downgrades unsafe MIME types', async () => {
+  const pdfBytes = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n', 'latin1');
+  let requestedUrl = '';
+  const res = await callAttachmentRoute({
+    id: 'att-1',
+    attachmentId: 'ANGjdJ-pdf-1',
+    query: { filename: 'Week1-Worksheet.pdf', mimeType: 'text/html' },
+    fetchImpl: async (url) => {
+      requestedUrl = url;
+      return json({ size: pdfBytes.length, data: pdfBytes.toString('base64url') });
+    },
+  });
+  assert.equal(requestedUrl, 'https://gmail.googleapis.com/gmail/v1/users/me/messages/att-1/attachments/ANGjdJ-pdf-1');
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.headers['content-type'], 'application/pdf');
+  assert.equal(res.headers['x-content-type-options'], 'nosniff');
+  assert.equal(res.headers['content-disposition'], 'inline; filename="Week1-Worksheet.pdf"');
+  assert.ok(Buffer.isBuffer(res.body) && res.body.equals(pdfBytes));
+
+  const dlRes = await callAttachmentRoute({
+    id: 'att-1',
+    attachmentId: 'ANGjdJ-pdf-1',
+    query: { filename: 'evil.html', mimeType: 'text/html', download: '1' },
+    fetchImpl: async () => json({ size: 9, data: Buffer.from('<script/>').toString('base64url') }),
+  });
+  assert.equal(dlRes.headers['content-type'], 'application/octet-stream');
+  assert.equal(dlRes.headers['content-disposition'], 'attachment; filename="evil.html"');
+});
+
+test('GET /message/:id/attachment/:attachmentId decodes Gmail inline parts, Outlook Graph attachments, and rejects bad ids or oversized payloads', async () => {
+  const inlineRes = await callAttachmentRoute({
+    id: 'att-inline',
+    attachmentId: 'inline-0',
+    fetchImpl: async () => json({
+      id: 'att-inline',
+      payload: {
+        mimeType: 'multipart/mixed',
+        parts: [{ filename: 'notes.txt', mimeType: 'text/plain', body: { data: b64('Read question 1 carefully.'), size: 25 } }],
+      },
+    }),
+  });
+  assert.equal(inlineRes.statusCode, 200);
+  assert.equal(inlineRes.headers['content-type'], 'text/plain');
+  assert.equal(inlineRes.body.toString('utf8'), 'Read question 1 carefully.');
+
+  const outlookBytes = Buffer.from('%PDF-1.7\n%graph\n', 'latin1');
+  const outlookRes = await callAttachmentRoute({
+    id: 'AAMk-1',
+    attachmentId: 'att-graph-1',
+    meta: OUTLOOK,
+    query: { provider: 'outlook' },
+    fetchImpl: async () => json({ name: 'Math-HW.pdf', contentType: 'application/pdf', size: outlookBytes.length, contentBytes: outlookBytes.toString('base64') }),
+  });
+  assert.equal(outlookRes.statusCode, 200);
+  assert.equal(outlookRes.headers['content-disposition'], 'inline; filename="Math-HW.pdf"');
+  assert.ok(outlookRes.body.equals(outlookBytes));
+
+  const badIdRes = await callAttachmentRoute({ id: 'att-1', attachmentId: '../secret', fetchImpl: async () => assert.fail('must not fetch') });
+  assert.equal(badIdRes.statusCode, 400);
+
+  const bigRes = await callAttachmentRoute({
+    id: 'att-1',
+    attachmentId: 'big-1',
+    fetchImpl: async () => json({ size: 8 * 1024 * 1024, data: b64('x') }),
+  });
+  assert.equal(bigRes.statusCode, 413);
+
+  const unauthRes = await callAttachmentRoute({
+    id: 'att-1',
+    attachmentId: 'att-1',
+    meta: { connections: [] },
+    fetchImpl: async () => assert.fail('must not fetch without connection'),
+  });
+  assert.equal(unauthRes.statusCode, 409);
 });
 
 test('Outlook / Graph HTML body extracts plain body and safe links', async () => {
@@ -267,6 +376,9 @@ test('Outlook / Graph HTML body extracts plain body and safe links', async () =>
       contentType: 'html',
       content: '<p>Amount due: $80.00</p><p><a href="https://app.mymusicstaff.com/pay?id=99&amp;sig=xyz">Click here to pay online</a></p><a href="javascript:void(0)">Ignore</a>',
     },
+    attachments: [
+      { id: 'att-graph-pdf', name: 'Worksheet.pdf', contentType: 'application/pdf', size: 1200 },
+    ],
   };
 
   const detail = await outlook.getOutlookMessage('tok', 'AAMk-inv-1', async () => ({
@@ -279,7 +391,9 @@ test('Outlook / Graph HTML body extracts plain body and safe links', async () =>
   assert.deepEqual(detail.links, [
     { label: 'Click here to pay online', url: 'https://app.mymusicstaff.com/pay?id=99&sig=xyz' },
   ]);
-  assert.deepEqual(detail.attachments, []);
+  assert.deepEqual(detail.attachments, [
+    { filename: 'Worksheet.pdf', mimeType: 'application/pdf', size: 1200, attachmentId: 'att-graph-pdf' },
+  ]);
 
   const routeRes = await callMessageRoute('AAMk-inv-1', { meta: OUTLOOK, query: { provider: 'outlook' }, payloadResponse: graphMsg });
   assert.equal(routeRes.statusCode, 200);

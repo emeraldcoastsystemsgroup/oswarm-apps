@@ -27,6 +27,7 @@
 # 22 | maintainer@emeraldcoastsystemsgroup.com | 1.8.0: register mail-watches: deterministic Gmail mailbox watches (including the TotalConnect security monitor preset), category classification, forced-RLS cross-user isolation on disposable PostgreSQL, hit_key deduplication (quiet second check emits empty report), live Gmail warming + offline fallback, and Home summary active-watch tiles.
 # 23 | maintainer@emeraldcoastsystemsgroup.com | Quote colon-containing mail-store expectations and use lowercase fixture:postgres-35689 prerequisite IDs on social-store and mail-watches.
 # 24 | maintainer@emeraldcoastsystemsgroup.com | 1.8.2: register email-message-links verifying safe http(s) HTML link and MIME attachment metadata extraction on Gmail and Outlook GET /api/email/message/:id.
+# 25 | maintainer@emeraldcoastsystemsgroup.com | Cover attachmentId retention and GET /api/email/message/:id/attachment/:attachmentId on email-message-links.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -403,7 +404,7 @@ cases:
       - Multipart Gmail messages return the text/plain body together with safe http(s) links extracted from text/html parts.
       - HTML-only Gmail and Outlook Graph HTML messages return readable plain text together with extracted links.
       - Non-http(s) schemes, relative links, comments, 1x1 tracking pixels, non-actionable empty labels, and overlong URLs are rejected; links are deduplicated and capped at 30.
-      - Named Gmail MIME attachments are returned as filename, mimeType, and size without hijacking the primary body.
+      - Named Gmail and Outlook MIME attachments return filename, mimeType, size, and attachmentId without hijacking the primary body, and GET /api/email/message/:id/attachment/:attachmentId streams caller-owned bytes safely.
       - Manifest and communications-bot persona document links and attachments on email-message.
     prerequisites: [runner:node-test]
     sideEffects: none

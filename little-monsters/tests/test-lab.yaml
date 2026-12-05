@@ -28,6 +28,7 @@
 # 27 | maintainer@emeraldcoastsystemsgroup.com | Record original-owner lecture ticket intake retained failed uploads and protected audio playback in lm-lecture-security.
 # 28 | maintainer@emeraldcoastsystemsgroup.com | Register the browser case for the interrupted lecture's recovered audio.
 # 29 | maintainer@emeraldcoastsystemsgroup.com | Register CATALOG-LM-LECTURE-FIXTURE-RETIREMENT-004 for the disposable shared-school retirement reproduction.
+# 30 | maintainer@emeraldcoastsystemsgroup.com | Register lm-read-to-me and lm-read-to-me-browser verifying PDF segmentation, voice.speak chunk bounds, sharp+ffmpeg MP4 generation with byte ranges, ambient "ok stop" bookmarking, Study Lens camera modes, and automated email watch sync.
 version: 1
 cases:
   - id: lm-reader-preserves-note
@@ -1299,4 +1300,52 @@ cases:
     limits:
       timeoutMs: 60000
       maxMemoryMb: 256
+    installation: never
+
+  - id: lm-read-to-me
+    name: Read to Me tape engine and routes
+    purpose: Verify PDF/OCR page segmentation, repeating header stripping, voice.speak chunk sizing, WAV duration timing, sharp+ffmpeg MP4 generation, byte-range streaming, bookmarks, Study Lens vision/OCR, watch deduplication, and tenant isolation.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-read-to-me.test.cjs
+    expected:
+      - Multi-page PDFs strip repeating headers/footers while preserving explicit Page and Q markers and chunks below 950 characters.
+      - Neural TTS synthesis measures exact WAV durations and builds a playable H.264/AAC highlighted MP4 tape streamed with 206 byte ranges.
+      - Foreign students and tenants receive 404 on tapes, bookmarks, and media streams; email watch hits deduplicate by messageId and attachmentId.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Temporary lasting directory under os.tmpdir() and in-memory pool removed on teardown.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+
+  - id: lm-read-to-me-browser
+    name: Read to Me Tape Deck and Study Lens in Chromium
+    purpose: Exercise synchronized playback, rail section navigation, interim "ok stop" bookmarking with echo filtering, email assignment watch attachment sync, Study Lens capture, responsive layout, and Tutor Camera visibility in Chromium.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-read-to-me-browser.test.cjs
+    expected:
+      - Clicking a rail section jumps playback and highlights the active line; interim "ok stop" pauses playback, creates a persistent bookmark, and places a scrub flag while spoken speaker echo is ignored.
+      - Assignment email watches sync matching PDFs from /api/email/message/:id/attachment/:attachmentId into Read to Me tapes, and Study Lens submits explain captures cleanly.
+      - Pages keep zero horizontal overflow at 1440px and 412px, and the Tutor keeps its Study Lens link visible under lm-shared-window.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 512
     installation: never

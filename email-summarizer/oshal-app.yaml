@@ -32,6 +32,7 @@
 # 28 | maintainer@emeraldcoastsystemsgroup.com | 1.8.1: keep GET /api/email-watches strictly read-only (SELECT only, with graceful empty fallback before migration 005 is provisioned) while EMAIL_DEFAULT_WATCHES seeds on POST /api/email-watches/check and POST /api/email/sync. Guarded by tests/mail-watches.test.cjs.
 # 29 | maintainer@emeraldcoastsystemsgroup.com | 1.8.2: extract safe http(s) HTML links and MIME attachment metadata on GET /api/email/message/:id (Gmail multipart/HTML and Outlook Graph HTML) so email-message exposes links ([{label, url}]) and attachments ([{filename, mimeType, size}]) alongside plain body. Guarded by tests/email-message-links.test.cjs.
 # 30 | maintainer@emeraldcoastsystemsgroup.com | 1.8.3: mail-copy runs at :02, :12 ... :52, not at :00, :10 ..., when mail-watches and social-publish fire too: the kernel runs one call of a package at a time, so on 2026-11-30 the two */5 jobs waited behind a 55 s copy pass and were refused at 60 s (PackageScheduleRefused). A pass reads a Gmail page's stored keys in one statement and writes its new messages together, and stops starting reads after 30 s.
+# 31 | maintainer@emeraldcoastsystemsgroup.com | 1.8.6: Retain attachmentId on Gmail and Outlook Graph message reads, add GET /api/email/message/:id/attachment/:attachmentId, and tag inbox attachment chips for ADR-139 Send-to dispatch.
 # -----------------------------------------------------------------------------
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — email-summarizer (Intelligent Communication, ADR-037)
@@ -96,7 +97,7 @@ description: >-
   mail is a single explicit-confirm gated action; every social publish goes out
   on the person's own connection through the kernel. The bot does the reasoning
   on its own harness/model with cost captured per user.
-version: 1.8.5
+version: 1.8.6
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -266,7 +267,7 @@ tools:
     displayName: Read Message
     type: api
     category: communication
-    description: One full message from the person's mailbox by its id, including plain-text body, safe extracted HTML links (label and url), and attachment metadata (filename, mimeType, size).
+    description: One full message from the person's mailbox by its id, including plain-text body, safe extracted HTML links (label and url), and attachment metadata (filename, mimeType, size, attachmentId).
     executor: { executorType: api, apiEndpoint: "GET /api/email/message/{input.id}" }
     defaultAuthMode: auto
     requiresApproval: false
@@ -278,7 +279,7 @@ tools:
     usageInstructions: >-
       Call with {id} taken from email-messages or email-digest; never guess an id. The response includes body,
       links ([{label, url}] extracted from HTML anchors such as payment, invoice, portal or action links), and
-      attachments ([{filename, mimeType, size}]). Include relevant exact links verbatim in your reply and hand-off summary.
+      attachments ([{filename, mimeType, size, attachmentId}]). Include relevant exact links verbatim in your reply and hand-off summary.
     tags: [email, route-backed]
 
   - name: email-send

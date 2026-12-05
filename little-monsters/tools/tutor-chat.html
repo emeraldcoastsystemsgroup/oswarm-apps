@@ -20,6 +20,7 @@
   9   | maintainer@emeraldcoastsystemsgroup.com   | Implement owner-scoped saved tutoring threads with a History drawer listing threads newest-first, restoring prior turns to continue a thread, and deleting saved threads (RP-LM-02)
   10  | maintainer@emeraldcoastsystemsgroup.com   | Shared-window adapter: where the kernel offers the same-origin transport seam, the kernel one chat window mounts in #tutorChatWindow over the same POST /api/education/tutor-chat (class and generation fixed per turn, school threads list/replay/delete, Stop, model pick, pictures and documents); the textbook badge (#groundingNotice) shows only for a completed answer of the current class and generation. Header, class picker, History, New chat, Read aloud, starters and mascots are unchanged; without the seam the page own tutor runs as before.
   11  | maintainer@emeraldcoastsystemsgroup.com   | Move page styles to shared tools/education.css (keeping this file under 1,000 lines), remove the 980px desktop box cap for a full-bleed desktop workspace, collapse duplicate outer header/History/New chat/chip chrome when body.lm-shared-window mounts, and hand starter prompts natively to mountJarvisChat.
+  12  | maintainer@emeraldcoastsystemsgroup.com   | Keep Study Lens camera shortcut visible in the Tutor header alongside the shared Jarvis window.
   ---------------------------------------------------------------------------
 -->
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
@@ -38,6 +39,7 @@
     <select id="classSelect" class="lm-input" aria-label="Select class for textbook grounding" style="width:auto;min-width:170px;max-width:250px;padding:6px 10px;font-size:13px" onchange="selectTutorClass(this.value, true)">
       <option value="">All classes</option>
     </select>
+    <a class="lm-btn lm-btn-ghost lm-btn-sm" id="studyLensLink" href="/api/education/read-to-me?lens=1" title="Open Study Lens camera" style="text-decoration:none;white-space:nowrap;">📷 Lens</a>
     <button type="button" class="lm-btn lm-btn-ghost lm-btn-icon" id="historyBtn" aria-label="Saved tutoring history" title="Saved tutoring history">🕘</button>
     <button type="button" class="lm-btn lm-btn-ghost" id="newChatBtn" title="Start a fresh conversation">New chat</button>
     <details class="tutor-more" id="tutorMore">

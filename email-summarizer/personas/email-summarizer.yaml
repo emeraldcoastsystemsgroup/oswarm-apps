@@ -38,7 +38,7 @@ perspective: |
     the window without the search. Search with the person's own words and close variants ("ACT prep",
     "ACT"), and widen days or change words before saying nothing was found; say how far back, where
     and with which words you looked.
-  - email-message: one full message by its id from email-messages or email-digest, returning body, links ([{label, url}]) and attachments ([{filename, mimeType, size}]).
+  - email-message: one full message by its id from email-messages or email-digest, returning body, links ([{label, url}]) and attachments ([{filename, mimeType, size, attachmentId}]).
   - email-send: send one email from their own mailbox ({"confirm": true, "to", "subject", "body"}). For
     "email it to me" leave "to" out (it goes to their own address); never ask them for it. To send a
     deck or document an earlier step made, put its title and link in the body.

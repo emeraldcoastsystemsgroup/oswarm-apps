@@ -7,6 +7,7 @@
   3 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (email-summarizer--email-inbox, FIX-LAYOUT). On a phone the list fills the screen and a message opens as its own view with a back chevron; the phone's Back returns to the list (a history entry per open message), so there is no half-empty "Select a message" pane. With no mailbox the frame holds one centred empty state with ONE primary "Connect a mailbox" (a sheet with the Google (Gmail) and Outlook / Microsoft 365 rows) instead of a 360px list beside a blank reader. The search box states the real scope of the selected mailbox ("Search Gmail · last 30 days", or 180 with a complete copy); Outlook, Yahoo and no mailbox cannot be searched, so the field is disabled with that reason as its help line. A search with no mailbox keeps the Connect button and never prints a path (email-store.js). Refresh is 44x44 and the mailbox switch 44px tall. Guarded by tests/surface-provider.test.mjs, tests/mailbox-connect.test.cjs and tests/mail-store-browser.test.cjs.
   4 | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (little-monsters--lm-email, FIX-LAYOUT). With no mailbox connected, withhold the Any mailbox switch, Refresh button, disabled search row and stored-copy caption until a mailbox is linked; pass the active screen (including /cockpit/?app=little-monsters&screen=lm-email when framed in Little Monsters Email) as ?return= on /connectors/<id>/authorize so OAuth sign-in returns to Little Monsters Email instead of Intelligent Communication or Connections.
   5 | maintainer@emeraldcoastsystemsgroup.com | Keep #refresh fixed at 44x44 without flex shrinkage inside .list-head.
+  6 | maintainer@emeraldcoastsystemsgroup.com | Render message attachments with owner-scoped download links and ADR-139 Send-to tagging so PDFs can be sent straight to Read to Me.
 -->
 <head>
 <meta charset="UTF-8" />
@@ -81,6 +82,11 @@
   .reader .rsubj { font-size:20px; font-weight:600; margin:0 0 6px; }
   .reader .rmeta { color:var(--muted); font-size:13px; margin-bottom:18px; padding-bottom:14px; border-bottom:1px solid var(--line); }
   .reader .rbody { white-space:pre-wrap; line-height:1.6; font-size:14px; color:var(--text-primary, #d2d2e2); }
+  .att-list { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 16px; }
+  .att-chip { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:6px 12px; border:1px solid var(--line); border-radius:10px; background:var(--panel2); font-size:13px; }
+  .att-link { color:var(--text); text-decoration:none; font-weight:600; }
+  .att-link:hover { text-decoration:underline; }
+  .att-meta { color:var(--muted); font-size:12px; }
   .empty, .notice { color:var(--muted); padding:40px; text-align:center; }
   .notice a { color:var(--accent); }
   .notice .btn { margin:12px 6px 6px 0; }
@@ -408,11 +414,20 @@ async function open(m, el){
   const r = await fetch(withProvider('/api/email/message/' + encodeURIComponent(m.id), mailbox));
   if (!r.ok) { reader.innerHTML = '<div class="notice">Could not open this message.</div>'; return; }
   const msg = await r.json();
+  const attHtml = (Array.isArray(msg.attachments) ? msg.attachments : []).map((a) => {
+    const fn = a.filename || 'attachment';
+    const mt = a.mimeType || 'application/octet-stream';
+    const sz = a.size > 0 ? ' (' + (a.size < 1024 ? a.size + ' B' : a.size < 1048576 ? Math.round(a.size / 1024) + ' KB' : (a.size / 1048576).toFixed(1) + ' MB') + ')' : '';
+    if (!a.attachmentId) return `<div class="att-chip"><span>📎 ${esc(fn)}</span><span class="att-meta">${esc(sz)}</span></div>`;
+    const base = withProvider('/api/email/message/' + encodeURIComponent(msg.id) + '/attachment/' + encodeURIComponent(a.attachmentId) + '?filename=' + encodeURIComponent(fn) + '&mimeType=' + encodeURIComponent(mt), mailbox);
+    return `<div class="att-chip" data-artifact-source="${esc(base)}" data-artifact-type="${esc(mt)}" data-artifact-name="${esc(fn)}"><a class="att-link" href="${esc(base + '&download=1')}" target="_blank" rel="noopener">📎 ${esc(fn)}</a><span class="att-meta">${esc(sz)}</span></div>`;
+  }).join('');
   reader.innerHTML = `<div class="rsubj">${esc(msg.subject)}</div>
     <div class="rmeta"><b>${esc(shortFrom(msg.from))}</b> &lt;${esc(msg.from.replace(/^.*</,'').replace(/>.*/,''))}&gt;<br>${esc(msg.date)}</div>
     <div class="actions"><button class="btn" id="draftBtn">✍️ Draft reply</button>
       <select id="tone" class="btn secondary"><option value="professional and concise">Professional</option><option value="warm and friendly">Friendly</option><option value="brief and direct">Brief</option></select></div>
     <div id="draftZone"></div>
+    ${attHtml ? `<div class="att-list" aria-label="Attachments">${attHtml}</div>` : ''}
     <div class="rbody">${esc(msg.body)}</div>`;
   document.getElementById('draftBtn').onclick = () => draft(msg.id);
 }
@@ -435,5 +450,6 @@ providerEl.onchange = () => { rememberProvider(providerEl.value); load(); };
 load();
 </script>
 <script src="/api/email/email-store.js"></script>
+<script src="/api/artifacts/send-to.js"></script>
 </body>
 </html>

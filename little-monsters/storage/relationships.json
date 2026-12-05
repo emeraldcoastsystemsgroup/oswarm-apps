@@ -373,6 +373,66 @@
         "tenant_id",
         "created_at"
       ]
+    },
+    "lm_read_tapes": {
+      "read": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "insert": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "update": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "delete": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "immutable": [
+        "tape_id",
+        "student_id",
+        "tenant_id",
+        "user_sub",
+        "created_at"
+      ]
+    },
+    "lm_read_bookmarks": {
+      "read": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "insert": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id' AND EXISTS(SELECT 1 FROM lm_read_tapes t WHERE t.tape_id=r.tape_id AND t.student_id=$3->>'student_id' AND t.tenant_id=$3->>'tenant_id')",
+      "update": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "delete": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "immutable": [
+        "bookmark_id",
+        "tape_id",
+        "student_id",
+        "tenant_id",
+        "user_sub",
+        "created_at"
+      ]
+    },
+    "lm_read_watches": {
+      "read": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "insert": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "update": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "delete": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "immutable": [
+        "watch_key",
+        "watch_id",
+        "student_id",
+        "tenant_id",
+        "user_sub",
+        "created_at"
+      ],
+      "unique": [
+        [
+          "student_id",
+          "watch_id"
+        ]
+      ]
+    },
+    "lm_read_watch_hits": {
+      "read": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "insert": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "update": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "delete": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "immutable": [
+        "hit_key",
+        "student_id",
+        "tenant_id",
+        "user_sub",
+        "detected_at"
+      ]
     }
   }
 }

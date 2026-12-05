@@ -1,0 +1,136 @@
+/* Read to Me Tape Deck & Study Lens styles (derived solely from framework & --lm-* tokens)
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                     | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1   | maintainer@emeraldcoastsystemsgroup.com    | Responsive 3-zone Tape Deck (rail, highlighted canvas, sticky transport), Study Lens camera drawer, Email Assignment Watch panel, and phone layout.
+ */
+[hidden] { display: none !important; }
+.rtm-page { padding-bottom: 132px; }
+.rtm-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  margin-bottom: 16px;
+}
+.rtm-toolbar .lm-btn { min-height: var(--lm-touch); }
+.rtm-mic-pill {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 8px;
+  min-height: var(--lm-touch); padding: 0 14px; border-radius: var(--lm-radius-pill);
+  border: 1px solid var(--lm-line); background: var(--lm-card); font-size: 13.5px; font-weight: 700;
+  cursor: pointer;
+}
+.rtm-mic-pill.is-listening {
+  border-color: var(--lm-success); background: color-mix(in srgb, var(--lm-success) 12%, var(--lm-card));
+  color: var(--lm-success);
+}
+.rtm-mic-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--lm-muted); }
+.rtm-mic-pill.is-listening .rtm-mic-dot { background: var(--lm-success); }
+
+.rtm-drawer { margin-bottom: 16px; }
+.rtm-tapes-strip {
+  display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 16px;
+}
+.rtm-tape-pill {
+  flex: 0 0 auto; min-width: 190px; max-width: 260px; min-height: 60px;
+  display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  padding: 10px 14px; border-radius: var(--lm-radius-md); border: 1px solid var(--lm-line);
+  background: var(--lm-card); text-align: left; cursor: pointer;
+}
+.rtm-tape-pill.is-selected { border-color: var(--lm-accent); background: var(--lm-accent-soft); }
+.rtm-tape-pill strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rtm-tape-pill small { font-size: 12px; color: var(--lm-muted); }
+
+.rtm-deck {
+  display: grid; grid-template-columns: minmax(220px, 260px) minmax(0, 1fr); gap: 16px;
+  align-items: start;
+}
+.rtm-rail {
+  position: sticky; top: 68px; max-height: calc(100vh - 210px); overflow-y: auto;
+  padding: 14px; border-radius: var(--lm-radius-lg); border: 1px solid var(--lm-line);
+  background: var(--lm-card); display: grid; gap: 12px;
+}
+.rtm-rail-head { font-size: 12px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--lm-muted); font-weight: 800; }
+.rtm-markers { display: grid; gap: 6px; }
+.rtm-marker {
+  width: 100%; min-height: 44px; padding: 8px 10px; border-radius: 10px;
+  border: 1px solid transparent; background: var(--lm-bg-2); text-align: left;
+  font-size: 13px; font-weight: 700; color: var(--lm-ink-2); cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+}
+.rtm-marker.is-active { background: var(--lm-accent); color: var(--lm-on-accent); }
+.rtm-bookmark-item {
+  display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+  border-radius: 10px; border: 1px solid var(--lm-line); background: var(--lm-bg);
+}
+.rtm-bookmark-jump {
+  flex: 1; min-width: 0; min-height: 40px; border: 0; background: none; text-align: left;
+  cursor: pointer; font-size: 12.5px; color: var(--lm-ink);
+}
+.rtm-bookmark-del { min-width: 36px; min-height: 36px; border: 0; background: none; color: var(--lm-danger); cursor: pointer; font-weight: 800; }
+
+.rtm-canvas {
+  min-width: 0; padding: 18px; border-radius: var(--lm-radius-lg);
+  border: 1px solid var(--lm-line); background: var(--lm-card);
+}
+.rtm-canvas-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--lm-line);
+}
+.rtm-canvas-title { flex: 1 1 220px; min-width: 0; }
+.rtm-canvas-title h2 { font-size: 20px; line-height: 1.25; overflow-wrap: anywhere; }
+.rtm-view-tabs { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--lm-line); border-radius: var(--lm-radius-pill); background: var(--lm-bg-2); }
+.rtm-view-tabs button {
+  min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--lm-radius-pill);
+  background: none; font-weight: 700; font-size: 13px; cursor: pointer; color: var(--lm-ink-2);
+}
+.rtm-view-tabs button[aria-selected="true"] { background: var(--lm-card); color: var(--lm-accent); box-shadow: var(--lm-shadow-soft); }
+
+.rtm-segments { display: grid; gap: 8px; }
+.rtm-seg {
+  display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px;
+  border-radius: 12px; border: 1px solid transparent; cursor: pointer;
+  background: transparent; text-align: left; width: 100%; font-size: 17px; line-height: 1.65;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.rtm-seg:hover { background: var(--lm-accent-wash); }
+.rtm-seg.is-done { color: var(--lm-muted); }
+.rtm-seg.is-active {
+  background: color-mix(in srgb, var(--lm-gold) 24%, var(--lm-card));
+  border-color: var(--lm-warning); font-weight: 700; color: var(--lm-ink);
+}
+.rtm-seg-badge {
+  flex: 0 0 auto; font-size: 12px; font-weight: 800; padding: 3px 8px;
+  border-radius: var(--lm-radius-pill); background: var(--lm-bg-2); color: var(--lm-ink-2);
+  margin-top: 3px;
+}
+.rtm-seg.is-active .rtm-seg-badge { background: var(--lm-accent); color: var(--lm-on-accent); }
+
+.rtm-page-img { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--lm-line); background: var(--lm-bg); }
+.rtm-video-el { width: 100%; max-height: 62vh; border-radius: 12px; background: #120d1a; }
+
+.rtm-transport {
+  position: sticky; bottom: calc(var(--lm-bottom-bar-h, 0px) + 8px); z-index: 30;
+  margin-top: 16px; padding: 12px 16px; border-radius: var(--lm-radius-lg);
+  border: 1px solid var(--lm-line-strong); background: var(--lm-card); box-shadow: var(--lm-shadow);
+  display: grid; gap: 10px;
+}
+.rtm-scrub-row { display: flex; align-items: center; gap: 10px; }
+.rtm-scrub-wrap { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
+.rtm-scrub-wrap input[type="range"] { width: 100%; min-height: 36px; accent-color: var(--lm-accent); }
+.rtm-flag-dot {
+  position: absolute; top: 4px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--lm-streak); pointer-events: none; transform: translateX(-50%);
+}
+.rtm-controls-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rtm-controls-row .lm-btn { min-height: var(--lm-touch); }
+.rtm-stop-bm { background: var(--lm-danger); color: #ffffff; border: 0; font-weight: 800; }
+.rtm-camera-box video { width: 100%; max-height: 46vh; border-radius: 14px; background: #140f1d; object-fit: cover; }
+.rtm-watch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+
+@media (max-width: 720px) {
+  .rtm-page { padding-bottom: 190px; }
+  .rtm-deck { grid-template-columns: minmax(0, 1fr); }
+  .rtm-rail { position: static; max-height: none; }
+  .rtm-markers { display: flex; overflow-x: auto; gap: 8px; padding-bottom: 4px; }
+  .rtm-marker { flex: 0 0 auto; width: auto; white-space: nowrap; }
+  .rtm-mic-pill { margin-left: 0; }
+}

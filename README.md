@@ -66,7 +66,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Business** | [`business-experience/`](business-experience/) | 1.0.6 | ready | Your schedule, projects, documents and explicitly connected business applications. |
 | **Calling Assistant** | [`calling-assistant/`](calling-assistant/) | 0.1.16 | ready | Configurable phone tasks with a reusable tool, operator bot, workflow, audio tests and call reports. |
 | **Capability Ideation** | [`capability-ideation/`](capability-ideation/) | 1.0.2 | ready | Turn a business process brief into a proposal with inputs, steps, connections to verify, and a measure of success. |
-| **Intelligent Communication** | [`email-summarizer/`](email-summarizer/) | 1.8.5 | ready | Your inbox, calendar, social channels and day in one surface. |
+| **Intelligent Communication** | [`email-summarizer/`](email-summarizer/) | 1.8.6 | ready | Your inbox, calendar, social channels and day in one surface. |
 | **Fantasy Football** | [`fantasy-football/`](fantasy-football/) | 0.4.5 | ready | Manage the fantasy football team you actually have. |
 | **Feeds** | [`feeds/`](feeds/) | 1.2.8 | ready | Your connected message feeds in one place — live stream, activity trends, hot channels, and trending topics over your own Slack messages. |
 | **Identity Hub** | [`identity/`](identity/) | 1.2.10 | ready | Every account you've connected, in one place — click to jump straight into Gmail, LinkedIn, your smart-home app, and more, reconnect a login that's expired, or connect a new one. |
@@ -147,7 +147,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Home** | [`home-experience/`](home-experience/) | 1.0.8 | ready | Your schedule, shopping list, household updates and explicitly connected applications in the established Home layout. |
 | **Jarvis** | [`jarvis-experience/`](jarvis-experience/) | 1.1.7 | ready | Your assistant briefing, conversations, agenda and admitted applications. |
 | **Life** | [`life/`](life/) | 1.0.3 | ready | One desk for everything lifestyle: movies & TV, music, food delivery, rides, shopping, travel, payments, and the weekly AI Bake-Off — each already its own app, gathered here so you don't have to hunt the full catalog for them. |
-| **Little Monsters** | [`little-monsters/`](little-monsters/) | 1.9.11 | ready | SAT and ACT Study Lab with a shared question bank, private answer and timing history, progress dashboard, saved topic training, monster-taught lesson videos and a Jarvis study coach, plus class lectures, flashcards and tutoring. |
+| **Little Monsters** | [`little-monsters/`](little-monsters/) | 1.9.12 | ready | SAT and ACT Study Lab with a shared question bank, private answer and timing history, progress dashboard, saved topic training, monster-taught lesson videos and a Jarvis study coach, plus class lectures, flashcards and tutoring. |
 | **Movies & TV** | [`movies/`](movies/) | 1.1.10 | ready | AI movies & TV concierge — search films and shows, see where they're streaming, watch trailers, get recommendations, build a watchlist, and find showtimes. |
 | **Get a Ride** | [`rides/`](rides/) | 1.5.11 | ready | AI Uber Rides concierge on a real map — set pickup and destination by pin or address, see the measured distance, compare ride types with labelled fare estimates, and hand off a ready deep link you confirm and pay in your own Uber app. |
 | **Spaces** | [`spaces/`](spaces/) | 0.10.4 | ready | Turn a real space into an explorable 3D scene. |

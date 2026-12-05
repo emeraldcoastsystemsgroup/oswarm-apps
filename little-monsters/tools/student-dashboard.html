@@ -22,6 +22,7 @@
   11  | maintainer@emeraldcoastsystemsgroup.com | UX audit 2026-11-06 (lm-dashboard): the reason to open it comes first: Coming up (the next 3 due items as rows), then My classes with '+ Create a class' as the one primary (Class bank, Textbook library, Topic Study Pack secondary) and a ⋯ menu on each class card (Open; rename and archive stay in the class's own Manage tab, because this page does not know who owns a class), then the stat tiles, 2 per row on a phone. The XP card is one line under the title ('Level 1 · 45 / 100 XP', a waiting box beside it) that opens My Monsters. The 9-card 'What would you like to do?' launcher is gone: it repeated the navigation, which the phone bottom bar now carries. 'practice', not 'practise'.
   12  | maintainer@emeraldcoastsystemsgroup.com | Add ?view=guardian parent and guardian progress summary view with email invite, daily/weekly cadence preference, link removal, and single-learner read-only summary cards (RP-LM-01).
   13  | maintainer@emeraldcoastsystemsgroup.com | Give teachers and school admins a Home link to each class with interrupted deletion.
+  14  | maintainer@emeraldcoastsystemsgroup.com | Route ADR-139 read-to-me artifact handoffs directly to /api/education/read-to-me?artifact=.
   ---------------------------------------------------------------------------
 -->
 <script>
@@ -31,6 +32,10 @@
   var params = new URLSearchParams(location.search);
   var ref = params.get('artifact');
   var action = params.get('artifactAction');
+  if (ref && action === 'read-to-me' && /^art_[A-Za-z0-9_-]{8,64}$/.test(ref)) {
+    location.replace('/api/education/read-to-me?artifact=' + encodeURIComponent(ref));
+    return;
+  }
   if (ref && action !== 'class-material' && /^art_[A-Za-z0-9_-]{8,64}$/.test(ref)) {
     location.replace('/api/education/tutor?artifact=' + encodeURIComponent(ref));
   }
