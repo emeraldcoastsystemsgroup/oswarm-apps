@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # CHANGE LOG
 # 1 | maintainer@emeraldcoastsystemsgroup.com | 1.62.9: measure the rows a paper tick (the default book and a named book) and the Quant desk's choice of stale names read on a throwaway kernel with production's tables (trading_paper_ticks 3,492, trading_paper_book_ticks 4,171, trading_quant_store 5,585 on 2026-12-02). Runs one package version from git against the given oshald and a disposable postgres:16 with pg_stat_statements. A measurement route is added to the copy in the throwaway installation only: it calls the package's own writeTick, listTicks and staleNames with a made-up plan and names, so nothing reaches Schwab or the SEC. Never production.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Mount `--tmpfs /var/lib/postgresql/data:rw,size=256m` on the disposable PostgreSQL container so no anonymous Docker volume is created even on abrupt termination.
 """Rows the kernel reads for a paper tick and for the enrich pass's stale names, on a throwaway kernel.
 
 Usage: tick_rows.py --oshald BIN --bridge RUNNER --node-modules DIR --platform DIR [--ref REF] [--scale 1] [--log FILE]
@@ -103,7 +104,8 @@ def sql(name, statement):
 
 
 def start_database(name):
-    run('docker', 'run', '-d', '--rm', '--name', name, '-e', 'POSTGRES_USER=kernel', '-e', 'POSTGRES_PASSWORD=kernel',
+    run('docker', 'run', '-d', '--rm', '--name', name, '--tmpfs', '/var/lib/postgresql/data:rw,size=256m',
+        '-e', 'POSTGRES_USER=kernel', '-e', 'POSTGRES_PASSWORD=kernel',
         '-e', 'POSTGRES_DB=kernel', '-p', '127.0.0.1::5432', 'postgres:16',
         '-c', 'shared_preload_libraries=pg_stat_statements', '-c', 'pg_stat_statements.track=all')
     wait_until(lambda: subprocess.run(['docker', 'exec', name, 'pg_isready', '-U', 'kernel', '-d', 'kernel', '-h', '127.0.0.1'],

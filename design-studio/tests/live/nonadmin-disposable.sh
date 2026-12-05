@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # CHANGE LOG
 # 1 | maintainer@emeraldcoastsystemsgroup.com | 0.4.14 (BACKLOG B12): the non-administrator check (tests/design-studio-nonadmin-live-proof.mjs) on a throwaway kernel, so what a person who is not an administrator meets is known before anything is delivered. It boots a throwaway PostgreSQL 16 container and a throwaway oshald on a random loopback port (never 38788, 38789, 38798 or 38799) with the six packages of this checkout as its only store applications (engineering-shelf, design-studio, cad-studio, circuit-lab, embodied, scan-to-print), and one throwaway container per engine named in ENGINES from the images already on this computer (never the installation's own engine containers), pinned for this kernel only. `run` runs the check's person, check and remove and stops everything; `up` leaves it running and prints where; `down` stops what `up` started. No installation, no slot, no printer and no outside account is touched. Modeled on phone-control/tests/live/play-way-disposable.sh.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Prevent anonymous Docker volume leaks from the disposable PostgreSQL container: mount `--tmpfs /var/lib/postgresql/data:rw,size=256m` and pass `-v` to `docker rm -f -v` in `down()`.
 # Usage: OUT=<dir> OSHALD=<bin> OSHAL_BRIDGE_RUNNER=<runner.js> OSHAL_PACKAGE_NODE_MODULES=<dir> OSHAL_PLATFORM_DIR=<dir> [OSHAL_VLLM_URL=http://127.0.0.1:<port>/v1] [OSHAL_FLEET_MODEL=bot-fast] [ENGINES="cad-studio circuit-lab embodied"] [REF=HEAD|WORKTREE] bash tests/live/nonadmin-disposable.sh run|up|down
 # OSHALD is a kernel built at or after commit 2816eff1, and OSHAL_PLATFORM_DIR that commit's platform folder. Without OSHAL_VLLM_URL the kernel has no model and the check reports the design partner's step as not run. The exit code of `run` is the check's.
 set -euo pipefail
@@ -18,7 +19,7 @@ down() {
   # shellcheck disable=SC1090
   . "$state"
   [ -n "${kernel:-}" ] && kill "$kernel" 2>/dev/null || true
-  for name in ${containers:-}; do docker rm -f "$name" >/dev/null 2>&1 || true; done
+  for name in ${containers:-}; do docker rm -f -v "$name" >/dev/null 2>&1 || true; done
   [ -n "${work:-}" ] && [ -d "$work" ] && rm -rf "$work" 2>/dev/null || true
   rm -f "$state"
 }
@@ -44,7 +45,7 @@ while True:
         print(p)
         break')
   token="dsb12-$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-  docker run -d --rm --name "$db" -e POSTGRES_USER=kernel -e POSTGRES_PASSWORD=kernel -e POSTGRES_DB=kernel -p 127.0.0.1::5432 postgres:16 >/dev/null
+  docker run -d --rm --name "$db" --tmpfs /var/lib/postgresql/data:rw,size=256m -e POSTGRES_USER=kernel -e POSTGRES_PASSWORD=kernel -e POSTGRES_DB=kernel -p 127.0.0.1::5432 postgres:16 >/dev/null
   for _ in $(seq 1 60); do docker exec "$db" pg_isready -q -U kernel -d kernel -h 127.0.0.1 && break; sleep 1; done
   dbport=$(docker port "$db" 5432/tcp | head -1 | sed 's/.*://')
   engines="{"; running=""

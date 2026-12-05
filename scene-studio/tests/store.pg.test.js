@@ -4,6 +4,7 @@
  * SEQ                 | AUTHOR                                      | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com     | The project store's SQL against a REAL disposable PostgreSQL 16: the migration applies twice; it is applied and queried by a non-superuser, non-BYPASSRLS role that OWNS the tables (as the api does), so only FORCEd row security filters anything; another person's rows are invisible and unwritable, an unstamped session sees nothing, a spoofed owner is refused by WITH CHECK; a revision commit advances only from the revision the writer started from — a stale writer and the loser of a real concurrent race get null and leave no revision row; pruning, the preview record and the cascading delete behave.
+ * 2   | maintainer@emeraldcoastsystemsgroup.com     | Pass `-v` to `docker rm -f -v` in test.after so container removal always clears any associated anonymous volumes too.
  *
  * Needs docker with the local postgres:16-alpine image and a framework checkout (for `pg`):
  *   OSHAL_CORE_DIR=<oshal checkout> node --test tests/store.pg.test.js
@@ -59,7 +60,7 @@ test.before(async () => {
   await app.query(MIGRATION);
 });
 test.after(async () => {
-  try { await app?.end(); await admin?.end(); } finally { execFileSync('docker', ['rm', '-f', NAME], { stdio: 'ignore' }); }
+  try { await app?.end(); await admin?.end(); } finally { execFileSync('docker', ['rm', '-f', '-v', NAME], { stdio: 'ignore' }); }
 });
 
 const rev = (n) => ({ action: 'write-file', detail: { path: 'a.gd', n }, fileCount: 1, totalBytes: 10, blob: `${n}-aaaaaaaaaaaa.json.gz`, engineBuild: null });

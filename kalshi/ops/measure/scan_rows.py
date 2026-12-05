@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # CHANGE LOG
 # 1 | maintainer@emeraldcoastsystemsgroup.com | 1.10.6: measure the rows the scan's prediction recording, a grading run and the scorecard read on a throwaway kernel with production's ledger (14,273 predictions on 2026-12-02). Runs one package version from git against the given oshald and a disposable postgres:16 with pg_stat_statements. A measurement route is added to the copy in the throwaway installation only: it calls the package's own recordPredictions, gradeDue and the kernel's getScorecard with made-up markets, so nothing reaches Kalshi. Never production.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Mount `--tmpfs /var/lib/postgresql/data:rw,size=256m` on the disposable PostgreSQL container so no anonymous Docker volume is created even on abrupt termination.
 """Rows the kernel reads for a scan's recording, a grading run and the scorecard, on a throwaway kernel.
 
 Usage: scan_rows.py --oshald BIN --bridge RUNNER --node-modules DIR --platform DIR [--ref REF] [--scale 1] [--log FILE]
@@ -87,7 +88,8 @@ def sql(name, statement):
 
 
 def start_database(name):
-    run('docker', 'run', '-d', '--rm', '--name', name, '-e', 'POSTGRES_USER=kernel', '-e', 'POSTGRES_PASSWORD=kernel',
+    run('docker', 'run', '-d', '--rm', '--name', name, '--tmpfs', '/var/lib/postgresql/data:rw,size=256m',
+        '-e', 'POSTGRES_USER=kernel', '-e', 'POSTGRES_PASSWORD=kernel',
         '-e', 'POSTGRES_DB=kernel', '-p', '127.0.0.1::5432', 'postgres:16',
         '-c', 'shared_preload_libraries=pg_stat_statements', '-c', 'pg_stat_statements.track=all')
     wait_until(lambda: subprocess.run(['docker', 'exec', name, 'pg_isready', '-U', 'kernel', '-d', 'kernel', '-h', '127.0.0.1'],

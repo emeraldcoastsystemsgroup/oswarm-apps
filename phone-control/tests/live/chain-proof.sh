@@ -2,6 +2,7 @@
 # CHANGE LOG
 # 1 | maintainer@emeraldcoastsystemsgroup.com | phone-control 1.1.0 T5, the whole chain on a throwaway installation, nobody's data involved: the given oshald with a disposable Postgres and its own folders, phone-control from this branch (git archive), the real package sandbox and runner; the published OSHAL Node AppImage on a plain Ubuntu desktop in a container (real sign-in, the real Allow dialog, host network); then a real browser on the page presses Set up this computer, Pair with a wrong address, opens Devices and the computer's picture. Browser -> kernel -> command queue -> the Node app -> bash -> the bridge -> adb. Everything it starts is stopped and removed on the way out; only OUT stays.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | 1.2.0: read the expected version from phone-control/oshal-app.yaml instead of hardcoding 1.1.0.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Mount `--tmpfs /var/lib/postgresql/data:rw,size=256m` on the disposable PostgreSQL container so no anonymous Docker volume is created even on abrupt termination.
 # Usage: OUT=<dir> OSHALD=<bin> OSHAL_BRIDGE_RUNNER=<runner.js> OSHAL_PACKAGE_NODE_MODULES=<dir> OSHAL_PLATFORM_DIR=<dir> \
 #        NODE_APPIMAGE=<OSHAL-Node-*.AppImage> NODE_APP_SOURCE=<desktop/oshal-node with dist/ and node_modules/> \
 #        NODE_APP_SCRIPTS=<desktop/oshal-node/scripts> [REF=HEAD] bash tests/live/chain-proof.sh
@@ -29,7 +30,7 @@ cleanup() {
   rm -rf "$work" 2>/dev/null || true
 }
 trap cleanup EXIT
-docker run -d --rm --name "$db" -e POSTGRES_USER=kernel -e POSTGRES_PASSWORD=kernel -e POSTGRES_DB=kernel -p 127.0.0.1::5432 postgres:16 >/dev/null
+docker run -d --rm --name "$db" --tmpfs /var/lib/postgresql/data:rw,size=256m -e POSTGRES_USER=kernel -e POSTGRES_PASSWORD=kernel -e POSTGRES_DB=kernel -p 127.0.0.1::5432 postgres:16 >/dev/null
 for _ in $(seq 1 60); do docker exec "$db" pg_isready -q -U kernel -d kernel -h 127.0.0.1 && break; sleep 1; done
 dbport=$(docker port "$db" 5432/tcp | head -1 | sed 's/.*://')
 git -C "$store" archive "${REF:-HEAD}" phone-control | tar -x -C "$work/apps"

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # CHANGE LOG
 # 1 | maintainer@emeraldcoastsystemsgroup.com | 1.9.18: measure what an alert delivery and the processing tick cost on a throwaway kernel with production's row counts (operations_deliveries 2,008, operations_processing 2,008, operations_delivery_attempts 2,920 on 2026-12-02), and whether a burst of deliveries during a tick is refused "still busy". Runs one package version from git against the given oshald, a disposable postgres:16 with pg_stat_statements, and a made-up person; never production.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Mount `--tmpfs /var/lib/postgresql/data:rw,size=256m` on the disposable PostgreSQL container so no anonymous Docker volume is created even on abrupt termination.
 """Rows read per alert delivery and per processing tick, and refusals during a tick, on a throwaway kernel.
 
 Usage: delivery_rows.py --oshald BIN --bridge RUNNER --node-modules DIR --platform DIR [--ref REF] [--group 27] [--burst 6] [--scale 1]
@@ -58,7 +59,8 @@ def sql(name, statement):
 
 
 def start_database(name):
-    run('docker', 'run', '-d', '--rm', '--name', name, '-e', 'POSTGRES_USER=kernel', '-e', 'POSTGRES_PASSWORD=kernel',
+    run('docker', 'run', '-d', '--rm', '--name', name, '--tmpfs', '/var/lib/postgresql/data:rw,size=256m',
+        '-e', 'POSTGRES_USER=kernel', '-e', 'POSTGRES_PASSWORD=kernel',
         '-e', 'POSTGRES_DB=kernel', '-p', '127.0.0.1::5432', 'postgres:16',
         '-c', 'shared_preload_libraries=pg_stat_statements', '-c', 'pg_stat_statements.track=all')
     wait_until(lambda: subprocess.run(['docker', 'exec', name, 'pg_isready', '-U', 'kernel', '-d', 'kernel', '-h', '127.0.0.1'],

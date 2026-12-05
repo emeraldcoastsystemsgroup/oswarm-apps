@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # CHANGE LOG
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Films a synthetic report through a throwaway kernel: the given oshald binary, a disposable database, this package from git, the real package sandbox, the installation's voice service and a real browser press. Nobody's data or session is involved, so it runs without acting as a person.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Mount `--tmpfs /var/lib/postgresql/data:rw,size=256m` on the disposable PostgreSQL container so no anonymous Docker volume is created even on abrupt termination.
 """Prove a report film end to end in a throwaway installation.
 
 Usage: report_film_sandbox.py --oshald BIN --bridge RUNNER --node-modules DIR --platform DIR --out DIR [--ref REF]
@@ -59,7 +60,8 @@ def wait_until(check, seconds, what):
 
 
 def start_database(name):
-    run('docker', 'run', '-d', '--rm', '--name', name, '-e', 'POSTGRES_USER=kernel', '-e', 'POSTGRES_PASSWORD=kernel',
+    run('docker', 'run', '-d', '--rm', '--name', name, '--tmpfs', '/var/lib/postgresql/data:rw,size=256m',
+        '-e', 'POSTGRES_USER=kernel', '-e', 'POSTGRES_PASSWORD=kernel',
         '-e', 'POSTGRES_DB=kernel', '-p', '127.0.0.1::5432', 'postgres:16')
     def ready():
         return subprocess.run(['docker', 'exec', name, 'pg_isready', '-U', 'kernel', '-d', 'kernel', '-h', '127.0.0.1'],
