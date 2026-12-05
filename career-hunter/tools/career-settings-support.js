@@ -7,6 +7,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Prefer safe native corpus observations for every admitted Career reader, keeping current work, prior publication and source coverage distinct.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Drive automation controls from verified installation mode and keep legacy toggles unavailable when capabilities cannot be read.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Review of 1.55.0, item 3: Pull jobs now is out of the page whenever GET /run/refresh says manualRefreshAvailable is false, for everyone. On the native kernel the installation refreshes the shared job sources and POST /run/pull refuses every caller, so an administrator was shown a button that could only fail (it was greyed until the first press ended, then live again). Where a pull can be started from this page the administrator's button is unchanged. Guard: tests/career-settings-administrator.test.mjs.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: mount CareerApplyReady in Settings (#settingsApplyDevice) with live feedback and update the Settings home shortcut (#applyDeviceLink) so the person can view and change which connected computer Career applies from inside Settings.
  */
 (function () {
   'use strict';
@@ -160,7 +161,32 @@
       }
     } catch (error) { say('communitySourceStatus', 'Could not load the source directory: ' + error.message); }
   }
+  function mountApplyDevice() {
+    const host = byId('settingsApplyDevice'), notice = byId('settingsApplyDeviceNotice');
+    const link = byId('applyDeviceLink'), linkSub = link ? link.querySelector('small') : null;
+    if (!host || !window.CareerApplyReady || !window.CareerSubmit) return null;
+    const defaultSub = linkSub ? linkSub.textContent : '';
+    const panel = window.CareerApplyReady.mount(host, {
+      line: true,
+      say: (text, error = false) => {
+        if (notice) { notice.textContent = text || ''; notice.className = error ? 'hint error' : 'hint'; notice.hidden = !text; }
+        if (text && typeof toast === 'function') toast(text);
+      },
+      onChange: (found) => {
+        if (!linkSub) return;
+        linkSub.textContent = found.state === 'ready' && found.name ? 'Career applies from ' + found.name : defaultSub;
+      },
+    });
+    if (link) {
+      link.addEventListener('click', () => {
+        setTimeout(() => { byId('operationAvailability')?.scrollIntoView?.({ block: 'start' }); }, 0);
+        void panel.refresh();
+      });
+    }
+    return panel;
+  }
   byId('checkRefreshHealth').onclick = refreshHealth;
   const refreshReady = refreshHealth();
+  mountApplyDevice();
   loadSources(); loadJobs().then(count => { if (count !== null) say('linkedinJobsStatus', count + ' imported saved leads. Reimporting the same jobs does not duplicate them.'); });
 }());

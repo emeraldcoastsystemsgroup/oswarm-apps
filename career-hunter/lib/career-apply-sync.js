@@ -11,6 +11,7 @@
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.12 (the owner, 2026-11-29: "i can't update answers if I dont have the context of the question"): an attempt's receipt keeps, for each question nobody answered, the words around it on the form (the kernel's about: the form's page, the heading above the question, its group and the field's help words) and the options its card listed, when the kernel's answer gives them, so Answers to review shows a question an ended run asked with its form's words and its choices. A question the kernel says neither of keeps exactly what it kept before.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.15 (the quality plan of 2026-11-30, item 2): the form's own question to Career (POST /apply-settle) now reads only, so what it kept before it answered is kept here, once per attempt, when Career reads the attempt's end (bookRecordAnswers): each card the kernel's record says the record or Saved answers answered while the form was open (from: record:<rule>) is listed under Answers to review's Answered automatically, with its answer and rule (career-answers-review answeredLive), and kept in the question bank for the next approval (career-apply-question-bank remember). A box of one block of a repeated section is never kept (its card's id is the block's, not its words'), nor a check or a month. An answer the person kept on a card is banked with the run's employer too (an answer to a question about one employer itself is given only there).
  * 12 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.16 (the quality plan of 2026-11-30, item 7, the quality panel on My jobs): an attempt's receipt also keeps the fields the run handed to the person by name with the kernel's words (handed: field and words, at most 60), so the wrong answers the shape checks caught before they were typed (the kernel's "<what> is asked, not "<value>"", 1.80.14) are counted from the person's own records (career-apply-quality.js). Nothing else of the receipt changed.
+ * 13 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: bookRecordAnswers() preserves each card's verbatim options (context.options(item.options)) instead of hardcoding empty arrays, and asked() preserves item.multiple when true so multi-select dropdowns and checkboxes retain their full choice lists.
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -162,9 +163,10 @@ async function bookRecordAnswers(dir,run,data,writers={}){
   const rule=FROM_RECORD.exec(item.from||'')?.[1],text=words(item.text,500),value=typeof item.answer==='string'?item.answer.trim():'';
   const id=rule&&text&&value?kinds.exactId(run.id,item.card,text):'';if(!id)continue;
   try{
-   const source=rule.startsWith('saved-answer')?'saved':'record',why=source==='record'&&typeof writers.why==='function'?await writers.why(text,rule):'';
-   if(await review.answeredLive(dir,{text,options:[],ids:[id]},{value,rule,source,...(why?{why}:{})}))kept+=1;
-   questionBank.remember(dir,[{id,text,options:[],type:kinds.kindOfId(text,id)}],run.postingId,run.company);
+   const source=rule.startsWith('saved-answer')||rule.startsWith('bucket-')?'saved':'record',why=source==='record'&&typeof writers.why==='function'?await writers.why(text,rule):'';
+   const opts=context.options(item.options);
+   if(await review.answeredLive(dir,{text,options:opts,ids:[id],...(item.multiple===true?{multiple:true}:{})},{value,rule,source,...(why?{why}:{})}))kept+=1;
+   questionBank.remember(dir,[{id,text,options:opts,type:kinds.kindOfId(text,id)}],run.postingId,run.company);
   }catch(error){logger.error({err:error,runId:run.id},'an answer the record gave while the form was open was not kept');}
  }
  return kept;
@@ -221,7 +223,7 @@ async function retainPictures(dir,run,n,data,tickets,workId){
 function asked(item){
  const about=context.about(item.about),options=context.options(item.options);
  return {text:words(item.text,500),answer:words(item.answer,500),from:words(item.from,120),...(/^apply-[a-f0-9]{32}$/.test(item.card||'')?{card:item.card}:{}),
-  ...(about?{about}:{}),...(options.length?{options}:{})};
+  ...(about?{about}:{}),...(options.length?{options}:{}),...(item.multiple===true?{multiple:true}:{})};
 }
 const change=item=>({page:words(item.page,80),label:words(item.label,200),group:words(item.group,120),before:words(item.before,500),after:words(item.after,500),from:words(item.from,120)});
 /**

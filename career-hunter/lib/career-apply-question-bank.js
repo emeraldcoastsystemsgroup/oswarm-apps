@@ -4,12 +4,13 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.13 (an Employment block's boxes answered by the block's place, career-apply-record-history.js): remember() keeps no question whose id its own words give for no field kind. Such an id is the kernel's for a box of one block of a repeated section, scoped to the block, so that "Company name" of the second Employment block is not the first's; the block's place in the record answers it on each run, and an answer kept here by its words, which every block shares, would be given to every block at the next approval. Every other question is kept as before.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.15 (the quality plan of 2026-11-30, item 2): a kept question an approval answers from Saved answers in other words takes the same matching as the form's own question to Career (career-answers-settle fromSaved: the same words, else by meaning, career-answers-meaning.js match, with the model's judgements and the code's checks, and a list's own choice for the answer), so the packet of the next approval already carries the answer to a question the person answered in other words at this or, for a general question, another employer.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.17 (the quality plan of 2026-11-30, item 4): a kept question the record's rules do not answer (and do not leave to the person) takes the direct answer Career's reading of the record keeps for it at this job's employer (career-answers-analysis.js reader, rule analysis-direct, checked again against the record as it is now), so an approval's packet carries what the reading found before the form opens; an inference never goes in a packet.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: checks the general answer bucket (career-answers-bucket.js fastLookup) in answerOf()/answersFor() so approvals carry general bucket answers across differently-worded forms.
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const answerIds=require('./career-apply-answers'),applySync=require('./career-apply-sync'),rules=require('./career-apply-record-rules'),meaning=require('./career-answers-meaning');
 const groups=require('./career-apply-record-groups'),settleOf=require('./career-answers-settle'),{employerKey}=require('./career-apply-for-me');
-const analysis=require('./career-answers-analysis');
+const analysis=require('./career-answers-analysis'),bucket=require('./career-answers-bucket');
 /** The most employers a choice keeps lists for, lists a job holds and choices a list holds. */
 const MAX_EMPLOYERS=5,MAX_LISTS=2,MAX_CHOICES=20,MAX_CHOICE=300;
 const FILE='apply-questions.json',MOST=500,MAX_BYTES=768*1024,MAX_OPTIONS=100,MAX_TEXT=500,MAX_JOBS=20;
@@ -116,9 +117,10 @@ function waiting(run){
  * rules', else Career's kept direct reading of the record (reading, career-answers-analysis.js) unless the rules leave the
  * question to the person. A "none" choice with no list kept here is never answered alone. @returns {{value:string,rule:string}|null}
  */
-function answerOf(question,person,judgements=new Map(),reading=null){
+function answerOf(question,person,judgements=new Map(),reading=null,buckets=[]){
  const employer=person.job?.company||'',saved=(person.saved||[]).find(item=>item.value&&settleOf.sameWords(item.text,question.text));
  if(saved){const value=question.options.length?meaning.optionFor(saved.value,question.options,employer):saved.value;if(value)return {value,rule:'saved-answer-same-words'};}
+ if(buckets?.length){const hit=bucket.fastLookup(buckets,{text:question.text,options:question.options,ids:[question.id]},{employer});if(hit)return {value:hit.value,rule:hit.rule};}
  // In other words by meaning, with the code's checks: the person's own answer, never one they did not give.
  const near=meaning.match({text:question.text,options:question.options},person.saved||[],{employer,judgements});if(near)return {value:near.value,rule:near.rule};
  const lists=question.lists?.[employerKey(person.job?.company||'')];
@@ -142,10 +144,10 @@ function answerOf(question,person,judgements=new Map(),reading=null){
  */
 function answersFor(dir,person,answeredIds){
  const all=read(dir).questions,job=person?.postingId,mine=all.filter(question=>Number.isSafeInteger(job)&&question.jobs.includes(job)),out=[],judgements=meaning.judged(dir);
- const reading=analysis.reader(dir);
+ const reading=analysis.reader(dir),buckets=bucket.read(dir);
  for(const question of [...mine,...all.filter(question=>!mine.includes(question))]){
   if(answeredIds.has(question.id))continue;
-  const found=answerOf(question,person,judgements,reading);if(!found||!clean(found.value,2000))continue;
+  const found=answerOf(question,person,judgements,reading,buckets);if(!found||!clean(found.value,2000))continue;
   out.push({id:question.id,text:question.text,value:String(found.value).trim().slice(0,2000),rule:found.rule});
  }
  return out.slice(0,200);

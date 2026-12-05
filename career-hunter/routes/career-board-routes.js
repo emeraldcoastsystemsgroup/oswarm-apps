@@ -1,6 +1,7 @@
 "use strict";
 /**
  * CHANGE LOG
+ * 47 | maintainer@emeraldcoastsystemsgroup.com | Enforce 60-day archive exclusion in stats/counts and POST /jobs/:id/generate (startGeneration), expose archived_by_age on GET /jobs/:id, and attach prepared_at/cover_date/cover_stale_day and posted_age_label on GET /jobs and GET /jobs/:id.
  * 46 | maintainer@emeraldcoastsystemsgroup.com | Serve and resolve the original owner's stored mail review candidates.
  * 45 | maintainer@emeraldcoastsystemsgroup.com | Serve the Job market progress counts without computing the actionable-match count when the caller requests only progress.
  * 40 | maintainer@emeraldcoastsystemsgroup.com | 1.68.19: route draft.acceptCurrent through career-application-draft.acceptCurrent() on POST /jobs/:id/status so a user with saved documents and no missing required roles can review them directly without forced regeneration.
@@ -113,6 +114,8 @@ const companySent = require('../lib/career-company-sent');
 const place = require('../lib/career-job-place');
 const jobDetails = require('../lib/career-job-details');
 const docxExport = require('../lib/career-docx-export');
+const jobAge = require('../lib/career-job-age');
+const regen = require('../lib/career-regenerate');
 const path = __importStar(require("path"));
 const logger = (0, logger_1.createChildLogger)({ module: 'career-board-routes' });
 const ALLOWED_STATUS = new Set([
@@ -144,8 +147,12 @@ async function getJobs(ctx, req, res) {
         const currentQueue = Object.entries(state.jobs).filter(([, value]) => value.favorite || value.workflowEnteredAt || value.applicationDraft).map(([id]) => Number(id));
         scope = (0, career_search_scope_1.readJobSearchScope)((0, career_user_store_1.userPaths)(userSub).userDir);
         const result = (0, career_board_feed_1.fetchBoardPage)(db, query, scope, query.status === 'saved' ? boardState.favoriteIds(state, db) : query.status === 'queue' && query.current === '1' ? currentQueue : undefined, feedback.read((0, career_user_store_1.userPaths)(userSub).userDir), boardState.favoriteIds(state, db));
-        const emails = emailUpdates.read((0, career_user_store_1.userPaths)(userSub).userDir), nowMs = Date.now(), sentCounts = companySent.companySentCounts(db, nowMs);
-        result.jobs = result.jobs.map(job => companySent.decorateJobSentAndAge(workflowRoutes.decorate(db, (0, career_user_store_1.userPaths)(userSub).userDir, emailUpdates.decorate(emails, boardState.decorateJob(state, job))), sentCounts, nowMs));
+        const userDir = (0, career_user_store_1.userPaths)(userSub).userDir;
+        const emails = emailUpdates.read(userDir), nowMs = Date.now(), sentCounts = companySent.companySentCounts(db, nowMs), folders = regen.packetFolders(userDir);
+        result.jobs = result.jobs.map(job => {
+            const decorated = companySent.decorateJobSentAndAge(workflowRoutes.decorate(db, userDir, emailUpdates.decorate(emails, boardState.decorateJob(state, job))), sentCounts, nowMs);
+            return companySent.decoratePreparedDate(decorated, { userDir, folders, receipt: state.jobs[Number(job.id)] || null, nowMs });
+        });
         logger.info({
             userSub,
             sort: req.query.sort || 'ai',
@@ -180,9 +187,22 @@ async function getJobs(ctx, req, res) {
         }
     }
 }
-/** @description Read the owner's existing status buckets without confusing pipeline records with new matches. @param db Owner database. @returns Bucket totals and labels. */
+function hasCorpus(db) {
+    try {
+        return !!db.prepare("SELECT 1 FROM corpus.sqlite_master WHERE type='table' AND name='postings_corpus'").get();
+    }
+    catch {
+        return false;
+    }
+}
+/** @description Read the owner's existing status buckets without counting unapplied postings older than 60 days. @param db Owner database. @returns Bucket totals and labels. */
 function statusBuckets(db) {
-    const raw = db.prepare('SELECT status, COUNT(*) AS n FROM user_signals GROUP BY status').all();
+    const withCorpus = hasCorpus(db);
+    const activeOrApplied = `(s.status IN ('applied','interview','offer','rejected') OR (s.applied_at IS NOT NULL AND s.applied_at<>'') OR ${jobAge.sqlWithinActiveAge('p')})`;
+    const sql = withCorpus
+        ? `SELECT s.status, COUNT(*) AS n FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id WHERE ${activeOrApplied} GROUP BY s.status`
+        : 'SELECT status, COUNT(*) AS n FROM user_signals GROUP BY status';
+    const raw = db.prepare(sql).all();
     const buckets = new Map();
     let total = 0;
     for (const row of raw) {
@@ -191,7 +211,7 @@ function statusBuckets(db) {
         total += row.n;
     }
     const byStatus = [...buckets].map(([status, n]) => ({ status, n })).sort((a, b) => b.n - a.n);
-    return { buckets, total, byStatus };
+    return { buckets, total, byStatus, withCorpus };
 }
 /** @description Keep known pipeline counts when matching preferences or area cannot be read, without inventing a zero. @param ctx Package context. @param userSub Original owner. @param db Owner database. @param state Owner saved state. @returns Exact count or unknown. */
 async function matchCount(ctx, userSub, db, state) {
@@ -218,12 +238,20 @@ async function getJobStats(ctx, req, res) {
         return;
     }
     try {
-        const { buckets, total, byStatus } = statusBuckets(db), applied = buckets.get('applied') || 0, interviewing = buckets.get('interview') || 0;
+        const { buckets, total, byStatus, withCorpus } = statusBuckets(db), applied = buckets.get('applied') || 0, interviewing = buckets.get('interview') || 0;
         const state = boardState.readBoardState((0, career_user_store_1.userPaths)(userSub).userDir), ids = Object.entries(state.jobs).filter(([, value]) => value.favorite || value.workflowEnteredAt || value.applicationDraft).map(([id]) => Number(id));
-        const queued = ids.length ? Number(db.prepare(`SELECT COUNT(*) AS n FROM user_signals WHERE status IN ('promoted','generated','deferred') AND posting_id IN (${ids.map(() => '?').join(',')})`).get(...ids).n) : 0;
+        const queuedSql = withCorpus
+            ? `SELECT COUNT(*) AS n FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id WHERE s.status IN ('promoted','generated','deferred') AND s.posting_id IN (${ids.map(() => '?').join(',')}) AND ${jobAge.sqlWithinActiveAge('p')}`
+            : `SELECT COUNT(*) AS n FROM user_signals WHERE status IN ('promoted','generated','deferred') AND posting_id IN (${ids.map(() => '?').join(',')})`;
+        const queued = ids.length ? Number(db.prepare(queuedSql).get(...ids).n) : 0;
+        const favIds = boardState.favoriteIds(state, db);
+        const savedSql = withCorpus
+            ? `SELECT COUNT(*) AS n FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id WHERE s.posting_id IN (${favIds.map(() => '?').join(',')}) AND ${jobAge.sqlWithinActiveAge('p')}`
+            : `SELECT COUNT(*) AS n FROM user_signals WHERE posting_id IN (${favIds.map(() => '?').join(',')})`;
+        const savedCount = favIds.length ? Number(db.prepare(savedSql).get(...favIds).n) : 0;
         const matches = includeMatches ? await matchCount(ctx, userSub, db, state) : null;
         res.json({ byStatus, total, applied, interviewing, queued, matches, tracked: applied + interviewing + (buckets.get('offer') || 0) + (buckets.get('rejected') || 0),
-            earlierPreparation: Math.max(0, (buckets.get('promoted') || 0) + (buckets.get('generated') || 0) + (buckets.get('deferred') || 0) - queued), saved: boardState.favoriteIds(state, db).length });
+            earlierPreparation: Math.max(0, (buckets.get('promoted') || 0) + (buckets.get('generated') || 0) + (buckets.get('deferred') || 0) - queued), saved: savedCount });
     }
     catch (err) {
         logger.error({ err, userSub }, 'career jobs stats failed');
@@ -724,12 +752,15 @@ async function getJob(ctx, req, res) {
         row.matched = parseJsonList(row.ai_fit_matched);
         row.gaps = parseJsonList(row.ai_fit_gaps);
         res.setHeader('Cache-Control', 'private, no-store');
-        const application = applicationDraft.view((0, career_user_store_1.userPaths)(userSub).userDir, postingId, row, saved);
+        const userDir = (0, career_user_store_1.userPaths)(userSub).userDir;
+        const application = applicationDraft.view(userDir, postingId, row, saved);
         const nowMs = Date.now(), sentCounts = companySent.companySentCounts(db, nowMs);
+        const archivedByAge = jobAge.isArchivedByAge(row, nowMs);
+        const prepInfo = companySent.decoratePreparedDate(row, { userDir, folders: regen.packetFolders(userDir), receipt: saved.jobs[postingId] || null, nowMs });
         delete row.resume_path;
         delete row.cover_path;
         const placed = place.decorate(fit.decorateFit(pay.decoratePay(row)), homeOrNone(userSub));
-        const job = companySent.decorateJobSentAndAge({ ...emailUpdates.decorate(emailUpdates.read((0, career_user_store_1.userPaths)(userSub).userDir), boardState.decorateJob(saved, placed)), application }, sentCounts, nowMs);
+        const job = companySent.decorateJobSentAndAge({ ...emailUpdates.decorate(emailUpdates.read(userDir), boardState.decorateJob(saved, placed)), application, archived_by_age: archivedByAge, prepared_at: prepInfo.prepared_at, cover_date: prepInfo.cover_date, cover_stale_day: prepInfo.cover_stale_day }, sentCounts, nowMs);
         // ?details=read (the posting sheet, while Career cannot keep a copy): a job with no description is read for this view only.
         const viewRead = req.query.details === 'read' && !/\S/.test(String(job.description ?? '')) ? await jobDetails.readForView(ctx, db, postingId) : null;
         const shown = viewRead?.description ? { ...job, description: viewRead.description, description_context: viewRead.description_context } : job;
@@ -800,11 +831,18 @@ async function generateFor(ctx, userSub, postingId, req, res) {
         }
         let job, needed = false;
         try {
-            job = db.prepare('SELECT status,resume_path,cover_path,CASE WHEN resume_path IS NOT NULL AND resume_path<>\'\' THEN 1 ELSE 0 END AS has_resume,CASE WHEN cover_path IS NOT NULL AND cover_path<>\'\' THEN 1 ELSE 0 END AS has_cover FROM user_signals WHERE posting_id=?').get(postingId) || {};
+            job = db.prepare(`SELECT s.status,s.applied_at,s.resume_path,s.cover_path,p.posted_date,p.posted_at,p.first_seen_at,
+        CASE WHEN s.resume_path IS NOT NULL AND s.resume_path<>'' THEN 1 ELSE 0 END AS has_resume,
+        CASE WHEN s.cover_path IS NOT NULL AND s.cover_path<>'' THEN 1 ELSE 0 END AS has_cover
+        FROM corpus.postings_corpus p LEFT JOIN user_signals s ON s.posting_id=p.id WHERE p.id=?`).get(postingId) || {};
             needed = !pasted.text && pastedDetails.needed(db, (0, career_user_store_1.userPaths)(userSub).userDir, postingId);
         }
         finally {
             db.close();
+        }
+        if (jobAge.isArchivedByAge(job)) {
+            res.status(410).json({ error: jobAge.ARCHIVED_BY_AGE_MESSAGE, code: jobAge.ARCHIVED_BY_AGE_CODE });
+            return;
         }
         if (needed) {
             res.status(409).json({ error: pastedDetails.NEEDED, code: 'job_details_needed' });

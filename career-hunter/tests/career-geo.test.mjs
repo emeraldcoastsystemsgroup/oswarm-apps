@@ -31,7 +31,7 @@ function fixture({ fullText = true, index = true } = {}) {
   const put = db.prepare(`INSERT INTO corpus.postings_corpus
     (id,company_id,ats_job_id,title,description,location,state,city,lat,lon,active,first_seen_at,salary_min,salary_max,salary_source,salary_currency,salary_period)
     VALUES(?,1,?,'Engineer','engineer systems','posted location','FL',?,?,?,1,?,?,?,?,?,?)`);
-  const add = (id, { lat = CENTER.lat, lon = CENTER.lon, city = 'a regional federal hub', salaryMin = null, salaryMax = null, salarySource = null } = {}) => put.run(id, `ats-${id}`, city, lat, lon, `2026-01-01T00:00:${String(id % 60).padStart(2, '0')}Z`, salaryMin, salaryMax, salarySource, salarySource ? 'USD' : null, salarySource ? 'year' : null);
+  const add = (id, { lat = CENTER.lat, lon = CENTER.lon, city = 'a regional federal hub', salaryMin = null, salaryMax = null, salarySource = null } = {}) => put.run(id, `ats-${id}`, city, lat, lon, `${new Date(Date.now() - 10 * 86400_000).toISOString().slice(0, 10)}T00:00:${String(id % 60).padStart(2, '0')}Z`, salaryMin, salaryMax, salarySource, salarySource ? 'USD' : null, salarySource ? 'year' : null);
   if (!fullText) {
     db.exec('DROP TRIGGER corpus.postings_fts_insert; DROP TRIGGER corpus.postings_fts_update; DROP TRIGGER corpus.postings_fts_delete; DROP TABLE corpus.postings_fts');
   }

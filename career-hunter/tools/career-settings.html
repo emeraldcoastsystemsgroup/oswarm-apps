@@ -1,6 +1,7 @@
 <!doctype html>
 <!--
   CHANGE LOG
+  31 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: mount CareerApplyReady inside Settings (#operationAvailability) with a Settings home shortcut (#applyDeviceLink) so a person can see and switch which connected computer Career applies from right inside Settings.
   30 | maintainer@emeraldcoastsystemsgroup.com | 1.70.0: the Settings home lists Saved answers (tools/career-saved-answers.html, GET /saved-answers-ui): the answers Career may give on an employer's form when it fills it in on the person's Chrome, and the ones kept from application cards.
   29 | maintainer@emeraldcoastsystemsgroup.com | 1.68.9: Job preparation & submission points to Job Apply to choose which connected computer sends approved applications, keeping the four guarded workflow button names intact.
   28 | maintainer@emeraldcoastsystemsgroup.com | 1.68.1 (Roger, 2026-11-16: "it fully generated my resume without asking me about adding in my optional addendum"): the Saved-job preparation card says what a background preparation does with other experience: each job is prepared with its own choice, or with the one the person prepared their last application with, and until they have chosen once, Career asks first and the job waits (career-workflow-settings.js says how many wait). Words only. Guard: tests/career-prepare-other-experience-route.test.mjs.
@@ -70,7 +71,14 @@ input[type=text],input[type=password],input[type=number],select{min-height:44px}
 label:has(>input[type=checkbox]){display:inline-flex;align-items:center;gap:10px;min-height:44px}
 input[type=checkbox]{width:22px;height:22px}
 @media (pointer: coarse){input,select,textarea{font-size:16px!important}}
-.card[hidden],#nativeWorkflow[hidden]{display:none!important}
+.card[hidden],#nativeWorkflow[hidden],.settings-apply-device[hidden],#settingsApplyDeviceNotice[hidden]{display:none!important}
+.settings-apply-device{margin-top:14px;padding-top:12px;border-top:1px solid var(--ds-hairline,var(--line));max-width:100%;overflow-wrap:anywhere}
+.settings-apply-device .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.settings-apply-device .ready-change{margin-top:8px;padding:10px 12px;border:1px solid var(--ds-edge,var(--line));border-radius:var(--ds-radius-m,10px);background:var(--ds-surface-2,var(--control))}
+.settings-apply-device .ready-change p{margin:0 0 8px}
+.settings-apply-device .ready-change ul{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:8px}
+.settings-apply-device .ready-change li{overflow-wrap:anywhere}
+#settingsApplyDeviceNotice.error{color:var(--bad)}
 @media (max-width: 640px) {
   .lede { display: none; }
   .row { flex-direction: column; align-items: flex-start; }
@@ -94,6 +102,7 @@ input[type=checkbox]{width:22px;height:22px}
     <li><a href="#accounts" data-open="accounts">Accounts<small>Gmail for application replies and how LinkedIn uses your browser</small></a></li>
     <li><a href="#materials" data-open="materials">Résumé and materials<small>Your résumé, work samples and other materials</small></a></li>
     <li><a href="/api/career-hunter/saved-answers-ui" id="savedAnswersLink">Saved answers<small>Answers Career may give on an employer’s form, and the ones you kept</small></a></li>
+    <li><a href="#refresh" id="applyDeviceLink">Computer for applying<small>Choose which connected computer Career applies from</small></a></li>
   </ul>
   <button type="button" class="ck-tertiary" id="sectionBack">‹ Settings</button>
 
@@ -200,9 +209,11 @@ input[type=checkbox]{width:22px;height:22px}
     <h2>Job preparation &amp; submission</h2>
     <p class="hint" id="operationModeStatus" role="status">Checking available automation controls…</p>
     <div id="nativeWorkflow" hidden>
-      <p class="hint">Nightly matching refreshes your fits. In My jobs, press <b>Prepare application</b> on a job to write its résumé and cover letter with you. On its Send step, <b>Open the employer’s form</b>, apply, and press <b>I applied</b>; with a computer connected, <b>Send it for me from my computer</b> is offered there too, using the connected device you choose in <a href="/cockpit/?app=job-apply" target="_top">Job Apply</a>. Email updates watch for replies to the applications you have recorded.</p>
+      <p class="hint">Nightly matching refreshes your fits. In My jobs, press <b>Prepare application</b> on a job to write its résumé and cover letter with you. On its Send step, <b>Open the employer’s form</b>, apply, and press <b>I applied</b>; with a computer connected, <b>Send it for me from my computer</b> is offered there too, using the connected device you choose below or in <a href="/cockpit/?app=job-apply" target="_top">Job Apply</a>. Email updates watch for replies to the applications you have recorded.</p>
       <a class="btn" href="/api/career-hunter/board-native">Open My jobs</a>
     </div>
+    <section class="settings-apply-device" id="settingsApplyDevice" aria-label="The computer Career applies from" hidden></section>
+    <p class="hint" id="settingsApplyDeviceNotice" role="status" aria-live="polite" hidden></p>
   </div>
 
   <div class="card" id="legacyDigest" data-section="keys" hidden>
@@ -752,6 +763,8 @@ refreshNightlyJob();
 refreshMailJob();
 refreshTargets();
 </script>
+<script src="/api/career-hunter/static/career-submit.js"></script>
+<script src="/api/career-hunter/static/career-apply-ready.js"></script>
 <script src="/api/career-hunter/static/career-workflow-settings.js"></script>
 <script src="/api/career-hunter/static/career-settings-support.js"></script>
 <script src="/api/career-hunter/static/career-job-actions.js"></script>

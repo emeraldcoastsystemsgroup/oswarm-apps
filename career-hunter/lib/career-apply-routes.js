@@ -26,6 +26,7 @@
  * 25 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.17 (the quality plan of 2026-11-30, item 4, AI question analysis): every approval (a job approved here, by Fill in several or put back by Answers to review) also asks Career's specialist, in the background, to read the person's record for the questions forms ask that nothing they recorded settles at that job (career-answers-review-routes readForApproval: at most six, never while another Career run of theirs holds their store), so the next packet carries what the reading found before the form opens; a failure is logged and the approval stands. Where a direct answer the reading gave while the form was open came from (why, rule analysis-direct) is the reading's own words.
  * 26 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39 (CHANGELOG.md 274; the owner on production, 2026-12-04: Approve and start said "Career is writing them again now; approve it once they are new" on every press and nothing was written again): a refusal that wrote first is answered 200 {ok:false, refused:true, error, code, documents}, because the kernel publishes none of a Career request's store writes when the request answers 400 or above (crates/host-process/src/host/career.rs). That is the documents check's refusals on POST /apply-runs, whose sentence now names the job (documentsCheck.said, documents.job), and a start refused after Go on bound a ticket or published the next attempt (startAfterWrite). The wrapper's words for a failure it does not know no longer say the approval is kept: nothing of that request is.
  * 27 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (CHANGELOG.md 275; the owner, 2026-12-04: "it opens like 10 jobs in 10 tabs. some of them are no longer there. if they are no longer there then we should archive the job or classify it as closed"): every approval (the person's own Approve and start, Fill in several, Apply for me, Answers to review's put-back: all go through approveAndRead) first has Career read the employer's posting (lib/career-posting-check.js), once the packet is the one reviewed and before the documents check writes anything. A posting the site answers as gone is refused with posting_closed, answered under 400 because the refusal moved the job to Removed; POST /apply-runs says it with the job's name. A read that could not tell changes nothing, and the approval's answer carries posting {read:'unread', said} for the screen. A list of approvals hands in its shared allowance of time for these reads (options.postingAllowance, lib/career-apply-batch-routes.js).
+ * 28 | maintainer@emeraldcoastsystemsgroup.com | Refuse approve(), start(), and goOn() for unapplied postings older than 60 days using career-job-age.js.
  */
 'use strict';
 const {Router}=require('express'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -45,7 +46,7 @@ const {createCareerToolFileHandler}=require('../routes/career-surface-routes');
 const answersReview=require('./career-answers-review-routes'),documentsCheck=require('./career-documents-check'),regenRoutes=require('./career-regenerate-routes');
 const applyQuality=require('./career-apply-quality');
 const settleLive=require('./career-apply-settle'),batch=require('./career-apply-batch'),paused=require('./career-apply-paused'),rules=require('./career-apply-record-rules');
-const analysis=require('./career-answers-analysis'),postingCheck=require('./career-posting-check');
+const analysis=require('./career-answers-analysis'),postingCheck=require('./career-posting-check'),jobAge=require('./career-job-age');
 const logger=createChildLogger({module:'career-apply-routes'});
 const DONE=['applied','interview','offer','rejected'],MAX_DOCUMENT=350000,MAX_RECORD=4*1024*1024;
 const LIMITS={wall_ms:2*60*60*1000,output_tokens:16000,artifact_bytes:12*1024*1024};
@@ -68,7 +69,7 @@ async function wordResume(folder,dir){
 function postingRow(sub,id){
  if(!Number.isSafeInteger(id)||id<1)fail('invalid_posting','Select one job.',400);
  const db=openUserDb(sub);if(!db)fail('no_data','Prepare an application first.',404);
- try{return db.prepare(`SELECT p.id,p.title,p.url,p.active,p.ats_job_id AS atsJobId,p.location,p.lat,p.lon,p.remote,c.name AS company,c.ats_type AS atsType,c.ats_token AS atsToken,s.status,s.resume_path,s.cover_path,s.generated_at,
+ try{return db.prepare(`SELECT p.id,p.title,p.url,p.active,p.posted_date,p.posted_at,p.first_seen_at,p.ats_job_id AS atsJobId,p.location,p.lat,p.lon,p.remote,c.name AS company,c.ats_type AS atsType,c.ats_token AS atsToken,s.status,s.applied_at,s.resume_path,s.cover_path,s.generated_at,
   p.city AS jobCity,p.state AS jobState,substr(p.description,1,200000) AS description,p.salary_min AS salaryMin,p.salary_max AS salaryMax,p.salary_currency AS salaryCurrency,
   p.salary_period AS salaryPeriod,p.salary_raw AS salaryRaw,p.salary_source AS salarySource
   FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id JOIN corpus.companies c ON c.id=p.company_id WHERE s.posting_id=?`).get(id);}finally{db.close();}
@@ -150,7 +151,9 @@ async function approve(dir,sub,body,{waitMs,by,posting}={}){
  if(Object.keys(body||{}).some(key=>!['postingId','packetDigest','approved'].includes(key)))fail('invalid_request','Only the job and the exact packet you reviewed are accepted.',400);
  // Applications paused: no job is approved, by the person or anything of Career's, before anything else is read.
  paused.assertOff(dir);
- const found=await material(sub,Number(body?.postingId)),built=packet.build(found);
+ const found=await material(sub,Number(body?.postingId));
+ if(jobAge.isArchivedByAge(found.posting))fail(jobAge.ARCHIVED_BY_AGE_CODE,jobAge.ARCHIVED_BY_AGE_MESSAGE,410);
+ const built=packet.build(found);
  if(body.approved!==true||body.packetDigest!==built.packetDigest)fail('packet_review_required','Review this job, its documents and the facts Career may type before approving.',428);
  // Before any document is written again for it: the employer's site still serves the posting, by Career's own read.
  const read=posting?await posting(found.posting):null;
@@ -208,9 +211,15 @@ async function bind(dir,id,tickets,sub){
  * never started again; a lost acknowledgement retries the same bytes. Nothing starts while Applications paused is on.
  * @returns {Promise<object>}
  */
-async function start(dir,id,tickets){
+/** Refuse starting or resuming an unapplied posting that has crossed the 60-day archive limit. */
+function assertNotArchivedByAge(sub,postingId){
+ if(!sub||!Number.isSafeInteger(postingId)||postingId<1)return;
+ const row=postingRow(sub,postingId);
+ if(row&&jobAge.isArchivedByAge(row))fail(jobAge.ARCHIVED_BY_AGE_CODE,jobAge.ARCHIVED_BY_AGE_MESSAGE,410);
+}
+async function start(dir,id,tickets,sub){
  const run=runs.get(dir,id),attempt=run.attempts.at(-1);
- if(!attempt?.workId)paused.assertOff(dir);
+ if(!attempt?.workId){paused.assertOff(dir);assertNotArchivedByAge(sub,run.postingId);}
  if(!attempt)fail('input_unavailable','The approved input is unavailable.');
  if(attempt.workId||['submitted','stopped','not_seen'].includes(run.status))return {ok:true,run:runs.publicRun(run)};
  if(!run.nativeTicketId)fail('ticket_not_bound','Save the application ticket before starting.');
@@ -247,16 +256,17 @@ async function goOn(dir,id,tickets,sub){
  const run=runs.get(dir,id),last=run.attempts.at(-1);
  if(run.replacedBy)fail('run_replaced',REPLACED_RUN);
  paused.assertOff(dir);
+ assertNotArchivedByAge(sub,run.postingId);
  if(last&&!last.workId&&run.status==='approved'){
   // A refused start (no Job Apply computer chosen) fails the run's ticket in the kernel: a fresh ticket carries the same approved input.
-  if(run.nativeTicketId&&await ticketEnded(tickets,run.nativeTicketId)){runs.update(dir,id,{nativeTicketId:null});await bind(dir,id,tickets,sub);return startAfterWrite(dir,id,tickets);}
-  return start(dir,id,tickets);
+  if(run.nativeTicketId&&await ticketEnded(tickets,run.nativeTicketId)){runs.update(dir,id,{nativeTicketId:null});await bind(dir,id,tickets,sub);return startAfterWrite(dir,id,tickets,sub);}
+  return start(dir,id,tickets,sub);
  }
  if(!['paused','failed'].includes(run.status)||!last?.workId)fail('run_not_paused','This application is not paused.');
  if(Date.parse(run.expiresAt)<=Date.now())fail('approval_expired','This approval ended. Review the application again.');
  const {requestDigest,...bound}=runs.snapshot(dir,id,last.n),next={...bound,attempt:last.n+1};
  runs.publish(dir,id,{...next,requestDigest:queue.jsonDigest(next)});runs.update(dir,id,{status:'approved',reason:''});
- return startAfterWrite(dir,id,tickets);
+ return startAfterWrite(dir,id,tickets,sub);
 }
 /**
  * @description Start a run after this request already wrote for it (a fresh ticket bound, or its next attempt published).
@@ -264,8 +274,8 @@ async function goOn(dir,id,tickets,sub){
  * drops every store write of a request answered 400 or above, and each Go on would bind another ticket for nothing.
  * @returns {Promise<object>}
  */
-async function startAfterWrite(dir,id,tickets){
- try{return await start(dir,id,tickets);}
+async function startAfterWrite(dir,id,tickets,sub){
+ try{return await start(dir,id,tickets,sub);}
  catch(error){if(error instanceof queue.SubmissionError)error.kept=true;throw error;}
 }
 function kept(dir,name){
@@ -386,7 +396,7 @@ function createCareerApplyRoutes(ctx){
  }));
  const empty=req=>{if(Object.keys(req.body||{}).length)fail('invalid_request','Select only this application.',400);};
  router.post('/apply-runs/:id/bind',run(async(req,res,sub,dir)=>{empty(req);res.json(await bind(dir,req.params.id,ctx.ticketService,sub));}));
- router.post('/apply-runs/:id/start',run(async(req,res,_sub,dir)=>{empty(req);res.json(await start(dir,req.params.id,ctx.ticketService));}));
+ router.post('/apply-runs/:id/start',run(async(req,res,sub,dir)=>{empty(req);res.json(await start(dir,req.params.id,ctx.ticketService,sub));}));
  router.post('/apply-runs/:id/go-on',run(async(req,res,sub,dir)=>{empty(req);res.json(await goOn(dir,req.params.id,ctx.ticketService,sub));}));
  router.post('/apply-runs/:id/sync',run(async(req,res,sub,dir)=>{empty(req);const saved=runs.get(dir,req.params.id);
   res.json({ok:true,run:await applySync.sync(dir,req.params.id,ctx.ticketService,writers(ctx,sub,dir,saved))});}));

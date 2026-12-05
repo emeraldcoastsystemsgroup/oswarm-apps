@@ -20,6 +20,7 @@ reconciled with the closed counts the source reads reported.
 
 CHANGE LOG
 1 | maintainer@emeraldcoastsystemsgroup.com | Record each job a complete read stops listing with its time and read, keep a re-keyed job as the same job, count ambiguous matches as possible re-keys, and write a receipt per full pull. 21,639 jobs closed on 2026-11-12 and nobody could say how many were real closures.
+2 | maintainer@emeraldcoastsystemsgroup.com | Add archive_stale_postings(conn, max_age_days=60) to deactivate corpus postings older than 60 days without touching applied user_signals history, and run it during nightly write_receipt.
 """
 from __future__ import annotations
 
@@ -33,6 +34,7 @@ from . import config, db
 # Per-job records older than this are removed when a receipt is written; receipts beyond the newest RECEIPTS_KEPT too.
 RETAIN_DAYS = 90
 RECEIPTS_KEPT = 60
+MAX_ACTIVE_AGE_DAYS = 60
 # The listing a re-keyed job takes from its new row. Never id, company or first-seen (it is the same job), and never a
 # person's columns, which the legacy single-file table keeps on the same row.
 LISTING = ("ats_job_id", "title", "location", "remote", "department", "url", "description", "posted_at", "posted_date",
@@ -220,10 +222,42 @@ def receipt(conn, started_at, resumes=0):
     return {"pullStartedAt": started_at, "writtenAt": db.now(), "resumes": resumes, "totals": totals, "sources": sources}
 
 
+def archive_stale_postings(conn, max_age_days: int = MAX_ACTIVE_AGE_DAYS) -> int:
+    """Deactivate corpus postings whose effective posted date is strictly older than max_age_days.
+
+    Uses COALESCE(NULLIF(posted_date, ''), date(first_seen_at)) so postings without a site date fall back to
+    first_seen_at. Never touches user_signals or applied application history.
+    """
+    days = max(1, int(max_age_days))
+    corpus = db.corpus_table()
+    if config.POSTGRES:
+        cur = conn.execute(
+            f"UPDATE {corpus} SET active = FALSE "
+            f"WHERE active = TRUE "
+            f"AND COALESCE(posted_date, (first_seen_at AT TIME ZONE 'UTC')::date) IS NOT NULL "
+            f"AND COALESCE(posted_date, (first_seen_at AT TIME ZONE 'UTC')::date) < ((now() AT TIME ZONE 'UTC')::date - %s)",
+            (days,),
+        )
+        return int(cur.rowcount or 0)
+    # Plain sqlite3.connect(corpus_path) holds postings_corpus on main rather than attached corpus.
+    has_attached = conn.execute(
+        "SELECT 1 FROM pragma_database_list WHERE name = 'corpus'"
+    ).fetchone() is not None
+    target = "corpus.postings_corpus" if has_attached else "postings_corpus"
+    eff = "COALESCE(NULLIF(posted_date, ''), date(first_seen_at))"
+    cur = conn.execute(
+        f"UPDATE {target} SET active = 0 "
+        f"WHERE active = 1 AND {eff} IS NOT NULL AND {eff} < date('now', ?)",
+        (f"-{days} days",),
+    )
+    return int(cur.rowcount or 0)
+
+
 def write_receipt(started_at, resumes=0):
     """Keep the receipt of the pull that started at `started_at` in the corpus it publishes with, and print its line."""
     with db.connect() as conn:
         ensure(conn)
+        archive_stale_postings(conn)
         made = receipt(conn, started_at, resumes)
         kept = table("closure_receipts")
         conn.execute(f"DELETE FROM {kept} WHERE pull_started_at=?", (started_at,))

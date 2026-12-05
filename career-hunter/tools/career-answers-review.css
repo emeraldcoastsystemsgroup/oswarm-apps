@@ -1,0 +1,77 @@
+/* CHANGE LOG
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: dedicated stylesheet for Answers to review enhancements (general canonical prompt with subtle form-wording note, grounded proposal banner with 1-line reason, searchable option filter for long dropdowns >8 options, multi-select checkboxes, mobile 390px/412px zero-overflow layout).
+ */
+.ar-form-wording {
+  margin: -6px 0 10px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ds-ink-2);
+}
+.ar-proposal {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--ds-accent) 40%, var(--ds-edge));
+  border-left: 4px solid var(--ds-accent);
+  border-radius: var(--ds-radius-m);
+  background: color-mix(in srgb, var(--ds-accent) 8%, var(--ds-surface));
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ds-ink);
+}
+.ar-proposal b {
+  font-weight: 700;
+}
+.ar-proposal-reason {
+  color: var(--ds-ink-2);
+}
+.ar-filter-wrap {
+  margin: 0 0 8px;
+}
+.ar-filter {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--ds-line-control);
+  border-radius: var(--ds-radius-m);
+  background: var(--ds-surface);
+  color: var(--ds-ink);
+  font: inherit;
+  font-size: 14px;
+}
+.ar-filter:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+.ar-choices-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+label.ar-choice[hidden] {
+  display: none;
+}
+label.ar-choice[data-proposed="true"] {
+  border-color: var(--ds-accent);
+  background: color-mix(in srgb, var(--ds-accent) 8%, var(--ds-surface));
+}
+label.ar-choice span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ar-filter-empty {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--ds-ink-2);
+}
+@media (max-width: 640px) {
+  .ar-choices-list {
+    max-height: 320px;
+  }
+  .ar-filter {
+    min-height: 48px;
+  }
+}

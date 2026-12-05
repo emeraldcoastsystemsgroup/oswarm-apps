@@ -363,7 +363,7 @@ test('1440: New matches is the list it was, with Save and Not interested on ever
     }
     const first = page.locator('.job-row[data-job-id="101"]');
     assert.match(await first.innerText(), /Staff Site Reliability Engineer, Developer Infrastructure and Tooling\s+Invented Employer 01\s+\$120,000–\$150,000 \/ year/);
-    assert.match(await first.innerText(), /AI fit 95/); assert.match(await first.innerText(), /Posted 2026-11-28/);
+    assert.match(await first.innerText(), /AI fit 95/); assert.match(await first.innerText(), /posted (?:\d+ days? ago|today)/i);
     assert.match(await page.locator('.job-row[data-job-id="102"]').innerText(), /Pay estimate unavailable/, 'the list says what it said');
     for (const id of ['keywordSearch', 'searchModes', 'filters']) assert.equal(await page.locator('#' + id).isVisible(), true, id);
     assert.equal(await page.locator('#requestState').innerText(), '6 shown');

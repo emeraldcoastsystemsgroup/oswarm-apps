@@ -7,6 +7,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Guard the corpus-only browse feed against a real SQLite corpus built from the engine's own schema.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Require title/description keywords from the main box, preserve independent advanced filters on employer matches, and exercise the legacy fallback.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0 (1ed0e62 Item B): seed browse fixture dates relative to today within the 60-day active archive window.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | T22: an employer name nobody in the corpus has answers an empty page at once and reads no posting; a known one filters postings by company id; more than EMPLOYER_ID_LIMIT matching employers keep the name match. Before, the name was matched after the postings join, so an unknown employer scanned the corpus (about ten seconds on production, then a failure).
  */
 /**
@@ -53,6 +54,9 @@ let workDir;
 let db;
 
 /** Insert one posting plus its company, keyed so the fixture reads like the live corpus. */
+const dayAgo = (days) => new Date(Date.now() - days * 86400_000).toISOString().slice(0, 10);
+const tsAgo = (days) => `${dayAgo(days)}T00:00:00Z`;
+
 function seed(rows) {
   const company = db.prepare(
     'INSERT OR IGNORE INTO corpus.companies (id,name,industry) VALUES (?,?,?)',
@@ -67,8 +71,8 @@ function seed(rows) {
     company.run(r.companyId, r.company, r.industry ?? 'Software');
     posting.run(
       r.id, r.companyId, `ats-${r.id}`, r.title, r.description ?? '', r.location ?? 'Remote',
-      r.url ?? `https://example.test/${r.id}`, r.postedDate ?? '2026-08-01',
-      r.firstSeen ?? '2026-08-01T00:00:00Z', r.state ?? 'FL', r.remote ?? 0,
+      r.url ?? `https://example.test/${r.id}`, r.postedDate ?? dayAgo(10),
+      r.firstSeen ?? tsAgo(10), r.state ?? 'FL', r.remote ?? 0,
       r.jobType ?? 'full-time', r.targetRole ?? 1, r.salaryMin ?? null, r.salaryMax ?? null,
       r.salaryMin != null || r.salaryMax != null ? 'USD' : null,
       r.salaryMin != null || r.salaryMax != null ? 'year' : null,
@@ -85,14 +89,14 @@ before(() => {
   db.exec(`ATTACH DATABASE '${corpusFile}' AS corpus`);
   db.exec(corpusSchema());
   seed([
-    { id: 1, companyId: 10, company: 'Northwind', title: 'Staff Platform Engineer', firstSeen: '2026-08-10T00:00:00Z', salaryMin: 190000, salaryMax: 240000, remote: 1, postedDate: '2026-08-09' },
-    { id: 2, companyId: 11, company: 'Acme Robotics', title: 'Senior SRE', firstSeen: '2026-08-09T00:00:00Z', salaryMax: 210000, state: 'CA', postedDate: '2026-08-08' },
-    { id: 3, companyId: 10, company: 'Northwind', title: 'Data Analyst', firstSeen: '2026-08-08T00:00:00Z', salaryMax: 120000, postedDate: '2026-06-01' },
+    { id: 1, companyId: 10, company: 'Northwind', title: 'Staff Platform Engineer', firstSeen: tsAgo(5), salaryMin: 190000, salaryMax: 240000, remote: 1, postedDate: dayAgo(6) },
+    { id: 2, companyId: 11, company: 'Acme Robotics', title: 'Senior SRE', firstSeen: tsAgo(6), salaryMax: 210000, state: 'CA', postedDate: dayAgo(7) },
+    { id: 3, companyId: 10, company: 'Northwind', title: 'Data Analyst', firstSeen: tsAgo(7), salaryMax: 120000, postedDate: dayAgo(35) },
     // The trap: "platform" appears ONLY in the description. A title-only search must not match it.
-    { id: 4, companyId: 12, company: 'Contoso', title: 'Office Manager', description: 'Support our platform engineering org.', firstSeen: '2026-08-07T00:00:00Z' },
+    { id: 4, companyId: 12, company: 'Contoso', title: 'Office Manager', description: 'Support our platform engineering org.', firstSeen: tsAgo(8) },
     // Out of lane, and inactive — neither may appear in a default browse.
-    { id: 5, companyId: 12, company: 'Contoso', title: 'Platform Intern', targetRole: 0, firstSeen: '2026-08-11T00:00:00Z' },
-    { id: 6, companyId: 11, company: 'Acme Robotics', title: 'Platform Engineer (closed)', active: 0, firstSeen: '2026-08-12T00:00:00Z' },
+    { id: 5, companyId: 12, company: 'Contoso', title: 'Platform Intern', targetRole: 0, firstSeen: tsAgo(4) },
+    { id: 6, companyId: 11, company: 'Acme Robotics', title: 'Platform Engineer (closed)', active: 0, firstSeen: tsAgo(3) },
   ]);
 });
 
@@ -310,7 +314,7 @@ test('the full-text index FOLLOWS the corpus — a new posting is searchable at 
     `INSERT INTO corpus.postings_corpus
        (id, company_id, ats_job_id, title, description, first_seen_at, active, target_role)
      VALUES (900, 10, 'ats-900', 'Hydrographic Surveyor', 'Operates multibeam sonar.',
-             '2026-08-12T00:00:00Z', 1, 0)`,
+             '${tsAgo(3)}', 1, 0)`,
   ).run();
   try {
     assert.deepEqual(titles(browse.fetchBrowsePage(db, { q: 'hydrographic' })),
@@ -496,7 +500,7 @@ test('the employer half of the simple box is a UNION, never an OR beside the mat
 
 test('indexed browsing continues past 2000 postings with stable date ties',()=>{
   db.exec('BEGIN');try{
-    const insert=db.prepare("INSERT INTO corpus.postings_corpus(id,company_id,ats_job_id,title,description,active,first_seen_at) VALUES(?,10,?,'Continuation fixture','Continuation fixture',1,'2026-01-01')");
+    const insert=db.prepare(`INSERT INTO corpus.postings_corpus(id,company_id,ats_job_id,title,description,active,first_seen_at) VALUES(?,10,?,'Continuation fixture','Continuation fixture',1,'${dayAgo(15)}')`);
     for(let i=10000;i<13000;i++)insert.run(i,'continuation-'+i);
     const all=[];for(let page=1;page<=15;page++){const result=browse.fetchBrowsePage(db,{q:'continuation',per:'200',page:String(page)});assert.equal(result.capped,false);assert.equal(result.jobs.length,200);all.push(...result.jobs.map(r=>r.id));}
     assert.equal(new Set(all).size,3000);assert.equal(browse.fetchBrowsePage(db,{q:'continuation',per:'200',page:'16'}).exhausted,true);
@@ -512,7 +516,7 @@ test('sort=salary ranks annual USD roles ahead of raw non-USD figures such as NV
          (id, company_id, ats_job_id, title, description, location, url, posted_date, first_seen_at,
           state, remote, job_type, target_role, salary_min, salary_max, salary_currency, salary_period, active)
        VALUES (990, 99, 'nv-inr-990', 'Senior GPU Systems Engineer', 'CUDA platform role in Bengaluru',
-               'Bengaluru, India', 'https://example.test/nv-990', '2026-08-10', '2026-08-10T00:00:00Z',
+               'Bengaluru, India', 'https://example.test/nv-990', '${dayAgo(5)}', '${tsAgo(5)}',
                NULL, 0, 'fte', 1, 1200000, 1600000, 'INR', 'year', 1)`,
     ).run();
     const feedTitles = titles(browse.fetchBrowsePage(db, { sort: 'salary' }));

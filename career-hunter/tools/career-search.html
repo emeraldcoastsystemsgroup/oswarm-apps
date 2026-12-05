@@ -18,6 +18,7 @@
   sort / page.
 
   CHANGE LOG
+  59 | maintainer@emeraldcoastsystemsgroup.com | Render "posted N days ago" age on every Find jobs card using posted_age_label with posted_date/first_seen_at fallback.
   58 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-CONCURRENT (Roger, 2026-11-25: "when im batch running resumes and trying to look for jobs i cant post them .. hit save... ect.."): Save on a job waits while a résumé is being written and saves by itself (tools/career-pending-writes.js, loaded by the page frame). The account's copy of the last search (remember, adopt) is kept on a best-effort basis as before, as batch work, so a search does not show a waiting line; saving or removing a named search is the person's own change and waits like Save. Guard: tests/career-concurrent-writes-browser.test.mjs.
   56 | maintainer@emeraldcoastsystemsgroup.com | G7 adds honest deterministic title-first ordering, preserving chosen sorts and disclosing bounded fallback samples.
   55 | maintainer@emeraldcoastsystemsgroup.com | G17: default fresh phone searches to20 results, retain chosen sizes, show returned ranges and actual card counts, and keep secondary actions in one44px More menu.
@@ -652,13 +653,26 @@ function openJobMenu(trigger){
   menu.querySelector('button')?.focus();
 }
 
+function postedAgeLabel(j){
+  if (typeof j?.posted_age_label === 'string' && j.posted_age_label.trim()) return j.posted_age_label.trim();
+  const raw = j?.posted_date || j?.posted_at || j?.first_seen_at;
+  if (typeof raw !== 'string' || !raw.trim()) return '';
+  const day = /^\d{4}-\d{2}-\d{2}/.test(raw.trim()) ? raw.trim().slice(0, 10) : '';
+  const postedMs = day ? Date.parse(day + 'T00:00:00Z') : Date.parse(raw.trim());
+  if (!Number.isFinite(postedMs)) return '';
+  const todayUtc = Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
+  const postedUtc = Date.parse(new Date(postedMs).toISOString().slice(0, 10) + 'T00:00:00Z');
+  const days = Math.max(0, Math.round((todayUtc - postedUtc) / 86400000));
+  return days === 0 ? 'posted today' : days === 1 ? 'posted 1 day ago' : 'posted ' + days + ' days ago';
+}
+
 function jobCard(j){
-  const pay = salary(j);
+  const pay = salary(j), age = postedAgeLabel(j);
   const bits = [
     pay ? '<span class="pay">' + esc(pay) + (['heuristic', 'ai_estimated', 'bls_estimated'].includes(j.salary_source) ? ' · estimate' : '') + '</span>' : '<span title="'+esc(j.salary_estimate_unavailable||'Employer pay unavailable')+'">Pay estimate unavailable</span>',
     j.location ? '<span>' + esc(j.location) + '</span>' : '',
     typeof j.distance_miles === 'number' ? '<span>' + esc(j.distance_miles.toFixed(1)) + ' mi · approximate</span>' : '',
-    j.posted_date ? '<span>posted ' + esc(String(j.posted_date).slice(0, 10)) + '</span>' : '',
+    age ? '<span class="job-age" data-job-age>' + esc(age) + '</span>' : '',
     j.industry ? '<span>' + esc(j.industry) + '</span>' : '',
   ].filter(Boolean).join('');
   return '<div class="job" id="job-' + esc(j.id) + '" tabindex="-1">'

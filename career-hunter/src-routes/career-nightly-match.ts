@@ -5,6 +5,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Bound successful passes to the corpus's 18:00 Chicago refresh cycle, so midday catch-up never consumes the coming evening's publication.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | A failed pass logs the engine's error type: six days of failures had said only "code 1".
  * 4 | maintainer@emeraldcoastsystemsgroup.com | A receipt names the match that wrote it, so a match that reaches more jobs runs once without waiting for the next publication.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Pass CH_MAX_ACTIVE_AGE_DAYS=60 into nightly matching runs and archive stale (>60d) corpus postings when the corpus is writable.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Settled nightly scoring (career-nightly-settled.ts), only when the installation sets CAREER_NIGHTLY_SETTLE=1: the run carries its settings to the engine, its version-2 receipt says what was scored, left undecided, unreadable, failed and not reached, and a night stopped by its run's time is continued by the next half-hourly check while the night's time and limit remain. Without the setting the pass, its command inputs and its receipt are exactly 1.63.0's; a version-2 receipt left from a night with the setting on is read as a finished night.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.62.2: the cycle starts at the installation's own pull time, from the per-package setting CAREER_INGEST_CRON (plain daily "minute hour * * *", Chicago), else 18:00. A pull moved to 01:00 published at 06:01 and the half-hourly check called it the previous evening's cycle, so 3,446 new jobs waited a day unmatched.
  */
@@ -20,6 +21,7 @@ import {
   type NightlySettledSettings, type SettledContinuation, type SettledReceipt,
 } from './career-nightly-settled';
 
+const jobAge = require('../lib/career-job-age');
 const logger = createChildLogger({ module: 'career-nightly-match' });
 export const NIGHTLY_MATCH_LIMIT = 50;
 export const NIGHTLY_MATCH_FILE = 'nightly-match-success.json';

@@ -39,7 +39,7 @@ test('the setting is off by default, keeps its choices only, and switching it on
 });
 
 test('best fit first; among equal fits the newest posting first, by its first-seen day when it gives no date', () => {
-  const { picked } = choose([job(1, 'A', 'Office Manager', 80, '2026-11-20'), job(2, 'B', 'Office Manager', 90, '2026-10-01'), job(3, 'C', 'Office Manager', 90, '2026-11-25'),
+  const { picked } = choose([job(1, 'A', 'Office Manager', 80, '2026-11-20'), job(2, 'B', 'Office Manager', 90, '2026-10-25'), job(3, 'C', 'Office Manager', 90, '2026-11-25'),
     job(4, 'D', 'Office Manager', 90, null, { first_seen_at: '2026-11-27T10:00:00Z' }), job(5, 'E', 'Office Manager', null, '2026-11-28'), job(6, 'F', 'Office Manager', 90, '2026-11-25')]);
   assert.deepEqual(ids(picked), [4, 3, 6, 2, 1, 5], 'an equal fit and day keep the job id order; a job with no fit is last');
 });

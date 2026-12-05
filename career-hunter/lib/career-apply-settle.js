@@ -3,10 +3,11 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.13 (Coinbase's Greenhouse form, 2026-11-29 and 30: its Employment block's Company name, Title, Start date month and End date month waited on cards, and its End date year took the education rule's graduation year): a card may carry its entry, the block of a repeated section its box sits in (the kernel's run reads it: the section's words, the block's place, how many blocks the page shows, the labels of its boxes; one out of its closed shape refuses the card). Such a box of an Employment or Education block is answered by the block's place in the person's own record (career-apply-record-history.js settle), before and instead of Saved answers, whose words every block shares, or is none for the person; a box of any other block takes the record and Saved answers as before, and one the page does not require (the kernel asks the record about it, never the person) only its place. An answer by a block's place is not kept in Answers to review or the question bank: three blocks ask "Company name" in the same words, and an answer kept by words would be given to every block. A card without an entry is answered exactly as before.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.15 (the quality plan of 2026-11-30, item 2: 13 cards reached the owner only because another Career run held his store when the form asked, and the kernel's busy answer stood in for the record's). The answer reads only and writes nothing: the kernel asks the route as a read of the person's published files (kernel host career.rs), so it never waits on, or meets, a document run that holds their store. What it kept before it answered (the answer listed under Answers to review's Answered automatically, the question in the question bank) is kept when Career reads the run's end instead (career-apply-sync.js bookRecordAnswers, from the kernel's own record of each card the record answered, from: record:<rule>), so the person still sees and can change every answer. It also matches by meaning (career-answers-settle with the run's employer, its job and the model's judgements, career-answers-meaning.js), and a Saved answer to a question about another employer itself is never this one's (career-apply-written forJob with the run's company).
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.17 (the quality plan of 2026-11-30, item 4): the answer may also be the direct answer Career's reading of the person's record keeps for the question (career-answers-analysis.js reader, the rule analysis-direct, the settle chain's last step): only a reading already kept, checked again against the record as it is now, so the form's question never waits on a model; an inference is never typed here.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: passes the general answer bucket (career-answers-bucket.js read(dir)) to settleOf.settle() on the fast read-only path and preserves card.multiple on cardOf().
  */
 'use strict';
 const runs=require('./career-apply-runs'),answers=require('./career-apply-answers'),kinds=require('./career-answers-kinds');
-const settleOf=require('./career-answers-settle'),meaning=require('./career-answers-meaning');
+const settleOf=require('./career-answers-settle'),meaning=require('./career-answers-meaning'),bucket=require('./career-answers-bucket');
 const recordPerson=require('./career-apply-record-person'),codes=require('./career-apply-codes'),{cardId}=require('./career-apply-sync');
 const written=require('./career-apply-written'),history=require('./career-apply-record-history'),analysis=require('./career-answers-analysis');
 
@@ -31,7 +32,7 @@ function cardOf(card){
  if(!text||text.length>MAX_QUESTION||!options||options.length>MAX_OPTIONS||!options.every(option=>typeof option==='string'&&plain(option)&&option.length<=MAX_OPTION))return null;
  if(!CARD.test(card.id||'')||!QUESTION.test(card.questionId||'')||(card.kind!==undefined&&!kinds.KINDS.includes(card.kind)))return null;
  const entry=card.entry==null?null:history.entryOf(card.entry);if(card.entry!=null&&!entry)return null;
- return {id:card.id,text,questionId:card.questionId,kind:card.kind||'',options:options.map(plain),slot:typeof card.slot==='string'&&card.slot?card.slot:null,
+ return {id:card.id,text,questionId:card.questionId,kind:card.kind||'',options:options.map(plain),multiple:card.multiple===true,slot:typeof card.slot==='string'&&card.slot?card.slot:null,
   required:card.required!==false,entry};
 }
 /**
@@ -59,7 +60,7 @@ function asked(dir,body,now){
 async function fromRecord(sub,dir,run,card,deps){
  const kind=kinds.kindOf(card.text,card.options);
  if(card.slot||kind==='check'||kind==='month')return null;
- const question={key:null,text:card.text,options:card.options,ids:[card.questionId],kind};
+ const question={key:null,text:card.text,options:card.options,multiple:card.multiple===true,ids:[card.questionId],kind};
  const person=await recordPerson.forJob(sub,dir,run.postingId,deps);
  // A box of one block of an Employment or Education section: the record's role or school in the block's place, or the
  // person's; never a saved answer by its words, which every block shares. A box the page does not require is asked only so.
@@ -69,7 +70,7 @@ async function fromRecord(sub,dir,run,card,deps){
  }
  // A written or pay answer only for the jobs it was given for, an employer's own only there, as every approval's packet.
  // Career's kept reading of the record too (a direct answer only), never a model call while the form waits.
- const ctx={employer:run.company||'',postingId:run.postingId,judgements:meaning.judged(dir),reading:analysis.reader(dir)};
+ const ctx={employer:run.company||'',postingId:run.postingId,judgements:meaning.judged(dir),reading:analysis.reader(dir),buckets:bucket.read(dir)};
  return settleOf.settle(question,person,written.forJob(answers.read(dir),run.postingId,run.company||''),null,ctx);
 }
 /**

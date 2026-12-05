@@ -18,6 +18,7 @@ exports.startNightlyMatching = startNightlyMatching;
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Bound successful passes to the corpus's 18:00 Chicago refresh cycle, so midday catch-up never consumes the coming evening's publication.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | A failed pass logs the engine's error type: six days of failures had said only "code 1".
  * 4 | maintainer@emeraldcoastsystemsgroup.com | A receipt names the match that wrote it, so a match that reaches more jobs runs once without waiting for the next publication.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Pass CH_MAX_ACTIVE_AGE_DAYS=60 into nightly matching runs and archive stale (>60d) corpus postings when the corpus is writable.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Settled nightly scoring (career-nightly-settled.ts), only when the installation sets CAREER_NIGHTLY_SETTLE=1: the run carries its settings to the engine, its version-2 receipt says what was scored, left undecided, unreadable, failed and not reached, and a night stopped by its run's time is continued by the next half-hourly check while the night's time and limit remain. Without the setting the pass, its command inputs and its receipt are exactly 1.63.0's; a version-2 receipt left from a night with the setting on is read as a finished night.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.62.2: the cycle starts at the installation's own pull time, from the per-package setting CAREER_INGEST_CRON (plain daily "minute hour * * *", Chicago), else 18:00. A pull moved to 01:00 published at 06:01 and the half-hourly check called it the previous evening's cycle, so 3,446 new jobs waited a day unmatched.
  */
@@ -28,6 +29,7 @@ const career_engine_dispatch_1 = require("./career-engine-dispatch");
 const career_file_transaction_1 = require("./career-file-transaction");
 const logger_1 = require("@/shared/logger");
 const career_nightly_settled_1 = require("./career-nightly-settled");
+const jobAge = require('../lib/career-job-age');
 const logger = (0, logger_1.createChildLogger)({ module: 'career-nightly-match' });
 exports.NIGHTLY_MATCH_LIMIT = 50;
 exports.NIGHTLY_MATCH_FILE = 'nightly-match-success.json';
@@ -55,7 +57,7 @@ function nightlyPublicationCycle(millis, boundary = nightlyPullBoundary()) {
     const get = (key) => Number(parts.find(p => p.type === key)?.value);
     const day = Date.UTC(get('year'), get('month') - 1, get('day'));
     const before = get('hour') * 60 + get('minute') < boundary.hour * 60 + boundary.minute;
-    return new Date(day - (before ? 86400000 : 0)).toISOString().slice(0, 10);
+    return new Date(day - (before ? 86400_000 : 0)).toISOString().slice(0, 10);
 }
 /** Read only the exact caller's bounded regular receipt; corruption never starts more scoring. */
 function readNightlyMatchReceipt(userDir) {
@@ -66,7 +68,7 @@ function readNightlyMatchReceipt(userDir) {
         const r = JSON.parse(fs_1.default.readFileSync(file, 'utf8'));
         const at = Date.parse(r?.completedAt);
         if (!/^\d+:\d+$/.test(r?.corpusVersion) || !Number.isFinite(at)
-            || new Date(at).toISOString() !== r.completedAt || at > Date.now() + 60000)
+            || new Date(at).toISOString() !== r.completedAt || at > Date.now() + 60_000)
             throw new Error('Nightly matching receipt is unavailable.');
         if (r.version === 2 && (0, career_nightly_settled_1.validSettledReceipt)(r))
             return r;
@@ -163,7 +165,7 @@ async function startNightlyMatching(pool, userSub, profile, onSuccess) {
         CH_TITLES: profile.titleTerms.join('\n'), CH_LIMIT: String(exports.NIGHTLY_MATCH_LIMIT), CH_FRESH_DAYS: '7',
         CH_REMOTE_ONLY: profile.remoteOnly ? '1' : '0', CH_NIGHTLY_MATCH: '1', ...inputs,
     }, {
-        slot: 'score', captureStdout: true, timeoutMs: 30 * 60000,
+        slot: 'score', captureStdout: true, timeoutMs: 30 * 60_000,
         onRunStarted: id => { runId = id; },
         onComplete: async (completion) => {
             const receipt = completion.ok ? nightlyReceipt(completion.stdout, decision, settled, inputs) : null;
@@ -194,4 +196,3 @@ async function startNightlyMatching(pool, userSub, profile, onSuccess) {
         return { started: false, reason: 'engine-failed' };
     return { started: true, ...(runId ? { runId } : {}) };
 }
-//# sourceMappingURL=career-nightly-match.js.map

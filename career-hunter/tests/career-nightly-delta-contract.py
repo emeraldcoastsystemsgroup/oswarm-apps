@@ -55,7 +55,7 @@ class Delta(unittest.TestCase):
         self.add()
         with db.connect() as conn:
             db.user_set(conn,2,fit_score=None)
-            conn.execute("UPDATE corpus.postings_corpus SET posted_date=NULL,first_seen_at='2020-01-01' WHERE id=2")
+            conn.execute("UPDATE corpus.postings_corpus SET posted_date=NULL,first_seen_at=datetime('now','-20 days') WHERE id=2")
         with patch.object(score,'score_batch',return_value=(0,0)), patch.object(match,'score_text',wraps=match.score_text) as calls:
             self.run_night()
             self.assertEqual(calls.call_count,1)
@@ -71,7 +71,7 @@ class Delta(unittest.TestCase):
         with db.connect() as conn:
             conn.execute('UPDATE user_signals SET ai_fit_score=NULL WHERE posting_id>2')
             conn.execute("UPDATE user_signals SET status='dismissed' WHERE posting_id=104")
-            conn.execute("UPDATE corpus.postings_corpus SET posted_date='2020-01-01',first_seen_at='2020-01-01' WHERE id=3")
+            conn.execute("UPDATE corpus.postings_corpus SET posted_date=date('now','-20 days'),first_seen_at=datetime('now','-20 days') WHERE id=3")
         with patch.object(score,'_score_one',side_effect=self.worker) as calls:
             for _ in range(4): self.run_night()
             self.assertEqual(sorted(c.args[0]['id'] for c in calls.call_args_list),list(range(3,104)))

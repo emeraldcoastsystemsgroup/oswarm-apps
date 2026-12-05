@@ -1,4 +1,5 @@
 # CHANGE LOG
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Enforce the 60-day active posting age limit in rescore_all, rescore_recent, and rescore_new so postings older than 60 days are never matched or indexed against a résumé.
 # 3 | maintainer@emeraldcoastsystemsgroup.com | Nightly work scores only never-matched nonremoved relationships, including jobs missed by failed nights.
 # -----------------------------------------------------------------------------
 # SEQ | AUTHOR                                    | DESCRIPTION
@@ -66,6 +67,9 @@ def score_text(title: str, description: str, terms: set[str]) -> int:
 # in the native dialect.
 # ═════════════════════════════════════════════════════════════════════════════
 
+MAX_ACTIVE_AGE_DAYS = 60
+
+
 def _active_true() -> str:
     """The `active` predicate for whichever backend is live.
 
@@ -74,6 +78,17 @@ def _active_true() -> str:
     as a hard error rather than coercing it — the query would not run at all. Same
     shape as the on/off pair in db.deactivate_missing()."""
     return "active = TRUE" if config.POSTGRES else "active = 1"
+
+
+def _within_active_age(alias: str = "", max_age_days: int = MAX_ACTIVE_AGE_DAYS) -> str:
+    """Effective posted date within max_age_days (day 60 active, day 61+ archived) for both SQLite and Postgres."""
+    prefix = f"{alias}." if alias else ""
+    days = max(1, int(max_age_days))
+    if config.POSTGRES:
+        eff = f"COALESCE({prefix}posted_date, ({prefix}first_seen_at AT TIME ZONE 'UTC')::date)"
+        return f"({eff} IS NULL OR {eff} >= ((now() AT TIME ZONE 'UTC')::date - {days}))"
+    eff = f"COALESCE(NULLIF({prefix}posted_date, ''), date({prefix}first_seen_at))"
+    return f"({eff} IS NULL OR {eff} >= date('now', '-{days} days'))"
 
 
 def _recent_where(days: int) -> tuple[str, tuple]:
@@ -203,7 +218,7 @@ def rescore_all() -> int:
         # base `career_postings` in postgres — every column read here is objective, so the
         # compat view's two RLS-filtered joins would be dead weight over 1.4M rows.
         sql = (f"SELECT id, title, description FROM {db.read_postings_table()} "
-               f"WHERE {_active_true()}")
+               f"WHERE {_active_true()} AND {_within_active_age()}")
         for r in _iter_postings(conn, sql):
             s = score_text(r["title"], r["description"], terms)
             db.user_set(conn, r["id"], fit_score=s)   # keyword fit is per-user
@@ -226,7 +241,7 @@ def rescore_recent(days: int = 10) -> int:
     with db.connect() as conn:
         where, params = _recent_where(days)
         sql = (f"SELECT id, title, description FROM {db.read_postings_table()} "
-               f"WHERE {_active_true()} AND ({where} OR {_never_matched_where()})")
+               f"WHERE {_active_true()} AND {_within_active_age()} AND ({where} OR {_never_matched_where()})")
         for r in _iter_postings(conn, sql, params):
             s = score_text(r["title"], r["description"], terms)
             db.user_set(conn, r["id"], fit_score=s)   # keyword fit is per-user
@@ -261,7 +276,7 @@ def rescore_new() -> int:
             params = ()
         # Materialize identities before touching description-heavy corpus rows.
         sql = (f"WITH pending AS MATERIALIZED (SELECT p.id FROM {db.corpus_table()} p "
-               f"WHERE p.{_active_true()} AND {pending}) "
+               f"WHERE p.{_active_true()} AND {_within_active_age('p')} AND {pending}) "
                f"SELECT p.id,p.title,p.description FROM pending ids CROSS JOIN {db.corpus_table()} p ON p.id=ids.id")
         for row in _iter_postings(conn, sql, params):
             db.user_set(conn, row['id'], fit_score=score_text(row['title'], row['description'], terms))

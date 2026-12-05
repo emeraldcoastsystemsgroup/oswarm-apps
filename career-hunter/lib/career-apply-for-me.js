@@ -2,11 +2,13 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0, Apply for me (the owner, 2026-11-28: "use the oswarm app for jobs, no workarounds"; "lets limit that sort by fit and date"): the person's own setting and the rules that choose the next jobs, moved out of the outside apply-all driver (apply_all.py approve_more, company_counts, co_key, abroad, job_ready; plan_targets.py) into Career for any person. The setting is kept in apply_profile.json beside the other Saved answers as apply_for_me {on, per_employer, ready, since}: off unless the person switched it on, at most N applications to one employer (2 unless they chose another, 1 to 10), one switch per site family that needs the person's own account (Workday, BrassRing), and since, the moment it was last switched on, which starts a new run. choose() is pure: from the person's saved jobs it keeps the ones not applied, not in Fill in several and not ended in this run; leaves out, each with its reason in words, a closed posting, a job outside the Matching rules (remote, or within the person's distance of home; never one that means moving), a role in another country (career-job-country.js), the same job listed twice at one employer (the best fit is kept; the others are "the same job as ..."), a site whose account the person has not marked ready, and a job past the per-employer limit (submitted plus waiting, employer names folded so "Anduril" and "Anduril Industries" are one); and orders the rest best fit first, the newest posting first among equal fits, so the best fits fill each employer's limit.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0 (the coordinator, 2026-11-28: TEKsystems postings whose address is the feed's placeholder, https://www.ats.com?jobId=..., 318 in the corpus, whose own job page carries the same placeholder; the site-gaps lane saw such a run end "Career cannot find the application form on this page"): a posting with no real online application is left out, "This posting has no online application.", before its documents could go into Generate again: its address is on a known placeholder host (ats.com), or it is a home page and no job (a bare address with no path and no query), or it is the employer's own home page as Career's source recorded it.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | The employer limit's reason is also what Fill in several and Answers to review say when they hold a job back (career-employer-limit.js): overLimit is exported, and a job that fills the limit may also be named "started in Fill in several" (on the computer, waiting for the person, at Review) or "put back first" (an earlier job of the same put-back).
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Skip unapplied postings older than 60 days in choose() using career-job-age.js.
  */
 'use strict';
 const queue=require('./career-submission-queue');
 const {norm}=require('./career-apply-record-rules');
 const country=require('./career-job-country');
+const jobAge=require('./career-job-age');
 
 const FIELD='apply_for_me',PER_EMPLOYER=2,MOST_PER_EMPLOYER=10;
 /** Site families whose forms need the person's own account there, each with its own switch: the site id and its name. */
@@ -146,13 +148,15 @@ function overLimit(job,taken,setting){
  * jobs not yet ended ({postingId, title, company}); `ended`: the jobs that ended in this run; `rules`: {home, remoteOnly,
  * country}. @returns {{picked:object[],left:object[]}}
  */
-function choose({jobs,applied=[],queued=[],ended=new Set(),setting,rules}){
+function choose({jobs,applied=[],queued=[],ended=new Set(),setting,rules,now=Date.now()}){
  const taken=counted(applied,queued),seen=new Map(),inLine=new Set(queued.map(entry=>entry.postingId)),picked=[],left=[];
  const see=(job,how)=>{const key=employerKey(job.company)+'\n'+titleKey(job.title);if(!seen.has(key))seen.set(key,{...job,how});};
  for(const job of applied)see(job,'applied');for(const entry of queued)see(entry,'queued');
  for(const job of [...jobs].sort(byFitThenDate)){
   if(DONE.has(job.status)||job.status==='dismissed'||inLine.has(job.id)||ended.has(job.id))continue;
-  const why=(job.active===0?{code:'closed',why:'The employer’s posting is no longer open.'}:null)||noApplication(job)||outsideRules(job,rules)||abroadWhy(job,rules)
+  const why=(job.active===0?{code:'closed',why:'The employer’s posting is no longer open.'}:null)
+   ||(jobAge.isArchivedByAge(job,now)?{code:'archived',why:jobAge.ARCHIVED_BY_AGE_MESSAGE}:null)
+   ||noApplication(job)||outsideRules(job,rules)||abroadWhy(job,rules)
    ||sameJob(job,seen)||heldForAccount(job,setting)||overLimit(job,taken,setting);
   if(why){left.push({postingId:job.id,company:words(job.company),title:words(job.title),...why});continue;}
   see(job,'picked');

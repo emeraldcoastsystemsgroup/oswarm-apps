@@ -3,6 +3,7 @@
  * -----------------------------------------------------------------------------
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0 (014d575): include the new Prepared column in the desktop My jobs table header expectation.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.68.1 (Roger, 2026-11-16: "this is not a choice in bulk edit"): Prepare applications asks first (the step with the person's Other experience, here none, the count and Prepare N applications); these cases confirm it, and each job's own writes are now its tailoring (the choice), the move, then the preparation. The step itself is proven by tests/career-prepare-other-experience-browser.test.mjs.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.68.0 (Roger, 2026-11-16: "select multiple rows on a table and push all the applications to prepare application ... bulk select for all of the subsequent screens as well"; "i cant look at jobs near me"). The shipped My jobs page (tools/career-job-lists.html with career-jobs-table.js and career-bulk-queue.js) in Chromium over fixture jobs and a fixture Career that, like the native kernel, runs one preparation at a time: the List | Table switch is remembered per person; the Table has one row per saved job with Company, Title, Location ("Remote", "Location unknown", distance), Match, Stage, Saved and Résumé; columns sort (nearest first); the distance filter and select all work together; the bar's Prepare applications queues the jobs it applies to, names the ones left out, makes each job's own two writes, shows progress on each row and overall, survives a reload and cancels what is queued; Send asks once with the count and the companies and sends nothing until the approval is ticked; Applications move in bulk; with no home location the line and the link to set it are shown. At 1440x900 and at 412x915, where the table is a selectable list. (CAREER_PROOF_SHOTS=<folder> also saves a screenshot of each step there.)
  */
@@ -139,7 +140,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       assert.equal(await table(page).locator('[data-id]').count(), 6);
       if (size === DESKTOP) {
         const header = (await table(page).locator('thead th').allInnerTexts()).map((text) => text.replace(/[▲▼\s]/g, ''));
-        assert.deepEqual(header, ['', 'Company', 'Title', 'Location', 'Match', 'Stage', 'Saved', 'Résumé', 'Open']);
+        assert.deepEqual(header, ['', 'Company', 'Title', 'Location', 'Match', 'Stage', 'Saved', 'Prepared', 'Résumé', 'Open']);
         assert.equal(await table(page).locator('thead th[aria-sort="descending"]').innerText().then((text) => text.replace(/[▲▼\s]/g, '')), 'Match', 'best match first');
       }
       const place = size === DESKTOP ? '.jt-col-location' : '.jt-meta';

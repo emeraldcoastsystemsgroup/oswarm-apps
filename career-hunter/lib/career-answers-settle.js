@@ -4,9 +4,10 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.9: an answer from the record carries the rule's own words for where it came from when the rule gives them (why: a pay answer says which range the employer lists it came from, career-apply-salary.js), at most 400 characters, for Answers to review to show.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.15 (the quality plan of 2026-11-30, item 2): a saved answer also answers a question in other words by meaning (career-answers-meaning.js match: the same words once the asking employer and its "us" are one word, or a pair the model judged the same question, each passing the code's checks), said with the rule saved-answer-same-meaning or saved-answer-judged; settle() takes the job's employer, the job and the judgements (ctx) for it. A list question takes a saved answer as the employer's own choice that says it (career-answers-meaning optionFor: the same words, a choice that starts with or holds them, a yes or a no as the list words it, the employer's own site as the list names it), not only a choice of the very same words. Still never the person's decision on this very question, and never an answer they did not give.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.17 (the quality plan of 2026-11-30, item 4, AI question analysis): after Saved answers, a job's lists and the record's rules, a question takes the direct answer Career's reading of the person's record keeps for it (ctx.reading, lib/career-answers-analysis.js reader: one of his own answers states it, checked again against his record as it is now, with the words it came from), said with the rule analysis-direct. Only a reading already kept is read: nothing here asks a model or waits on one, and an inference (a draft he approves on Answers to review) never answers here.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: fast-first-then-smart resolution integrated with lib/career-answers-bucket.js (Step 1 fast checks exact id/also, general answer bucket aliases/same-words/meaning+facet, sameWords, checkbox lists, record rules + record facts, and cached smart matches; Step 2 settleSmart() invokes semantic bucket matching and records matched aliases so the next lookup is instant on the fast path).
  */
 'use strict';
-const rules=require('./career-apply-record-rules'),kinds=require('./career-answers-kinds'),meaning=require('./career-answers-meaning');
+const rules=require('./career-apply-record-rules'),kinds=require('./career-answers-kinds'),meaning=require('./career-answers-meaning'),bucket=require('./career-answers-bucket');
 const MAX_ANSWER=2000,MAX_WHY=400;
 const fold=value=>String(value??'').trim().toLowerCase();
 /** Words that change nothing in a question: an article, please, and when the question is asked. */
@@ -42,9 +43,16 @@ function fromSaved(question,saved,ctx={}){
  const own=ctx.ownKey===true,ids=new Set(idsOf(question)),list=(Array.isArray(saved)?saved:[]).filter(item=>(own||item?.key!==question.key)&&typeof item?.value==='string'&&item.value.trim());
  let rule='saved-answer',found=list.find(item=>[item.id,...(Array.isArray(item.also)?item.also:[])].some(id=>ids.has(id)));
  if(!found){found=list.find(item=>sameWords(item.text,question.text));rule='saved-answer-same-words';}
- if(!found)return meaning.match({...question,options:question.options||[]},list,ctx);
- const options=question.options||[],value=options.length?meaning.optionFor(found.value,options,ctx.employer):found.value.trim();
- return value?{value:value.slice(0,MAX_ANSWER),rule,source:'saved'}:null;
+ if(found){
+  const options=question.options||[],value=options.length?meaning.optionFor(found.value,options,ctx.employer):found.value.trim();
+  return value?{value:value.slice(0,MAX_ANSWER),rule,source:'saved'}:null;
+ }
+ const buckets=Array.isArray(ctx.buckets)?ctx.buckets:ctx.dir?bucket.read(ctx.dir):null;
+ if(buckets?.length){
+  const hit=bucket.fastLookup(buckets,question,ctx);
+  if(hit)return {value:hit.value.slice(0,MAX_ANSWER),rule:hit.rule,source:'saved',bucketId:hit.bucketId,why:hit.why,...(hit.values?{values:hit.values}:{})};
+ }
+ return meaning.match({...question,options:question.options||[]},list,ctx);
 }
 /**
  * @description The answer the person's record gives this question for one job: the rules' option as the employer wrote it,
@@ -91,4 +99,15 @@ function fromReading(question,person,ctx){
  const found=ctx.reading.direct({text:question.text,options:question.options||[],kind:question.kind},person);
  return found?{value:String(found.value).slice(0,MAX_ANSWER),rule:found.rule,source:'record',why:String(found.why||'').slice(0,MAX_WHY)}:null;
 }
-module.exports={settle,fromSaved,fromRecord,fromList,fromReading,idsOf,sameWords,canonical};
+/**
+ * @description Fast-first-then-smart settle: runs instant Step 1 (settle()) first; if unresolved and a smartMatcher is
+ * provided, runs Step 2 semantic bucket matching (bucket.smartMatch) which records the alias for future fast-path hits.
+ */
+async function settleSmart(question,person,saved,lists=null,ctx={}){
+ const fast=settle(question,person,saved,lists,ctx);if(fast)return fast;
+ if(question.kind==='check'||question.kind==='month'||typeof ctx?.smartMatcher!=='function')return null;
+ const near={employer:person?.job?.company||'',...ctx};
+ const hit=await bucket.smartMatch(near.dir||'',question,near);
+ return hit?{value:hit.value.slice(0,MAX_ANSWER),rule:hit.rule,source:'saved',bucketId:hit.bucketId,why:hit.why}:null;
+}
+module.exports={settle,settleSmart,fromSaved,fromRecord,fromList,fromReading,idsOf,sameWords,canonical};

@@ -6,6 +6,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.68.1 (Roger, 2026-11-16: "when i click prepare application i still need the option of 'Other experience · optional — Agentic Federal | oshal (open-source)' to be selectable. this is not a choice in bulk edit"): Prepare applications asks first. One step lists the person's Other experience as the application page does ("Other experience · optional", each entry with its organization), under "Include in every selected application", with the count in its title and its button ("Prepare 4 applications") and the jobs left out; the entries the person prepared their last application with are ticked (GET /experience-bank?summary=1 last). Nothing is queued until Prepare is pressed; Cancel, Escape or a failed read queue nothing and say so. Each queued preparation carries exactly the ticked entries (CareerBulkQueue saves them on the job's tailoring before it is prepared), and the line after says which. Guard: tests/career-prepare-other-experience-browser.test.mjs.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.68.0 (Roger, 2026-11-16, 194 saved jobs on My jobs: "a consolidated job view where i can select multiple rows on a table and push all the applications to prepare application that i select ... bulk select for all of the subsequent screens as well"; and "the job location doesnt transfer to the my jobs page and i cant look at jobs near me"). A Table view beside the List on Saved, Getting ready, Removed, Applied, Interviewing, Offer and Closed, remembered per person in their own browser storage. One row per job with Company, Title, Location, Match, Stage, Saved and Résumé; every column sorts; filters for distance (within 10, 25, 50 or 100 miles, or Remote), résumé and stage. A checkbox on each row, select all of what the filters show (indeterminate when part is chosen, Shift for a range) and a running count. A bar with the stage's bulk actions: Saved prepares applications, removes, or moves to Getting ready; Getting ready sends from the person's computer, prepares again or removes; Removed puts back or prepares; Applications move between Interviewing, Offer and Closed. Prepare and every move run through CareerBulkQueue (each job's own writes, at most two preparations at a time), with progress on each row and overall, Cancel for what is queued, Resume after a pause and Clear. Send reads each job's exact packet, then asks once with the count and the companies and sends nothing until the person ticks the approval and presses Send. At phone width the table is a selectable list with the same actions. Guard: tests/career-jobs-table-browser.test.mjs.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (see career-job-lists.js 36): readComputer is public, so the bar's Fill in several on my Chrome is read again once the person picks the computer Career applies from on My jobs.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Add sortable Prepared column and phone prepared line ("Prepared Dec 4, 3:20 PM" / "Not prepared" + earlier-day "Older date — Generate again" marker) plus "posted N days ago" age display across Table rows and phone cards.
  */
 (function (root) {
   'use strict';
@@ -33,7 +34,7 @@
   /** The stages whose List rows can be selected, for Fill in several on my Chrome and Generate again. */
   const LIST_PICKS = new Set(['saved', 'queue']);
   const MILES = [10, 25, 50, 100], PER = 300, MOST = 2000;
-  const COLUMNS = [['company', 'Company'], ['title', 'Title'], ['location', 'Location'], ['match', 'Match'], ['stage', 'Stage'], ['saved', 'Saved'], ['resume', 'Résumé']];
+  const COLUMNS = [['company', 'Company'], ['title', 'Title'], ['location', 'Location'], ['match', 'Match'], ['stage', 'Stage'], ['saved', 'Saved'], ['prepared', 'Prepared'], ['resume', 'Résumé']];
   const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (id) => root.document.getElementById(id);
   const S = { deps: null, layout: 'list', rows: [], selected: new Set(), anchor: null, sort: { key: 'match', dir: -1 },
@@ -109,6 +110,61 @@
   function savedWords(job) { const at = savedTime(job); return at == null ? '—' : new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
   function matchOf(job) { const value = Number(job.ai_fit_score); return job.ai_fit_score != null && Number.isFinite(value) ? value : null; }
 
+  /** @description Inject theme-token styles for the Prepared column, stale-date badge, and posting age once. */
+  function ensurePreparedStyles() {
+    if (!root.document || $('jtPreparedStyle')) return;
+    const style = root.document.createElement('style');
+    style.id = 'jtPreparedStyle';
+    style.textContent = '.jt-col-prepared{min-width:155px;white-space:normal}.jt-prepared-time{display:block;font-size:13px;line-height:18px;color:var(--ds-ink)}.jt-prepared-time[data-prepared="none"]{color:var(--ds-ink-2)}'
+      + '.jt-stale-badge{display:inline-flex;align-items:center;margin-top:4px;padding:2px 8px;border:1px solid color-mix(in srgb,var(--ds-warn,var(--status-warning)) 55%,var(--ds-edge));border-radius:var(--ds-radius-m,10px);background:color-mix(in srgb,var(--ds-warn,var(--status-warning)) 14%,var(--ds-surface));color:var(--ds-ink);font-size:12px;font-weight:700;line-height:16px;max-width:100%;overflow-wrap:anywhere}'
+      + '.jt-age{display:block;margin-top:2px;font-size:12px;line-height:16px;color:var(--ds-ink-2)}.jt-prepared-line{margin:4px 0 0;font-size:13px;line-height:18px;color:var(--ds-ink-2);overflow-wrap:anywhere}';
+    (root.document.head || root.document.documentElement).append(style);
+  }
+  /** @description Parse an ISO or SQLite UTC timestamp into epoch ms, or null. */
+  function parseUtcMs(raw) {
+    if (typeof raw !== 'string') return null;
+    const text = raw.trim();
+    if (!text) return null;
+    const iso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(text) ? text.replace(' ', 'T') + 'Z' : text;
+    const ms = Date.parse(iso);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  /** @description Local calendar day key YYYY-MM-DD in the browser's own time zone. */
+  function localDayKey(ms) {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  /** @description Human-readable posting age ("posted 12 days ago") from server field or posted_date/first_seen_at. */
+  function postedAgeLabel(job) {
+    if (typeof job.posted_age_label === 'string' && job.posted_age_label.trim()) return job.posted_age_label.trim();
+    const raw = job.posted_date || job.posted_at || job.first_seen_at;
+    if (typeof raw !== 'string' || !raw.trim()) return '';
+    const day = /^\d{4}-\d{2}-\d{2}/.test(raw.trim()) ? raw.trim().slice(0, 10) : '';
+    const postedMs = day ? Date.parse(day + 'T00:00:00Z') : parseUtcMs(raw);
+    if (!Number.isFinite(postedMs)) return '';
+    const todayUtc = Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
+    const postedUtc = Date.parse(new Date(postedMs).toISOString().slice(0, 10) + 'T00:00:00Z');
+    const days = Math.max(0, Math.round((todayUtc - postedUtc) / 86400000));
+    return days === 0 ? 'posted today' : days === 1 ? 'posted 1 day ago' : `posted ${days} days ago`;
+  }
+  /** @description Prepared timestamp (local time zone) and earlier-day warning flag matching the documents check. */
+  function preparedInfo(job) {
+    const board = job.board || {};
+    const direct = parseUtcMs(job.prepared_at);
+    const hasDocs = Boolean(direct != null || job.has_resume || job.has_cover || job.generated_at);
+    const ms = direct != null ? direct : hasDocs ? Math.max(...[parseUtcMs(job.generated_at), board.phase === 'ready' ? parseUtcMs(board.completedAt) : null].filter((v) => v != null)) : NaN;
+    if (!Number.isFinite(ms)) return { ms: null, label: 'Not prepared', stale: false };
+    const formatted = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
+    const stale = !DONE.has(job.status) && (job.cover_stale_day === true || localDayKey(ms) < localDayKey(Date.now()));
+    return { ms, label: 'Prepared ' + formatted, stale };
+  }
+  /** @description Markup for a job's Prepared cell or phone line. */
+  function preparedCell(job) {
+    const info = preparedInfo(job);
+    const badge = info.stale ? '<span class="jt-stale-badge" data-stale-cover="true">Older date — Generate again</span>' : '';
+    return `<span class="jt-prepared-time" data-prepared="${info.ms == null ? 'none' : 'yes'}">${esc(info.label)}</span>${badge}`;
+  }
+
   /** @description Whether a job passes the table's own filters (distance, résumé, stage). */
   function passes(job) {
     const { within, resume, stage } = S.filter, place = placeOf(job);
@@ -127,6 +183,7 @@
     if (key === 'match') return matchOf(job);
     if (key === 'stage') return STAGE_ORDER.indexOf(stageOf(job));
     if (key === 'saved') return savedTime(job);
+    if (key === 'prepared') return preparedInfo(job).ms;
     return ['done', 'running', 'failed', 'none'].indexOf(resumeOf(job).kind);
   }
   /** @description The rows the filters show, in the chosen order. @returns {object[]} */
@@ -176,11 +233,12 @@
   const checkLabel = (job) => `Select ${esc(job.title)} at ${esc(job.company)}`;
   /** @description One table row. @param {object} job @returns {string} */
   function rowMarkup(job) {
-    const on = S.selected.has(job.id), place = placeOf(job), match = matchOf(job), resume = resumeShown(job);
+    const on = S.selected.has(job.id), place = placeOf(job), match = matchOf(job), resume = resumeShown(job), age = postedAgeLabel(job);
     return `<tr data-id="${job.id}" data-selected="${on}"><td class="jt-check"><label class="jt-pick"><input type="checkbox" data-select="${job.id}" aria-label="${checkLabel(job)}"${on ? ' checked' : ''}></label></td>`
-      + `<td class="jt-col-company">${esc(job.company)}</td><td class="jt-col-title"><button type="button" class="jt-title" data-posting="${job.id}">${esc(job.title)}</button></td>`
+      + `<td class="jt-col-company">${esc(job.company)}</td><td class="jt-col-title"><button type="button" class="jt-title" data-posting="${job.id}">${esc(job.title)}</button>${age ? `<span class="jt-age" data-job-age>${esc(age)}</span>` : ''}</td>`
       + `<td class="jt-col-location"${place.remote ? ' data-remote' : ''}>${esc(place.word)}</td><td class="jt-col-match">${match == null ? (unread(job) ? 'Details needed' : '—') : esc(match)}</td>`
       + `<td class="jt-col-stage" data-stage-cell>${esc(stageNote(job) || stageOf(job))}</td><td class="jt-col-saved">${esc(savedWords(job))}</td>`
+      + `<td class="jt-col-prepared" data-prepared-cell>${preparedCell(job)}</td>`
       + `<td class="jt-col-resume" data-resume="${esc(resume.kind)}" data-resume-cell>${resumeCell(job)}</td><td class="jt-col-open">${openButton(job)}</td></tr>`;
   }
   /** @description The header cell of one sortable column. */
@@ -195,10 +253,11 @@
   }
   /** @description One card of the phone list: the same facts and the same checkbox. */
   function cardMarkup(job) {
-    const on = S.selected.has(job.id), place = placeOf(job), match = matchOf(job), resume = resumeShown(job);
-    const facts = [place.word, match != null ? 'Match ' + match : unread(job) ? 'Details needed' : '', 'Saved ' + savedWords(job)].filter(Boolean).map(esc).join(' · ');
+    const on = S.selected.has(job.id), place = placeOf(job), match = matchOf(job), resume = resumeShown(job), age = postedAgeLabel(job);
+    const facts = [place.word, age, match != null ? 'Match ' + match : unread(job) ? 'Details needed' : '', 'Saved ' + savedWords(job)].filter(Boolean).map(esc).join(' · ');
     return `<li class="jt-card" data-id="${job.id}" data-selected="${on}"><label class="jt-pick"><input type="checkbox" data-select="${job.id}" aria-label="${checkLabel(job)}"${on ? ' checked' : ''}></label>`
       + `<div class="jt-card-body"><p class="jt-co">${esc(job.company)}</p><button type="button" class="jt-title" data-posting="${job.id}">${esc(job.title)}</button><p class="jt-meta">${facts}</p>`
+      + `<p class="jt-prepared-line" data-prepared-cell>${preparedCell(job)}</p>`
       + `<p class="jt-chips"><span class="jt-chip" data-stage-cell>${esc(stageNote(job) || stageOf(job))}</span><span class="jt-chip" data-resume="${esc(resume.kind)}" data-resume-cell>${resumeCell(job)}</span></p></div>${openButton(job)}</li>`;
   }
   /** @description The phone list: Select all, a sort, and the cards. */
@@ -214,6 +273,7 @@
   }
   /** @description Draw the whole table (or the phone list) from the loaded rows. @returns {void} */
   function renderTable() {
+    ensurePreparedStyles();
     const host = $('jobsTable');
     if (!host || S.layout !== 'table') return;
     if (S.error) { host.innerHTML = `<div class="ck-alert" role="alert"><h2>Could not load these jobs</h2><p>${esc(S.error)}</p><button type="button" class="ck-btn" data-table-retry>Retry</button></div>`; return; }
@@ -610,7 +670,7 @@
     } catch (error) { if (epoch === S.epoch) S.error = String(error.message || error); }
     finally { if (epoch === S.epoch) { S.loading = false; renderTable(); } }
   }
-  const FIRST_DIR = { company: 1, title: 1, location: 1, match: -1, stage: 1, saved: -1, resume: 1 };
+  const FIRST_DIR = { company: 1, title: 1, location: 1, match: -1, stage: 1, saved: -1, prepared: -1, resume: 1 };
   /** @description Sort by a column: a second press turns it round; nearest first, best match first, newest saved first. */
   function sortBy(key, turn) {
     if (!FIRST_DIR[key]) return;

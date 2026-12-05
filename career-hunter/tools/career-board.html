@@ -6,6 +6,7 @@
   /jobs/:id/status. Replaces the retired proxy-to-Flask board.
 
   CHANGE LOG
+  63 | maintainer@emeraldcoastsystemsgroup.com | Render "posted N days ago" age in postingDateMeta() from posted_age_label with posted_date/first_seen_at fallback.
   55 | maintainer@emeraldcoastsystemsgroup.com | Give queued applications a compact selector and one preparation workspace; retain drafts while switching jobs and remove repeated stage controls.
   54 | maintainer@emeraldcoastsystemsgroup.com | Return an explicitly mistaken manual submission mark to preparation while retaining its audit history and refusing native submission evidence.
   53 | maintainer@emeraldcoastsystemsgroup.com | Keep submitted documents accessible from Application status through the same read-only viewer.
@@ -613,10 +614,21 @@ function payMeta(j){
   if(!text)return `<span title="${esc(j.salary_estimate_unavailable||'Employer pay unavailable')}">Pay estimate unavailable</span>`;
   return `<span class="sal">${esc(text)}${estimated?' · estimate':''}</span>`+(j.salary_estimate?.source==='BLS OEWS'?`<a href="https://www.bls.gov/oes/tables.htm" target="_blank" rel="noopener" title="${esc(j.salary_estimate.occupation+' · '+j.salary_estimate.method)}">BLS ${esc(j.salary_estimate.survey)} · US national</a>`:'');
 }
+function postedAgeLabel(j){
+  if(typeof j?.posted_age_label==='string'&&j.posted_age_label.trim()) return j.posted_age_label.trim();
+  const raw=j?.posted_date||j?.posted_at||j?.first_seen_at;
+  if(typeof raw!=='string'||!raw.trim()) return '';
+  const day=/^\d{4}-\d{2}-\d{2}/.test(raw.trim())?raw.trim().slice(0,10):'';
+  const postedMs=day?Date.parse(day+'T00:00:00Z'):Date.parse(raw.trim());
+  if(!Number.isFinite(postedMs)) return '';
+  const todayUtc=Date.parse(new Date().toISOString().slice(0,10)+'T00:00:00Z');
+  const postedUtc=Date.parse(new Date(postedMs).toISOString().slice(0,10)+'T00:00:00Z');
+  const days=Math.max(0,Math.round((todayUtc-postedUtc)/86400000));
+  return days===0?'posted today':days===1?'posted 1 day ago':`posted ${days} days ago`;
+}
 function postingDateMeta(j){
-  if(j.posted_date) return `<span>posted ${esc(j.posted_date)}</span>`;
-  const firstSeen=String(j.first_seen_at||'').slice(0,10);
-  return firstSeen?`<span>first seen ${esc(firstSeen)}</span>`:'';
+  const age=postedAgeLabel(j);
+  return age?`<span class="job-age" data-job-age>${esc(age)}</span>`:'';
 }
 
 async function loadStats(){

@@ -53,7 +53,7 @@ before(() => {
   const post = db.prepare(`INSERT INTO corpus.postings_corpus
     (id, company_id, ats_job_id, title, description, location, url, posted_date, first_seen_at,
      state, remote, job_type, target_role, salary_min, salary_max, salary_currency, salary_period, active)
-    VALUES (?, 1, ?, ?, 'Global engineering role', 'Remote', ?, '2026-08-10', '2026-08-10T00:00:00Z',
+    VALUES (?, 1, ?, ?, 'Global engineering role', 'Remote', ?, date('now', '-10 days'), datetime('now', '-10 days'),
             'FL', 1, 'fte', 1, ?, ?, ?, ?, 1)`);
   const sig = db.prepare("INSERT INTO user_signals (posting_id, fit_score, ai_fit_score, status) VALUES (?, 80, 80, 'new')");
   for (const row of FIXTURE) {

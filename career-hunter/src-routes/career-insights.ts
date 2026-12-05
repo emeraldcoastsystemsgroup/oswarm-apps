@@ -6,6 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Insights read off covering indexes. Live 2026-10-12 GET /analytics answered 503 "package response stalled before the next protocol message" after ~10 s on every call and Insights showed all zeros: five aggregates joined the corpus rows, whose lane columns sit after each posting's inline description, so a cold read dragged the 7.4 GB corpus through the page cache (44.3 s measured on a copy of the live corpus, 0.5 s warm). The lane is now read from idx_corpus_insights (active, target_role, company_id, posted_date, state, salary_max), which the engine's CORPUS_SCHEMA creates at the nightly ingest; the caller's scores are read in one sequential pass of user_signals; the five answers are computed from those two reads (2.4 s cold on the same copy). Before the index exists the read refuses at once with InsightsNotReady instead of stalling.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Support optional 7d/30d/90d posted-date windows in readAnalytics while preserving the 1-arg covering-index scan and output byte-for-byte.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, changes 4, 11, 12, 13 and 14: one name for each page and for each role. The not-ready reason names the page Job market (was Insights). Words only; the error class and its code are unchanged.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Exclude postings older than 60 days from Job market lane and score reads while remaining strictly covered by idx_corpus_insights.
  */
 
 /**
@@ -13,6 +14,9 @@
  * @module career-insights
  */
 
+const jobAge = require('../lib/career-job-age');
+/** Covering-index safe 60-day age predicate on posted_date (idx_corpus_insights covers posted_date, not first_seen_at). */
+const INSIGHTS_ACTIVE_AGE_SQL = `(posted_date IS NULL OR posted_date = '' OR posted_date >= date('now', '-${jobAge.MAX_ACTIVE_AGE_DAYS} days'))`;
 /** The covering index every Insights read plans against (engine/jobhunter/db.py CORPUS_SCHEMA). */
 export const INSIGHTS_INDEX = 'idx_corpus_insights';
 
@@ -74,7 +78,7 @@ function laneScores(db: any): Map<number, number> {
   const rows = db.prepare(
     `SELECT posting_id AS id, COALESCE(ai_fit_score, fit_score, 0) AS score FROM user_signals
       WHERE +posting_id IN (SELECT id FROM corpus.postings_corpus INDEXED BY ${INSIGHTS_INDEX}
-                             WHERE active=1 AND target_role=1)`,
+                             WHERE active=1 AND target_role=1 AND ${INSIGHTS_ACTIVE_AGE_SQL})`,
   ).all() as { id: number; score: number }[];
   return new Map(rows.map((row) => [Number(row.id), Number(row.score) || 0]));
 }
@@ -119,7 +123,7 @@ export function readAnalytics(db: any, windowDays?: number): Record<string, unkn
   requireIndex(db);
   const lane = db.prepare(
     `SELECT id, company_id, posted_date, state, salary_max FROM corpus.postings_corpus INDEXED BY ${INSIGHTS_INDEX}
-      WHERE active=1 AND target_role=1`,
+      WHERE active=1 AND target_role=1 AND ${INSIGHTS_ACTIVE_AGE_SQL}`,
   ).all() as LaneRow[];
   const scores = laneScores(db);
   const fresh = (db.prepare("SELECT date('now','-7 days') AS d").get() as { d: string }).d;

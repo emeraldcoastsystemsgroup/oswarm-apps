@@ -5,10 +5,12 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.31, CAR-6 part 1: two more columns added on the next write, the entry's intro note (intro_note, at most 300 plain-ASCII characters) and when it was written (intro_at).
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Recheck current recruiter identities after BEGIN IMMEDIATE using
  * the finder's shared keys, so overlapping searches preserve existing contacts and insert only new people.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Exclude unapplied postings older than 60 days from staffing agency discovery and own-job recruiter links while keeping applied history.
  */
 'use strict';
 const sources = require('./career-recruiter-sources');
 const finder = require('./career-recruiter-find');
+const jobAge = require('./career-job-age');
 
 /** Columns this release adds to recruiter_firms, created on the store's next write. */
 const NEW_COLUMNS = ['source', 'source_label', 'kind', 'places', 'area', 'source_url', 'source_date', 'contact_email', 'contact_phone',
@@ -40,7 +42,7 @@ function agencies(corpus, areaSql, now) {
   const area = areaSql ? `CASE WHEN ${areaSql} THEN 1 ELSE 0 END` : '0';
   const rows = corpus.prepare(`SELECT p.id, p.company_id, p.title, p.url, p.first_seen_at, p.remote, ${area} AS in_area
     FROM corpus.postings_corpus p WHERE p.company_id IN (${companies.map(() => '?').join(',')})
-      AND p.active = 1 AND p.target_role = 1 ORDER BY p.first_seen_at DESC, p.id DESC LIMIT 20000`).all(...companies.map((c) => c.id));
+      AND p.active = 1 AND p.target_role = 1 AND ${jobAge.sqlWithinActiveAge('p')} ORDER BY p.first_seen_at DESC, p.id DESC LIMIT 20000`).all(...companies.map((c) => c.id));
   return companies.map((company) => agencyCard(company, rows.filter((row) => row.company_id === company.id), now))
     .filter((card) => card.roles > 0)
     .sort((a, b) => (Date.parse(b.found?.firstSeen || 0) || 0) - (Date.parse(a.found?.firstSeen || 0) || 0) || a.firm.localeCompare(b.firm));
@@ -129,9 +131,10 @@ function mergeInto(db, row, entry, fields) {
  * @returns {Map<string, Array<{id:number, title:string, status:string}>>} Jobs by firm key.
  */
 function ownJobsByFirm(db) {
+  const activeOrApplied = `(s.status IN ('applied','interview','offer','rejected') OR (s.applied_at IS NOT NULL AND s.applied_at <> '') OR (p.active = 1 AND ${jobAge.sqlWithinActiveAge('p')}))`;
   const rows = db.prepare(`SELECT s.posting_id AS id, s.status, p.title, c.name AS company FROM user_signals s
     JOIN corpus.postings_corpus p ON p.id = s.posting_id JOIN corpus.companies c ON c.id = p.company_id
-    WHERE s.status IN (${OWN_JOB_STATUSES.map(() => '?').join(',')}) ORDER BY s.posting_id DESC LIMIT 5000`).all(...OWN_JOB_STATUSES);
+    WHERE s.status IN (${OWN_JOB_STATUSES.map(() => '?').join(',')}) AND ${activeOrApplied} ORDER BY s.posting_id DESC LIMIT 5000`).all(...OWN_JOB_STATUSES);
   const byFirm = new Map();
   for (const row of rows) {
     const key = sources.firmKey(row.company);
@@ -150,9 +153,10 @@ function ownJobsByFirm(db) {
  * @returns {string[]} Employer names as the job list writes them.
  */
 function ownEmployers(db, areaSql, limit) {
+  const activeOrApplied = `(s.status IN ('applied','interview','offer','rejected') OR (s.applied_at IS NOT NULL AND s.applied_at <> '') OR (p.active = 1 AND ${jobAge.sqlWithinActiveAge('p')}))`;
   return db.prepare(`SELECT c.name AS company, MAX(s.posting_id) AS latest FROM user_signals s
     JOIN corpus.postings_corpus p ON p.id = s.posting_id JOIN corpus.companies c ON c.id = p.company_id
-    WHERE s.status IN (${OWN_JOB_STATUSES.map(() => '?').join(',')})${areaSql ? ` AND (${areaSql})` : ''}
+    WHERE s.status IN (${OWN_JOB_STATUSES.map(() => '?').join(',')}) AND ${activeOrApplied}${areaSql ? ` AND (${areaSql})` : ''}
     GROUP BY c.name ORDER BY latest DESC LIMIT 40`).all(...OWN_JOB_STATUSES)
     .map((row) => row.company).filter((name) => name && !sources.isAgency(name)).slice(0, limit);
 }

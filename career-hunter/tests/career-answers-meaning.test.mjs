@@ -62,7 +62,7 @@ test('the plan’s near-miss wordings are answered from the person’s own answe
   assert.equal(said(rules.settle(FORM_ENERGY, FE_SOURCES, personAt('Formenergy', { heard: 'Company website' })), FE_SOURCES), 'Form Energy Careers', 'her website rule, as the form’s own choice');
   assert.equal(said(rules.settle(ABNORMAL, YES_NO, personAt('Abnormal Security')), YES_NO), 'No', 'Abnormal is the asking employer and no role of hers is there');
   assert.equal(said(rules.settle(FE_EMPLOYEE, YES_NO, personAt('Formenergy')), YES_NO), 'No', '"Form Energy" is Formenergy');
-  assert.equal(said(rules.settle('Are you a current employee at Initech?', YES_NO, personAt('Abnormal Security')), YES_NO), null, 'another employer than the asking one is hers');
+  assert.equal(said(rules.settle('Are you a current employee at Initech?', YES_NO, personAt('Abnormal Security')), YES_NO), 'No', 'any named employer not in roles is No from work history');
   assert.equal(said(rules.settle(COLLEGE, [], personAt('Decagon')), []), 'Example State University', 'the highest degree’s school');
 });
 

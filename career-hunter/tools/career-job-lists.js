@@ -1,4 +1,5 @@
 /* CHANGE LOG:
+ * 39 | maintainer@emeraldcoastsystemsgroup.com | Show "posted N days ago" age on every job row and posting sheet, plus the Prepared date line ("Prepared Dec 4, 3:20 PM" / "Not prepared") and earlier-day "Older date — Generate again" marker across all My jobs views at desktop and phone widths.
  * 38 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner's design, 2026-12-04): Getting ready says which computer Career applies from, with Change computer (the panel #applyReady, tools/career-apply-ready.js line): mountReady asks the panel for the line on Getting ready. Saved keeps the panel as it was, shown only when he must pick a computer or the chosen one cannot fill in a form.
  * 37 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner, 2026-12-04: "if they are no longer there then we should archive the job or classify it as closed"): Removed says of a job Career moved there itself, after the employer's site answered that its posting is gone (the note postingCheck on its board state, lib/career-posting-check.js), Removed by Career: the employer's posting is no longer open. A job the person removed says Removed as before. The list’s own line under its heading says both kinds of removal (it said only "Jobs you removed").
  * 36 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (the owner, 2026-12-04: "intelligent career->my jobs->getting ready-> the documents are in prepared status and there is no path to submit them"): a row of Saved or Getting ready whose résumé and cover letter are written, with an employer address, leads with Fill it in on my Chrome (the row's filled button; Open application stays beside it) while one of the person's computers can fill in a form or he has yet to pick which. It opens the job's Send step with fill=1 (CareerJobActions.openApplication), where the approval of the exact packet opens when nothing holds it; the press itself approves and starts nothing. Above the jobs, #applyReady (tools/career-apply-ready.js) says a saved Job Apply computer that is gone, or that he must pick one of several, with a Use button for each connected computer that can fill in a form, and why none can with Check again; it is hidden when Career knows where it applies from. Applications paused is said by the fill-in queue panel, now with Turn the pause off (career-apply-batch.js 8).
@@ -49,6 +50,46 @@
  /* 1.77.6: Didn't go through lists what Career tried to apply to and did not submit (tools/career-didnt-go-through.js); the job feed, its search, filters, pager and Table are not this stage's. */
  const DIDNT=stage==='didnt';labels.didnt='Didn’t go through';
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ /** @description Inject theme-token styles for the Prepared line and earlier-day warning badge once. */
+ function ensurePreparedStyles(){
+  if($('jlPreparedStyle'))return;
+  const s=document.createElement('style');s.id='jlPreparedStyle';
+  s.textContent='.prepared-line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:4px 0 0;font-size:13px;line-height:18px;color:var(--ds-ink-2,var(--muted));overflow-wrap:anywhere}'
+   +'.prepared-line .prepared-time[data-prepared="yes"]{color:var(--ds-ink,var(--text));font-weight:600}'
+   +'.prepared-stale-badge{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid color-mix(in srgb,var(--ds-warn,var(--status-warning)) 55%,var(--ds-edge,var(--line)));border-radius:var(--ds-radius-m,10px);background:color-mix(in srgb,var(--ds-warn,var(--status-warning)) 14%,var(--ds-surface,var(--panel)));color:var(--ds-ink,var(--text));font-size:12px;font-weight:700;line-height:16px;max-width:100%;overflow-wrap:anywhere}';
+  (document.head||document.documentElement).append(s);
+ }
+ /** @description Parse an ISO or SQLite UTC timestamp into epoch ms, or null. */
+ function parseUtcMs(raw){
+  if(typeof raw!=='string')return null;const text=raw.trim();if(!text)return null;
+  const iso=/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(text)?text.replace(' ','T')+'Z':text;
+  const ms=Date.parse(iso);return Number.isFinite(ms)?ms:null;
+ }
+ /** @description Local calendar day key YYYY-MM-DD in the browser time zone. */
+ function localDayKey(ms){const d=new Date(ms);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+ /** @description Human-readable posting age ("posted 12 days ago") from server field or posted_date/first_seen_at. */
+ function postedAgeLabel(job){
+  if(typeof job?.posted_age_label==='string'&&job.posted_age_label.trim())return job.posted_age_label.trim();
+  const raw=job?.posted_date||job?.posted_at||job?.first_seen_at;
+  if(typeof raw!=='string'||!raw.trim())return '';
+  const day=/^\d{4}-\d{2}-\d{2}/.test(raw.trim())?raw.trim().slice(0,10):'';
+  const postedMs=day?Date.parse(day+'T00:00:00Z'):parseUtcMs(raw);
+  if(!Number.isFinite(postedMs))return '';
+  const todayUtc=Date.parse(new Date().toISOString().slice(0,10)+'T00:00:00Z');
+  const postedUtc=Date.parse(new Date(postedMs).toISOString().slice(0,10)+'T00:00:00Z');
+  const days=Math.max(0,Math.round((todayUtc-postedUtc)/86400000));
+  return days===0?'posted today':days===1?'posted 1 day ago':`posted ${days} days ago`;
+ }
+ /** @description Render the Prepared timestamp line in the browser local time zone with earlier-day marker. */
+ function preparedLineMarkup(job){
+  const direct=parseUtcMs(job?.prepared_at),board=job?.board||{};
+  const hasDocs=Boolean(direct!=null||job?.has_resume||job?.has_cover||job?.generated_at);
+  const ms=direct!=null?direct:hasDocs?Math.max(...[parseUtcMs(job?.generated_at),board.phase==='ready'?parseUtcMs(board.completedAt):null].filter(v=>v!=null)):NaN;
+  if(!Number.isFinite(ms))return '<p class="prepared-line" data-prepared-cell><span class="prepared-time" data-prepared="none">Not prepared</span></p>';
+  const formatted=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(ms));
+  const stale=!DONE.has(job?.status)&&(job?.cover_stale_day===true||localDayKey(ms)<localDayKey(Date.now()));
+  return `<p class="prepared-line" data-prepared-cell><span class="prepared-time" data-prepared="yes">Prepared ${esc(formatted)}</span>${stale?'<span class="prepared-stale-badge" data-stale-cover="true">Older date — Generate again</span>':''}</p>`;
+ }
  function companySentBadge(job){const n=Math.floor(Number(job?.companySentCount));if(!(n>=1))return '';const co=String(job?.company||'this company').trim()||'this company',label=n===1?`1 confirmed application sent to ${co}`:`${n} confirmed applications sent to ${co}`;return ` <span class="company-sent-badge" role="img" aria-label="${esc(label)}" title="${esc(label)}">✓ ${n} sent</span>`;}
  const fields=['q','sort','per','min_score','pay_period','min_pay','max_pay','days','remote','within'];let page=1,firstPage=1,rows=[],exhausted=false,epoch=0,controller=null,memoryKey=null,earlier=query.get('earlier')==='1',busy=false,returnY=0,firstLoad=true,savingJobs=new Set();
  const phoneMedia=typeof window.matchMedia==='function'?window.matchMedia('(max-width: 640px)'):{matches:false,addEventListener:()=>{}};
@@ -265,7 +306,8 @@
   const bulk=window.CareerJobsTable?.words(job.id)||batchWords(job.id)||regenWords(job.id),said=bulk||(stage==='dismissed'?(job.board?.postingCheck?.state==='closed'?CLOSED_BY_CAREER:'Removed'):state(job)),status=job.picked&&!bulk?'':done&&!bulk&&window.CareerStatusLine?lineMarkup(CareerStatusLine.forJob(job)):said?`<p class="status"${bulk?' data-bulk-line':''}>${esc(said)}</p>`:'';
   const second=job.picked||(stage==='saved'&&!done)?`<button class="btn quiet" data-remove-pick="${job.id}">Remove</button>`:stage==='saved'?`<button class="btn quiet" data-unstar="${job.id}">Unsave</button>`:'';
   const pick=window.CareerJobsTable?.picks()?`<label class="row-pick"><input type="checkbox" data-select="${job.id}" aria-label="Select ${esc(job.title)} at ${esc(job.company)}"${CareerJobsTable.isSelected(job.id)?' checked':''}></label>`:'';
-  return `<article class="job-row${pick?' has-pick':''}" data-job-id="${job.id}"${job.picked?' data-picked':''}>${pick}<div class="summary">${job.picked?'<p class="pick-mark">Career picked this for you</p>':''}<button class="job-title" data-posting="${job.id}">${esc(job.title)}</button><p class="job-company muted">${esc(job.company)}${companySentBadge(job)}</p><div class="meta"><span>${esc(pay(job))}</span>${placeMeta(job)}${fitMarkup(job)}${job.posted_date?`<span>Posted ${esc(job.posted_date.slice(0,10))}</span>`:''}${job.active===0?'<span>Posting no longer active</span>':''}</div>${reply?`<button type="button" class="reply-line" data-reply="${job.id}">${esc(reply)}</button>`:''}${status}</div><div class="row-actions">${recommended?`<button class="btn${job.favorite?'':' primary'}" data-save="${job.id}" ${job.favorite?'disabled':''}>${job.favorite?'Saved':'Save'}</button><button class="btn" data-job-feedback="${job.id}">Not interested</button>`:`${fill?`<button class="btn primary" data-fill="${job.id}">Fill it in on my Chrome</button>`:''}<button class="btn${done||fill?'':' primary'}" data-open="${job.id}" data-done="${done}"${pending?.busy?' disabled aria-busy="true"':''}>${action}</button>${second}`}</div></article>`;
+  const age=postedAgeLabel(job);
+  return `<article class="job-row${pick?' has-pick':''}" data-job-id="${job.id}"${job.picked?' data-picked':''}>${pick}<div class="summary">${job.picked?'<p class="pick-mark">Career picked this for you</p>':''}<button class="job-title" data-posting="${job.id}">${esc(job.title)}</button><p class="job-company muted">${esc(job.company)}${companySentBadge(job)}</p><div class="meta"><span>${esc(pay(job))}</span>${placeMeta(job)}${fitMarkup(job)}${age?`<span class="job-age" data-job-age>${esc(age)}</span>`:''}${job.active===0?'<span>Posting no longer active</span>':''}</div>${preparedLineMarkup(job)}${reply?`<button type="button" class="reply-line" data-reply="${job.id}">${esc(reply)}</button>`:''}${status}</div><div class="row-actions">${recommended?`<button class="btn${job.favorite?'':' primary'}" data-save="${job.id}" ${job.favorite?'disabled':''}>${job.favorite?'Saved':'Save'}</button><button class="btn" data-job-feedback="${job.id}">Not interested</button>`:`${fill?`<button class="btn primary" data-fill="${job.id}">Fill it in on my Chrome</button>`:''}<button class="btn${done||fill?'':' primary'}" data-open="${job.id}" data-done="${done}"${pending?.busy?' disabled aria-busy="true"':''}>${action}</button>${second}`}</div></article>`;
  }
 
  /** @description New matches with no résumé (or while a first one is read): what will appear, and the one step. @returns {void} */
@@ -283,6 +325,7 @@
  /** @description The deck's refill: read the first page again and add what is new. The jobs just saved or passed have left it, so the next ones follow. @returns {Promise<void>} */
  function deckMore(){page=1;return load(true,false);}
  function render(){
+  ensurePreparedStyles();
   if(DIDNT||window.CareerJobsTable?.active())return;
   rows=rows.filter(job=>!removing.has(job.id));picked=picked.filter(job=>!removing.has(job.id));
   /* The deck shows one job; how many are left is the stage row's count, so the line that counts rows is cleared once a read has answered. */
@@ -385,7 +428,7 @@
  }
  const sheetJobs=new Map();
  async function posting(id){const startedFit=fitRevision,dialog=document.createElement('dialog');dialog.className='ck-sheet edit-dialog';dialog.setAttribute('data-ds-sheet','');dialog.setAttribute('data-no-glass','');dialog.innerHTML='<header><b>Job posting and fit</b><button class="btn" type="button" data-close>Close posting</button></header><section class="ck-sheet-body" style="padding:20px" role="status">Loading posting…</section>';document.body.append(dialog);const openPosting=wireSheetBack(dialog,'boardPosting');dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});dialog.addEventListener('close',()=>{sheetJobs.delete(id);dialog.remove();});openPosting();
-  try{const response=await fetch('/api/career-hunter/jobs/'+id,{cache:'no-store'});if(!response.ok)throw Error('Could not load this posting.');const {job:readJob}=await response.json(),finished=fitResults.get(id),job=finished&&finished.revision>startedFit?{...readJob,...finished.job}:readJob;sheetJobs.set(id,job);const missing=!hasWords(job.description);dialog.querySelector('section').innerHTML=`<h1>${esc(job.title)}</h1><p class="muted">${esc(job.company)}${companySentBadge(job)} · ${esc(job.location)}</p><p>${esc(pay(job))}</p><h2>Fit assessment</h2><div data-posting-fit="${id}">${postingFitMarkup(job)}</div><h2>Employer description</h2><div data-posting-description="${id}">${postingDescription(job,{reading:missing})}</div>`;if(missing)void readPostingDescription(id,job,dialog);}catch(error){dialog.querySelector('section').textContent=error.message;}
+  try{const response=await fetch('/api/career-hunter/jobs/'+id,{cache:'no-store'});if(!response.ok)throw Error('Could not load this posting.');const {job:readJob}=await response.json(),finished=fitResults.get(id),job=finished&&finished.revision>startedFit?{...readJob,...finished.job}:readJob;sheetJobs.set(id,job);const missing=!hasWords(job.description),age=postedAgeLabel(job);dialog.querySelector('section').innerHTML=`<h1>${esc(job.title)}</h1><p class="muted">${esc(job.company)}${companySentBadge(job)} · ${esc(job.location)}${age?' · '+esc(age):''}</p><p>${esc(pay(job))}</p><h2>Fit assessment</h2><div data-posting-fit="${id}">${postingFitMarkup(job)}</div><h2>Employer description</h2><div data-posting-description="${id}">${postingDescription(job,{reading:missing})}</div>`;if(missing)void readPostingDescription(id,job,dialog);}catch(error){dialog.querySelector('section').textContent=error.message;}
  }
  /** @description Paste it in Prepare application: the same press as the job's Prepare application, from its sheet, so step 1 · Tailor opens with its paste box. The sheet closes first and its Back entry is gone before the page moves. @param {number} id @param {HTMLDialogElement|null} dialog @returns {void} */
  function pasteFromSheet(id,dialog){

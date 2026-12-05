@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 27 | maintainer@emeraldcoastsystemsgroup.com | Enforce the 60-day active age boundary in browseFilters(), fall back to first_seen_at for the days filter via COALESCE, and attach posted_age_days and posted_age_label on every browse card.
  * 26 | maintainer@emeraldcoastsystemsgroup.com | Normalize sort=salary across currencies using deterministic annual USD conversion (annualUsdPayExpr) and walk idx_corpus_pay_usd with zero temp B-tree sort when present, retaining the idx_corpus_pay fallback for pre-index read-only corpora.
  * 24 | maintainer@emeraldcoastsystemsgroup.com | An employer name is looked up in the small company table first (employerIds): no employer of that name answers an empty page at once, and matching employers filter postings by company_id, which idx_corpus_company_active serves. Before, `c.name LIKE ?` applied after the join scanned the postings for a name that never came, so a search for an employer that is not in the corpus stalled about ten seconds on production and then failed (T22).
  * 23 | maintainer@emeraldcoastsystemsgroup.com | Rank annual USD pay ahead of non-USD and non-annual figures on sort=salary while keeping idx_corpus_pay index walks with zero temp B-tree sorts.
@@ -45,6 +46,7 @@ import { fullyRemoteSql } from './career-search-scope';
 
 const pay = require('../lib/career-pay');
 const feedback = require('../lib/career-job-feedback');
+const jobAge = require('../lib/career-job-age');
 
 interface SqliteStatement {
   all(...params: unknown[]): unknown[];
@@ -176,7 +178,7 @@ export interface BrowseFilters {
 export function browseFilters(query: BrowseQuery, exclusions?: unknown[], employers?: number[] | null): BrowseFilters {
   const g = (k: string) => param(query, k);
   const location = resolveCareerLocation(query);
-  const posting: string[] = ['p.active = 1'];
+  const posting: string[] = ['p.active = 1', jobAge.sqlWithinActiveAge('p')];
   const postingArgs: unknown[] = [];
   const company: string[] = [];
   const companyArgs: unknown[] = [];
@@ -199,7 +201,7 @@ export function browseFilters(query: BrowseQuery, exclusions?: unknown[], employ
   if (location) posting.push(careerRadiusPredicate(location));
   if (g('type')) { posting.push('p.job_type = ?'); postingArgs.push(g('type')); }
   const days = parseInt(g('days'), 10);
-  if (days > 0) { posting.push("p.posted_date IS NOT NULL AND p.posted_date >= date('now', ?)"); postingArgs.push(`-${days} days`); }
+  if (days > 0) { posting.push("COALESCE(NULLIF(p.posted_date, ''), date(p.first_seen_at)) >= date('now', ?)"); postingArgs.push(`-${days} days`); }
   const payRange = pay.payFilter(query);
   if (payRange.sql) { posting.push(payRange.sql); postingArgs.push(...payRange.args); }
   return {
@@ -553,8 +555,13 @@ export function fetchBrowsePage(db: SqliteDb, query: BrowseQuery, exclusions?: u
   } else {
     jobs = runFeed(db, filters, plan);
   }
+  const nowMs = Date.now();
   return {
-    jobs: jobs.map(job => pay.decoratePay(job, query)),
+    jobs: jobs.map(job => ({
+      ...pay.decoratePay(job, query),
+      posted_age_days: jobAge.postedAgeDays(job, nowMs),
+      posted_age_label: jobAge.postedAgeLabel(job, nowMs),
+    })),
     location: filters.location,
     page,
     per,

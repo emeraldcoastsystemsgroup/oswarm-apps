@@ -1,5 +1,6 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.69.0 (career-hunter backlog, "The Discover swipe deck as the Job Board's phone layout"): the phone layout of the Job Board's New matches stage is this deck, in a file of its own. One job at a time (employer, title, place, pay when the posting states it, fit), Pass and Save by swipe or by button, Undo and More. Every write goes to the route the board's own buttons use (POST /jobs/:id/status): Save is the board's Save (favorite true), Pass is the board's Remove (status dismissed). What changed from the deck the page carried: (a) Undo is real. It reads the job first (GET /jobs/:id) and reverses only what the last action left: a passed job goes back to new (status new), a saved one is unsaved (favorite false); a job that has moved on since is left alone and the person is told where it is. Before, Undo of Pass only put the card back while the job stayed removed, and a failed unsave still said Restored. (b) More opens the job's details; it used to load another page or open the posting depending on how many jobs were left. (c) The deck re-reads the first page when it runs low. It asked for page 2, which skips as many matches as the person had just saved or passed. (d) The end of the deck says how many were saved and passed, with Open Saved and Find jobs, and Undo stays; it used to say "No matches yet". A list that could not be read says so with Try again. (e) Pay is shown only when the posting states it. (f) The four buttons are drawn once, so a press by keyboard keeps its focus; the card under the lead one cannot be tabbed to; a refusal while Career is working is said in plain words; a card is not redrawn while it is held. Kept as it was: a Save comes back by itself only on Career's own busy refusal, an unknown result leaves the card away (Undo now checks it), a Pass that fails always comes back, and a late refusal never puts a job into a list that was replaced meanwhile. Guards: tests/career-match-deck-page.test.mjs, tests/career-match-deck-routes.test.mjs.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Render "posted N days ago" age on phone match cards from posted_age_label with posted_date/first_seen_at fallback.
  */
 (function (root) {
   'use strict';
@@ -48,14 +49,28 @@
     return `<p class="match-fit">${job.fit_assessment?.kind === 'undecided' ? 'Close call, not settled yet' : 'Not scored yet'}</p>`;
   }
 
+  /** Human-readable posting age ("posted 12 days ago") from server field or posted_date/first_seen_at. */
+  function postedAgeLabel(job) {
+    if (typeof job?.posted_age_label === 'string' && job.posted_age_label.trim()) return job.posted_age_label.trim();
+    const raw = job?.posted_date || job?.posted_at || job?.first_seen_at;
+    if (typeof raw !== 'string' || !raw.trim()) return '';
+    const day = /^\d{4}-\d{2}-\d{2}/.test(raw.trim()) ? raw.trim().slice(0, 10) : '';
+    const postedMs = day ? Date.parse(day + 'T00:00:00Z') : Date.parse(raw.trim());
+    if (!Number.isFinite(postedMs)) return '';
+    const todayUtc = Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
+    const postedUtc = Date.parse(new Date(postedMs).toISOString().slice(0, 10) + 'T00:00:00Z');
+    const days = Math.max(0, Math.round((todayUtc - postedUtc) / 86400000));
+    return days === 0 ? 'posted today' : days === 1 ? 'posted 1 day ago' : `posted ${days} days ago`;
+  }
+
   /** One card. The lead card is the job the buttons act on; the one under it only shows that more follow. */
   function cardMarkup(job, lead) {
-    const unread = root.CareerJobActions.detailsNeeded(job), known = Boolean(job.salary_min || job.salary_max);
+    const unread = root.CareerJobActions.detailsNeeded(job), known = Boolean(job.salary_min || job.salary_max), age = postedAgeLabel(job);
     const body = unread ? host.note(job) : `<p class="why">${esc(job.ai_fit_rationale || 'Press More to read the posting and how you fit it.')}</p>`;
     return `<article class="match-card ${lead ? 'lead' : 'peek'}" data-deck-id="${esc(job.id)}"${lead ? ` aria-label="${esc(named(job))}"` : ' aria-hidden="true" inert'}>`
       + `<div class="match-card-head"><p class="co">${esc(job.company)}${host.badge(job)}</p>${fitMarkup(job)}</div>`
       + `<h2><button class="job-title" type="button" data-posting="${esc(job.id)}">${esc(job.title)}</button></h2>`
-      + `<div class="meta">${host.place(job)}${known ? `<span class="match-pay">${esc(host.pay(job))}</span>` : ''}</div>${body}</article>`;
+      + `<div class="meta">${host.place(job)}${age ? `<span class="match-age" data-job-age>${esc(age)}</span>` : ''}${known ? `<span class="match-pay">${esc(host.pay(job))}</span>` : ''}</div>${body}</article>`;
   }
 
   /** The words for what this visit did, for the end of the deck. */

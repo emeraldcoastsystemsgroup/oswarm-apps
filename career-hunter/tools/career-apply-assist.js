@@ -13,6 +13,7 @@
  * 12 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39 (the owner on production, 2026-12-04: Approve and start said "Career is writing them again now; approve it once they are new" on every press and nothing was written again): rewriting() is what the approval shows while Career writes a job's documents again (#assistRewrite: the job's sentence, where Generate again is with it and when it began; Go to 1 · Tailor when it could not), review() leads its buttons with NEW, "The documents are new. Press Approve and start.", once they are, and approve() marks an error that came after the approval was recorded (error.approved), so a page says "Your approval is kept" only then.
  * 13 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner's design, 2026-12-04, and his words the same day: "some of them are no longer there. if they are no longer there then we should archive the job or classify it as closed"): offer() takes the note of Career's own read of the posting (postingCheck, lib/career-posting-check.js) and, for a job Career moved to Removed because the employer's site answered that its posting is gone, draws the card with those words and the day of the read and nothing to press (closedWords). approve() returns the run with postingNote when the approval answered that Career could not read the posting, and unread() is the line the job page draws under that run.
  * 14 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner's design, 2026-12-04): the Fill it in on my Chrome card says Career applies from <computer name> where it said On <name>, with Change computer under it (tools/career-apply-ready.js line): pressed, the card lists the person's connected computers, and Use saves the pick with the kernel's own PUT /api/apply-operator/workers and nothing else. offer() takes whether the list is open.
+ * 15 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: device(), offer(), and review() use the platform-labeled computer name ("<hostname>, your <Platform> computer" via CareerApplyReady.labelOf with inline fallback).
  */
 (()=>{'use strict';
  const API='/api/career-hunter',MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -22,6 +23,14 @@
  const SHOWN=new Set(['approved','queued','running','waiting','ready','paused','failed','not_seen']);
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const btn=(text,action,primary=false)=>`<button type="button" class="btn${primary?' primary':''}" data-action="${action}">${text}</button>`;
+ const PLATFORMS={windows:'Windows',win32:'Windows',linux:'Linux',darwin:'Mac',macos:'Mac',mac:'Mac'};
+ /** @description Formatted computer label including platform when known (delegates to CareerApplyReady.labelOf when loaded). @param {object} worker @returns {string} */
+ function deviceLabel(worker){
+  if(window.CareerApplyReady?.labelOf)return window.CareerApplyReady.labelOf(worker);
+  const host=String(worker?.hostname||'').trim(),sys=PLATFORMS[String(worker?.platform||'').trim().toLowerCase()]||'';
+  if(!host)return sys?`Your ${sys} computer`:'Your computer';
+  return sys?`${host}, your ${sys} computer`:host;
+ }
  /**
   * @description Whether Fill it in on my Chrome can run, and on which computer: the person's chosen Job Apply device when they
   * chose one, else their only connected Orbit computer, and only when it reports browser-apply.
@@ -30,8 +39,8 @@
  function device(availability){
   const orbits=(availability?.workers||[]).filter(w=>w.kind==='orbit'),can=w=>!!w&&w.available===true&&Array.isArray(w.features)&&w.features.includes('browser-apply');
   if(availability?.reason==='selected_apply_device_gone')return {ready:false,name:''};
-  if(availability?.selectionConfigured){const chosen=orbits.find(w=>String(w.id||w.clientId)===String(availability.selectedDeviceId));return can(chosen)?{ready:true,name:chosen.hostname||'Your computer'}:{ready:false,name:''};}
-  const offered=orbits.filter(can);return offered.length===1?{ready:true,name:offered[0].hostname||'Your computer'}:{ready:false,name:''};
+  if(availability?.selectionConfigured){const chosen=orbits.find(w=>String(w.id||w.clientId)===String(availability.selectedDeviceId));return can(chosen)?{ready:true,name:deviceLabel(chosen)}:{ready:false,name:''};}
+  const offered=orbits.filter(can);return offered.length===1?{ready:true,name:deviceLabel(offered[0])}:{ready:false,name:''};
  }
  /**
   * @description The first way to send. On the person's Job Apply computer it is the button; while Applications paused is on

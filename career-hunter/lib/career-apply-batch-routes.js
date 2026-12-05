@@ -9,6 +9,7 @@
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.15 (the quality plan of 2026-11-30, item 1: on 11-30 Fill in several had ended and Apply for me was off, yet Answers to review's put-back made a new queue and the every-minute tick started Samsara's job on the owner's Chrome): Applications paused (career-apply-paused.js). While it is on, POST /apply-batch refuses the person's approval with its words before anything is read (approveJobs, which Apply for me and Answers to review's put-backs approve through too), advance and the tick read the job on the computer but start no job and say why (the queue's reason), Go on is refused with the words, and every answer of the queue's routes carries paused ({on, since, words}) for the panel.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.10: the tick hands Apply for me's step which of its ended jobs a question on Answers to review still holds (parts.questionsHeld, career-answers-review-routes heldJobs over the person's own record), so a job that ended while it waited for an answer is chosen again once none holds it (career-apply-for-me-ends.js). Without it no such job is given back.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40: every approval now has Career read the employer's posting first (lib/career-posting-check.js), so a list of approvals hands each of them one shared allowance of time for those reads (postingAllowance). Once it is spent the rest of the list is approved without a read, so a list of fifty jobs cannot spend the 60 seconds the kernel gives one package call.
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | Refuse or skip unapplied postings older than 60 days in approveJobs() and startOne() using career-job-age.js.
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto');
@@ -16,7 +17,7 @@ const {createChildLogger}=require('@/shared/logger');
 const queue=require('./career-submission-queue'),drafts=require('./career-application-draft'),runs=require('./career-apply-runs'),applySync=require('./career-apply-sync');
 const batch=require('./career-apply-batch'),postingCheck=require('./career-posting-check'),turn=require('./career-documents-turn'),regenRoutes=require('./career-regenerate-routes'),regen=require('./career-regenerate');
 const board=require('./career-board-state'),questionBank=require('./career-apply-question-bank'),forMeStep=require('./career-apply-for-me-step');
-const limit=require('./career-employer-limit'),paused=require('./career-apply-paused');
+const limit=require('./career-employer-limit'),paused=require('./career-apply-paused'),jobAge=require('./career-job-age');
 const logger=createChildLogger({module:'career-apply-batch-routes'});
 const {MOST,ON_COMPUTER,fail,end,iso,fromRun}=batch;
 const HASH=/^[a-f0-9]{64}$/;
@@ -78,7 +79,9 @@ async function approveJobs(dir,sub,body,deps,{by}={}){
     if(waiting.has(job.postingId))fail('already_queued','This job is already in your queue.');
     if(room<=0)fail('queue_full',`Career holds at most ${MOST} jobs waiting at once. Approve this one when the queue has room.`);
     if(sentBefore(dir,job.postingId))fail('already_submitted','Career already sent this application. A job is filled in only once.');
-    const why=staleOf(dir,deps.posting(job.postingId),folders,now);
+    const row=deps.posting(job.postingId);
+    if(row&&jobAge.isArchivedByAge(row,now))fail(jobAge.ARCHIVED_BY_AGE_CODE,jobAge.ARCHIVED_BY_AGE_MESSAGE,410);
+    const why=staleOf(dir,row,folders,now);
     if(why){stale.push(job.postingId);fail('documents_stale',turn.staleWords(why));}
     const result=await deps.approve(dir,sub,{postingId:job.postingId,packetDigest:job.packetDigest,approved:true},{waitMs:batch.WAIT_MS,postingAllowance,...(by===batch.BY.forMe?{by}:{})});
     state.entries=state.entries.filter(entry=>entry.postingId!==job.postingId).concat(entryOf(result,now,by));room-=1;waiting.add(job.postingId);
@@ -189,6 +192,7 @@ async function startOne(dir,state,entry,deps,now,reads){
  if(paused.on(dir))return false;
  const row=deps.posting(entry.postingId);
  if(!row||batch.DONE.includes(row.status)){end(entry,'skipped',row?'Already applied. Career fills in a job only once.':'This job is no longer in Career.',now);return false;}
+ if(jobAge.isArchivedByAge(row,now)){end(entry,'skipped',jobAge.ARCHIVED_BY_AGE_MESSAGE,now);return false;}
  let run;try{run=runs.get(dir,entry.runId);}catch(error){if(error.code!=='run_not_found')throw error;end(entry,'failed','Its approval is no longer kept. Approve it again.',now);return false;}
  if(Date.parse(run.expiresAt)<=now){end(entry,'needs-you',EXPIRED,now);entry.expired=true;return false;}
  if(['submitted','not_seen','stopped'].includes(run.status)){const seen=fromRun(runs.publicRun(run));end(entry,seen.state,seen.reason,now);return false;}
@@ -300,7 +304,7 @@ function register(router,run,parts){
  const {ctx}=parts,tickets=ctx.ticketService;
  const deps=(sub,dir)=>({approve:parts.approve,
   sync:id=>applySync.sync(dir,id,tickets,parts.writers(ctx,sub,dir,runs.get(dir,id))),
-  start:async id=>(await parts.start(dir,id,tickets)).run,goOn:async id=>(await parts.goOn(dir,id,tickets)).run,
+  start:async id=>(await parts.start(dir,id,tickets,sub)).run,goOn:async id=>(await parts.goOn(dir,id,tickets,sub)).run,
   bind:async id=>(await parts.bind(dir,id,tickets,sub)).run,posting:id=>parts.postingRow(sub,id),applied:()=>limit.applied(sub),
   regenerate:ids=>regenRoutes.queueJobs(sub,dir,{jobs:ids,confirmed:true}),refresh:id=>parts.refresh?parts.refresh(dir,sub,id):null,
   documents:id=>parts.documents?parts.documents(dir,sub,id):null});

@@ -1,3 +1,4 @@
+# 169 | maintainer@emeraldcoastsystemsgroup.com | 1.81.0: register career-job-age-60d (60-day archive across reads, matching, nightly closures, and apply gates plus posted-age labels), career-prepared-date-pages (Prepared column/phone row, earlier-day Generate again marker, and sorting in Chromium), career-answers-bucket (general answer bucket, fast-first-then-smart, any-employer work history, years-in-field from roles, open-review drain), career-answers-dropdowns-pages (verbatim dropdown options, preselected grounded proposal + 1-line reason, ungrounded blank, searchable/multi-select UI in Chromium), career-apply-ready-platform (platform-labeled computer names), and career-settings-apply-device-pages (Career Settings apply-device picker in Chromium).
 # 168 | maintainer@emeraldcoastsystemsgroup.com | 1.80.17: register record-reading (tests/career-answers-analysis.test.mjs with its engine contract tests/career-answers-analysis-contract.py, on made-up people with the model stood in, over Career's real routes and the real reading engine): a quote that is not words of the record, an answer that does not fit its box or list, a decline or filler and a reading of a changed record are refused; the never-lists hold whatever the model answered and cost no model call; direct only when one of the person's own answers states it, anything else an inference; years read by code from the roles; a refresh asks in the background, never while another run holds the store, a question once and at most six a pass; the inference is a one-press draft typed only after approval; a direct answer is answered automatically with the words it came from and carried by the next packet; an approval asks about the question bank, never while Applications paused is on. Every behaviour case is red on 1.80.15.
 # 167 | maintainer@emeraldcoastsystemsgroup.com | 1.80.16: register answers-grouped-by-meaning (tests/career-answers-groups.test.mjs over Career's real routes on made-up people's real stores), apply-quality (tests/career-apply-quality.test.mjs: the quality panel's figures from a fixture store, its labels, and a run the kernel paused at once while the person's alerts are muted) and apply-quality-pages (tests/career-apply-quality-browser.test.mjs: the grouped card on Answers to review and the panel on My jobs in Chromium at 1440x900 and 412x915).
 # 166 | maintainer@emeraldcoastsystemsgroup.com | 1.80.15: register applications-paused (tests/career-applications-paused.test.mjs and the older submission queue's case in tests/career-submission-resolution.test.mjs), applications-paused-pages (tests/career-applications-paused-browser.test.mjs), answers-put-back-all (tests/career-answers-put-back-all.test.mjs), answers-by-meaning (tests/career-answers-meaning.test.mjs) and answer-matches (tests/career-answer-matches.test.mjs with its Python contract) over Career's real routes on made-up people's real stores; assisted-application-live-answers now expects the answer given from a read-only store and kept when the run's end is read, and answer-shape lists the fitting answer once the run's end is read. Every new case is red on 1.80.13.
@@ -5652,4 +5653,78 @@ cases:
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Remove the disposable store root and close the browser; the kernel's ticket port is a scripted stand-in and no employer site is contacted."}
     limits: {timeoutMs: 300000, maxMemoryMb: 1536}
+    installation: never
+  - id: career-job-age-60d
+    name: Jobs older than 60 days are archived across lists, matching, refresh, and apply gates
+    purpose: Prove the 60-day unapplied archive boundary (effective posted date with first-seen fallback), preservation of applied history, nightly archive and matching exclusion, apply/generate refusals, and posted-age labels.
+    level: integration
+    runner: {kind: node-test, scope: package, files: [tests/career-job-age-60d.test.mjs]}
+    expected:
+      - Unapplied jobs older than 60 days are hidden from matches, My jobs, Saved, Getting ready, search, and stats and refused by generate, approve, start, and Apply for me; 60-day jobs remain active and 90-day applied jobs stay in Applications.
+      - Nightly closures archive stale postings and match.py excludes postings older than 60 days.
+    prerequisites: [runner:node-test, fixture:store-toolchain, fixture:python-engine]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Remove the disposable store root; no external site is contacted."}
+    limits: {timeoutMs: 120000, maxMemoryMb: 1024}
+    installation: never
+  - id: career-prepared-date-pages
+    name: Prepared date column and phone row with stale-date marker on My jobs
+    purpose: Prove the sortable Prepared column, phone row line, earlier-day Generate again marker, and posted-age display on My jobs in Chromium at 1440x900 and 390x844.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/career-prepared-date-browser.test.mjs]}
+    expected:
+      - Prepared timestamps format in local time as "Prepared <Mon D, H:MM AM/PM>" or "Not prepared"; earlier-day cover letters on unapplied jobs show the Generate again marker; Prepared sorts ascending and descending; zero overflow.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close the browser and remove disposable fixtures."}
+    limits: {timeoutMs: 180000, maxMemoryMb: 1536}
+    installation: never
+  - id: career-answers-bucket
+    name: General answer bucket, fast-first-then-smart matching, and record-derived facts
+    purpose: Prove prior employment for any named employer and years-in-field from work history, one general bucket by meaning with alias promotion from smart to fast path, human-check isolation, open-review drain, and grounded dropdown proposals.
+    level: integration
+    runner: {kind: node-test, scope: package, files: [tests/career-answers-bucket.test.mjs]}
+    expected:
+      - Prior employment for any named employer and years-in-field settle directly from work history without reaching review; unknown fields return null without inventing.
+      - An unseen wording matches via smart matcher, records an alias on the bucket, and resolves on the fast path with zero model calls next time; open review items drain automatically.
+    prerequisites: [runner:node-test, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Remove the disposable store root."}
+    limits: {timeoutMs: 120000, maxMemoryMb: 1024}
+    installation: never
+  - id: career-answers-dropdowns-pages
+    name: Dropdown options with preselected grounded proposal and one-line reason in Answers to review
+    purpose: Prove verbatim dropdown options, preselected grounded proposal with reason, ungrounded blank dropdowns, multi-select checkboxes, searchable long lists, and general-bucket saving in Chromium at 1440x900 and 390x844.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/career-answers-dropdowns-browser.test.mjs]}
+    expected:
+      - Every form option renders verbatim; grounded proposals are preselected with their one-line reason; ungrounded lists have nothing preselected; picks save into the general bucket and settle alternate wordings.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close the browser and remove disposable fixtures."}
+    limits: {timeoutMs: 180000, maxMemoryMb: 1536}
+    installation: never
+  - id: career-apply-ready-platform
+    name: Platform-labeled computer names on Career applies from and job detail posted age
+    purpose: Prove "<hostname>, your <Windows|Linux|Mac> computer" formatting across CareerApplyReady, CareerApplyAssist, and job detail headers.
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/career-apply-ready-platform.test.mjs]}
+    expected:
+      - Windows, Linux, and Mac workers display "<hostname>, your <Platform> computer" across ready lines, switchers, and toasts, falling back cleanly when platform is omitted.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: {mode: none, cleanup: "Pure unit suite."}
+    limits: {timeoutMs: 60000, maxMemoryMb: 512}
+    installation: never
+  - id: career-settings-apply-device-pages
+    name: Apply-device choice inside Career Settings in a browser
+    purpose: Prove Career Settings displays the platform-labeled apply computer and switches it via PUT /api/apply-operator/workers in Chromium at 1440x900 and 390x844.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/career-settings-apply-device-browser.test.mjs]}
+    expected:
+      - Career Settings displays "Career applies from <name>, your Windows computer", switches cleanly on Use via PUT /api/apply-operator/workers, and has zero overflow or console errors at desktop and phone widths.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: {mode: disposable, cleanup: "Close the browser and local HTTP fixture."}
+    limits: {timeoutMs: 180000, maxMemoryMb: 1536}
     installation: never

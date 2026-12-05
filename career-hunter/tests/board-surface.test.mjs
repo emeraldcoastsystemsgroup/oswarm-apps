@@ -81,10 +81,11 @@ test('the filter set is written to localStorage on every change', () => {
   assert.match(body, /f\.status\s*=\s*activeStatus/); // the pipeline tab
 });
 
-test('recent undated board cards show when they were first indexed', () => {
+test('recent undated board cards show posted age from posted_date or first_seen_at', () => {
   assert.match(html, /Posted \/ indexed/);
   assert.match(html, /function postingDateMeta\(j\)/);
-  assert.match(html, /first seen \$\{esc\(firstSeen\)\}/);
+  assert.match(html, /function postedAgeLabel\(j\)/);
+  assert.match(html, /posted \$\{days\} days ago/);
   assert.match(html, /\$\{postingDateMeta\(j\)\}/);
 });
 

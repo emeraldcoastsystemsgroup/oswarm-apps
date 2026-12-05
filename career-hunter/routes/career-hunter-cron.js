@@ -3,6 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.archiveStaleCorpusPostings = archiveStaleCorpusPostings;
 exports.lastEveningCompletedAt = lastEveningCompletedAt;
 exports.runEveningScrapeIndex = runEveningScrapeIndex;
 exports.isEveningChainRunning = isEveningChainRunning;
@@ -26,6 +27,7 @@ exports.startCareerHunterCron = startCareerHunterCron;
  * 12 | maintainer@emeraldcoastsystemsgroup.com | Complete exported cron status and startup documentation for route consumers.
  * 13 | maintainer@emeraldcoastsystemsgroup.com | Mint the nightly model passes' callback grants for the owner's recorded issuer (1.25.1). The keyword score and the title pass launch engine children whose completions the kernel's signed-package-callbacks rail admits only for an exact (subject, issuer) principal; the cron has no request identity, so it passes the issuer the owner's automation opt-in recorded. An opt-in with no recorded issuer (saved before 1.25.1) skips both passes with a log line naming the fix, and the cursor stays where it was; the draft enqueue still runs.
  * 14 | maintainer@emeraldcoastsystemsgroup.com | Expose the persisted evening-chain completion timestamp so fresh corpus rows cannot be mistaken for a completed scrape.
+ * 15 | maintainer@emeraldcoastsystemsgroup.com | Archive stale (>60-day) active postings in the writable shared corpus during the evening refresh chain via engine jobhunter.closures.archive_stale_postings.
  */
 /**
  * Career Hunter cron — a small, gated app-owned timer (Phase 1).
@@ -49,6 +51,7 @@ exports.startCareerHunterCron = startCareerHunterCron;
  */
 const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
+const child_process_1 = require("child_process");
 const logger_1 = require("@/shared/logger");
 const career_hunter_routes_1 = require("./career-hunter-routes");
 const career_user_store_1 = require("./career-user-store");
@@ -58,6 +61,40 @@ const career_title_score_1 = require("./career-title-score");
 const career_automation_1 = require("./career-automation");
 const career_graph_routes_1 = require("./career-graph-routes");
 const logger = (0, logger_1.createChildLogger)({ module: 'career-hunter-cron' });
+const jobAge = require('../lib/career-job-age');
+const ENGINE_DIR = path_1.default.join(__dirname, '..', 'engine');
+/** Archive active postings older than 60 days on a writable shared corpus; fails open if read-only or unavailable. */
+async function archiveStaleCorpusPostings(anyUserSub) {
+    const { corpusDb } = (0, career_user_store_1.userPaths)(anyUserSub);
+    try {
+        fs_1.default.accessSync(corpusDb, fs_1.default.constants.W_OK);
+    }
+    catch {
+        return 0;
+    }
+    const py = process.env.JOBHUNTER_PYTHON || 'python3';
+    const script = 'import json, sqlite3, sys; from jobhunter.closures import archive_stale_postings; '
+        + 'c = sqlite3.connect(sys.argv[1]); n = archive_stale_postings(c, int(sys.argv[2])); '
+        + 'c.commit(); c.close(); print(json.dumps({"archived": n}))';
+    return new Promise((resolve) => {
+        (0, child_process_1.execFile)(py, ['-c', script, corpusDb, String(jobAge.MAX_ACTIVE_AGE_DAYS)], {
+            env: { ...process.env, PYTHONPATH: [ENGINE_DIR, process.env.PYTHONPATH].filter(Boolean).join(path_1.default.delimiter) },
+            timeout: 30_000,
+        }, (err, stdout) => {
+            if (err) {
+                logger.warn({ err }, 'career-hunter cron: stale posting archive skipped');
+                resolve(0);
+                return;
+            }
+            try {
+                resolve(Number(JSON.parse(String(stdout || '{}')).archived) || 0);
+            }
+            catch {
+                resolve(0);
+            }
+        });
+    });
+}
 let started = false;
 const lastRun = {}; // job -> YYYY-MM-DD it last ran (this process)
 /** AMERICA/CHICAGO local hour:minute + date key for the tick windows. We convert explicitly via
@@ -219,7 +256,8 @@ async function runEveningScrapeIndex(ctx, users, opts = {}) {
     logger.info({ users: users.length }, 'career-hunter cron: evening scrape + index starting');
     try {
         const r = await (0, career_engine_dispatch_1.runSharedPull)(ctx.pool, users[0]); // shared scrape + keyword-match users[0]
-        logger.info({ ok: r.ok }, 'career-hunter cron: scrape finished — indexing all users');
+        const archived = await archiveStaleCorpusPostings(users[0]);
+        logger.info({ ok: r.ok, archived }, 'career-hunter cron: scrape finished — indexing all users');
         // Jobs-write seam → person graph (ADR-045): mirror each user's fresh index fire-and-forget.
         // ingestJobsGraphForUser NEVER rejects (engine-absent no-op; errors logged + swallowed).
         if (r.ok)
@@ -322,4 +360,3 @@ function startCareerHunterCron(ctx) {
     const cronTimer = setInterval(() => { void tick(ctx).catch((err) => logger.error({ err }, 'cron tick failed')); }, 5 * 60 * 1000);
     cronTimer.unref();
 }
-//# sourceMappingURL=career-hunter-cron.js.map

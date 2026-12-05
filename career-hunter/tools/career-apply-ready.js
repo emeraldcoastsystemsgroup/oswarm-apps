@@ -1,6 +1,7 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (the owner, 2026-12-04, on a job in Getting ready whose documents were prepared: "there is no path to submit them"; and: "i connected everything properly so there is a process problem"): what stands between a person and Fill it in on my Chrome, read in one place for the Send step and My jobs. His saved Job Apply computer named an entry his account no longer had (a computer that is set up again gets a new entry), so the action was not drawn and the page said No computer is connected while two were. standing() reads the kernel's answer (GET /api/apply-operator/workers, as CareerSubmit.workers() gives it): ready on the chosen computer; choose, with every connected computer that can fill in a form, when the saved choice is gone, not connected or not able, or when none was made and several can; none, with why in words. A kernel that answers the reason selected_apply_device_gone is taken at its word, and no reason, known or not, is ever read as no computer being connected. choose() saves the person's own pick with the kernel's PUT, the request Job Apply's Save device sends, and nothing else: Career never picks a computer for him. hold() reads Applications paused and lift() switches it off through Career's own POST /saved-answers with the revision just read. mount() is the panel above the jobs on My jobs.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner's design, 2026-12-04: the page says which computer Career applies from, and he can change it there): line() is the line Career applies from <computer name> with Change computer, for a computer that is ready. Pressed, it lists the person's connected computers and no others: the one in use, one Use button for each other that can fill in a form, and why for each connected one that cannot; Keep <name> closes the list. Use saves with choose(), the kernel's own PUT /api/apply-operator/workers that Job Apply's Save device sends, and nothing else. standing() also names the ready computer's id. mount() draws the line on the page that asks for it (My jobs' Getting ready) and reads the kernel again when Change computer is pressed.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: platformLabel() and labelOf() format each computer with its known platform as "<hostname>, your <Platform> computer" (Windows, Linux, Mac) and fall back to "<hostname>" (or "Your computer") when platform is absent or unknown, across standing(), options(), reason(), line(), and mount().
  */
 (()=>{'use strict';
  const WORKERS='/api/apply-operator/workers',FEATURE='browser-apply';
@@ -16,7 +17,15 @@
  const NO_OTHER='No other computer of yours that can fill in a form is connected right now. Start Open Swarm Orbit on the one you want, then press Change computer again.';
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const idOf=worker=>String(worker?.id||worker?.clientId||'');
- const nameOf=worker=>String(worker?.hostname||'').trim()||'Your computer';
+ const PLATFORMS={windows:'Windows',win32:'Windows',linux:'Linux',darwin:'Mac',macos:'Mac',mac:'Mac'};
+ /** @description Plain system name for a kernel worker platform, or '' when absent or unknown. @param {string|null|undefined} platform @returns {string} */
+ function platformLabel(platform){return PLATFORMS[String(platform||'').trim().toLowerCase()]||'';}
+ /** @description How Career names one of the person's computers: "<hostname>, your <Platform> computer" when known, else "<hostname>" (or "Your computer"). @param {object} worker @returns {string} */
+ function labelOf(worker){
+  const host=String(worker?.hostname||'').trim(),sys=platformLabel(worker?.platform);
+  if(!host)return sys?`Your ${sys} computer`:'Your computer';
+  return sys?`${host}, your ${sys} computer`:host;
+ }
  /** @description Whether a computer can fill in a form now: an Orbit computer, connected with control on, whose Chrome add-on takes applications. @param {object} worker @returns {boolean} */
  const able=worker=>!!worker&&worker.kind==='orbit'&&worker.available===true&&Array.isArray(worker.features)&&worker.features.includes(FEATURE);
  /**
@@ -24,7 +33,7 @@
   * @param {object} worker A row of GET /api/apply-operator/workers. @returns {string}
   */
  function reason(worker){
-  const name=nameOf(worker);
+  const name=labelOf(worker);
   if(able(worker))return '';
   if(worker.kind!=='orbit')return `${name} cannot fill in a form in your own Chrome.`;
   if(worker.connected===false||(worker.connected!==true&&worker.available!==true))return `${name} is not connected right now.`;
@@ -32,10 +41,9 @@
   if(Array.isArray(worker.tools)&&!worker.tools.includes('browser.control'))return `${name} is connected, but its Open Swarm Orbit is too old to fill in a form in Chrome.`;
   return `${name} is connected, but Chrome there is not linked to Open Swarm Orbit right now. Open Chrome on it with the Orbit Browser add-on turned on and up to date.`;
  }
- /** @description The computers the person can pick, each with the words of its button (the system is added when two share a name). @param {object[]} workers @returns {{id:string,name:string}[]} */
+ /** @description The computers the person can pick, each with the words of its button. @param {object[]} workers @returns {{id:string,name:string}[]} */
  function options(workers){
-  const can=workers.filter(able),twice=name=>can.filter(worker=>nameOf(worker)===name).length>1;
-  return can.map(worker=>({id:idOf(worker),name:nameOf(worker)+(twice(nameOf(worker))&&worker.platform?` (${worker.platform})`:'')}));
+  return workers.filter(able).map(worker=>({id:idOf(worker),name:labelOf(worker)}));
  }
  /**
   * @description Where Fill it in on my Chrome stands for this person. ready: it runs on `name`. choose: the person picks
@@ -54,10 +62,10 @@
   if(availability.reason===GONE_REASON)return pick(GONE);
   if(availability.selectionConfigured&&availability.selectedDeviceId){
    const chosen=all.find(worker=>idOf(worker)===String(availability.selectedDeviceId));
-   if(able(chosen))return {state:'ready',id:idOf(chosen),name:nameOf(chosen),why:'',options:can,picked:true};
+   if(able(chosen))return {state:'ready',id:idOf(chosen),name:labelOf(chosen),why:'',options:can,picked:true};
    // The kernel names a chosen device it still lists; one it names that is not among these computers is not an Orbit computer.
    const listed=chosen||(availability.selectedDeviceName?{kind:'other',hostname:availability.selectedDeviceName}:null);
-   return pick(listed?reason(listed):GONE,listed?nameOf(listed):'');
+   return pick(listed?reason(listed):GONE,listed?labelOf(listed):'');
   }
   if(can.length===1)return {state:'ready',id:can[0].id,name:can[0].name,why:'',options:can,picked:false};
   if(can.length>1)return {state:'choose',name:'',why:SEVERAL,options:can,picked:false};
@@ -158,12 +166,12 @@
     // Change computer lists the computers as the kernel has them now, not as they were when the page opened.
     if(button.hasAttribute('data-ready-change')){changing=true;await refresh();return;}
     const name=button.dataset.readyName;changing=false;take(await choose(button.dataset.readyUse));
-    deps.say(found.state==='ready'?`Career applies from ${name} now.`:'Your Job Apply computer was saved.');
+    deps.say(found.state==='ready'?`Career applies from ${found.name||name} now.`:'Your Job Apply computer was saved.');
    }catch(error){deps.say(error.message,true);draw();}
    finally{acting=false;}
   });
   void refresh();
   return {refresh,standing:()=>found};
  }
- window.CareerApplyReady={GONE,SEVERAL,OFFLINE,LIFTED,NO_OTHER,able,reason,standing,choice,line,choose,hold,lift,pausedWords,mount};
+ window.CareerApplyReady={GONE,SEVERAL,OFFLINE,LIFTED,NO_OTHER,platformLabel,labelOf,able,reason,standing,choice,line,choose,hold,lift,pausedWords,mount};
 })();

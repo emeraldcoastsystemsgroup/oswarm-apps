@@ -11,13 +11,14 @@
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.15 (the quality plan of 2026-11-30, item 1: Samsara's job stopped on three questions, the owner had answered one of them, and every refresh put the job back for that one, so it stopped on the same three again, four times). A job goes back in Fill in several only when every question its latest run stopped on is settled by the same matching the form's own question to Career uses (lib/career-answers-settle.js, career-answers-meaning.js) or answered and going back with it: a job still waiting on any other question, on a box of one block of its form's history section (the kernel's id for it is the block's, not its words', so only the form can answer it by the block's place), or on a month card stays, and is said so (held: questions_waiting). A job whose newer run stopped on exactly the questions it last went back with is never put back on them again (same_questions): those questions are the person's for that job. Each put-back keeps the job's questions (back, at most 300 jobs). An answer the person approves (decide) and every refresh put back only such jobs (ready, backOf). An answer the person approved here before Career kept an approval's jobs (before 1.80.7), which names none and so went to no job since, is given the jobs it went back to Fill in several with (its put-back count; career-apply-answers attachJobs), so the essays approved for one job answer that job and no other. Every settle hands the matching each job's employer and job and the model's judgements of which questions are the same (career-answers-meaning.js judged), and a refresh names the pairs worth judging (matchable).
  * 11 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.16 (the quality plan of 2026-11-30, item 3, "each question shown once": 61 questions came to the owner across 85 job-question pairs as 120 cards, about 50 by meaning). view() groups the open plain questions by meaning (career-answers-groups.js over 1.80.15's matching and scopes, with the specialist's judgements): one card per question, its lead wording first, every job it holds under it with its own context (a job asked in other words says them, and its posting's words are found by them), the other wordings with their choices (also), and the count of questions waiting is the count of cards. A written or pay question (its answer is each job's), a question about one employer itself across employers, a check and a box of a block of a repeated section are never grouped. decide() takes the group's other wordings (also, at most twenty): each one still waiting and still one question with the approved one gets the answer in its own choices, is kept as the saved answer to its own words with its own jobs, and is answered; one whose list has no such choice, or that changed, is said back (missed) and stays the person's. refresh() names the pairs of open questions worth the specialist's judgement of whether they are one question (career-answers-groups wanted), beside the pairs it already names.
  * 12 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.17 (the quality plan of 2026-11-30, item 4, AI question analysis): every settle also reads Career's kept reading of the person's record (career-answers-analysis.js reader), so a question one of his own answers states outright is answered automatically with the words it came from. A plain question nothing settles shows the reading's inference, when every job it waits on has the same one, as a one-press draft (the answer, the record lines it rests on and how it was read), never typed before he approves it; approved, it is kept in Saved answers like any answer of his and reused by meaning. A refresh names the questions worth reading (analysable: the reading's own unasked(), at most six, none on its never-list), for the routes to ask Career's specialist about in the background.
+ * 13 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: integrates the general answer bucket (career-answers-bucket.js) into settling, saving, and refresh draining; preserves verbatim options and multiple flag; adds general canonical question framing and grounded dropdown proposal (preselected option + 1-line reason, null when ungrounded); supports multi-select decisions (values[]).
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {createChildLogger}=require('@/shared/logger');
 const queue=require('./career-submission-queue'),runs=require('./career-apply-runs'),batch=require('./career-apply-batch'),answers=require('./career-apply-answers');
 const {cardId}=require('./career-apply-sync'),kinds=require('./career-answers-kinds'),settle=require('./career-answers-settle'),groups=require('./career-apply-record-groups');
-const written=require('./career-apply-written'),context=require('./career-answers-context'),meaning=require('./career-answers-meaning'),grouping=require('./career-answers-groups'),analysis=require('./career-answers-analysis');
+const written=require('./career-apply-written'),context=require('./career-answers-context'),meaning=require('./career-answers-meaning'),grouping=require('./career-answers-groups'),analysis=require('./career-answers-analysis'),bucket=require('./career-answers-bucket');
 const logger=createChildLogger({module:'career-answers-review'});
 const FILE='answers-review.json',DRAFTS='answer-drafts.json',LOCK='answers-review.lock';
 const MOST=200,MAX_IDS=16,MAX_JOBS=20,MAX_BYTES=768*1024,MAX_RECEIPT=4*1024*1024,MAX_INPUT=1024*1024,LOCK_MS=60000,MAX_ANSWER=2000;
@@ -151,7 +152,7 @@ function receiptQuestions(dir,run){
  return (Array.isArray(last?.questions)?last.questions:[]).filter(item=>kinds.clean(item?.text)&&!kinds.clean(item.answer))
   .map(item=>{const id=kinds.exactId(run.id,item.card,item.text);
    // A card whose id no field kind of its words gives is a box of one block of a repeated section: its id is the block's.
-   return {text:kinds.clean(item.text),id,about:context.about(item.about),options:context.options(item.options),...(item.card&&!id?{scoped:true}:{})};}).slice(0,20);
+   return {text:kinds.clean(item.text),id,about:context.about(item.about),options:context.options(item.options),...(item.multiple===true?{multiple:true}:{}),...(item.card&&!id?{scoped:true}:{})};}).slice(0,20);
 }
 /** @description Each job's latest run (its newest approval), by posting id. @param {object[]} all @returns {Map<number,object>} */
 function latestRuns(all){
@@ -181,7 +182,7 @@ function asked(dir,run,entry){
  if(!ENDED.has(run.status))return [];
  const cards=receiptQuestions(dir,run);
  if(cards.length)return cards.map(item=>({text:item.text,ids:item.id?[item.id]:[],kind:kinds.kindOfId(item.text,item.id),live:false,about:item.about,options:item.options,
-  ...(item.scoped?{scoped:true}:{})}));
+  ...(item.multiple?{multiple:true}:{}),...(item.scoped?{scoped:true}:{})}));
  const said=[...new Set([...kinds.waiting(run.reason),...kinds.waiting(entry?.reason)])];
  return said.map(text=>({text,ids:[],kind:'',live:false,about:null,options:[]}));
 }
@@ -204,7 +205,7 @@ function gather(dir,rowsOf){
   // The job's questions in the order its run asked them, each with the kind its id names: a list of check boxes is found in it.
   const said=asked(dir,run,entries.get(run.id)),around=said.map(item=>({text:item.text,kind:item.kind||''})),replaced=run!==newest.get(postingId);
   for(const item of said)items.push({text:item.text,ids:item.ids,options:item.options,...(replaced?{replaced}:{}),
-   job:{...job,live:item.live,around,field:item.kind||'',...(item.about?{about:item.about}:{}),...(item.scoped?{scoped:true}:{})}});
+   job:{...job,live:item.live,around,field:item.kind||'',...(item.multiple?{multiple:true}:{}),...(item.about?{about:item.about}:{}),...(item.scoped?{scoped:true}:{})}});
  }
  return {items,rows,latest,unread};
 }
@@ -246,6 +247,7 @@ function learn(state,items,now){
   if(!question){question=fresh(item.text,kind,now);state.questions.push(question);}
   question.ids=[...new Set([...question.ids,...item.ids.filter(id=>ID.test(id))])].slice(0,MAX_IDS);
   if(item.options.length>question.options.length){question.options=item.options;question.kind=kinds.kindOf(question.text,question.options);}
+  if(item.job?.multiple===true)question.multiple=true;
   question.lastSeen=iso(now);
   noteAsk(asks,scoped,item,key);
   const list=jobs.get(key)||[];
@@ -351,13 +353,14 @@ const settleable=question=>question.kind!=='check'&&(question.state==='open'||qu
  * record is said, by question key (noteReading); analyse: where the questions nothing settles or reads yet are said, for a
  * reading. @returns {Promise<Map<string,Map<number,object>>>} By question key, by posting id.
  */
-async function settledOf(dir,state,jobs,deps,unread,carried=()=>true,{again=new Set(),ask=null,readings=null,analyse=null}={}){
+async function settledOf(dir,state,jobs,deps,unread,carried=()=>true,{again=new Set(),ask=null,readings=null,analyse=null,personsOut=null,bucketAsk=null}={}){
  const out=new Map(),wanted=state.questions.filter(question=>settleable(question)&&(jobs.get(question.key)||[]).length);
  if(typeof deps?.persons!=='function'||!wanted.length)return out;
  let saved,persons;
  try{saved=answers.read(dir);persons=await deps.persons([...new Set(wanted.flatMap(question=>jobs.get(question.key).map(job=>job.postingId)))]);}
  catch(error){logger.error({err:error},'the record could not be read; Answers to review settles nothing from it this time');unread.push('record');return out;}
- const lists=listsBy(jobs,persons),judgements=meaning.judged(dir),reading=analysis.reader(dir);
+ if(personsOut)for(const [id,person] of persons)personsOut.set(id,person);
+ const lists=listsBy(jobs,persons),judgements=meaning.judged(dir),reading=analysis.reader(dir),buckets=bucket.activeBuckets(bucket.read(dir),saved.answers);
  for(const question of wanted){
   const each=new Map(),reuse=question.reuse&&typeof question.reuse==='object'?question.reuse:{};
   for(const job of jobs.get(question.key)){
@@ -365,10 +368,14 @@ async function settledOf(dir,state,jobs,deps,unread,carried=()=>true,{again=new 
    if(keptAsking(job,question,reuse,carried)||again.has(job.postingId))continue;
    // A written or pay answer settles only a job it was given or approved for, an employer's own question only there (career-apply-written.js).
    // A written or pay answer approved for this job settles it here, though it is this very question's (career-answers-settle ownKey).
-   const mine=written.forJob(saved,job.postingId,job.company),ctx={employer:job.company,postingId:job.postingId,judgements,reading,ownKey:question.kind==='written'||written.payAnswer(question)};
-   const found=settle.settle(question,persons.get(job.postingId)||null,mine,lists.get(job.postingId),ctx);
+   const mine=written.forJob(saved,job.postingId,job.company),ctx={employer:job.company,postingId:job.postingId,judgements,reading,buckets,dir,
+    ownKey:question.kind==='written'||written.payAnswer(question),...(typeof deps?.smartMatcher==='function'?{smartMatcher:deps.smartMatcher}:{})};
+   const found=typeof deps?.smartMatcher==='function'
+    ?await settle.settleSmart(question,persons.get(job.postingId)||null,mine,lists.get(job.postingId),ctx)
+    :settle.settle(question,persons.get(job.postingId)||null,mine,lists.get(job.postingId),ctx);
    if(found){each.set(job.postingId,found);continue;}
    if(ask)ask.push(...meaning.wanted(question,mine,ctx));
+   if(bucketAsk&&buckets.length&&bucket.isGeneral(question,job.company)){const bm=meaning.wantedBuckets(question,buckets,ctx);if(bm)bucketAsk.push(bm);}
    noteReading(question,job,persons.get(job.postingId),reading,{readings,analyse});
   }
   if(each.size)out.set(question.key,each);
@@ -423,8 +430,8 @@ function recordSettled(state,jobs,settled,now){
   else if(question.state==='answered')Object.assign(question,{state:'open',answer:null});
  }
 }
-/** Answers kept in the question bank under the ids a job's cards named: the record's, and saved answers matched in other words. */
-const BANKED=new Set(['saved-answer-same-words','saved-answer-same-meaning','saved-answer-judged']);
+/** Answers kept in the question bank under the ids a job's cards named: the record's, bucket hits, and saved answers matched in other words. */
+const BANKED=new Set(['saved-answer-same-words','saved-answer-same-meaning','saved-answer-judged','bucket-alias','bucket-same-words','bucket-meaning','bucket-smart']);
 /**
  * @description What the record settled asks of the caller besides a put-back: each card still waiting on the computer that
  * the record settles is said back for the page to answer in the person's own session, and each question the record (or a
@@ -506,11 +513,17 @@ const jobView=job=>({postingId:job.postingId,company:job.company,title:job.title
  */
 function questionView(question,jobs,drafts,as={}){
  const state=as.state||question.state,answer=as.answer===undefined?question.answer:as.answer,takes=context.takes(question,jobs);
+ const multiple=question.multiple===true||(jobs||[]).some(job=>job.multiple===true),employer=jobs[0]?.company||'';
+ const canon=state==='open'&&question.kind==='plain'&&bucket.isGeneral(question,employer)?bucket.canonicalQuestion(question.text,employer):'';
  const shown={key:question.key,text:question.text,kind:question.kind,options:question.options,state,jobs:jobs.map(jobView),lastSeen:question.lastSeen,
-  ...(takes?{takes}:{}),...(written.payAnswer(question)?{perJob:true}:{})};
+  ...(multiple?{multiple:true}:{}),...(canon&&canon!==question.text?{canonical:canon}:{}),...(takes?{takes}:{}),...(written.payAnswer(question)?{perJob:true}:{})};
  if(question.kind==='written'&&state==='open')shown.draft=draftOf(question,drafts);
  // A plain question's draft is Career's reading of the record: an inference, typed only after the person approves it.
  const read=question.kind==='plain'&&state==='open'?readingOf(as.readings,jobs):null;if(read)shown.draft=read;
+ if(question.kind==='plain'&&state==='open'&&question.options.length){
+  const firstId=jobs[0]?.postingId,inf=as.readings?.get(firstId)||null;
+  shown.proposal=bucket.proposalFor(question,{person:as.persons?.get(firstId)||null,buckets:as.buckets||[],reading:inf,employer});
+ }
  if(answer)shown.answer={value:answer.value,how:answer.how,at:answer.at,roles:answer.roles||[],...(answer.source?{source:answer.source}:{}),...(answer.why?{why:answer.why}:{}),...(Array.isArray(answer.each)?{each:answer.each}:{})};
  return shown;
 }
@@ -520,13 +533,13 @@ const newest=(a,b)=>String(b.lastSeen).localeCompare(String(a.lastSeen));
  * automatically (Career's draft with the switch on, or the record for every job waiting), or skipped. readings: the
  * question's inferences from Career's reading of the record, by posting id. @returns {[string,object]|null}
  */
-function placeOf(question,list,held,mine,drafts,now,readings){
+function placeOf(question,list,held,mine,drafts,now,readings,extra={}){
  const open=question.kind==='written'?'written':'plain';
- if(settleable(question)&&list.length)return held.length?[open,questionView(question,held,drafts,{state:'open',answer:null,readings})]
-  :['automatic',questionView(question,list,drafts,{state:'answered',answer:recordAnswer(list,mine,now)})];
- if(question.state==='open'&&list.length)return [open,questionView(question,list,drafts,{readings})];
- if(question.state==='answered'&&['automatic','record'].includes(question.answer?.how))return ['automatic',questionView(question,list,drafts)];
- return question.state==='skipped'&&list.length?['skipped',questionView(question,list,drafts)]:null;
+ if(settleable(question)&&list.length)return held.length?[open,questionView(question,held,drafts,{state:'open',answer:null,readings,...extra})]
+  :['automatic',questionView(question,list,drafts,{state:'answered',answer:recordAnswer(list,mine,now),...extra})];
+ if(question.state==='open'&&list.length)return [open,questionView(question,list,drafts,{readings,...extra})];
+ if(question.state==='answered'&&['automatic','record'].includes(question.answer?.how))return ['automatic',questionView(question,list,drafts,extra)];
+ return question.state==='skipped'&&list.length?['skipped',questionView(question,list,drafts,extra)]:null;
 }
 /**
  * @description What Answers to review shows, read only: the open written questions with their drafts, the plain questions
@@ -537,12 +550,13 @@ function placeOf(question,list,held,mine,drafts,now,readings){
  * by posting id. @param {{persons?:Function}} [deps] Each job's person view, for the record. @returns {Promise<object>}
  */
 async function view(dir,rowsOf,deps,now=Date.now()){
- const seen=current(dir,rowsOf,[],now),{state,jobs,unread,latest}=seen,drafts=readDrafts(dir),holding=new Set(),readings=new Map();
- const settled=await settledOf(dir,state,jobs,deps,unread,carriedBy(dir,latest),{again:seen.again,readings}),held=heldBy(jobs,settled);
- let auto=false;try{auto=answers.read(dir).written.auto;}catch(error){logger.error({err:error},'saved answers unreadable for answers to review');unread.push('saved-answers');}
+ const seen=current(dir,rowsOf,[],now),{state,jobs,unread,latest}=seen,drafts=readDrafts(dir),holding=new Set(),readings=new Map(),persons=new Map();
+ const settled=await settledOf(dir,state,jobs,deps,unread,carriedBy(dir,latest),{again:seen.again,readings,personsOut:persons}),held=heldBy(jobs,settled);
+ let auto=false,savedList=[];try{const rd=answers.read(dir);auto=rd.written.auto;savedList=rd.answers;}catch(error){logger.error({err:error},'saved answers unreadable for answers to review');unread.push('saved-answers');}
+ const buckets=bucket.activeBuckets(bucket.read(dir),savedList);
  const out={auto,count:0,jobs:0,written:[],plain:[],automatic:[],skipped:[],unread};
  for(const question of state.questions){
-  const placed=placeOf(question,jobs.get(question.key)||[],held.get(question.key)||[],settled.get(question.key)||new Map(),drafts,now,readings.get(question.key));if(!placed)continue;
+  const placed=placeOf(question,jobs.get(question.key)||[],held.get(question.key)||[],settled.get(question.key)||new Map(),drafts,now,readings.get(question.key),{persons,buckets});if(!placed)continue;
   out[placed[0]].push(placed[1]);
   if(placed[0]==='written'||placed[0]==='plain')for(const job of placed[1].jobs)holding.add(job.postingId);
  }
@@ -571,10 +585,14 @@ async function postingWords(shown,deps){
 }
 /** @description Every id the run may look a question up by: those its cards named, then those its words take. @returns {string[]} */
 const idsOf=question=>[...new Set([...question.ids,...kinds.idsFor(question.text,question.options)])].slice(0,9);
-/** @description Keep an answer as the saved answer to its question, with the jobs it is given to and their employers (a check is never kept: it is the person's each time). */
-function saveAnswer(dir,question,value,how,jobs=[]){
- if(question.kind!=='check')answers.saveReviewed(dir,{ids:idsOf(question),text:question.text,value,key:question.key,source:how==='automatic'?'automatic':'review',
-  jobs:jobs.map(job=>job.postingId).filter(Number.isSafeInteger),employers:jobs.map(job=>job.company).filter(Boolean)});
+/** @description Keep an answer in Saved answers AND in the general answer bucket when general (checks/written/pay/employer-scoped stay out of the general bucket). */
+function saveAnswer(dir,question,value,how,jobs=[],values=null){
+ if(question.kind==='check')return;
+ const ids=idsOf(question),employers=jobs.map(job=>job.company).filter(Boolean);
+ answers.saveReviewed(dir,{ids,text:question.text,value,key:question.key,source:how==='automatic'?'automatic':'review',
+  jobs:jobs.map(job=>job.postingId).filter(Number.isSafeInteger),employers});
+ try{bucket.save(dir,{text:question.text,ids,key:question.key,value,values,employer:employers[0]||'',basis:'user',kind:question.kind,options:question.options,sourceKey:question.key});}
+ catch(error){logger.error({err:error},'general answer bucket write skipped');}
 }
 /**
  * @description The answered questions a job waits on again: a check, or an answer the person removed from Saved answers,
@@ -586,13 +604,16 @@ function saveAnswer(dir,question,value,how,jobs=[]){
  * @param {boolean} [auto] Answer written questions without my review. @param {Set<number>} [again] The jobs that stopped on the
  * same questions again after they went back (againOf): those questions are the person's. @returns {object[]}
  */
-function reuseDue(state,jobs,kept,carried=()=>true,auto=false,again=new Set()){
+function reuseDue(state,jobs,kept,carried=()=>true,auto=false,again=new Set(),dir=''){
  const due=[];
  for(const question of state.questions){
   const list=jobs.get(question.key)||[];if(question.state!=='answered'||!question.answer||!list.length)continue;
   // The record's answers are settled again for each job each time (settledOf), never given back from Saved answers.
   if(question.answer.how==='record')continue;
-  if(question.kind==='check'||!kept.has(question.key)){Object.assign(question,{state:'open',answer:null,reuse:{}});continue;}
+  if(question.kind==='check'||!kept.has(question.key)){
+   if(question.kind!=='check'&&!kept.has(question.key)&&dir)try{bucket.removeByKey(dir,question.key);}catch{}
+   Object.assign(question,{state:'open',answer:null,reuse:{}});continue;
+  }
   const reuse=question.reuse&&typeof question.reuse==='object'?question.reuse:{};
   // The count stays, so the record does not give the same job back again either: the form kept asking.
   if(list.some(job=>keptAsking(job,question,reuse,carried)||again.has(job.postingId))){Object.assign(question,{state:'open',answer:null});continue;}
@@ -681,7 +702,7 @@ async function refresh(dir,cards,rowsOf,{auto,deps},now=Date.now()){
   const kept=keptKeys(dir),settled=await settledOf(dir,state,jobs,deps,unread,carried,{again:seen.again,ask,analyse}),held=heldBy(jobs,settled);
   recordSettled(state,jobs,settled,now);
   // Saved answers that cannot be read give no answer back this time and change no question.
-  const work=[...(kept?reuseDue(state,jobs,kept,carried,auto,seen.again):[]),...(auto&&kept?automatic(state,held,drafts,now):[])];
+  const work=[...(kept?reuseDue(state,jobs,kept,carried,auto,seen.again,dir):[]),...(auto&&kept?automatic(state,held,drafts,now):[])];
   for(const item of work)saveAnswer(dir,item.question,item.value,item.how,item.jobs);
   const back=backOf(state,seen,settled,dueOf(work)),record=recordBack(state,jobs,settled);
   // At most three a run: a draft run holds the person's store, and their other changes wait for it.
@@ -726,6 +747,7 @@ async function answeredLive(dir,asked,found,now=Date.now()){
   if(!question){question=fresh(text,kind,now);state.questions.push(question);}
   question.ids=[...new Set([...question.ids,...(asked.ids||[]).filter(id=>ID.test(id))])].slice(0,MAX_IDS);
   if(options.length>question.options.length){question.options=options;question.kind=kinds.kindOf(question.text,options);}
+  if(asked?.multiple===true)question.multiple=true;
   Object.assign(question,{state:'answered',lastSeen:iso(now),
    answer:{value,how:'record',source:found.source==='saved'?'saved':'record',rule:words(found.rule,80),at:iso(now),roles:[],...(found.why?{why:words(found.why,400)}:{})}});
   write(dir,state);
@@ -755,19 +777,25 @@ async function markAsked(dir,keys,request,now=Date.now()){
  * @param {{key:string,value:string,how:string,also?:string[]}} decision @param {Function} rowsOf @returns {Promise<object>}
  * also: each other wording answered, with its own value and jobs; missed: each one not answered, with why.
  */
-async function decide(dir,{key,value,how,also=[]},rowsOf,now=Date.now()){
+async function decide(dir,{key,value,values=null,how,also=[]},rowsOf,now=Date.now()){
  return locked(dir,async()=>{
   const {state,jobs}=current(dir,rowsOf,[],now),question=state.questions.find(one=>one.key===key),drafts=readDrafts(dir);
   if(!question)fail('question_not_found','That question is no longer waiting.',404);
   // A check is the person's to do on the employer's page: Career types their answer only into a form waiting on it now.
   if(question.kind==='check'&&!(jobs.get(key)||[]).some(job=>job.live))fail('check_on_page','This checks that a person is applying, so only you can do it, on the employer’s page.');
-  if(question.options.length&&!question.options.includes(value))fail('answer_invalid','Choose one of the answers the employer listed.',400);
-  saveAnswer(dir,question,value,how,jobs.get(key)||[]);
+  const multi=question.multiple===true||Array.isArray(values);
+  if(question.options.length){
+   if(multi){
+    const chosen=Array.isArray(values)?values:value.split(/\s*;\s*/).filter(Boolean);
+    if(!chosen.length||!chosen.every(opt=>question.options.includes(opt)))fail('answer_invalid','Choose from the answers the employer listed.',400);
+   }else if(!question.options.includes(value))fail('answer_invalid','Choose one of the answers the employer listed.',400);
+  }
+  saveAnswer(dir,question,value,how,jobs.get(key)||[],Array.isArray(values)?values:null);
   const roles=how==='own'||question.kind!=='written'?[]:drafts[key]?.roles||[];
-  Object.assign(question,{state:'answered',answer:{value,how,at:iso(now),roles},reuse:{}});
+  Object.assign(question,{state:'answered',answer:{value,how,at:iso(now),roles,...(Array.isArray(values)?{values}:{})},reuse:{}});
   const more=also.length?decideAlso(dir,state,jobs,question,{value,how,also},now):{given:[],missed:[]};
   write(dir,state);
-  return {key,kind:question.kind,options:question.options,value,how,jobs:jobs.get(key)||[],also:more.given,missed:more.missed};
+  return {key,kind:question.kind,options:question.options,multiple:question.multiple===true,value,...(Array.isArray(values)?{values}:{}),how,jobs:jobs.get(key)||[],also:more.given,missed:more.missed};
  });
 }
 /**
@@ -811,13 +839,19 @@ async function setState(dir,key,to,rowsOf,now=Date.now()){
  * @returns {{key:string,value:string,how:string,also:string[]}}
  */
 function checkDecision(body){
- if(!body||typeof body!=='object'||Object.keys(body).some(name=>!['key','value','how','also'].includes(name))||!KEY.test(body.key||'')||!HOW.has(body.how)||body.how==='automatic')
+ if(!body||typeof body!=='object'||Object.keys(body).some(name=>!['key','value','values','how','also'].includes(name))||!KEY.test(body.key||'')||!HOW.has(body.how)||body.how==='automatic')
   fail('invalid_request','Approve one answer: its question, your answer and how you gave it.',400);
  const also=body.also===undefined?[]:body.also;
  if(!Array.isArray(also)||also.length>grouping.MOST_ALSO||also.some(key=>!KEY.test(key||'')||key===body.key)||new Set(also).size!==also.length)
   fail('invalid_request','Name the other wordings of this question once each.',400);
- const value=answerWords(body.value);
+ let values=null;
+ if(body.values!==undefined){
+  if(!Array.isArray(body.values)||!body.values.length||body.values.length>40)fail('answer_invalid','Choose at least one option.',400);
+  values=[...new Set(body.values.map(answerWords).filter(Boolean))];
+  if(!values.length)fail('answer_invalid','Choose at least one option.',400);
+ }
+ const value=answerWords(body.value!==undefined?body.value:values?values.join('; '):'');
  if(!value||value.length>MAX_ANSWER)fail('answer_invalid','Write an answer of at most 2,000 characters.',400);
- return {key:body.key,value,how:body.how,also};
+ return {key:body.key,value,...(values?{values}:{}),how:body.how,also};
 }
 module.exports={FILE,DRAFTS,MOST,MAX_ANSWER,MAX_REUSE,read,readDrafts,current,view,refresh,ready,markAsked,markMatchesAsked,noteBacks,decide,setState,answeredLive,checkDecision,draftOf,wantsDraft,answerWords,iso,fail};

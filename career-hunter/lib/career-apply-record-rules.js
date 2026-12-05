@@ -10,13 +10,11 @@
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.13 (Coinbase's Greenhouse form, 2026-11-29: its Employment block's "End date year" was answered education-end-year, his graduation year, though Coinbase's Education block asks no dates): an end date asked in the words an Employment block shares with an Education block ("End date month", "End month", "End date year", "End year") is education's only inside an Education block, through settleEducation(), which career-apply-record-history.js calls for that block's first box; alone it is answered by no rule. "Graduation year" and the other words only education uses are answered as before. settle()'s cleaning of a question's words is cleaned(), shared with settleEducation(); nothing else here changed.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.14 (the application-quality plan of 2026-11-30, item 5: the record answered Samsara's "[Compensation] Do you accept the listed salary range for this position?" with the posted range while its list showed no options, ServiceNow's "Is your current employer a customer of ServiceNow?" with the employer, Fireworks' "Which office location(s) are you interested in?" with No, Honeycomb's "What is the source of your right to work ...?" and Benchling's "U.S. Work Authorization Status" with Yes, each listed under Answered automatically, which hid it from the person): settle() takes a family's answer in words only when it fits the shape its question asks for (career-answers-shape.js misfit: a yes-or-no question a yes or a no, a question that asks which or what, or a heading that names a value, never a bare yes or no); one that does not is no answer, and the next family is asked, so a question no family answers in its own shape stays the person's. An answer that is one of the form's options is the form's own and is taken as before. The salary-range question with a leading tag ("[Compensation] Do you accept the listed salary range for this position?") is a yes or no to the pay rule (career-apply-salary.js asked), so it takes Yes from the range the employer lists while its list shows no options, as it did once the list showed Yes and No.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.15 (the quality plan of 2026-11-30, item 2: the person's own answers in other words). How they heard about the job, when their standing answer is the employer's own site ("Company website"), takes the form's own words for it (ownSiteOption): an option saying a website or careers page as before, else one naming a careers or jobs page or portal ("Careers", "Career portal", "Company careers"), else one naming the employer with careers, jobs or its site ("Form Energy Careers"), never a job board. Past or present employment at the asking employer also reads "Are you currently an employee or contractor at <X>?" and "Are you an employee of <X>?", and is answered from the person's roles only when <X> is the asking employer, however the form spells it ("Form Energy" for Formenergy, "Abnormal" for Abnormal Security) or "us"; a question naming only other employers is the person's. "What college/university did you attend?" takes the highest degree's school, and inside an Education block (settleEducation) its start year and month take that degree's start where the record holds them; alone they stay the person's.
+ * 12 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: extracted career-fact derivation helpers to lib/career-apply-record-facts.js (keeping this file under 1,000 lines), removed asksAboutEmployer restriction so any past/current employment question naming an employer checks p.roles with role dates in why, and replaced bare-only years regex with field-aware yearsAnswer() (years_by_skill first, then merged role spans, never inventing).
  */
 'use strict';
-const salary=require('./career-apply-salary'),check=require('./career-answers-check'),shape=require('./career-answers-shape');
-
-/** @description Lower-case words only (NFKC, accents folded), single spaces. @param {*} value @returns {string} */
-const norm=value=>String(value??'').normalize('NFKD').replace(/[̀-ͯ]/g,'').normalize('NFKC').toLowerCase()
- .replace(/['’]/g,'').replace(/[^\p{L}\p{N}+$]+/gu,' ').trim();
+const salary=require('./career-apply-salary'),check=require('./career-answers-check'),shape=require('./career-answers-shape'),facts=require('./career-apply-record-facts');
+const {norm,orgWords,careerYears,workedHere,recordNames}=facts;
 /** @description Whether norm()ed words hold the phrase as whole words. @param {string} words @param {string} phrase @returns {boolean} */
 const has=(words,phrase)=>(' '+words+' ').includes(' '+norm(phrase)+' ');
 const any=(words,phrases)=>phrases.some(phrase=>has(words,phrase));
@@ -826,56 +824,7 @@ function signature(q,options,p){
  if(signedOn&&p.attest?.selfIdSignature!==true)return {rule:'signature-needs-attestation',none:true};
  const day=todayFor(p);return day?{answer:dateWords(day,p.question,p),rule:'today-date'}:null;
 }
-// ---- career facts ----------------------------------------------------------------------------------------------
-const SUFFIXES=['inc','incorporated','llc','l l c','ltd','limited','corp','corporation','co','company','plc','lp','llp','gmbh','group','holdings','the'];
-const orgWords=name=>norm(name).split(' ').filter(word=>word&&!SUFFIXES.includes(word));
-/** @description Whether two employer names are one (their words, endings such as Inc aside, one holding the other's). */
-const sameOrg=(a,b)=>a.length>0&&b.length>0&&(a.every(word=>b.includes(word))||b.every(word=>a.includes(word)));
-/**
- * @description The employers a question names besides the job's own: the list after its last "at", "by", "for", "with" or
- * "to" ("an existing employee at <Employer>, <Sister company>, or <Another>?"), each cut at the words that follow a name ("in any capacity").
- * @param {string} raw The question's words. @returns {string[][]} Each name's words.
- */
-/** Words that are never an employer's name: who is asked, and how they worked. */
-const NOT_A_NAME=new Set(['us','you','your','our','we','this','that','these','any','a','an','company','organization','organisation','employer','firm','business','employee',
- 'employees','contractor','contractors','intern','interns','temporary','temp','worker','consultant','capacity','role','position','job','team','staff','member','other','its','subsidiaries','affiliates']);
-function namedOrgs(raw){
- const tail=/^.*\b(?:at|by|for|with|to)\s+([^?]{2,120})\??\s*$/i.exec(String(raw||'').replace(/\([^)]*\)/g,' '));
- if(!tail)return [];
- return tail[1].split(/,|\bor\b|\band\b|\//i).map(part=>orgWords(part.replace(/\b(in any capacity|in the past|before|previously|currently|as an?|as|either|ever|e g|i e)\b.*$/i,''))
-  .filter(word=>!NOT_A_NAME.has(word))).filter(words=>words.length&&words.length<=4);
-}
-/**
- * @description Whether the record shows a role at this employer, or at any employer the question names with it: yes for a
- * role there, null when one of them appears in the record only as a client, an account or in a role's work (the person may
- * have been contracted there), no otherwise; null when the employer or the work history is unknown.
- * @param {object} p The person view. @param {string} [raw] The question's words. @returns {boolean|null}
- */
-function workedHere(p,raw){
- const want=[orgWords(p.job?.company),...namedOrgs(raw)].filter(words=>words.length),roles=(p.roles||[]).filter(role=>orgWords(role.org).length);
- if(!want.length||!roles.length)return null;
- if(roles.some(role=>want.some(words=>sameOrg(words,orgWords(role.org)))))return true;
- const record=' '+norm([p.recordText,p.orgsText].filter(Boolean).join(' . '))+' ';
- return want.some(words=>record.includes(' '+words.join(' ')+' '))?null:false;
-}
-/** @description Whole years the roles' dates cover, overlaps counted once; null with no dated role. @returns {number|null} */
-function careerYears(p){
- const now=Date.parse(p.today||new Date().toISOString()),at=value=>{const m=/^(\d{4})(?:-(\d{1,2}))?/.exec(String(value??''));return m?Date.UTC(+m[1],(m[2]?+m[2]:1)-1,1):null;};
- const spans=(p.roles||[]).map(role=>[at(role.start),role.end?at(role.end):now]).filter(([a,b])=>a!==null&&b!==null&&a<=b).sort((x,y)=>x[0]-y[0]);
- if(!spans.length)return null;
- let total=0,[from,to]=spans[0];
- for(const [a,b] of spans.slice(1)){if(a<=to)to=Math.max(to,b);else{total+=to-from;[from,to]=[a,b];}}
- return Math.floor((total+to-from)/(365.25*24*3600e3));
-}
-const GENERIC=new Set(['systems','system','software','tools','tool','platforms','platform','technologies','technology','environment','environments','solutions','applications','application',
- 'products','product','such','as','the','a','an','and','or','any','of','in','with','using','experience','years','year','working','work','hands','on','professional','relevant','your','you','do','have']);
-const stem=word=>word.replace(/(ings|ing|ants|ant|ents|ent|ers|er|ed|s)$/,'').length>=4?word.replace(/(ings|ing|ants|ant|ents|ent|ers|er|ed|s)$/,''):word;
-/** @description Whether every working word of an area the question names (twelve at most; a letter alone, as in "e.g.", is no word) appears in the record's roles and skills. @returns {boolean} */
-function recordNames(p,area){
- const words=norm(area).split(' ').filter(word=>word.length>1&&!GENERIC.has(word)).map(stem);if(!words.length||words.length>12)return false;
- const record=new Set(norm(p.recordText).split(' ').map(stem));
- return words.every(word=>record.has(word));
-}
+// ---- career facts (extracted to career-apply-record-facts.js) --------------------------------------------------
 function names(q,options,p){
  const f=p.facts||{},text=(value,rule)=>!options.length&&value?{answer:value,rule}:null;
  // "First and Last Name", "First & Last Name": the whole name, never its last part.
@@ -901,31 +850,12 @@ function contact(q,options,p){
  if(EMAIL.test(q))return f.email?{answer:f.email,rule:'fact-email'}:null;
  return null;
 }
-/** Past or present employment at the asking employer, in every wording a form uses. */
-const EMPLOYED_HERE=/(ever|previously|currently|formerly|before|in the past) (worked|been employed|employed|work)\b.*\b(for|by|at|with)\b|former employee|have you (ever )?worked (for|at)|previous(ly)? employ|been an employee of|current or former employee|\b(current|existing|former|previous|past) (employee|employees|contractor|contractors|worker|workers|team member|staff member|intern|temporary employee|temp)\b.*\b(at|of|with|for|by)\b|\b(currently|presently) (an? )?(employee|employees|contractor|contractors|worker|intern|consultant|temp|temporary employee)\b.*\b(at|of|with|for|by)\b|^are you (an? )?(employee|contractor)s?( or (an? )?(employee|contractor)s?)? (at|of|with|for)\b/;
-/**
- * @description Whether a past-employment question asks about the asking employer: it names it, however the form spells it
- * ("Form Energy" for Formenergy, "Abnormal" for Abnormal Security, its words or its words run together, a start of four
- * letters or more covering at least half of them), or it names no employer at all ("us", "this company"). A question naming
- * only other employers is not about this one. @param {object} p The person view. @param {string} raw @returns {boolean}
- */
-function asksAboutEmployer(p,raw){
- const named=namedOrgs(raw),own=orgWords(p.job?.company);if(!named.length)return true;if(!own.length)return false;
- const ownJoined=own.join('');
- return named.some(words=>{const joined=words.join('');return sameOrg(words,own)||joined===ownJoined||joined.length>=4&&ownJoined.startsWith(joined)&&joined.length*2>=ownJoined.length;});
-}
+/** Past or present employment at any named employer (or asking employer), in every wording a form uses. */
+const EMPLOYED_HERE=/(ever|previously|currently|formerly|before|in the past) (worked|been employed|employed|work)\b.*\b(for|by|at|with|of)\b|former employee|have you (ever )?worked (for|at)|previous(ly)? employ|been an employee of|current or former employee|\b(current|existing|former|previous|past) (employee|employees|contractor|contractors|worker|workers|team member|staff member|intern|temporary employee|temp)\b.*\b(at|of|with|for|by)\b|\b(currently|presently) (an? )?(employee|employees|contractor|contractors|worker|intern|consultant|temp|temporary employee)\b.*\b(at|of|with|for|by)\b|^are you (an? )?(employee|contractor)s?( or (an? )?(employee|contractor)s?)? (at|of|with|for)\b/;
 function experience(q,options,p){
- if(/how many years of (relevant |total |professional |work |industry |overall )*(work )?experience( do you have)?$/.test(q)){
-  const years=careerYears(p);if(years===null)return null;
-  if(!options.length)return {answer:String(years),rule:'fact-years'};
-  const at=within(options,years);return at===null?null:{option:at,rule:'fact-years'};
- }
+ const yrs=facts.yearsAnswer(q,options,p,{within,meaning});if(yrs)return yrs;
  // Government service is the government family's ("a current employee of the U.S. Federal Government"): never past employment here.
- if(EMPLOYED_HERE.test(q)&&!GOV_SELF.test(q)){
-  // General once it asks about the asking employer: the person's roles answer it there; another employer's is the person's.
-  if(!asksAboutEmployer(p,p.question))return null;
-  const here=workedHere(p,p.question);return here===null?null:yesNo(options,here,'fact-worked-here');
- }
+ if(EMPLOYED_HERE.test(q)&&!GOV_SELF.test(q))return facts.employmentAnswer(q,options,p,yesNo);
  // Everything the question names, to its end ("ERP systems (e.g. NetSuite, Sage Intacct) and finance workflows"): the record must name all of it.
  const area=/(?:experience (?:with|in|using|working with)|worked with|familiar(?:ity)? with|proficien(?:t|cy) (?:in|with)|knowledge of)\s+(.{2,})$/.exec(q);
  if(area&&!/\b\d+\b/.test(q)&&recordNames(p,area[1]))return yesNo(options,true,'fact-area-in-record');

@@ -6,6 +6,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.12 (the owner, 2026-11-29: "What did you get when you cracked the code?.. so i need more context.. i can't update answers if I dont have the context of the question"): under each question, What this question is about: what its answer box takes (Yes or No, one choice from a list with its choices, check boxes, a date, a number, a short line or several lines), and for each job (the first five) its company and title with links to the job posting and the application form, where the question sits on that employer's form (the form's page, the section above it, its group) with the field's own help words, and the posting's own words where the question appears in the posting (an encoded block it shows is said, never drawn). It is open on a computer and folds under the question on a phone (412 px), and an answer under Answered automatically keeps it folded until opened; a fold the person opened or closed stays so when the list is drawn again. A check that a person is applying says plainly that only they can do it, on the employer's page, with Open the application form and Skip; only while a job waits on its card on the computer does it keep a box, whose answer Career types into that form once and keeps nowhere.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.16 (the quality plan of 2026-11-30, item 3, "each question shown once"): a question asked by several jobs in other words is one card (Career groups them by meaning within their scope, lib/career-answers-groups.js). Under the question, Also asked as lists the other wordings with their employers and their own choices where they differ, and says the one answer goes to each in its employer's own choices; each job a wording other than the card's asked says its words in the jobs list and in What this question is about. Approve sends the other wordings (also) with the answer, and the card then says which took it and which did not and why.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.17 (the quality plan of 2026-11-30, item 4, AI question analysis): a plain question Career's reading of the person's record answers shows that reading as a one-press draft: the answer, the lines of his record it rests on and how it was read, with Approve (the reading's answer, exactly as shown, kept in Saved answers and reused like any answer of his), Write my own (his own answer instead) and Skip; nothing is typed before he approves it. While a refresh has a reading under way the page reads again for two minutes.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: renders every dropdown/choice option verbatim (radio list <=8, searchable filter >8, checkbox list for multi-select), preselects grounded proposals with a 1-line reason (never preselecting when ungrounded), shows general canonical question prominently with form wording note when different, sends {options:[...]} for multi-select kernel cards, and loads tools/career-answers-review.css.
  */
 (()=>{'use strict';
  const API='/api/career-hunter',PAGE=API+'/answers-to-review-ui',FRESH_MS=3000,POLL_MS=4000,SLOW_MS=20000,FAST_FOR_MS=3*60*1000,ASK_EVERY_MS=60000,MAX=2000;
@@ -49,14 +50,23 @@
   catch{return [];}
  }
  /**
-  * @description Give one waiting card the person's approved answer in their own session: the card's own option with these
-  * words, else the words in its box. Keep is never ticked: Career already kept it. @returns {Promise<boolean>} Whether it took it.
+  * @description Give one waiting card the person's approved answer in their own session: {options:[...]} for multi-select
+  * cards, {option:idx} for single-select choice cards, else {answer} in its box. Keep is never ticked: Career already kept it.
+  * @returns {Promise<boolean>} Whether it took it.
   */
- async function answerCard(card,value){
+ async function answerCard(card,value,values){
   const options=Array.isArray(card?.ask?.options)?card.ask.options:[],norm=text=>String(text).trim().toLowerCase();
-  const at=options.findIndex(option=>option===value),near=at>=0?at:options.findIndex(option=>norm(option)===norm(value));
-  if(options.length&&near<0)return false;
-  const body=options.length?{option:near,keep:false}:{answer:value,keep:false};
+  const findIdx=val=>{const at=options.findIndex(option=>option===val);return at>=0?at:options.findIndex(option=>norm(option)===norm(val));};
+  let body;
+  if(options.length&&(card?.ask?.multiple===true||Array.isArray(values))){
+   const list=Array.isArray(values)?values:String(value||'').split(/\s*;\s*/).filter(Boolean);
+   const indices=[...new Set(list.map(findIdx).filter(idx=>idx>=0))];
+   if(!indices.length)return false;
+   body={options:indices,keep:false};
+  }else if(options.length){
+   const near=findIdx(value);if(near<0)return false;
+   body={option:near,keep:false};
+  }else body={answer:value,keep:false};
   const response=await fetch('/api/apply/cards/'+encodeURIComponent(card.id)+'/answer',{method:'POST',headers:{'Content-Type':'application/json','X-OSHAL-Apply-Card':'1'},body:JSON.stringify(body),cache:'no-store'});
   return response.ok;
  }
@@ -69,6 +79,9 @@
   const host=document.getElementById('answersReviewNote'),id=Number(new URLSearchParams(location.search).get('application'));
   if(host&&Number.isSafeInteger(id)&&id>0)void note(host,id);
   return;
+ }
+ if(!document.querySelector('link[href$="/career-answers-review.css"]')){
+  const link=document.createElement('link');link.rel='stylesheet';link.href=API+'/static/career-answers-review.css';document.head.appendChild(link);
  }
  // ── The page ──────────────────────────────────────────────────────────────────────────────────────────────────────
  const $=id=>document.getElementById(id),modes=new Map(),typed=new Map(),done=new Map(),opened=new Map(),CODE_POLL_MS=6000;
@@ -198,10 +211,24 @@
   return box(question,mode==='edit'?'Edit Career’s draft':'Career’s draft',text,mode==='view')+drawnFrom(draft.roles)
    +'<p class="ar-note">Career wrote this from your record. Approve it only if every word of it is true.</p>'+(mode==='edit'?actions(['approve-edit','cancel']):actions(['approve','edit','own','skip']));
  }
- /** @description The employer's own choices for a question, the chosen one ticked. */
- function choices(question,chosen){
-  const id=fieldId(question);
-  return `<fieldset class="ar-choices"><legend>Your answer</legend>${(question.options||[]).map(option=>`<label class="ar-choice"><input type="radio" name="${id}" value="${esc(option)}"${chosen===option?' checked':''}><span>${esc(option)}</span></label>`).join('')}</fieldset>`;
+ /** @description Whether a choice question allows selecting multiple options. */
+ const isMulti=question=>question?.multiple===true||question?.takes?.kind==='boxes';
+ /** @description One-line grounded proposal banner shown above choices when a proposal exists. */
+ function proposalMarkup(proposal){
+  if(!proposal||!proposal.value)return '';
+  const reason=proposal.reason?` — <span class="ar-proposal-reason">${esc(proposal.reason)}</span>`:'';
+  return `<p class="ar-proposal" data-ar-proposal><b>Proposed:</b> “${esc(proposal.value)}”${reason}</p>`;
+ }
+ /** @description Every option the form offers, verbatim: checkboxes for multi-select, radios for single-select, searchable filter above >8 options, preselecting a grounded proposal only. */
+ function choices(question,chosen,proposal=null){
+  const id=fieldId(question),options=question.options||[],multi=isMulti(question),type=multi?'checkbox':'radio';
+  const selected=new Set(Array.isArray(chosen)?chosen:chosen?[chosen]:[]);
+  const filter=options.length>8?`<div class="ar-filter-wrap"><input type="search" class="ar-filter" data-ar-filter placeholder="Filter ${options.length} options…" aria-label="Filter options"></div>`:'';
+  const rows=options.map((option,idx)=>{
+   const checked=selected.has(option),isProp=proposal&&proposal.option===idx;
+   return `<label class="ar-choice" data-ar-choice-idx="${idx}"${isProp?' data-proposed="true"':''}><input type="${type}" name="${id}" value="${esc(option)}"${checked?' checked':''}><span>${esc(option)}</span></label>`;
+  }).join('');
+  return `<fieldset class="ar-choices" data-ar-multi="${multi?'true':'false'}"><legend>${multi?'Choose all that apply':'Your answer'}</legend>${proposalMarkup(proposal)}${filter}<div class="ar-choices-list">${rows}</div><p class="ar-filter-empty" data-ar-filter-empty hidden>No options match your filter.</p></fieldset>`;
  }
  /**
   * @description A check that a person is applying with no form waiting on it now: only the person can do it, on the
@@ -227,10 +254,11 @@
    +actions(['approve','own','skip']);
  }
  function plainBody(question){
-  const options=question.options||[],chosen=typed.get(question.key)||'';
+  const options=question.options||[],proposal=question.proposal||null;
   if(question.kind==='check'&&!(question.jobs||[]).some(job=>job.live))return checkBody(question);
-  if(question.kind==='plain'&&question.draft?.basis==='inference'&&question.draft.state==='ready'&&question.draft.text)return readingBody(question);
-  const input=options.length?choices(question,chosen):box(question,'Your answer',chosen,false,2);
+  if(question.kind==='plain'&&!options.length&&question.draft?.basis==='inference'&&question.draft.state==='ready'&&question.draft.text)return readingBody(question);
+  const chosen=typed.has(question.key)?typed.get(question.key):(proposal&&proposal.value?proposal.value:'');
+  const input=options.length?choices(question,chosen,proposal):box(question,'Your answer',typeof chosen==='string'?chosen:'',false,2);
   const words=question.kind==='check'?'This checks that a person is applying, so only you can do it. Find the answer on the employer’s page: Approve types yours into the form waiting on your computer now, and Career keeps no answer to it.'
    :'Career keeps your answer in Saved answers and gives it to every form that asks this.';
   return input+`<p class="ar-note">${words}</p>`+actions(['approve-plain','skip']);
@@ -270,8 +298,10 @@
  }
  function card(question,section){
   const body=done.has(question.key)?doneBody(question,done.get(question.key)):section==='automatic'?autoBody(question):question.kind==='written'?writtenBody(question):plainBody(question);
+  const heading=question.canonical&&question.canonical!==question.text?question.canonical:question.text;
+  const wording=question.canonical&&question.canonical!==question.text?`<p class="ar-form-wording" data-ar-form-wording>Form wording: “${esc(question.text)}”</p>`:'';
   return `<article class="ar-card" data-ar="${esc(question.key)}" data-ar-kind="${esc(question.kind)}" data-ar-section="${section}" aria-labelledby="${fieldId(question)}-q">`
-   +tags(question,section)+`<h3 class="ar-q" id="${fieldId(question)}-q">${esc(question.text)}</h3>`+alsoMarkup(question)+jobsMarkup(question)+aboutMarkup(question,section)+body+'<p class="ar-said" role="status"></p></article>';
+   +tags(question,section)+`<h3 class="ar-q" id="${fieldId(question)}-q">${esc(heading)}</h3>`+wording+alsoMarkup(question)+jobsMarkup(question)+aboutMarkup(question,section)+body+'<p class="ar-said" role="status"></p></article>';
  }
  const find=key=>[...(data?.written||[]),...(data?.plain||[]),...(data?.automatic||[]),...(data?.skipped||[])].find(question=>question.key===key)||done.get(key)?.question;
  /** @description Whether a card holds something the person is doing (typing, editing) that a redraw would lose. */
@@ -327,16 +357,16 @@
  async function giveCards(list){
   let given=0;if(!list?.length)return 0;
   if(list.some(item=>!cards.some(one=>one.id===item.card)))cards=await readCards();
-  for(const item of list){const found=cards.find(one=>one.id===item.card);try{if(found&&await answerCard(found,item.value))given+=1;}catch(error){console.warn('career: card not answered',error.message);}}
+  for(const item of list){const found=cards.find(one=>one.id===item.card);try{if(found&&await answerCard(found,item.value,item.values))given+=1;}catch(error){console.warn('career: card not answered',error.message);}}
   return given;
  }
  /** Approve one answer; the door keeps the change while Career is busy and sends it by itself. */
- async function approve(element,key,value,how){
+ async function approve(element,key,value,how,values=null){
   const question=find(key);if(!question)return;
   element.setAttribute('data-busy','');element.querySelectorAll('button,textarea,input').forEach(control=>{control.disabled=true;});
   // A question Career grouped by meaning: the answer goes to its other wordings too.
   const also=(question.also||[]).map(one=>one.key);
-  const response=await fetch(API+'/answers-to-review/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,value,how,...(also.length?{also}:{})}),cache:'no-store'});
+  const response=await fetch(API+'/answers-to-review/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,value,...(Array.isArray(values)?{values}:{}),how,...(also.length?{also}:{})}),cache:'no-store'});
   const result=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(result.error||'Your answer was not saved (HTTP '+response.status+').');
   const given=await giveCards(result.answerCards);
@@ -346,10 +376,12 @@
    also:result.also||[],missed:result.missed||[]});
   data=result;last={at:Date.now(),data};draw();
  }
- /** @description The words in a card's box or its chosen option. */
+ /** @description The words in a card's box, its chosen radio option, or its checked multi-select options. @returns {{value:string,values:string[]|null}} */
  function given(element){
-  const chosen=element.querySelector('input[type=radio]:checked');if(chosen)return chosen.value;
-  const box=element.querySelector('[data-ar-text]');return box?box.value.trim():'';
+  const boxes=[...element.querySelectorAll('input[type=checkbox]')];
+  if(boxes.length){const picked=boxes.filter(box=>box.checked).map(box=>box.value);return {value:picked.join('; '),values:picked};}
+  const chosen=element.querySelector('input[type=radio]:checked');if(chosen)return {value:chosen.value,values:null};
+  const box=element.querySelector('[data-ar-text]');return {value:box?box.value.trim():'',values:null};
  }
  async function act(element,name){
   const key=element.dataset.ar,question=find(key);if(!question)return;
@@ -364,17 +396,26 @@
    const result=await response.json().catch(()=>({}));if(!response.ok)throw Error(result.error||'That did not save (HTTP '+response.status+').');
    data=result;last={at:Date.now(),data};draw();say(name==='skip'?'Skipped. It waits under Skipped until you review it again.':'Back on your list.');return;
   }
-  const value=name==='approve'?question.draft?.text||'':given(element);
+  const picked=name==='approve'?{value:question.draft?.text||'',values:null}:given(element),value=picked.value,values=picked.values;
   if(!value){element.querySelector('.ar-said').textContent=question.options?.length?'Choose an answer first.':'Write your answer first.';element.querySelector('[data-ar-text]')?.focus();return;}
   if(value.length>MAX){element.querySelector('.ar-said').textContent='An answer is at most 2,000 characters.';return;}
-  const how=name==='approve-own'?'own':name==='approve-plain'?'own':name==='approve'?'approved':value===question.draft?.text?'approved':'edited';
-  await approve(element,key,value,how);
+  const how=name==='approve-own'?'own':name==='approve-plain'?(question.proposal&&value===question.proposal.value?'approved':'own'):name==='approve'?'approved':value===question.draft?.text?'approved':'edited';
+  await approve(element,key,value,how,values);
  }
  // A fold the person opened or closed stays so when the list is drawn again.
  root.addEventListener('toggle',event=>{const fold=event.target;if(!fold?.matches?.('[data-ar-about]'))return;const key=fold.closest('[data-ar]')?.dataset.ar;if(key)opened.set(key,fold.open);},true);
  root.addEventListener('input',event=>{
   const element=event.target.closest('[data-ar]');if(!element)return;
-  const key=element.dataset.ar;typed.set(key,event.target.type==='radio'?event.target.value:event.target.value);
+  if(event.target.matches('[data-ar-filter]')){
+   const q=event.target.value.trim().toLowerCase();let shown=0;
+   element.querySelectorAll('label.ar-choice').forEach(label=>{const ok=!q||label.textContent.toLowerCase().includes(q);label.hidden=!ok;if(ok)shown+=1;});
+   const empty=element.querySelector('[data-ar-filter-empty]');if(empty)empty.hidden=shown>0;
+   return;
+  }
+  const key=element.dataset.ar;
+  if(event.target.type==='checkbox'){
+   typed.set(key,[...element.querySelectorAll('input[type=checkbox]:checked')].map(box=>box.value));
+  }else typed.set(key,event.target.value);
   const counter=element.querySelector('[data-ar-count]');if(counter&&event.target.matches('[data-ar-text]'))counter.textContent=event.target.value.length.toLocaleString()+' / 2,000';
  });
  root.addEventListener('click',event=>{

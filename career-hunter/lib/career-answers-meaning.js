@@ -1,6 +1,7 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.15 (the owner, 2026-11-30: "i dont think answers are being propagated from posting to posting"; the quality plan of that night, item 2: an answer the person kept was reused only for the same words, so "How did you hear about Sardine?", "...about Form Energy?" and "...about us?" each came to him again, and Socure's "talent hubs" question came back for two of its jobs worded a little apart): the person's own answers reused by meaning across postings, never an answer they did not give. normalised() reads a question as its meaning is compared: folded words, the United States one word, the few words that change nothing left out (career-answers-settle canonical's), a leading list letter or number dropped, and the asking employer, however a form spells it (its words, its words run together, a possessive, a start covering at least half of it) or says it ("us", "our company", "this company"), one word, <employer>. scopeOf() says how far a kept answer carries, from its question's kind: this job only (a written answer and a pay answer, career-apply-written.js), the employers it was given at (a question about the employer itself: it names an employer it was kept at, or says us or our), else every employer (where the person found the job, work authorization, sponsorship and citizenship stay general even when they name the employer). match() finds a kept answer for a new question the person's Saved answers do not answer by id or by the same words, by meaning: the same normalised words, or a pair the model judged the same question (judged, answer-matches.json, which only the engine writes: jobhunter/answer_matches.py), and every match must pass the code's checks before it is given: the answer is the person's for this job (scope), both questions name the asking employer or neither does, they hold the same numbers and the same negations, a written or pay answer never moves, a yes or no goes only to a question that asks one, and a list takes it only as one of the employer's own choices (optionFor: the same words, a choice that starts with or holds them, a yes or a no as the list words it, or the employer's own site as the list names it). A match the checks cannot confirm is no answer: the question stays the person's. wanted() names the pairs worth the model's judgement (the kept questions sharing the most words with it, at most three) and unasked() the ones not asked in the last ten minutes or three times already. Pure but for judged().
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.16 (the quality plan of 2026-11-30, item 3: each question once on Answers to review, grouped by meaning): the structural part of confirmed() is alike(), exported unchanged (both questions name the asking employer or neither does, and they hold the same numbers and the same negations), so the grouping of open questions (career-answers-groups.js) holds two questions together by the same checks a match by meaning passes. confirmed() gives exactly what it gave.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: removed the brittle lexical shared(mine, theirs) >= 0.5 gate from wanted() so unmatched general questions with low lexical overlap can still reach semantic matching (still gated by structural alike() and sorted by closest overlap first), and added wantedBuckets() for compact bucket matching (up to 30 buckets per call).
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -158,16 +159,31 @@ function match(question,saved,ctx={}){
 }
 /**
  * @description The pairs of questions worth the model's judgement for a question nothing answered: the kept answers this job
- * may carry whose questions share the most telling words with it (at least half), at most three, none already judged.
+ * may carry that pass structural checks (alike: same employer presence, numbers, negations), ranked by closest overlap
+ * first (no brittle lexical threshold gate), at most MOST_CANDIDATES, none already judged.
  * @param {object} question @param {object[]} saved @param {{employer?:string,judgements?:Map}} ctx @returns {object[]} [{key, a, b, employer}]
  */
 function wanted(question,saved,ctx={}){
  if(!question?.text||['check','month','written'].includes(question.kind||kinds.kindOf(question.text,question.options)))return [];
  const company=ctx.employer||'',mine=normalised(question.text,company);if(mine.split(' ').length<3)return [];
  const near=(Array.isArray(saved)?saved:[]).filter(item=>item?.text&&item.value&&allowed(item,ctx)).map(item=>({item,theirs:normalised(item.text,company)}))
-  .filter(({theirs})=>theirs!==mine&&shared(mine,theirs)>=NEAR&&!ctx.judgements?.has(pairKey(mine,theirs)))
+  .filter(({theirs})=>theirs!==mine&&alike(mine,theirs)&&!ctx.judgements?.has(pairKey(mine,theirs)))
   .sort((x,y)=>shared(mine,y.theirs)-shared(mine,x.theirs)).slice(0,MOST_CANDIDATES);
  return near.map(({item,theirs})=>({key:pairKey(mine,theirs),a:kinds.clean(question.text),b:kinds.clean(item.text),employer:kinds.clean(company)}));
+}
+/**
+ * @description Compact bucket-matching request for an unmatched general question against up to 30 existing general buckets.
+ * @param {object} question @param {object[]} buckets @param {{employer?:string,judgements?:Map}} [ctx] @returns {object|null}
+ */
+function wantedBuckets(question,buckets,ctx={}){
+ if(!question?.text||['check','month','written'].includes(question.kind||kinds.kindOf(question.text,question.options)))return null;
+ const company=ctx.employer||'',mine=normalised(question.text,company);if(mine.split(' ').length<3)return null;
+ const list=(Array.isArray(buckets)?buckets:[]).filter(b=>b?.bucketId&&b.canonical&&alike(mine,normalised(b.canonical,company)))
+  .slice(-30).map(b=>({bucketId:b.bucketId,canonical:kinds.clean(b.canonical)}));
+ if(!list.length)return null;
+ const key=pairKey(mine,list.map(b=>b.bucketId).join(','));
+ if(ctx.judgements?.has(key))return null;
+ return {key,text:kinds.clean(question.text),employer:kinds.clean(company),buckets:list};
 }
 /**
  * @description The pairs to ask the model about now: each once, none asked in the last ten minutes or three times already,
@@ -194,4 +210,4 @@ function judged(dir){
  for(const [key,item] of Object.entries(pairs).slice(-MOST_JUDGED))if(PAIR.test(key)&&typeof item?.same==='boolean')out.set(key,{same:item.same});
  return out;
 }
-module.exports={FILE,PAIR,EMPLOYER,NEAR,normalised,scopeOf,optionFor,alike,confirmed,match,wanted,unasked,judged,pairKey,shared};
+module.exports={FILE,PAIR,EMPLOYER,NEAR,normalised,scopeOf,optionFor,alike,confirmed,match,wanted,wantedBuckets,unasked,judged,pairKey,shared};

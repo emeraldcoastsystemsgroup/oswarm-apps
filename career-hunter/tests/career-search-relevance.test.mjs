@@ -6,15 +6,16 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
+const dAgo = (n) => new Date(Date.now() - n * 86400_000).toISOString().slice(0, 10);
 const require=createRequire(import.meta.url);
 const browse=require('../routes/career-browse-feed.js');
 const schema=readFileSync(new URL('../engine/jobhunter/db.py',import.meta.url),'utf8').match(/CORPUS_SCHEMA\s*=\s*"""([\s\S]*?)"""/)[1];
 const BASE=[
-  {id:101,title:'Director Operations',at:'2026-01-01'},
-  {id:102,title:'Director Strategy',at:'2026-01-02'},
-  {id:103,title:'OPERATIONS DIRECTOR',at:'2026-01-02'},
-  {id:201,title:'Office Manager',at:'2026-11-05'},
-  {id:202,title:'Analyst',at:'2026-11-06',company:'Director Operations Staffing'},
+  {id:101,title:'Director Operations',at:dAgo(40)},
+  {id:102,title:'Director Strategy',at:dAgo(39)},
+  {id:103,title:'OPERATIONS DIRECTOR',at:dAgo(39)},
+  {id:201,title:'Office Manager',at:dAgo(11)},
+  {id:202,title:'Analyst',at:dAgo(10),company:'Director Operations Staffing'},
 ];
 
 function fixture(rows=BASE,fullText=true){
@@ -27,7 +28,7 @@ function fixture(rows=BASE,fullText=true){
     VALUES(?,?,?,?,?,?,date('now'),?,?,?,?,?,?,?,?,?,?,?,?)`);
   rows.forEach((r,i)=>{const name=r.company||'Example Employer',companyId=companies.get(name)??i+1;
     companies.set(name,companyId);company.run(companyId,name);add.run(r.id,companyId,'fixture-'+r.id,r.title,
-    r.description??'director operations needle',r.at||'2026-11-01',r.active??1,r.location||'Remote',r.state||'FL',
+    r.description??'director operations needle',r.at||dAgo(15),r.active??1,r.location||'Remote',r.state||'FL',
     'destin',r.lat??30.4044,r.lon??-86.4714,r.remote??1,r.type||'full-time',r.pay??200000,r.pay??200000,'USD','year');});
   const seen=[];
   const handle={prepare(sql){
@@ -41,8 +42,8 @@ const ids=page=>page.jobs.map(job=>job.id);
 
 for(const fullText of [true,false]){
   test(`Title tiers use first-seen time before ID and keep stable date ties; FTS=${fullText}`,()=>{
-    const f=fixture([{id:1,title:'Director',at:'2026-11-01'},{id:999,title:'Director',at:'2026-01-01'},
-      {id:2,title:'Director',at:'2026-11-01'}],fullText);try{
+    const f=fixture([{id:1,title:'Director',at:dAgo(15)},{id:999,title:'Director',at:dAgo(40)},
+      {id:2,title:'Director',at:dAgo(15)}],fullText);try{
       assert.deepEqual(ids(browse.fetchBrowsePage(f.handle,{q:'director',sort:'relevant'})),[2,1,999]);
     }finally{f.close();}
   });
@@ -63,7 +64,7 @@ for(const fullText of [true,false]){
   });
   test(`All advanced, geographic, pay and exclusion filters apply before relevance pagination; FTS=${fullText}`,()=>{
     const good={title:'Director Operations',description:'director operations needle',company:'Example Employer'};
-    const rows=[{...good,id:11,at:'2026-01-01'},{...good,id:12,at:'2026-01-02'},
+    const rows=[{...good,id:11,at:dAgo(40)},{...good,id:12,at:dAgo(39)},
       {...good,id:20,title:'Office Accounting'},{...good,id:21,description:'director operations elsewhere'},
       {...good,id:22,lat:34,lon:-118},{...good,id:23,pay:90000},{...good,id:24,company:'Hidden Employer'},
       {...good,id:25,state:'CA'},{...good,id:26,remote:0,location:'On-site Destin, FL'},
@@ -100,7 +101,7 @@ test('Fallback description matching reads at most its bounded recent eligible ar
     const cols=f.db.prepare('PRAGMA corpus.table_info(posting_rows)').all().map(row=>row.name);
     f.db.exec('CREATE VIEW corpus.postings_corpus AS SELECT '+cols.map(name=>name==='description'?'observed_description(description) AS description':name).join(',')+' FROM posting_rows');
     f.db.exec("INSERT INTO corpus.companies(id,name) VALUES(1,'Unrelated Employer')");
-    const add=f.db.prepare("INSERT INTO corpus.posting_rows(id,company_id,ats_job_id,title,description,first_seen_at,active) VALUES(?,1,?,'Unrelated role',?,'2026-01-01',1)");
+    const add=f.db.prepare("INSERT INTO corpus.posting_rows(id,company_id,ats_job_id,title,description,first_seen_at,active) VALUES(?,1,?,'Unrelated role',?,'"+dAgo(40)+"',1)");
     for(let id=1;id<=browse.ARM_POOL*2+1;id++)add.run(id,'bounded-'+id,id===1?'veryrarefixtureword':'unrelated text');
     const page=browse.fetchBrowsePage(f.handle,{q:'veryrarefixtureword',sort:'relevant'});
     assert.equal(page.pooled,true);

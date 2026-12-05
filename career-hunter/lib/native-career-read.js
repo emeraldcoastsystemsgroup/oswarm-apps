@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 17 | maintainer@emeraldcoastsystemsgroup.com | Exclude unapplied postings older than 60 days from native Career snapshot counts and saved totals while preserving applied history.
  * 16 | maintainer@emeraldcoastsystemsgroup.com | 1.68.21: register specialistContext reader for career-resume-reviewer (cb000000-0000-0000-0000-000000000006) alongside career-hunter and career-concierge so oshald admits pre-return resume review turns over career-worker-rail. Guard: tests/career-native-read-specialist-bots.test.mjs.
  * 15 | maintainer@emeraldcoastsystemsgroup.com | 1.67.0: Expose asOfDate, companySentCount, and tracked-application age fields (daysSinceSent, daysSinceApplied, ageDays, olderThan30Days) on career_database snapshots.
  * 14 | maintainer@emeraldcoastsystemsgroup.com | Preserve saved résumé presence without a corpus and share the bounded owner-profile reader with the concierge status tool.
@@ -30,6 +31,7 @@ const {readRemoteOnly} = require('../routes/career-match-prefs');
 const {assessment} = require('./career-fit');
 const {readBoardState, favoriteIds} = require('./career-board-state');
 const companySent = require('./career-company-sent');
+const jobAge = require('./career-job-age');
 const AGENT = 'cb000000-0000-0000-0000-000000000001';
 /** Career's front-desk concierge (1.57.0, T9): the bot that answers in the app reads the same facts as the worker. */
 const CONCIERGE = 'cb000000-0000-0000-0000-000000000005';
@@ -117,14 +119,26 @@ function openOwner(userDb) {
 /** How many top matches the facts sample: the board's first page. */
 const MATCH_SAMPLE = 10;
 
-/** The pipeline by status and the signal total. */
+/** The pipeline by status and the signal total, excluding unapplied postings older than 60 days. */
 function ownerCounts(db) {
   const pipeline = {applied:0, generated:0, promoted:0, other:0};
-  for (const row of db.prepare("SELECT status,count(*) AS n FROM user_signals WHERE status IS NOT NULL AND status<>'new' GROUP BY status").all()) {
+  const activeOrApplied = `(s.status IN ('applied','interview','offer','rejected') OR (s.applied_at IS NOT NULL AND s.applied_at<>'') OR ${jobAge.sqlWithinActiveAge('p')})`;
+  for (const row of db.prepare(`SELECT s.status,count(*) AS n FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id WHERE s.status IS NOT NULL AND s.status<>'new' AND ${activeOrApplied} GROUP BY s.status`).all()) {
     if (['applied','generated','promoted'].includes(row.status)) pipeline[row.status] = Number(row.n);
     else pipeline.other += Number(row.n);
   }
-  return {pipeline, total:Number(db.prepare('SELECT count(*) AS n FROM user_signals').get().n)};
+  const total = Number(db.prepare(`SELECT count(*) AS n FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id WHERE ${activeOrApplied}`).get().n);
+  return {pipeline, total};
+}
+
+/** Count non-archived saved jobs when the owner database and corpus are open; returns null when board state is unreadable. */
+function activeSavedJobs(userDir, db) {
+  if (!userDir) return 0;
+  let ids;
+  try { ids = favoriteIds(readBoardState(userDir), db); }
+  catch (err) { logger.error({err}, 'Career saved jobs unreadable'); return null; }
+  if (!ids.length) return 0;
+  return Number(db.prepare(`SELECT count(*) AS n FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id WHERE s.posting_id IN (${ids.map(() => '?').join(',')}) AND (s.status IN ('applied','interview','offer','rejected') OR (s.applied_at IS NOT NULL AND s.applied_at<>'') OR ${jobAge.sqlWithinActiveAge('p')})`).get(...ids).n);
 }
 
 /** The facts' sample count: at most MATCH_SAMPLE of the person's AI-scored signals that pass the board's default filters.
@@ -141,17 +155,18 @@ function sampledMatchesSql(parts) {
 
 /** Board ranking, recent applications, pipeline and counts, read from one open owner connection; with
  * `factsOnly`, only the counts and the capped number of scored active matches. */
-function readOwnerRows(db, corpus, factsOnly = false, scope = null, remoteOnly = false, exclusions = []) {
+function readOwnerRows(db, corpus, factsOnly = false, scope = null, remoteOnly = false, exclusions = [], userDir = null) {
   // The retained corpus has views explicitly referring to its existing `corpus` alias.
   db.prepare('ATTACH DATABASE ? AS corpus').run(corpus);
   db.pragma('query_only = true');
   db.pragma('busy_timeout = 1000');
   const query = {lane:'all', ...(remoteOnly ? {remote:'1'} : {})};
   const parts = splitBoardFilters(query, scope, exclusions);
+  const savedCount = activeSavedJobs(userDir, db);
   if (factsOnly) {
     // The board's own default filters, so the count is the size of its first page.
     const sampled = db.prepare(sampledMatchesSql(parts)).get(...parts.scoredArgs, ...parts.corpArgs);
-    return {...ownerCounts(db), sampleCount:Number(sampled.n)};
+    return {...ownerCounts(db), sampleCount:Number(sampled.n), savedCount};
   }
   const nowMs = Date.now(), sentCounts = companySent.companySentCounts(db, nowMs);
   const board = fetchBoardPage(db, {...query, sort:'ai', per:'10', page:'1'}, scope, undefined, exclusions);
@@ -159,6 +174,7 @@ function readOwnerRows(db, corpus, factsOnly = false, scope = null, remoteOnly =
     companySentCount:companySent.countForCompany(sentCounts, r.company),
     fit:number(r.ai_fit_score ?? r.fit_score), status:clip(r.status, 64), salaryMax:number(r.salary_max),
     posted:clip(r.posted_date, 80), firstSeen:clip(r.first_seen_at, 80), appliedAt:clip(r.applied_at, 80),
+    postedAgeDays:jobAge.postedAgeDays(r, nowMs), postedAgeLabel:jobAge.postedAgeLabel(r, nowMs),
     ...companySent.applicationAgeFields(r.applied_at, nowMs),
     fitAssessment:assessment(r)});
   const recentApplied = db.prepare(`SELECT p.id,p.title,c.name AS company,s.fit_score,s.ai_fit_score,
@@ -175,7 +191,7 @@ function readOwnerRows(db, corpus, factsOnly = false, scope = null, remoteOnly =
     CROSS JOIN corpus.companies c ON c.id=p.company_id
     WHERE s.ai_fit_score>=70 AND ${parts.scoredWhere} AND ${parts.corpWhere}`)
     .get(...parts.scoredArgs,...parts.corpArgs).n);
-  return {board, topMatches:board.jobs.map(project), recentApplied, pipeline, total, fresh};
+  return {board, topMatches:board.jobs.map(project), recentApplied, pipeline, total, fresh, savedCount};
 }
 
 /** Roles and skills as bounded display strings from the saved profile document. */
@@ -222,7 +238,7 @@ function readCareerSnapshot(principal, root = '/career', {factsOnly = false, rem
   try { scope=readJobSearchScope(layout.userDir); } catch { throw fail('source_invalid'); }
   const db = openOwner(layout.userDb);
   let rows;
-  try { rows = readOwnerRows(db, corpus, factsOnly, scope, remoteOnly, require('./career-job-feedback').read(layout.userDir)); }
+  try { rows = readOwnerRows(db, corpus, factsOnly, scope, remoteOnly, require('./career-job-feedback').read(layout.userDir), layout.userDir); }
   catch (err) { throw Object.assign(fail('query_failed'), {errcode:err?.errcode}); }
   finally { db.close(); }
   // External source replacement is observable; reject a mixed snapshot.
@@ -232,7 +248,7 @@ function readCareerSnapshot(principal, root = '/career', {factsOnly = false, rem
   const {roles, skills} = profileView(raw);
   if (factsOnly) return {source:{corpusModifiedAt:corpusStat.mtime.toISOString(), ownerModifiedAt:ownerStat.mtime.toISOString()},
     profile:{present:Boolean(profileStat), roles, skills}, matchesSampleCount:rows.sampleCount, signalsTotal:rows.total, pipeline:rows.pipeline,
-    savedCount:savedJobs(layout.userDir)};
+    savedCount:rows.savedCount};
   const {board} = rows, nowMs = Date.now();
   return {asOf:new Date(nowMs).toISOString(), asOfDate:companySent.asOfDateString(nowMs), source:{kind:'retained_owner_sqlite', corpusModifiedAt:corpusStat.mtime.toISOString(),
     ownerModifiedAt:ownerStat.mtime.toISOString(),
@@ -240,7 +256,7 @@ function readCareerSnapshot(principal, root = '/career', {factsOnly = false, rem
     // Keep this legacy revision field unknown rather than exposing a false edit date.
     profileModifiedAt:null},
     profile:{present:Boolean(profileStat), roles, skills}, freshHighFit:{days:3,minFit:70,count:rows.fresh,kind:'ai',basis:'first-seen'},
-    topMatches:rows.topMatches, recentApplied:rows.recentApplied, pipeline:rows.pipeline, signalsTotal:rows.total, savedCount:savedJobs(layout.userDir),
+    topMatches:rows.topMatches, recentApplied:rows.recentApplied, pipeline:rows.pipeline, signalsTotal:rows.total, savedCount:rows.savedCount,
     ranking:{scoredOnly:board.scoredOnly, pooled:board.pooled, poolSize:board.poolSize, remoteOnly,
       scope:scope?{near:scope.near,radiusMiles:scope.radiusMiles,includeRemote:scope.includeRemote}:null,
       assessmentsRevalidated:false},

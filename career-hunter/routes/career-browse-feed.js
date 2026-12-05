@@ -12,6 +12,7 @@ exports.ftsMatchExpression = ftsMatchExpression;
 exports.ftsExpressionFor = ftsExpressionFor;
 /**
  * CHANGE LOG
+ * 27 | maintainer@emeraldcoastsystemsgroup.com | Enforce the 60-day active age boundary in browseFilters(), fall back to first_seen_at for the days filter via COALESCE, and attach posted_age_days and posted_age_label on every browse card.
  * 26 | maintainer@emeraldcoastsystemsgroup.com | Normalize sort=salary across currencies using deterministic annual USD conversion (annualUsdPayExpr) and walk idx_corpus_pay_usd with zero temp B-tree sort when present, retaining the idx_corpus_pay fallback for pre-index read-only corpora.
  * 24 | maintainer@emeraldcoastsystemsgroup.com | An employer name is looked up in the small company table first (employerIds): no employer of that name answers an empty page at once, and matching employers filter postings by company_id, which idx_corpus_company_active serves. Before, `c.name LIKE ?` applied after the join scanned the postings for a name that never came, so a search for an employer that is not in the corpus stalled about ten seconds on production and then failed (T22).
  * 23 | maintainer@emeraldcoastsystemsgroup.com | Rank annual USD pay ahead of non-USD and non-annual figures on sort=salary while keeping idx_corpus_pay index walks with zero temp B-tree sorts.
@@ -56,6 +57,7 @@ const career_geo_1 = require("./career-geo");
 const career_search_scope_1 = require("./career-search-scope");
 const pay = require('../lib/career-pay');
 const feedback = require('../lib/career-job-feedback');
+const jobAge = require('../lib/career-job-age');
 /** More employers than this match a name, and the filter stays a name match on the joined table. */
 exports.EMPLOYER_ID_LIMIT = 2000;
 /**
@@ -147,7 +149,7 @@ function param(query, key) {
 function browseFilters(query, exclusions, employers) {
     const g = (k) => param(query, k);
     const location = (0, career_geo_1.resolveCareerLocation)(query);
-    const posting = ['p.active = 1'];
+    const posting = ['p.active = 1', jobAge.sqlWithinActiveAge('p')];
     const postingArgs = [];
     const company = [];
     const companyArgs = [];
@@ -197,7 +199,7 @@ function browseFilters(query, exclusions, employers) {
     }
     const days = parseInt(g('days'), 10);
     if (days > 0) {
-        posting.push("p.posted_date IS NOT NULL AND p.posted_date >= date('now', ?)");
+        posting.push("COALESCE(NULLIF(p.posted_date, ''), date(p.first_seen_at)) >= date('now', ?)");
         postingArgs.push(`-${days} days`);
     }
     const payRange = pay.payFilter(query);
@@ -502,8 +504,13 @@ function fetchBrowsePage(db, query, exclusions) {
     else {
         jobs = runFeed(db, filters, plan);
     }
+    const nowMs = Date.now();
     return {
-        jobs: jobs.map(job => pay.decoratePay(job, query)),
+        jobs: jobs.map(job => ({
+            ...pay.decoratePay(job, query),
+            posted_age_days: jobAge.postedAgeDays(job, nowMs),
+            posted_age_label: jobAge.postedAgeLabel(job, nowMs),
+        })),
         location: filters.location,
         page,
         per,
@@ -580,4 +587,3 @@ function ftsExpressionFor(query) {
     ].filter(Boolean);
     return parts.join(' AND ');
 }
-//# sourceMappingURL=career-browse-feed.js.map

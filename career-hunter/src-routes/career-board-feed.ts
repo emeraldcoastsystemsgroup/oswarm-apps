@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 30 | maintainer@emeraldcoastsystemsgroup.com | Enforce the 60-day active age boundary on non-application board feeds, favorites, keyword search, and New matches counts via lib/career-job-age.js while keeping Applications history (tracked/applied/interview/offer/rejected) untouched.
  * 29 | maintainer@emeraldcoastsystemsgroup.com | Normalize SORT_MAP.salary across currencies using annualUsdPayExpr so foreign figures (e.g. INR) never outrank higher USD-equivalent pay on My jobs while preserving raw displayed currency.
  * 28 | maintainer@emeraldcoastsystemsgroup.com | 1.67.4 (Roger, 2026-11-16: "the job location doesnt transfer to the my jobs page and i cant look at jobs near me"): every card carries where its job is. The card's columns gain the posting's own city point (p.city, p.lat, p.lon, the values Find jobs maps); each job is decorated by lib/career-job-place.js with workplaceType and distanceMiles from the person's saved Matching area; `within=N|remote` and `sort=distance` apply to every page, not one. A corpus without the place columns (an old published corpus, or a minimal test corpus) is read without them, and a distance asked of it is refused as places_unavailable.
  * 27 | maintainer@emeraldcoastsystemsgroup.com | 1.66.0 (Roger, 2026-11-15: "i want jobs flowing in.. even if we can only see their title .. at least run it up with a warning"): New matches also lists the jobs the nightly pass marked "details needed" (no AI fit; ai_model starts {"needsDetails":), in the order the person chose (by date under Date posted, after every AI fit under Best AI fit), and counts them. They are read through the partial index idx_user_needs_details (migrations/sqlite/002) and only when this owner generation has it; a ranked rung adds them only when it holds every scored match, so no deeper scored match can be passed over. Saved, preparation and application views are unchanged.
@@ -57,6 +58,8 @@ const pay = require('../lib/career-pay');
 const fit = require('../lib/career-fit');
 const feedback = require('../lib/career-job-feedback');
 const place = require('../lib/career-job-place');
+const jobAge = require('../lib/career-job-age');
+const APPLIED_FEED_STATUS = new Set(['tracked', 'applied', 'interview', 'offer', 'rejected']);
 
 interface SqliteStatement {
   all(...params: unknown[]): unknown[];
@@ -171,6 +174,7 @@ function param(query: BoardQuery, key: string): string {
 function corpusFilters(query: BoardQuery, scope?: JobSearchScope | null, exclusions?: unknown[]): { sql: string; args: unknown[] } {
   const g = (k: string) => param(query, k);
   const where = [g('status') ? '1=1' : 'p.active = 1']; const args: unknown[] = [];
+  if (!APPLIED_FEED_STATUS.has(g('status'))) where.push(jobAge.sqlWithinActiveAge('p'));
   if(!g('status')){const hidden=feedback.predicate(exclusions);if(hidden.sql){where.push(hidden.sql);args.push(...hidden.args);}}
   if (scope && !g('status')) where.push(jobSearchScopeSql(scope));
   if (!g('status') && g('lane') !== 'all') where.push('p.target_role = 1');
