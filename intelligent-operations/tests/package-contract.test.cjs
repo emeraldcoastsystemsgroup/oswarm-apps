@@ -1,3 +1,4 @@
+/* CHANGE LOG: 39 | maintainer@emeraldcoastsystemsgroup.com | Pin 1.9.22: Systems scheduled discovery populates all four saved fields, leaves a gone source unselected with browser validation, and hints a single re-saved source carrying the same URI without auto-switching. */
 /* CHANGE LOG: 38 | maintainer@emeraldcoastsystemsgroup.com | Pin 1.9.21: RCA library and Overview request /api/tickets?description=true for untitled ticket descriptions (kernel PR #671). */
 /* CHANGE LOG: 37 | maintainer@emeraldcoastsystemsgroup.com | Pin 1.9.20 and keep the README on the installed RCA library route. */
 /* CHANGE LOG: 36 | maintainer@emeraldcoastsystemsgroup.com | 1.9.19: the pinned version. */
@@ -121,7 +122,7 @@ test('no screen points at a platform-only route', () => {
 });
 
 test('Operations owns its workspace and Test Lab catalog while preserving specialist and workflow identities', () => {
-  assert.equal(manifest.version, '1.9.21');
+  assert.equal(manifest.version, '1.9.22');
   assert.equal(manifest.ribbon.defaultView, 'operations-estate');
   assert.deepEqual(manifest.ribbon.hideFrameworkItems, ['chat','calendar','addressbook','dashboard','logs','settings','operations']);
   assert.equal(manifest.ribbon.showPlatformTools, false);

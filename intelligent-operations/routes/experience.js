@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.sourceDefinition = sourceDefinition;
 exports.inventorySnapshot = inventorySnapshot;
 exports.createOperationsExperienceRoutes = createOperationsExperienceRoutes;
+/** CHANGE LOG: 54 | maintainer@emeraldcoastsystemsgroup.com | Pass saved source objects to saveDiscoveryConfig so scheduled discovery retains the source URI for missing-source hints without auto-switching. */
 /** CHANGE LOG: 53 | maintainer@emeraldcoastsystemsgroup.com | 1.9.5 (Option 1 — Ticket + Per-User Workspace + Workflow): POST /specialist-analyses (records.write) opens and starts an ops-specialist ticket carrying untrimmed evidence/packet.json up to 64 KiB, and GET /specialist-analyses/:ticketId (app.open) returns the server-verified accepted answer.md from ticketService.getAcceptedWork. */
 /** CHANGE LOG: 52 | maintainer@emeraldcoastsystemsgroup.com | ADR-216 S2 (1.7.0): POST /ingest/otlp/:sourceId, where an enrolled OpenTelemetry Collector reports (otlp.ts ingestOtlp, on the existing records.write grant beside the Alertmanager ingest), answering the collector the empty ExportMetricsServiceResponse {}; its JSON is read up to the producer door's 256 KiB, where every other route keeps 70 kb. POST /ingest/mapping with stopWatching and disconnect is the card's Disconnect, after the page revoked the producer tokens. */
 /** CHANGE LOG: 51 | maintainer@emeraldcoastsystemsgroup.com | ADR-216 S1 (1.6.0): POST /installations/enroll, the prepare route the kernel runs as the person approving a monitored installation's code (enroll.ts prepareInstallation, on the existing records.write grant), with the detection engine held to the tick's deadline. The Alertmanager ingest is given the removed sources too, so a removed source answers 410 {gone} instead of 404; read takes withRemoved for that one caller. GET /telemetry carries the enrolments (what each server said of itself) for Systems, and the monitor-enroll.js asset is served. */
@@ -228,7 +229,7 @@ function createOperationsExperienceRoutes(ctx) {
     // OTLP/HTTP answers an accepted export with an empty ExportMetricsServiceResponse; what was read stays in the logs, never in the collector's.
     router.post('/ingest/otlp/:sourceId', handle(async (req, res) => { await (0, otlp_1.ingestOtlp)(ctx.pool, req.oidc?.user?.sub, await read('sources', true), req.params.sourceId, req.body, { path: req.headers['x-oshal-producer-path'] }); res.status(200).json({}); }));
     router.get('/topology/discovery', handle(async (req, res) => res.json(await (0, discovery_1.discoveryConfig)(ctx.pool, req.oidc?.user?.sub))));
-    router.post('/topology/discovery', handle(async (req, res) => res.json(await (0, discovery_1.saveDiscoveryConfig)(ctx.pool, req.oidc?.user?.sub, req.body, (await read('sources')).map(s => s.id)))));
+    router.post('/topology/discovery', handle(async (req, res) => res.json(await (0, discovery_1.saveDiscoveryConfig)(ctx.pool, req.oidc?.user?.sub, req.body, await read('sources')))));
     router.post('/topology/correlate', handle(async (req, res) => res.json(await (0, topology_store_1.correlateDeliveries)(ctx.pool, req.oidc?.user?.sub, req.body))));
     const engine = (0, detection_engine_1.detectionEngine)(ctx);
     const tickEngine = (0, detection_engine_1.detectionEngine)(ctx, processing_tick_1.ENGINE_MS);

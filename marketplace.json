@@ -569,7 +569,7 @@
       "suite": "ai-knowledge",
       "displayName": "Intelligent Career",
       "description": "Search employers' public job feeds, score selected recent openings against your private career profile, and save jobs to your board. Move a selected job to your submission queue, choose any other experience to include, generate and review its r\u00e9sum\u00e9 and cover letter, then approve submission. Prepare for interviews after submitting. Track recorded applications and matching email updates in your private workspace. Your main r\u00e9sum\u00e9 is one record: edit it as a Word document on the My r\u00e9sum\u00e9 page or job by job on Work history, and each shows what the other saved. Work history also holds your expanded experience: the client engagements you did under each job, and your client accounts. One concierge on every page, and through Jarvis, reads and changes anything in Career for you: your saved jobs and applications, your r\u00e9sum\u00e9 and work history, your settings, the companies you want and your recruiters. A change to your r\u00e9sum\u00e9, and anything that spends or sends, waits for your approval, with Undo. The Download my data page lists every role, bullet, skill and history record Career keeps for you, with Download and Print.",
-      "version": "1.80.38",
+      "version": "1.80.39",
       "dependencies": {
         "apps": [],
         "tools": [],
@@ -3668,7 +3668,7 @@
       "suite": "ai-engineering",
       "displayName": "Intelligent Operations",
       "description": "Watch monitored installations and recorded server health: last-heard times, firing alerts, and healthy, degraded or unknown assets. Inspect source-owned telemetry, recorded topology and incident work in an operator workspace. Stored-query filtering, noise reduction and bounded evidence packets support accountable RCA investigation and review. A separately configured personal Kubernetes connection enables current pod inspection, logs and reviewed commands; the evidence-only analysis bot receives selected results and no cluster credential. Report acceptance does not establish verified recovery. A generated response (remediate.sh, verify.sh, rollback.md, verify.md) can be approved as exact artifacts for one exec on one observed pod through that same personal connection, then verified against a resolved signal before the canonical ticket is updated. Four monitoring desks over the same pipeline, App Ops, Sec Ops, Platform Ops and Dev Ops, each with its own alert rules, alert topic and role: what is firing in security, in the platform, in the applications or in releases.",
-      "version": "1.9.21",
+      "version": "1.9.22",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],

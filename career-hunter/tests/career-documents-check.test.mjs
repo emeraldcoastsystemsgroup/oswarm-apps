@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0 (the coordinator, 2026-11-28: no job is approved unless its résumé and cover letter match the person's own record; production 1.79.3 had written a role's dates wrong and one job twice on a résumé, which an outside checker caught after Generate again): the check every approval runs last (lib/career-documents-check.js, with the engine's jobhunter.documents_check over years_truth), over Career's real routes on a made-up person's real store, the kernel's ticket port stood in at the harness boundary. Proved: clean documents are approved; a role's dates that are not the record's, a role listed twice, a years claim that is not the person's figure and a cover letter dated an earlier day each refuse the person's own approval (one job, and Fill in several's batch), name the problem, and put the job in Generate again once with the problem on its line; documents written again that still do not match are refused with Career's documents did not match your record: <problems> and listed on Didn't go through until documents that match clear it; Apply for me's step is held by the same check; a job approved before this check, whose documents do not match, does not start and is written again; a check that cannot run approves nothing.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39: the person's own approval refused by the documents check is answered 200 {ok:false, refused:true} with the job named, because the kernel drops a refused request's writes at 400 and above (career-letter-loop-browser.test.mjs proves the loop over such a host); the second press says still writing and when it began; an approval is read by its run, not by the status.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -83,22 +84,24 @@ test('a role\'s dates that are not the record\'s block approval, go to Generate 
   const ben = person('ben-dates');
   written(ben, (generated) => { generated.resume.experience[1].span = 'Jun 2015 to Mar 2020'; });
   let answer = await approveOne(ben);
-  assert.deepEqual([answer.code, answer.body.code], [409, 'documents_rewriting']);
-  assert.equal(answer.body.error, 'Career’s documents did not match your record (résumé: dates for Operations Coordinator should read Jun 2015 to Mar 2019). Career is writing them again now; approve it once they are new.');
+  assert.deepEqual([answer.code, answer.body.ok, answer.body.refused, answer.body.code], [200, false, true, 'documents_rewriting'], 'refused under 400, so the host keeps what the refusal wrote');
+  assert.equal(answer.body.error, 'Career’s documents for Office Manager did not match your record (résumé: dates for Operations Coordinator should read Jun 2015 to Mar 2019). Career is writing them again now. When this page says the documents are new, press Approve and start again.');
+  assert.deepEqual([answer.body.documents.state, answer.body.documents.queued, answer.body.documents.job], ['writing', true, 'Office Manager']);
   assert.deepEqual(line(ben).map((entry) => [entry.postingId, entry.state, entry.retry]), [[7, 'queued', 'Writing again: résumé: dates for Operations Coordinator should read Jun 2015 to Mar 2019.']]);
   assert.equal(runs(ben).length, 0, 'nothing approved');
   answer = await approveOne(ben);
   assert.equal(answer.body.code, 'documents_rewriting', 'still waiting for the new documents');
+  assert.match(answer.body.error, /^Career is still writing the documents for Office Manager again; it began less than a minute ago\. /);
   assert.equal(line(ben).length, 1, 'written again once, not twice');
   rewritten(ben);
   answer = await approveOne(ben);
-  assert.deepEqual([answer.code, answer.body.code, answer.body.error], [409, 'documents_mismatch', 'Career’s documents did not match your record: résumé: dates for Operations Coordinator should read Jun 2015 to Mar 2019.']);
+  assert.deepEqual([answer.code, answer.body.refused, answer.body.code, answer.body.error], [200, true, 'documents_mismatch', 'Career wrote the documents for Office Manager again and they still do not match your record: résumé: dates for Operations Coordinator should read Jun 2015 to Mar 2019. Go back to step 1 · Tailor and press Generate résumé & cover letter, or correct them in step 2 · Review documents.']);
   assert.equal(runs(ben).length, 0);
   let list = (await h.call('GET', '/didnt-go-through', null, ben.sub)).body.items;
   assert.deepEqual(list.map((item) => [item.postingId, item.from, item.what, item.action]), [[7, 'documents-check', 'Career’s documents did not match your record: résumé: dates for Operations Coordinator should read Jun 2015 to Mar 2019.', 'open']]);
   written(ben, (generated) => { generated.resume.experience[1].span = 'Jun 2015 to Mar 2019'; });
   answer = await approveOne(ben);
-  assert.equal(answer.code, 200, 'documents that match are approved');
+  assert.equal(answer.body.run?.status, 'approved', 'documents that match are approved');
   assert.equal(board.readBoardState(ben.dir).jobs[7].documentsCheck, null, 'what was kept is cleared');
   list = (await h.call('GET', '/didnt-go-through', null, ben.sub)).body.items;
   assert.equal(list.some((item) => item.from === 'documents-check'), false);
@@ -108,7 +111,7 @@ test('a role listed twice blocks approval', async () => {
   const cal = person('cal-twice');
   written(cal, (generated) => { generated.resume.experience.push({ ...generated.resume.experience[0] }); });
   const answer = await approveOne(cal);
-  assert.deepEqual([answer.code, answer.body.code], [409, 'documents_rewriting']);
+  assert.deepEqual([answer.code, answer.body.refused, answer.body.code], [200, true, 'documents_rewriting']);
   assert.match(answer.body.error, /résumé: job listed 2 times: Office Manager at Example Freight Co/);
   assert.equal(runs(cal).length, 0);
 });
@@ -118,18 +121,18 @@ test('a years claim that is not the person\'s own figure blocks approval', async
   recordSays(dee, (record) => ({ ...record, years_by_skill: [{ skill: 'Scheduling', years: 6 }] }));
   written(dee, (generated) => { generated.resume.summary = 'Office manager with 9 years of scheduling.'; });
   const answer = await approveOne(dee);
-  assert.deepEqual([answer.code, answer.body.code], [409, 'documents_rewriting'], JSON.stringify(answer.body));
+  assert.deepEqual([answer.code, answer.body.refused, answer.body.code], [200, true, 'documents_rewriting'], JSON.stringify(answer.body));
   assert.match(answer.body.error, /résumé: years claim not your figure: “9 years” \(your record says 6 years\)/);
   assert.equal(runs(dee).length, 0);
   written(dee, (generated) => { generated.resume.summary = 'Office manager with 6 years of scheduling.'; });
-  assert.equal((await approveOne(dee)).code, 200, 'the person\'s own figure is approved');
+  assert.equal((await approveOne(dee)).body.run?.status, 'approved', 'the person\'s own figure is approved');
 });
 
 test('a cover letter dated an earlier day blocks approval', async () => {
   const eli = person('eli-letter');
   fs.writeFileSync(path.join(eli.folder, 'CoverLetter.html'), `<html><body><p>${yesterday()}</p><p>Dear team,</p></body></html>`);
   const answer = await approveOne(eli);
-  assert.deepEqual([answer.code, answer.body.code], [409, 'documents_rewriting']);
+  assert.deepEqual([answer.code, answer.body.refused, answer.body.code], [200, true, 'documents_rewriting']);
   assert.match(answer.body.error, new RegExp(`cover letter: dated ${yesterday()}, today is `));
   assert.equal(runs(eli).length, 0);
 });

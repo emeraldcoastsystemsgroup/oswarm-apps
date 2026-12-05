@@ -1,3 +1,4 @@
+# CHANGE LOG: 71 | maintainer@emeraldcoastsystemsgroup.com | 1.9.22: populate Kubernetes account, namespace, recorded cluster and source in Systems scheduled discovery, leave a gone source unselected with a choose-a-source prompt, validate enabled discovery fields in the browser (while allowing disabling with cleared fields), and hint a single undiscarded source carrying the same source URI without auto-switching. No route, permission, role, schedule or migration change. Guards: tests/live-cluster.test.cjs, tests/discovery.test.cjs.
 # CHANGE LOG: 70 | maintainer@emeraldcoastsystemsgroup.com | 1.9.21: request /api/tickets?description=true in experience/rca-library.js and experience/operator-workspace.js so untitled tickets retain their bounded 400-char description title after kernel PR #671. No route, permission, role, schedule or migration change. Guards: tests/rca-library.test.cjs, tests/operator-workspace.test.cjs.
 # CHANGE LOG: 69 | maintainer@emeraldcoastsystemsgroup.com | 1.9.20: document the installed incident intake and RCA library, with a registered Native browser replay of the owned ticket.
 # CHANGE LOG: 68 | maintainer@emeraldcoastsystemsgroup.com | 1.9.19 (review of Store 1298, lane @systems): FleetTestAlert is recorded only; a test of the alert path no longer starts an investigation ticket. 1.9.18 is @trades-lookup's (FROM-LEAD-011).
@@ -111,7 +112,7 @@ description: >-
   against a resolved signal before the canonical ticket is updated. Four monitoring desks over the
   same pipeline, App Ops, Sec Ops, Platform Ops and Dev Ops, each with its own alert rules, alert
   topic and role: what is firing in security, in the platform, in the applications or in releases.
-version: 1.9.21
+version: 1.9.22
 status: active
 scope: public
 theme: light-blue

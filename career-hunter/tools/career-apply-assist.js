@@ -10,6 +10,7 @@
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Career 1.78.0: answerCard(id, {option}|{answer}) gives a card the answer the person's own record settled (POST /apply-runs/:id/record-answers), in their own session, without Keep: it is read from the record again each time.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0, Apply for me: a run the person's Apply for me setting approved says so on the job's page, Approved by Apply for me with when, and Approved again with your answers as they are now when Fill in several approved the same packet again before it started.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (the owner, 2026-12-04: a job in Getting ready with its documents prepared had "no path to submit them"; his saved Job Apply computer named an entry his account no longer had, so offer() drew nothing): offer() never draws nothing for a person whose computer is connected. With the saved computer gone, not connected or not able, or none chosen among several, the card says which and offers Use for each connected computer that can fill in a form, or Check again when none can (tools/career-apply-ready.js); Career picks none itself. While Applications paused is on the card says so, with Turn the pause off, and the button is off until he lifts it. device() reads the kernel's reason selected_apply_device_gone as no computer chosen that can be used, so the card, the approval and Fill in several agree.
+ * 12 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39 (the owner on production, 2026-12-04: Approve and start said "Career is writing them again now; approve it once they are new" on every press and nothing was written again): rewriting() is what the approval shows while Career writes a job's documents again (#assistRewrite: the job's sentence, where Generate again is with it and when it began; Go to 1 · Tailor when it could not), review() leads its buttons with NEW, "The documents are new. Press Approve and start.", once they are, and approve() marks an error that came after the approval was recorded (error.approved), so a page says "Your approval is kept" only then.
  */
 (()=>{'use strict';
  const API='/api/career-hunter',MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -66,11 +67,33 @@
   * @description The approval screen of one exact packet. @param {object} packet GET /apply-review/:postingId. @param {object|null} availability
   * @returns {string} Markup.
   */
- function review(packet,availability){
+ function review(packet,availability,renewed=false){
   const chosen=device(availability),word=packet.uploads==='docx'?'the résumé for upload forms (Word)':'the PDF résumé';
   const files=packet.documents.map(doc=>`${esc(DOCUMENT[doc.id]||doc.name)} · version ${esc(doc.sha256.slice(0,10))}`).join('<br>');
   const facts=packet.facts.map(fact=>`<dt>${esc(fact.label)}</dt><dd>${esc(fact.value)}</dd>`).join('');
-  return `<h2>Approve Career filling in this form</h2><p class="muted">Career opens ${esc(packet.host)} in a Chrome window of its own${chosen.ready?' on <b>'+esc(chosen.name)+'</b>':''}, uploads ${word}, and fixes and fills the form only with what you approve here.</p><dl class="facts"><dt>Employer</dt><dd>${esc(packet.company)}</dd><dt>Position</dt><dd>${esc(packet.title)}</dd><dt>Site</dt><dd>${esc(packet.site.name)} · <a href="${esc(packet.url)}" target="_blank" rel="noopener">${esc(packet.host)}</a>${(packet.mode||[]).map(line=>`<br><span class="hint" data-assist-mode>${esc(line)}</span>`).join('')}</dd><dt>Files</dt><dd>${files}<br><span class="hint">Career uploads ${word}.</span></dd><dt>Your computer</dt><dd>${chosen.ready?esc(chosen.name)+' (ready)':'Not connected'}</dd></dl><h3>What Career may type</h3><dl class="facts" id="assistFacts">${facts}</dl>${lists(packet)}<h3>What Career does in your name</h3><ul id="assistAttest">${(packet.attestLines||[]).map(line=>`<li>${esc(line)}</li>`).join('')}</ul><p class="hint">Change these under Saved answers, Attestations.</p><h3>How Career fills it in</h3><ul id="assistFlags">${(packet.flagLines||[]).map(line=>`<li>${esc(line)}</li>`).join('')}</ul><p class="hint">Change these under Saved answers, How Career fills in a form.</p>${(packet.assistLines||[]).length?`<h3>What Career does by itself on this site</h3><ul id="assistHelp">${packet.assistLines.map(line=>`<li>${esc(line)}</li>`).join('')}</ul><p class="hint">Change these under Saved answers, What Career does by itself on an employer’s site.</p>`:''}<div class="notice" id="assistStop"><b>${esc(packet.stop)}</b><p id="assistHands">${esc(packet.handsLine||'Career types no password and no code. When the site asks you to sign in, Career waits for you in that window. A question nothing you recorded answers comes to you as a card.')}</p></div><footer class="footer">${btn('← Other ways to send','send')}${chosen.ready?btn('Approve and start','assist-approve',true):btn('Check again','assist')}</footer>`;
+  return `<h2>Approve Career filling in this form</h2><p class="muted">Career opens ${esc(packet.host)} in a Chrome window of its own${chosen.ready?' on <b>'+esc(chosen.name)+'</b>':''}, uploads ${word}, and fixes and fills the form only with what you approve here.</p><dl class="facts"><dt>Employer</dt><dd>${esc(packet.company)}</dd><dt>Position</dt><dd>${esc(packet.title)}</dd><dt>Site</dt><dd>${esc(packet.site.name)} · <a href="${esc(packet.url)}" target="_blank" rel="noopener">${esc(packet.host)}</a>${(packet.mode||[]).map(line=>`<br><span class="hint" data-assist-mode>${esc(line)}</span>`).join('')}</dd><dt>Files</dt><dd>${files}<br><span class="hint">Career uploads ${word}.</span></dd><dt>Your computer</dt><dd>${chosen.ready?esc(chosen.name)+' (ready)':'Not connected'}</dd></dl><h3>What Career may type</h3><dl class="facts" id="assistFacts">${facts}</dl>${lists(packet)}<h3>What Career does in your name</h3><ul id="assistAttest">${(packet.attestLines||[]).map(line=>`<li>${esc(line)}</li>`).join('')}</ul><p class="hint">Change these under Saved answers, Attestations.</p><h3>How Career fills it in</h3><ul id="assistFlags">${(packet.flagLines||[]).map(line=>`<li>${esc(line)}</li>`).join('')}</ul><p class="hint">Change these under Saved answers, How Career fills in a form.</p>${(packet.assistLines||[]).length?`<h3>What Career does by itself on this site</h3><ul id="assistHelp">${packet.assistLines.map(line=>`<li>${esc(line)}</li>`).join('')}</ul><p class="hint">Change these under Saved answers, What Career does by itself on an employer’s site.</p>`:''}<div class="notice" id="assistStop"><b>${esc(packet.stop)}</b><p id="assistHands">${esc(packet.handsLine||'Career types no password and no code. When the site asks you to sign in, Career waits for you in that window. A question nothing you recorded answers comes to you as a card.')}</p></div>${renewed?`<p class="notice" id="assistNew" role="status" tabindex="-1">${NEW}</p>`:''}<footer class="footer">${btn('← Other ways to send','send')}${chosen.ready?btn('Approve and start','assist-approve',true):btn('Check again','assist')}</footer>`;
+ }
+ /** What the approval says once Career wrote the job's documents again after the check refused them. */
+ const NEW='The documents are new. Press Approve and start.';
+ /** @description How long ago, in words. @param {string} since ISO time. @returns {string} */
+ function ago(since){const minutes=Math.floor(Math.max(0,Date.now()-Date.parse(since))/60000);return minutes<1?'less than a minute ago':minutes===1?'1 minute ago':minutes+' minutes ago';}
+ /**
+  * @description Where Generate again stands with one job, in words: in line, being written, or what holds the queue.
+  * @param {object|null} queue GET /regenerate. @param {object|null} entry The job's entry. @param {boolean} busy Career's writer holds the person's store now.
+  * @param {string} since When the check put the job in line. @returns {string}
+  */
+ function rewriteNote(queue,entry,busy,since){
+  const where=busy||entry?.state==='running'?'Career is writing them now.':queue?.reason||entry?.note||'In line for Generate again.';
+  return `${where} It began ${ago(since)}.`;
+ }
+ /**
+  * @description The approval while Career writes the job's documents again, because the check found they did not match the
+  * person's record: the server's own sentence (it names the job), where Generate again stands, and, when it could not
+  * write them, why and what to do. @param {{words:string,note:string,failed:string}} state @returns {string} Markup.
+  */
+ function rewriting(state){
+  const failed=!!state.failed;
+  return `<section class="assist-run" id="assistRewrite" role="status" aria-live="polite"><h2 id="assistRewriteTitle">${failed?'Career could not write the documents again':'Career is writing the documents again'}</h2><p id="assistRewriteLine">${esc(failed?state.failed:state.words)}</p>${!failed&&state.note?`<p class="hint" id="assistRewriteNote">${esc(state.note)}</p>`:''}<div class="actions">${failed?btn('Go to 1 · Tailor','tailor',true):''}${btn('← Other ways to send','send')}</div></section>`;
  }
  /**
   * @description One waiting question card (lane D's view), answered here: its exact words, the page's options or a text
@@ -111,10 +134,15 @@
  async function request(path,body){return window.CareerSubmit.request(path,body);}
  /** @description The job's latest run, or null. @param {number} postingId @returns {Promise<object|null>} */
  async function latest(postingId){return ((await request('/apply-runs?postingId='+encodeURIComponent(postingId))).runs||[])[0]||null;}
- /** @description Approve this exact packet, bind its ticket and start it; each write is safe to repeat. @returns {Promise<object>} The run. */
+ /**
+  * @description Approve this exact packet, bind its ticket and start it; each write is safe to repeat. An error after the
+  * approval was recorded says so (error.approved), so the page tells the person only then that the approval is kept.
+  * @returns {Promise<object>} The run.
+  */
  async function approve(postingId,packetDigest){
   const approved=await request('/apply-runs',{postingId,packetDigest,approved:true});
-  await request('/apply-runs/'+approved.run.id+'/bind',{});return (await request('/apply-runs/'+approved.run.id+'/start',{})).run;
+  try{await request('/apply-runs/'+approved.run.id+'/bind',{});return (await request('/apply-runs/'+approved.run.id+'/start',{})).run;}
+  catch(error){error.approved=true;throw error;}
  }
  const sync=id=>request('/apply-runs/'+encodeURIComponent(id)+'/sync',{}).then(answer=>answer.run);
  const goOn=id=>request('/apply-runs/'+encodeURIComponent(id)+'/go-on',{}).then(answer=>answer.run);
@@ -154,5 +182,5 @@
  }
  /** @description Give one card an answer the person's record settled ({option} or {answer}), in the person's own session. @returns {Promise<object>} */
  const answerCard=(id,body)=>press(id,'/answer',{...body,keep:false});
- window.CareerApplyAssist={POLLING,SHOWN,device,offer,review,state,latest,approve,sync,goOn,stop,cards,keep,answer,answerCard,onPage};
+ window.CareerApplyAssist={POLLING,SHOWN,NEW,device,offer,review,rewriting,rewriteNote,state,latest,approve,sync,goOn,stop,cards,keep,answer,answerCard,onPage};
 })();

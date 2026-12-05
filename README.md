@@ -90,7 +90,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | App | Folder | Version | Status | What it is |
 |---|---|---|---|---|
 | **Career Coaching** | [`career-coaching/`](career-coaching/) | 0.1.3 | pending | Share a summary of your job search with your career coach for a few days, and stop sharing whenever you like. |
-| **Intelligent Career** | [`career-hunter/`](career-hunter/) | 1.80.38 | ready | Search employers' public job feeds, score selected recent openings against your private career profile, and save jobs to your board. |
+| **Intelligent Career** | [`career-hunter/`](career-hunter/) | 1.80.39 | ready | Search employers' public job feeds, score selected recent openings against your private career profile, and save jobs to your board. |
 | **Classroom** | [`classroom-experience/`](classroom-experience/) | 1.0.7 | ready | Classwork, class schedules and personal learning through existing school roles and roster rules. |
 | **Intelligent Career** | [`intelligent-career/`](intelligent-career/) | 1.1.14 | ready | One front door for your job search: the board, search, resume and strengthen tools, your profile picture, and your LinkedIn and Facebook presence — with a setup page that shows what is connected and what still needs you. |
 | **Job Apply** | [`job-apply/`](job-apply/) | 1.2.0 | ready | Choose which connected device Career and Jarvis use when applying to jobs. |
@@ -173,7 +173,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Embodied Swarm** | [`embodied/`](embodied/) | 0.20.7 | ready | Drones are the eyes, a detached rolling six-axis arm is the hands, the swarm plans and you hold command — and the machine knows only what its sensors have seen. |
 | **Engineering shelf** | [`engineering-shelf/`](engineering-shelf/) | 1.0.0 | ready | One role for the engineering applications. |
 | **Hello Open Swarm** | [`hello-oshal/`](hello-oshal/) | 1.2.6 | ready | The minimal working example — two route modules (one application route plus the /_smoke readiness route) and one ribbon tile. |
-| **Intelligent Operations** | [`intelligent-operations/`](intelligent-operations/) | 1.9.21 | ready | Watch monitored installations and recorded server health: last-heard times, firing alerts, and healthy, degraded or unknown assets. |
+| **Intelligent Operations** | [`intelligent-operations/`](intelligent-operations/) | 1.9.22 | ready | Watch monitored installations and recorded server health: last-heard times, firing alerts, and healthy, degraded or unknown assets. |
 | **Intelligent Processing** | [`intelligent-processing/`](intelligent-processing/) | 1.1.2 | ready | A queue for self-monitoring alerts that need a root cause: file the alert as a ticket and it runs Intelligent Operations' RCA pipeline (investigate, review, revise), proposing a fix for an operator to run. |
 | **Ocean Lab** | [`ocean-lab/`](ocean-lab/) | 1.3.8 | ready | Ambient-energy design lab — model a machine that moves on tidal and current flow or on the soil thermal gradient, size its rotor with real blade-element momentum theory, and export printable geometry. |
 | **Sat Ops** | [`sat-ops/`](sat-ops/) | 1.2.8 | ready | Satellite fleet plane — a 3D orbit console with fleet attitude telemetry (MEKF health, wheel momentum, ADCS mode), ground tracks and pass windows from SGP4, pairwise conjunction screening, and an approval-gated command console (point / detumble / desat / safe). |

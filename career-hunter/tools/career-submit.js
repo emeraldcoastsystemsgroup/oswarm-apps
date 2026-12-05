@@ -10,6 +10,7 @@
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.68.9: workers() accepts the person's chosen Open Swarm Orbit computer from GET /api/apply-operator/workers alongside bound browser workers, never falls back silently when an explicit choice is offline, and reviewDialog names the chosen computer.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | 1.80.34 (CATALOG-CAREER-WORKER-CONFIG-DOWNLOAD-005: inside the cockpit Create and connect worker said to install the downloaded configuration, no file arrived, and each press left one more registration): the registration Career made before is removed first (DELETE /api/computers/<id>, the owner's own) so a second press never leaves a second one; the configuration is handed to Career (POST /worker-setup) and the browser saves it from Career's fixed link, which names no secret, answers the caller only, for three minutes and never cached; three seconds later Career drops the credential (POST /worker-setup/handed). A press that cannot hand the file over removes the registration it just made. The sheet says the browser was asked to save the file, never that it was downloaded.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-CONCURRENT (Roger, 2026-11-25): request(path, body, {batch:true}) sends batch work (careerBatch) that keeps its own waiting, as Fill in several's advance does; every other submission change is the person's own and waits to save while a résumé is written (tools/career-pending-writes.js). Guard: tests/career-concurrent-writes.test.mjs.
+ * 12 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39: request() throws an answer {ok:false, refused:true} as an error carrying kept, code and body. It is a refusal Career answered under 400 so that its writes are kept (the kernel drops a request's writes at 400 and above); a page reads error.code and error.body.documents from it.
  */
 (()=>{
   'use strict';const BASE='/api/career-hunter',BOT='cb000000-0000-0000-0000-000000000004';
@@ -23,7 +24,11 @@
       const busy=response.status===409&&result.error==='career_run_in_progress';
       const error=Error(busy?'Career is working on your account. Try again when it finishes.':result.error||'Submission request failed.');
       error.status=response.status;error.code=busy?result.error:result.code;throw error;
-    }return result;
+    }
+    // A refusal whose writes Career kept arrives under 400 with the refusal in the body (the kernel drops the writes of a
+    // request answered 400 or above): it is thrown like any refusal, with what the server said about it.
+    if(result&&result.ok===false&&result.refused===true){const error=Error(result.error||'Submission request failed.');error.status=response.status;error.code=result.code;error.kept=true;error.body=result;throw error;}
+    return result;
   }
   function text(tag,value,parent){const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;}
   function wireModalBack(dialog,key,onBack){

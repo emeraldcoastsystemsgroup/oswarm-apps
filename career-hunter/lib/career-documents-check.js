@@ -1,10 +1,11 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0 (the coordinator, 2026-11-28: "no job is approved unless its résumé and cover letter match the person's own record"; production 1.79.3 had written "dates for Systems/Network Administrator should read 2000 to 2001" and a résumé that listed one job twice, which the outside apply-all checker check_docs.py caught after Generate again): the check every approval runs last, before the approval is recorded, for Apply for me and the person's own press alike, ported from check_docs.py and made general (every person's own record; no name or figure of one person). It reads the documents through the text they are rendered from, the packet's application.json (generated résumé and letter, and the contact the résumé's header carries) and the letter's own date (CoverLetter.html), against the person's record as it is now (career_db.json): each role's dates as the résumé formats them (career-resume-roles plan), no role listed twice, the letter dated today in its zone (career-documents-turn staleWhy, the existing rule), every years claim the person's own figure (engine jobhunter.documents_check over years_truth, generation's own rule), and the person's name and email on it. A failure sends the job to Generate again once, with the problems named on its line; documents written again that still fail are not approved, and the job is kept as Career's documents did not match your record: <problems>, in the job's board state, for My jobs > Didn't go through. Clean documents clear what was kept.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39 (the owner on production, 2026-12-04: Approve and start said "Career is writing them again now; approve it once they are new" on every press and nothing was written again). The kernel publishes none of a Career request's store writes when the request answers 400 or above (crates/host-process/src/host/career.rs), so what gate() kept (documentsCheck on the board state, the job in Generate again) went with the 409 it then threw. Each refusal of gate() is now marked kept (error.kept, with error.documents saying writing, mismatch or unwritten), which the apply routes answer under 400. It says writing only when Generate again took the job (documents_unwritten with Generate again's own reason otherwise); an approval pressed again while the job is still in line is answered still writing, with when it began, and queues nothing twice; documents Career wrote again on an earlier day are written again today, not held against the job, since their letter is a day old again. said() is the sentence for the person's own approval: it names the job and says what to press and when. The messages gate() throws keep their shapes for Fill in several and Apply for me (career-apply-for-me-ends.js).
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{execFile}=require('node:child_process');
 const {createChildLogger}=require('@/shared/logger');
-const queue=require('./career-submission-queue'),roles=require('./career-resume-roles'),turn=require('./career-documents-turn'),board=require('./career-board-state');
+const queue=require('./career-submission-queue'),roles=require('./career-resume-roles'),turn=require('./career-documents-turn'),board=require('./career-board-state'),regen=require('./career-regenerate');
 const logger=createChildLogger({module:'career-documents-check'});
 const ENGINE_DIR=path.join(__dirname,'..','engine');
 /** @description The engine's Python, read when a check runs (the installation's own, else python3 on its path). */
@@ -112,33 +113,75 @@ async function problemsOf({row,folder,record,careerDb,receipt,now=Date.now()}){
 const listed=problems=>problems.slice(0,MAX_PROBLEMS).join('; ')+(problems.length>MAX_PROBLEMS?`; and ${problems.length-MAX_PROBLEMS} more`:'');
 /** @description The words a job whose rewritten documents still do not match carries everywhere it is shown. */
 const mismatch=problems=>`Career’s documents did not match your record: ${listed(problems)}.`;
+/** @description What Generate again holds of this job now: its entry while it waits or is written, or null. */
+function writing(dir,id){
+ let state=null;try{state=regen.read(dir);}catch(error){logger.error({err:error,postingId:id},'Generate again unreadable for the documents check');}
+ return regen.open(state).find(entry=>entry.postingId===id)||null;
+}
 /**
- * @description The last check before an approval is recorded. Clean documents clear what an earlier check kept. The first
- * time documents fail, the job goes into Generate again once, with the problems named on its line, and the approval is
- * refused until they are new; documents written again after that which still fail are not approved, and the job keeps
- * the words Career's documents did not match your record: <problems> for Didn't go through.
+ * @description Refuse an approval after the check wrote what it found (its record on the job, the job in Generate
+ * again). `kept` tells a route to answer under 400 with the refusal in the body: the kernel drops every store write of a
+ * request it answers 400 or above, and these writes are the reason for the words. @param {string} code
+ * @param {string} message @param {object} documents What stands: state, queued, since, problems, why.
+ */
+function refuse(code,message,documents){throw Object.assign(new queue.SubmissionError(code,message),{kept:true,documents});}
+/** @description How long ago, in words a status line can carry. @param {number} ms @returns {string} */
+function ago(ms){const minutes=Math.floor(Math.max(0,ms)/60000);return minutes<1?'less than a minute ago':minutes===1?'1 minute ago':`${minutes} minutes ago`;}
+/**
+ * @description The refusal as step 3 · Send says it to the person who pressed Approve and start: it names the job, says
+ * Career is writing only when Generate again took the job, and says when to press again. (Fill in several and Apply for
+ * me keep the refusal's own words, which their lists read.) @param {object} documents The refusal's `documents`.
+ * @param {string} title The job's title as My jobs lists it. @param {number} [now] @returns {string}
+ */
+function said(documents,title,now=Date.now()){
+ const job=text(title)||'this job',what=listed(documents.problems||[]),next='When this page says the documents are new, press Approve and start again.';
+ if(documents.state==='mismatch')return `Career wrote the documents for ${job} again and they still do not match your record: ${what}. Go back to step 1 · Tailor and press Generate résumé & cover letter, or correct them in step 2 · Review documents.`;
+ if(documents.state==='unwritten')return `Career’s documents for ${job} did not match your record (${what}). Career could not put the job in Generate again: ${documents.why} Go back to step 1 · Tailor and press Generate résumé & cover letter.`;
+ if(documents.still)return `Career is still writing the documents for ${job} again; it began ${ago(now-Date.parse(documents.since))}. ${next}`;
+ return `Career’s documents for ${job} did not match your record (${what}). Career is writing them again now. ${next}`;
+}
+/**
+ * @description The last check before an approval is recorded. Clean documents clear what an earlier check kept. Documents
+ * that fail go into Generate again, with the problems named on the job's line, and the approval is refused until they
+ * are new: Career says it is writing them only when Generate again took the job, and while the job is still in line or
+ * being written a later check says so and queues nothing more. Documents written again today that still fail are not
+ * approved, and the job keeps the words Career's documents did not match your record: <problems> for Didn't go through.
+ * A rewrite of an earlier day is not judged by: its letter carries that day's date, so the job is written again.
+ * Every refusal here is thrown with `kept` (see refuse): its writes must outlive the request.
  * @param {{dir:string,row:object,folder:string,record:object,careerDb:object,now?:number,regenerate:Function}} input
- * regenerate(ids, because) puts jobs in Generate again with the reason named. @returns {Promise<void>} Throws the refusal.
+ * regenerate(ids, because) puts jobs in Generate again with the reason named and answers {added, refused}.
+ * @returns {Promise<void>} Throws the refusal.
  */
 async function gate({dir,row,folder,record,careerDb,now=Date.now(),regenerate}){
  const id=Number(row.id),saved=board.readBoardState(dir).jobs[id]||{},receipt=saved,kept=saved.documentsCheck||null;
  const problems=await problemsOf({row,folder,record,careerDb,receipt,now});
  if(!problems.length){if(kept)board.updateBoardState(dir,id,{documentsCheck:null});return;}
- const made=turn.madeAt(row,receipt),rewritten=!!kept&&Number.isFinite(made)&&made>Date.parse(kept.at);
- if(kept&&(kept.final||rewritten)){
-  board.updateBoardState(dir,id,{documentsCheck:{...kept,final:true,problems:problems.slice(0,MAX_PROBLEMS),checkedAt:new Date(now).toISOString()}});
+ const zone=turn.letterZone(),made=turn.madeAt(row,receipt),shown=problems.slice(0,MAX_PROBLEMS),at=new Date(now).toISOString();
+ const after=!!kept&&Number.isFinite(made)&&made>Date.parse(kept.at),rewritten=after&&turn.dayIn(made,zone)===turn.dayIn(now,zone);
+ if(rewritten){
+  board.updateBoardState(dir,id,{documentsCheck:{...kept,final:true,problems:shown,checkedAt:at}});
   logger.info({postingId:id,problems:problems.length},'documents still do not match the record; not approved');
-  fail('documents_mismatch',mismatch(problems));
+  refuse('documents_mismatch',mismatch(problems),{state:'mismatch',queued:false,problems:shown});
  }
- const because=`Writing again: ${listed(problems)}.`;
- if(!kept)board.updateBoardState(dir,id,{documentsCheck:{at:new Date(now).toISOString(),problems:problems.slice(0,MAX_PROBLEMS),final:false}});
- try{await regenerate([id],because);}catch(error){logger.error({err:error,postingId:id},'documents that did not match were not put in Generate again');}
- logger.info({postingId:id,problems:problems.length},'documents do not match the record; written again once');
- fail('documents_rewriting',`Career’s documents did not match your record (${listed(problems)}). Career is writing them again now; approve it once they are new.`);
+ const words=`Career’s documents did not match your record (${listed(problems)}).`,rewriting=`${words} Career is writing them again now; approve it once they are new.`;
+ // Still in line or being written since an earlier check: say so, and queue nothing more.
+ if(kept&&!kept.final&&!after&&writing(dir,id))refuse('documents_rewriting',rewriting,{state:'writing',queued:true,still:true,since:kept.at,problems:shown});
+ let taken=false,why='';
+ try{
+  const queued=await regenerate([id],`Writing again: ${listed(problems)}.`),mine=(queued?.refused||[]).find(item=>Number(item.postingId)===id);
+  taken=Number(queued?.added)>0||mine?.code==='already_queued';why=taken?'':text(mine?.why);
+ }catch(error){logger.error({err:error,postingId:id},'documents that did not match were not put in Generate again');}
+ board.updateBoardState(dir,id,{documentsCheck:{at,problems:shown,final:false}});
+ logger.info({postingId:id,problems:problems.length,taken},taken?'documents do not match the record; written again once':'documents do not match the record; Generate again did not take the job');
+ if(!taken){
+  const reason=why||'Generate again is unavailable right now.';
+  refuse('documents_unwritten',`${words} Career could not put this job in Generate again: ${reason}`,{state:'unwritten',queued:false,problems:shown,why:reason});
+ }
+ refuse('documents_rewriting',rewriting,{state:'writing',queued:true,since:at,problems:shown});
 }
 /** @description The jobs whose documents Career wrote again and which still do not match, as Didn't go through lists them. */
 function mismatched(dir){
  return Object.entries(board.readBoardState(dir).jobs||{}).filter(([,job])=>job?.documentsCheck?.final===true)
   .map(([id,job])=>({postingId:Number(id),at:job.documentsCheck.checkedAt||job.documentsCheck.at,what:mismatch(job.documentsCheck.problems||[])}));
 }
-module.exports={problemsOf,gate,mismatched,mismatch,spanOf,rolesProblems,contactProblems};
+module.exports={problemsOf,gate,said,mismatched,mismatch,spanOf,rolesProblems,contactProblems};

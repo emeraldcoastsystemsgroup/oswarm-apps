@@ -16,6 +16,7 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.71.0 (lane APPLY-G): a made-up person's job may name its company's engine and token and the posting's engine id ({company: {atsType, atsToken}, atsJobId}), as Career's sources record them, for a company page that embeds an engine's form.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.70.0: the made-up person's address is held as a person's record holds it, in profile.application_contact (address1, city, state, state_abbrev, postal_code, country), beside profile.phone.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.70.0: the shared harness of the career-apply suites. A made-up person (Dana Example: four recorded roles, one held by year only and one current, two schools) with one prepared Workday job whose résumé carries three of them (the fourth ended more than 20 years ago, so no résumé must carry it), stored the way Career stores it (the engine's own SQLite schemas, the packet folder, the preparation receipt) under a disposable store root; Career's real lib/career-apply-routes.js over real Express and HTTP, the real user store, autofill profile reader, containment checks and docx_resume.py; the main résumé's month edit runs the real engine program over the person's folder. Only the kernel's ticket port is stood in (a scripted work record), because the kernel is outside the package.
+ * 14 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39: applyHarness({kernelWrites: true}) holds Career's routes to the kernel's write rule (crates/host-process/src/host/career.rs: a request answered 400 or above keeps none of its store writes): kernelWriteRule runs one person's requests one at a time, copies their store before a request that may write and puts the copy back when the answer is 400 or above, listing each in harness.dropped. Every harness now mounts Generate again's routes with a stand-in for the engine's generation (generateStandIn: the documents written again from the record as it is and a letter dated today, as the engine dates it; harness.generated, harness.rewrites). letterDate and writeLetter write a cover letter page as the engine's template lays it out.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -93,12 +94,81 @@ export function kernel() {
   return port;
 }
 
+/** The calendar day of an instant in the zone a letter is dated in (America/Chicago), as the engine writes it: "December 03, 2026". */
+export const letterDate = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'long', day: '2-digit', year: 'numeric' }).format(new Date(ms));
+/**
+ * @description The job's cover letter as the engine's template renders it (CoverLetter.html beside the packet): the
+ * person's name, the date line, the employer and the letter's text. The check of a letter's day reads this file.
+ * @param {string} folder The packet folder. @param {number} ms The moment the letter is dated. @returns {string} The date written.
+ */
+export function writeLetter(folder, ms) {
+  const record_ = JSON.parse(fs.readFileSync(path.join(folder, 'application.json'), 'utf8')), cover = record_.generated.cover, date = letterDate(ms);
+  fs.writeFileSync(path.join(folder, 'CoverLetter.html'), `<!doctype html><html><body><div class="name">${record_.profile_snapshot.profile.name}</div><div class="meta">\n    ${date}\n    <div class="to"><b>${record_.company}</b><br>Re: ${record_.title}</div></div><p>${cover.greeting}</p>${cover.paragraphs.map((text) => `<p>${text}</p>`).join('')}<div class="sign"><div>${cover.closing}</div></div></body></html>`);
+  return date;
+}
+/**
+ * @description The kernel's rule for a person's Career store, for a harness that keeps every write otherwise: a request
+ * that is not a read takes the person's store alone (the kernel's lock), and when it is answered 400 or above every write
+ * it made is dropped (kernel crates/host-process/src/host/career.rs: files are published only under 400). The store is
+ * put back by two renames in one turn, so no other request sees it half restored. What a read writes is not handled here.
+ * @param {object} modules The loaded modules (store). @param {string} root The store root. @param {object[]} dropped Every drop, for a case to read.
+ * @returns {Function} Express middleware.
+ */
+function kernelWriteRule(modules, root, dropped) {
+  const turns = new Map();
+  return (req, res, next) => {
+    const sub = req.headers['x-test-person'];
+    if (!sub || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    const before = turns.get(sub) || Promise.resolve(); let free; turns.set(sub, new Promise((done) => { free = done; }));
+    void before.then(() => {
+      const dir = modules.store.userPaths(String(sub)).userDir, copy = fs.mkdtempSync(path.join(root, '.staged-')), staged = path.join(copy, 'store'), had = fs.existsSync(dir);
+      if (had) fs.cpSync(dir, staged, { recursive: true });
+      let settled = false; const end = res.end;
+      const settle = () => {
+        if (settled) return; settled = true;
+        if (res.statusCode >= 400 && had) { const gone = path.join(copy, 'refused'); fs.renameSync(dir, gone); fs.renameSync(staged, dir); dropped.push({ sub: String(sub), method: req.method, path: req.path, status: res.statusCode }); }
+        fs.rmSync(copy, { recursive: true, force: true }); free();
+      };
+      res.end = function (...args) { settle(); return end.apply(this, args); };
+      res.once('close', settle);
+      next();
+    });
+  };
+}
+/**
+ * @description Generate again's engine run, stood in: the job's documents written anew at once, as the engine leaves
+ * them (the packet with a letter dated today, the row's generated_at, the request's receipt), so the queue's next step
+ * finds the job done. `harness.rewrites` may change the résumé it writes (a case that needs documents which still do
+ * not match). @returns {{status:number,body:object}} The job page's Generate answer.
+ */
+function generateStandIn(modules, harness, sub, id, body) {
+  const paths = modules.store.userPaths(sub), dir = paths.userDir, db = new Database(paths.userDb);
+  let row; try { row = db.prepare('SELECT * FROM user_signals WHERE posting_id=?').get(id); } finally { db.close(); }
+  if (!row) return { status: 404, body: { error: 'not found', code: 'posting_not_found' } };
+  const folder = path.dirname(row.resume_path), file = path.join(folder, 'application.json'), record_ = JSON.parse(fs.readFileSync(file, 'utf8')), now = Date.now();
+  const draft = require('../../lib/career-application-draft'), board = require('../../lib/career-board-state');
+  draft.begin(dir, id, { id, status: row.status, has_resume: true, has_cover: true, resume_path: row.resume_path, cover_path: row.cover_path },
+    { revision: body.draftRevision, guidance: body.guidance, experienceIds: body.experienceIds, experienceRevision: body.experienceRevision, experienceChosen: body.experienceChosen === true }, body.requestId, true);
+  record_.profile_snapshot = { profile: JSON.parse(fs.readFileSync(path.join(dir, 'career_db.json'), 'utf8')).profile, roles: record_.profile_snapshot.roles };
+  if (harness.rewrites) harness.rewrites(record_, { sub, id });
+  fs.writeFileSync(file, JSON.stringify(record_, null, 2));
+  fs.writeFileSync(path.join(folder, 'Resume_ATS.pdf'), `%PDF-1.7\nDana Example resume written again ${body.requestId}\n%%EOF`);
+  fs.writeFileSync(path.join(folder, 'CoverLetter.pdf'), `%PDF-1.7\nDana Example cover written again ${body.requestId}\n%%EOF`);
+  writeLetter(folder, now);
+  const again = new Database(paths.userDb); try { again.prepare('UPDATE user_signals SET generated_at=? WHERE posting_id=?').run(new Date(now).toISOString(), id); } finally { again.close(); }
+  board.updateBoardState(dir, id, { requestId: body.requestId, phase: 'ready', error: null, requestedAt: new Date(now).toISOString(), completedAt: new Date(now).toISOString() });
+  harness.generated.push({ sub, id, requestId: body.requestId });
+  return { status: 202, body: { ok: true } };
+}
 /**
  * @description The harness: a disposable store root, the real route module over HTTP, and people in it.
- * @param {{root?:string}} [options] A store root a case already made, served instead of a fresh one (removed on stop too).
- * @returns {Promise<object>} person, call, raw, kernel, input, stop and the store root.
+ * @param {{root?:string,kernelWrites?:boolean}} [options] root: a store root a case already made, served instead of a
+ *   fresh one (removed on stop too). kernelWrites: hold the routes to the kernel's rule for a person's store
+ *   (kernelWriteRule): the writes of a request answered 400 or above are dropped; `dropped` lists each.
+ * @returns {Promise<object>} person, call, raw, kernel, input, stop and the store root. Generate again's routes are served
+ *   too (lib/career-regenerate-routes.js), with the engine's run stood in (generateStandIn; `generated` lists each).
  */
-export async function applyHarness({ root: given } = {}) {
+export async function applyHarness({ root: given, kernelWrites = false } = {}) {
   const root = given || fs.mkdtempSync(path.join(os.tmpdir(), 'career-apply-')), previous = process.env.JOBHUNTER_STORE_ROOT;
   process.env.JOBHUNTER_STORE_ROOT = root;
   const mapping = loadMapping(), engineCalls = [], asyncCalls = [];
@@ -108,17 +178,21 @@ export async function applyHarness({ root: given } = {}) {
       env: { ...process.env, JOBHUNTER_DATA: dir, JOBHUNTER_CAREER_DB: path.join(dir, 'career_db.json'), PYTHONPATH: path.join(packageRoot, 'engine'), ...extra } });
     return { ok: out.status === 0, out: out.stdout, err: out.stderr };
   };
-  const { modules } = loadCompiledModules({ apply: 'lib/career-apply-routes.js', store: 'routes/career-user-store.js' },
+  const { modules } = loadCompiledModules({ apply: 'lib/career-apply-routes.js', store: 'routes/career-user-store.js', regenerate: 'lib/career-regenerate-routes.js' },
     { 'better-sqlite3': Database, express, '../routes/career-engine-dispatch': { runCareerCliAwait: runEngine, runCareerCliAsync: (...args) => runAsync(...args) } });
   const port = kernel(), app = express();
   app.use(express.json({ limit: '2mb' }));
   app.use((req, _res, next) => { const sub = req.headers['x-test-person']; if (sub) req.oidc = { user: { sub: String(sub) } }; next(); });
+  const dropped = [], generated = [], again = express.Router();
+  if (kernelWrites) app.use(kernelWriteRule(modules, root, dropped));
+  modules.regenerate.register(again, { generate: async (sub, id, body) => generateStandIn(modules, harness, sub, id, body), runInFlight: async () => false });
+  app.use('/api/career-hunter', again);
   app.use('/api/career-hunter', modules.apply.createCareerApplyRoutes({ pool: {}, ticketService: port }));
   const server = app.listen(0, '127.0.0.1'); await new Promise((done) => server.once('listening', done));
   const origin = 'http://127.0.0.1:' + server.address().port;
   const raw = (method, route, body, sub) => fetch(origin + '/api/career-hunter' + route, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(sub ? { 'x-test-person': sub } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const call = async (method, route, body, sub) => { const response = await raw(method, route, body, sub); return { code: response.status, body: await response.json().catch(() => null) }; };
-  const harness = { root, origin, port, engineCalls, asyncCalls, engineAsync: null, call, raw, person: (sub, options) => person(modules, sub, options), job: (sub, id, options) => addJob(modules, sub, id, options),
+  const harness = { root, origin, port, engineCalls, asyncCalls, engineAsync: null, dropped, generated, rewrites: null, call, raw, person: (sub, options) => person(modules, sub, options), job: (sub, id, options) => addJob(modules, sub, id, options),
     async stop() { await new Promise((done) => server.close(done)); if (previous === undefined) delete process.env.JOBHUNTER_STORE_ROOT; else process.env.JOBHUNTER_STORE_ROOT = previous; fs.rmSync(root, { recursive: true, force: true }); } };
   async function runAsync(_pool, sub, args, extra = {}) {
     const paths = modules.store.userPaths(sub); asyncCalls.push({ sub, args, extra });

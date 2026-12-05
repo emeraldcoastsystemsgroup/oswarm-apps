@@ -1,3 +1,4 @@
+/** CHANGE LOG: 4 | maintainer@emeraldcoastsystemsgroup.com | When scheduled discovery's saved source revision is gone, name the single undiscarded source carrying the same source URI ("the source was saved again as <name>; choose it in Systems") without auto-switching; persist sourceUri when saving with source records, resolve prior URI from discarded store rows or saved scans, and allow turning discovery off while fields are cleared. */
 /** CHANGE LOG: discovery deadline | maintainer@emeraldcoastsystemsgroup.com | Discovery stops at the tick's deadline between its three reads, because three slow reads could reach the kernel's 60 s and cost a budget reservation (fourth review, 2026-11-04). */
 /** CHANGE LOG: 3 | maintainer@emeraldcoastsystemsgroup.com | Record each pod's container names in the live scan (identical to the panel builder). */
 /** CHANGE LOG: 2 | maintainer@emeraldcoastsystemsgroup.com | A forced read: when the tick admits alerts that need evidence, discovery reads the cluster at once, so the evidence packet can name the alerting pod even when it appeared since the last interval (R17). */
@@ -32,21 +33,39 @@ export async function discoveryConfig(pool,owner){
  ownerRequired(owner);return (await pool.query('SELECT record FROM operations_processing_config WHERE user_sub=$1 AND id=$2',[owner,ID])).rows[0]?.record||{...defaults};
 }
 
-/** @description Save the person's discovery choice: one account, recorded cluster, namespace and source, every 5 to 1440 minutes. */
-export async function saveDiscoveryConfig(pool,owner,input,sources){
- ownerRequired(owner);
+function findSavedSource(sources,id){
+ if(typeof id!=='string'||!id||!Array.isArray(sources))return null;
+ for(const entry of sources){
+  if(typeof entry==='string'&&entry===id)return {id};
+  if(entry&&typeof entry==='object'&&!entry.discardedAt&&entry.id===id)return entry;
+ }
+ return null;
+}
+
+function validateDiscoveryInput(input,sources){
  const allowed=['enabled','account','sourceId','scope','namespace','intervalMinutes','expectedRevision'];
  if(!input||typeof input!=='object'||Object.keys(input).some(k=>!allowed.includes(k))||typeof input.enabled!=='boolean')fail(400,'Choose an explicit enabled state.');
  if(!Number.isInteger(input.expectedRevision)||input.expectedRevision<0||input.expectedRevision>2147483646)fail(400,'Invalid expectedRevision.');
  if(!Number.isInteger(input.intervalMinutes)||input.intervalMinutes<5||input.intervalMinutes>1440)fail(400,'Choose an interval from 5 to 1440 minutes.');
- if(typeof input.account!=='string'||!ACCOUNT.test(input.account))fail(400,'Choose one of your Kubernetes accounts.');
- if(typeof input.namespace!=='string'||!NAMESPACE.test(input.namespace))fail(400,'Name one namespace (a DNS label).');
- if(typeof input.scope!=='string'||!SCOPE.test(input.scope))fail(400,'Choose a recorded cluster.');
- if(!sources.includes(input.sourceId))fail(400,'Choose one of your saved source revisions.');
+ const blank=v=>v===null||v===undefined||v==='';
+ const account=blank(input.account)?null:input.account,namespace=blank(input.namespace)?null:input.namespace,scope=blank(input.scope)?null:input.scope,sourceId=blank(input.sourceId)?null:input.sourceId;
+ if((input.enabled||account!==null)&&(typeof account!=='string'||!ACCOUNT.test(account)))fail(400,'Choose one of your Kubernetes accounts.');
+ if((input.enabled||namespace!==null)&&(typeof namespace!=='string'||!NAMESPACE.test(namespace)))fail(400,'Name one namespace (a DNS label).');
+ if((input.enabled||scope!==null)&&(typeof scope!=='string'||!SCOPE.test(scope)))fail(400,'Choose a recorded cluster.');
+ const matched=sourceId!==null?findSavedSource(sources,sourceId):null;
+ if((input.enabled||sourceId!==null)&&!matched)fail(400,'Choose one of your saved source revisions.');
+ const sourceUri=typeof matched?.source==='string'&&matched.source?matched.source:null;
+ return {expectedRevision:input.expectedRevision,settings:{enabled:input.enabled,account:account||'primary',sourceId,scope,namespace,intervalMinutes:input.intervalMinutes,...(sourceUri?{sourceUri}:{})}};
+}
+
+/** @description Save the person's discovery choice: one account, recorded cluster, namespace and source, every 5 to 1440 minutes. */
+export async function saveDiscoveryConfig(pool,owner,input,sources){
+ ownerRequired(owner);
+ const {expectedRevision,settings}=validateDiscoveryInput(input,sources);
  return processingTransaction(pool,async c=>{
   const held=(await c.query('SELECT record FROM operations_processing_config WHERE user_sub=$1 AND id=$2 FOR UPDATE',[owner,ID])).rows[0]?.record;
-  if((held?.revision||0)!==input.expectedRevision)fail(409,'Discovery settings changed; refresh before saving.');
-  const {expectedRevision,...settings}=input,record={...settings,revision:expectedRevision+1,updatedAt:new Date().toISOString(),lastAttemptAt:null,lastResult:held?.lastResult||null};
+  if((held?.revision||0)!==expectedRevision)fail(409,'Discovery settings changed; refresh before saving.');
+  const record={...settings,revision:expectedRevision+1,updatedAt:new Date().toISOString(),lastAttemptAt:null,lastResult:held?.lastResult||null};
   if(held)await c.query('UPDATE operations_processing_config SET revision=$3, record=$4 WHERE user_sub=$1 AND id=$2',[owner,ID,record.revision,JSON.stringify(record)]);
   else await c.query('INSERT INTO operations_processing_config(user_sub,id,revision,record) VALUES($1,$2,$3,$4)',[owner,ID,record.revision,JSON.stringify(record)]);
   return record;
@@ -62,6 +81,34 @@ async function update(pool,owner,revision,patch,when){
  });
 }
 
+async function previousSourceUri(ctx,owner,config){
+ if(typeof config?.sourceUri==='string'&&config.sourceUri)return config.sourceUri;
+ if(typeof config?.sourceId!=='string'||!config.sourceId)return null;
+ if(typeof ctx?.store?.query==='function'){
+  try{
+   const saved=await ctx.store.query('sources');
+   const old=Array.isArray(saved)?saved.find(s=>s?.id===config.sourceId&&typeof s.source==='string'&&s.source):null;
+   if(old)return old.source;
+  }catch{}
+ }
+ if(typeof ctx?.pool?.query==='function'){
+  try{
+   const rows=(await ctx.pool.query("SELECT source_uri FROM operations_topology_scans WHERE user_sub=$1 AND record->>'sourceId'=$2 ORDER BY observed_at DESC LIMIT 1",[owner,config.sourceId])).rows;
+   if(typeof rows?.[0]?.source_uri==='string'&&rows[0].source_uri)return rows[0].source_uri;
+  }catch{}
+ }
+ return null;
+}
+
+async function missingSourceError(ctx,owner,config,sources){
+ const fallback='The chosen source revision is no longer saved; choose another in Systems.';
+ const uri=await previousSourceUri(ctx,owner,config);
+ if(!uri)return fallback;
+ const matches=(Array.isArray(sources)?sources:[]).filter(s=>s&&!s.discardedAt&&s.source===uri&&typeof s.name==='string'&&s.name);
+ if(matches.length!==1)return fallback;
+ return 'The chosen source revision is no longer saved; the source was saved again as '+matches[0].name+'; choose it in Systems.';
+}
+
 /** @description On the tick: when due (or forced, when new alerts need evidence about the cluster now), claim the attempt, read through `connector.read`, save the live scan and record the outcome. */
 export async function runDiscovery(ctx,owner,sources,clock=Date.now,force=false,until=Infinity){
  const config=await discoveryConfig(ctx.pool,owner),now=clock();
@@ -71,8 +118,8 @@ export async function runDiscovery(ctx,owner,sources,clock=Date.now,force=false,
  const attemptAt=new Date(now).toISOString();
  if(!await update(ctx.pool,owner,config.revision,{lastAttemptAt:attemptAt},held=>force||due(held,now)))return {enabled:true,due:false,reason:'Another tick is reading this cluster.'};
  let result;
- const source=sources.find(s=>s.id===config.sourceId);
- if(!source)result={state:'failed',error:'The chosen source revision is no longer saved; choose another in Systems.'};
+ const source=sources.find(s=>s&&!s.discardedAt&&s.id===config.sourceId);
+ if(!source)result={state:'failed',error:await missingSourceError(ctx,owner,config,sources)};
  else try{
   // The kernel allows each read 20 s and ends the whole call at 60 s: past the tick's deadline the next read waits for the next attempt.
   const read=(operation,input)=>{if(Date.now()>=until)throw Error('The tick ran out of time before this read; the next attempt reads again.');return ctx.intent('connector.read',{connector:'kubernetes',operation,account:config.account,input});};

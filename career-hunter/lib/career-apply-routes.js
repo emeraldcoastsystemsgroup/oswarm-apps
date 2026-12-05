@@ -24,6 +24,7 @@
  * 23 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.15 (the quality plan of 2026-11-30, item 1): Applications paused (career-apply-paused.js). While it is on, approve() refuses every approval with its words (409 applications_paused) before anything is read: the person's own POST /apply-runs, Fill in several's, Apply for me's and Answers to review's put-backs all approve through it; start() and Go on refuse too, so no approved job is started by anyone or anything. POST /saved-answers also switches it ({revision, paused:{on}}), with Undo. POST /apply-settle reads only and writes nothing (career-apply-settle.js): the kernel asks it as a read, so it never waits on, or meets, a Career run that holds the person's store; what it kept before is kept when the run's end is read (career-apply-sync.js).
  * 24 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.16 (the quality plan of 2026-11-30, item 7): the router also mounts GET /apply-quality, the quality panel's figures on My jobs (career-apply-quality.js register). Nothing else here changed.
  * 25 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.17 (the quality plan of 2026-11-30, item 4, AI question analysis): every approval (a job approved here, by Fill in several or put back by Answers to review) also asks Career's specialist, in the background, to read the person's record for the questions forms ask that nothing they recorded settles at that job (career-answers-review-routes readForApproval: at most six, never while another Career run of theirs holds their store), so the next packet carries what the reading found before the form opens; a failure is logged and the approval stands. Where a direct answer the reading gave while the form was open came from (why, rule analysis-direct) is the reading's own words.
+ * 26 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39 (CHANGELOG.md 274; the owner on production, 2026-12-04: Approve and start said "Career is writing them again now; approve it once they are new" on every press and nothing was written again): a refusal that wrote first is answered 200 {ok:false, refused:true, error, code, documents}, because the kernel publishes none of a Career request's store writes when the request answers 400 or above (crates/host-process/src/host/career.rs). That is the documents check's refusals on POST /apply-runs, whose sentence now names the job (documentsCheck.said, documents.job), and a start refused after Go on bound a ticket or published the next attempt (startAfterWrite). The wrapper's words for a failure it does not know no longer say the approval is kept: nothing of that request is.
  */
 'use strict';
 const {Router}=require('express'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -242,14 +243,24 @@ async function goOn(dir,id,tickets,sub){
  paused.assertOff(dir);
  if(last&&!last.workId&&run.status==='approved'){
   // A refused start (no Job Apply computer chosen) fails the run's ticket in the kernel: a fresh ticket carries the same approved input.
-  if(run.nativeTicketId&&await ticketEnded(tickets,run.nativeTicketId)){runs.update(dir,id,{nativeTicketId:null});await bind(dir,id,tickets,sub);}
+  if(run.nativeTicketId&&await ticketEnded(tickets,run.nativeTicketId)){runs.update(dir,id,{nativeTicketId:null});await bind(dir,id,tickets,sub);return startAfterWrite(dir,id,tickets);}
   return start(dir,id,tickets);
  }
  if(!['paused','failed'].includes(run.status)||!last?.workId)fail('run_not_paused','This application is not paused.');
  if(Date.parse(run.expiresAt)<=Date.now())fail('approval_expired','This approval ended. Review the application again.');
  const {requestDigest,...bound}=runs.snapshot(dir,id,last.n),next={...bound,attempt:last.n+1};
  runs.publish(dir,id,{...next,requestDigest:queue.jsonDigest(next)});runs.update(dir,id,{status:'approved',reason:''});
- return start(dir,id,tickets);
+ return startAfterWrite(dir,id,tickets);
+}
+/**
+ * @description Start a run after this request already wrote for it (a fresh ticket bound, or its next attempt published).
+ * A start Career refuses then is marked `kept`, so the route answers under 400 and what was written stays: the kernel
+ * drops every store write of a request answered 400 or above, and each Go on would bind another ticket for nothing.
+ * @returns {Promise<object>}
+ */
+async function startAfterWrite(dir,id,tickets){
+ try{return await start(dir,id,tickets);}
+ catch(error){if(error instanceof queue.SubmissionError)error.kept=true;throw error;}
 }
 function kept(dir,name){
  const file=typeof name==='string'&&resolveContainedRegularFile(path.join(dir,name),dir);
@@ -348,11 +359,21 @@ function createCareerApplyRoutes(ctx){
   catch(error){
    const known=error instanceof queue.SubmissionError||error instanceof drafts.DraftError;
    if(!known)logger.error({err:error,path:req.path},'assisted application request failed');
-   res.status(known?error.status:503).json({error:known?error.message:'Assisted application service unavailable; your approval is kept.',code:error.code||'apply_unavailable'});
+   // A refusal whose writes are the person's (error.kept) is answered under 400 with the refusal in the body: the kernel
+   // drops every store write of a request it answers 400 or above. The pages read {ok:false, refused:true} as a refusal.
+   if(known&&error.kept)return res.json({ok:false,refused:true,error:error.message,code:error.code,...(error.documents?{documents:error.documents}:{})});
+   res.status(known?error.status:503).json({error:known?error.message:'Assisted application service unavailable. Check this application before trying again.',code:error.code||'apply_unavailable'});
   }
  };
  router.get('/apply-review/:postingId',run(async(req,res,sub)=>res.json(packet.review(await material(sub,Number(req.params.postingId))))));
- router.post('/apply-runs',run(async(req,res,sub,dir)=>res.json(await approveAndRead(dir,sub,req.body||{}))));
+ router.post('/apply-runs',run(async(req,res,sub,dir)=>{
+  try{res.json(await approveAndRead(dir,sub,req.body||{}));}
+  catch(error){
+   // The documents check's refusal as this page says it: it names the job, and says when to press again.
+   if(error?.documents){const job=String(postingRow(sub,Number(req.body?.postingId))?.title||'');error.documents={...error.documents,job};error.message=documentsCheck.said(error.documents,job);}
+   throw error;
+  }
+ }));
  const empty=req=>{if(Object.keys(req.body||{}).length)fail('invalid_request','Select only this application.',400);};
  router.post('/apply-runs/:id/bind',run(async(req,res,sub,dir)=>{empty(req);res.json(await bind(dir,req.params.id,ctx.ticketService,sub));}));
  router.post('/apply-runs/:id/start',run(async(req,res,_sub,dir)=>{empty(req);res.json(await start(dir,req.params.id,ctx.ticketService));}));

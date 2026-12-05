@@ -16,6 +16,7 @@
  * 11 | maintainer@emeraldcoastsystemsgroup.com | 1.77.1: Workday's attest.terms rule names Create Account's privacy box (createAccountCheckbox) beside Voluntary Disclosures' terms box.
  * 12 | maintainer@emeraldcoastsystemsgroup.com | 1.77.5: the signature switch's words, off and on, say it also covers an application's signature line that asks for the name and the date, such as an acknowledgment (BrassRing's rules name one); the on sentence is now checked too.
  * 13 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7: withAnswers() leaves out the decline wordings an approval made before 1.80.7 carried in its site's rules (the kernel chose one for every self-identification question the person had not answered), so Fill in several approves such a job again without them before its first start; a task with none keeps its rules object, and its digest. Red on 1.80.5.
+ * 14 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39: a start refused after Go on published the next attempt is answered 200 {ok:false, refused:true}, so the host keeps the attempt (the kernel drops a request's writes at 400 and above).
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -232,7 +233,7 @@ test('Go on whose start is refused can be pressed again: the published attempt s
   assert.equal((await h.call('POST', `/apply-runs/${run.id}/sync`, {}, dana.sub)).body.run.status, 'paused');
   h.port.refuseStart = Object.assign(Error('Your chosen Job Apply device is not connected.'), { code: 'apply_device_unavailable' });
   const refused = await h.call('POST', `/apply-runs/${run.id}/go-on`, {}, dana.sub);
-  assert.deepEqual([refused.code, refused.body.code], [409, 'apply_device_unavailable']);
+  assert.deepEqual([refused.code, refused.body.ok, refused.body.refused, refused.body.code], [200, false, true, 'apply_device_unavailable'], 'refused under 400: the host keeps the attempt Go on published before the start was refused');
   const waiting = (await h.call('POST', `/apply-runs/${run.id}/sync`, {}, dana.sub)).body.run;
   assert.deepEqual([waiting.status, waiting.attempt, waiting.attemptsStarted], ['approved', 2, 1], 'the unstarted attempt is not undone by reading the ended one');
   h.port.refuseStart = null;

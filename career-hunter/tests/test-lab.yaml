@@ -106,6 +106,7 @@
 # 62 | maintainer@emeraldcoastsystemsgroup.com | Register personal-match-consistency for the recovered experience and its actual data contracts.
 # 61 | maintainer@emeraldcoastsystemsgroup.com | Register recovered tracking and dated account evidence; refresh device overview expectations.
 # CHANGE LOG
+# 190 | maintainer@emeraldcoastsystemsgroup.com | 1.80.39: register letter-loop (tests/career-letter-loop-browser.test.mjs: Approve and start on documents that do not match the record, over Career's real routes on a made-up person's real store held to the kernel's rule that a request answered 400 or above keeps none of its writes, in Chromium at 1366x900 and 412x915) and letter-loop-live (tests/career-letter-loop-live-proof.mjs: the same on an installed test slot, as a test person whose letter the check dates one day back by the kernel's own store protocol).
 # 189 | maintainer@emeraldcoastsystemsgroup.com | 1.80.38: register getting-ready-fill-in (tests/career-getting-ready-submit-browser.test.mjs, the shipped My jobs and job pages in Chromium at both sizes over Career's real apply and Saved answers routes on made-up people's real stores, the kernel's Job Apply device routes stood in with the kernel's answer shape). Red on 1.80.37: with a saved Job Apply computer that was no longer one of the person's computers, Send drew no Fill it in on my Chrome and said No computer is connected while two were, and Getting ready had no action. Also getting-ready-fill-in-live (tests/career-getting-ready-submit-live-proof.mjs), the same on an installed Career on a test slot as a test person. On the test slot on 2026-12-04 it passed every step but the approval: the person career-regenerate-live-proof.mjs makes has a name and no email on the record, and Career answers Add your name and email to your record before Career fills in a form; the case says so.
 # 188 | maintainer@emeraldcoastsystemsgroup.com | 1.80.37: application-mail-workflow also expects a message list answered 204 with no body to be an empty window the check completes (production, 2026-12-01 to 2026-12-04, failed "Unexpected end of JSON input" and asked the same window again), and the three-day backlog from that state to be read in three checks with each reply filed once; assisted-application also expects such a list to answer the emailed-code lookup with none, never unavailable. Only a message list with no body is empty: a message or a profile with no body is a failed read (application-mail-workflow: kept queued and filed once by the next check; assisted-application: unavailable, no code taken).
 # 187 | maintainer@emeraldcoastsystemsgroup.com | Existing Send, saved-preparation and edited-document suites use owned loopback HTTP and disposable attachment stores; retire listeners and stores with their browser contexts while preserving download and authorization expectations.
@@ -4747,6 +4748,59 @@ cases:
       cleanup: >-
         The check ends its sessions and leaves the test person's pause off. Remove the person with
         career-regenerate-live-proof.mjs remove.
+    limits: {timeoutMs: 600000, maxMemoryMb: 1536}
+    installation: never
+  - id: letter-loop
+    name: Approve and start on documents that do not match writes them again, and the next press starts
+    purpose: Prove in Chromium at 1366x900 and 412x915, on the shipped job page over Career's real routes on a made-up person's real store, that an Approve and start refused by the documents check keeps what it wrote. The store is held to the kernel's write rule (a request answered 400 or above keeps none of its store writes), the kernel's ticket port and Job Apply device routes are stood in, and the engine's generation is a stand-in that writes the documents again with a letter dated today.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/career-letter-loop-browser.test.mjs]}
+    expected:
+      - With a cover letter dated the day before, Approve and start is answered under 400 with code documents_rewriting and a sentence that names the job; the job is in the person's Generate again queue after it, and the host dropped no write.
+      - The page shows Career is writing the documents again with when it began, moves the queue itself, and then says exactly The documents are new. Press Approve and start.; one more press is accepted with a run.
+      - A second Approve and start while the job is still in line says Career is still writing the documents and when that began, and the queue holds the job once.
+      - Documents written again that still do not match are refused with which part and what to do, are never called new, and the job is listed in Didn't go through.
+      - Documents Career wrote again on an earlier day are written again today, not held against the job.
+      - A start refused after Go on bound a ticket is answered under 400, and the ticket it bound is kept.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain, fixture:python-engine]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close the browser contexts and remove the disposable store root; the kernel's ticket port, its Job Apply device routes and the engine's generation are scripted stand-ins and no employer site is contacted."}
+    limits: {timeoutMs: 180000, maxMemoryMb: 1536}
+    installation: never
+  - id: letter-loop-live
+    name: On the installed package a refused Approve and start is kept, the documents are written again, and the next press is accepted
+    purpose: >-
+      On a test slot with this Career installed, as a test person with a made-up résumé and prepared jobs, signed in on
+      /login, at 1366x900 and 412x915: the check dates the job's cover letter one day back in that person's own store, by
+      the kernel's own store protocol (the person's lock, a copy of the published generation, the change, the switch of
+      current), and presses Approve and start on step 3 · Send. It runs only against http://127.0.0.1:38798, writes only
+      in the store of the test person it is given, after reading that Career serves that session from that folder, and
+      prints the person id and the generations it switched. Its two changes are a made-up email on that person's record
+      and that person's letter dated one day back. A test person has no computer, so the kernel's Job Apply device
+      answer is stood in for the check's browser only, and the accepted run's bind and start are stopped in the browser:
+      no employer site is contacted. Make the person with career-regenerate-live-proof.mjs person; run node
+      career-hunter/tests/career-letter-loop-live-proof.mjs check http://127.0.0.1:38798 <person file> <slot env file or
+      Career store root> <out folder> desktop,phone.
+    level: live
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/career-letter-loop-live-proof.mjs
+    expected:
+      - The first Approve and start is answered 200 with ok false and code documents_rewriting, its sentence names the job, and the person's Generate again queue holds the job after it.
+      - The page shows Career is writing the documents again with when it began, and then says exactly The documents are new. Press Approve and start.
+      - The second Approve and start is accepted with a run; its bind and start are stopped by the check and listed.
+      - The session is signed out and no longer answers, and the check exits 0.
+    prerequisites:
+      - runner:node
+      - credential:test-person
+      - install:career-hunter-1.80.39
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: >-
+        The check ends its sessions. Remove the person with career-regenerate-live-proof.mjs remove.
     limits: {timeoutMs: 600000, maxMemoryMb: 1536}
     installation: never
   - id: answers-put-back-all

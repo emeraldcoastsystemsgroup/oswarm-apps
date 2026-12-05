@@ -60,6 +60,7 @@
 # 56 | maintainer@emeraldcoastsystemsgroup.com | 1.9.18: register intake-repeat-before-begin (tests/intake-repeat-before-begin.test.cjs): an existing delivery is looked up by id before any transaction and records only its attempt.
 # 57 | maintainer@emeraldcoastsystemsgroup.com | Register the signed-in incident intake and exact RCA library handoff on disposable Native.
 # 58 | maintainer@emeraldcoastsystemsgroup.com | 1.9.21: historical-rca-references and operator-workspace also expect /api/tickets?description=true so untitled tickets are named from their bounded 400-char description (kernel PR #671).
+# 59 | maintainer@emeraldcoastsystemsgroup.com | 1.9.22: live-cluster also expects Systems to populate all four saved discovery fields, leave a gone source unselected with a choose-a-source prompt, refuse saving enabled discovery with empty fields in the browser while allowing turning it off cleanly at 412x915 and 1366x900; scheduled-discovery also expects a missing-source hint only when exactly one undiscarded source shares the same source URI without auto-switching.
 version: 1
 cases:
   - id: first-use-processing
@@ -259,6 +260,7 @@ cases:
     expected:
       - A complete live scan never retires collector-only assets or routes.
       - Exactly three confirmed reads per refresh; none after a refusal.
+      - "Systems populates Kubernetes account, namespace, recorded cluster and source from saved discovery, leaves a gone source unselected with a choose-a-source status prompt, refuses saving enabled discovery with empty fields in the browser, allows turning discovery off cleanly, and fits 412x915 and 1366x900."
     prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:playwright, browser:chromium]
     sideEffects: none
     isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
@@ -836,6 +838,7 @@ cases:
     expected:
       - The tick only reads; no exec or write operation is requested.
       - One read set per interval, even with concurrent ticks.
+      - "When the saved source revision is gone, discovery hints the replacement only when exactly one undiscarded source carries the same source URI without auto-switching, and keeps the generic message on zero or multiple matches."
     prerequisites: [runner:node-test, service:postgres-disposable-35689]
     sideEffects: none
     isolation: { mode: disposable, cleanup: Drop the fixture database and role. }

@@ -33,6 +33,7 @@
  * 32 | maintainer@emeraldcoastsystemsgroup.com | Lane APPLY-BATCH: the job page shows the fill-in queue panel above the application (tools/career-apply-batch.js, compact: the counts, the one line, the buttons, and the jobs in a list he opens), mounted once the job has loaded, so Next job, Skip this job, Pause the queue, Go on and Stop the queue work here too.
  * 33 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (the owner, 2026-12-04, on a prepared job in Getting ready: "there is no path to submit them"; "i connected everything properly so there is a process problem"): his saved Job Apply computer named an entry his account no longer had, so Step 3 · Send drew no Fill it in on my Chrome and said No computer is connected while two were connected. The card is now drawn whenever Career can say where it stands (tools/career-apply-ready.js): a saved choice that is gone, not connected or not able says so with a Use button for each connected computer that can fill in a form (assist-use saves his pick with the kernel's PUT and, when nothing holds it, opens the approval of the exact packet; a refusal changes nothing and says why), Check again when none can (assist-again), and Or have Career send it says the choice is gone, or not available whatever reason the kernel gives (selected_apply_device_gone and reasons Career does not know included), and says No computer is connected only when none is. While Applications paused is on the card says so with Turn the pause off (assist-unpause, Career's own POST /saved-answers) and its button cannot be pressed; lifting it starts nothing. A row of My jobs opens this page with fill=1: once Send has read the computer and the pause, the approval opens when nothing holds it; the address drops fill, so a reload does not open it again. Career never picks a computer, and nothing starts before Approve and start.
  * 29 | maintainer@emeraldcoastsystemsgroup.com | 1.70.0 (Fill it in on my Chrome, design APPLY-ORBIT 5.1): when the person's Job Apply computer reports browser-apply, Step 3 · Send leads with Fill it in on my Chrome (the page's one filled button; Open the employer's form, the downloads, I applied and Send it for me from my computer stay as they were). It opens Approve Career filling in this form (tools/career-apply-assist.js), then Approve and start approves, binds and starts the exact packet (POST /apply-runs, /bind, /start). The job page then follows the run, one line each, with the kernel's question cards answered in place and what the person kept handed to Career (POST /apply-runs/:id/kept); Stop, Go on, I applied after Not seen yet, and the receipt of what Career did (tools/career-apply-receipt.js) once the run ends. A run the person stopped puts the ways to send back with one line saying so.
+ * 34 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39 (the owner on production, 2026-12-04: Approve and start said "Career is writing them again now; approve it once they are new" on every press and nothing was written again): an Approve and start refused with documents_rewriting opens the waiting block and moves the person's Generate again queue from this page (POST /regenerate/advance every 3 seconds; GET /regenerate while the engine writes or other changes wait), then reads the approval again and says "The documents are new. Press Approve and start."; a rewrite that wrote nothing new says so with what to press. "Your approval is kept" follows only an error that came after an approval was recorded; a refusal Career answered under 400 adds nothing, and any other says Career recorded no approval.
  */
 (()=>{'use strict';const API='/api/career-hunter',params=new URLSearchParams(location.search),id=Number(params.get('application')),root=document.getElementById('application'),message=document.getElementById('message');
  const DONE=new Set(['applied','interview','offer','rejected']),RUNNING=new Set(['queued','claimed','reviewing','submitting']);
@@ -59,7 +60,7 @@
  function downloadBlock(){const parts=[job.has_resume&&['resume','Résumé'],job.has_cover&&['cover','Cover letter']].filter(Boolean);if(!parts.length)return '';return `<div class="send-files" id="sendFiles">${parts.map(([part,label])=>`<p><strong>${label}</strong> ${[...FORMATS.map(([format,name])=>fileLink(part,format,name)),...(part==='resume'?[fileLink('parse','docx','For upload forms (.docx)')]:[])].join(' ')}</p>${part==='resume'?`<p class="hint">${UPLOAD_HINT}</p>`:''}`).join('')}<p><strong>Job posting</strong> ${btn('Text (.txt)','posting')}</p><p class="hint">Each file is named for this job: ${esc(fileName('resume','docx'))}</p></div>`;}
  function companySentBadge(item){const n=Math.floor(Number(item?.companySentCount));if(!(n>=1))return '';const co=String(item?.company||'this company').trim()||'this company',label=n===1?`1 confirmed application sent to ${co}`:`${n} confirmed applications sent to ${co}`;return ` <span class="company-sent-badge" role="img" aria-label="${esc(label)}" title="${esc(label)}">✓ ${n} sent</span>`;}
  let interviewEditing=false;
- let job,bank={entries:[]},resumeState={},draft,revision=0,dirty=false,edits=0,pasted='',step=params.get('step'),kind='resume',suggested=false,saveTimer,saveChain=Promise.resolve(),pollTimer,genStop,leaving=false,reviewPacket=null,availability=null,preparing=false,acting=false,reviewingHeld=false,previewEpoch=0,approving=false,canConnect=false,assistRun=null,assistCards=[],assistPacket=null,assisting=false,assistOther=false,assistTimer,assistShown='',batchPanel=null,hold=null,wantFill=params.get('fill')==='1';
+ let job,bank={entries:[]},resumeState={},draft,revision=0,dirty=false,edits=0,pasted='',step=params.get('step'),kind='resume',suggested=false,saveTimer,saveChain=Promise.resolve(),pollTimer,genStop,leaving=false,reviewPacket=null,availability=null,preparing=false,acting=false,reviewingHeld=false,previewEpoch=0,approving=false,canConnect=false,assistRun=null,assistCards=[],assistPacket=null,assisting=false,assistOther=false,assistTimer,assistShown='',rewrite=null,rewriteTimer,renewed=false,batchPanel=null,hold=null,wantFill=params.get('fill')==='1';
  const btn=(text,action,primary=false,extra='')=>`<button type="button" class="btn${primary?' primary':''}" data-action="${action}" ${extra}>${text}</button>`;
  function say(text,error=false){message.textContent=text;message.className=error?'error':'';}
  async function request(path,body){let response;try{response=await fetch(API+path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});}catch{throw Error('Connection interrupted. Your current input is retained. Check this application before trying again.');}const data=await response.json().catch(()=>({}));if(!response.ok){const busy=response.status===409&&data.error==='career_run_in_progress';const error=Error(busy?'Career is working on your account. Your changes are still here. Try saving again when it finishes.':data.error||'Request failed (HTTP '+response.status+').');error.status=response.status;error.code=busy?data.error:data.code;error.careerRunInProgress=busy;throw error;}return data;}
@@ -239,7 +240,7 @@
   await flush();reviewingHeld=['needs_you','failed'].includes(intent()?.status);await refresh();
   if(job.application?.needsGeneration){step='tailor';render();throw Error('Generate documents for the current draft before sending.');}
   if(job.application?.claims?.needsReview){step='documents';render();say('Check the cover letter before sending it.',true);return;}
-  approving=false;assisting=false;step='review';render();
+  endRewrite();renewed=false;approving=false;assisting=false;step='review';render();
   [availability,canConnect,hold]=await Promise.all([readComputer(),CareerSubmit.canConnect().catch(()=>false),readHold()]);
   if(step==='review'&&!approving&&!assisting&&window.CareerApplyAssist?.offer(availability,hold)){render();return;}
   const block=document.getElementById('sendComputer');if(block&&step==='review'&&!approving)block.outerHTML=computerBlock();
@@ -307,7 +308,7 @@
   else if(action==='back'){await flush();leaving=true;CareerJobActions.navigate(done()?'career-application-status':'career-submissions',API+'/board-native?view='+(done()?'status':'queue'));}
   else if(action==='ready'){await flush();await request('/jobs/'+id+'/status',{applicationReview:{proof:job.application?.workflow?.proof}});await refresh();render();}
   else if(action==='claims-checked'){await flush();await request('/jobs/'+id+'/status',{applicationReview:{claims:job.application?.claims?.digest}});await refresh();render();say('Thanks. Career marked this cover letter as checked by you.');}
-  else if(action==='generate')await generate();else if(action==='tailor'){step='tailor';render();}else if(action==='documents'){step='documents';render();}else if(action==='send')await send();else if(action==='computer'||action==='review')await review();else if(action==='applied')await applied();else if(action==='download')download();else if(action==='posting')await downloadPosting();else if(action==='recheck'){availability=await readComputer();render();}else if(action==='submit')await submit();else if(action==='edit')await edit();else if(action==='refresh'){if(!job){await boot();return;}await refresh();preparing=false;genStop?.();genStop=null;render();}else if(action==='sync')await sync();else if(action==='resume'){await CareerSubmit.resumeApproved(intent().id);await refresh();render();void sync();}
+  else if(action==='generate')await generate();else if(action==='tailor'){endRewrite();step='tailor';render();}else if(action==='documents'){endRewrite();step='documents';render();}else if(action==='send')await send();else if(action==='computer'||action==='review')await review();else if(action==='applied')await applied();else if(action==='download')download();else if(action==='posting')await downloadPosting();else if(action==='recheck'){availability=await readComputer();render();}else if(action==='submit')await submit();else if(action==='edit')await edit();else if(action==='refresh'){if(!job){await boot();return;}await refresh();preparing=false;genStop?.();genStop=null;render();}else if(action==='sync')await sync();else if(action==='resume'){await CareerSubmit.resumeApproved(intent().id);await refresh();render();void sync();}
   else if(action==='connect'){await CareerSubmit.connectWorker();availability=await readComputer();const block=document.getElementById('sendComputer');if(block)block.outerHTML=computerBlock();else render();}
   else if(action==='answers'){const values=[...root.querySelectorAll('[data-question]')],answers={};for(const field of values){if(!field.value.trim()){field.focus();throw Error('Answer each employer question before continuing.');}answers[field.dataset.question]=field.value.trim();}await CareerSubmit.request('/submission-queue/'+intent().id+'/answers',{answers});await review();}
   else if(action==='review-answers')await review();
@@ -332,7 +333,42 @@
  /** @description Whether the Send step shows an assisted application's run (not one stopped, nor one the person left for the other ways). @returns {boolean} */
  function assistOn(){return !!assistRun&&!assistOther&&!done()&&!!window.CareerApplyAssist?.SHOWN.has(assistRun.status);}
  function assistView(){assistShown=CareerApplyAssist.state(assistRun,assistCards);return assistShown;}
- function assistReview(){return assistPacket?CareerApplyAssist.review(assistPacket,availability):'<p role="status">Loading the exact documents and what Career may type…</p>';}
+ function assistReview(){return rewrite?CareerApplyAssist.rewriting(rewrite):assistPacket?CareerApplyAssist.review(assistPacket,availability,renewed):'<p role="status">Loading the exact documents and what Career may type…</p>';}
+ /** @description Leave the wait for rewritten documents (another step was opened, or the wait ended). @returns {void} */
+ function endRewrite(){rewrite=null;clearTimeout(rewriteTimer);}
+ /**
+  * @description The documents check refused the approval and Career put the job in Generate again: wait here, move the
+  * queue on as My jobs' panel does (the person's background job moves it too), and say where it stands.
+  * @param {string} words The server's sentence. @param {string} since When the job went in line. @returns {void}
+  */
+ function beginRewrite(words,since){rewrite={words,since,note:'',failed:''};renewed=false;render();void watchRewrite();}
+ /** @description One look at Generate again while this job's documents are written again. @returns {Promise<void>} */
+ async function watchRewrite(){
+  clearTimeout(rewriteTimer);if(!rewrite)return;let queue=null,busy=false;
+  // The queue's move is batch work (it keeps its own waiting): while Career writes a job the kernel refuses it, and it is read instead.
+  try{queue=(window.CareerPendingWrites?.waiting()>0?await request('/regenerate'):await CareerSubmit.request('/regenerate/advance',{},{batch:true})).queue;}
+  catch(error){busy=error.code==='career_run_in_progress';if(!busy)console.warn('career: Generate again unread',error.message);
+   else try{queue=(await request('/regenerate')).queue;}catch(inner){console.warn('career: Generate again unread',inner.message);}}
+  if(!rewrite)return;
+  const entry=(queue?.entries||[]).find(item=>item.postingId===id);
+  if(queue!==null&&!busy&&(!entry||entry.state==='done')){await rewriteEnded();return;}
+  if(entry&&['failed','skipped'].includes(entry.state)){rewrite={...rewrite,failed:`Career could not write the documents for ${job.title} again: ${entry.reason||'Generate again stopped.'} Go back to step 1 · Tailor and press Generate résumé & cover letter.`};render();return;}
+  const note=CareerApplyAssist.rewriteNote(queue,entry,busy,rewrite.since);
+  if(note!==rewrite.note){rewrite={...rewrite,note};const line=document.getElementById('assistRewriteNote');if(line)line.textContent=note;else render();}
+  rewriteTimer=setTimeout(watchRewrite,3000);
+ }
+ /**
+  * @description Generate again holds the job no more: when its documents were made after the check refused them, the
+  * approval is drawn again from the new packet with The documents are new. Press Approve and start.; else the page says
+  * they were not written. Nothing is approved here: the person's next press does that. @returns {Promise<void>}
+  */
+ async function rewriteEnded(){
+  const since=Date.parse(rewrite.since);endRewrite();await refresh();
+  const made=Math.max(Date.parse(job.generated_at||'')||0,job.board?.phase==='ready'?Date.parse(job.board.completedAt||'')||0:0);
+  if(!(made>since)){assisting=false;assistPacket=null;render();say(`Career did not write the documents for ${job.title} again. Go back to step 1 · Tailor and press Generate résumé & cover letter.`,true);return;}
+  try{[assistPacket,availability]=await Promise.all([request('/apply-review/'+id),readComputer()]);renewed=true;step='review';assisting=true;render();document.getElementById('assistNew')?.focus();}
+  catch(error){assisting=false;assistPacket=null;render();say(error.message,true);}
+ }
  /** @description After a render: the receipt of an ended run, and the next read of a moving one. @returns {void} */
  function assistAfter(){
   const host=document.getElementById('applyReceiptHost');
@@ -354,11 +390,16 @@
  }
  /** @description The assisted application's presses: open the approval, approve and start, Stop, Go on, a card's two answers, the other ways. @returns {Promise<void>} */
  async function assistAct(action,target){
-  if(action==='assist'){await flush();approving=false;assisting=true;assistPacket=null;step='review';render();
+  if(action==='assist'){await flush();endRewrite();renewed=false;approving=false;assisting=true;assistPacket=null;step='review';render();
    try{[assistPacket,availability]=await Promise.all([request('/apply-review/'+id),readComputer()]);}catch(error){assisting=false;render();throw error;}render();}
   else if(action==='assist-approve'){if(acting||!assistPacket)return;acting=true;root.querySelectorAll('button').forEach(button=>button.disabled=true);
    try{assistRun=await CareerApplyAssist.approve(id,assistPacket.packetDigest);assisting=false;assistOther=false;assistCards=[];render();}
-   catch(error){render();throw Error(error.message+' Your approval is kept; check this application before trying again.');}finally{acting=false;}}
+   catch(error){
+    // The documents did not match and Career put the job in Generate again (the answer kept that): wait for them here.
+    if(error.code==='documents_rewriting'&&error.body?.documents?.queued===true){beginRewrite(error.message,error.body.documents.since);return;}
+    // The approval is kept only when it was recorded before the error (binding or starting it failed).
+    renewed=false;render();throw Error(error.message+(error.approved?' Your approval is kept; check this application before trying again.':error.kept?'':' Career recorded no approval; check this application before trying again.'));}
+   finally{acting=false;}}
   else if(action==='assist-stop'){assistRun=await CareerApplyAssist.stop(assistRun);render();say('Stopped. Nothing was submitted.');}
   else if(action==='assist-go-on'){assistRun=await CareerApplyAssist.goOn(assistRun.id);render();}
   else if(action==='assist-other'){assistOther=true;await send();}

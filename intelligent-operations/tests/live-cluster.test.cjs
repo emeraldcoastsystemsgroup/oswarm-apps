@@ -1,3 +1,5 @@
+/* CHANGE LOG: 5 | maintainer@emeraldcoastsystemsgroup.com | Assert saved recorded cluster is selected when it is not the first option, and assert unsaved source, cluster, and account choices survive a Systems picker refresh. */
+/* CHANGE LOG: 4 | maintainer@emeraldcoastsystemsgroup.com | Guard scheduled discovery form population (account, namespace, recorded cluster, source), missing-source unselected placeholder and status prompt, browser-side validation refusal while enabled, clean disable while fields are missing, and zero overflow at 412x915 and 1366x900. */
 /* CHANGE LOG: 3 | maintainer@emeraldcoastsystemsgroup.com | Keep this cluster current: the panel saves scheduled discovery for the selected account, namespace, recorded cluster and source. */
 /* CHANGE LOG: 2 | maintainer@emeraldcoastsystemsgroup.com | Open the panel before the graph arrives, so the cluster list must fill when it does (the race the parallel gate exposed). */
 /* CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Guard the live cluster explorer: kernel-shaped list reads become a scan the topology validator accepts, in its own live collection, trimmed to the 64 KiB budget and partial when cut; the shipped Systems panel reads through three confirmed connector actions, saves a live scan that keeps the collector's services and routes, and clears on refusal. */
@@ -47,5 +49,137 @@ test('the shipped Systems panel reads through three confirmed actions, saves a l
   await page.locator('#live-discovery-on').check();await page.locator('#live-discovery-interval').selectOption('5');await page.getByRole('button',{name:'Save discovery setting',exact:true}).click();await page.getByText('Saved. On: operations-demo',{exact:false}).waitFor();
   const d=await discoveryConfig(pool,'alice');assert.deepEqual([d.enabled,d.account,d.scope,d.sourceId,d.namespace,d.intervalMinutes],[true,'primary','cluster-uid',recorded.id,'operations-demo',5]);assert.equal(effects.length,3,'saving the setting reads nothing');
   denied=true;await page.getByRole('button',{name:'Read live cluster',exact:true}).click();await page.waitForFunction(()=>document.getElementById('live-results').childElementCount===0);assert.equal(effects.length,3,'a refused session reads nothing');assert.deepEqual(errors,[]);
+ }finally{await browser?.close();if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}await f.close();}
+});
+
+function discoveryHarness(express,pool,state){
+ const app=express();app.use(express.json({limit:'1mb'}));
+ app.use((req,_res,next)=>{req.oidc={user:{sub:'alice'}};next();});
+ app.get('/connectors',(_req,res)=>res.json({connections:[{connector:'kubernetes',account:'primary',status:'connected',shared:false},{connector:'kubernetes',account:'prod-k8s',status:'connected',shared:false}]}));
+ app.post('/api/intelligent-operations/topology/discovery',(req,_res,next)=>{state.posts.push(req.body);next();});
+ app.get('/api/intelligent-operations/records',(_req,_res,next)=>{state.loads.records++;next();});
+ app.get('/api/intelligent-operations/topology',(_req,_res,next)=>{state.loads.topology++;next();});
+ const routes=loadExperience().createOperationsExperienceRoutes({pool,appPackageDir:root,authorization:{registerResource(){}},store:{query:async name=>name==='sources'?state.sources:[],put:async()=>{}}});
+ app.use('/api/intelligent-operations',routes);
+ return app;
+}
+
+async function seedCluster(pool,src,scope,name){
+ await saveScan(pool,'alice',src,{scanId:'seed-'+scope,collectionId:scope+'/seed',observedAt:'2026-10-22T20:00:00.000Z',complete:true,assets:[{provider:'kubernetes',scope,kind:'cluster',nativeId:scope,name,health:'healthy'}],relationships:[]});
+}
+
+async function openSystemsAt(browser,url,viewport){
+ const page=await browser.newPage({viewport}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(url);
+ await page.locator('#live-cluster summary').click();
+ await page.getByText('Your Kubernetes connection is selected',{exact:false}).waitFor();
+ await page.locator('#status',{hasText:/^Updated /}).waitFor();
+ return {page,errors};
+}
+
+async function assertSavedFormPopulated(page,srcBeta,width){
+ await page.waitForFunction(()=>document.querySelectorAll('#live-scope option').length>=2);
+ await page.waitForFunction((id)=>[...document.querySelectorAll('#live-source option')].some(o=>o.value===id),srcBeta.id);
+ const acctOpts=await page.locator('#live-account option').evaluateAll(o=>o.map(x=>x.value));
+ const scopeOpts=await page.locator('#live-scope option').evaluateAll(o=>o.map(x=>x.value));
+ const srcOpts=await page.locator('#live-source option').evaluateAll(o=>o.map(x=>x.value));
+ assert.ok(acctOpts.length>=2&&acctOpts[0]!=='prod-k8s',width+': saved account is not the first option');
+ assert.ok(scopeOpts.length>=2&&scopeOpts[0]!=='cluster-alpha',width+': saved cluster is not the first option');
+ assert.ok(srcOpts.length>=2&&srcOpts[0]!==srcBeta.id,width+': saved source is not the first option');
+ assert.equal(await page.locator('#live-account').inputValue(),'prod-k8s',width+': saved account populated');
+ assert.equal(await page.locator('#live-namespace').inputValue(),'payments-prod',width+': saved namespace populated');
+ assert.equal(await page.locator('#live-scope').inputValue(),'cluster-alpha',width+': saved cluster populated');
+ assert.equal(await page.locator('#live-source').inputValue(),srcBeta.id,width+': saved source populated');
+ assert.equal(await page.locator('#live-discovery-on').isChecked(),true,width+': discovery checked');
+ assert.equal(await page.locator('#live-discovery-interval').inputValue(),'60',width+': interval populated');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth),false,width+': zero horizontal overflow');
+}
+
+async function assertDirtyChoicesSurviveRefresh(page,state,srcAlpha,width){
+ await page.locator('#live-account').selectOption('primary');
+ await page.locator('#live-scope').selectOption('cluster-beta');
+ await page.locator('#live-source').selectOption(srcAlpha.id);
+ const prevRecords=state.loads.records,prevTopo=state.loads.topology;
+ await page.locator('#refresh').click();
+ const deadline=Date.now()+10000;
+ while(state.loads.records<=prevRecords||state.loads.topology<=prevTopo){
+  if(Date.now()>deadline)throw Error(width+': Systems refresh did not reload records and topology');
+  await new Promise(r=>setTimeout(r,20));
+ }
+ await page.locator('#status',{hasText:/^Updated /}).waitFor();
+ await page.waitForFunction(()=>document.querySelectorAll('#live-scope option').length>=2);
+ await page.waitForFunction(()=>document.querySelectorAll('#live-source option').length>=2);
+ assert.equal(await page.locator('#live-account').inputValue(),'primary',width+': chosen account survives refresh');
+ assert.equal(await page.locator('#live-scope').inputValue(),'cluster-beta',width+': chosen cluster survives refresh');
+ assert.equal(await page.locator('#live-source').inputValue(),srcAlpha.id,width+': chosen source survives refresh');
+}
+
+async function assertGoneSourceAndValidation(page,state,srcBeta,pool,width){
+ await page.waitForFunction(()=>document.querySelectorAll('#live-scope option').length>=2);
+ assert.equal(await page.locator('#live-account').inputValue(),'prod-k8s',width+': account populated when source gone');
+ assert.equal(await page.locator('#live-namespace').inputValue(),'payments-prod',width+': namespace populated when source gone');
+ assert.equal(await page.locator('#live-scope').inputValue(),'cluster-alpha',width+': cluster populated when source gone');
+ assert.equal(await page.locator('#live-source').inputValue(),'',width+': gone source leaves picker unselected');
+ assert.match(await page.locator('#live-discovery-status').textContent(),/choose a source/i,width+': status prompts to choose a source');
+ const beforePosts=state.posts.length;
+ await page.getByRole('button',{name:'Save discovery setting',exact:true}).click();
+ assert.equal(state.posts.length,beforePosts,width+': refused in browser when source empty');
+ assert.match(await page.locator('#live-discovery-status').textContent(),/source/i);
+ await page.locator('#live-source').selectOption(srcBeta.id);
+ await page.locator('#live-namespace').fill('');
+ await page.getByRole('button',{name:'Save discovery setting',exact:true}).click();
+ assert.equal(state.posts.length,beforePosts,width+': refused in browser when namespace empty');
+ assert.match(await page.locator('#live-discovery-status').textContent(),/namespace/i);
+ await page.locator('#live-namespace').fill('payments-prod');
+ await page.evaluate(()=>{const s=document.getElementById('live-scope');const o=document.createElement('option');o.value='';s.prepend(o);s.value='';});
+ await page.getByRole('button',{name:'Save discovery setting',exact:true}).click();
+ assert.equal(state.posts.length,beforePosts,width+': refused in browser when cluster empty');
+ assert.match(await page.locator('#live-discovery-status').textContent(),/cluster/i);
+ await page.locator('#live-scope').selectOption('cluster-alpha');
+ await page.evaluate(()=>{const s=document.getElementById('live-source');if(![...s.options].some(o=>o.value==='')){const o=document.createElement('option');o.value='';s.prepend(o);}s.value='';});
+ await page.locator('#live-discovery-on').uncheck();
+ await page.getByRole('button',{name:'Save discovery setting',exact:true}).click();
+ await page.locator('#live-discovery-status',{hasText:/^Saved\. Off\./}).waitFor();
+ assert.equal(state.posts.length,beforePosts+1,width+': disabling discovery with empty source succeeds');
+ assert.equal((await discoveryConfig(pool,'alice')).enabled,false,width+': discovery disabled in DB');
+ await page.locator('#live-source').selectOption(srcBeta.id);
+ await page.locator('#live-discovery-on').check();
+ await page.getByRole('button',{name:'Save discovery setting',exact:true}).click();
+ await page.locator('#live-discovery-status',{hasText:/^Saved\. On: payments-prod/}).waitFor();
+ const repaired=await discoveryConfig(pool,'alice');
+ assert.deepEqual([repaired.enabled,repaired.account,repaired.namespace,repaired.scope,repaired.sourceId],[true,'prod-k8s','payments-prod','cluster-alpha',srcBeta.id],width+': repaired discovery saved all four fields');
+ assert.doesNotMatch(await page.locator('#live-discovery-status').textContent(),/no longer available/i);
+}
+
+test('Systems populates all four saved discovery fields, leaves gone source unselected, validates in browser, and fits 412x915 and 1366x900',async()=>{
+ const f=await fixture(),express=dependency('express'),{chromium}=dependency('playwright');let browser,server;
+ try{
+  const pool=f.caller('alice'),{saveDiscoveryConfig}=require('../routes/discovery.js');
+  const srcAlpha=loadExperience().sourceDefinition({name:'Alpha Lab',environment:'alpha',source:'urn:operations:source:alpha'});
+  const srcBeta=loadExperience().sourceDefinition({name:'Beta Prod',environment:'beta',source:'urn:operations:source:beta'});
+  const goneSource=loadExperience().sourceDefinition({name:'Retired Prod',environment:'prod',source:'urn:operations:source:retired'});
+  await seedCluster(pool,srcAlpha,'cluster-alpha','alpha-cluster');
+  await seedCluster(pool,srcBeta,'cluster-beta','beta-cluster');
+  const state={sources:[srcAlpha,srcBeta],posts:[],loads:{records:0,topology:0}};
+  const app=discoveryHarness(express,pool,state);
+  server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+  browser=await chromium.launch({headless:true,args:['--disable-gpu']});
+  const url='http://127.0.0.1:'+server.address().port+'/api/intelligent-operations/app#systems';
+  let rev=0;
+  for(const viewport of [{width:412,height:915},{width:1366,height:900}]){
+   await saveDiscoveryConfig(pool,'alice',{enabled:true,account:'prod-k8s',namespace:'payments-prod',scope:'cluster-alpha',sourceId:srcBeta.id,intervalMinutes:60,expectedRevision:rev},[srcAlpha.id,srcBeta.id]);
+   rev++;
+   const pop=await openSystemsAt(browser,url,viewport);
+   try{
+    await assertSavedFormPopulated(pop.page,srcBeta,viewport.width);
+    await assertDirtyChoicesSurviveRefresh(pop.page,state,srcAlpha,viewport.width);
+    assert.deepEqual(pop.errors,[]);
+   }finally{await pop.page.close();}
+   await saveDiscoveryConfig(pool,'alice',{enabled:true,account:'prod-k8s',namespace:'payments-prod',scope:'cluster-alpha',sourceId:goneSource.id,intervalMinutes:60,expectedRevision:rev},[goneSource.id]);
+   rev++;
+   const gone=await openSystemsAt(browser,url,viewport);
+   try{await assertGoneSourceAndValidation(gone.page,state,srcBeta,pool,viewport.width);rev+=2;assert.deepEqual(gone.errors,[]);}finally{await gone.page.close();}
+  }
  }finally{await browser?.close();if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}await f.close();}
 });
