@@ -19,6 +19,7 @@
  * 14 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39: applyHarness({kernelWrites: true}) holds Career's routes to the kernel's write rule (crates/host-process/src/host/career.rs: a request answered 400 or above keeps none of its store writes): kernelWriteRule runs one person's requests one at a time, copies their store before a request that may write and puts the copy back when the answer is 400 or above, listing each in harness.dropped. Every harness now mounts Generate again's routes with a stand-in for the engine's generation (generateStandIn: the documents written again from the record as it is and a letter dated today, as the engine dates it; harness.generated, harness.rewrites). letterDate and writeLetter write a cover letter page as the engine's template lays it out.
  * 15 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40: the harness gives Career's routes the kernel's egress (ctx.http.fetch), stood in. Every read Career makes of an employer's posting is listed in `employerReads` (address, method, headers, redirect) and answered as open in the shape the reader of that site reads (openPosting: Workday, Oracle, SmartRecruiters), so the check before an approval (lib/career-posting-check.js) passes for every suite as it does for a posting that is there. A case sets `employer` to answer as the employer's site would for a posting that is gone, refused or not answered. A person's `signal(id)` reads the row of any of their jobs (job 7 when no id is given, as before).
  * 16 | maintainer@emeraldcoastsystemsgroup.com | Match generate._today unpadded single-digit day formatting ("December 4, 2026") in letterDate() using day: 'numeric'.
+ * 17 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: add `without` option to person() to omit name/email cleanly from record and packet snapshot, plus `deactivate(id)` helper for corpus closure tests.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -226,17 +227,18 @@ export async function applyHarness({ root: given, kernelWrites = false } = {}) {
 /**
  * @description One made-up person with one prepared job (id 7) on `url`, stored the way Career stores it.
  * @param {object} modules The loaded modules. @param {string} sub The person's subject.
- *   @param {{url?:string,word?:Buffer|null,executive?:Buffer,company?:{atsType?:string,atsToken?:string},atsJobId?:string,locations?:Record<string,string>}} [options]
+ *   @param {{url?:string,word?:Buffer|null,executive?:Buffer,company?:{atsType?:string,atsToken?:string},atsJobId?:string,locations?:Record<string,string>,without?:string[]}} [options]
  *   The posting's address; the parse résumé beside the packet (a made-up one by default; null: none, so Career renders one with
  *   docx_resume.py); an executive Word résumé (Resume_ATS.docx) to write beside it; the company's engine and token and the
  *   posting's engine id, as a source records them; where some of the person's jobs were (role id to location), as Work history
  *   saves them on the record before the job's documents are made, so the record and the packet's profile snapshot both hold them.
  * @returns {{sub:string,dir:string,folder:string,signal:Function}} The person.
  */
-function person(modules, sub, { url = WORKDAY, word = WORD, executive = null, company = {}, atsJobId = 'fiction-7', locations = {} } = {}) {
+function person(modules, sub, { url = WORKDAY, word = WORD, executive = null, company = {}, atsJobId = 'fiction-7', locations = {}, without = [] } = {}) {
   const paths = modules.store.userPaths(sub), dir = paths.userDir, engine = fs.readFileSync(path.join(packageRoot, 'engine/jobhunter/db.py'), 'utf8');
   const own = record();
   own.roles = own.roles.map((role) => (locations[role.id] ? { ...role, location: locations[role.id] } : role));
+  for (const key of without) delete own.profile[key];
   fs.mkdirSync(path.dirname(paths.corpusDb), { recursive: true }); fs.mkdirSync(dir, { recursive: true });
   const corpus = new Database(paths.corpusDb);
   corpus.exec(engine.match(/CORPUS_SCHEMA\s*=\s*"""([\s\S]*?)"""/)[1].replaceAll('corpus.', ''));
@@ -258,8 +260,9 @@ function person(modules, sub, { url = WORKDAY, word = WORD, executive = null, co
   board.updateBoardState(dir, 7, { requestId: 'req-7', phase: 'ready', completedAt: new Date().toISOString() });
   const signal = (id = 7) => { const d = new Database(paths.userDb); try { return d.prepare('SELECT * FROM user_signals WHERE posting_id=?').get(id); } finally { d.close(); } };
   const mark = (id, status) => { const d = new Database(paths.userDb); try { d.prepare('UPDATE user_signals SET status=? WHERE posting_id=?').run(status, id); } finally { d.close(); } };
+  const deactivate = (id = 7) => { const c = new Database(paths.corpusDb); try { c.prepare('UPDATE postings_corpus SET active=0 WHERE id=?').run(id); } finally { c.close(); } };
   assert.ok(dir.startsWith(fs.realpathSync(os.tmpdir())) || dir.startsWith(os.tmpdir()), 'the made-up person stays inside the disposable root');
-  return { sub, dir, folder, signal, mark };
+  return { sub, dir, folder, signal, mark, deactivate };
 }
 
 /**

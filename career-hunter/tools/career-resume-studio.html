@@ -30,9 +30,10 @@
   38 | maintainer@emeraldcoastsystemsgroup.com | 1.68.17: make tailored job résumés, cover letters, and classic fallback previews directly editable in place (tools/career-tailored-editor.js), highlighting Save & return to application as soon as an edit is made.
   39 | maintainer@emeraldcoastsystemsgroup.com | 1.68.18: guard openOffice(j, epoch) against late master-load races, always close officeView(false) immediately when switching from main résumé to a tailored job, and wire Undo/Redo restoration on the direct tailored editor toolbar.
   40 | maintainer@emeraldcoastsystemsgroup.com | 1.68.19: always show a Review documents button in #docIdentity for any open tailored job (whether opened from Prepare application or picked in My résumé), saving unsaved edits first so users can always return to Review documents without forced regeneration.
+  41 | maintainer@emeraldcoastsystemsgroup.com | 1.81.2: skip rendering classic #sheet preview before openOffice(j, epoch) settles on main résumé open, start light-blue before frame load, and paint light #officeFrame canvas background.
 -->
 
-<html lang="en" data-theme="midnight" data-career-surface="resume-studio" data-ds-category="editor" data-ds-first-action="type">
+<html lang="en" data-theme="light-blue" data-career-surface="resume-studio" data-ds-category="editor" data-ds-first-action="type">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -129,7 +130,7 @@
   body[data-view=office] .toolbar { margin-bottom: 8px; flex-wrap: nowrap; }
   body[data-view=office] #pick { min-width: 0; flex: 0 1 auto; }
   .office-host { flex: 1; min-height: 0; background: var(--ds-surface, #fff); border: 1px solid var(--ds-hairline, var(--line)); border-radius: 10px 10px 0 0; overflow: hidden; }
-  #officeFrame { display: block; width: 100%; height: 100%; border: 0; }
+  #officeFrame { display: block; width: 100%; height: 100%; border: 0; background: var(--ds-page, #f3f5f8); }
   @media (max-width: 880px) {
     /* Room at the foot for Edit with AI, which opens Career's concierge (the one chat window) on this résumé. */
     .wrap { height: calc(100dvh - 64px); }
@@ -711,13 +712,15 @@ async function loadDoc(id){
     state = {postingId:isMaster ? 'master' : Number(id),resume:j.resume || {},cover:j.cover || {}};
     packetDownloads?.refresh();
     docRevision = revisionOf(j); dirty = false; if (isMaster) masterRevision = j.revision || '';
+    const useOffice = isMaster && office && hasContent(state.resume);
     window.__meta = j.meta || {}; selectLoadedDocument(); declareRecord(state.postingId);
     // The banner above the résumé names it: the main résumé, or the job a tailored résumé is for.
-    renderPreview(); publishContext(); showError(''); $('save').hidden = false;
+    if (!useOffice) renderPreview(); publishContext(); showError(''); $('save').hidden = false;
     if (isMaster && !hasContent(state.resume)) checkProfile(); else setResumeReady(true);
     $('save').textContent = isMaster ? 'Save main résumé' : applicationContext ? 'Save & return to application' : 'Save & re-render PDF';
-    if (isMaster && office && hasContent(state.resume)) {
+    if (useOffice) {
       if (await openOffice(j, epoch)) { if (epoch === documentEpoch) { saveLabel('Save to main résumé'); publishContext(); } return; }
+      if (epoch !== documentEpoch) return; else renderPreview();
     } else officeView(false);
     if (!isMaster) {
       $('pdf').href = `${API}/resume?id=${encodeURIComponent(id)}`; $('pdf').style.display = 'inline-block';

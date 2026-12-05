@@ -17,6 +17,7 @@
 # 13 | maintainer@emeraldcoastsystemsgroup.com | 1.4.3: person-facing copy in the manifest, persona, routes and surfaces names the product Open Swarm while keeping technical oshal-local identifiers. Guarded by storage/tests/product-name.test.cjs.
 # 14 | maintainer@emeraldcoastsystemsgroup.com | 1.4.4 (Roger, 2026-11-16: every concierge is the core Jarvis chat window, with its model menu): the Storage Assistant page (/api/storage/assistant/ui, the audience views' Open the assistant) no longer draws a chat of its own; it is the kernel's one chat window as Storage's concierge (storage-assistant), the same window the shell's Concierge opens, with its model menu, New conversation, Recent conversations, Files, Tap to talk and Keep trying. Needs a kernel with /shared/ui/js/jarvis-chat-frame.js (00c62f98 or later).
 # 15 | maintainer@emeraldcoastsystemsgroup.com | Declare optional microsoft connector for OneDrive uploads backed by kernel storage.save (oshald maps onedrive to microsoft).
+# 16 | maintainer@emeraldcoastsystemsgroup.com | Raise version to 1.4.5 so delivery picks up the optional microsoft connector declaration (2226b6ae5) and Tier-B test catalog coverage (1a476fb93).
 
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — storage (Storage hub: targets + assistant)
@@ -50,7 +51,7 @@ description: >-
   Open Swarm local), upload files to your connected cloud storage (Dropbox, Google Drive,
   OneDrive, GitHub, or Open Swarm local), and browse your files. Generators (e.g. Presentations)
   save to the target you set here.
-version: 1.4.4
+version: 1.4.5
 testing:
   version: 1
   catalog: tests/test-lab.yaml

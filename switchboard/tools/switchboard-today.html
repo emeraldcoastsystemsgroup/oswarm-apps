@@ -6,6 +6,7 @@
   =============================================================================
   1   | maintainer@emeraldcoastsystemsgroup.com | UX audit batch 7 (switchboard--switchboard-today, FIX-LAYOUT): withhold in-page nav when framed in cockpit and place All apps first when standalone; remove #topRefreshBtn and add aria-label Refresh on 44px #refreshBtn; convert empty-state channel pills to a unified plain dot-and-word legend; apply solid --ds-accent + --ds-on-accent tokens and --ds-font; greet by local hour immediately on boot.
   2   | maintainer@emeraldcoastsystemsgroup.com | 0.7.2 (NAV-02): render .sb-topnav and .wsbar as single-row horizontal scrollable strips on phone viewports (<=760px) with 44px nowrap touch targets and active-item reveal without document overflow.
+  3   | maintainer@emeraldcoastsystemsgroup.com | NAV-02: a keyboard-focused link is kept inside the phone strip (.sb-topnav): Tab and Shift+Tab left Calendar, Workspaces, Threads and All apps partly or wholly outside it at 412x915, 360x800 and 720x900, because Chromium scrolls a focused link only when it is wholly outside and revealInStrip measured offsetLeft from the page, not the strip. Guard: tests/switchboard-today-phone-nav-browser.test.js.
   =============================================================================
 -->
 <html lang="en" data-theme="midnight">
@@ -525,7 +526,9 @@
   function selectedWs(){ try{ return localStorage.getItem("switchboard.ws")||""; }catch(e){ return ""; } }
   function revealInStrip(strip, el){
     if(!strip || !el || !strip.clientWidth) return;
-    var start=el.offsetLeft, end=start+el.offsetWidth;
+    // Measured from the strip's own left edge: offsetLeft counts from the page, so a link reached leftwards stayed cut.
+    var s=strip.getBoundingClientRect(), r=el.getBoundingClientRect();
+    var start=r.left-s.left-strip.clientLeft+strip.scrollLeft, end=start+r.width;
     if(start<strip.scrollLeft) strip.scrollLeft=start;
     else if(end>strip.scrollLeft+strip.clientWidth) strip.scrollLeft=end-strip.clientWidth;
   }
@@ -579,6 +582,12 @@
   }
   if (topnav && !topnav.hidden && typeof topnav.querySelector === "function") {
     revealInStrip(topnav, topnav.querySelector('.sb-navlink[aria-current="page"], .sb-navlink.on'));
+    // A keyboard-focused link is kept inside the strip: Chromium scrolls a focused link only when it is wholly outside,
+    // so a link cut by the strip's edge stayed cut.
+    topnav.addEventListener("focusin", function (e) {
+      var link = e.target.closest && e.target.closest(".sb-navlink");
+      if (link) revealInStrip(topnav, link);
+    });
   }
 
   document.addEventListener("click",function(e){

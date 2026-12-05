@@ -14,6 +14,7 @@
   7 | maintainer@emeraldcoastsystemsgroup.com | Show full recorded application progress for the past seven days and an optional personal goal, retaining input on refused saves and earning encouragement from the actual count only.
   8 | maintainer@emeraldcoastsystemsgroup.com | Refresh progress after confirmed goal persistence, keep a saved target distinct from an unavailable count, and let the latest server goal win without repeating a write.
   9 | maintainer@emeraldcoastsystemsgroup.com | Paint independent Career facts as they arrive and enrich Today from admitted optional apps without holding the résumé, jobs, progress or navigation.
+  14 | maintainer@emeraldcoastsystemsgroup.com | 1.81.2: route Home stage/card clicks and job search submission through CareerFrame.navigate() in native /admin shell as well as Cockpit.
   13 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27: Today also reads the recruiter messages the mail check filed (GET /recruiter-leads) for its "new messages from recruiters" line.
   12 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01: Today also reads the staffing agencies in the person's area (GET /recruiter-agencies) for its "new recruiters" line when the person can open Recruiters.
 -->
@@ -242,7 +243,7 @@
   /** Open one of the person's pages the way the frame does (the cockpit changes screens; a tab follows the link). */
   function openView(event) {
     const a = event.target.closest('a[data-open]');
-    if (!a || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !frame || frame.kind !== 'cockpit') return;
+    if (!a || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !frame || (frame.kind !== 'cockpit' && frame.kind !== 'native')) return;
     event.preventDefault();
     frame.navigate(a.dataset.open, a.dataset.query || '');
   }
@@ -426,7 +427,7 @@
   $('find').addEventListener('submit', (event) => {
     event.preventDefault();
     const query = frame ? frame.strictQuery(['q', 'near'].map((id) => [id, $(id).value.trim()])) : new URLSearchParams({ q: $('q').value.trim() }).toString();
-    if (frame && frame.kind === 'cockpit') frame.navigate('search', query);
+    if (frame && (frame.kind === 'cockpit' || frame.kind === 'native')) frame.navigate('search', query);
     else location.href = '/api/career-hunter/search-ui' + (query ? '?' + query : '');
   });
   /** Read independent counts and picks without making a slow pick hold the pipeline. */

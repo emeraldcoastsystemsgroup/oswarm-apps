@@ -1,6 +1,7 @@
 """CHANGE LOG
 1 | maintainer@emeraldcoastsystemsgroup.com | Exercise source health, unchanged-body protection, conditional HTTP and complete-feed closure against real temporary SQLite.
 2 | maintainer@emeraldcoastsystemsgroup.com | Prove a Workday board past the 2,000-job search cap is read whole, and that one which cannot be proven whole closes nothing, against the search as measured live.
+3 | maintainer@emeraldcoastsystemsgroup.com | Verify Workday untitled search rows recover or drop only on confirmed 404/unposted detail (never on 403 or blank 200), and verify search retries recover cleanly when pages shift or close mid-walk.
 """
 import ast
 import json
@@ -368,6 +369,59 @@ class SourceMemory(unittest.TestCase):
             for node in ast.walk(tree):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                     self.assertNotEqual(node.func.attr, 'deactivate_missing', name)
+
+    def test_workday_untitled_404_row_drops_cleanly_and_allows_closure_settlement(self):
+        self.ingest([job('/job/gone', 'Gone Role'), job('/job/kept', 'Kept Role')])
+        page = Reply({
+            'total': 2,
+            'jobPostings': [
+                {'title': 'Kept Role', 'externalPath': '/job/kept', 'locationsText': 'Atlanta, GA'},
+                {'title': '', 'externalPath': '/job/phantom'},
+            ],
+        })
+        detail = Reply(status=404, body={'errorCode': 'S22'})
+        with patch.object(http, 'post', return_value=page), patch.object(http, 'get_once', return_value=detail):
+            feed = ats.fetch('workday', 'fixture:wd5:Careers')
+        self.assertTrue(feed.complete, feed.reason)
+        self.assertEqual([row['ats_job_id'] for row in feed], ['/job/kept'])
+        counts = self.ingest(feed)
+        self.assertEqual(counts['closed'], 1)
+        self.assertEqual(self.active(), ['/job/kept'])
+
+    def test_workday_untitled_200_title_recovers_while_403_and_blank_200_close_nothing(self):
+        self.ingest([job('/job/old', 'Old Role')])
+        page = Reply({
+            'total': 1,
+            'jobPostings': [{'title': None, 'externalPath': '/job/recovered', 'locationsText': 'Remote'}],
+        })
+        rec_detail = Reply(status=200, body={'jobPostingInfo': {'title': 'Recovered Title'}})
+        with patch.object(http, 'post', return_value=page), patch.object(http, 'get_once', return_value=rec_detail):
+            feed = ats.fetch('workday', 'fixture:wd5:Careers')
+        self.assertTrue(feed.complete, feed.reason)
+        self.assertEqual(feed[0]['title'], 'Recovered Title')
+
+        for status, body in ((403, {'errorCode': 'S22'}), (200, {'jobPostingInfo': {'title': ''}})):
+            with patch.object(http, 'post', return_value=page), patch.object(http, 'get_once', return_value=Reply(status=status, body=body)):
+                feed = ats.fetch('workday', 'fixture:wd5:Careers')
+            counts = self.ingest(feed)
+            self.assertFalse(counts['complete'])
+            self.assertEqual(counts['closed'], 0)
+            self.assertIn('/job/old', self.active())
+
+    def test_workday_retry_after_mid_walk_closure_recovers_and_settles_closures(self):
+        self.ingest([job('/job/a', 'A'), job('/job/b', 'B'), job('/job/c', 'C')])
+        pages = [
+            Reply({'total': 3, 'jobPostings': [{'title': 'A', 'externalPath': '/job/a'}, {'title': 'B', 'externalPath': '/job/b'}]}),
+            Reply({'total': 0, 'jobPostings': [{'title': 'B', 'externalPath': '/job/b'}]}),
+            Reply({'total': 2, 'jobPostings': [{'title': 'B', 'externalPath': '/job/b'}, {'title': 'C', 'externalPath': '/job/c'}]}),
+        ]
+        with patch.object(http, 'post', side_effect=pages):
+            feed = ats.fetch('workday', 'fixture:wd5:Careers')
+        self.assertTrue(feed.complete, feed.reason)
+        self.assertEqual(sorted(row['ats_job_id'] for row in feed), ['/job/b', '/job/c'])
+        counts = self.ingest(feed)
+        self.assertEqual(counts['closed'], 1)
+        self.assertNotIn('/job/a', self.active())
 
 
 if __name__ == '__main__':

@@ -10,6 +10,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.65.1: My résumé's editor sheet on a phone is placed by the page itself, between this frame's two measures (--cf-top and --cf-bottom), so the rule that rested the sheet 64 px above the bottom bar is gone: the Edit with AI bar it left room for is away while the sheet is open.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.67.2 (Roger, 2026-11-16, from his phone: "Half of this page on mobile is taken by the header"). On a phone a section's row of pages is one 48 px line that scrolls sideways and never wraps (entry 3 wrapped it onto two lines, 99 px on My résumé); every tab keeps its 44 px target. My résumé's Word document slides up over the top bar and the row once the person scrolls into it (the page sets data-resume-full), keeping its bottom on the bottom bar the whole way; reduced motion moves it at once.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.68.17: raise Career skin specificity over [data-theme] overrides, provide complete --ds-* tokens, and style Intelligent Career's embedded concierge iframe (html[data-career-frame="concierge"]) with Career's crisp light/slate/teal look and frosted header bar.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: allow embedded AI Office (#officeFrame) to wear Career's crisp light palette via html[data-career-frame="office"] even when a surrounding shell uses midnight.
  */
 
 /* ── 1. Skin ─────────────────────────────────────────────────────────────────
@@ -247,7 +248,10 @@ html[data-career-concierge=open] .cf-change-bar { left: calc(50% - 170px); }
   .cf-topbar nav a, .cf-more > summary, .cf-subnav a { transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease; }
 }
 
-/* ── 7. Concierge chat window (iframe.jarvis-chat-frame) ───────────────────── */
+/* ── 7. Concierge chat window & embedded Office frame ─────────────────────── */
+html[data-career-frame="office"],
+html[data-career-frame="office"][data-theme],
+html[data-career-frame="office"] body { background: var(--ds-page); color: var(--ds-ink); }
 html[data-career-frame="concierge"] body.jarvis-chat {
   background: var(--bg-primary);
   color: var(--text-primary);

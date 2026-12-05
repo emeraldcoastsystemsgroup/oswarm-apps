@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner, 2026-12-04: "it opens like 10 jobs in 10 tabs. some of them are no longer there. if they are no longer there then we should archive the job or classify it as closed"): the check every approval makes of the employer's posting before anything is written or opened (lib/career-posting-check.js), over Career's real approval routes on made-up people's real stores, on a host that drops the store writes of every request answered 400 or above, as the kernel does (tests/helpers/career-apply-fixture.mjs kernelWriteRule), with the kernel's egress stood in at ctx.http.fetch so the employer's answer is the case's own (never a real site). A posting answered 404 or 410 is refused under 400 in words that name the job, the job is Removed for that person with why, no run exists and nothing starts; a refused, rate-limited, challenged, failed, redirected or unanswered read closes nothing and the approval says Career could not read the posting; two addresses must both say gone; Fill in several refuses the gone job and queues the others; a paused account and an unreviewed packet are refused before any read; a site that asked for fewer requests or did not answer is left alone for a minute. In Chromium at 1366x900 and 412x915: Approve and start on a gone posting says it and the Send step offers nothing to press; on a posting Career could not read the form opens and the line says so; Removed says who removed the job and why. Red before the change: the first approval of a gone posting is accepted with a run, and nothing says a posting was not read.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: verify inactive corpus postings (active = 0 from nightly closure) refuse approval and Fill in several with posting_closed (moved to Removed, zero second site reads, zero starts), and verify Go on (POST /apply-runs/:id/go-on, plus Chromium press) stops the run, moves to Removed, and opens nothing when the corpus row is inactive or the site answers 404, while still resuming when the site answers 403.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -293,5 +294,89 @@ for (const [label, size] of [['1366x900', COMPUTER], ['412x915', PHONE]]) {
       assert.equal(await text(page.locator('#pageDescription')), 'Jobs you removed, and jobs Career removed because the employer’s posting is no longer open. Prepare one to bring it back.');
       assert.ok(await fits(page), 'nothing is wider than the screen');
     } finally { await context.close(); }
+  });
+}
+
+test('a posting already closed in the corpus (active = 0) refuses approval and Fill in several with posting_closed and zero site reads', async () => {
+  const person = dana('dana-nightly-inactive'), digest = await digestOf(person.sub);
+  person.deactivate(7);
+  const reads = h.employerReads.length, created = h.port.created.length, started = h.port.started.length;
+  const said = await withEmployer(() => { throw Error('must not read site again'); }, () => h.call('POST', '/apply-runs', { postingId: 7, packetDigest: digest, approved: true }, person.sub));
+  assert.equal(said.code, 200);
+  assert.deepEqual([said.body.ok, said.body.refused, said.body.code, said.body.error], [false, true, 'posting_closed', CLOSED_NAMED]);
+  assert.equal(person.signal().status, 'dismissed');
+  assert.equal(saved(person).postingCheck.state, 'closed');
+  assert.deepEqual([h.employerReads.length, h.port.created.length, h.port.started.length], [reads, created, started]);
+
+  const batchPerson = dana('dana-nightly-batch');
+  h.job(batchPerson.sub, 8, { company: 'Sample Freight Two', url: 'https://example8.wd1.myworkdayjobs.com/en-US/External/job/Springfield-IL/Office-Manager_R8' });
+  const jobs = [{ postingId: 7, packetDigest: await digestOf(batchPerson.sub, 7) }, { postingId: 8, packetDigest: await digestOf(batchPerson.sub, 8) }];
+  batchPerson.deactivate(8);
+  const batchReads = h.employerReads.length;
+  const batchRes = await withEmployer(openPosting, () => h.call('POST', '/apply-batch', { jobs, approved: true }, batchPerson.sub));
+  assert.equal(batchRes.code, 200);
+  assert.deepEqual(batchRes.body.refused, [{ postingId: 8, code: 'posting_closed', why: CLOSED }]);
+  assert.deepEqual(batchRes.body.queue.entries.map((entry) => entry.postingId), [7]);
+  assert.equal(h.employerReads.length, batchReads + 1, 'only active job 7 triggered an employer read');
+  assert.equal(batchPerson.signal(8).status, 'dismissed');
+});
+
+test('Go on checks inactive corpus rows and employer status: gone/inactive stop the run and move to Removed; 403 resumes cleanly', async () => {
+  const pauseRun = async (sub) => {
+    const approved = await withEmployer(openPosting, () => approve(sub));
+    const runId = approved.body.run.id;
+    assert.equal((await h.call('POST', `/apply-runs/${runId}/bind`, {}, sub)).code, 200);
+    assert.equal((await h.call('POST', `/apply-runs/${runId}/start`, {}, sub)).code, 200);
+    const synced = await h.call('POST', `/apply-runs/${runId}/sync`, {}, sub);
+    assert.equal(synced.code, 200);
+    const runsMod = require('../lib/career-apply-runs');
+    const dir = require('../routes/career-user-store').userPaths(sub).userDir;
+    runsMod.update(dir, runId, { status: 'paused', reason: 'Paused for test.' });
+    return runId;
+  };
+  const goneSub = dana('dana-goon-404'), runGone = await pauseRun(goneSub.sub), startsBefore = h.port.started.length;
+  const goOnGone = await withEmployer(gone(404), () => h.call('POST', `/apply-runs/${runGone}/go-on`, {}, goneSub.sub));
+  assert.equal(goOnGone.code, 200);
+  assert.deepEqual([goOnGone.body.ok, goOnGone.body.refused, goOnGone.body.code, goOnGone.body.error], [false, true, 'posting_closed', CLOSED_NAMED]);
+  assert.equal(h.port.started.length, startsBefore, 'no attempt started for gone Go on');
+  assert.equal(goneSub.signal().status, 'dismissed');
+  assert.equal(saved(goneSub).postingCheck.state, 'closed');
+  assert.equal((await runsOf(goneSub.sub))[0].status, 'stopped');
+
+  const inactivePerson = dana('dana-goon-inactive'), runInactive = await pauseRun(inactivePerson.sub);
+  inactivePerson.deactivate(7);
+  const readsBefore = h.employerReads.length, startsInactive = h.port.started.length;
+  const goOnInactive = await withEmployer(() => { throw Error('must not hit employer'); }, () => h.call('POST', `/apply-runs/${runInactive}/go-on`, {}, inactivePerson.sub));
+  assert.deepEqual([goOnInactive.body.code, goOnInactive.body.error], ['posting_closed', CLOSED_NAMED]);
+  assert.deepEqual([h.employerReads.length, h.port.started.length], [readsBefore, startsInactive]);
+  assert.equal((await runsOf(inactivePerson.sub))[0].status, 'stopped');
+
+  const refusedPerson = dana('dana-goon-403'), runRefused = await pauseRun(refusedPerson.sub), startsRefused = h.port.started.length;
+  const goOnRefused = await withEmployer(() => ({ status: 403, body: '{"errorCode":"S22","httpStatus":403}' }), () => h.call('POST', `/apply-runs/${runRefused}/go-on`, {}, refusedPerson.sub));
+  assert.equal(goOnRefused.code, 200);
+  assert.equal(goOnRefused.body.ok, true);
+  assert.equal(h.port.started.length, startsRefused + 1, '403 still does not close and resumes');
+});
+
+for (const [label, size] of [['1366x900', COMPUTER], ['412x915', PHONE]]) {
+  test(`${label}: pressing Go on when the posting closed stops the run, shows the closed card, and starts nothing`, async () => {
+    const person = dana(`dana-page-goon-${label}`), approved = await withEmployer(openPosting, () => approve(person.sub)), runId = approved.body.run.id;
+    assert.equal((await h.call('POST', `/apply-runs/${runId}/bind`, {}, person.sub)).code, 200);
+    assert.equal((await h.call('POST', `/apply-runs/${runId}/start`, {}, person.sub)).code, 200);
+    require('../lib/career-apply-runs').update(person.dir, runId, { status: 'paused', reason: 'Stopped before review.' });
+    const started = h.port.started.length;
+    check.resting.clear(); h.employer = gone(404);
+    const { page, context } = await open(person, size);
+    try {
+      const goBtn = page.getByRole('button', { name: 'Go on — fill in again from where it was', exact: true });
+      await goBtn.waitFor();
+      await press(size, goBtn);
+      await page.locator('#assistClosed').waitFor();
+      assert.equal(await text(page.locator('#message')), CLOSED_NAMED);
+      assert.equal(h.port.started.length, started);
+      assert.equal(person.signal().status, 'dismissed');
+      assert.equal((await runsOf(person.sub))[0].status, 'stopped');
+      assert.ok(await fits(page));
+    } finally { h.employer = null; check.resting.clear(); await context.close(); }
   });
 }

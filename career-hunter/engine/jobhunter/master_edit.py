@@ -10,6 +10,7 @@
 # 9 | maintainer@emeraldcoastsystemsgroup.com | Preserve explicit employer/client hierarchy with independent records, subtle indentation and consistent editor/export identity.
 # 10 | maintainer@emeraldcoastsystemsgroup.com | 1.68.24: the person's own years by skill and in total are read (read_section field `years`) and replaced whole (an edit of field `years`, years_edit.apply_edit), all or nothing with the rest of its patch, backed up and audited, with Undo. Like a portfolio edit it is refused, never fitted, when the main résumé moved after the form read it, and its refusal reads as the form's own words (error years_refused) rather than a card's.
 # 11 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-LOCATION: the overview and a role page carry each job's location ('' when it has none), so the concierge reads it before it proposes a change; a job change may set it (field role, key location, work_history.py).
+# 12 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: support bounded revision-checked `set` edits for profile `name` and `email` (`CONTACT_FIELDS`) so contact details save atomically into career_db.json.
 """Model-free bounded access to the current owner's master resume."""
 from __future__ import annotations
 
@@ -24,12 +25,16 @@ from .card_targets import CardRefusal
 MAX_BYTES = 12 * 1024
 MAX_EDITS = 20
 EDIT_FIELDS = ('headline', 'summary', 'clearance', 'competencies', 'skills', 'experience')
+CONTACT_FIELDS = ('name', 'email')
 QUALIFICATIONS = ('education', 'certifications', 'licenses')
 FIELDS = ('overview', *EDIT_FIELDS, *QUALIFICATIONS)
 EDIT_KEYS = {'op', 'field', 'index', 'roleIndex', 'roleTitle', 'roleOrg', 'before', 'value', 'key', 'to', 'summary'}
 SUMMARY_MAX_CHARS = 300
 EARLIER_MAX = 8
 EARLIER_MAX_BYTES = 160 * 1024
+_CONTACT_LIMITS = {'name': 120, 'email': 254}
+_VALID_EMAIL = re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$')
+_CONTACT_MOVED = 'Your main résumé changed while editing your name or email. Open the job again before saving.'
 
 
 def _encoded(value) -> bytes:
@@ -198,7 +203,7 @@ def _checked_edit(edit):
     if not isinstance(edit, dict) or set(edit) - EDIT_KEYS:
         raise CardRefusal('it carries something Career cannot change here')
     op, field = edit.get('op'), edit.get('field')
-    if op not in ('set', 'add', 'remove', 'move', 'split') or field not in (*EDIT_FIELDS, 'role'):
+    if op not in ('set', 'add', 'remove', 'move', 'split') or field not in (*EDIT_FIELDS, *CONTACT_FIELDS, 'role'):
         raise CardRefusal('Career cannot make that kind of change here')
     if op == 'move' and field not in ('experience', 'role'):
         raise CardRefusal('only a job or a bullet can be moved')
@@ -265,6 +270,29 @@ def _text_edit(raw, edit, doc, changelog):
     if edit['before'] != doc[field]:
         raise CardRefusal(f'{card_targets.FIELD_WORDS[field]} reads differently now')
     return profile._apply_master_texts(raw, {field: edit['value']}, changelog)
+
+
+def _contact_edit(raw, edit, changelog):
+    """Apply a bounded revision-checked `set` edit on profile.name or profile.email."""
+    field = edit['field']
+    if edit['op'] != 'set' or any(key in edit for key in ('index', 'roleIndex', 'roleTitle', 'roleOrg', 'key', 'to')):
+        raise CardRefusal(f'{card_targets.FIELD_WORDS[field]} can only be set directly')
+    prof = raw.setdefault('profile', {})
+    current = str(prof.get(field) or '')
+    if edit['before'] != current:
+        raise CardRefusal(f'{card_targets.FIELD_WORDS[field]} reads differently now')
+    value = str(edit['value']).strip()
+    if any(ord(c) < 32 or ord(c) == 127 for c in value):
+        raise ValueError(f'{field} contains unsupported characters')
+    if field == 'name' and (not value or len(value) > _CONTACT_LIMITS['name']):
+        raise ValueError('name must be between 1 and 120 characters')
+    if field == 'email' and (not value or len(value) > _CONTACT_LIMITS['email'] or not _VALID_EMAIL.fullmatch(value)):
+        raise ValueError('email must be a valid address like name@example.com')
+    if current == value:
+        return False
+    prof[field] = value
+    changelog.append(f'{field} updated')
+    return True
 
 
 def _bullet_values(edit, name):
@@ -360,6 +388,8 @@ def _apply_one(raw, edit, card, changelog, touched):
         return work_history.move_bullet(raw, edit, changelog, card)
     if any(key in edit for key in ('key', 'to')):
         raise CardRefusal('it names a job detail or a new place, which only a job change or a move can')
+    if field in CONTACT_FIELDS:
+        return _contact_edit(raw, edit, changelog)
     if field in ('headline', 'summary', 'clearance'):
         return _text_edit(raw, edit, profile.base_document(raw)['resume'], changelog)
     if field == 'experience':
@@ -417,6 +447,46 @@ def _fitted(revision, edits, raw):
     return fitted, card
 
 
+def _persist_checked_edits(revision, edits):
+    """Apply validated master edits against current snapshot and return outcome dict."""
+    text, raw, current = _snapshot()
+    card, changelog = None, []
+    expanded, held = engagements.touches(edits), portfolio.touches(edits)
+    years, linked = years_edit.touches(edits), role_hierarchy.touches(edits)
+    contact = any(isinstance(edit, dict) and edit.get('field') in CONTACT_FIELDS for edit in edits)
+    if current != revision and (expanded or held or years or linked or contact):
+        moved = portfolio.MOVED if held else years_edit.MOVED if years else _CONTACT_MOVED if contact else engagements.MOVED
+        return {'ok': False, 'error': 'master_changed', 'message': moved}
+    if current != revision:
+        try:
+            edits, card = _fitted(revision, edits, raw)
+            changed = _apply_card(raw, edits, changelog, card, card_rebase.refusal)
+        except card_rebase.Unfit as error:
+            return {'ok': False, 'error': 'master_changed', 'message': str(error)}
+        except ValueError as error:
+            if card is None:
+                raise
+            return {'ok': False, 'error': 'master_changed', 'message': str(error)}
+    else:
+        changed = _apply_card(raw, edits, changelog)
+    if changed and raw == json.loads(text):
+        changed, changelog = False, []
+    if changed and expanded:
+        engagements.check_budget(raw, json.loads(text))
+    if changed and held:
+        portfolio.check_budget(raw, json.loads(text))
+    if changed and years:
+        years_edit.check_budget(raw, json.loads(text))
+    if changed:
+        if profile._read_profile_text() != text:
+            return {'ok': False, 'error': 'master_changed',
+                    'message': 'Your main résumé changed. Read the affected section again before saving.'}
+        profile._persist_augmentation(text, raw, 'resume-studio bounded master edit', changelog)
+    after = hashlib.sha256(profile._read_profile_text().encode('utf-8')).hexdigest()
+    result = {'ok': True, 'changed': changed, 'revision': after, 'changelog': changelog}
+    return {**result, 'rebased': True, 'note': card_rebase.NOTE} if card is not None and changed else result
+
+
 def apply_edits(revision, edits):
     """Apply all edits or none, checking the revision and each exact old value first."""
     try:
@@ -427,49 +497,7 @@ def apply_edits(revision, edits):
         if len(_encoded({'revision': revision, 'edits': edits})) > MAX_BYTES:
             return {'ok': False, 'error': 'master_patch_too_large',
                     'message': 'Save a smaller group of edits; the master profile was not changed.'}
-        text, raw, current = _snapshot()
-        card, changelog = None, []
-        expanded, held = engagements.touches(edits), portfolio.touches(edits)
-        years = years_edit.touches(edits)
-        linked = role_hierarchy.touches(edits)
-        if current != revision and (expanded or held or years or linked):
-            # Engagement, account, portfolio and years edits name their place as the page read it; a moved main résumé is read again.
-            moved = portfolio.MOVED if held else years_edit.MOVED if years else engagements.MOVED
-            return {'ok': False, 'error': 'master_changed', 'message': moved}
-        if current != revision:
-            # The main résumé moved after this card was written (another card was approved, or the My résumé document
-            # saved): apply it as it is now only when everything the card names still reads as the person read it.
-            try:
-                edits, card = _fitted(revision, edits, raw)
-                changed = _apply_card(raw, edits, changelog, card, card_rebase.refusal)
-            except card_rebase.Unfit as error:
-                return {'ok': False, 'error': 'master_changed', 'message': str(error)}
-            except ValueError as error:
-                if card is None:
-                    raise
-                return {'ok': False, 'error': 'master_changed', 'message': str(error)}
-        else:
-            changed = _apply_card(raw, edits, changelog)
-        if changed and raw == json.loads(text):
-            changed, changelog = False, []
-        if changed and expanded:
-            engagements.check_budget(raw, json.loads(text))
-        if changed and held:
-            portfolio.check_budget(raw, json.loads(text))
-        if changed and years:
-            years_edit.check_budget(raw, json.loads(text))
-        if changed:
-            # Native owner writes are serialized by the retained store lease. Recheck
-            # its exact preimage before backup/publish as well as at request admission.
-            if profile._read_profile_text() != text:
-                return {'ok': False, 'error': 'master_changed',
-                        'message': 'Your main résumé changed. Read the affected section again before saving.'}
-            profile._persist_augmentation(text, raw, 'resume-studio bounded master edit', changelog)
-        after = hashlib.sha256(profile._read_profile_text().encode('utf-8')).hexdigest()
-        result = {'ok': True, 'changed': changed, 'revision': after, 'changelog': changelog}
-        if card is not None and changed:
-            result.update(rebased=True, note=card_rebase.NOTE)
-        return result
+        return _persist_checked_edits(revision, edits)
     except OSError:
         return {'ok': False, 'error': 'The master edit could not be confirmed. Read the affected section before retrying.'}
     except portfolio.PortfolioRefusal as error:

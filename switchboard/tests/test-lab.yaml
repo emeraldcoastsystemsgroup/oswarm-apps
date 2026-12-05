@@ -19,6 +19,7 @@
 # 15 | maintainer@emeraldcoastsystemsgroup.com | 0.7.2 (NAV-02): register switchboard-nav-phone Chromium browser test verifying single-row phone (412x915) navigation strips with 44px targets and zero horizontal overflow plus desktop (1440x900) cleanliness across Switchboard surfaces.
 # 16 | maintainer@emeraldcoastsystemsgroup.com | Register the signed-in Streams editorial state and save-refusal replay.
 # 17 | maintainer@emeraldcoastsystemsgroup.com | Verify the reviewed post opens from Cockpit Approvals and a second account is refused.
+# 18 | maintainer@emeraldcoastsystemsgroup.com | NAV-02: register today-phone-nav-browser (beside switchboard-nav-phone, which runs Today at 412x915 only): the shipped Today page in Chromium at 412x915, 360x800 and 720x900 draws its navigation as one row of 60px or less that scrolls inside itself, keeps the current and the focused link in view and every link reachable by touch and keyboard; the 1440x900 row is unchanged.
 # -----------------------------------------------------------------------------
 version: 1
 cases:
@@ -332,3 +333,31 @@ cases:
     limits:
       timeoutMs: 120000
     installation: local-gate
+  - id: today-phone-nav-browser
+    name: Today's navigation is one row on a phone
+    purpose: >-
+      Render the shipped Today page (tools/switchboard-today.html) in Chromium with touch at 412x915, 360x800 and 720x900, and
+      without touch at 1440x900, over synthetic reads and empty stand-ins for the kernel's shared theme files, and measure its own
+      page navigation (.sb-topnav). Before NAV-02 it wrapped onto three rows, 146px tall, at 412 and 360px.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/switchboard-today-phone-nav-browser.test.js
+    expected:
+      - At 412x915, 360x800 and 720x900 the eight links, All apps first, sit on one row of 60px or less, each link at least 44px tall, and the page does not scroll sideways.
+      - The current page is shown in the strip on load, also when it is the last link, and bringing it into view does not scroll the page.
+      - Tab and Shift+Tab reach every link in order and each focused link is shown inside the strip.
+      - A touch swipe scrolls the strip to its end without scrolling the page; every link can be brought into the strip and touched, and a tap on Workspaces opens its page.
+      - At 1440x900 the navigation keeps its wrapping row, its styles and its 44px height unchanged.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close every browser context and the browser; each request is answered inside the browser, with no listener or network.
+    limits:
+      timeoutMs: 120000
+    installation: never

@@ -1,5 +1,6 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Exercise bounded master reads and exact revision edits through the launcher's actual Python programs on disposable large profiles.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: verify bounded revision-checked name and email base-patch edits save atomically into career_db.json, surface via base()['meta'], and refuse bad email, empty name, bad op, wrong before, or stale revision cleanly.
  */
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -154,4 +155,43 @@ test('missing or corrupt profiles return a bounded refusal without exposing file
   assert.ok(!JSON.stringify(missing).includes(s.dir));
   fs.writeFileSync(s.file, '{invalid');
   assert.equal(read(s, 'overview').ok, false);
+});
+
+test('name and email contact edits save atomically into career_db.json and refuse invalid inputs or stale revisions', () => {
+  const s = store('contact', { ...fixture, profile: { ...fixture.profile, name: 'Riley Sample' } });
+  const added = invoke(s, 'base-patch', { revision: revision(s), edits: [
+    { op: 'set', field: 'name', before: 'Riley Sample', value: 'Riley Q Sample' },
+    { op: 'set', field: 'email', before: '', value: 'riley.sample@example.test' },
+  ] });
+  assert.equal(added.ok, true, JSON.stringify(added));
+  assert.equal(added.changed, true);
+  assert.equal(saved(s).profile.name, 'Riley Q Sample');
+  assert.equal(saved(s).profile.email, 'riley.sample@example.test');
+  const doc = invoke(s, 'base', {});
+  assert.equal(doc.meta.name, 'Riley Q Sample');
+  assert.equal(doc.meta.email, 'riley.sample@example.test');
+
+  const noop = invoke(s, 'base-patch', { revision: revision(s), edits: [
+    { op: 'set', field: 'email', before: 'riley.sample@example.test', value: 'riley.sample@example.test' },
+  ] });
+  assert.equal(noop.ok, true);
+  assert.equal(noop.changed, false);
+
+  const pre = fs.readFileSync(s.file, 'utf8');
+  for (const bad of [
+    [{ op: 'set', field: 'email', before: 'riley.sample@example.test', value: 'riley at example' }],
+    [{ op: 'set', field: 'email', before: 'riley.sample@example.test', value: 'bad\n@example.test' }],
+    [{ op: 'set', field: 'name', before: 'Riley Q Sample', value: '   ' }],
+    [{ op: 'remove', field: 'email', before: 'riley.sample@example.test' }],
+    [{ op: 'set', field: 'email', before: 'wrong@example.test', value: 'other@example.test' }],
+  ]) {
+    assert.equal(invoke(s, 'base-patch', { revision: revision(s), edits: bad }).ok, false);
+    assert.equal(fs.readFileSync(s.file, 'utf8'), pre);
+  }
+  const stale = invoke(s, 'base-patch', { revision: '0'.repeat(64), edits: [
+    { op: 'set', field: 'email', before: 'riley.sample@example.test', value: 'next@example.test' },
+  ] });
+  assert.equal(stale.ok, false);
+  assert.equal(stale.error, 'master_changed');
+  assert.equal(fs.readFileSync(s.file, 'utf8'), pre);
 });

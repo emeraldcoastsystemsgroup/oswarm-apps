@@ -28,6 +28,7 @@
  * 27 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (CHANGELOG.md 275; the owner, 2026-12-04: "it opens like 10 jobs in 10 tabs. some of them are no longer there. if they are no longer there then we should archive the job or classify it as closed"): every approval (the person's own Approve and start, Fill in several, Apply for me, Answers to review's put-back: all go through approveAndRead) first has Career read the employer's posting (lib/career-posting-check.js), once the packet is the one reviewed and before the documents check writes anything. A posting the site answers as gone is refused with posting_closed, answered under 400 because the refusal moved the job to Removed; POST /apply-runs says it with the job's name. A read that could not tell changes nothing, and the approval's answer carries posting {read:'unread', said} for the screen. A list of approvals hands in its shared allowance of time for these reads (options.postingAllowance, lib/career-apply-batch-routes.js).
  * 28 | maintainer@emeraldcoastsystemsgroup.com | Refuse approve(), start(), and goOn() for unapplied postings older than 60 days using career-job-age.js.
  * 29 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: supply resumeRtf on every approval packet from Resume_Parse.rtf when present beside the packet, else synthesize deterministic valid {\rtf1...} bytes on the fly from application.json via career-resume-rtf.js.
+ * 30 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: treat corpus postings already closed nightly (active = 0) as posting_closed (kept, Moved to Removed) with no second site read in approve(), start(), and goOn(); verify open/closed posting status inside goOn() (both direct and batch) so resumed runs whose posting closed stop without reopening tabs; forward `missing` on profile_incomplete, expose record contact on savedView(), and add POST /apply-contact to save validated name/email via `resume base-patch` and queue document regeneration cleanly.
  */
 'use strict';
 const {Router}=require('express'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -53,6 +54,18 @@ const DONE=['applied','interview','offer','rejected'],MAX_DOCUMENT=350000,MAX_RE
 const LIMITS={wall_ms:2*60*60*1000,output_tokens:16000,artifact_bytes:12*1024*1024};
 const PROMPT='Run only the approved browser-task.json form run on the person’s own Chrome. Enter only the approved values, stop at the employer’s Review page and never press Submit.';
 const fail=(code,message,status=409)=>{throw new queue.SubmissionError(code,message,status);};
+/** Close a confirmed-inactive or employer-gone posting before approving/starting/resuming, keeping store writes and stopping the run when supplied. */
+async function closeOrGate(sub,dir,row,postingFn,onClose){
+ if(!row||DONE.includes(row.status))return null;
+ if(!row.active){
+  postingCheck.close(sub,dir,row.id,Date.now());
+  onClose?.(row);
+  const error=new queue.SubmissionError('posting_closed',postingCheck.CLOSED,409);error.kept=true;throw error;
+ }
+ if(!postingFn)return null;
+ try{return await postingFn(row);}
+ catch(error){if(error?.code==='posting_closed')onClose?.(row);throw error;}
+}
 
 function contained(name,dir,limit=MAX_DOCUMENT){
  const file=typeof name==='string'&&name&&resolveContainedRegularFile(name,dir);if(!file)return null;
@@ -158,7 +171,9 @@ async function approve(dir,sub,body,{waitMs,by,posting}={}){
  if(Object.keys(body||{}).some(key=>!['postingId','packetDigest','approved'].includes(key)))fail('invalid_request','Only the job and the exact packet you reviewed are accepted.',400);
  // Applications paused: no job is approved, by the person or anything of Career's, before anything else is read.
  paused.assertOff(dir);
- const found=await material(sub,Number(body?.postingId));
+ const id=Number(body?.postingId),pre=postingRow(sub,id);
+ if(pre&&!pre.active&&!DONE.includes(pre.status))await closeOrGate(sub,dir,pre,null);
+ const found=await material(sub,id);
  if(jobAge.isArchivedByAge(found.posting))fail(jobAge.ARCHIVED_BY_AGE_CODE,jobAge.ARCHIVED_BY_AGE_MESSAGE,410);
  const built=packet.build(found);
  if(body.approved!==true||body.packetDigest!==built.packetDigest)fail('packet_review_required','Review this job, its documents and the facts Career may type before approving.',428);
@@ -226,7 +241,11 @@ function assertNotArchivedByAge(sub,postingId){
 }
 async function start(dir,id,tickets,sub){
  const run=runs.get(dir,id),attempt=run.attempts.at(-1);
- if(!attempt?.workId){paused.assertOff(dir);assertNotArchivedByAge(sub,run.postingId);}
+ if(!attempt?.workId){
+  paused.assertOff(dir);assertNotArchivedByAge(sub,run.postingId);
+  const row=Number.isSafeInteger(run.postingId)&&run.postingId>=1?postingRow(sub,run.postingId):null;
+  await closeOrGate(sub,dir,row,null,r=>runs.update(dir,id,{status:'stopped',reason:postingCheck.said(r.title)}));
+ }
  if(!attempt)fail('input_unavailable','The approved input is unavailable.');
  if(attempt.workId||['submitted','stopped','not_seen'].includes(run.status))return {ok:true,run:runs.publicRun(run)};
  if(!run.nativeTicketId)fail('ticket_not_bound','Save the application ticket before starting.');
@@ -259,18 +278,21 @@ const REPLACED_RUN='This application was replaced by a newer approval of the job
  * A run a newer approval replaced never goes on: its documents are not the ones approved last, and none goes on while
  * Applications paused is on. @returns {Promise<object>}
  */
-async function goOn(dir,id,tickets,sub){
+async function goOn(dir,id,tickets,sub,{posting}={}){
  const run=runs.get(dir,id),last=run.attempts.at(-1);
  if(run.replacedBy)fail('run_replaced',REPLACED_RUN);
  paused.assertOff(dir);
  assertNotArchivedByAge(sub,run.postingId);
- if(last&&!last.workId&&run.status==='approved'){
+ const fresh=Boolean(last&&!last.workId&&run.status==='approved');
+ if(!fresh&&(!['paused','failed'].includes(run.status)||!last?.workId))fail('run_not_paused','This application is not paused.');
+ if(Date.parse(run.expiresAt)<=Date.now())fail('approval_expired','This approval ended. Review the application again.');
+ const row=Number.isSafeInteger(run.postingId)&&run.postingId>=1?postingRow(sub,run.postingId):null;
+ await closeOrGate(sub,dir,row,posting,r=>runs.update(dir,id,{status:'stopped',reason:postingCheck.said(r.title)}));
+ if(fresh){
   // A refused start (no Job Apply computer chosen) fails the run's ticket in the kernel: a fresh ticket carries the same approved input.
   if(run.nativeTicketId&&await ticketEnded(tickets,run.nativeTicketId)){runs.update(dir,id,{nativeTicketId:null});await bind(dir,id,tickets,sub);return startAfterWrite(dir,id,tickets,sub);}
   return start(dir,id,tickets,sub);
  }
- if(!['paused','failed'].includes(run.status)||!last?.workId)fail('run_not_paused','This application is not paused.');
- if(Date.parse(run.expiresAt)<=Date.now())fail('approval_expired','This approval ended. Review the application again.');
  const {requestDigest,...bound}=runs.snapshot(dir,id,last.n),next={...bound,attempt:last.n+1};
  runs.publish(dir,id,{...next,requestDigest:queue.jsonDigest(next)});runs.update(dir,id,{status:'approved',reason:''});
  return startAfterWrite(dir,id,tickets,sub);
@@ -316,10 +338,68 @@ function registerEvidence(router,run){
   sendPicture(res,dir,saved.confirmationFile,saved.confirmationSha256);
  }));
 }
-/** @description Saved answers as the page reads them, with what Apply for me's last step did while it is on. */
+/** @description Saved answers as the page reads them, with what Apply for me's last step did and contact from career_db.json. */
+const VALID_EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/,CONTACT_BECAUSE='Writing again: your name or email was updated on your record.';
+function readContact(dir){
+ try{const prof=json(path.join(dir,'career_db.json'),dir)?.profile||{};return {name:String(prof.name||'').trim(),email:String(prof.email||'').trim()};}
+ catch{return {name:'',email:''};}
+}
 function savedView(dir){
  const saved=answers.read(dir);
- return {...saved,applyForMe:{...saved.applyForMe,last:forMeStep.status(dir)}};
+ return {...saved,applyForMe:{...saved.applyForMe,last:forMeStep.status(dir)},contact:readContact(dir)};
+}
+function contactEdits(body,current){
+ if(!body||typeof body!=='object'||Array.isArray(body))fail('contact_invalid','Give your name, your email, or both, as text.',400);
+ const keys=Object.keys(body);
+ if(keys.some(key=>!['postingId','name','email'].includes(key))||!['name','email'].some(key=>key in body))fail('contact_invalid','Give your name, your email, or both, as text.',400);
+ const postingId=body.postingId===undefined?null:Number(body.postingId);
+ if(postingId!==null&&(!Number.isSafeInteger(postingId)||postingId<1))fail('invalid_posting','Select one job.',400);
+ const edits=[];
+ if('name' in body){
+  if(typeof body.name!=='string'||/[\x00-\x1f\x7f]/.test(body.name))fail('contact_invalid','Write your full name.',400);
+  const v=body.name.trim();if(!v)fail('contact_invalid','Write your full name.',400);
+  if(v.length>120)fail('contact_invalid','That name is too long.',400);
+  edits.push({op:'set',field:'name',before:String(current.name||''),value:v});
+ }
+ if('email' in body){
+  if(typeof body.email!=='string'||/[\x00-\x1f\x7f]/.test(body.email))fail('contact_invalid','Write your email.',400);
+  const v=body.email.trim();if(!v)fail('contact_invalid','Write your email.',400);
+  if(v.length>254)fail('contact_invalid','That email address is too long.',400);
+  if(!VALID_EMAIL.test(v))fail('contact_invalid','Give an email address like name@example.com.',400);
+  edits.push({op:'set',field:'email',before:String(current.email||''),value:v});
+ }
+ return {postingId,edits};
+}
+async function queueAfterContact(sub,dir,postingId,changed,since){
+ if(!postingId)return {queued:false};
+ const row=postingRow(sub,postingId);
+ if(!row||!row.resume_path||DONE.includes(row.status))return {queued:false};
+ const file=resolveContainedRegularFile(row.resume_path,dir),folder=file?path.dirname(file):null;
+ const rec=folder?json(path.join(folder,'application.json'),dir):null,careerDb=json(path.join(dir,'career_db.json'),dir)||{};
+ const needsContact=rec&&documentsCheck.contactProblems(rec.profile_snapshot,careerDb).length>0;
+ if(!changed&&!needsContact)return {queued:false};
+ try{
+  const made=await regenRoutes.queueBecause(sub,dir,[postingId],CONTACT_BECAUSE);
+  const mine=(made?.refused||[]).find(item=>Number(item.postingId)===postingId);
+  const queued=Number(made?.added)>0||mine?.code==='already_queued';
+  return {queued,since,because:CONTACT_BECAUSE,...(!queued&&mine?.why?{refusedWhy:mine.why}:{})};
+ }catch(error){logger.error({err:error,postingId},'contact regeneration queueing failed');return {queued:false,refusedWhy:error.message};}
+}
+async function saveContact(ctx,dir,sub,body){
+ const file=path.join(dir,'career_db.json');
+ if(!fs.existsSync(file))fail('no_data','Upload or create your main résumé first.',404);
+ const rawText=fs.readFileSync(file,'utf8'),revision=crypto.createHash('sha256').update(rawText,'utf8').digest('hex');
+ let current={};try{current=JSON.parse(rawText)?.profile||{};}catch{fail('record_unreadable','Your record could not be read.',503);}
+ const {postingId,edits}=contactEdits(body,current);
+ const result=await runCareerCliAwait(ctx.pool,sub,['resume','base-patch'],{CH_RESUME_DOC:JSON.stringify({revision,edits})});
+ const startIdx=String(result.out||'').indexOf('{');let parsed=null;
+ try{parsed=startIdx>=0?JSON.parse(String(result.out).slice(startIdx)):null;}catch{parsed=null;}
+ if(!result.ok||parsed?.ok!==true){
+  if(parsed?.error==='master_changed')fail('master_changed',parsed.message||'Your main résumé changed while saving. Open the job again before saving.');
+  fail('contact_invalid',parsed?.message||parsed?.error||'Could not save your name and email.',400);
+ }
+ const since=new Date().toISOString(),queued=await queueAfterContact(sub,dir,postingId,Boolean(parsed.changed),since);
+ return {ok:true,changed:Boolean(parsed.changed),contact:readContact(dir),hold:savedView(dir),...queued};
 }
 function registerAnswers(router,run){
  router.get('/saved-answers-ui',createCareerToolFileHandler('career-saved-answers.html'));
@@ -364,47 +444,24 @@ function registerSettle(router,run){
  * person and reads or writes only their own store. @param {object} ctx The package context (ticketService, pool).
  * @returns {import('express').Router}
  */
-function createCareerApplyRoutes(ctx){
- registerCareerAuthorization(ctx);
- const router=Router();
- const persons=(sub,dir,ids)=>recordPerson.forJobs(sub,dir,ids,{profile:loadAutofillProfile,posting:postingRow,home:homeOf});
- // Every approval also asks Career's specialist to read the record for the questions its form is likely to ask; it starts
- // before the answer goes back (a background run is kept alive only from inside its request) and never fails the approval.
- // Every approval, the person's own or a list's, first has Career read the employer's posting (career-posting-check.js).
- // A list hands in its allowance of time for those reads (options.postingAllowance).
- const approveAndRead=async(dir,sub,body,options)=>{
-  const answer=await approve(dir,sub,body,{...options,posting:row=>postingCheck.gate(ctx,{sub,dir,row,allowance:options?.postingAllowance})});
-  try{await answersReview.readForApproval(ctx,sub,dir,Number(body?.postingId),{persons});}catch(error){logger.error({err:error},'questions not read for an approval');}
-  return answer;
- };
- const run=handler=>async(req,res)=>{
-  res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
-  const sub=callerSub(req);if(!sub)return res.status(401).json({error:'unauthorized'});
-  try{await handler(req,res,sub,userPaths(sub).userDir);}
-  catch(error){
-   const known=error instanceof queue.SubmissionError||error instanceof drafts.DraftError;
-   if(!known)logger.error({err:error,path:req.path},'assisted application request failed');
-   // A refusal whose writes are the person's (error.kept) is answered under 400 with the refusal in the body: the kernel
-   // drops every store write of a request it answers 400 or above. The pages read {ok:false, refused:true} as a refusal.
-   if(known&&error.kept)return res.json({ok:false,refused:true,error:error.message,code:error.code,...(error.documents?{documents:error.documents}:{})});
-   res.status(known?error.status:503).json({error:known?error.message:'Assisted application service unavailable. Check this application before trying again.',code:error.code||'apply_unavailable'});
-  }
- };
+function registerRunRoutes(router,run,ctx,approveAndRead,goOnAndRead){
+ const empty=req=>{if(Object.keys(req.body||{}).length)fail('invalid_request','Select only this application.',400);};
  router.get('/apply-review/:postingId',run(async(req,res,sub)=>res.json(packet.review(await material(sub,Number(req.params.postingId))))));
  router.post('/apply-runs',run(async(req,res,sub,dir)=>{
   try{res.json(await approveAndRead(dir,sub,req.body||{}));}
   catch(error){
-   // The documents check's refusal as this page says it: it names the job, and says when to press again.
    if(error?.documents){const job=String(postingRow(sub,Number(req.body?.postingId))?.title||'');error.documents={...error.documents,job};error.message=documentsCheck.said(error.documents,job);}
-   // A posting the employer's site no longer serves, as this page says it: it names the job.
    if(error?.code==='posting_closed')error.message=postingCheck.said(postingRow(sub,Number(req.body?.postingId))?.title);
    throw error;
   }
  }));
- const empty=req=>{if(Object.keys(req.body||{}).length)fail('invalid_request','Select only this application.',400);};
  router.post('/apply-runs/:id/bind',run(async(req,res,sub,dir)=>{empty(req);res.json(await bind(dir,req.params.id,ctx.ticketService,sub));}));
  router.post('/apply-runs/:id/start',run(async(req,res,sub,dir)=>{empty(req);res.json(await start(dir,req.params.id,ctx.ticketService,sub));}));
- router.post('/apply-runs/:id/go-on',run(async(req,res,sub,dir)=>{empty(req);res.json(await goOn(dir,req.params.id,ctx.ticketService,sub));}));
+ router.post('/apply-runs/:id/go-on',run(async(req,res,sub,dir)=>{
+  empty(req);
+  try{res.json(await goOnAndRead(dir,req.params.id,ctx.ticketService,sub));}
+  catch(error){if(error?.code==='posting_closed')error.message=postingCheck.said(postingRow(sub,runs.get(dir,req.params.id).postingId)?.title);throw error;}
+ }));
  router.post('/apply-runs/:id/sync',run(async(req,res,sub,dir)=>{empty(req);const saved=runs.get(dir,req.params.id);
   res.json({ok:true,run:await applySync.sync(dir,req.params.id,ctx.ticketService,writers(ctx,sub,dir,saved))});}));
  router.post('/apply-runs/:id/kept',run(async(req,res,sub,dir)=>{
@@ -420,8 +477,32 @@ function createCareerApplyRoutes(ctx){
   const person=await recordPerson.forJob(sub,dir,saved.postingId,{profile:loadAutofillProfile,posting:postingRow,home:homeOf});
   res.json({ok:true,answers:questionBank.cardAnswers(dir,saved,body.cards,person)});
  }));
+ router.post('/apply-contact',run(async(req,res,sub,dir)=>res.json(await saveContact(ctx,dir,sub,req.body||{}))));
+}
+function createCareerApplyRoutes(ctx){
+ registerCareerAuthorization(ctx);
+ const router=Router();
+ const persons=(sub,dir,ids)=>recordPerson.forJobs(sub,dir,ids,{profile:loadAutofillProfile,posting:postingRow,home:homeOf});
+ const approveAndRead=async(dir,sub,body,options)=>{
+  const answer=await approve(dir,sub,body,{...options,posting:row=>postingCheck.gate(ctx,{sub,dir,row,allowance:options?.postingAllowance})});
+  try{await answersReview.readForApproval(ctx,sub,dir,Number(body?.postingId),{persons});}catch(error){logger.error({err:error},'questions not read for an approval');}
+  return answer;
+ };
+ const goOnAndRead=(d,id,tickets,s)=>goOn(d,id,tickets,s,{posting:row=>postingCheck.gate(ctx,{sub:s,dir:d,row})});
+ const run=handler=>async(req,res)=>{
+  res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
+  const sub=callerSub(req);if(!sub)return res.status(401).json({error:'unauthorized'});
+  try{await handler(req,res,sub,userPaths(sub).userDir);}
+  catch(error){
+   const known=error instanceof queue.SubmissionError||error instanceof drafts.DraftError;
+   if(!known)logger.error({err:error,path:req.path},'assisted application request failed');
+   if(known&&error.kept)return res.json({ok:false,refused:true,error:error.message,code:error.code,...(error.documents?{documents:error.documents}:{})});
+   res.status(known?error.status:503).json({error:known?error.message:'Assisted application service unavailable. Check this application before trying again.',code:error.code||'apply_unavailable',...(known&&Array.isArray(error.missing)?{missing:error.missing}:{})});
+  }
+ };
+ registerRunRoutes(router,run,ctx,approveAndRead,goOnAndRead);
  registerEvidence(router,run);registerAnswers(router,run);registerCodes(router,run);registerSettle(router,run);
- batchRoutes.register(router,run,{ctx,approve:approveAndRead,bind,start,goOn,writers,postingRow,material,refresh:refreshAnswers,documents:checkDocuments,engineBusy:answersReview.engineBusy,
+ batchRoutes.register(router,run,{ctx,approve:approveAndRead,bind,start,goOn:goOnAndRead,writers,postingRow,material,refresh:refreshAnswers,documents:checkDocuments,engineBusy:answersReview.engineBusy,
   questionsHeld:(sub,dir,ids)=>answersReview.heldJobs(sub,dir,{persons},ids)});
  didntGoThrough.register(router,{wallMs:LIMITS.wall_ms});
  answersReview.register(router,run,{ctx,approve:approveAndRead,material,postingRow,persons});

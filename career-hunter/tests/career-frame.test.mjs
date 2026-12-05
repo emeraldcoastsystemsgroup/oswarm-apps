@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: cover parentDedicatedApp, isCareerIframeSrc, syncDedicatedHost, ensureDedicatedObserver, dedicated teardown on pagehide, #f3f5f8 host surface rules, applyOfficeSkin, and direct native/cockpit navigation hooks.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Exercise the host contract for dedicated and borrowed Career pages.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01: Recruiters is its own section of the bar, next to My jobs (was under Profile & contacts).
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Both host shells yield their retired rail to the shared in-app concierge, scoped only to the exact Career frame.
@@ -162,6 +163,105 @@ test('Career takes over only an explicitly dedicated cockpit or native applicati
   assert.equal(frame.hostKind(host('', { cockpit: false })), 'other');
   const top = {};
   assert.equal(frame.hostKind({ top, self: top }), 'top');
+  assert.equal(frame.hostKind({ top: {}, self: {}, frameElement: { id: 'active-app-frame' }, parent: { location: { search: '' }, document: { body: { dataset: { appFocus: 'career-hunter' } }, querySelector: () => null } } }), 'native');
+  assert.equal(frame.hostKind({ top: {}, self: {}, frameElement: { id: 'active-app-frame' }, parent: { location: { search: '' }, document: { body: { dataset: { appFocus: 'workspace' } }, querySelector: () => null } } }), 'borrowed');
+});
+
+function fakeHostEnv(search, frameSrc, { native = false, appFocus = '' } = {}) {
+  class FakeMutationObserver { constructor(cb) { this.cb = cb; } observe() {} disconnect() {} }
+  const makeNode = (id, src) => {
+    const attrs = new Map();
+    if (id) attrs.set('id', id);
+    if (src != null) attrs.set('src', src);
+    return {
+      id: id || '', style: { removeProperty() {} },
+      setAttribute(k, v) { attrs.set(k, String(v)); }, getAttribute(k) { return attrs.get(k) ?? null; },
+      hasAttribute(k) { return attrs.has(k); }, removeAttribute(k) { attrs.delete(k); },
+      contentWindow: { location: { pathname: src || '' } },
+    };
+  };
+  let iframe = makeNode(native ? 'active-app-frame' : '', frameSrc);
+  const makeEl = () => ({ id: '', style: { setProperty() {}, removeProperty() {} }, className: '', classList: { toggle() {} }, innerHTML: '', hidden: false, offsetHeight: 0, textContent: '', attributes: {}, children: [], firstChild: null, querySelector: () => null, querySelectorAll: () => [], insertBefore() {}, appendChild() {}, append() {}, setAttribute() {}, getAttribute: () => null, hasAttribute: () => false, removeAttribute() {}, addEventListener() {}, removeEventListener() {} });
+  const listeners = new Map(), htmlAttrs = new Map();
+  const rootEl = { dataset: {}, hasAttribute: (k) => htmlAttrs.has(k), getAttribute: (k) => htmlAttrs.get(k) ?? null, setAttribute: (k, v) => htmlAttrs.set(k, v), removeAttribute: (k) => htmlAttrs.delete(k), appendChild() {}, style: { setProperty() {}, removeProperty() {} } };
+  const pwin = {
+    location: { search, origin: 'https://app.test' }, MutationObserver: FakeMutationObserver,
+    document: {
+      documentElement: rootEl, head: { appendChild() {} }, body: { dataset: { appFocus } },
+      createElement: makeEl,
+      getElementById: (id) => (native && id === 'active-app-frame' ? iframe : null),
+      querySelector: () => (native ? null : {}),
+      querySelectorAll: (sel) => sel === '.tool-view-container > iframe' ? (native ? [] : [iframe]) : (iframe.hasAttribute('data-career-dedicated') ? [iframe] : []),
+    },
+  };
+  const win = {
+    top: pwin, self: null, parent: pwin, frameElement: iframe,
+    document: { readyState: 'complete', documentElement: rootEl, head: { appendChild() {} }, body: makeEl(), createElement: makeEl, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, removeEventListener() {} },
+    location: { pathname: '/api/career-hunter/home', search: '', origin: 'https://app.test' },
+    fetch: () => Promise.resolve({ ok: false }), AbortSignal,
+    MutationObserver: FakeMutationObserver,
+    addEventListener: (ev, fn) => listeners.set(ev, fn), removeEventListener() {},
+  };
+  win.self = win;
+  return { pwin, win, listeners, getIframe: () => iframe, setIframe: (id, src) => { iframe = makeNode(id, src); } };
+}
+
+test('dedicated host observer stamps swapped Career frames, skips reloads, and clears non-Career or borrowed routes', () => {
+  const { pwin, win, listeners, getIframe, setIframe } = fakeHostEnv('?app=intelligent-career', '/api/career-hunter/home');
+  frame.createFrame(win);
+  assert.equal(getIframe().hasAttribute('data-career-dedicated'), true);
+  assert.ok(pwin.__careerDedicatedObserver, 'parent observer is installed');
+  listeners.get('pagehide')();
+  assert.equal(getIframe().hasAttribute('data-career-dedicated'), true, 'in-Career navigation keeps dedicated flag across pagehide');
+  setIframe('', '/api/career-hunter/board-native');
+  pwin.__careerDedicatedObserver.cb();
+  assert.equal(getIframe().hasAttribute('data-career-dedicated'), true, 'swapped Career frame is stamped synchronously');
+  setIframe('', '/api/portrait-studio/app');
+  pwin.__careerDedicatedObserver.cb();
+  assert.equal(getIframe().hasAttribute('data-career-dedicated'), false, 'non-Career route clears dedicated flag');
+  setIframe('', '/api/career-hunter/downloads-ui');
+  pwin.location.search = '?app=workspace';
+  pwin.__careerDedicatedObserver.cb();
+  assert.equal(getIframe().hasAttribute('data-career-dedicated'), false, 'borrowed workspace never gets dedicated flag');
+  const nativeEnv = fakeHostEnv('?app=career-hunter', '/api/career-hunter/home', { native: true });
+  frame.createFrame(nativeEnv.win);
+  assert.equal(nativeEnv.getIframe().hasAttribute('data-career-dedicated'), true);
+  nativeEnv.getIframe().setAttribute('src', '/api/portrait-studio/app');
+  nativeEnv.listeners.get('pagehide')();
+  assert.equal(nativeEnv.getIframe().hasAttribute('data-career-dedicated'), false, 'leaving for non-Career app clears flag on pagehide');
+});
+
+test('hostStyle paints light #f3f5f8 host frames, Office stays light under Career frame, and navigation wires avoid reloads', () => {
+  const css = frame.hostStyle();
+  assert.match(css, /#surface-viewer-card[^}]*background:#f3f5f8 !important/);
+  assert.match(css, /:is\(\.main-content, \.tool-view-container\)[^}]*background: #f3f5f8 !important/);
+  const office = createRequire(import.meta.url)('../tools/career-resume-office.js');
+  const attrs = new Map([['data-theme', 'midnight']]), headLinks = [];
+  let onCb = null;
+  const fdoc = {
+    URL: 'https://app.test/api/presentations/editor/app',
+    documentElement: { getAttribute: (k) => attrs.get(k) ?? null, setAttribute: (k, v) => attrs.set(k, v) },
+    head: { append: (el) => headLinks.push(el) }, createElement: () => ({}), getElementById: () => headLinks[0] || null,
+  };
+  const win = {
+    document: { documentElement: { hasAttribute: () => true } },
+    MutationObserver: class { constructor(cb) { onCb = cb; } observe() {} disconnect() {} },
+  };
+  const skin = office.applyOfficeSkin(win, { contentDocument: fdoc, addEventListener() {}, removeEventListener() {} });
+  assert.equal(attrs.get('data-career-frame'), 'office');
+  assert.equal(attrs.get('data-theme'), 'light-blue');
+  assert.equal(headLinks[0].href, '/api/career-hunter/static/career-frame.css');
+  attrs.set('data-theme', 'midnight'); onCb();
+  assert.equal(attrs.get('data-theme'), 'light-blue', 'mutation guard restores light-blue immediately');
+  skin.stop();
+  const settings = readFileSync(join(tools, 'career-settings.html'), 'utf8');
+  assert.match(settings, /href="\/api\/career-hunter\/search-ui" data-career-tool="career-search"/);
+  assert.match(settings, /href="\/api\/career-hunter\/companies-admin" data-career-tool="career-companies"/);
+  assert.match(settings, /href="\/api\/career-hunter\/board-native" data-career-tool="career-board"/);
+  const review = readFileSync(join(tools, 'career-answers-review.html'), 'utf8');
+  assert.match(review, /career-job-actions\.js[\s\S]*career-navigation\.js[\s\S]*career-answers-review\.js/);
+  const home = readFileSync(join(tools, 'career-home.html'), 'utf8');
+  assert.match(home, /frame\.kind !== 'cockpit' && frame\.kind !== 'native'/);
 });
 
 test('the cockpit\'s chrome is hidden only while it is showing a Career page', () => {

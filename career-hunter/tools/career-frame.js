@@ -1,6 +1,7 @@
 /**
  * CHANGE LOG
  * 17 | maintainer@emeraldcoastsystemsgroup.com | Keep the host navigation when another workspace borrows a Career page.
+ * 18 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: keep dedicated host framing (`data-career-dedicated`) and `#f3f5f8` surface paint continuously across in-frame navigations and Cockpit/Native `app-navigate` iframe swaps via a parent-scoped `MutationObserver` (no child window closure retained), clearing immediately on leave to non-Career screens or borrowed workspaces.
  * 16 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01 (recruiters sat under Profile & contacts, beside the LinkedIn profile and photo, far from the person's jobs): Recruiters is its own section of the bar, next to My jobs.
  * 15 | maintainer@emeraldcoastsystemsgroup.com | The Job market frame requests the pipeline counts used by its progress chip without counting New matches.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Shared concierge on Career pages and the native shell; hide the retired host rail and its unformatted application bar, while the résumé document keeps its own assistant.
@@ -26,8 +27,10 @@
 
   /** The one door a Career page's changes go through (tools/career-pending-writes.js), loaded before any press. */
   var PENDING_WRITES_PATH = '/api/career-hunter/static/career-pending-writes.js';
+  var HOST_SCRIPT_ID = 'career-frame-host-script';
+  var FRAME_PATH = '/api/career-hunter/static/career-frame.js';
   (function loadPendingWrites(doc) {
-    if (!root || !doc || root.CareerPendingWrites || doc.querySelector('script[src="' + PENDING_WRITES_PATH + '"]')) return;
+    if (!root || !doc || (doc.currentScript && doc.currentScript.id === HOST_SCRIPT_ID) || root.CareerPendingWrites || doc.querySelector('script[src="' + PENDING_WRITES_PATH + '"]')) return;
     var script = doc.createElement('script');
     script.src = PENDING_WRITES_PATH;
     (doc.head || doc.documentElement).appendChild(script);
@@ -220,9 +223,75 @@
       if (!native && !win.parent.document.querySelector('.cockpit-body, #ribbonContainer')) return 'other';
       var params = new URLSearchParams(win.parent.location.search);
       var app = params.get('app') || params.get('profile');
-      if (!PROFILES.includes(app)) return 'borrowed';
+      var focus = native && win.parent.document.body?.dataset?.appFocus || '';
+      if (!PROFILES.includes(app) && !(native && !app && PROFILES.includes(focus))) return 'borrowed';
       return native ? 'native' : 'cockpit';
     } catch (_) { return 'other'; }
+  }
+
+  /** @description Whether the parent window is currently dedicated to Career (not borrowed by another workspace). */
+  function parentDedicatedApp(pwin, isNative) {
+    try {
+      var params = new URLSearchParams(pwin.location.search);
+      var app = params.get('app') || params.get('profile') || '';
+      var focus = isNative && pwin.document && pwin.document.body && pwin.document.body.dataset ? (pwin.document.body.dataset.appFocus || '') : '';
+      return PROFILES.indexOf(app) !== -1 || (isNative && !app && PROFILES.indexOf(focus) !== -1);
+    } catch (_) { return false; }
+  }
+
+  /** @description Whether a host iframe is currently loading or showing a Career route. */
+  function isCareerIframeSrc(frame, isNative) {
+    var src = String(frame && frame.getAttribute ? (frame.getAttribute('src') || '') : '').trim();
+    if (src.indexOf(OWN_PREFIX) === 0) return true;
+    if (src && src !== 'about:blank') return false;
+    if (!isNative) return false;
+    try {
+      var path = String(frame.contentWindow && frame.contentWindow.location && frame.contentWindow.location.pathname || '');
+      return !path || path === 'blank' || path.indexOf(OWN_PREFIX) === 0;
+    } catch (_) { return true; }
+  }
+
+  /** @description Clear Career host dedication and inset properties when the parent leaves Career. */
+  function clearDedicatedHost(pdoc) {
+    var rootEl = pdoc && pdoc.documentElement;
+    if (pdoc && pdoc.querySelectorAll) {
+      var list = pdoc.querySelectorAll('iframe[data-career-dedicated]');
+      for (var i = 0; i < list.length; i++) list[i].removeAttribute('data-career-dedicated');
+    }
+    if (rootEl && rootEl.hasAttribute && rootEl.hasAttribute('data-career-inset')) {
+      rootEl.style.removeProperty('--oshal-app-bottom-inset');
+      rootEl.removeAttribute('data-career-inset');
+    }
+  }
+
+  /** @description Synchronously stamp or clear `data-career-dedicated` on parent iframes using only `pwin` references. */
+  function syncDedicatedHost(pwin) {
+    try {
+      var pdoc = pwin && pwin.document;
+      if (!pdoc) return;
+      var nativeFrame = pdoc.getElementById ? pdoc.getElementById('active-app-frame') : null;
+      var isNative = Boolean(nativeFrame);
+      if (!parentDedicatedApp(pwin, isNative)) { clearDedicatedHost(pdoc); return; }
+      var frames = isNative ? [nativeFrame] : (pdoc.querySelectorAll ? Array.prototype.slice.call(pdoc.querySelectorAll('.tool-view-container > iframe')) : []);
+      for (var i = 0; i < frames.length; i++) {
+        if (isCareerIframeSrc(frames[i], isNative)) frames[i].setAttribute('data-career-dedicated', '');
+        else frames[i].removeAttribute('data-career-dedicated');
+      }
+    } catch (_) { /* host unreadable */ }
+  }
+
+  /** @description Install a single idempotent observer on `pwin.document.body` inside `pwin`'s own live realm when loaded via host script. */
+  function ensureDedicatedObserver(pwin, forceHost) {
+    if (!pwin || typeof pwin.MutationObserver !== 'function' || !pwin.document || !pwin.document.body) return;
+    if (pwin.__careerDedicatedObserver) {
+      if (!forceHost || pwin.__careerDedicatedObserverRealm === 'host') { syncDedicatedHost(pwin); return; }
+      pwin.__careerDedicatedObserver.disconnect();
+    }
+    var observer = new pwin.MutationObserver(function () { syncDedicatedHost(pwin); });
+    observer.observe(pwin.document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'id', 'data-app-focus'] });
+    pwin.__careerDedicatedObserver = observer;
+    pwin.__careerDedicatedObserverRealm = (pwin === root && forceHost) ? 'host' : 'child';
+    syncDedicatedHost(pwin);
   }
 
   /**
@@ -277,10 +346,12 @@
       '.zen-exit-btn', '#workspaceNavigation', '#workspaceNavigationMore'];
     var native = 'body:has(#active-app-frame[data-career-dedicated])';
     var nativeStyle = native + ' :is(#active-app-concierge, .app-focus-bar, #active-app-tools) { display:none !important; } ' +
-      native + ' #surface-viewer-card { border:0 !important; border-radius:0 !important; box-shadow:none !important; margin:0 !important; } ';
+      native + ' #surface-viewer-card { border:0 !important; border-radius:0 !important; box-shadow:none !important; margin:0 !important; background:#f3f5f8 !important; } ' +
+      native + ' #active-app-frame[data-career-dedicated] { background:#f3f5f8 !important; } ';
     return nativeStyle + hidden.map(function (selector) { return showing + ' ' + selector; }).join(', ') + ' { display: none !important; } ' +
       showing + ' .cockpit-body { padding: 0 !important; gap: 0 !important; height: 100vh !important; height: 100dvh !important; } ' +
-      showing + ' :is(.main-content, .tool-view-container) { border: none !important; border-radius: 0 !important; margin: 0 !important; padding: 0 !important; height: 100% !important; width: 100% !important; } ' +
+      showing + ' :is(.main-content, .tool-view-container) { border: none !important; border-radius: 0 !important; margin: 0 !important; padding: 0 !important; height: 100% !important; width: 100% !important; background: #f3f5f8 !important; } ' +
+      showing + ' .tool-view-container > iframe[data-career-dedicated] { background: #f3f5f8 !important; } ' +
       showing + ' > .visitor-back { bottom: calc(12px + var(--oshal-app-bottom-inset, 0px) + env(safe-area-inset-bottom, 0px)) !important; }';
   }
 
@@ -353,10 +424,17 @@
         var host = w.parent.document;
         w.frameElement.setAttribute('data-career-dedicated', '');
         host.title = BRAND;
-        if (host.getElementById(HOST_STYLE_ID) || !host.head) return;
-        var style = host.createElement('style');
-        style.id = HOST_STYLE_ID; style.textContent = hostStyle();
-        host.head.appendChild(style);
+        if (!host.getElementById(HOST_STYLE_ID) && host.head) {
+          var style = host.createElement('style');
+          style.id = HOST_STYLE_ID; style.textContent = hostStyle();
+          host.head.appendChild(style);
+        }
+        ensureDedicatedObserver(w.parent);
+        if (!host.getElementById(HOST_SCRIPT_ID) && host.head) {
+          var hostScript = host.createElement('script');
+          hostScript.id = HOST_SCRIPT_ID; hostScript.src = FRAME_PATH;
+          host.head.appendChild(hostScript);
+        }
       } catch (_) { /* a host this page cannot read keeps its own chrome */ }
     }
 
@@ -485,8 +563,10 @@
       disposed = true;
       if (kind !== 'cockpit' && kind !== 'native') return;
       try {
-        var host = w.parent.document.documentElement;
-        w.frameElement?.removeAttribute('data-career-dedicated');
+        var pwin = w.parent, host = pwin.document.documentElement, isNative = Boolean(w.frameElement && w.frameElement.id === 'active-app-frame');
+        if (!parentDedicatedApp(pwin, isNative) || !isCareerIframeSrc(w.frameElement, isNative)) {
+          w.frameElement?.removeAttribute('data-career-dedicated');
+        }
         if (host.hasAttribute('data-career-inset')) { host.style.removeProperty('--oshal-app-bottom-inset'); host.removeAttribute('data-career-inset'); }
       } catch (_) { /* nothing was set */ }
     }
@@ -576,7 +656,11 @@
     return { kind: kind, on: on, load: load, navigate: navigate, open: open, mount: mount, refresh: refresh, entries: function () { return load().then(function (state) { return state.entries; }); } };
   }
 
-  var exported = { esc: esc, strictQuery: strictQuery, viewOf: viewOf, navEntries: navEntries, sections: sections, activeEntry: activeEntry, sideOf: sideOf, isCurrent: isCurrent, isQuiet: isQuiet, hostKind: hostKind, firstName: firstName, roleOf: roleOf, stageChip: stageChip, hostStyle: hostStyle, createFrame: createFrame };
+  if (root && root.document && root.document.currentScript && root.document.currentScript.id === HOST_SCRIPT_ID) {
+    ensureDedicatedObserver(root, true);
+    return;
+  }
+  var exported = { esc: esc, strictQuery: strictQuery, viewOf: viewOf, navEntries: navEntries, sections: sections, activeEntry: activeEntry, sideOf: sideOf, isCurrent: isCurrent, isQuiet: isQuiet, hostKind: hostKind, parentDedicatedApp: parentDedicatedApp, isCareerIframeSrc: isCareerIframeSrc, syncDedicatedHost: syncDedicatedHost, ensureDedicatedObserver: ensureDedicatedObserver, firstName: firstName, roleOf: roleOf, stageChip: stageChip, hostStyle: hostStyle, createFrame: createFrame };
   if (root && root.document && !root.CareerFrame) root.CareerFrame = Object.assign(createFrame(root), exported);
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
 })(typeof window !== 'undefined' ? window : null);

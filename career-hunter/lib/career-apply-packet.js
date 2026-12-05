@@ -16,6 +16,7 @@
  * 15 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7: a site's rules carry no decline wordings (career-apply-sites.js), and withAnswers() leaves out the `decline` list an approval made before then carried, so a job approved into Fill in several before 1.80.7 is approved again without it before its first start (the kernel chose a site's decline option for every self-identification question the person had not answered). A task whose rules hold none is the task it was, with its digest. A standing self-identification answer of Prefer not to say is no fact, like a blank one.
  * 16 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.12 (Lithic's "What did you get when you cracked the code?"): a check that a person is applying is never answered from Saved answers, so the task's answers leave out a saved or kept answer to one (career-answers-check.js: a check that a person is human, or a challenge to find or crack a hidden code or a puzzle "to continue"), wherever it was kept from (a card's Keep). The form's question then waits for the person, as every check does.
  * 17 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: support optional resume-rtf document (application/rtf, {\rtf magic) for Autofill with Resume, carry recorded role location and tailored résumé bullets (falling back to careerDb deliverables) on packetRoles, and carry bounded languages (<=10, only when recorded) and skills (<=15 unique, from résumé skills falling back to careerDb) on task, withAnswers(), input() and review().
+ * 18 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: include `missing` (`['name']`, `['email']`, or both) on the profile_incomplete refusal so step 3 · Send asks the person for only what their record lacks.
  */
 'use strict';
 const queue=require('./career-submission-queue'),roles=require('./career-resume-roles'),sites=require('./career-apply-sites'),flagsOf=require('./career-apply-flags'),helpOf=require('./career-apply-help');
@@ -245,7 +246,8 @@ function build(material){
  if(material.coverPdf)documents.push(document('cover-pdf',posting,material.coverPdf));
  if(material.resumeRtf!==undefined&&material.resumeRtf!==null)documents.push(document('resume-rtf',posting,material.resumeRtf));
  const known=facts(material.profile,material.standing),employer=text(posting.company);if(employer)known[POSTING_SLOT]=employer;
- if(!known.email||!(known['name.first']||known['name.full']))fail('profile_incomplete','Add your name and email to your record before Career fills in a form.');
+ const missing=[...((known['name.first']||known['name.full'])?[]:['name']),...(known.email?[]:['email'])];
+ if(missing.length)throw Object.assign(new queue.SubmissionError('profile_incomplete','Add your name and email to your record before Career fills in a form.',409),{missing});
  const {roles:list,links}=packetRoles(material.resume,material.careerDb);
  // The employer he works for now (the role with no end, else the latest on this résumé), for a form's Current company.
  const current=list.find(role=>!role.end)||list[0];if(text(current?.employer))known[WORK_SLOT]=text(current.employer);

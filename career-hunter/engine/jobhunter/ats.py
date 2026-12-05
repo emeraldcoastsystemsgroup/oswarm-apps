@@ -13,6 +13,7 @@ Normalized posting dict:
     {ats_job_id, title, location, remote, department, url, description, posted_at}
 """
 # CHANGE LOG
+# 17 | maintainer@emeraldcoastsystemsgroup.com | Resolve untitled Workday rows against posting detail so confirmed 404/unposted phantoms do not leave a whole board stuck on invalid_feed_rows, while scoping search retries per pass and leaving HTTP 403 and unconfirmed blank titles unclosed.
 # 16 | maintainer@emeraldcoastsystemsgroup.com | Recover missing rows from shifted Workday pages and resume completed facet searches after an interrupted native ingest.
 # 15 | maintainer@emeraldcoastsystemsgroup.com | Split provider readers into bounded modules while retaining the registry and public reader names.
 # 14 | maintainer@emeraldcoastsystemsgroup.com | Register the ManpowerGroup reader (Experis, Manpower), kept in listed_boards with the listed boards.
@@ -60,6 +61,35 @@ WORKDAY_CAP = 2000
 WORKDAY_MAX_REQUESTS = 4000  # Room for the largest board seen, Accenture's 41,000 jobs at 20 a page.
 WORKDAY_MAX_DEPTH = 5
 WORKDAY_COVERAGE = 0.995     # Jobs open and close during a walk that can take most of an hour.
+WORKDAY_UNTITLED_CAP = 25
+
+
+def _resolve_untitled_workday(cxs_base, row):
+    """Confirm an untitled Workday search row against CXS detail: 'drop' only when 404/410 or posted=False."""
+    path = row.get("ats_job_id") or ""
+    if not cxs_base or not isinstance(path, str) or not path.startswith("/"):
+        return "keep"
+    try:
+        r = http.get_once(f"{cxs_base}{path}", allow_redirects=False)
+    except Exception:
+        return "keep"
+    if r.status_code in (404, 410):
+        return "drop"
+    if r.status_code != 200:
+        return "keep"
+    try:
+        info = (r.json() or {}).get("jobPostingInfo") or {}
+    except ValueError:
+        return "keep"
+    if info.get("posted") is False:
+        return "drop"
+    title = (info.get("title") or "").strip()
+    if title:
+        row["title"] = title
+        row["remote"] = _looks_remote(row.get("location"), title)
+        if not row.get("location") and info.get("location"):
+            row["location"] = info.get("location")
+    return "keep"
 
 
 def _workday_facets(facets):
@@ -112,9 +142,10 @@ def _workday_split(facets, applied, size):
 class _WorkdayWalk:
     """One pull of one board: every job once, and the first reason it cannot be proven whole."""
 
-    def __init__(self, cxs, to_row):
-        self.cxs, self.to_row = cxs, to_row
+    def __init__(self, cxs, to_row, cxs_base=None):
+        self.cxs, self.to_row, self.cxs_base = cxs, to_row, cxs_base
         self.jobs, self.requests, self.expected, self.reason = {}, 0, 0, None
+        self.untitled_checks = 0
         self.progress = Progress(cxs)
 
     def _fail(self, reason):
@@ -155,40 +186,58 @@ class _WorkdayWalk:
                 self._fail("page_limit_reached")
         return self._window(data, applied, total)
 
+    def _attempt(self, data, applied, total):
+        """Walk one Workday window pass; returns (seen, repeated, dropped, aborted)."""
+        seen, repeated, dropped, offset = {}, False, 0, 0
+        while True:
+            jobs = data.get("jobPostings", [])
+            if not jobs:
+                return seen, repeated, dropped, False
+            for job in jobs:
+                row = self.to_row(job)
+                if not (row.get("title") or "").strip() and self.untitled_checks < WORKDAY_UNTITLED_CAP:
+                    self.untitled_checks += 1
+                    if _resolve_untitled_workday(self.cxs_base, row) == "drop":
+                        dropped += 1
+                        continue
+                repeated |= row["ats_job_id"] in seen
+                seen[row["ats_job_id"]] = row
+                self.jobs.setdefault(row["ats_job_id"], row)
+            offset += len(jobs)
+            if offset > total:
+                self._fail("invalid_feed_rows")
+                return seen, repeated, dropped, True
+            if total and offset >= total:
+                return seen, repeated, dropped, False
+            data = self._page(applied, offset)
+            if data is None:
+                return seen, repeated, dropped, None
+
     def _window(self, data, applied, total):
         saved = self.progress.get(applied, total)
         if saved:
             self.jobs.update((row["ats_job_id"], row) for row in saved)
             return True
-        seen, repeated = {}, False
+        prior_keys = set(self.jobs)
+        seen, repeated, dropped = {}, False, 0
         for attempt in range(3):
-            offset = 0
-            while True:
-                jobs = data.get("jobPostings", [])
-                if not jobs:
-                    break
-                for job in jobs:
-                    row = self.to_row(job)
-                    repeated |= row["ats_job_id"] in seen
-                    seen[row["ats_job_id"]] = row
-                    self.jobs.setdefault(row["ats_job_id"], row)
-                offset += len(jobs)
-                if offset > total:
-                    self._fail("invalid_feed_rows")
-                    return True
-                if total and offset >= total:
-                    break
-                data = self._page(applied, offset)
-                if data is None:
-                    return False
-            if len(seen) >= total or attempt == 2:
+            seen, repeated, dropped, aborted = self._attempt(data, applied, total)
+            if aborted is None:
+                return False
+            if aborted:
+                return True
+            if len(seen) + dropped >= total or attempt == 2:
                 break
+            for key in set(seen) - prior_keys:
+                self.jobs.pop(key, None)
             data = self._page(applied, 0)
             if data is None:
                 return False
-            if (data.get("total") or 0) != total:
+            new_total = data.get("total") or 0
+            if not new_total or new_total >= WORKDAY_CAP:
                 break
-        if len(seen) != total:
+            total = new_total
+        if len(seen) + dropped != total:
             self._fail("invalid_feed_rows" if repeated else "pagination_incomplete")
         elif total < WORKDAY_CAP:
             self.progress.keep(applied, list(seen.values()))
@@ -231,7 +280,8 @@ class Workday:
                 "posted_at": j.get("postedOn"),
             }
 
-        walk = _WorkdayWalk(f"{base}/wday/cxs/{tenant}/{site}/jobs", to_row)
+        cxs_base = f"{base}/wday/cxs/{tenant}/{site}"
+        walk = _WorkdayWalk(f"{cxs_base}/jobs", to_row, cxs_base=cxs_base)
         walk.read({})
         return walk.feed()
 

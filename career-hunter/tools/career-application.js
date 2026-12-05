@@ -37,6 +37,8 @@
  * 35 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner, 2026-12-04: "it opens like 10 jobs in 10 tabs. some of them are no longer there. if they are no longer there then we should archive the job or classify it as closed"): an Approve and start refused with posting_closed (Career read the employer's posting before approving and its site answered that the job is gone, lib/career-posting-check.js) closes the approval, reads the job again and says the refusal, which names the job; the Send step's Fill it in on my Chrome card then says the posting is no longer open and offers nothing to press (closedPosting, for a job in Removed with that note; a job the person put back is offered as before and is read again). When the approval answered that Career could not read the posting, the run opens as before and one line under it says so (postingNote, for that run, while the page is open).
  * 36 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner's design, 2026-12-04): Step 3 · Send says Career applies from <computer name> on the Fill it in on my Chrome card, with Change computer. Change computer reads the kernel's list again and opens the person's connected computers under the line; Use saves the pick with the kernel's own PUT (CareerApplyReady.choose), says Career applies from <name> now, and opens no approval; Keep closes the list. A first pick, when none was chosen, still goes on to the approval as before.
  * 37 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: use the platform-labeled computer name in the apply-device toast and Send/approval labels, and show the job's posted age (job.posted_age_label with fallback from job.posted_date or job.first_seen_at) in the application header.
+ * 38 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: when Go on (assist-go-on) is refused with posting_closed, refresh the stopped run and Removed posting state so the Send card shows the closed notice with no reopen or tab launch.
+ * 39 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: handle profile_incomplete (`missing`) in Fill it in on my Chrome by showing #assistContactForm, saving validated name/email onto career_db.json via CareerApplyReady.saveContact (POST /apply-contact), waiting cleanly through document regeneration (#assistRewrite -> #assistNew), and allowing Change name or email on Approval.
  */
 (()=>{'use strict';const API='/api/career-hunter',params=new URLSearchParams(location.search),id=Number(params.get('application')),root=document.getElementById('application'),message=document.getElementById('message');
  const DONE=new Set(['applied','interview','offer','rejected']),RUNNING=new Set(['queued','claimed','reviewing','submitting']);
@@ -78,10 +80,10 @@
   return String(av?.selectedDeviceName||'').trim();
  }
  let interviewEditing=false;
- let job,bank={entries:[]},resumeState={},draft,revision=0,dirty=false,edits=0,pasted='',step=params.get('step'),kind='resume',suggested=false,saveTimer,saveChain=Promise.resolve(),pollTimer,genStop,leaving=false,reviewPacket=null,availability=null,preparing=false,acting=false,reviewingHeld=false,previewEpoch=0,approving=false,canConnect=false,assistRun=null,assistCards=[],assistPacket=null,assisting=false,assistOther=false,assistTimer,assistShown='',rewrite=null,rewriteTimer,renewed=false,postingNote=null,changing=false,batchPanel=null,hold=null,wantFill=params.get('fill')==='1';
+ let job,bank={entries:[]},resumeState={},draft,revision=0,dirty=false,edits=0,pasted='',step=params.get('step'),kind='resume',suggested=false,saveTimer,saveChain=Promise.resolve(),pollTimer,genStop,leaving=false,reviewPacket=null,availability=null,preparing=false,acting=false,reviewingHeld=false,previewEpoch=0,approving=false,canConnect=false,assistRun=null,assistCards=[],assistPacket=null,assisting=false,assistOther=false,assistTimer,assistShown='',rewrite=null,rewriteTimer,renewed=false,postingNote=null,changing=false,batchPanel=null,hold=null,ask=null,wantFill=params.get('fill')==='1';
  const btn=(text,action,primary=false,extra='')=>`<button type="button" class="btn${primary?' primary':''}" data-action="${action}" ${extra}>${text}</button>`;
  function say(text,error=false){message.textContent=text;message.className=error?'error':'';}
- async function request(path,body){let response;try{response=await fetch(API+path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});}catch{throw Error('Connection interrupted. Your current input is retained. Check this application before trying again.');}const data=await response.json().catch(()=>({}));if(!response.ok){const busy=response.status===409&&data.error==='career_run_in_progress';const error=Error(busy?'Career is working on your account. Your changes are still here. Try saving again when it finishes.':data.error||'Request failed (HTTP '+response.status+').');error.status=response.status;error.code=busy?data.error:data.code;error.careerRunInProgress=busy;throw error;}return data;}
+ async function request(path,body){let response;try{response=await fetch(API+path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});}catch{throw Error('Connection interrupted. Your current input is retained. Check this application before trying again.');}const data=await response.json().catch(()=>({}));if(!response.ok){const busy=response.status===409&&data.error==='career_run_in_progress';const error=Error(busy?'Career is working on your account. Your changes are still here. Try saving again when it finishes.':data.error||'Request failed (HTTP '+response.status+').');error.status=response.status;error.code=busy?data.error:data.code;error.missing=data.missing;error.careerRunInProgress=busy;throw error;}return data;}
  function adopt(value){job=value;const stored=job.application?.draft||{revision:0,guidance:'',experienceIds:job.board?.experienceIds||[],experienceRevision:bank.revision};revision=stored.revision||0;const own=chose(stored),ids=own?[...(stored.experienceIds||[])]:lastChoice();suggested=!own&&ids.length>0;draft={guidance:stored.guidance||'',experienceIds:ids,experienceRevision:bank.revision};dirty=false;}
  /** @description The Other experience entries the person can choose from (archived ones are not offered). @returns {object[]} */
  function offered(){return (bank.entries||[]).filter(entry=>!entry.archived);}
@@ -171,7 +173,7 @@
   if(job.application?.claims?.needsReview)return documents();
   const files=[job.has_resume&&'résumé',job.has_cover&&'cover letter'].filter(Boolean).join(' and '),address=employer();
   const lead=address?'Apply on the employer’s own form with the documents you checked, then tell Career.':'Career has no address for this employer’s form. Find this job on the employer’s site, apply with the documents you checked, then tell Career.';
-  const assist=address&&window.CareerApplyAssist?CareerApplyAssist.offer(availability,hold,closedPosting(),changing):'',stopped=assistRun?.status==='stopped'?`<p class="notice" id="assistStopped">${esc(assistRun.reason||'You stopped Career filling in this form. Nothing was submitted.')}</p>`:'';
+  const assist=address&&window.CareerApplyAssist?CareerApplyAssist.offer(availability,hold,closedPosting(),changing,ask):'',stopped=assistRun?.status==='stopped'?`<p class="notice" id="assistStopped">${esc(assistRun.reason||'You stopped Career filling in this form. Nothing was submitted.')}</p>`:'';
   const form=address?`<a class="btn${/class="btn primary"/.test(assist)?'':' primary'}" id="employerForm" href="${esc(address)}" target="_blank" rel="noopener">Open the employer’s form</a>`:'';
   return `<h2>Send your application</h2>${stopped}${assist}<p class="send-lead">${lead}</p><div class="send-ways">${form}${files?btn('Download '+files,'download',!address):''}${btn('I applied','applied')}</div>${downloadBlock()}<p class="hint" id="downloadLinks" hidden></p>${computerBlock()}<footer class="footer">${btn('← Review documents','documents')}</footer>`;
  }
@@ -259,7 +261,7 @@
   await flush();reviewingHeld=['needs_you','failed'].includes(intent()?.status);await refresh();
   if(job.application?.needsGeneration){step='tailor';render();throw Error('Generate documents for the current draft before sending.');}
   if(job.application?.claims?.needsReview){step='documents';render();say('Check the cover letter before sending it.',true);return;}
-  endRewrite();renewed=false;approving=false;assisting=false;step='review';render();
+  endRewrite();renewed=false;approving=false;assisting=false;ask=null;step='review';render();
   [availability,canConnect,hold]=await Promise.all([readComputer(),CareerSubmit.canConnect().catch(()=>false),readHold()]);
   if(step==='review'&&!approving&&!assisting&&window.CareerApplyAssist?.offer(availability,hold,closedPosting())){render();return;}
   const block=document.getElementById('sendComputer');if(block&&step==='review'&&!approving)block.outerHTML=computerBlock();
@@ -316,6 +318,7 @@
   };
   message.append(' ',retry);
  }
+ root.addEventListener('submit',event=>{if(!event.target.matches('[data-assist-contact]'))return;event.preventDefault();say('');void assistAct('assist-contact-save',event.target).catch(error=>say(error.message,true));});
  root.addEventListener('click',event=>{const tab=event.target.closest('[data-kind]');if(tab){kind=tab.dataset.kind;void preview();return;}const target=event.target.closest('[data-action]'),action=target?.dataset.action;if(!action)return;void act(action,target).catch(error=>say(error.message,true));});
  async function act(action,target){say('');if(action.startsWith('assist'))await assistAct(action,target);else if(action==='record-interview'){interviewEditing=true;render();document.getElementById('interviewAt')?.focus();}
   else if(action==='cancel-interview'){interviewEditing=false;render();}
@@ -410,10 +413,38 @@
   if(assistOn()&&CareerApplyAssist.state(assistRun,assistCards)===assistShown){if(CareerApplyAssist.POLLING.has(assistRun.status))assistTimer=setTimeout(watchAssist,3000);return;}
   render();
  }
+ function focusAsk(key){(document.getElementById('assist-'+(key||ask?.missing?.[0]))||document.querySelector('#assistContactForm input'))?.focus();}
+ /** @description Open Approval review or show inline contact ask if the record lacks name or email. @returns {Promise<void>} */
+ async function openAssist(){
+  await flush();endRewrite();renewed=false;approving=false;assisting=true;assistPacket=null;ask=null;step='review';render();
+  try{[assistPacket,availability]=await Promise.all([request('/apply-review/'+id),readComputer()]);}
+  catch(error){
+   assisting=false;
+   if(error.code==='profile_incomplete'&&window.CareerApplyReady){ask={missing:Array.isArray(error.missing)&&error.missing.length?error.missing:['name','email'],values:{...hold?.contact}};render();focusAsk();return;}
+   render();throw error;
+  }
+  render();
+ }
+ /** @description Save validated contact fields onto career_db.json via POST /apply-contact and follow document regeneration when queued. @returns {Promise<void>} */
+ async function saveAssistContact(){
+  if(acting||!ask)return;
+  const values={},labels={name:'your full name',email:'your email'};
+  for(const key of ask.missing)values[key]=(document.getElementById('assist-'+key)?.value||'').trim();
+  const empty=ask.missing.find(key=>!values[key]);
+  if(empty){ask={...ask,values:{...ask.values,...values},error:`Write ${labels[empty]}.`};render();focusAsk(empty);return;}
+  acting=true;root.querySelectorAll('#sendAssist button').forEach(button=>button.disabled=true);
+  let res;
+  try{res=await CareerApplyReady.saveContact(values,id);hold=res.hold||hold;}
+  catch(error){ask={...ask,values:{...ask.values,...values},error:error.message};render();focusAsk();return;}
+  finally{acting=false;}
+  ask=null;
+  if(res.queued===true){renewed=false;assisting=true;assistPacket=null;step='review';beginRewrite(res.because||'Career is writing the documents again with your contact information.',res.since);return;}
+  if(assistReady()){await openAssist();return;}
+  render();say(res.changed?'Saved to your record.':'No change to your record.');
+ }
  /** @description The assisted application's presses: open the approval, approve and start, Stop, Go on, a card's two answers, the other ways. @returns {Promise<void>} */
  async function assistAct(action,target){
-  if(action==='assist'){await flush();endRewrite();renewed=false;approving=false;assisting=true;assistPacket=null;step='review';render();
-   try{[assistPacket,availability]=await Promise.all([request('/apply-review/'+id),readComputer()]);}catch(error){assisting=false;render();throw error;}render();}
+  if(action==='assist'){await openAssist();}
   else if(action==='assist-approve'){if(acting||!assistPacket)return;acting=true;root.querySelectorAll('button').forEach(button=>button.disabled=true);
    try{assistRun=await CareerApplyAssist.approve(id,assistPacket.packetDigest);postingNote=assistRun.postingNote?{run:assistRun.id,said:assistRun.postingNote}:null;assisting=false;assistOther=false;assistCards=[];render();}
    catch(error){
@@ -425,7 +456,17 @@
     renewed=false;render();throw Error(error.message+(error.approved?' Your approval is kept; check this application before trying again.':error.kept?'':' Career recorded no approval; check this application before trying again.'));}
    finally{acting=false;}}
   else if(action==='assist-stop'){assistRun=await CareerApplyAssist.stop(assistRun);render();say('Stopped. Nothing was submitted.');}
-  else if(action==='assist-go-on'){assistRun=await CareerApplyAssist.goOn(assistRun.id);render();}
+  else if(action==='assist-go-on'){
+   try{assistRun=await CareerApplyAssist.goOn(assistRun.id);render();}
+   catch(error){
+    if(error.code==='posting_closed'){
+     try{assistRun=await CareerApplyAssist.latest(id);}catch{}
+     await refresh().catch(()=>{job={...job,status:'dismissed',board:{...job.board,postingCheck:{state:'closed',at:new Date().toISOString()}}};});
+     render();
+    }
+    throw error;
+   }
+  }
   else if(action==='assist-other'){assistOther=true;await send();}
   else if(action==='assist-change'){availability=await readComputer();changing=true;render();document.getElementById('assistFromList')?.querySelector('button')?.focus();}
   else if(action==='assist-keep'){changing=false;render();}
@@ -439,6 +480,9 @@
   else if(action==='assist-unpause'){if(acting)return;acting=true;target.disabled=true;
    try{hold=await CareerApplyReady.lift();}finally{acting=false;render();}
    if(hold?.on!==true)say(CareerApplyReady.LIFTED);void batchPanel?.refresh();}
+  else if(action==='assist-contact'){assisting=false;assistPacket=null;endRewrite();step='review';ask={missing:['name','email'],values:{...hold?.contact},change:true};render();focusAsk();}
+  else if(action==='assist-contact-cancel'){const reopen=!!ask?.change;ask=null;if(reopen&&assistReady())await openAssist();else render();}
+  else if(action==='assist-contact-save'){await saveAssistContact();}
   else if(action==='assist-answer'){say(await CareerApplyAssist.answer(target.closest('.assist-card')));await watchAssist();}
   else if(action==='assist-on-page'){say(await CareerApplyAssist.onPage(target.dataset.card));await watchAssist();}
  }

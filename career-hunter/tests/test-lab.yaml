@@ -1,4 +1,5 @@
 # 169 | maintainer@emeraldcoastsystemsgroup.com | 1.81.0: register career-job-age-60d (60-day archive across reads, matching, nightly closures, and apply gates plus posted-age labels), career-prepared-date-pages (Prepared column/phone row, earlier-day Generate again marker, and sorting in Chromium), career-answers-bucket (general answer bucket, fast-first-then-smart, any-employer work history, years-in-field from roles, open-review drain), career-answers-dropdowns-pages (verbatim dropdown options, preselected grounded proposal + 1-line reason, ungrounded blank, searchable/multi-select UI in Chromium), career-apply-ready-platform (platform-labeled computer names), and career-settings-apply-device-pages (Career Settings apply-device picker in Chromium).
+# 171 | maintainer@emeraldcoastsystemsgroup.com | 1.81.2: update getting-ready-fill-in, getting-ready-fill-in-live, posting-gone, source-memory, profile-qualification-intake, and bounded-master-edit for Workday untitled 404 settlement, inactive/Go-on posting closure checks, resume email capture, and contact edits on Send; register career-frame-flicker for host framing continuity, AI Office light skin, My résumé zero double-render, and in-frame link navigation.
 # 170 | maintainer@emeraldcoastsystemsgroup.com | 1.81.1: register career-rtf-workday-record (deterministic Resume_Parse.rtf generation in Python and Node fallback, resume-rtf packet attachment and magic validation, role.location and tailored bullets, bounded languages and skills, Workday autofillDocument/Location/School/Languages/Skills rules, and unpadded cover-letter dates).
 # 168 | maintainer@emeraldcoastsystemsgroup.com | 1.80.17: register record-reading (tests/career-answers-analysis.test.mjs with its engine contract tests/career-answers-analysis-contract.py, on made-up people with the model stood in, over Career's real routes and the real reading engine): a quote that is not words of the record, an answer that does not fit its box or list, a decline or filler and a reading of a changed record are refused; the never-lists hold whatever the model answered and cost no model call; direct only when one of the person's own answers states it, anything else an inference; years read by code from the roles; a refresh asks in the background, never while another run holds the store, a question once and at most six a pass; the inference is a one-press draft typed only after approval; a direct answer is answered automatically with the words it came from and carried by the next packet; an approval asks about the question bank, never while Applications paused is on. Every behaviour case is red on 1.80.15.
 # 167 | maintainer@emeraldcoastsystemsgroup.com | 1.80.16: register answers-grouped-by-meaning (tests/career-answers-groups.test.mjs over Career's real routes on made-up people's real stores), apply-quality (tests/career-apply-quality.test.mjs: the quality panel's figures from a fixture store, its labels, and a run the kernel paused at once while the person's alerts are muted) and apply-quality-pages (tests/career-apply-quality-browser.test.mjs: the grouped card on Answers to review and the panel on My jobs in Chromium at 1440x900 and 412x915).
@@ -319,6 +320,7 @@ cases:
     expected:
       - Every recorded item remains reachable under bounded responses and explicit continuation offsets.
       - Conflicts, wrong text, unsupported credentials and invalid edits preserve the original master.
+      - Revision-checked `set` edits for profile `name` and `email` save atomically into `career_db.json`, update `base()` metadata, and reject invalid emails, blank names, wrong `before` values, or stale revisions.
       - Successful edits preserve anchors, qualifications and group metadata with exact backup and audit.
     prerequisites: [runner:node-test, runner:python]
     sideEffects: fixture-write
@@ -1505,6 +1507,7 @@ cases:
       - Per-source attempts, successes, failures and bounded receipts persist; changed source identities invalidate prior validators and hashes.
       - Unchanged bodies are retained, changed nullable fields update, and valid HTTP 304 responses preserve active jobs and reset failure state.
       - Partial, invalid and unconfirmed empty pulls cannot close existing jobs.
+      - Workday untitled search rows drop only on confirmed 404/410/unposted detail (allowing board completion and closure settlement) and recover 200 titles, while HTTP 403 or blank 200 rows never false-close, and search retries recover cleanly when pages shift or close mid-walk.
       - Verified operators can inspect shared sources without a personal resume store; forged privilege claims are refused.
       - Native refresh capability reports installation management instead of acknowledging an unsupported shared writer.
     prerequisites:
@@ -1949,6 +1952,7 @@ cases:
       - Complete supported text and source-order qualification statements reach the profile and scoring.
       - Pending, expired and date modifiers survive ordinary multi-line and header layouts.
       - Oversized, invented or unsupported evidence leaves the prior profile unchanged; additive updates retain backups and audit records.
+      - Resume intake extraction requests and captures verified source emails, permits resumes without email, and refuses invalid or ungrounded addresses without mutating `career_db.json`.
     prerequisites: [runner:node-test, runner:python]
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Remove synthetic resumes, career materials, profiles, backups and audit files."}
@@ -4712,6 +4716,7 @@ cases:
       - On Getting ready the same choice is at the top of the page, a row whose résumé and cover letter are written leads with Fill it in on my Chrome and a row without documents has none; the row's button opens that job's approval, starts nothing, and the address does not keep the press.
       - While Applications paused is on, Send says so on the card with its button off, and My jobs says so above the jobs; Turn the pause off switches it off in the person's store and starts nothing.
       - With a chosen computer that can fill in a form, the Send card and the top of Getting ready say Career applies from and that computer's name, with Change computer; Saved does not show the line. Change computer lists the person's connected computers only, the one in use, Use for each other one that can, and why for one that cannot; Use saves the pick with the kernel's own PUT, opens no approval and starts nothing; Keep closes the list and sends nothing. With one connected computer the list says there is no other.
+      - When the record lacks email (or both name and email), Send asks for only what is missing in `#assistContactForm`, refuses blank or invalid entries without writing, saves valid input onto `career_db.json` via `POST /apply-contact`, waits through document regeneration into `#assistNew`, passes `Approve and start` on the first press, and supports `Change name or email` on Approval while matching the card's Submit wording to Saved answers.
       - Each button is a 44px target and nothing is wider than the screen.
     prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain, fixture:python-engine]
     sideEffects: fixture-write
@@ -4727,10 +4732,9 @@ cases:
       is copied into production's device records, so the kernel's Job Apply device answer is stood in for the check's
       browser only; Career and the rest of the kernel are the slot's own. Make the person with
       career-regenerate-live-proof.mjs person; run node career-hunter/tests/career-getting-ready-submit-live-proof.mjs
-      check http://127.0.0.1:38798 <person file> <out folder>. The approval opens only for a person whose record holds a
-      name and an email. The person that script makes has a name and no email, so with that person the check stops
-      after Use at Career's own sentence, Add your name and email to your record before Career fills in a form, and
-      exits 1 (seen on the test slot, 2026-12-04); every other step passed there.
+      check http://127.0.0.1:38798 <person file> <out folder>. From 1.81.2 onward the uploaded test résumé records the
+      person's email on `career_db.json` (and any account missing contact fields is prompted on Send to save and
+      regenerate), so after Use the approval opens cleanly for the test person without hitting profile_incomplete.
     level: live
     runner:
       kind: external
@@ -4745,7 +4749,7 @@ cases:
     prerequisites:
       - runner:node
       - credential:test-person
-      - install:career-hunter-1.80.38
+      - install:career-hunter-1.81.2
     sideEffects: external-write
     isolation:
       mode: live
@@ -4818,6 +4822,8 @@ cases:
       - A posting that reads open is approved and clears an older closed note; a posting on a site Career has no reader for is approved with no read; with two admitted addresses the job is closed only when both answer gone.
       - Fill in several refuses the job whose posting is gone with the same code and words, moves it to Removed and queues the others. A list shares one allowance of time for these reads, and once it is spent the rest is approved without a read and unchanged.
       - A paused account and a packet that is not the one reviewed are refused before any read. A site that answered 429 is not read by the next approval for about a minute, and a site that does not answer in time is given up on at the limit and rests.
+      - A posting already closed in the corpus (`active = 0`) refuses single approval and Fill in several with `posting_closed`, moves to Removed, and makes zero second employer reads or starts.
+      - "`Go on` (`POST /apply-runs/:id/go-on` and Chromium press) checks inactive corpus rows and employer posting status, stopping gone/inactive runs (`posting_closed`, Removed, zero starts) while letting HTTP 403 resume cleanly."
       - On the job page, Approve and start on a gone posting shows the named sentence, the Fill it in on my Chrome card says the posting is no longer open with nothing to press, and the only Career write was the approval. On a posting that could not be read the run starts and the page says so under it. Removed says Removed by Career with the reason for that job and Removed for a job the person removed.
     prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain, fixture:python-engine]
     sideEffects: fixture-write
@@ -5740,4 +5746,18 @@ cases:
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Remove temporary packet output folder."}
     limits: {timeoutMs: 60000, maxMemoryMb: 512}
+    installation: never
+  - id: career-frame-flicker
+    name: Eliminate background shell snap, My résumé double-render, and dark theme bleed on clicks
+    purpose: Prove dedicated Career framing (data-career-dedicated and #f3f5f8 host paint) stays continuous across in-frame reloads and Cockpit/Native app-navigate swaps without dark flicker, My résumé skips classic #sheet before AI Office opens and pins #officeFrame to Career's light look against Midnight, and Home/Settings/Answers links delegate cleanly through app-navigate.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/career-frame-flicker.test.mjs]}
+    expected:
+      - Navigating across Career pages inside Midnight Cockpit or Native /admin keeps host chrome hidden and container backgrounds #f3f5f8 with zero dark flickers, while non-Career routes and borrowed workspaces clear data-career-dedicated immediately.
+      - My résumé skips rendering #sheet before AI Office settles and pins #officeFrame to data-career-frame="office", data-theme="light-blue", and light #f3f5f8 canvas even inside a Midnight Cockpit shell.
+      - Home native navigation, Settings ribbon tool links, and Answers to review links dispatch app-navigate instead of forcing full iframe reloads.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: {mode: disposable, cleanup: "Close synthetic Chromium browser context and route interception."}
+    limits: {timeoutMs: 120000, maxMemoryMb: 1536}
     installation: never

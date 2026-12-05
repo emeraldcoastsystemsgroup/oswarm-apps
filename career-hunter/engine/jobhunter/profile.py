@@ -13,6 +13,7 @@
 # 2 | maintainer@emeraldcoastsystemsgroup.com | ADR-141 D7: the master document carries each role's recorded stories with the bullet each one supports, so the Resume Studio shows the evidence under the claim it proves. Read-only — the save path is a whitelist and still cannot write a story.
 
 # 10 | maintainer@emeraldcoastsystemsgroup.com | Preserve explicit employer/client hierarchy with independent records, subtle indentation and consistent editor/export identity.
+# 11 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: include profile.email in resume intake extraction and validation, and expose stored profile.email in base_document()['meta'].
 """Loads the user's career_db.json and renders a compact profile for prompts."""
 from __future__ import annotations
 import json
@@ -39,6 +40,19 @@ _AUGMENT_PROFILE_TRUNCATION = "\n[CURRENT PROFILE OUTLINE TRUNCATED TO INPUT BUD
 _QUALIFICATION_FIELDS = ('education', 'certifications', 'licenses')
 _QUALIFICATION_MAX_ITEMS = 128
 _QUALIFICATION_MAX_CHARS = 2000
+_VALID_EMAIL = re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$')
+
+
+def _validated_email(value: str, source: str) -> str:
+    """Ensure an extracted resume email is either empty or valid and directly present in source text."""
+    email = value.strip()
+    if not email:
+        return ''
+    if len(email) > 254 or any(ord(c) < 32 or ord(c) == 127 for c in email) or not _VALID_EMAIL.fullmatch(email):
+        raise ValueError('resume profile email must be empty or a valid address; the profile was not changed')
+    if email.casefold() not in source.casefold():
+        raise ValueError('email must appear in the resume; the profile was not changed')
+    return email
 
 
 def _read_profile_text() -> str:
@@ -647,6 +661,8 @@ def _validate_ingested_profile(data, source: str) -> dict:
         if value and not (_supported_statement(value, evidence[0]) or _supported_header_field(
                 key, value, source, data['profile'].get('name', ''), evidence[0])):
             raise ValueError(f'{key} must copy a complete supported source statement or header field, including status and dates; the profile was not changed')
+    if 'email' in data['profile']:
+        data['profile']['email'] = _validated_email(data['profile'].get('email', ''), source)
     return data
 
 
@@ -669,7 +685,7 @@ def build_from_resume(file_path: str) -> dict:
         "RESUME:\n" + text + "\n\n"
         "Return STRICT JSON only, exactly this shape:\n"
         "{\n"
-        '  "profile": {"name":"","credential":"","location":"","clearance":"","citizenship":"","experience_summary":""},\n'
+        '  "profile": {"name":"","email":"","credential":"","location":"","clearance":"","citizenship":"","experience_summary":""},\n'
         '  "roles": [{"title":"","org":"","start":"YYYY-MM","end":"YYYY-MM or null","deliverables":["achievement bullet, active voice"]}],\n'
         '  "skills": {"<concise group name>": {"items": ["skill phrase"]}},\n'
         '  "metrics_bank": ["quantified achievement — only if the resume states a number"],\n'
@@ -876,7 +892,7 @@ def base_document(snapshot: dict | None = None) -> dict:
             "clearance": p.get("clearance", ""),
         },
         "cover": {},
-        "meta": {"master": True, "name": p.get("name", "")},
+        "meta": {"master": True, "name": p.get("name", ""), "email": p.get("email", "")},
     }
 
 

@@ -1,6 +1,7 @@
 <!doctype html>
 <!--
   CHANGE LOG
+  32 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: annotate Settings links to registered Career ribbon tools with data-career-tool so navigation delegates through CareerFrame without full-frame reloads.
   31 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: mount CareerApplyReady inside Settings (#operationAvailability) with a Settings home shortcut (#applyDeviceLink) so a person can see and switch which connected computer Career applies from right inside Settings.
   30 | maintainer@emeraldcoastsystemsgroup.com | 1.70.0: the Settings home lists Saved answers (tools/career-saved-answers.html, GET /saved-answers-ui): the answers Career may give on an employer's form when it fills it in on the person's Chrome, and the ones kept from application cards.
   29 | maintainer@emeraldcoastsystemsgroup.com | 1.68.9: Job preparation & submission points to Job Apply to choose which connected computer sends approved applications, keeping the four guarded workflow button names intact.
@@ -126,8 +127,8 @@ input[type=checkbox]{width:22px;height:22px}
     <h2>Sources &amp; pull health</h2>
     <p class="hint">Review each employer's careers address, supported job board and last pull result. Add your own careers URLs under Companies I want. Source failures stay separate from a successful refresh.</p>
     <div class="row">
-      <a class="btn" href="/api/career-hunter/search-ui">Open jobs &amp; map</a>
-      <a class="btn" id="adminSources" href="/api/career-hunter/companies-admin" hidden>Source configuration &amp; pull health (administrator)</a>
+      <a class="btn" href="/api/career-hunter/search-ui" data-career-tool="career-search">Open jobs &amp; map</a>
+      <a class="btn" id="adminSources" href="/api/career-hunter/companies-admin" data-career-tool="career-companies" hidden>Source configuration &amp; pull health (administrator)</a>
       <a class="btn" href="#companies" data-open="companies">Companies I want</a>
     </div>
     <p class="hint" id="refreshHealth" role="status">Checking refresh status…</p>
@@ -210,7 +211,7 @@ input[type=checkbox]{width:22px;height:22px}
     <p class="hint" id="operationModeStatus" role="status">Checking available automation controls…</p>
     <div id="nativeWorkflow" hidden>
       <p class="hint">Nightly matching refreshes your fits. In My jobs, press <b>Prepare application</b> on a job to write its résumé and cover letter with you. On its Send step, <b>Open the employer’s form</b>, apply, and press <b>I applied</b>; with a computer connected, <b>Send it for me from my computer</b> is offered there too, using the connected device you choose below or in <a href="/cockpit/?app=job-apply" target="_top">Job Apply</a>. Email updates watch for replies to the applications you have recorded.</p>
-      <a class="btn" href="/api/career-hunter/board-native">Open My jobs</a>
+      <a class="btn" href="/api/career-hunter/board-native" data-career-tool="career-board">Open My jobs</a>
     </div>
     <section class="settings-apply-device" id="settingsApplyDevice" aria-label="The computer Career applies from" hidden></section>
     <p class="hint" id="settingsApplyDeviceNotice" role="status" aria-live="polite" hidden></p>

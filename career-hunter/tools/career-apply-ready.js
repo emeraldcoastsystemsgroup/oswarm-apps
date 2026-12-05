@@ -2,6 +2,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (the owner, 2026-12-04, on a job in Getting ready whose documents were prepared: "there is no path to submit them"; and: "i connected everything properly so there is a process problem"): what stands between a person and Fill it in on my Chrome, read in one place for the Send step and My jobs. His saved Job Apply computer named an entry his account no longer had (a computer that is set up again gets a new entry), so the action was not drawn and the page said No computer is connected while two were. standing() reads the kernel's answer (GET /api/apply-operator/workers, as CareerSubmit.workers() gives it): ready on the chosen computer; choose, with every connected computer that can fill in a form, when the saved choice is gone, not connected or not able, or when none was made and several can; none, with why in words. A kernel that answers the reason selected_apply_device_gone is taken at its word, and no reason, known or not, is ever read as no computer being connected. choose() saves the person's own pick with the kernel's PUT, the request Job Apply's Save device sends, and nothing else: Career never picks a computer for him. hold() reads Applications paused and lift() switches it off through Career's own POST /saved-answers with the revision just read. mount() is the panel above the jobs on My jobs.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner's design, 2026-12-04: the page says which computer Career applies from, and he can change it there): line() is the line Career applies from <computer name> with Change computer, for a computer that is ready. Pressed, it lists the person's connected computers and no others: the one in use, one Use button for each other that can fill in a form, and why for each connected one that cannot; Keep <name> closes the list. Use saves with choose(), the kernel's own PUT /api/apply-operator/workers that Job Apply's Save device sends, and nothing else. standing() also names the ready computer's id. mount() draws the line on the page that asks for it (My jobs' Getting ready) and reads the kernel again when Change computer is pressed.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: platformLabel() and labelOf() format each computer with its known platform as "<hostname>, your <Platform> computer" (Windows, Linux, Mac) and fall back to "<hostname>" (or "Your computer") when platform is absent or unknown, across standing(), options(), reason(), line(), and mount().
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: read Submitted choice and record contact from GET /saved-answers in hold()/lift(), and add saveContact(values, postingId) posting to POST /apply-contact so missing or edited name/email updates career_db.json via engine edit and queues regeneration.
  */
 (()=>{'use strict';
  const WORKERS='/api/apply-operator/workers',FEATURE='browser-apply';
@@ -116,17 +117,33 @@
   if(!response.ok)throw Error((typeof data.detail==='string'&&data.detail)||(typeof data.error==='string'&&data.error)||'Career could not save that computer (HTTP '+response.status+'). Nothing was changed.');
   return window.CareerSubmit.workers();
  }
- const view=paused=>({on:paused?.on===true,since:paused?.on===true&&typeof paused.since==='string'?paused.since:null});
- /** @description Applications paused as Career's routes say it now. @returns {Promise<{on:boolean,since:string|null}>} */
- async function hold(){return view((await window.CareerSubmit.request('/apply-batch')).paused);}
+ /**
+  * @description What step 3 · Send reads of the person's Saved answers and record contact: Applications paused (on, since),
+  * the Submit choice (submit), and stored name/email (contact).
+  * @param {object} saved GET or POST /saved-answers. @returns {{on:boolean,since:string|null,submit:string,contact:{name:string,email:string}}}
+  */
+ const view=saved=>({on:saved?.paused?.on===true,since:saved?.paused?.on===true&&typeof saved.paused.since==='string'?saved.paused.since:null,
+  submit:saved?.flags?.submit==='submit-after-approval'?'submit-after-approval':'stop-before-submit',
+  contact:{name:typeof saved?.contact?.name==='string'?saved.contact.name:'',email:typeof saved?.contact?.email==='string'?saved.contact.email:''}});
+ /** @description Saved answers and contact state as Career's routes say now. @returns {Promise<object>} */
+ async function hold(){return view(await window.CareerSubmit.request('/saved-answers'));}
+ /**
+  * @description Save name/email onto career_db.json via POST /apply-contact and queue document regeneration for `postingId` when changed.
+  * @param {{name?:string,email?:string}} values @param {number} [postingId] @returns {Promise<object>}
+  */
+ async function saveContact(values,postingId){
+  const body={...(Number.isSafeInteger(Number(postingId))&&Number(postingId)>0?{postingId:Number(postingId)}:{}),...(values||{})};
+  const res=await window.CareerSubmit.request('/apply-contact',body);
+  return {...res,hold:res?.hold?view(res.hold):null};
+ }
  /**
   * @description Switch Applications paused off: the person's own press, sent as the Saved answers switch sends it, with the
   * revision read just before. It starts nothing. @returns {Promise<{on:boolean,since:string|null}>} The switch after it.
   */
  async function lift(){
   const saved=await window.CareerSubmit.request('/saved-answers');
-  if(saved.paused?.on!==true)return view(saved.paused);
-  return view((await window.CareerSubmit.request('/saved-answers',{revision:saved.revision,paused:{on:false}})).paused);
+  if(saved.paused?.on!==true)return view(saved);
+  return view(await window.CareerSubmit.request('/saved-answers',{revision:saved.revision,paused:{on:false}}));
  }
  /** @description What a page says while Applications paused is on. @param {{since:string|null}} paused @returns {string} */
  function pausedWords(paused){
@@ -173,5 +190,5 @@
   void refresh();
   return {refresh,standing:()=>found};
  }
- window.CareerApplyReady={GONE,SEVERAL,OFFLINE,LIFTED,NO_OTHER,platformLabel,labelOf,able,reason,standing,choice,line,choose,hold,lift,pausedWords,mount};
+ window.CareerApplyReady={GONE,SEVERAL,OFFLINE,LIFTED,NO_OTHER,platformLabel,labelOf,able,reason,standing,choice,line,choose,hold,lift,saveContact,pausedWords,mount};
 })();

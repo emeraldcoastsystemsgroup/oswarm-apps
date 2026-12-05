@@ -6,6 +6,7 @@
 # 2 | maintainer@emeraldcoastsystemsgroup.com | Ship the store's canonical service-authenticated package-readiness route (routes/package-smoke.js, byte-identical to the reviewed module) and its smoke expectation, which the store security contract requires of every package except Pumpkin and the four front-door groups. It reads only this manifest; no screen, user data or model call.
 # 3 | maintainer@emeraldcoastsystemsgroup.com | 1.3.0: add the native Bot Forge workspace (/api/codex-packer/app) with 1-click caller-scoped Inject over native publish_authored and a mandatory Permission Preview dialog before publication; zero git commit or manual App Loader step required.
 # 4 | maintainer@emeraldcoastsystemsgroup.com | Release 1.3.1 (concierge audit batch 2a; Roger, 2026-11-10: "make sure it holds the existing pattern that was designated in Create"): the side-chat bot runs inline and its persona follows Create's create-editor: the plain-prose answer rule, the ```tool_call fence when the package offers route tools, and runtime harness claude-code (metadata; the kernel takes inference from the installation).
+# 5 | maintainer@emeraldcoastsystemsgroup.com | Raise version to 1.3.2 so delivery picks up the test-lab.yaml catalog level update from commit 6b35952a6.
 name: codex-packer
 suite: ai-engineering
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -24,7 +25,7 @@ description: >-
   produces, how you know it worked, the trigger, what it may change and what it must not keep), then
   drafts a single-purpose application and lets you Inject it live into your personal scope after
   reviewing a clear Permission Preview — with zero git commit or manual App Loader step required.
-version: 1.3.1
+version: 1.3.2
 runtime: process
 status: active
 scope: public

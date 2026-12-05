@@ -11,6 +11,7 @@
   5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.12 (the owner, 2026-11-29: "i can't update answers if I dont have the context of the question"): each question card has What this question is about, a fold under the question (open on a computer, folded on a phone): what the answer box takes, and for each job its posting and application form links (44px targets, each on its own tab), where the question sits on that employer's form, the field's help words and the posting's own words in a quote. A check's plain words and its Open the application form.
   6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.16 (the quality plan of 2026-11-30, item 3): a question Career grouped by meaning lists its other wordings under the question (Also asked as: each wording with its employers and, when they differ, its own choices) and a job asked in other words says them on its own line in the jobs list; both wrap at 412 px, with no sideways scroll.
   7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.17 (the quality plan of 2026-11-30, item 4): the styles of Career's reading of the person's record on a plain question (its answer, the record lines it rests on, how it was read).
+  8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: load career-job-actions.js and career-navigation.js on Answers to review so links carrying data-career-tool delegate through CareerFrame instead of reloading the frame.
 -->
 <html lang="en" data-career-surface="answers-review" data-ds-category="collection" data-ds-first-action="tap">
 <head>
@@ -169,6 +170,8 @@
   </section>
   <details class="ar-skipped" id="skippedSection" hidden><summary>Skipped <span id="skippedCount"></span></summary><div id="skipped"></div></details>
 </main>
+<script src="/api/career-hunter/static/career-job-actions.js"></script>
+<script src="/api/career-hunter/static/career-navigation.js"></script>
 <script src="/api/career-hunter/static/career-answers-review.js"></script>
 </body>
 </html>

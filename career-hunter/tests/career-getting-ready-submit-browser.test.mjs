@@ -6,18 +6,21 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (the owner, 2026-12-04, on a job in Getting ready whose documents were prepared: "there is no path to submit them"; and: "i connected everything properly so there is a process problem"). The shipped My jobs and job pages in Chromium at 1440x900 and 412x915, for made-up people: every Career call goes to Career's real routes on the person's real store (the approval, the run, Saved answers and Applications paused); the job list and the kernel's own routes are stood in, the Job Apply device routes with the shape the kernel answers (crates/api/src/browser_observations.rs: the saved choice, each computer, selected_apply_device_not_connected). Red on 1.80.37: with a saved Job Apply computer that is no longer one of the person's computers, and two of them connected and able, Send drew no Fill it in on my Chrome and said No computer is connected, and Getting ready had no way to start one. Now Send and Getting ready say the choice is gone and offer each connected computer; one press saves it with the kernel's own PUT and, on Send, opens the approval of the exact packet, which starts nothing until Approve and start. With no choice and two able computers Career asks which, and the page does not say none is connected. The kernel's reason selected_apply_device_gone, and a reason Career does not know for a chosen computer that is switched off, both give the same one-press choice and never No computer is connected. With no choice and the person's only computer switched off, Send says none is connected with Check again, and My jobs shows no panel. A chosen computer whose Chrome is not linked says so with Check again. A row with documents has Fill it in on my Chrome and opens that approval. While Applications paused is on, Send and My jobs say so with Turn the pause off, which switches it off in the person's store; until then nothing starts. Each button is a 44px target and nothing is wider than the screen.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0 (92e6852): expect platform-labeled computer names ('<hostname>, your Linux computer') for workers declaring platform: 'linux'.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner's design, 2026-12-04: the page says which computer Career applies from and he can change it there). At both sizes: Step 3 · Send says Career applies from <computer name> with Change computer, which lists his connected computers only (the one in use, a Use button for the other that can fill in a form, why a third cannot; one that is not connected is not listed); Keep saves nothing; Use sends the kernel's own PUT /api/apply-operator/workers with that computer and nothing else, the line names it, no approval opens and nothing starts, and the next approval names it. Getting ready says the same line with Change computer above the jobs; Saved does not; with one connected computer the list says no other is connected. Two older expectations moved with the words: the Send card said On <name>, and Getting ready's panel hid once a computer was picked.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: verify missing email and missing name+email prompt cleanly in #assistContactForm (refusing blank/invalid inputs without mutating career_db.json), save atomically into career_db.json via POST /apply-contact, wait smoothly through document regeneration (#assistRewrite -> #assistNew), pass Approve and start on the first press, support Change name or email from Approval, and match #assistDoes Submit wording across both Saved answers choices.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { createRequire } from 'node:module';
 import { playwright, tools, ORIGIN, PHONE, DESKTOP } from './helpers/ux-page.mjs';
 import { applyHarness, WORKDAY } from './helpers/career-apply-fixture.mjs';
 
+const require = createRequire(import.meta.url);
 const API = '/api/career-hunter', ABLE = ['holds-person-mark', 'browser-apply'];
 const GONE = 'The computer you chose for applying is no longer on your account. A computer that was set up again is listed as a new one.';
-let browser, h;
-before(async () => { browser = await playwright().chromium.launch({ headless: true }); h = await applyHarness(); });
+let browser, h, board, store;
+before(async () => { browser = await playwright().chromium.launch({ headless: true }); h = await applyHarness({ kernelWrites: true }); board = require('../lib/career-board-state'); store = require('../routes/career-user-store'); });
 after(async () => { await browser?.close(); await h?.stop(); });
 
 /** One of the person's computers as the kernel lists it. */
@@ -64,7 +67,7 @@ async function open(sub, size, query, kernel) {
     if (p === `${API}/board-native`) return route.fulfill({ status: 200, contentType: 'text/html', body: readFileSync(join(tools, /^[1-9]\d{0,14}$/.test(url.searchParams.get('application') || '') ? 'career-application.html' : 'career-job-lists.html')) });
     const asset = p.match(/^\/api\/career-hunter\/static\/([\w.-]+)$/);
     if (asset && existsSync(join(tools, asset[1]))) return route.fulfill({ status: 200, contentType: asset[1].endsWith('.css') ? 'text/css' : 'application/javascript', body: readFileSync(join(tools, asset[1])) });
-    if (/^\/api\/career-hunter\/(apply-review|apply-runs|apply-batch|saved-answers)/.test(p)) {
+    if (/^\/api\/career-hunter\/(apply-review|apply-runs|apply-batch|saved-answers|apply-contact|regenerate)/.test(p)) {
       const answer = await fetch(h.origin + p + url.search, { method: req.method(), headers: { 'content-type': 'application/json', 'x-test-person': sub }, body: req.postData() || undefined });
       return route.fulfill({ status: answer.status, contentType: answer.headers.get('content-type') || 'application/json', body: Buffer.from(await answer.arrayBuffer()) });
     }
@@ -78,7 +81,13 @@ async function open(sub, size, query, kernel) {
     if (p === '/api/guest/session') return json({ guest: false });
     if (p === `${API}/jobs`) return json({ jobs: JOBS, exhausted: true, exclusions: [], home: { known: true, label: 'Springfield, IL', radiusMiles: 50, line: '', settingsUrl: `${API}/settings` } });
     const one = p.match(/^\/api\/career-hunter\/jobs\/(\d+)$/);
-    if (one) return json({ job: { ...JOBS.find((job) => job.id === Number(one[1])), has_resume: true, has_cover: true, generated_at: '2026-11-20T12:00:00.000Z', application: { needsGeneration: false, draft: { revision: 1, guidance: '', experienceIds: [] } } } });
+    if (one) {
+      const n = Number(one[1]), base = JOBS.find((job) => job.id === n), dir = store.userPaths(sub).userDir;
+      const b = existsSync(dir) ? (board.readBoardState(dir).jobs[n] || {}) : {};
+      const sigDb = store.openUserDb(sub);
+      let sig = null; if (sigDb) { try { sig = sigDb.prepare('SELECT generated_at FROM user_signals WHERE posting_id=?').get(n); } finally { sigDb.close(); } }
+      return json({ job: { ...base, has_resume: true, has_cover: true, generated_at: sig?.generated_at || b.completedAt || '2026-11-20T12:00:00.000Z', board: b, application: { needsGeneration: false, draft: { revision: 1, guidance: '', experienceIds: [] } } } });
+    }
     if (p === `${API}/jobs/stats`) return json({ saved: JOBS.length, byStatus: [] });
     if (p === `${API}/resume/state`) return json({ hasResume: true, roles: 3, indexing: false });
     if (p === `${API}/resume`) return route.fulfill({ status: 200, contentType: 'text/html', body: '<p>document</p>' });
@@ -108,6 +117,8 @@ async function pause(sub) {
   const now = await h.call('GET', '/saved-answers', null, sub), said = await h.call('POST', '/saved-answers', { revision: now.body.revision, paused: { on: true } }, sub);
   assert.equal(said.code, 200); assert.equal(said.body.paused.on, true);
 }
+const dbProfile = (person) => JSON.parse(readFileSync(join(person.dir, 'career_db.json'), 'utf8')).profile;
+const REFUSAL = /Add your name and email to your record/;
 async function sendStep(page) {
   await page.getByRole('heading', { name: 'Send your application' }).waitFor();
   await page.locator('#sendComputer:not(:has([role="status"]))').waitFor();
@@ -385,5 +396,96 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       assert.equal(paused(dana).on, false, 'his press switched Applications paused off in his own store');
       assert.equal((await runs(sub)).length, 0, 'and started nothing');
     } finally { await context.close(); }
+  });
+
+  test(`${label}: a record with no email asks on Send, saves to career_db.json, regenerates smoothly, and starts on the first approval press`, async () => {
+    const sub = `dana-noemail-${label}`, dana = h.person(sub, { without: ['email'] });
+    const kernel = jobApply([laptop()], 'orbit-laptop'), started = h.port.started.length;
+    const refused = await h.call('GET', '/apply-review/7', null, sub);
+    assert.equal(refused.code, 409); assert.equal(refused.body.code, 'profile_incomplete');
+    assert.deepEqual(refused.body.missing, ['email']);
+    const { page, context } = await open(sub, size, SEND, kernel);
+    try {
+      await sendStep(page);
+      await press(size, page.getByRole('button', { name: 'Fill it in on my Chrome' }));
+      await page.locator('#assistContactForm').waitFor();
+      assert.match(await text(page.locator('#assistContactWhy')), /^Career needs your email before it fills in a form\./);
+      assert.deepEqual(await page.locator('#assistContactForm input').evaluateAll((nodes) => nodes.map((node) => node.name)), ['email']);
+      assert.doesNotMatch(await text(page.locator('body')), REFUSAL);
+      assert.equal(await page.locator('#sendAssist [data-action="assist"]').count(), 0);
+      for (const control of await page.locator('#assistContactForm input, #assistContactForm button').all()) assert.ok(await tall(control) >= 44);
+      assert.ok(await fits(page));
+      await press(size, page.getByRole('button', { name: 'Save and continue' }));
+      assert.equal(await text(page.locator('#assistContactError')), 'Write your email.');
+      await page.locator('#assist-email').fill('dana at example');
+      await press(size, page.getByRole('button', { name: 'Save and continue' }));
+      await page.locator('#assistContactError', { hasText: 'Give an email address like name@example.com.' }).waitFor();
+      assert.equal(dbProfile(dana).email, undefined);
+      await page.locator('#assist-email').fill('dana.applies@example.test');
+      await page.locator('#assist-email').press('Enter');
+      await page.locator('#assistNew').waitFor({ timeout: 15000 });
+      assert.equal(await text(page.locator('#assistNew')), 'The documents are new. Press Approve and start.');
+      assert.equal(dbProfile(dana).email, 'dana.applies@example.test');
+      assert.match(await text(page.locator('#assistFacts')), /dana\.applies@example\.test/);
+      assert.equal((await runs(sub)).length, 0);
+      await press(size, page.getByRole('button', { name: 'Approve and start' }));
+      await page.locator('#assistState').waitFor();
+      assert.equal(await text(page.locator('#assistState')), 'Opening the form');
+      assert.equal((await runs(sub)).length, 1);
+      assert.equal(h.port.started.length, started + 1);
+    } finally { await context.close(); }
+  });
+
+  test(`${label}: missing name+email asks for both, Change name or email updates career_db.json, and Submit card sentence matches Saved answers`, async () => {
+    const sub = `dana-nothing-${label}`, dana = h.person(sub, { without: ['name', 'email'] });
+    const kernel = jobApply([laptop()], 'orbit-laptop');
+    assert.deepEqual((await h.call('GET', '/apply-review/7', null, sub)).body.missing, ['name', 'email']);
+    for (const bad of [{ extra: 'x', name: 'A' }, { email: 7 }, {}, { name: '' }]) {
+      const said = await h.call('POST', '/apply-contact', { postingId: 7, ...bad }, sub);
+      assert.equal(said.code, 400); assert.equal(said.body.code, 'contact_invalid');
+    }
+    let opened = await open(sub, size, SEND, kernel);
+    try {
+      const { page } = opened;
+      await sendStep(page);
+      await press(size, page.getByRole('button', { name: 'Fill it in on my Chrome' }));
+      await page.locator('#assistContactForm').waitFor();
+      assert.deepEqual(await page.locator('#assistContactForm input').evaluateAll((nodes) => nodes.map((node) => node.name)), ['name', 'email']);
+      await page.locator('#assist-email').fill('dana.applies@example.test');
+      await press(size, page.getByRole('button', { name: 'Save and continue' }));
+      assert.equal(await text(page.locator('#assistContactError')), 'Write your full name.');
+      assert.equal(await page.locator('#assist-email').inputValue(), 'dana.applies@example.test');
+      await page.locator('#assist-name').fill('Dana Typed Example');
+      await press(size, page.getByRole('button', { name: 'Save and continue' }));
+      await page.locator('#assistNew').waitFor({ timeout: 15000 });
+      assert.equal(dbProfile(dana).name, 'Dana Typed Example');
+      assert.equal(dbProfile(dana).email, 'dana.applies@example.test');
+      await press(size, page.getByRole('button', { name: 'Change name or email' }));
+      await page.locator('#assistContactForm').waitFor();
+      assert.equal(await page.locator('#assist-name').inputValue(), 'Dana Typed Example');
+      await page.locator('#assist-name').fill('Dana Updated Example');
+      await press(size, page.getByRole('button', { name: 'Save', exact: true }));
+      await page.locator('#assistNew').waitFor({ timeout: 15000 });
+      assert.equal(dbProfile(dana).name, 'Dana Updated Example');
+      assert.match(await text(page.locator('#assistFacts')), /Dana Updated Example/);
+    } finally { await opened.context.close(); }
+
+    const submitSub = `dana-submit-${label}`; h.person(submitSub);
+    for (const [choice, card, approval] of [
+      ['stop-before-submit', /and stops at Review\. You press Submit\.$/, 'Career stops at the employer’s Review page. You press Submit.'],
+      ['submit-after-approval', /then checks the Review page and presses Submit once, after you approve\. You can stop it before then\.$/, 'Career checks the Review page and presses Submit once. You can stop it before then.'],
+    ]) {
+      const now = await h.call('GET', '/saved-answers', null, submitSub);
+      assert.equal((await h.call('POST', '/saved-answers', { revision: now.body.revision, flags: { submit: choice } }, submitSub)).code, 200);
+      const { page, context } = await open(submitSub, size, SEND, jobApply([laptop()], 'orbit-laptop'));
+      try {
+        await sendStep(page);
+        const says = await text(page.locator('#assistDoes'));
+        assert.match(says, card);
+        await press(size, page.getByRole('button', { name: 'Fill it in on my Chrome' }));
+        await page.getByRole('heading', { name: 'Approve Career filling in this form' }).waitFor();
+        assert.ok((await text(page.locator('#assistStop'))).startsWith(approval + ' '));
+      } finally { await context.close(); }
+    }
   });
 }

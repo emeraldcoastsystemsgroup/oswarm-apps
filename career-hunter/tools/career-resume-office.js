@@ -12,6 +12,7 @@
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.62.0 (Roger, 2026-11-14: "the resume concierge the resume tab and the database ... i dont think they are working together well. i cant use the tools to update my resume and see it in the resume tab after adding experience"). The main résumé is the one source of truth and this document is a view of it. The document kept no record of which main résumé it was made from, so one that was only behind read as "typed": it was never updated again, and the save before a concierge turn wrote its older bullets back over an approved change (tests/career-resume-one-source.test.mjs shows both on the earlier file). Now the document names the main résumé revision it was made from (the id of its first page, which typing never changes), and settle() is the one way every page brings the two together: a document that is only behind is rewritten from the main résumé; text typed in it is saved into the main résumé, merged field by field and bullet by bullet with what changed there meanwhile (mergeLists), and never lost; a document Career cannot place (made before this version and unlike any kept version) is left alone until the person presses Save to main résumé or Use my work history; and a document near AI Office's 100-revision limit is replaced by a fresh one. open(), saveToMaster() and follow() all go through it.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.67.2 (Roger, 2026-11-16, from his phone: "Half of this page on mobile is taken by the header"). createHost takes `header`, `onRow` and `onScroll`: the editor opens with ?header=host|editor (AI Office 2.20.6), so on a phone My résumé draws the document's one bar and AI Office draws no app row of its own; rowOwner() hands the row back on a wider screen, press() presses the row's own buttons (Edit, Undo, Redo, Export, the document menu, Your documents), and the page hears the row's state and the document's scroll. Messages go only to and from the editor's frame on this origin.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Preserve explicit employer/client hierarchy with independent records, subtle indentation and consistent editor/export identity.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: keep AI Office (#officeFrame) in Career's crisp light look (data-career-frame="office", data-theme="light-blue", and career-frame.css) whenever Career's frame is active, even under a midnight host shell.
  */
 (function (root) {
   'use strict';
@@ -463,6 +464,47 @@
     return [line, ...(outcome.state === 'jobs' ? [] : outcome.notes)].filter(Boolean).join(' ');
   }
 
+  const FRAME_SKIN_ID = 'career-frame-office-skin';
+  const FRAME_STYLESHEET = `${CAREER}/static/career-frame.css`;
+
+  /** @description Keep AI Office (#officeFrame) wearing Career's light look when Career's frame is active. */
+  function applyOfficeSkin(win, frame) {
+    if (!frame || !win || !win.document) return { sync() {}, stop() {} };
+    let guard = null;
+    const pin = (fdoc) => {
+      const rootEl = fdoc.documentElement;
+      if (rootEl.getAttribute('data-career-frame') !== 'office') rootEl.setAttribute('data-career-frame', 'office');
+      if (rootEl.getAttribute('data-theme') !== 'light-blue') rootEl.setAttribute('data-theme', 'light-blue');
+    };
+    const sync = () => {
+      if (!win.document.documentElement || !win.document.documentElement.hasAttribute('data-career-frame')) return;
+      try {
+        const fdoc = frame.contentDocument;
+        if (!fdoc || !fdoc.documentElement || fdoc.URL === 'about:blank') return;
+        pin(fdoc);
+        if (fdoc.head && !fdoc.getElementById(FRAME_SKIN_ID)) {
+          const link = fdoc.createElement('link');
+          link.id = FRAME_SKIN_ID; link.rel = 'stylesheet'; link.href = FRAME_STYLESHEET;
+          fdoc.head.append(link);
+        }
+        guard?.disconnect();
+        if (typeof win.MutationObserver === 'function') {
+          guard = new win.MutationObserver(() => pin(fdoc));
+          guard.observe(fdoc.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-career-frame'] });
+        }
+      } catch (_) { /* unloading or unreadable frame */ }
+    };
+    if (typeof frame.addEventListener === 'function') frame.addEventListener('load', sync);
+    sync();
+    return {
+      sync,
+      stop() {
+        if (typeof frame.removeEventListener === 'function') frame.removeEventListener('load', sync);
+        guard?.disconnect(); guard = null;
+      },
+    };
+  }
+
   /**
    * @description The host side of My résumé's document view: find or make the person's own main résumé document in AI
    * Office, show AI Office's editor on it, and keep it and the main résumé together (settle). With `header`, the page
@@ -473,7 +515,7 @@
    * @returns {object} open, close, active, saveToMaster, follow, replaceFromMaster, inSync, documentId, state, master, row, rowOwner, press
    */
   function createHost({ host, readMaster, saveMaster, status, header, onRow, onScroll }) {
-    let documentId = null, frame = null, state = null, latest = null, row = null;
+    let documentId = null, frame = null, state = null, latest = null, row = null, skin = null;
     const owner = () => (typeof header === 'function' && header() === 'host' ? 'host' : 'editor');
     /** One message to AI Office's editor in the frame, on this origin only. */
     function post(message) { try { if (frame && frame.contentWindow) frame.contentWindow.postMessage(message, root.location.origin); } catch (_) { /* the frame is going */ } }
@@ -481,7 +523,7 @@
       root.addEventListener('message', (event) => {
         const data = event.data;
         if (!frame || event.source !== frame.contentWindow || event.origin !== root.location.origin || !data || typeof data !== 'object') return;
-        if (data.type === 'office-header-ready') post({ type: 'office-header', owner: owner() });
+        if (data.type === 'office-header-ready') { skin?.sync(); post({ type: 'office-header', owner: owner() }); }
         else if (data.type === 'office-header-state' && data.state && typeof data.state === 'object') { row = data.state; if (onRow) onRow(row); }
         else if (data.type === 'office-scroll' && onScroll) onScroll(Number(data.top) || 0);
       });
@@ -495,7 +537,10 @@
       return (await json(`${OFFICE}/documents/${encodeURIComponent(documentId)}`)).document;
     }
     function show() {
-      if (!frame) { frame = root.document.createElement('iframe'); frame.id = 'officeFrame'; frame.title = 'Main résumé document'; host.append(frame); }
+      if (!frame) {
+        frame = root.document.createElement('iframe'); frame.id = 'officeFrame'; frame.title = 'Main résumé document';
+        host.append(frame); skin = applyOfficeSkin(root, frame);
+      }
       const src = `${OFFICE}/app?document=${encodeURIComponent(documentId)}&assistant=host${typeof header === 'function' ? '&header=' + owner() : ''}`;
       if (frame.getAttribute('src') !== src) { row = null; frame.setAttribute('src', src); }
     }
@@ -516,7 +561,7 @@
       await took(outcome, true);
       return documentId;
     }
-    function close() { host.hidden = true; documentId = null; row = null; if (frame) { frame.remove(); frame = null; } }
+    function close() { host.hidden = true; documentId = null; row = null; if (skin) { skin.stop(); skin = null; } if (frame) { frame.remove(); frame = null; } }
     /**
      * Bring the open document and the main résumé together. `explicit` is the person pressing Save to main résumé (a
      * document Career cannot place then wins); the save before a concierge turn passes false and leaves such a document.
@@ -559,7 +604,7 @@
     return outcome.state === 'none' ? 'none' : outcome.revised ? 'updated' : 'kept';
   }
 
-  const api = { TITLE, SECTIONS, resumeToModel, revisionOf, modelToResume, sameResume, documentState, reconcile, mergeLists, settle, syncDocument, createHost };
+  const api = { TITLE, SECTIONS, resumeToModel, revisionOf, modelToResume, sameResume, documentState, reconcile, mergeLists, settle, syncDocument, createHost, applyOfficeSkin };
   root.CareerResumeOffice = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 }(typeof window !== 'undefined' ? window : globalThis));

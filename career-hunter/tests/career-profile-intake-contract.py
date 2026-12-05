@@ -1,6 +1,7 @@
 # CHANGE LOG
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Prove complete bounded resume/material intake and source-backed additive qualification persistence with immutable failure preimages and fixture-only inference.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | Use a fictional candidate: this store is public-track and the publish gate rightly refused a real person's name in a fixture.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: verify resume intake captures supported email addresses, accepts empty email, and refuses invented or malformed email without mutating the store.
 """Focused intake proof; all inference is replaced before any intake function executes."""
 from __future__ import annotations
 
@@ -246,6 +247,33 @@ class Intake(unittest.TestCase):
         self.assertFalse(result['ok'])
         self.assertIn('smaller update', result['error'])
         self.assert_unchanged()
+
+    def test_resume_intake_captures_verified_email_allows_blank_and_refuses_invented_or_bad_email(self):
+        source = 'Jordan Fixture\nSpringfield, IL | jordan@example.test\nRecorded engineering work across several years.'
+        good = self.extracted()
+        good['profile'].update(name='Jordan Fixture', email='jordan@example.test')
+        self.responses = [good]
+        res = profile.build_from_resume(self.document(source))
+        self.assertTrue(res['ok'], res)
+        self.assertIn('"email"', self.calls[0][1])
+        self.assertEqual(profile.load()['profile']['email'], 'jordan@example.test')
+        self.assertEqual(profile.base_document()['meta']['email'], 'jordan@example.test')
+
+        blank = self.extracted()
+        blank['profile'].update(name='Jordan Fixture', email='')
+        self.responses = [blank]
+        res_blank = profile.build_from_resume(self.document('Jordan Fixture\nSpringfield, IL\nRecorded engineering work across several years.'))
+        self.assertTrue(res_blank['ok'], res_blank)
+        self.assertEqual(profile.load()['profile']['email'], '')
+
+        snapshot = config.CAREER_DB.read_bytes()
+        for bad_email in ('invented@example.test', 'not-an-email', 'bad\n@example.test'):
+            bad = self.extracted()
+            bad['profile'].update(name='Jordan Fixture', email=bad_email)
+            self.responses = [bad]
+            rejected = profile.build_from_resume(self.document(source))
+            self.assertFalse(rejected['ok'], bad_email)
+            self.assertEqual(config.CAREER_DB.read_bytes(), snapshot)
 
 
 if __name__ == '__main__':
