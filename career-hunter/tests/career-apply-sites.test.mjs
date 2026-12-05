@@ -8,6 +8,7 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.79.2 (the owner's apply-all run, 2026-11-27: Samsara, Alloy and Anduril stopped as "the run's tab went to another site", Form Energy's form was "Page not found"): a Greenhouse form, embedded on a company page or on Greenhouse's own host (a board's job page on boards.greenhouse.io or job-boards, or an old embed address), is approved at https://job-boards.greenhouse.io/embed/job_app?for=<board>&token=<id> on that one origin, the address that answers the form and never redirects; an Ashby form opens at its application with embed=js, which answers on a board whose jobs.ashbyhq.com pages are turned off. Red before: the embedded form and the boards.greenhouse.io posting were approved on boards.greenhouse.io, whose 301 leaves for job-boards, and the Ashby form opened with no embed=js.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.79.3 (Roger's Chainguard Greenhouse run, 2026-11-27): a profile may name its job site's own sending domains beside its rules (`mail`, plain host names, ten at most); Greenhouse's is greenhouse-mail.io, the domain its security-code message came from. A Greenhouse packet's approved senders are greenhouse.io and greenhouse-mail.io, and the rules the kernel reads hold no mail list. Red before: the profile named none, so the only sender was greenhouse.io.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7: no profile, and no rules the kernel reads, names a decline wording (the kernel chose a site's decline option for every self-identification question the person had not answered, from: decline in the owner's receipts); a profile that names `decline` again does not match the closed shape. Red on 1.80.5.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: allow optional autofillDocument and skills in the closed profile shape check and verify Workday's autofillDocument: rtf, Work Experience Location, Languages group, and skills rule.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -170,9 +171,11 @@ test('every profile keeps the closed shape, never presses a submit word, signs n
   // BrassRing's Acknowledgment page (BAE Systems, 2026-11-27) is the one signature line a profile here names.
   const lines = { brassring: { page: 'questions', name: ['Full Legal Name'], date: ['Date'] } };
   for (const file of fs.readdirSync(PROFILES).filter((name) => name.endsWith('.json'))) {
-    const { mail, ...profile } = rules(file.replace(/\.json$/, ''));
+    const { mail, autofillDocument, skills, ...profile } = rules(file.replace(/\.json$/, ''));
     // No decline wordings (1.80.7): the kernel chose one for every self-identification question the person had not answered.
     assert.deepEqual(Object.keys(profile).sort(), ['document', 'equivalents', 'fields', 'groups', 'id', 'press', 'signature', 'steps', 'upload', 'version']);
+    assert.ok(autofillDocument === undefined || ['rtf', 'docx', 'pdf'].includes(autofillDocument), `${file}: autofillDocument must be rtf, docx, or pdf`);
+    assert.ok(skills === undefined || (skills.page && skills.heading && Array.isArray(skills.label) && skills.label.length > 0 && Number.isSafeInteger(skills.max)), `${file}: skills rule shape`);
     assert.ok(!JSON.stringify(siteRules(profile.id)).match(/prefer not to|wish to (answer|self-identify)|decline to self-identify|not to disclose/i), `${file}: the rules the kernel reads name no decline wording`);
     assert.ok(mail === undefined || (Array.isArray(mail) && mail.length <= 10 && mail.every((host) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host))), `${file}: its sending domains are plain host names`);
     for (const [kind, words] of Object.entries(profile.press)) assert.ok(words.every((w) => !submit.test(w)), `${file} ${kind}`);

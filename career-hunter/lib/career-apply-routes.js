@@ -27,6 +27,7 @@
  * 26 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39 (CHANGELOG.md 274; the owner on production, 2026-12-04: Approve and start said "Career is writing them again now; approve it once they are new" on every press and nothing was written again): a refusal that wrote first is answered 200 {ok:false, refused:true, error, code, documents}, because the kernel publishes none of a Career request's store writes when the request answers 400 or above (crates/host-process/src/host/career.rs). That is the documents check's refusals on POST /apply-runs, whose sentence now names the job (documentsCheck.said, documents.job), and a start refused after Go on bound a ticket or published the next attempt (startAfterWrite). The wrapper's words for a failure it does not know no longer say the approval is kept: nothing of that request is.
  * 27 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (CHANGELOG.md 275; the owner, 2026-12-04: "it opens like 10 jobs in 10 tabs. some of them are no longer there. if they are no longer there then we should archive the job or classify it as closed"): every approval (the person's own Approve and start, Fill in several, Apply for me, Answers to review's put-back: all go through approveAndRead) first has Career read the employer's posting (lib/career-posting-check.js), once the packet is the one reviewed and before the documents check writes anything. A posting the site answers as gone is refused with posting_closed, answered under 400 because the refusal moved the job to Removed; POST /apply-runs says it with the job's name. A read that could not tell changes nothing, and the approval's answer carries posting {read:'unread', said} for the screen. A list of approvals hands in its shared allowance of time for these reads (options.postingAllowance, lib/career-apply-batch-routes.js).
  * 28 | maintainer@emeraldcoastsystemsgroup.com | Refuse approve(), start(), and goOn() for unapplied postings older than 60 days using career-job-age.js.
+ * 29 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: supply resumeRtf on every approval packet from Resume_Parse.rtf when present beside the packet, else synthesize deterministic valid {\rtf1...} bytes on the fly from application.json via career-resume-rtf.js.
  */
 'use strict';
 const {Router}=require('express'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -46,7 +47,7 @@ const {createCareerToolFileHandler}=require('../routes/career-surface-routes');
 const answersReview=require('./career-answers-review-routes'),documentsCheck=require('./career-documents-check'),regenRoutes=require('./career-regenerate-routes');
 const applyQuality=require('./career-apply-quality');
 const settleLive=require('./career-apply-settle'),batch=require('./career-apply-batch'),paused=require('./career-apply-paused'),rules=require('./career-apply-record-rules');
-const analysis=require('./career-answers-analysis'),postingCheck=require('./career-posting-check'),jobAge=require('./career-job-age');
+const analysis=require('./career-answers-analysis'),postingCheck=require('./career-posting-check'),jobAge=require('./career-job-age'),resumeRtf=require('./career-resume-rtf');
 const logger=createChildLogger({module:'career-apply-routes'});
 const DONE=['applied','interview','offer','rejected'],MAX_DOCUMENT=350000,MAX_RECORD=4*1024*1024;
 const LIMITS={wall_ms:2*60*60*1000,output_tokens:16000,artifact_bytes:12*1024*1024};
@@ -65,6 +66,12 @@ async function wordResume(folder,dir){
  const source=resolveContainedRegularFile(path.join(folder,'application.json'),dir);
  if(!source)fail('packet_unavailable','This job’s Word résumé is unavailable. Generate the documents again.');
  return (await docx.renderPacketArtifact({packetJsonPath:source,kind:'parse',format:'docx'})).bytes;
+}
+/** This job's RTF résumé for Autofill with Resume: the packet's own Resume_Parse.rtf when present, else synthesized deterministically from application.json. */
+function rtfResume(folder,dir,record,careerDb){
+ const own=contained(path.join(folder,resumeRtf.FILE_NAME),dir);
+ if(own&&own.subarray(0,5).equals(Buffer.from('{\\rtf')))return own;
+ return resumeRtf.fromPacket(record||{},careerDb||{});
 }
 function postingRow(sub,id){
  if(!Number.isSafeInteger(id)||id<1)fail('invalid_posting','Select one job.',400);
@@ -88,7 +95,7 @@ async function material(sub,id){
  const saved=answers.read(userDir),profile=await loadAutofillProfile(sub),careerDb=json(path.join(userDir,'career_db.json'),userDir)||{},cover=record?.generated?.cover||null;
  return {posting,folder,profile,standing:answers.standingFacts(saved),answers:written.forJob(saved,posting.id,posting.company||''),careerDb,resume:record?.generated?.resume||{},cover,
   attest:saved.attest,flags:saved.flags,help:saved.help,recordAnswers:recordAnswers(userDir,{profile,saved,careerDb,cover,posting}),
-  resumeDocx:await wordResume(folder,userDir),resumePdf,coverPdf:posting.cover_path?contained(posting.cover_path,userDir):null,packetRecord:record||{}};
+  resumeDocx:await wordResume(folder,userDir),resumeRtf:rtfResume(folder,userDir,record,careerDb),resumePdf,coverPdf:posting.cover_path?contained(posting.cover_path,userDir):null,packetRecord:record||{}};
 }
 /** @description The person's Matching area, or none when it is missing or cannot be read. @param {string} dir @returns {object|null} */
 function homeOf(dir){try{return readJobSearchScope(dir);}catch(error){logger.error({err:error},'matching area unreadable for answers from the record');return null;}}

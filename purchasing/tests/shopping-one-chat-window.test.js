@@ -12,6 +12,7 @@
  *     |                                         | and refreshes the Cart when an approval card runs; and (2) Shopping's live List
  *     |                                         | screen inside Today (/cockpit/?app=purchasing&screen=shop-lists) opens the one
  *     |                                         | chat window with shopping-concierge.
+ * 2   | maintainer@emeraldcoastsystemsgroup.com | Wait cleanly for Today's concierge entry (#jarvisOrbFab) to finish mounting after the tool frame draws immediately under NAV-06.
  */
 'use strict';
 
@@ -193,13 +194,13 @@ test('Today (/cockpit/?app=purchasing&screen=shop-lists): Shopping\'s Concierge 
     const listFrame = page.frameLocator('.tool-view-container > iframe');
     await listFrame.locator('#add-title').waitFor({ timeout: 15000 });
     const entries = todayHost.conciergeEntries(page);
+    const first = await Promise.any(
+      entries.map((entry) => entry.locator.waitFor({ state: 'visible', timeout: 10000 }).then(() => entry))
+    ).catch(() => null);
     let opened = false;
-    for (const entry of entries) {
-      if (await entry.locator.isVisible().catch(() => false)) {
-        await entry.locator.click();
-        opened = true;
-        break;
-      }
+    if (first) {
+      await first.locator.click();
+      opened = true;
     }
     assert.equal(opened, true, 'Today exposes a visible Concierge entry for Shopping');
     const chat = await helper.chatWindow(page, '#chatWorkspaceFrame');

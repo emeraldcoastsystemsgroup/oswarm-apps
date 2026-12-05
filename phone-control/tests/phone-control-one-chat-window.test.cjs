@@ -13,6 +13,7 @@
  *     |                                         | POST /api/phone-control/concierge/turn; and (2) Phone & Device Control inside
  *     |                                         | Today (/cockpit/?app=phone-control&screen=phone-control-execution) opens the
  *     |                                         | one chat window with device-concierge.
+ * 2   | maintainer@emeraldcoastsystemsgroup.com | Wait cleanly for Today's concierge entry (#jarvisOrbFab) to finish mounting after the tool frame draws immediately under NAV-06.
  */
 'use strict';
 
@@ -248,13 +249,13 @@ test('Today (/cockpit/?app=phone-control&screen=phone-control-execution): Phone 
     const appFrame = page.frameLocator('.tool-view-container > iframe');
     await appFrame.locator('#addDeviceBtn').waitFor({ timeout: 15000 });
     const entries = todayHost.conciergeEntries(page);
+    const first = await Promise.any(
+      entries.map((entry) => entry.locator.waitFor({ state: 'visible', timeout: 10000 }).then(() => entry))
+    ).catch(() => null);
     let opened = false;
-    for (const entry of entries) {
-      if (await entry.locator.isVisible().catch(() => false)) {
-        await entry.locator.click();
-        opened = true;
-        break;
-      }
+    if (first) {
+      await first.locator.click();
+      opened = true;
     }
     assert.equal(opened, true, 'Today exposes a visible Concierge entry for Phone & Device Control');
     const chat = await helper.chatWindow(page, '#chatWorkspaceFrame');

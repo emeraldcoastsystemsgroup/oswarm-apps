@@ -18,6 +18,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.70.0: the shared harness of the career-apply suites. A made-up person (Dana Example: four recorded roles, one held by year only and one current, two schools) with one prepared Workday job whose résumé carries three of them (the fourth ended more than 20 years ago, so no résumé must carry it), stored the way Career stores it (the engine's own SQLite schemas, the packet folder, the preparation receipt) under a disposable store root; Career's real lib/career-apply-routes.js over real Express and HTTP, the real user store, autofill profile reader, containment checks and docx_resume.py; the main résumé's month edit runs the real engine program over the person's folder. Only the kernel's ticket port is stood in (a scripted work record), because the kernel is outside the package.
  * 14 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39: applyHarness({kernelWrites: true}) holds Career's routes to the kernel's write rule (crates/host-process/src/host/career.rs: a request answered 400 or above keeps none of its store writes): kernelWriteRule runs one person's requests one at a time, copies their store before a request that may write and puts the copy back when the answer is 400 or above, listing each in harness.dropped. Every harness now mounts Generate again's routes with a stand-in for the engine's generation (generateStandIn: the documents written again from the record as it is and a letter dated today, as the engine dates it; harness.generated, harness.rewrites). letterDate and writeLetter write a cover letter page as the engine's template lays it out.
  * 15 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40: the harness gives Career's routes the kernel's egress (ctx.http.fetch), stood in. Every read Career makes of an employer's posting is listed in `employerReads` (address, method, headers, redirect) and answered as open in the shape the reader of that site reads (openPosting: Workday, Oracle, SmartRecruiters), so the check before an approval (lib/career-posting-check.js) passes for every suite as it does for a posting that is there. A case sets `employer` to answer as the employer's site would for a posting that is gone, refused or not answered. A person's `signal(id)` reads the row of any of their jobs (job 7 when no id is given, as before).
+ * 16 | maintainer@emeraldcoastsystemsgroup.com | Match generate._today unpadded single-digit day formatting ("December 4, 2026") in letterDate() using day: 'numeric'.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -95,8 +96,8 @@ export function kernel() {
   return port;
 }
 
-/** The calendar day of an instant in the zone a letter is dated in (America/Chicago), as the engine writes it: "December 03, 2026". */
-export const letterDate = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'long', day: '2-digit', year: 'numeric' }).format(new Date(ms));
+/** The calendar day of an instant in the zone a letter is dated in (America/Chicago), as the engine writes it: "December 4, 2026". */
+export const letterDate = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(ms));
 /**
  * @description The job's cover letter as the engine's template renders it (CoverLetter.html beside the packet): the
  * person's name, the date line, the employer and the letter's text. The check of a letter's day reads this file.

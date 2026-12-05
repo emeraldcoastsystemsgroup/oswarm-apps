@@ -14,6 +14,7 @@
  * 13 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner's design, 2026-12-04, and his words the same day: "some of them are no longer there. if they are no longer there then we should archive the job or classify it as closed"): offer() takes the note of Career's own read of the posting (postingCheck, lib/career-posting-check.js) and, for a job Career moved to Removed because the employer's site answered that its posting is gone, draws the card with those words and the day of the read and nothing to press (closedWords). approve() returns the run with postingNote when the approval answered that Career could not read the posting, and unread() is the line the job page draws under that run.
  * 14 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner's design, 2026-12-04): the Fill it in on my Chrome card says Career applies from <computer name> where it said On <name>, with Change computer under it (tools/career-apply-ready.js line): pressed, the card lists the person's connected computers, and Use saves the pick with the kernel's own PUT /api/apply-operator/workers and nothing else. offer() takes whether the list is open.
  * 15 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: device(), offer(), and review() use the platform-labeled computer name ("<hostname>, your <Platform> computer" via CareerApplyReady.labelOf with inline fallback).
+ * 16 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: label resume-rtf in the approval screen's document list.
  */
 (()=>{'use strict';
  const API='/api/career-hunter',MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -87,7 +88,7 @@
   const start=date(item.start),end=item.end===null&&item.start?'Present':date(item.end),yearOnly=/^\d{4}$/.test(item.start||'')||/^\d{4}$/.test(item.end||'');
   return [start&&end?start+' to '+end:start||end||'No dates recorded',yearOnly?'Career asks you for the months':''].filter(Boolean).join(' · ');
  }
- const DOCUMENT={'resume-docx':'Résumé for upload forms (Word)','resume-pdf':'Résumé (PDF)','cover-pdf':'Cover letter (PDF)'};
+ const DOCUMENT={'resume-docx':'Résumé for upload forms (Word)','resume-pdf':'Résumé (PDF)','cover-pdf':'Cover letter (PDF)','resume-rtf':'Résumé for autofill (RTF)'};
  function lists(packet){
   const roles=packet.roles.map(item=>`<li><b>${esc(item.title)}</b> · ${esc(item.employer)} · ${esc(span(item))}</li>`).join('');
   const schools=packet.education.map(item=>`<li>${esc([item.degree,item.field].filter(Boolean).join(', '))}${item.school?' · '+esc(item.school):''}${item.end?' · '+esc(item.start?item.start+' to '+item.end:item.end):''}</li>`).join('');

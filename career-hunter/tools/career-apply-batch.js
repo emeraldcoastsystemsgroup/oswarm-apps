@@ -7,11 +7,12 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.78.0 (design career-self-improving-applications-2026-11-27 parts 1 and 3): approving a batch turns on his own career-apply-queue and career-regenerate jobs (the platform's schedules), so the queue moves on every minute with no page open and stale documents are written again; while the panel is open, each waiting question card of the job on his computer that a rule of his own record settles (POST /apply-runs/:id/record-answers) is answered on the card in his session, and the others stay his.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0, Apply for me: a job the person's Apply for me setting approved says Approved by Apply for me in the panel.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (the owner, 2026-12-04: a job with prepared documents and "no path to submit them"; what holds an application is said, and lifted, on the screen he is on): under the Applications paused line the panel has Turn the pause off. His press switches the pause off in his store through Career's own POST /saved-answers with the revision just read (tools/career-apply-ready.js lift()), says The pause is off. Career starts only what you approve., and tells the page (options.onPause). It approves and starts nothing; until he presses it every start is refused as before.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: label resume-rtf in the approval sheet's document list.
  */
 (()=>{'use strict';
  const API='/api/career-hunter',MOST=50,CHUNK=5,EVERY=4000,DONE=new Set(['applied','interview','offer','rejected']);
  const WORD={waiting:'In line',filling:'Filling in','needs-you':'Waiting for you',ready:'Ready for you',submitted:'Submitted',skipped:'Skipped',failed:'Failed'};
- const DOCUMENT={'resume-docx':'Résumé for upload forms (Word), uploaded','resume-pdf':'Résumé (PDF)','cover-pdf':'Cover letter (PDF)'};
+ const DOCUMENT={'resume-docx':'Résumé for upload forms (Word), uploaded','resume-pdf':'Résumé (PDF)','cover-pdf':'Cover letter (PDF)','resume-rtf':'Résumé for autofill (RTF)'};
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const request=(path,body,options)=>window.CareerSubmit.request(path,body,options);
  const plural=(n,one,many)=>n+' '+(n===1?one:many);

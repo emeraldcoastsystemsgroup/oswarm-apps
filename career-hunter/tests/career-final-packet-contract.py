@@ -5,6 +5,7 @@
 # 1 | maintainer@emeraldcoastsystemsgroup.com | 1.76.1: the final packet holds one entry per job (role_plan.drop_repeats) and its review names only what the final résumé still holds (resume_review.settle). Made-up person and figures only.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | 1.76.2: a letter is dated the calendar day in Career's time zone (America/Chicago), never the server's UTC day (generate._today).
 # 3 | maintainer@emeraldcoastsystemsgroup.com | A cover letter said "In my own open-source work on <project> | independent product, I designed ...": the model copied a recorded label with its " | descriptor" tail into a sentence. The contract now proves label_prose.rewrite writes such a label as the name before the bar in a letter's and a résumé's sentences (mid-sentence, at a sentence end, twice in one letter, written with other capitals), leaves a line of columns, a résumé entry's own fields and a letter without the label as they were, reads the labels from the person's records only, that generate._tailored_packet's final packet holds no such label while the claims receipt's fingerprint is still the final letter's, and that the claims check's notice names the entry once, by its name. Made-up person, project and employer only.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Verify generate._today() and rendered CoverLetter HTML/DOCX output format single-digit days without a leading zero ("December 4, 2026", "July 1, 2026") while keeping two-digit days ("December 14, 2026").
 """Final-packet contract: one entry per job, a review judged on what is sent, and recorded labels named plainly in sentences."""
 from __future__ import annotations
 
@@ -89,16 +90,34 @@ def test_settle() -> None:
 
 def test_letter_date() -> None:
     """@description A letter made at 6:18 PM Central on November 25 (00:18 UTC on the 26th) is dated November 25; the
-    Central day turns at midnight Central, in daylight saving time too. @returns None."""
-    from jobhunter import generate
+    Central day turns at midnight Central, in daylight saving time too; single-digit days are never zero-padded in
+    generate._today() or rendered CoverLetter HTML/DOCX output. @returns None."""
+    import tempfile
+    import zipfile
+    from jobhunter import docx_resume, generate
     utc = datetime.timezone.utc
     cases = [(datetime.datetime(2026, 11, 26, 0, 18, tzinfo=utc), "November 25, 2026"),
              (datetime.datetime(2026, 11, 26, 6, 0, tzinfo=utc), "November 26, 2026"),
              (datetime.datetime(2026, 7, 1, 4, 59, tzinfo=utc), "June 30, 2026"),
-             (datetime.datetime(2026, 7, 1, 5, 0, tzinfo=utc), "July 01, 2026")]
+             (datetime.datetime(2026, 7, 1, 5, 0, tzinfo=utc), "July 1, 2026"),
+             (datetime.datetime(2026, 12, 4, 18, 0, tzinfo=utc), "December 4, 2026"),
+             (datetime.datetime(2026, 12, 14, 18, 0, tzinfo=utc), "December 14, 2026")]
     for moment, want in cases:
         got = generate._today(moment)
         check(f"letter date at {moment.isoformat()} is {want}", got == want, got)
+    dec4 = generate._today(datetime.datetime(2026, 12, 4, 18, 0, tzinfo=utc))
+    contact = {"name": "Ada Example", "email": "ada@example.invalid", "location": "Springfield, IL"}
+    cover = {"greeting": "Dear Hiring Manager,", "paragraphs": ["I build resilient services."], "closing": "Sincerely,"}
+    html = generate._env.get_template("cover.html").render(
+        c=cover, contact=contact, company="Meridian Networks", title="Platform Engineer", today=dec4)
+    check("cover.html renders unpadded single-digit date (December 4, 2026)",
+          "December 4, 2026" in html and "December 04, 2026" not in html, html[:400])
+    with tempfile.TemporaryDirectory() as tmp:
+        out = docx_resume.render_cover_docx(contact, cover, "Meridian Networks", "Platform Engineer", dec4, Path(tmp) / "CoverLetter.docx")
+        with zipfile.ZipFile(out) as zf:
+            xml = zf.read("word/document.xml").decode("utf-8")
+    check("CoverLetter.docx renders unpadded single-digit date (December 4, 2026)",
+          "December 4, 2026" in xml and "December 04, 2026" not in xml)
 
 
 LABEL = "Tidewater Ledger (tidewater.example) | independent product"

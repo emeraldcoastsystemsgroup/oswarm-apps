@@ -15,13 +15,14 @@
  * 14 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0 (the owner, 2026-11-28: "please dont let old processes submit half-assed answers"): withAnswers() gives an approved task its answers as the person's Saved answers and record give them now, in the order build() puts them (Saved answers, then a site's letter box with the letter that was approved, then the record's answers), with everything else exactly as approved (documents, facts, roles, education, Attestations, How Career fills in a form, the site's rules, What Career does by itself), and its packet digest; a job approved before the person's latest change keeps its packet, and Fill in several approves it again with these answers before its first start when they differ.
  * 15 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7: a site's rules carry no decline wordings (career-apply-sites.js), and withAnswers() leaves out the `decline` list an approval made before then carried, so a job approved into Fill in several before 1.80.7 is approved again without it before its first start (the kernel chose a site's decline option for every self-identification question the person had not answered). A task whose rules hold none is the task it was, with its digest. A standing self-identification answer of Prefer not to say is no fact, like a blank one.
  * 16 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.12 (Lithic's "What did you get when you cracked the code?"): a check that a person is applying is never answered from Saved answers, so the task's answers leave out a saved or kept answer to one (career-answers-check.js: a check that a person is human, or a challenge to find or crack a hidden code or a puzzle "to continue"), wherever it was kept from (a card's Keep). The form's question then waits for the person, as every check does.
+ * 17 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: support optional resume-rtf document (application/rtf, {\rtf magic) for Autofill with Resume, carry recorded role location and tailored résumé bullets (falling back to careerDb deliverables) on packetRoles, and carry bounded languages (<=10, only when recorded) and skills (<=15 unique, from résumé skills falling back to careerDb) on task, withAnswers(), input() and review().
  */
 'use strict';
 const queue=require('./career-submission-queue'),roles=require('./career-resume-roles'),sites=require('./career-apply-sites'),flagsOf=require('./career-apply-flags'),helpOf=require('./career-apply-help');
 const answerIds=require('./career-apply-answers'),check=require('./career-answers-check');
 
-const MIME={docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',pdf:'application/pdf'};
-const MAGIC={docx:Buffer.from([0x50,0x4b,0x03,0x04]),pdf:Buffer.from('%PDF-')};
+const MIME={docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',pdf:'application/pdf',rtf:'application/rtf'};
+const MAGIC={docx:Buffer.from([0x50,0x4b,0x03,0x04]),pdf:Buffer.from('%PDF-'),rtf:Buffer.from('{\\rtf')};
 const MAX_DOCUMENT=2*1024*1024,MAX_INPUT=1024*1024,MAX_TEXT=512,MAX_ANSWER=2000;
 /** The bounds ADR-221 gives one run (design 2.6), fixed in every approval. */
 const BOUNDS=Object.freeze({advancing:16,entries:20,edits:400,activeMs:1800000,waitMs:1800000});
@@ -86,12 +87,14 @@ const safeName=value=>String(value??'').replace(/[\u0000-\u001f\\/:*?"<>|]+/g,' 
 function documentName(posting,label,ext){return [safeName(posting.company)||'Employer',safeName(posting.title)||'Job','Job '+posting.id,label].join(' - ')+'.'+ext;}
 /**
  * @description One packet document, refused unless its bytes are the kind its name says.
- * @param {string} id resume-docx, resume-pdf or cover-pdf. @param {object} posting @param {Buffer} bytes @returns {object} The document.
+ * @param {string} id resume-docx, resume-pdf, cover-pdf or resume-rtf. @param {object} posting @param {Buffer} bytes @returns {object} The document.
  */
 function document(id,posting,bytes){
- const kind=id.endsWith('docx')?'docx':'pdf',label=id.startsWith('cover')?'Cover Letter':'Resume';
+ const kind=id.endsWith('docx')?'docx':id.endsWith('rtf')?'rtf':'pdf',label=id.startsWith('cover')?'Cover Letter':'Resume';
  if(!Buffer.isBuffer(bytes)||bytes.length>MAX_DOCUMENT||!bytes.subarray(0,MAGIC[kind].length).equals(MAGIC[kind]))
-  fail('packet_unavailable',kind==='docx'?'This job’s Word résumé is unavailable. Generate the documents again.':'Generate and review both the résumé and cover letter first.');
+  fail('packet_unavailable',kind==='docx'?'This job’s Word résumé is unavailable. Generate the documents again.'
+   :kind==='rtf'?'This job’s RTF résumé is unavailable. Generate the documents again.'
+   :'Generate and review both the résumé and cover letter first.');
  return {id,name:documentName(posting,label,kind),type:MIME[kind],sha256:queue.digest(bytes),bytes};
 }
 /**
@@ -119,18 +122,19 @@ function recordedDate(value){
  if(found&&named)return found[0]+'-'+String(found[1]).padStart(2,'0');
  return years.length===1?years[0]:null;
 }
-/** @description A role's recorded deliverables, word for word, bounded. @param {object} role @returns {string[]} */
-const deliverables=role=>(Array.isArray(role?.deliverables)?role.deliverables:[]).map(item=>String(item??'').trim()).filter(Boolean).slice(0,20).map(item=>item.slice(0,MAX_ANSWER));
+/** @description Role bullets or recorded deliverables, word for word, bounded. @param {*} list @returns {string[]} */
+const bulletList=list=>(Array.isArray(list)?list:[]).map(item=>String(item??'').trim()).filter(Boolean).slice(0,20).map(item=>item.slice(0,MAX_ANSWER));
 /** @description Start and end read from a résumé's own span ("Apr 2019 to Present"), for an entry no recorded role matches. @param {*} span @returns {{start:string|null,end:string|null,current:boolean}} */
 function spanDates(span){
  const parts=text(span).split(/\s+(?:to|-|–|—)\s+/i),current=/\b(present|current|now)\b/i.test(parts[1]||'');
  return {start:recordedDate(parts[0]),end:current?null:recordedDate(parts[1]),current};
 }
 /**
- * @description The roles in this job's résumé, each with its title and employer as the résumé has them and its dates
- * and deliverables as the record has them; and, kept out of the packet, which recorded role each one is, so a month the
- * person gives later is written to that role. @param {object} resume The job's generated résumé. @param {object} careerDb
- * The person's record. @returns {{roles:object[],links:(object|null)[]}}
+ * @description The roles in this job's résumé, each with its title and employer as the résumé has them, its dates and
+ * location as the record has them (falling back to the entry's location only when unanchored), and its tailored résumé
+ * bullets (falling back to the recorded role's deliverables when empty); plus, kept out of the packet, which recorded
+ * role each one is. @param {object} resume The job's generated résumé. @param {object} careerDb The person's record.
+ * @returns {{roles:object[],links:(object|null)[]}}
  */
 function packetRoles(resume,careerDb){
  const plan=roles.plan(careerDb||{}),recorded=Array.isArray(careerDb?.roles)?careerDb.roles:[],list=[],links=[];
@@ -140,7 +144,9 @@ function packetRoles(resume,careerDb){
   const title=text(item.title)||text(role?.title),employer=text(item.org||item.employer)||text(role?.org);
   if(!title&&!employer)continue;
   const own=role?{start:recordedDate(role.start),end:roles.isCurrent(role)?null:recordedDate(role.end)}:spanDates(item.span);
-  list.push({title,employer,start:own.start,end:own.end,deliverables:deliverables(role)});
+  const location=role?text(role.location):text(item.location);
+  const bullets=bulletList(item.bullets),deliverables=bullets.length?bullets:bulletList(role?.deliverables);
+  list.push({title,employer,...(location?{location}:{}),start:own.start,end:own.end,deliverables});
   links.push(role?{roleIndex:entry.index,title:text(role.title),org:text(role.org),start:role.start==null?'':String(role.start),end:role.end==null?'':String(role.end)}:null);
  }
  return {roles:list,links};
@@ -164,6 +170,52 @@ function school(entry){
 }
 /** @description The record's education, at most ten schools. @param {object} careerDb @returns {object[]} */
 const education=careerDb=>(Array.isArray(careerDb?.education)?careerDb.education:[]).map(school).filter(Boolean).slice(0,10);
+/** @description Normalize one recorded language entry without inventing missing proficiency fields. */
+function languageEntry(entry){
+ if(typeof entry==='string'){const language=text(entry);return language?{language}:null;}
+ if(!entry||typeof entry!=='object'||Array.isArray(entry))return null;
+ const language=text(entry.language||entry.name);if(!language)return null;
+ const out={language},prof=text(entry.proficiency||entry.level);
+ if(typeof entry.fluent==='boolean')out.fluent=entry.fluent;
+ const reading=text(entry.reading??entry.read)||prof,speaking=text(entry.speaking??entry.speak)||prof,writing=text(entry.writing??entry.write)||prof;
+ if(reading)out.reading=reading;if(speaking)out.speaking=speaking;if(writing)out.writing=writing;
+ return out;
+}
+/** @description Recorded languages from careerDb.languages or profile.languages, deduplicated and bounded to 10; empty when none recorded. */
+function languagesOf(careerDb,profile){
+ const raw=Array.isArray(careerDb?.languages)&&careerDb.languages.length?careerDb.languages
+  :Array.isArray(profile?.languages)?profile.languages:[];
+ const out=[],seen=new Set();
+ for(const entry of raw){
+  const item=languageEntry(entry);if(!item)continue;
+  const key=item.language.toLowerCase();if(seen.has(key)||out.length>=10)continue;
+  seen.add(key);out.push(item);
+ }
+ return out;
+}
+/** @description Flatten flat lists, "Group: a, b, c" lines, or {group:{items}} maps into individual skill tokens. */
+function extractSkillTokens(source){
+ const raw=Array.isArray(source)?source:source&&typeof source==='object'
+  ?Object.values(source).flatMap(group=>Array.isArray(group?.items)?group.items:Array.isArray(group)?group:[]):[];
+ const tokens=[];
+ for(const item of raw){
+  const line=text(item);if(!line)continue;
+  const colon=line.indexOf(':');
+  const body=colon>0&&colon<=52&&line.slice(colon+1).trim()?line.slice(colon+1):line;
+  for(const part of body.split(/[,;]+/)){const skill=text(part).slice(0,80);if(skill)tokens.push(skill);}
+ }
+ return tokens;
+}
+/** @description Up to 15 unique skills from the prepared résumé's skills, falling back to careerDb.skills. */
+function skillsOf(resume,careerDb){
+ const fromResume=extractSkillTokens(resume?.skills),source=fromResume.length?fromResume:extractSkillTokens(careerDb?.skills);
+ const out=[],seen=new Set();
+ for(const skill of source){
+  const key=skill.toLowerCase();if(seen.has(key)||out.length>=15)continue;
+  seen.add(key);out.push(skill);
+ }
+ return out;
+}
 const QUESTION=/^question:[a-f0-9]{64}$/;
 /**
  * @description The saved answers the run may use, by Career's question id: each under its own id, then under every other
@@ -191,6 +243,7 @@ function build(material){
  const {posting}=material,{url,site}=sites.formFor({...posting,url:queue.jobUrl(posting?.url)});
  const {mail,...rules}=sites.siteRules(site.id),documents=[document('resume-docx',posting,material.resumeDocx),document('resume-pdf',posting,material.resumePdf)];
  if(material.coverPdf)documents.push(document('cover-pdf',posting,material.coverPdf));
+ if(material.resumeRtf!==undefined&&material.resumeRtf!==null)documents.push(document('resume-rtf',posting,material.resumeRtf));
  const known=facts(material.profile,material.standing),employer=text(posting.company);if(employer)known[POSTING_SLOT]=employer;
  if(!known.email||!(known['name.first']||known['name.full']))fail('profile_incomplete','Add your name and email to your record before Career fills in a form.');
  const {roles:list,links}=packetRoles(material.resume,material.careerDb);
@@ -200,7 +253,10 @@ function build(material){
  const flags=flagsOf.read({[flagsOf.FIELD]:material.flags});
  // His switches reach the run only here; a caller that gives none, or every switch off, sends no assist at all.
  const assist=material.help?helpOf.assist(helpOf.read({[helpOf.FIELD]:material.help}),{flags,origin:new URL(url).origin,mail}):null;
- const task={postingId:posting.id,url,documents,facts:known,roles:list,education:education(material.careerDb),answers:answersFor(material,site.id,known['name.full']||''),attest,flags,rules,...(assist?{assist}:{})};
+ const languages=languagesOf(material.careerDb,material.profile),skills=skillsOf(material.resume,material.careerDb);
+ const task={postingId:posting.id,url,documents,facts:known,roles:list,education:education(material.careerDb),
+  ...(languages.length?{languages}:{}),...(skills.length?{skills}:{}),
+  answers:answersFor(material,site.id,known['name.full']||''),attest,flags,rules,...(assist?{assist}:{})};
  const binding={...task,documents:documents.map(({id,name,type,sha256})=>({id,name,type,sha256}))};
  return {site,task,links,packetDigest:queue.jsonDigest(binding)};
 }
@@ -221,8 +277,10 @@ function withAnswers(task,material){
  // The site's decline wordings an approval made before 1.80.7 carried never reach a run: the kernel chose one for every
  // self-identification question the person had not answered.
  const rules=task.rules&&'decline' in task.rules?Object.fromEntries(Object.entries(task.rules).filter(([key])=>key!=='decline')):task.rules;
- const next={postingId:task.postingId,url:task.url,documents,facts:task.facts,roles:task.roles,education:task.education,answers:kept.slice(0,200),
-  attest:task.attest,flags:task.flags,rules,...(task.assist?{assist:task.assist}:{})};
+ const next={postingId:task.postingId,url:task.url,documents,facts:task.facts,roles:task.roles,education:task.education,
+  ...(Array.isArray(task.languages)&&task.languages.length?{languages:task.languages}:{}),
+  ...(Array.isArray(task.skills)&&task.skills.length?{skills:task.skills}:{}),
+  answers:kept.slice(0,200),attest:task.attest,flags:task.flags,rules,...(task.assist?{assist:task.assist}:{})};
  return {task:next,packetDigest:queue.jsonDigest({...next,documents:documents.map(({id,name,type,sha256})=>({id,name,type,sha256}))})};
 }
 const SLOT_LABELS={'name.first':'First name','name.middle':'Middle name','name.last':'Last name','name.full':'Full name','email':'Email','phone':'Phone',
@@ -279,6 +337,7 @@ function review(material){
  return {postingId:task.postingId,title:material.posting.title,company:material.posting.company,url:task.url,host:new URL(task.url).hostname,
   site,uploads:task.rules.document,documents:task.documents.map(({id,name,type,sha256,bytes})=>({id,name,type,sha256,byteLength:bytes.length})),
   facts:Object.entries(task.facts).sort(([a],[b])=>shown(a)-shown(b)).map(([slot,value])=>({slot,label:SLOT_LABELS[slot]||slot,value})),roles:task.roles,education:task.education,
+  ...(task.languages?{languages:task.languages}:{}),...(task.skills?{skills:task.skills}:{}),
   answers:task.answers,fromRecord:recordLines(task.answers,material.recordAnswers),attest:task.attest,attestLines:attestLines(task.attest),flags:task.flags,flagLines:flagsOf.lines(task.flags),stop:flagsOf.stopLine(task.flags,stopLine(site)),mode:modeLines(site,new URL(task.url).hostname),
   assist:task.assist||null,...assistWords(task,material.help),handsLine:handsLine(task.assist||null),packetDigest:built.packetDigest};
 }
@@ -290,10 +349,13 @@ function input({id,attempt,expiresAt,task,waitMs}){
  const documents=task.documents.map(({id:doc,name,type,sha256,bytes})=>({id:doc,name,type,sha256,base64:bytes.toString('base64')}));
  const wait=Number.isSafeInteger(waitMs)&&waitMs>0&&waitMs<BOUNDS.waitMs?{waitMs}:{};
  const bound={version:2,intentId:id,attempt,origin:new URL(task.url).origin,expiresAt,mode:'assist',bounds:{...BOUNDS,...wait},
-  task:{submissionId:id,postingId:task.postingId,url:task.url,documents,facts:task.facts,roles:task.roles,education:task.education,answers:task.answers,attest:task.attest,flags:task.flags,rules:task.rules,
+  task:{submissionId:id,postingId:task.postingId,url:task.url,documents,facts:task.facts,roles:task.roles,education:task.education,
+   ...(Array.isArray(task.languages)&&task.languages.length?{languages:task.languages}:{}),
+   ...(Array.isArray(task.skills)&&task.skills.length?{skills:task.skills}:{}),
+   answers:task.answers,attest:task.attest,flags:task.flags,rules:task.rules,
    ...(task.assist?{assist:task.assist}:{})}};
  const value={...bound,requestDigest:queue.jsonDigest(bound)};
  if(Buffer.byteLength(JSON.stringify(value))>MAX_INPUT)fail('packet_too_large','These documents are too large to send to your computer (1 MB in all).');
  return value;
 }
-module.exports={BOUNDS,MIME,siteFor:sites.siteFor,siteRules:sites.siteRules,documentName,facts,recordedDate,packetRoles,education,answers,build,review,input,handsLine,withAnswers};
+module.exports={BOUNDS,MIME,siteFor:sites.siteFor,siteRules:sites.siteRules,documentName,facts,recordedDate,packetRoles,education,languagesOf,skillsOf,answers,build,review,input,handsLine,withAnswers};

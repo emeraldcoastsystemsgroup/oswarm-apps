@@ -17,6 +17,7 @@
  * 12 | maintainer@emeraldcoastsystemsgroup.com | 1.77.5: the signature switch's words, off and on, say it also covers an application's signature line that asks for the name and the date, such as an acknowledgment (BrassRing's rules name one); the on sentence is now checked too.
  * 13 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7: withAnswers() leaves out the decline wordings an approval made before 1.80.7 carried in its site's rules (the kernel chose one for every self-identification question the person had not answered), so Fill in several approves such a job again without them before its first start; a task with none keeps its rules object, and its digest. Red on 1.80.5.
  * 14 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39: a start refused after Go on published the next attempt is answered 200 {ok:false, refused:true}, so the host keeps the attempt (the kernel drops a request's writes at 400 and above).
+ * 15 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: assert resume-rtf attachment beside resume-docx/resume-pdf/cover-pdf, tailored résumé bullets in role deliverables, recorded role.location in typed roles and Workday Work Experience rules, and task.skills in the frozen task.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,7 +44,8 @@ test('the packet carries this job’s parse résumé from the real docx_resume.p
   assert.deepEqual(first.body.documents.map((d) => [d.id, d.name, d.type]), [
     ['resume-docx', 'Example Freight Co - Office Manager - Job 7 - Resume.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
     ['resume-pdf', 'Example Freight Co - Office Manager - Job 7 - Resume.pdf', 'application/pdf'],
-    ['cover-pdf', 'Example Freight Co - Office Manager - Job 7 - Cover Letter.pdf', 'application/pdf']]);
+    ['cover-pdf', 'Example Freight Co - Office Manager - Job 7 - Cover Letter.pdf', 'application/pdf'],
+    ['resume-rtf', 'Example Freight Co - Office Manager - Job 7 - Resume.rtf', 'application/rtf']]);
   assert.equal(first.body.uploads, 'docx', 'Workday gets the Word résumé');
   assert.equal(first.body.stop, 'Career stops at the employer’s Review page. You press Submit.');
   const again = await h.call('GET', '/apply-review/7', null, dana.sub);
@@ -59,7 +61,7 @@ test('the packet carries this job’s parse résumé from the real docx_resume.p
   assert.equal(requestDigest, queue.jsonDigest(bound));
   assert.deepEqual([input.version, input.intentId, input.attempt, input.mode, input.origin], [2, approved.body.run.id, 1, 'assist', 'https://example.wd1.myworkdayjobs.com']);
   assert.deepEqual(input.bounds, { advancing: 16, entries: 20, edits: 400, activeMs: 1800000, waitMs: 1800000 });
-  assert.deepEqual(Object.keys(input.task).sort(), ['answers', 'assist', 'attest', 'documents', 'education', 'facts', 'flags', 'postingId', 'roles', 'rules', 'submissionId', 'url']);
+  assert.deepEqual(Object.keys(input.task).sort(), ['answers', 'assist', 'attest', 'documents', 'education', 'facts', 'flags', 'postingId', 'roles', 'rules', 'skills', 'submissionId', 'url']);
   assert.deepEqual(input.task.attest, { terms: false, selfIdSignature: false }, 'with the switches off, the packet says false');
   const word = Buffer.from(input.task.documents[0].base64, 'base64');
   assert.deepEqual([...word.subarray(0, 4)], [0x50, 0x4b, 0x03, 0x04], 'a Word file, not a PDF');
@@ -95,9 +97,9 @@ test('only the roles on this job’s résumé are in it, with recorded dates (a 
   fs.writeFileSync(path.join(dana.dir, 'apply_profile.json'), JSON.stringify({ phone_type: 'Mobile' }));
   const { body } = await h.call('GET', '/apply-review/7', null, dana.sub);
   assert.deepEqual(body.roles, [
-    { title: 'Office Manager', employer: 'Example Freight Co', start: '2019-04', end: null, deliverables: ROLES[0].deliverables },
-    { title: 'Operations Coordinator', employer: 'Sample Logistics LLC', start: '2015-06', end: '2019-03', deliverables: ROLES[1].deliverables },
-    { title: 'Administrative Assistant', employer: 'Northwind Traders', start: '2012', end: '2015', deliverables: ROLES[2].deliverables }]);
+    { title: 'Office Manager', employer: 'Example Freight Co', start: '2019-04', end: null, deliverables: ['Ran the front office.'] },
+    { title: 'Operations Coordinator', employer: 'Sample Logistics LLC', start: '2015-06', end: '2019-03', deliverables: ['Scheduled deliveries.'] },
+    { title: 'Administrative Assistant', employer: 'Northwind Traders', start: '2012', end: '2015', deliverables: ['Kept calendars.'] }]);
   assert.equal(JSON.stringify(body).includes('Contoso Clinic'), false, 'a recorded role the résumé leaves out is not offered');
   assert.deepEqual(Object.fromEntries(body.facts.map((f) => [f.slot, f.value])), {
     'name.first': 'Dana', 'name.middle': 'Q', 'name.last': 'Example', 'name.full': 'Dana Q Example', email: 'dana@example.test', phone: '555-0100', 'phone.type': 'Mobile',
@@ -120,10 +122,10 @@ function wordLines(bytes, dir) {
 }
 /** The closed shape the kernel reads a typed work-history row in (crates/oshald/src/node_work/apply_input.rs: Role is
  * deny_unknown_fields; group_keys names a Roles group's keys). A key outside it refuses the whole approved input. */
-const KERNEL_ROLE = ['current', 'deliverables', 'employer', 'end', 'start', 'title'];
-const KERNEL_ROLE_GROUP = ['current', 'description', 'employer', 'end', 'start', 'title'];
+const KERNEL_ROLE = ['current', 'deliverables', 'employer', 'end', 'location', 'start', 'title'];
+const KERNEL_ROLE_GROUP = ['current', 'description', 'employer', 'end', 'location', 'start', 'title'];
 
-test('a job’s location reaches the form in the packet’s Word résumé, from the record; the rows Career types stay in the kernel’s shape', async () => {
+test('a job’s location reaches the form in the packet’s parse résumés and typed work-history rows, from the record only', async () => {
   // Work history saved where two of her jobs were before this job's documents were made, so its profile snapshot holds them.
   // (A save after that makes the documents out of date: Fill it in refuses until they are made again.)
   const dana = h.person('dana-location', { word: null, locations: { r1: 'Springfield, IL', r2: 'Peoria, IL' } });
@@ -137,7 +139,9 @@ test('a job’s location reaches the form in the packet’s Word résumé, from 
   assert.deepEqual(head('Operations Coordinator').slice(2, 3), ['Location: Peoria, IL']);
   assert.deepEqual(head('Administrative Assistant'), ['Job Title: Administrative Assistant', 'Company: Northwind Traders', 'Start Date: 2012', 'End Date: 2015'], 'a job with none recorded gets no location');
   for (const role of input.task.roles) assert.ok(Object.keys(role).every((key) => KERNEL_ROLE.includes(key)), 'a typed row holds only the keys the kernel reads: ' + Object.keys(role));
-  assert.equal(JSON.stringify(input.task.roles).includes('Springfield'), false, 'the location is not typed into a work-history row the kernel would refuse');
+  assert.equal(input.task.roles[0].location, 'Springfield, IL', 'recorded location rides on the typed role');
+  assert.equal(input.task.roles[1].location, 'Peoria, IL', 'recorded location rides on the second typed role');
+  assert.equal('location' in input.task.roles[2], false, 'a role with no recorded location omits location');
   for (const site of fs.readdirSync(new URL('../lib/apply-profiles/', import.meta.url)).filter((name) => name.endsWith('.json'))) {
     const rules = JSON.parse(fs.readFileSync(new URL('../lib/apply-profiles/' + site, import.meta.url), 'utf8'));
     for (const group of (rules.groups || []).filter((item) => item.facts === 'roles'))
@@ -286,7 +290,7 @@ test('the switches the kernel acts on ride in the packet as task.assist under th
   assert.equal(off.handsLine, 'Career never sees or types a password. Career types no code. When the site asks you to sign in, Career waits for you in that window. A question nothing you recorded answers comes to you as a card.');
   const plain = (await h.call('POST', '/apply-runs', { postingId: 7, packetDigest: off.packetDigest, approved: true }, dana.sub)).body.run;
   assert.equal('assist' in frozen(dana, plain.id).task, false, 'with every switch off the input carries no task.assist');
-  assert.deepEqual(Object.keys(frozen(dana, plain.id).task).sort(), ['answers', 'attest', 'documents', 'education', 'facts', 'flags', 'postingId', 'roles', 'rules', 'submissionId', 'url']);
+  assert.deepEqual(Object.keys(frozen(dana, plain.id).task).sort(), ['answers', 'attest', 'documents', 'education', 'facts', 'flags', 'postingId', 'roles', 'rules', 'skills', 'submissionId', 'url']);
   // One switch on: the approved run keeps exactly what was approved, whatever he switches after.
   const erin = h.person('erin-assist'), mine = async () => (await h.call('GET', '/saved-answers', null, erin.sub)).body;
   await h.call('POST', '/saved-answers', { revision: (await mine()).revision, help: { signIn: false } }, erin.sub);

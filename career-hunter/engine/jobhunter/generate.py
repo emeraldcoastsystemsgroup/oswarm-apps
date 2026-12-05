@@ -24,6 +24,8 @@
 # 56 | maintainer@emeraldcoastsystemsgroup.com | A cover letter read "In my own open-source work on <project> | independent product, I designed ...": the model copied a recorded label with its " | descriptor" tail into a sentence. After the term pass and before the review is judged again, _tailored_packet runs label_prose.rewrite (_plain_labels): in the letter's paragraphs and the résumé's summary and bullets, a label the person's records hold with such a tail is written as the name before the bar; heading fields and lines of columns stay. It runs last because the cover editor, the letter's second writing and the résumé reviewer can each write the label back. The claims receipt's letter fingerprint follows the letter when this pass changed it, so a letter marked needs your review stays marked, and application.json records what was rewritten as label_prose.
 # 57 | maintainer@emeraldcoastsystemsgroup.com | 1.78.0: application.json also records documents_revision (documents_revision.py DOCUMENTS_REVISION), the revision of how documents are written, right after career_version so a reader finds it in the first bytes. A release moves career_version; only a change to how documents are written moves the revision, and only that (or a letter dated an earlier day) makes Fill in several write a job's documents again. rerender_packet keeps the recorded revision, as it keeps the version: it writes no new content.
 # 58 | maintainer@emeraldcoastsystemsgroup.com | Production 1.79.3, 2026-11-28 (documents written by Generate again): a résumé gave two early jobs one "Early career" line dated 2000 to 2002 (the record holds 2000 to 2001 and 2001 to 2002) and another listed a job twice. The EXPERIENCE rule asked the model to collapse work over 20 years old into one "Early career" line, a span no record holds; it now asks for each such job's own one-line entry with its recorded title, employer and dates, or none, and never one entry over several jobs. _packet_files first holds the written résumé to the record (role_truth.hold: each recorded job once, with its recorded title, employer and dates, or no file is made and the generation fails with the reason), for new packets and re-rendered ones; application.json records what it did as role_truth.
+# 59 | maintainer@emeraldcoastsystemsgroup.com | Format generated cover-letter dates without a leading zero on single-digit days (e.g. "December 4, 2026" instead of "December 04, 2026") using cross-platform month/day/year formatting in _today().
+# 60 | maintainer@emeraldcoastsystemsgroup.com | 1.81.1: _packet_files also writes Resume_Parse.rtf (rtf_parse) beside Resume_Parse.docx and Resume_ATS.pdf for Autofill with Resume, so every generated and re-rendered packet carries a clean single-column RTF parse résumé.
 """Generate a powerful, tailored resume + cover letter for one job, as PDF.
 
 Pipeline: pull the job + the candidate's full career_db -> ask the LLM to select and sharpen
@@ -56,6 +58,7 @@ from . import (
     role_hierarchy,
     role_plan,
     role_truth,
+    rtf_parse,
     skill_tenure,
     term_fidelity,
     years_truth,
@@ -805,7 +808,8 @@ def _packet_files(outdir, data, ctx, family: str | None = None, roles: list | No
         "CoverLetter": _env.get_template("cover.html").render(c=data["cover"], **render_ctx),
     }
     paths: dict = {"template_family": docx_info["family"], "role_truth": checked,
-                   "Resume_Parse": docx_parse.render_parse_resume(clean_contact, resume, outdir / docx_parse.FILE_NAME, roles=roles)}
+                   "Resume_Parse": docx_parse.render_parse_resume(clean_contact, resume, outdir / docx_parse.FILE_NAME, roles=roles),
+                   "Resume_Parse_RTF": rtf_parse.render_parse_rtf(clean_contact, resume, outdir / rtf_parse.FILE_NAME, roles=roles)}
     lo_pdfs = {"Resume_ATS": docx_info.get("resume_pdf"), "CoverLetter": docx_info.get("cover_pdf")}
     for name, html in renders.items():
         hp, pp = outdir / f"{name}.html", outdir / f"{name}.pdf"
@@ -891,6 +895,7 @@ def generate_for(posting_id: int, include_oshal: bool = False, guidance: str = '
                 "resume_ats": str(paths["Resume_ATS"]),
                 "resume_premium": str(paths["Resume_Premium"]),
                 "resume_1page": str(paths["Resume_1page"]), "resume_parse": str(paths["Resume_Parse"]),
+                "resume_parse_rtf": str(paths["Resume_Parse_RTF"]),
                 "cover": str(paths["CoverLetter"])}
 
 
@@ -924,7 +929,7 @@ def _render_pdf(html_path: Path, pdf_path: Path) -> None:
 def _today(now=None) -> str:
     """@description The date a letter carries: the calendar day in Career's time zone (America/Chicago, the zone its
     schedules run on; CAREER_TIME_ZONE names another), never the server's UTC day, which turns over at 6 PM Central.
-    @param now - An aware datetime for tests; the current time when omitted. @returns e.g. "November 25, 2026"."""
+    @param now - An aware datetime for tests; the current time when omitted. @returns e.g. "December 4, 2026"."""
     import datetime
     import os
     moment = now or datetime.datetime.now(datetime.timezone.utc)
@@ -934,4 +939,4 @@ def _today(now=None) -> str:
     except Exception as err:  # no time zone data in this runtime: US Central's standard offset, never UTC
         print(f"letter date: time zone unavailable ({type(err).__name__}); using UTC-6", file=sys.stderr)
         local = moment.astimezone(datetime.timezone(datetime.timedelta(hours=-6)))
-    return local.strftime("%B %d, %Y")
+    return f"{local.strftime('%B')} {local.day}, {local.year}"

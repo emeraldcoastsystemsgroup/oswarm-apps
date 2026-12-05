@@ -1,13 +1,14 @@
 /** CHANGE LOG
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Lane APPLY-REPLAY: each attempt says how many values came from what Career remembered from an earlier start (the kernel's `from: replay:<start>`), and such a value's source reads remembered from start <n>.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: label resume-rtf and role location / language fields in the assisted-application receipt.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.70.0 (Fill it in on my Chrome, design APPLY-ORBIT 5.2): the receipt of an assisted application as a person reads it, on the job page and in Submission activity: the files Career uploaded (name, where, version), every change on each page (the field, its group, what the site had, what Career entered and where that came from: your record, a saved answer, your answer on the card, chosen by the model, the decline wording, today's date), the questions and how each was answered, when Career handed the form to you, the pictures it kept, and how it ended. Read from GET /apply-runs/:id/receipt; pictures from /picture/:attempt/:n, each checked against its digest by the route.
  */
 (()=>{'use strict';
  const API='/api/career-hunter';
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const ENDED={submitted_by_you:'Submitted by you; the employer’s confirmation was seen',not_seen:'Ready at Review; Career did not see the employer’s confirmation',paused:'Paused',stopped:'Stopped'};
- const FIELDS={title:'job title',employer:'employer',start:'start',end:'end',current:'currently works here',description:'description',school:'school',degree:'degree',field:'field of study'};
- const DOCUMENTS={'resume-docx':'this job’s Word résumé','resume-pdf':'this job’s PDF résumé','cover-pdf':'this job’s cover letter'};
+ const FIELDS={title:'job title',employer:'employer',location:'location',start:'start',end:'end',current:'currently works here',description:'description',school:'school',degree:'degree',field:'field of study',language:'language',reading:'reading',speaking:'speaking',writing:'writing',fluent:'fluent'};
+ const DOCUMENTS={'resume-docx':'this job’s Word résumé','resume-pdf':'this job’s PDF résumé','cover-pdf':'this job’s cover letter','resume-rtf':'this job’s RTF résumé'};
  const REASONS={'sign-in':'Sign in','code':'Enter the code','check':'Solve the check','question':'Answer a question','field':'Set a field','errors':'Fix what the site marked','off-site':'On another site'};
  /**
   * @description Where a value Career entered came from, in words: "your record: role 2 start", "saved answer", "your answer on the card", "chosen by the model".

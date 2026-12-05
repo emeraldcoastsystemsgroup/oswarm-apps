@@ -5,6 +5,7 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.79.2 (the owner's apply-all run, 2026-11-27: Samsara, Alloy and Anduril stopped as "the run's tab went to another site"; Form Energy's form was "Page not found"). Greenhouse answers boards.greenhouse.io with a 301 to job-boards.greenhouse.io, another origin, and a board's job page on job-boards answers a 302 to the company's own careers page when the company set one, so every embedded form and every posting on boards.greenhouse.io left its approved origin before anything was read. A Greenhouse form, embedded or on Greenhouse's own host, is opened at https://job-boards.greenhouse.io/embed/job_app?for=<board>&token=<id>, which answers the form itself (the same fields and Submit application as the job page) and never redirects. Nine Ashby boards (Form Energy, Saronic, Cursor and others, 614 of Career's open Ashby postings) turned their jobs.ashbyhq.com pages off, which then answer 404; the address their own careers page frames, the application with embed=js, still answers the form. Every Ashby form is opened there.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.79.3 (Roger's Chainguard Greenhouse run, 2026-11-27: after Career's Submit, Greenhouse emailed its security code from no-reply@us.greenhouse-mail.io, and a code may come only from the approved site's own domain, greenhouse.io, so the lookup could never take it): a site's profile may name its job site's own sending domains beside its rules, `mail` (plain host names, ten at most), which the packet keeps out of the rules the kernel reads and adds to the approved senders. Greenhouse's is greenhouse-mail.io. Every other key of a profile is as closed as before.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7 (the owner, 2026-11-28: his submitted applications answered "Prefer not to say" to pronouns, "I don't wish to answer" to transgender and "Prefer not to disclose" to LGBTQ+, from: decline in their receipts): a site's rules no longer carry decline wordings (`decline` is gone from every profile and from the closed shape). The kernel's self-identification planner chose the site's decline option for any such question with no saved answer, card or standing fact; with none listed it asks the person for a required one and leaves an optional one blank.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: allow optional autofillDocument ('rtf'|'docx'|'pdf') and skills ({page, heading, label, max}) inside a site profile's closed shape while keeping decline refused.
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
@@ -18,9 +19,9 @@ const SITES=[['workday','Workday',[/(?:^|\.)myworkdayjobs\.com$/,/(?:^|\.)mywork
  ['icims','iCIMS',[/(?:^|\.)icims\.com$/]],['oracle','Oracle Recruiting Cloud',[/^[a-z0-9-]+\.fa(?:\.[a-z0-9-]+)?\.oraclecloud\.com$/]],
  ['taleo','Oracle Taleo',[/(?:^|\.)taleo\.net$/]],['generic','This employer’s own site',[]]];
 const NAMED=SITES.filter(([id])=>id!=='generic').map(([id])=>id);
-/** The keys of a site's rules. No decline wordings: the kernel chose a site's decline option for any self-identification question
- * a person had not answered (1.80.7), so a profile names none and a question nobody answered stays the person's. */
+/** The required keys of a site's rules; optional autofillDocument and skills are validated separately. No decline wordings. */
 const RULE_KEYS=['id','version','document','steps','press','fields','groups','equivalents','signature','upload'];
+const OPTIONAL_RULE_KEYS=new Set(['autofillDocument','skills']);
 /** The most sending domains a profile names beside its rules (`mail`, kept out of the rules the kernel reads). */
 const MAX_MAIL=10;
 const HOST=/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
@@ -144,13 +145,24 @@ function formFor(posting){
  * the job site's own sending domains (`mail`) when its profile names them.
  * @param {string} id The site. @returns {object} The rules, frozen. Throws for a site Career does not know.
  */
+function validSkillsRule(skills){
+ if(skills===undefined)return true;
+ if(!skills||typeof skills!=='object'||Array.isArray(skills))return false;
+ const keys=Object.keys(skills).sort().join();
+ if(keys!=='heading,label,max,page')return false;
+ return typeof skills.page==='string'&&skills.page.length>0&&typeof skills.heading==='string'&&skills.heading.length>0
+  &&Array.isArray(skills.label)&&skills.label.length>0&&skills.label.every(v=>typeof v==='string'&&v.length>0)
+  &&Number.isSafeInteger(skills.max)&&skills.max>=1&&skills.max<=50;
+}
 function siteRules(id){
  if(rulesCache.has(id))return rulesCache.get(id);
  if(!SITES.some(([known])=>known===id))throw Object.assign(Error('Career has no rules for this form site.'),{code:'site_unsupported'});
  const rules=JSON.parse(fs.readFileSync(path.join(__dirname,'apply-profiles',id+'.json'),'utf8'));
- const {mail,...own}=rules,keys=Object.keys(own).sort().join(),wanted=[...RULE_KEYS].sort().join();
+ const {mail,...own}=rules;
+ const requiredKeys=Object.keys(own).filter(key=>!OPTIONAL_RULE_KEYS.has(key)).sort().join(),wanted=[...RULE_KEYS].sort().join();
  const senders=mail===undefined||(Array.isArray(mail)&&mail.length<=MAX_MAIL&&mail.every(host=>typeof host==='string'&&HOST.test(host)));
- if(keys!==wanted||!senders||rules.id!==id||!Number.isSafeInteger(rules.version)||!['docx','pdf'].includes(rules.document))
+ const autofillOk=own.autofillDocument===undefined||['rtf','docx','pdf'].includes(own.autofillDocument);
+ if(requiredKeys!==wanted||!senders||!autofillOk||!validSkillsRule(own.skills)||rules.id!==id||!Number.isSafeInteger(rules.version)||!['docx','pdf'].includes(rules.document))
   throw Error('site rules '+id+' do not match their closed shape');
  const frozen=Object.freeze(rules);rulesCache.set(id,frozen);return frozen;
 }
