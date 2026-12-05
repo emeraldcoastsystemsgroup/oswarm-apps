@@ -6,6 +6,7 @@
 4 | maintainer@emeraldcoastsystemsgroup.com | 1.14.4: run editor-concierge-early.js synchronously before the editor module graph so Today steps its floating ball aside at first paint and preserves any Concierge press that arrives while modules load.
 5 | maintainer@emeraldcoastsystemsgroup.com | 1.14.5: add #projectAspectRatio selector (16:9 Landscape, 9:16 Vertical, 1:1 Square) and .screen-stage aspect-ratio preview wrapper.
 6 | maintainer@emeraldcoastsystemsgroup.com | 1.14.6: add uploaded media library panel (#uploadedMediaSection), #duplicateSegment and #multiDuplicate clip controls.
+7 | maintainer@emeraldcoastsystemsgroup.com | The clip label reflects the installation's supported formats.
 -->
 <html lang="en" data-theme="graphite" data-ds-category="editor" data-ds-first-action="file:video">
 <head>
@@ -45,7 +46,7 @@
   <main class="workspace">
     <section class="panel media" aria-labelledby="mediaHeading">
       <h2 id="mediaHeading">Your media</h2>
-      <label class="file-button">Add a clip (MP4) <input id="addClip" type="file" accept="video/mp4" disabled></label>
+      <label class="file-button"><span id="clipFileLabel">Add a clip (MP4)</span> <input id="addClip" type="file" accept="video/mp4" disabled></label>
       <label class="file-button">Add music (WAV) <input id="addBed" type="file" accept="audio/wav,audio/x-wav,.wav" disabled></label>
       <div id="mediaUploadError" class="notice" role="alert" hidden></div>
       <p class="muted small">Up to two clips of 30 seconds and one music file; the video can be up to 60 seconds long.</p>

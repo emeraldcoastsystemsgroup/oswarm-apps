@@ -132,7 +132,7 @@ All **90 packages**, shelved by ADR-097 suite. Versions and status come from
 | **Publishing Studio** | [`publishing-studio/`](publishing-studio/) | 0.5.18 | pending | Original-owned bounded English print and animated layouts, starter templates, linked stories, styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output. |
 | **Pumpkin** | [`pumpkin/`](pumpkin/) | 1.4.5 | ready | Animated talking jack-o'-lantern Halloween prop - project a glowing procedural pumpkin face into an inflatable, with a lip-syncing mouth. |
 | **Scene Studio** | [`scene-studio/`](scene-studio/) | 0.4.13 | ready | Edit Blender objects, materials and keyframes, and Godot scene-node transforms, within saved native projects. |
-| **Video Studio** | [`video/`](video/) | 1.14.17 | ready | Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor. |
+| **Video Studio** | [`video/`](video/) | 1.14.18 | ready | Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor. |
 | **Vids Studio** | [`vids/`](vids/) | 1.6.13 | ready | Saved editable video briefs with native AI source operations, recorded clip preview and handoff to the Video editor. |
 
 ### AI Home & Lifestyle

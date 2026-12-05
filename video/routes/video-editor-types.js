@@ -5,6 +5,8 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | The manual video editor's server-side shapes and ceilings: private projects, immutable timeline revisions and immutable owned media with verified metadata, plus the EDITOR-PLAN first-slice storage bounds.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Preserve legacy routes while enabling bounded original-owner native media transport.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.14.6: add EditorMediaListItem, revision summary metadata and EditorRevisionRestoreResult for owned media listing and non-destructive revision restore.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Represent original WebM clips alongside MP4 clips and WAV beds.
  */
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });

@@ -8,6 +8,7 @@ exports.compileMultitrack = compileMultitrack;
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Fit multitrack titles with the shared browser and export layout contract.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Reuse the compiler's native-compatible shared title helper.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Preserve Unicode endings in multitrack titles and captions.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Reuse verified media input selection for original WebM clips.
  */
 const video_edit_compiler_1 = require("./video-edit-compiler");
 const SAMPLES = 1600;
@@ -60,11 +61,8 @@ function sourceInputs(graph, input, active) {
         const source = input.document.sources[key];
         if (!['video', 'audio'].includes(source.kind))
             failInvalid();
-        const file = Object.hasOwn(input.media, key) ? input.media[key] : null;
-        if (typeof file !== 'string' || !/^(?:\/|[A-Za-z]:[\\/])/.test(file) || /[\0\r\n]/.test(file))
-            throw new video_edit_compiler_1.TimelineCompileError('timeline_media_unavailable');
         const index = graph.count++, frames = int(source.frames, 1, source.kind === 'video' ? 900 : 1800);
-        graph.inputs.push('-protocol_whitelist', 'file', '-f', source.kind === 'video' ? 'mov' : 'wav', '-i', `file:${file}`);
+        graph.inputs.push(...(0, video_edit_compiler_1.mediaInput)(input.media, key, source.kind));
         const labels = { video: Array.from({ length: count.video }, (_, use) => `mv${index}_${use}`), audio: Array.from({ length: count.audio }, (_, use) => `ma${index}_${use}`) };
         if (count.video) {
             if (source.kind !== 'video')

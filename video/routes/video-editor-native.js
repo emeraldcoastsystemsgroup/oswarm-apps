@@ -38,7 +38,7 @@ async function nativeMedia(env) {
     if (!nativeEditor(env))
         return undefined;
     const result = await nativeVideoCall(env, { op: 'epoch' });
-    return { chunkBytes: result.chunkBytes };
+    return { chunkBytes: result.chunkBytes, ...(result.originalWebm === true ? { originalWebm: true } : {}) };
 }
 /** @description Read a current owned protected artifact handle; the HTTP boundary alone streams bytes. */
 async function artifact(env, res, id, exported, inline = false) {

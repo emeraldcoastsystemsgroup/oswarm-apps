@@ -22,6 +22,7 @@ exports.createVideoEditorRoutes = createVideoEditorRoutes;
  * 11 | maintainer@emeraldcoastsystemsgroup.com | 1.14.5: accept optional aspectRatio (16:9, 9:16, 1:1) on POST /editor/agent-projects and advertise aspectRatios in GET /editor/capabilities.
  * 12 | maintainer@emeraldcoastsystemsgroup.com | 1.14.6: add GET /editor/media for owned media discovery and POST /editor/projects/:id/revisions/restore for non-destructive revision restore.
  * 13 | maintainer@emeraldcoastsystemsgroup.com | Serve the shared package-local title layout module through the existing editor asset route.
+ * 14 | maintainer@emeraldcoastsystemsgroup.com | Advertise original WebM when the serving media transport supports it.
  */
 const express_1 = require("express");
 const multer_1 = __importDefault(require("multer"));
@@ -109,7 +110,7 @@ function mediaRoutes(router, env) {
     router.get('/editor/media/:id', (0, video_editor_http_1.admit)(env, 'read'), (0, video_editor_http_1.handler)(env, 'read', async (req, res, owner) => {
         const { file, media } = await (0, video_editor_media_1.openMedia)(env.dataRoot, env.store, owner, (0, video_editor_validation_1.editorId)(req.params.id));
         await (0, video_editor_http_1.confirm)(env, 'read', owner)();
-        (0, video_editor_http_1.sendFile)(req, res, file, { bytes: media.bytes, type: media.kind === 'video' ? 'video/mp4' : 'audio/wav' });
+        (0, video_editor_http_1.sendFile)(req, res, file, { bytes: media.bytes, type: (0, video_editor_media_1.mediaContentType)(media.container) });
     }));
     router.delete('/editor/media/:id', (0, video_editor_http_1.admit)(env, 'delete'), video_editor_http_1.bodyParser, (0, video_editor_http_1.handler)(env, 'delete', async (req, res, owner) => {
         (0, video_editor_validation_1.exactFields)(req.body ?? {}, []);
@@ -231,12 +232,13 @@ function projectWrites(router, env) {
     }));
 }
 /** What this installation actually accepts; the browser reads it instead of assuming. */
-function capabilities() {
+function capabilities(originalWebm) {
     return { profile: { id: 'hd720p30', width: 1280, height: 720, fps: 30, video: 'h264', audio: 'aac', sampleRate: 48000 },
         aspectRatios: ['16:9', '9:16', '1:1'],
         exportProfiles: ['hd720p30', 'hd720p60', 'hd1080p30', 'hd1080p60', 'uhd4k30', 'uhd4k60'],
         uploads: { video: { container: 'mp4', videoCodecs: ['h264'], audioCodecs: ['aac'], maxBytes: video_editor_types_1.EDITOR_LIMITS.clipBytes, maxSeconds: video_editor_types_1.EDITOR_LIMITS.clipSeconds,
-                maxDimension: video_editor_types_1.EDITOR_LIMITS.maxDimension, maxPixels: video_editor_types_1.EDITOR_LIMITS.maxPixels, maxFps: video_editor_types_1.EDITOR_LIMITS.maxFps },
+                maxDimension: video_editor_types_1.EDITOR_LIMITS.maxDimension, maxPixels: video_editor_types_1.EDITOR_LIMITS.maxPixels, maxFps: video_editor_types_1.EDITOR_LIMITS.maxFps,
+                ...(originalWebm ? { webm: { videoCodecs: ['vp8', 'vp9'], audioCodecs: ['opus'] } } : {}) },
             audio: { container: 'wav', audioCodecs: ['pcm_s16le', 'pcm_s24le', 'pcm_s32le', 'pcm_f32le'], maxBytes: video_editor_types_1.EDITOR_LIMITS.bedBytes, maxSeconds: video_editor_types_1.EDITOR_LIMITS.bedSeconds } },
         limits: { videoSources: 2, audioSources: 1, segments: 20, totalSeconds: 60, titles: 10, retainedRevisions: video_editor_types_1.EDITOR_LIMITS.retainedRevisions,
             ownerMedia: video_editor_types_1.EDITOR_LIMITS.ownerMedia, ownerMediaBytes: video_editor_types_1.EDITOR_LIMITS.ownerMediaBytes, projectMediaBytes: video_editor_types_1.EDITOR_LIMITS.projectMediaBytes } };
@@ -266,8 +268,14 @@ function createVideoEditorRoutes(ctx, options = {}) {
     const env = { ctx, store, exportStore, dataRoot, exports,
         validator: (0, video_editor_validation_1.loadTimelineValidator)(ctx.appPackageDir ?? (0, node_path_1.resolve)(__dirname, '..')), prober: options.prober ?? video_editor_media_1.probeWithFfprobe };
     router.use('/editor', video_editor_http_1.requestLog);
-    router.get('/editor/capabilities', (0, video_editor_http_1.admit)(env, 'view'), (0, video_editor_http_1.handler)(env, 'view', async (_req, res) => { res.json(capabilities()); }));
-    router.get('/editor/permissions', (0, video_editor_http_1.admit)(env, 'view'), (0, video_editor_http_1.handler)(env, 'view', async (_req, res) => { res.json({ permissions: await (0, video_authorization_1.editorPermissions)(ctx), nativeMedia: await (0, video_editor_native_1.nativeMedia)(env) }); }));
+    router.get('/editor/capabilities', (0, video_editor_http_1.admit)(env, 'view'), (0, video_editor_http_1.handler)(env, 'view', async (_req, res) => {
+        const transport = await (0, video_editor_native_1.nativeMedia)(env);
+        res.json(capabilities(!transport || transport.originalWebm === true));
+    }));
+    router.get('/editor/permissions', (0, video_editor_http_1.admit)(env, 'view'), (0, video_editor_http_1.handler)(env, 'view', async (_req, res) => {
+        const permissions = await (0, video_authorization_1.editorPermissions)(ctx), transport = await (0, video_editor_native_1.nativeMedia)(env);
+        res.json({ permissions, nativeMedia: transport, originalWebm: !transport || transport.originalWebm === true });
+    }));
     (0, video_editor_motion_1.motionRoutes)(router, env);
     (0, video_editor_speech_1.registerSpeechRoutes)(router, env);
     pageRoutes(router, env);

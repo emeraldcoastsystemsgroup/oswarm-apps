@@ -4,6 +4,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Overlay one complete validated native success receipt instead of mixing fresh success with a stale SQL row.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Register and verify original-owner agent editing, immutable revision batches and approval-bound API tools.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Support 720p/1080p/4K 30/60fps export profiles in native export receipts and admission.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Report original WebM admission only when the Native artifact host advertises it.
  */
 import type { Router, Request, Response } from 'express';
 import { EditorError, type EditorMedia, type EditorOwner } from './video-editor-types';
@@ -32,10 +33,10 @@ export async function nativeVideoCall(env: RouteEnvironment, input: Record<strin
   return value as Record<string, unknown>;
 }
 /** @description The browser's exact chunk transport; legacy permissions retain their shape. */
-export async function nativeMedia(env: RouteEnvironment): Promise<object | undefined> {
+export async function nativeMedia(env: RouteEnvironment): Promise<{ chunkBytes: unknown; originalWebm?: true } | undefined> {
   if (!nativeEditor(env)) return undefined;
   const result = await nativeVideoCall(env, { op: 'epoch' });
-  return { chunkBytes: result.chunkBytes };
+  return { chunkBytes: result.chunkBytes, ...(result.originalWebm === true ? { originalWebm: true } : {}) };
 }
 /** @description Read a current owned protected artifact handle; the HTTP boundary alone streams bytes. */
 async function artifact(env: RouteEnvironment, res: Response, id: string, exported: boolean, inline = false): Promise<void> {

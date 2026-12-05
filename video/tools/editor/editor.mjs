@@ -15,6 +15,7 @@
  * 10 | maintainer@emeraldcoastsystemsgroup.com | 1.14.6 (CREATE-TOOL-VIDEO-04, -09, -12): load and place owned uploaded media library items, adopt non-destructive revision restores, and wire Duplicate clip for v1 segments.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | Keep a focused project name through editor refreshes and commit it with Enter or on save.
  * 12 | maintainer@emeraldcoastsystemsgroup.com | Keep upload refusal guidance in reach of the Add media file controls while the sheet is open.
+ * 13 | maintainer@emeraldcoastsystemsgroup.com | Offer original WebM clips when the server can admit and play them.
  */
 import {readVideoArtifact} from './artifact-import.mjs';
 import {bindVideoFoundation} from './editor-foundation-adapter.mjs';
@@ -474,7 +475,16 @@ async function init() {
   try { foundation=await bindVideoFoundation({state,doc,dirty,editable,selection,selectText,frame:()=>player.frame(),apply,save,undo,redo,startNew,exporter,setStatus,
     loadUploadedMedia,adoptRestored,
     permissions:()=>state.permissions,clearSelection:()=>{textSelection=null;state.selected=null;multitrack?.deselect();render();},confirmNext:()=>{state.deleteConfirmed=true;}});foundation.refresh(); } catch(failure){showError('The common editor could not start: '+failure.message);}
-  try { const current = await call('/permissions'); state.permissions = current.permissions; configureMediaTransport(current.nativeMedia); }
+  try {
+    const current = await call('/permissions');
+    state.permissions = current.permissions;
+    const originalWebm = current.originalWebm === true;
+    configureMediaTransport(current.nativeMedia, originalWebm);
+    if (originalWebm) {
+      $('addClip').accept = 'video/mp4,video/webm,.webm';
+      $('clipFileLabel').textContent = 'Add a clip (MP4 or WebM)';
+    }
+  }
   catch (error) {
     showError(describe(error)); setStatus('The video editor is not available to you.'); render();
     document.documentElement.dataset.editorReady = 'true'; return;

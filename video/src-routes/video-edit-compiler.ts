@@ -10,6 +10,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Fit title text within the canvas safe area using the same sizing contract as the browser preview.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Resolve the existing admitted timeline helper in the fixed native sandbox as well as the package layout.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Preserve complete Unicode title endings in the fixed renderer without changing saved text.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Select the fixed WebM demuxer for owned media paths supplied by verified storage.
  */
 
 import { compileMultitrack, type TimelineTrack } from './video-edit-multitrack-compiler';
@@ -233,9 +234,11 @@ export function appendStickerGraph(parts: string[], stickers: TimelineSticker[] 
   return current;
 }
 
-function mediaInput(media: Record<string, string>, key: string, demuxer: 'mov' | 'wav'): string[] {
+/** Select an allowlisted FFmpeg demuxer from the path resolved for an owned, verified input. */
+export function mediaInput(media: Record<string, string>, key: string, kind: 'video' | 'audio'): string[] {
   const file = Object.prototype.hasOwnProperty.call(media, key) ? media[key] : undefined;
   if (typeof file !== 'string' || !/^(?:\/|[A-Za-z]:[\\/])/.test(file) || /[\0\r\n]/.test(file)) throw new TimelineCompileError('timeline_media_unavailable');
+  const demuxer = kind === 'audio' ? 'wav' : file.endsWith('.webm') ? 'matroska' : 'mov';
   return ['-protocol_whitelist', 'file', '-f', demuxer, '-i', `file:${file}`];
 }
 
@@ -246,7 +249,7 @@ function sourceChain(graph: Graph, input: CompileInput, key: string, uses: numbe
   const source = input.document.sources[key];
   if (!source || source.kind !== 'video') failInvalid();
   const index = graph.count++;
-  graph.inputs.push(...mediaInput(input.media, key, 'mov'));
+  graph.inputs.push(...mediaInput(input.media, key, 'video'));
   const frames = checkInt(source.frames, 1, 900), { width, height } = size;
   const video = Array.from({ length: uses }, (_, use) => `v${index}_${use}`);
   graph.parts.push(`[${index}:v:0]fps=${TIMELINE_FPS},scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,`
@@ -331,7 +334,7 @@ function audioChain(graph: Graph, input: CompileInput, total30: number): void {
   const source = input.document.sources[bed.source];
   if (!source || source.kind !== 'audio') failInvalid();
   const index = graph.count++;
-  graph.inputs.push(...mediaInput(input.media, bed.source, 'wav'));
+  graph.inputs.push(...mediaInput(input.media, bed.source, 'audio'));
   const samples = total30 * SAMPLES_PER_FRAME, volume = checkInt(bed.volume, 0, 100);
   graph.parts.push(`[${index}:a:0]aresample=${SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_len=${samples},`
     + `atrim=end_sample=${samples},asetpts=PTS-STARTPTS,volume=${volume}/100[bed]`);

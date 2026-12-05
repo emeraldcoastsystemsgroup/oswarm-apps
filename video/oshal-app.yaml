@@ -65,6 +65,7 @@
 # 44 | maintainer@emeraldcoastsystemsgroup.com | 1.14.15: Keep timeline preview playback and its clock within the first frame.
 # 45 | maintainer@emeraldcoastsystemsgroup.com | 1.14.16: Show a refused upload and its supported formats in the open Add media sheet.
 # 46 | maintainer@emeraldcoastsystemsgroup.com | 1.14.17: Update Open in the Project menu when saved projects arrive.
+# 47 | maintainer@emeraldcoastsystemsgroup.com | 1.14.18: Keep supported Camera WebM files as editable, verified source clips.
 name: video
 suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -94,7 +95,7 @@ rating:
       degrade: disable
 displayName: Video Studio
 description: "Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor."
-version: 1.14.17
+version: 1.14.18
 status: active
 lastingStorage: true
 chatBot: video-editor
@@ -262,6 +263,7 @@ migrations:
   - migrations/072-video-motion-sources.sql # immutable exact-owner editable Motion source lineage
   - migrations/069-video-edit-exports.sql    # its export jobs, same forced two-arm policy
   - migrations/073-video-edit-export-profiles.sql # 720p/1080p/4K 30/60fps export profiles and frame ceilings
+  - migrations/074-video-edit-webm.sql # original VP8 and VP9 WebM editor media
 
 # ─────────────────────────────────────────────────────────────────────────────
 # ROUTES — the packaged surface router, mounted /api/video on activation. (In core

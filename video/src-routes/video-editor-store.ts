@@ -9,17 +9,19 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | CREATE-EDIT-05d: delete one owned upload that no retained revision uses (a mistaken import, or an acceptance run's own fixture), file first and then its row, under the owner lock; one a revision still uses is refused.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Use the explicitly declared native full-read-set revision CAS while retaining PostgreSQL advisory admission.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.14.6: list owned uploaded media with ready sourceMetadata, include concise summaries in revision history, and restore prior revisions non-destructively as new immutable revisions.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Keep the verified input container and return its playback content type in the owned media library.
  */
 import type { MotionSource } from './video-edit-compiler';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { acquireEditorWrite } from './video-editor-write-gate';
+import { mediaContentType } from './video-editor-media';
 import { EditorError, EDITOR_LIMITS, type ConfirmEditorAccess, type EditorContext, type EditorMedia, type EditorMediaListItem,
   type EditorMediaSourceMetadata, type EditorOwner, type EditorProjectInput, type EditorProjectMetadata,
   type EditorProjectSnapshot, type EditorRevisionMetadata, type EditorRevisionRestoreResult } from './video-editor-types';
 
 interface ProjectRow { project_id: string; title: string; current_revision: number; created_at: Date | string; updated_at: Date | string; document?: EditorProjectInput['document'] }
-interface MediaRow { asset_id: string; kind: 'video' | 'audio'; byte_length: string | number; sha256: string; container: 'mp4' | 'wav'; video_codec: 'h264' | null;
+interface MediaRow { asset_id: string; kind: 'video' | 'audio'; byte_length: string | number; sha256: string; container: EditorMedia['container']; video_codec: EditorMedia['videoCodec'];
   audio_codec: string | null; width: number | null; height: number | null; frames: number; duration_ms: number; has_audio: boolean; created_at?: Date | string }
 const METADATA = 'project_id,title,current_revision,created_at,updated_at';
 const MEDIA = 'asset_id,kind,byte_length,sha256,container,video_codec,audio_codec,width,height,frames,duration_ms,has_audio';
@@ -38,7 +40,7 @@ function mediaListItem(row: MediaRow, motion?: MotionSource): EditorMediaListIte
   const sourceMetadata: EditorMediaSourceMetadata = item.kind === 'video'
     ? { kind: 'video', asset: item.id, name: title, frames: item.frames, width: item.width!, height: item.height!, audio: item.hasAudio, ...(motion ? { motion } : {}) }
     : { kind: 'audio', asset: item.id, name: title, frames: item.frames };
-  return { ...item, title, mimeType: item.kind === 'video' ? 'video/mp4' : 'audio/wav',
+  return { ...item, title, mimeType: mediaContentType(item.container),
     createdAt: new Date(row.created_at ?? Date.now()).toISOString(), sourceMetadata };
 }
 function revisionSummary(doc: EditorProjectInput['document'] | undefined): string {

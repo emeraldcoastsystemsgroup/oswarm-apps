@@ -9,12 +9,14 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | CREATE-EDIT-05d: delete one owned upload that no retained revision uses (a mistaken import, or an acceptance run's own fixture), file first and then its row, under the owner lock; one a revision still uses is refused.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Use the explicitly declared native full-read-set revision CAS while retaining PostgreSQL advisory admission.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.14.6: list owned uploaded media with ready sourceMetadata, include concise summaries in revision history, and restore prior revisions non-destructively as new immutable revisions.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Keep the verified input container and return its playback content type in the owned media library.
  */
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.VideoEditorStore = void 0;
 const node_crypto_1 = require("node:crypto");
 const video_editor_write_gate_1 = require("./video-editor-write-gate");
+const video_editor_media_1 = require("./video-editor-media");
 const video_editor_types_1 = require("./video-editor-types");
 const METADATA = 'project_id,title,current_revision,created_at,updated_at';
 const MEDIA = 'asset_id,kind,byte_length,sha256,container,video_codec,audio_codec,width,height,frames,duration_ms,has_audio';
@@ -32,7 +34,7 @@ function mediaListItem(row, motion) {
     const sourceMetadata = item.kind === 'video'
         ? { kind: 'video', asset: item.id, name: title, frames: item.frames, width: item.width, height: item.height, audio: item.hasAudio, ...(motion ? { motion } : {}) }
         : { kind: 'audio', asset: item.id, name: title, frames: item.frames };
-    return { ...item, title, mimeType: item.kind === 'video' ? 'video/mp4' : 'audio/wav',
+    return { ...item, title, mimeType: (0, video_editor_media_1.mediaContentType)(item.container),
         createdAt: new Date(row.created_at ?? Date.now()).toISOString(), sourceMetadata };
 }
 function revisionSummary(doc) {
@@ -63,7 +65,6 @@ function sameLineage(left, right) {
 }
 /** One transaction scopes SQL and the forced policy to the verified owner; there is no system or admin path. */
 class VideoEditorStore {
-    pool;
     constructor(pool) {
         this.pool = pool;
     }

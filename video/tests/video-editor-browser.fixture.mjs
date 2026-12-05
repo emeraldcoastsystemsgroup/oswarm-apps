@@ -7,9 +7,10 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Serve kernel shared document handoff code beside the actual editor routes in browser proofs.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | A proof may open the editor as a touch phone (options.device: isMobile, hasTouch, deviceScaleFactor).
  * 4 | maintainer@emeraldcoastsystemsgroup.com | A proof may add its own routes after the shared assets (options.extend): the concierge proof serves the kernel's one chat window there (kernel 00c62f98 made the editor's concierge pane frame it), from the same loopback server.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Run the original-file handoff with the production probe and encoder.
  */
 import { resolve } from 'node:path';
-import { express, requireCore, packageRoot, startApi, fixtureEncoder } from './video-editor.fixture.mjs';
+import { express, requireCore, packageRoot, startApi, fixtureEncoder, loadCompiled } from './video-editor.fixture.mjs';
 
 export const { chromium } = requireCore('playwright');
 export const PALETTES = ['midnight', 'daylight', 'ocean', 'sakura', 'forest', 'gray', 'black', 'light-blue', 'aurora', 'graphite', 'amber', 'workspace'];
@@ -29,7 +30,13 @@ function sharedAssets(app) {
  */
 export async function openEditor(t, browser, database, options = {}) {
   const encoder = fixtureEncoder();
-  const api = await startApi(t, database.pool, { denied: options.denied, exports: encoder, extend: app => { sharedAssets(app); options.extend?.(app); } });
+  const probe = options.realMedia ? loadCompiled('video-editor-media.js').probeWithFfprobe : undefined;
+  const adapter = options.realMedia ? loadCompiled('video-edit-ffmpeg-adapter.js') : undefined;
+  const api = await startApi(t, database.pool, {
+    denied: options.denied, prober: probe,
+    exports: adapter ? { encoder: adapter.spawnEncoder, prober: adapter.probeOutput } : encoder,
+    extend: app => { sharedAssets(app); options.extend?.(app); },
+  });
   const context = await browser.newContext({ viewport: options.viewport ?? { width: 1440, height: 1000 }, ...(options.device ?? {}) });
   const errors = [], external = [], requests = [];
   t.after(async () => { await context.close(); });

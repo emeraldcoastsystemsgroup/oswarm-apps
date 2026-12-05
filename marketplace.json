@@ -1375,7 +1375,7 @@
       "suite": "ai-creative",
       "displayName": "Video Studio",
       "description": "Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor.",
-      "version": "1.14.17",
+      "version": "1.14.18",
       "theme": "graphite",
       "dependencies": {
         "apps": [],

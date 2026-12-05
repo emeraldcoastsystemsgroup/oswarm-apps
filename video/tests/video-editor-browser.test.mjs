@@ -12,6 +12,7 @@
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Confirm an entered project name on a phone before any other control takes focus.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | A refused upload explains the format in the open Add media sheet and a compatible retry keeps the draft.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Keep the open Project menu in sync with a delayed real saved-project list.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Check WebM picker advertising and keep the malformed file recovery flow.
  */
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -181,9 +182,10 @@ test('the phone Add media sheet explains a refused format and allows a retry', a
   const sheet = page.getByRole('dialog', { name: 'Add media' });
   const picker = sheet.locator('#addClip');
   const feedback = sheet.getByRole('alert');
+  assert.match(await picker.getAttribute('accept'), /video\/webm/);
   await picker.setInputFiles({ name: 'Camera.webm', mimeType: 'video/webm', buffer: Buffer.from([0x1a, 0x45, 0xdf, 0xa3]) });
   await status(page, 'Upload failed. Your edits are still here.');
-  await feedback.filter({ hasText: 'use an H.264 MP4 clip' }).waitFor({ timeout: 3500 });
+  await feedback.filter({ hasText: 'Choose an H.264 MP4 or a VP8 or VP9 WebM clip' }).waitFor({ timeout: 3500 });
   assert.deepEqual(await segments(page), []);
 
   await picker.setInputFiles(file('Camera.mp4', 'video', clipProbe({ seconds: 3 })));

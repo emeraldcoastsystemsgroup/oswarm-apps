@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.probeWithFfprobe = void 0;
+exports.mediaContentType = mediaContentType;
 exports.mediaRoot = mediaRoot;
 exports.incomingDirectory = incomingDirectory;
 exports.mediaPath = mediaPath;
@@ -20,6 +21,7 @@ exports.verifyMediaDigest = verifyMediaDigest;
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Owned media for the manual video editor: an upload lands in a private temporary file, its container signature is checked, its actual bytes are hashed and probed with ffprobe through the file protocol and a forced demuxer (argument array, no shell, no network), its metadata is held to the first-slice bounds (H.264 MP4 clips of at most 30 s with at most one AAC track, PCM WAV beds of at most 60 s), and only then is it published as an immutable UUID file under a per-owner directory outside the package.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | CREATE-EDIT-05c: exportPath names where a verified export is published, beside the owner's media and under the same per-owner directory.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Prefer OSHAL_PACKAGE_DATA_DIR when resolving the private media storage root.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Verify original Camera WebM bytes with a bounded EBML header and the fixed file-only prober.
  */
 const node_crypto_1 = require("node:crypto");
 const node_child_process_1 = require("node:child_process");
@@ -29,6 +31,10 @@ const node_path_1 = require("node:path");
 const video_editor_types_1 = require("./video-editor-types");
 const FPS = 30;
 const PCM = new Set(['pcm_s16le', 'pcm_s24le', 'pcm_s32le', 'pcm_f32le']);
+const WEBM_HEADER_BYTES = 4096;
+function mediaContentType(container) {
+    return container === 'webm' ? 'video/webm' : container === 'wav' ? 'audio/wav' : 'video/mp4';
+}
 /**
  * @description The private media root: an operator-selected directory, else the shared workspace. Never under the package.
  * @param env - Environment. @returns Absolute directory.
@@ -51,7 +57,8 @@ function ownerDirectory(root, owner) {
 function mediaPath(root, owner, media) {
     if (!/^[0-9a-f-]{36}$/.test(media.id))
         throw new video_editor_types_1.EditorError(400, 'invalid_video_edit_id');
-    return (0, node_path_1.join)(ownerDirectory(root, owner), `${media.id}.${media.kind === 'video' ? 'mp4' : 'wav'}`);
+    const extension = media.kind === 'audio' ? 'wav' : media.container === 'webm' ? 'webm' : 'mp4';
+    return (0, node_path_1.join)(ownerDirectory(root, owner), `${media.id}.${extension}`);
 }
 /** @description Where one verified export lives. @param root - Root. @param owner - Owner. @param id - Export UUID. @returns Path. */
 function exportPath(root, owner, id) {
@@ -60,8 +67,9 @@ function exportPath(root, owner, id) {
     return (0, node_path_1.join)(ownerDirectory(root, owner), 'exports', `${id}.mp4`);
 }
 /** @description Run the runtime's ffprobe on one local file with a forced demuxer; FFPROBE_PATH overrides the binary like the core renderer's FFMPEG_PATH. */
-const probeWithFfprobe = (file, kind) => new Promise((done, fail) => {
-    const args = ['-v', 'error', '-protocol_whitelist', 'file', '-f', kind === 'video' ? 'mov' : 'wav',
+const probeWithFfprobe = (file, kind, container = kind === 'video' ? 'mp4' : 'wav') => new Promise((done, fail) => {
+    const demuxer = { mp4: 'mov', wav: 'wav', webm: 'matroska' }[container];
+    const args = ['-v', 'error', '-protocol_whitelist', 'file', '-f', demuxer,
         '-print_format', 'json', '-show_format', '-show_streams', `file:${file}`];
     (0, node_child_process_1.execFile)(process.env.FFPROBE_PATH || 'ffprobe', args, { timeout: 15000, maxBuffer: 1048576, windowsHide: true }, (error, stdout) => {
         if (error) {
@@ -77,16 +85,60 @@ const probeWithFfprobe = (file, kind) => new Promise((done, fail) => {
     });
 });
 exports.probeWithFfprobe = probeWithFfprobe;
-/** Container signature check before any decoder sees the bytes: an ISO-BMFF ftyp box, or RIFF/WAVE. */
-async function sniff(file, kind) {
+function ebmlNumber(bytes, offset, end, isId = false) {
+    if (offset >= end || bytes[offset] === 0)
+        return null;
+    let width = 1, marker = 0x80;
+    while ((bytes[offset] & marker) === 0) {
+        marker >>= 1;
+        width++;
+    }
+    if (width > (isId ? 4 : 8) || offset + width > end)
+        return null;
+    let value = isId ? bytes[offset] : bytes[offset] & (marker - 1);
+    for (let index = 1; index < width; index++)
+        value = value * 256 + bytes[offset + index];
+    if (!Number.isSafeInteger(value) || (!isId && value === 2 ** (width * 7) - 1))
+        return null;
+    return { value, next: offset + width };
+}
+function hasWebmHeader(header) {
+    if (header.length < 5 || header.readUInt32BE(0) !== 0x1a45dfa3)
+        return false;
+    const length = ebmlNumber(header, 4, header.length);
+    if (!length || length.value > header.length - length.next)
+        return false;
+    const end = length.next + length.value;
+    let docType = false;
+    for (let offset = length.next; offset < end;) {
+        const id = ebmlNumber(header, offset, end, true);
+        const size = id && ebmlNumber(header, id.next, end);
+        if (!id || !size || size.value > end - size.next)
+            return false;
+        offset = size.next + size.value;
+        if (id.value === 0x4282) {
+            if (docType || size.value !== 4 || header.toString('latin1', size.next, offset) !== 'webm')
+                return false;
+            docType = true;
+        }
+    }
+    return docType;
+}
+/** Select a fixed demuxer from the verified header before passing bytes to FFmpeg. */
+async function sniff(file, kind, allowWebm) {
     const handle = await (0, promises_1.open)(file, 'r');
     try {
-        const header = Buffer.alloc(12);
-        const { bytesRead } = await handle.read(header, 0, 12, 0);
-        const ok = bytesRead === 12 && (kind === 'video' ? header.toString('latin1', 4, 8) === 'ftyp'
-            : header.toString('latin1', 0, 4) === 'RIFF' && header.toString('latin1', 8, 12) === 'WAVE');
-        if (!ok)
-            throw new video_editor_types_1.EditorError(400, 'video_edit_media_unsupported');
+        const header = Buffer.alloc(kind === 'video' && allowWebm ? WEBM_HEADER_BYTES : 12);
+        const { bytesRead } = await handle.read(header, 0, header.length, 0);
+        if (bytesRead >= 12) {
+            if (kind === 'audio' && header.toString('latin1', 0, 4) === 'RIFF' && header.toString('latin1', 8, 12) === 'WAVE')
+                return 'wav';
+            if (kind === 'video' && header.toString('latin1', 4, 8) === 'ftyp')
+                return 'mp4';
+            if (kind === 'video' && allowWebm && hasWebmHeader(header.subarray(0, bytesRead)))
+                return 'webm';
+        }
+        throw new video_editor_types_1.EditorError(400, 'video_edit_media_unsupported');
     }
     finally {
         await handle.close();
@@ -106,11 +158,14 @@ function seconds(...values) {
     const found = values.map(Number).filter(value => Number.isFinite(value) && value > 0);
     return found.length ? Math.min(...found) : NaN;
 }
-function assessVideo(probe, streams) {
+function assessVideo(probe, streams, container) {
     const video = streams.filter(stream => stream.codec_type === 'video'), audio = streams.filter(stream => stream.codec_type === 'audio');
     const clip = video[0];
-    if (!/(^|,)(mov|mp4)(,|$)/.test(probe.format?.format_name ?? '') || video.length !== 1 || audio.length > 1
-        || streams.length !== video.length + audio.length || clip.codec_name !== 'h264' || (audio[0] && audio[0].codec_name !== 'aac')) {
+    const format = probe.format?.format_name ?? '', codec = clip?.codec_name, sound = audio[0]?.codec_name;
+    const supported = container === 'webm'
+        ? /(^|,)webm(,|$)/.test(format) && (codec === 'vp8' || codec === 'vp9') && (!audio.length || sound === 'opus')
+        : container === 'mp4' && /(^|,)(mov|mp4)(,|$)/.test(format) && codec === 'h264' && (!audio.length || sound === 'aac');
+    if (!supported || video.length !== 1 || audio.length > 1 || streams.length !== video.length + audio.length) {
         throw new video_editor_types_1.EditorError(400, 'video_edit_media_unsupported');
     }
     const width = Number(clip.width), height = Number(clip.height), fps = rate(clip.avg_frame_rate) || rate(clip.r_frame_rate);
@@ -123,7 +178,7 @@ function assessVideo(probe, streams) {
     const frames = Math.min(Math.floor(duration * FPS + 1e-6), video_editor_types_1.EDITOR_LIMITS.clipSeconds * FPS);
     if (frames < 1)
         throw new video_editor_types_1.EditorError(400, 'video_edit_media_too_short');
-    return { kind: 'video', container: 'mp4', videoCodec: 'h264', audioCodec: audio[0] ? 'aac' : null, width, height,
+    return { kind: 'video', container, videoCodec: codec, audioCodec: sound ?? null, width, height,
         frames, durationMs: Math.max(1, Math.round(duration * 1000)), hasAudio: audio.length === 1 };
 }
 function assessAudio(probe, streams) {
@@ -146,25 +201,25 @@ function assessAudio(probe, streams) {
  * audio or subtitle stream, an over-long or over-large file) is refused rather than silently dropped.
  * @param kind - Declared kind. @param probe - ffprobe JSON. @returns Verified metadata without identity or bytes.
  */
-function assessProbe(kind, probe) {
+function assessProbe(kind, probe, container = kind === 'video' ? 'mp4' : 'wav') {
     const streams = Array.isArray(probe?.streams) ? probe.streams : [];
-    return kind === 'video' ? assessVideo(probe, streams) : assessAudio(probe, streams);
+    return kind === 'video' ? assessVideo(probe, streams, container) : assessAudio(probe, streams);
 }
 /**
  * @description Inspect a received upload: size, signature, hash of the actual bytes and probed metadata.
  * @param file - The private temporary file. @param kind - Declared kind. @param prober - Metadata reader.
  * @returns Verified metadata with a fresh UUID.
  */
-async function inspectUpload(file, kind, prober) {
+async function inspectUpload(file, kind, prober, allowWebm = false) {
     const stat = await (0, promises_1.lstat)(file);
     const ceiling = kind === 'video' ? video_editor_types_1.EDITOR_LIMITS.clipBytes : video_editor_types_1.EDITOR_LIMITS.bedBytes;
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size < 1)
         throw new video_editor_types_1.EditorError(400, 'video_edit_media_unsupported');
     if (stat.size > ceiling)
         throw new video_editor_types_1.EditorError(413, 'video_edit_media_too_large');
-    await sniff(file, kind);
+    const container = await sniff(file, kind, allowWebm);
     const sha256 = await hashFile(file);
-    const verified = assessProbe(kind, await prober(file, kind));
+    const verified = assessProbe(kind, await prober(file, kind, container), container);
     return { id: (0, node_crypto_1.randomUUID)(), bytes: stat.size, sha256, ...verified };
 }
 /**
@@ -175,7 +230,7 @@ async function inspectUpload(file, kind, prober) {
  * @returns The published media.
  */
 async function publishMedia(root, store, owner, file, kind, prober, confirm) {
-    const media = await inspectUpload(file, kind, prober);
+    const media = await inspectUpload(file, kind, prober, true);
     await confirm();
     const directory = ownerDirectory(root, owner), target = mediaPath(root, owner, media);
     await (0, promises_1.mkdir)(directory, { recursive: true, mode: 0o700 });

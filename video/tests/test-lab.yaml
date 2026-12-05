@@ -246,6 +246,7 @@ cases:
       - A real H.264/AAC clip is accepted with its measured size, length in frames and sound; a silent portrait clip and a PCM bed are accepted as what they are.
       - Another codec, a second audio track, an over-long or over-large clip, a mu-law bed, a truncated file and a playlist dressed as an MP4 are refused.
       - The committed acceptance clip is accepted as 30 frames of 160x90 H.264 with an AAC track and one second long, exactly what the installed-box acceptance expects.
+      - MEDIA-VIDEO-CAMERA-ORIGINAL-001 verifies the exact bytes and codecs of VP9 and VP8 WebM clips, including an Opus track, and refuses unsupported containers and the older transport.
       - The container runs without network as an unprivileged user on a read-only root and removes itself; the inner TAP summary must show every test passed.
     prerequisites:
       - runner:node
@@ -370,7 +371,7 @@ cases:
       - "MEDIA-VIDEO-PROJECT-MENU-LOAD-002: The already-open phone Project menu enables Open when the delayed saved-project list arrives and reopens the saved revision."
       - Long title glyphs fit the preview on desktop and phone, and the preview uses the same canvas-relative font size as export.
       - Two clips and a music file come in through the native file picker; trim, split at the playhead (S) and reorder ([ and ]) on the keyboard give exactly the saved segments, with a title, clip volume and music volume.
-      - "MEDIA-VIDEO-ADD-MEDIA-ERROR-001: On a touch phone, Add media announces the refused format beside its file controls. Retrying with H.264 MP4 clears the warning and adds exactly one clip to the same draft."
+      - "MEDIA-VIDEO-ADD-MEDIA-ERROR-001: On a touch phone, Add media offers the serving transport's formats and announces an invalid WebM beside its picker. Retrying with H.264 MP4 clears the warning and adds exactly one clip to the same draft."
       - Undo and redo step one edit at a time; save, reload and reopen show the same edit; export and preview finish and offer their files.
       - The unsaved draft survives a live theme change, a failed save, a reload and a conflict, and can be saved as a new project without touching the other save.
       - Every portal palette keeps readable heading, status and button contrast, and a 390 px phone layout has no horizontal scrolling with every control in reach.
@@ -395,6 +396,26 @@ cases:
     limits:
       timeoutMs: 300000
       maxMemoryMb: 1536
+    installation: never
+  - id: editor-original-webm-browser
+    name: Original Camera WebM through the Video editor
+    purpose: Import an original Camera-format recording, save it, reopen it and export a playable MP4.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files: [tests/video-editor-original-webm.test.mjs]
+    expected:
+      - MEDIA-VIDEO-CAMERA-ORIGINAL-BROWSER-002 reopens the clip and advances its real video at phone width.
+      - The protected source returns the original WebM bytes and content type and refuses a distinct owner.
+      - The downloaded H.264 MP4 decodes to the exact timeline frame count.
+    prerequisites: [runner:playwright, browser:chromium, harness:oshal-core-root, service:docker, image:postgres-16-alpine-local, tool:ffmpeg, tool:ffprobe]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/video-editor-browser.fixture.mjs, tests/video-editor-postgres.fixture.mjs]
+      cleanup: Close the test browser and loopback server and remove its own media and PostgreSQL fixture.
+    limits: {timeoutMs: 150000, maxMemoryMb: 1536}
     installation: never
   - id: editor-acceptance-loopback
     name: The installed-box acceptance, proven on loopback

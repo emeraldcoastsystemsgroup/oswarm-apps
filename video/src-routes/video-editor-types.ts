@@ -6,6 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | The manual video editor's server-side shapes and ceilings: private projects, immutable timeline revisions and immutable owned media with verified metadata, plus the EDITOR-PLAN first-slice storage bounds.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Preserve legacy routes while enabling bounded original-owner native media transport.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.14.6: add EditorMediaListItem, revision summary metadata and EditorRevisionRestoreResult for owned media listing and non-destructive revision restore.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Represent original WebM clips alongside MP4 clips and WAV beds.
  */
 import type { Pool } from 'pg';
 import type { PackageAuthorizationContext } from '@/app/composition/application-authorization-runtime';
@@ -21,8 +22,8 @@ export interface EditorRevisionRestoreResult { project: EditorProjectSnapshot; r
 
 /** @description Verified metadata of one immutable uploaded file; `frames` is counted in the 30 fps project time base. */
 export interface EditorMedia {
-  id: string; kind: 'video' | 'audio'; bytes: number; sha256: string; container: 'mp4' | 'wav';
-  videoCodec: 'h264' | null; audioCodec: string | null; width: number | null; height: number | null;
+  id: string; kind: 'video' | 'audio'; bytes: number; sha256: string; container: 'mp4' | 'webm' | 'wav';
+  videoCodec: 'h264' | 'vp8' | 'vp9' | null; audioCodec: string | null; width: number | null; height: number | null;
   frames: number; durationMs: number; hasAudio: boolean;
 }
 
@@ -33,7 +34,7 @@ export type EditorMediaSourceMetadata =
 
 /** @description Owned upload item returned by GET /editor/media and video-list-media. */
 export interface EditorMediaListItem extends EditorMedia {
-  title: string; mimeType: 'video/mp4' | 'audio/wav'; createdAt: string; sourceMetadata: EditorMediaSourceMetadata;
+  title: string; mimeType: 'video/mp4' | 'video/webm' | 'audio/wav'; createdAt: string; sourceMetadata: EditorMediaSourceMetadata;
 }
 
 /** @description The slice of the per-package framework context the editor reads. */

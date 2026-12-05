@@ -9,14 +9,17 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Plain-language refusal descriptions for voice synthesis, sound library and export resolution/frame-rate errors.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Explain caption recognition, audio preparation and engine refusals.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.14.6: add plain-language refusal descriptions for revision restore errors.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Use the media transport's advertised formats in the clip refusal help.
  */
 
 export const BASE = '/api/video/editor';
 let nativeChunkBytes = null;
+let originalWebm = false;
 /** @description Select only the server-advertised bounded native transport. */
-export function configureMediaTransport(transport) {
+export function configureMediaTransport(transport, supportsOriginalWebm = false) {
   nativeChunkBytes = Number.isInteger(transport?.chunkBytes) && transport.chunkBytes > 0 && transport.chunkBytes <= 131072
     ? transport.chunkBytes : null;
+  originalWebm = supportsOriginalWebm === true;
 }
 /** @description Hash and send one fixed offset; uncertain mutations are never retried automatically. */
 async function uploadChunks(kind, file) {
@@ -74,6 +77,9 @@ const WORDS = Object.freeze({
  * @param {Error & {code?: string, status?: number}} error Failure. @returns {string} Sentence.
  */
 export function describe(error) {
+  if (error?.code === 'video_edit_media_unsupported' && originalWebm) {
+    return 'Choose an H.264 MP4 or a VP8 or VP9 WebM clip. Choose WAV for music.';
+  }
   if (error?.code && WORDS[error.code]) return WORDS[error.code];
   if (error?.status === 401) return WORDS.video_edit_verified_identity_required;
   if (error?.status === 403) return WORDS.video_edit_permission_denied;
