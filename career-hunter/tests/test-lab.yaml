@@ -1,3 +1,4 @@
+# 172 | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: register career-cover-letter-submission-date (yesterday-generated packets stay Ready with zero LLM calls, missing Resume_Parse.rtf synthesized deterministically, cover-letter HTML/PDF/DOCX/RTF stamped with today's submission date while tailored résumé files and resume_generated_at remain untouched, and Chromium proof of "Résumé generated <date>" + "Cover letter dated <date>" at 1366x900 and 390x844); update career-prepared-date-pages, documents-staleness, documents-check, apply-queue-schedule, apply-for-me, apply-for-me-ended, and assisted-application (assess-1.png picture verification) expectations.
 # 169 | maintainer@emeraldcoastsystemsgroup.com | 1.81.0: register career-job-age-60d (60-day archive across reads, matching, nightly closures, and apply gates plus posted-age labels), career-prepared-date-pages (Prepared column/phone row, earlier-day Generate again marker, and sorting in Chromium), career-answers-bucket (general answer bucket, fast-first-then-smart, any-employer work history, years-in-field from roles, open-review drain), career-answers-dropdowns-pages (verbatim dropdown options, preselected grounded proposal + 1-line reason, ungrounded blank, searchable/multi-select UI in Chromium), career-apply-ready-platform (platform-labeled computer names), and career-settings-apply-device-pages (Career Settings apply-device picker in Chromium).
 # 171 | maintainer@emeraldcoastsystemsgroup.com | 1.81.2: update getting-ready-fill-in, getting-ready-fill-in-live, posting-gone, source-memory, profile-qualification-intake, and bounded-master-edit for Workday untitled 404 settlement, inactive/Go-on posting closure checks, resume email capture, and contact edits on Send; register career-frame-flicker for host framing continuity, AI Office light skin, My résumé zero double-render, and in-frame link navigation.
 # 170 | maintainer@emeraldcoastsystemsgroup.com | 1.81.1: register career-rtf-workday-record (deterministic Resume_Parse.rtf generation in Python and Node fallback, resume-rtf packet attachment and magic validation, role.location and tailored bullets, bounded languages and skills, Workday autofillDocument/Location/School/Languages/Skills rules, and unpadded cover-letter dates).
@@ -5675,12 +5676,12 @@ cases:
     limits: {timeoutMs: 120000, maxMemoryMb: 1024}
     installation: never
   - id: career-prepared-date-pages
-    name: Prepared date column and phone row with stale-date marker on My jobs
-    purpose: Prove the sortable Prepared column, phone row line, earlier-day Generate again marker, and posted-age display on My jobs in Chromium at 1440x900 and 390x844.
+    name: Résumé generated date column and phone row with cover-letter date note on My jobs
+    purpose: Prove the sortable Prepared column, phone row line, "Résumé generated <Mon D, YYYY>" + "Cover letter dated <Mon D, YYYY>" display without forced regeneration, and posted-age display on My jobs in Chromium at 1440x900 and 390x844.
     level: browser
     runner: {kind: node-test, scope: package, files: [tests/career-prepared-date-browser.test.mjs]}
     expected:
-      - Prepared timestamps format in local time as "Prepared <Mon D, H:MM AM/PM>" or "Not prepared"; earlier-day cover letters on unapplied jobs show the Generate again marker; Prepared sorts ascending and descending; zero overflow.
+      - Prepared timestamps format in local time as "Résumé generated <Mon D, YYYY>" or "Not prepared"; earlier-day packets on unapplied jobs display "Cover letter dated <Mon D, YYYY>" with zero "Older date — Generate again" badge; Prepared sorts ascending and descending; zero overflow.
     prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Close the browser and remove disposable fixtures."}
@@ -5760,4 +5761,17 @@ cases:
     sideEffects: none
     isolation: {mode: disposable, cleanup: "Close synthetic Chromium browser context and route interception."}
     limits: {timeoutMs: 120000, maxMemoryMb: 1536}
+    installation: never
+  - id: career-cover-letter-submission-date
+    name: Preserve generated résumés across days and stamp today's submission date on cover letters
+    purpose: Prove yesterday-generated packets remain Ready with zero LLM calls, synthesize missing Resume_Parse.rtf deterministically, stamp today's submission date across cover-letter HTML/PDF/DOCX/RTF while preserving tailored résumé files and resume_generated_at, and display "Résumé generated <date>" alongside "Cover letter dated <date>" in Chromium at 1366x900 and 390x844.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/career-cover-letter-submission-date.test.mjs]}
+    expected:
+      - Yesterday-generated packets stay Ready with zero LLM calls across preview, downloads, single Apply, Fill in several, and midnight-rollover queued runs; cover-letter HTML, PDF, DOCX, and RTF carry today's submission date while Resume_ATS.pdf, Resume_Parse.docx, résumé JSON, and generated_at stay untouched.
+      - My jobs, Step 2 · Review documents, Step 3 · Send, and Approval display "Résumé generated <Mon D, YYYY>" and "Cover letter dated <date>" with zero forced Regenerate gate and zero overflow at 1366x900 and 390x844.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain, fixture:python-engine]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close Chromium contexts and remove disposable store roots."}
+    limits: {timeoutMs: 180000, maxMemoryMb: 1536}
     installation: never

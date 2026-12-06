@@ -29,6 +29,7 @@
  * 28 | maintainer@emeraldcoastsystemsgroup.com | Refuse approve(), start(), and goOn() for unapplied postings older than 60 days using career-job-age.js.
  * 29 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: supply resumeRtf on every approval packet from Resume_Parse.rtf when present beside the packet, else synthesize deterministic valid {\rtf1...} bytes on the fly from application.json via career-resume-rtf.js.
  * 30 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: treat corpus postings already closed nightly (active = 0) as posting_closed (kept, Moved to Removed) with no second site read in approve(), start(), and goOn(); verify open/closed posting status inside goOn() (both direct and batch) so resumed runs whose posting closed stop without reopening tabs; forward `missing` on profile_incomplete, expose record contact on savedView(), and add POST /apply-contact to save validated name/email via `resume base-patch` and queue document regeneration cleanly.
+ * 31 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: stamp and serve today's submission date on unsubmitted cover letters across material(), approve(), checkDocuments(), and refreshAnswers() via career-cover-letter.js without modifying tailored résumés or invoking any LLM, and expose resumeGeneratedAt and coverLetterDate on review packets.
  */
 'use strict';
 const {Router}=require('express'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -49,6 +50,7 @@ const answersReview=require('./career-answers-review-routes'),documentsCheck=req
 const applyQuality=require('./career-apply-quality');
 const settleLive=require('./career-apply-settle'),batch=require('./career-apply-batch'),paused=require('./career-apply-paused'),rules=require('./career-apply-record-rules');
 const analysis=require('./career-answers-analysis'),postingCheck=require('./career-posting-check'),jobAge=require('./career-job-age'),resumeRtf=require('./career-resume-rtf');
+const board=require('./career-board-state'),turn=require('./career-documents-turn'),coverLetter=require('./career-cover-letter');
 const logger=createChildLogger({module:'career-apply-routes'});
 const DONE=['applied','interview','offer','rejected'],MAX_DOCUMENT=350000,MAX_RECORD=4*1024*1024;
 const LIMITS={wall_ms:2*60*60*1000,output_tokens:16000,artifact_bytes:12*1024*1024};
@@ -105,10 +107,15 @@ async function material(sub,id){
  const {userDir}=userPaths(sub);drafts.assertReady(userDir,id,{status:posting.status,has_resume:!!posting.resume_path,has_cover:!!posting.cover_path});
  const resumePdf=contained(posting.resume_path,userDir);if(!resumePdf)fail('packet_unavailable','Generate and review both the résumé and cover letter first.');
  const folder=path.dirname(resolveContainedRegularFile(posting.resume_path,userDir)),record=json(path.join(folder,'application.json'),userDir);
- const saved=answers.read(userDir),profile=await loadAutofillProfile(sub),careerDb=json(path.join(userDir,'career_db.json'),userDir)||{},cover=record?.generated?.cover||null;
+ const saved=answers.read(userDir),profile=await loadAutofillProfile(sub),careerDb=json(path.join(userDir,'career_db.json'),userDir)||{};
+ const rawCoverPdf=posting.cover_path?contained(posting.cover_path,userDir):null,savedJob=board.readBoardState(userDir).jobs[id]||null;
+ const madeMs=turn.madeAt(posting,savedJob),resumeGeneratedAt=Number.isFinite(madeMs)?new Date(madeMs).toISOString():(posting.generated_at||null);
+ const ensured=(rawCoverPdf||record?.generated?.cover)?coverLetter.ensureCurrentCoverLetter({folder,row:posting,receipt:savedJob,record,careerDb,persist:false}):null;
+ const cover=ensured?ensured.cover:(record?.generated?.cover||null);
  return {posting,folder,profile,standing:answers.standingFacts(saved),answers:written.forJob(saved,posting.id,posting.company||''),careerDb,resume:record?.generated?.resume||{},cover,
   attest:saved.attest,flags:saved.flags,help:saved.help,recordAnswers:recordAnswers(userDir,{profile,saved,careerDb,cover,posting}),
-  resumeDocx:await wordResume(folder,userDir),resumeRtf:rtfResume(folder,userDir,record,careerDb),resumePdf,coverPdf:posting.cover_path?contained(posting.cover_path,userDir):null,packetRecord:record||{}};
+  resumeDocx:await wordResume(folder,userDir),resumeRtf:rtfResume(folder,userDir,record,careerDb),resumePdf,coverPdf:rawCoverPdf?ensured.pdf:null,
+  packetRecord:record||{},resumeGeneratedAt,coverLetterDate:rawCoverPdf?ensured.dateWords:null};
 }
 /** @description The person's Matching area, or none when it is missing or cannot be read. @param {string} dir @returns {object|null} */
 function homeOf(dir){try{return readJobSearchScope(dir);}catch(error){logger.error({err:error},'matching area unreadable for answers from the record');return null;}}
@@ -179,6 +186,7 @@ async function approve(dir,sub,body,{waitMs,by,posting}={}){
  if(body.approved!==true||body.packetDigest!==built.packetDigest)fail('packet_review_required','Review this job, its documents and the facts Career may type before approving.',428);
  // Before any document is written again for it: the employer's site still serves the posting, by Career's own read.
  const read=posting?await posting(found.posting):null;
+ if(found.posting.cover_path)coverLetter.ensureCurrentCoverLetter({folder:found.folder,row:found.posting,receipt:board.readBoardState(dir).jobs[id]||null,record:found.packetRecord,careerDb:found.careerDb,persist:true});
  // The last check before the approval is recorded: the résumé and cover letter match the person's own record.
  await documentsCheck.gate({dir,row:found.posting,folder:found.folder,record:found.packetRecord,careerDb:found.careerDb,regenerate:rewriter(sub,dir)});
  const {run,deduped}=runs.approve(dir,built,found.posting,Date.now(),{by,room:roomFor(sub,dir)});
@@ -195,6 +203,7 @@ const rewriter=(sub,dir)=>(ids,because)=>regenRoutes.queueBecause(sub,dir,ids,be
 async function checkDocuments(dir,sub,id){
  const row=postingRow(sub,id),file=row?.resume_path&&resolveContainedRegularFile(row.resume_path,dir);if(!file)return;
  const folder=path.dirname(file),record=json(path.join(folder,'application.json'),dir)||{},careerDb=json(path.join(dir,'career_db.json'),dir)||{};
+ if(row.cover_path)coverLetter.ensureCurrentCoverLetter({folder,row,receipt:board.readBoardState(dir).jobs[id]||null,record,careerDb,persist:true});
  await documentsCheck.gate({dir,row,folder,record,careerDb,regenerate:rewriter(sub,dir)});
 }
 /** @description The letter Career wrote for a job (its packet's application.json), or null when it cannot be read. */
@@ -212,8 +221,16 @@ function letterOf(sub,dir,posting){
 async function refreshAnswers(dir,sub,id){
  const run=runs.get(dir,id);if(run.status!=='approved'||run.attempts.length!==1||run.attempts[0].workId)return null;
  const input=runs.snapshot(dir,id,1),posting=postingRow(sub,run.postingId);if(!posting)return null;
- const saved=answers.read(dir),profile=await loadAutofillProfile(sub),careerDb=json(path.join(dir,'career_db.json'),dir)||{},cover=letterOf(sub,dir,posting);
- const now=packet.withAnswers(input.task,{answers:written.forJob(saved,run.postingId,posting.company||''),recordAnswers:recordAnswers(dir,{profile,saved,careerDb,cover,posting})});
+ const saved=answers.read(dir),profile=await loadAutofillProfile(sub),careerDb=json(path.join(dir,'career_db.json'),dir)||{};
+ const resumeFile=posting.resume_path&&resolveContainedRegularFile(posting.resume_path,dir),folder=resumeFile?path.dirname(resumeFile):null;
+ const receipt=board.readBoardState(dir).jobs[run.postingId]||null;
+ let baseTask=input.task,cover=letterOf(sub,dir,posting);
+ if(folder&&posting.cover_path&&coverLetter.needsDateRefresh({folder,row:posting,receipt})){
+  const ensured=coverLetter.ensureCurrentCoverLetter({folder,row:posting,receipt,record:json(path.join(folder,'application.json'),dir),careerDb,persist:true});
+  cover=ensured.cover||cover;
+  baseTask={...baseTask,documents:(baseTask.documents||[]).map(doc=>doc.id==='cover-pdf'?{...doc,sha256:queue.digest(ensured.pdf),base64:ensured.pdf.toString('base64')}:doc)};
+ }
+ const now=packet.withAnswers(baseTask,{answers:written.forJob(saved,run.postingId,posting.company||''),recordAnswers:recordAnswers(dir,{profile,saved,careerDb,cover,posting})});
  if(now.packetDigest===run.packetDigest)return null;
  const {run:next}=runs.approve(dir,{task:now.task,site:{id:run.site},links:run.links,packetDigest:now.packetDigest},{title:run.title,company:run.company},Date.now(),{by:run.approvedBy,again:'answers',room:roomFor(sub,dir)});
  runs.publish(dir,next.id,packet.input({id:next.id,attempt:1,expiresAt:Date.parse(next.expiresAt),task:now.task,waitMs:input.bounds?.waitMs}));

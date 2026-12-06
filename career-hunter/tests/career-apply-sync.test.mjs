@@ -6,6 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.70.0 (Fill it in on my Chrome): what Career does with the kernel's record of an assisted application, through the real routes on a made-up person's real store. A run in progress reads as one line (Waiting for your computer, My Experience: 2 fixed, 1 added, Waiting for you to sign in, Ready for you to submit). What the person kept on a question card (the kernel card route's kept entries, as his page hands them to POST /apply-runs/:id/kept) is written back by Career's own writers: an answer into Saved answers by its question id, a month (May, 02/2016) into that role through the real engine's revision-checked main-résumé edit and only where the record held that year alone; another run's entries and another person write nothing. An ended attempt keeps its pictures only when each matches the kernel's digest, writes apply-receipt.json in the job's folder with every change and its source, and records Submitted by you only with the verified confirmation; a mismatched result, changed pictures, Not seen and Stop record nothing; another person reads nothing.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.76.4: a run whose work the kernel no longer answers for ends with its ticket: cancelled reads stopped, failed reads failed, and the job can be approved again.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.76.5: a cancelled ticket's work completed with no answer also ends the run as stopped.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: verify retainPictures() accepts kernel visual-assessment screenshots (`assess-1.png`) alongside `page-1.png` and `review-1.png` without throwing evidence_invalid.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -87,8 +88,8 @@ test('what the person kept on a card is written back by Career’s own writers: 
   assert.deepEqual(packet.answers(saved.answers).map((a) => a.value), ['No'], 'and the kept answer');
 });
 
-test('an ended attempt keeps verified pictures, writes the receipt, and records Submitted by you only with the confirmation', async () => {
-  const s = await started('dana-submitted'), page = picture(s, 'page-1.png', png('my information')), review = picture(s, 'review-1.png', png('review'));
+test('an ended attempt keeps verified pictures (including assess-1.png), writes the receipt, and records Submitted by you only with the confirmation', async () => {
+  const s = await started('dana-submitted'), page = picture(s, 'page-1.png', png('my information')), assess = picture(s, 'assess-1.png', png('visual assess')), review = picture(s, 'review-1.png', png('review'));
   const confirmation = picture(s, 'confirmation.png', png('thank you'));
   const data = { reason: 'The employer’s confirmation was seen.',
     uploads: [{ document: 'resume-docx', field: 'Upload either DOC, DOCX, HTML, PDF, or TXT file types', page: 'Autofill with Resume', name: 'Example Freight Co - Office Manager - Job 7 - Resume.docx', size: 40, sha256: s.input.task.documents[0].sha256 }],
@@ -97,7 +98,7 @@ test('an ended attempt keeps verified pictures, writes the receipt, and records 
       { page: 'Application Questions', label: 'Will you require sponsorship?', group: '', before: 'Select One', after: 'No', from: 'answer:saved' }],
     questions: [{ text: 'Will you require sponsorship?', answer: 'No', from: 'saved answer' }],
     handBacks: [{ reason: 'sign-in', text: 'Sign in to this employer’s site.', at: '2026-11-21T10:00:00Z', endedAt: '2026-11-21T10:02:00Z' }],
-    pictures: [{ ...page, page: 'My Information', at: '2026-11-21T10:03:00Z' }, { ...review, page: 'Review', at: '2026-11-21T10:09:00Z' }],
+    pictures: [{ ...page, page: 'My Information', at: '2026-11-21T10:03:00Z' }, { ...assess, page: 'Workday Step 2', at: '2026-11-21T10:05:00Z' }, { ...review, page: 'Review', at: '2026-11-21T10:09:00Z' }],
     confirmation: { ...confirmation, text: 'Thank you for applying' }, kept: [] };
   end(s, 'submitted_by_you', data);
   const synced = await s.sync();
@@ -110,15 +111,18 @@ test('an ended attempt keeps verified pictures, writes the receipt, and records 
   assert.equal(receipt.runId, s.run.id);
   assert.deepEqual(receipt.attempts[0].documents.map((d) => [d.id, d.sha256]), s.input.task.documents.map((d) => [d.id, d.sha256]));
   assert.deepEqual(receipt.attempts[0].changes.map((c) => c.from), ['role:1.title', 'card:month', 'answer:saved']);
-  assert.deepEqual(receipt.attempts[0].pictures.map((p) => p.sha256), [page.sha256, review.sha256]);
+  assert.deepEqual(receipt.attempts[0].pictures.map((p) => p.sha256), [page.sha256, assess.sha256, review.sha256]);
   assert.deepEqual((await h.call('GET', `/apply-runs/${s.run.id}/receipt`, null, s.person.sub)).body, receipt);
-  const kept = await h.raw('GET', `/apply-runs/${s.run.id}/picture/1/2`, null, s.person.sub);
+  const keptAssess = await h.raw('GET', `/apply-runs/${s.run.id}/picture/1/2`, null, s.person.sub);
+  assert.equal(keptAssess.status, 200);
+  assert.equal(sha(Buffer.from(await keptAssess.arrayBuffer())), assess.sha256);
+  const kept = await h.raw('GET', `/apply-runs/${s.run.id}/picture/1/3`, null, s.person.sub);
   assert.equal(kept.status, 200);
   assert.equal(sha(Buffer.from(await kept.arrayBuffer())), review.sha256);
   assert.equal((await h.raw('GET', `/apply-runs/${s.run.id}/confirmation`, null, s.person.sub)).status, 200);
-  assert.equal((await h.raw('GET', `/apply-runs/${s.run.id}/picture/1/2`, null, 'nobody-else')).status, 404, 'another person reads nothing');
-  fs.writeFileSync(path.join(s.person.dir, synced.body.run.pictures[1].file), png('changed'));
-  assert.equal((await h.raw('GET', `/apply-runs/${s.run.id}/picture/1/2`, null, s.person.sub)).status, 409, 'a changed picture is refused');
+  assert.equal((await h.raw('GET', `/apply-runs/${s.run.id}/picture/1/3`, null, 'nobody-else')).status, 404, 'another person reads nothing');
+  fs.writeFileSync(path.join(s.person.dir, synced.body.run.pictures[2].file), png('changed'));
+  assert.equal((await h.raw('GET', `/apply-runs/${s.run.id}/picture/1/3`, null, s.person.sub)).status, 409, 'a changed picture is refused');
 });
 
 test('a changed picture or a result for other input records nothing; Not seen and Stop record nothing', async () => {

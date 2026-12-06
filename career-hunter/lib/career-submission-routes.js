@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: stamp and persist today's submission date on unsubmitted cover letters across GET /submission-review/:postingId and POST /submission-queue without touching tailored résumés or calling any LLM.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.15 (the quality plan of 2026-11-30, item 1): while Applications paused is on (career-apply-paused.js), the older submission queue approves and starts nothing either: POST /submission-queue and /submission-queue/:id/start are refused with its words (409 applications_paused) before anything is read.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.68.9: Surface plain-words Job Apply chosen-device refusals as HTTP 409 so Career shows why the selected device cannot start an application.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.67.0: Attach asOfDate, companySentCount and tracked-application age fields on GET /submission-queue.
@@ -11,6 +12,7 @@ const {Router}=require('express'),fs=require('node:fs');
 const queue=require('./career-submission-queue'),native=require('./career-submission-native');
 const drafts=require('./career-application-draft');
 const companySent=require('./career-company-sent'),paused=require('./career-apply-paused');
+const board=require('./career-board-state'),coverLetter=require('./career-cover-letter'),path=require('node:path');
 const {callerSub,userPaths,openUserDb}=require('../routes/career-user-store');
 const {loadAutofillProfile}=require('../routes/career-autofill-routes');
 const {resolveContainedRegularFile}=require('../routes/career-resume-preview');
@@ -33,7 +35,10 @@ async function material(sub,id){
   if(['applied','interview','offer','rejected'].includes(posting.status))throw new queue.SubmissionError('already_submitted','This application is already recorded.');
   const {userDir}=userPaths(sub),profile=native.followupProfile(userDir,id,await loadAutofillProfile(sub));
   drafts.assertReady(userDir,id,{status:posting.status,has_resume:!!posting.resume_path,has_cover:!!posting.cover_path});
-  return {posting,profile,resume:pdf(posting.resume_path,userDir),cover:pdf(posting.cover_path,userDir)};
+  const resumeBytes=pdf(posting.resume_path,userDir),rawCover=pdf(posting.cover_path,userDir);
+  const coverFile=resolveContainedRegularFile(posting.cover_path,userDir),folder=coverFile?path.dirname(coverFile):null;
+  const ensured=folder?coverLetter.ensureCurrentCoverLetter({folder,row:posting,receipt:board.readBoardState(userDir).jobs[id]||null,persist:false}):null;
+  return {posting,profile,folder,resume:resumeBytes,cover:ensured?ensured.pdf:rawCover};
 }
 function record(sub){return async(saved,confirmation)=>{
   const db=openUserDb(sub,false);if(!db)throw Error('Career store unavailable');
@@ -118,7 +123,10 @@ function createCareerSubmissionRoutes(ctx){
   router.post('/submission-queue',run(async(req,res,sub,dir)=>{
     const keys=Object.keys(req.body||{});if(keys.some(k=>!['postingId','packetDigest','approved'].includes(k)))throw new queue.SubmissionError('invalid_request','Only job selection and exact packet approval are accepted.',400);
     paused.assertOff(dir);
-    res.json(native.approve(dir,await material(sub,Number(req.body?.postingId)),req.body||{}));
+    const id=Number(req.body?.postingId),mat=await material(sub,id);
+    const approved=native.approve(dir,mat,req.body||{});
+    if(mat.folder)coverLetter.ensureCurrentCoverLetter({folder:mat.folder,row:mat.posting,receipt:board.readBoardState(dir).jobs[id]||null,persist:true});
+    res.json(approved);
   }));
   router.post('/submission-queue/:id/bind',run(async(req,res,sub,dir)=>res.json(await native.bind(dir,req.params.id,ctx.ticketService,sub))));
   router.post('/submission-queue/:id/start',run(async(req,res,_sub,dir)=>{paused.assertOff(dir);res.json(await native.start(dir,req.params.id,ctx.ticketService));}));

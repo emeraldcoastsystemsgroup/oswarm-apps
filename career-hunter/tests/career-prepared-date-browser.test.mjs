@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com | Real Playwright browser proof at 1440x900 and 390x844 verifying the Prepared column/line (local timezone, "Not prepared", earlier-day "Older date — Generate again" marker), Prepared column sorting, "posted N days ago" display across views, zero horizontal overflow, and zero console/page errors.
+ * 2   | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: verify "Résumé generated <Mon D, YYYY>" and "Cover letter dated <Mon D, YYYY>" across My jobs List, Table, and phone cards with zero "Older date — Generate again" badge.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -119,19 +120,22 @@ test('desktop 1440x900: List and Table render Prepared date in local TZ, stale b
     const row3 = await page.locator('.job-row[data-job-id="3"]').innerText();
     const row4 = await page.locator('.job-row[data-job-id="4"]').innerText();
 
-    assert.match(row1, /Prepared Dec 4, 3:20\sPM/, 'local America/Chicago time formatted cleanly');
-    assert.doesNotMatch(row1, /Older date — Generate again/, 'same-day cover letter is not marked stale');
+    assert.match(row1, /Résumé generated Dec 4, 2026/, 'local America/Chicago résumé date formatted cleanly');
+    assert.doesNotMatch(row1, /Cover letter dated/, 'same-day packet needs no separate cover-letter date note');
+    assert.doesNotMatch(row1, /Older date — Generate again/, 'no stale badge');
     assert.match(row1, /posted 12 days ago/, 'posted age rendered on list row');
 
-    assert.match(row2, /Prepared Dec 3, 1:15\sPM/);
-    assert.match(row2, /Older date — Generate again/, 'earlier-day cover letter visibly marked');
+    assert.match(row2, /Résumé generated Dec 3, 2026/);
+    assert.match(row2, /Cover letter dated Dec 4, 2026/, 'earlier-day packet shows today’s cover letter date');
+    assert.doesNotMatch(row2, /Older date — Generate again/, 'never forces regeneration for earlier-day cover letter');
     assert.match(row2, /posted 1 day ago/);
 
     assert.match(row3, /Not prepared/);
     assert.doesNotMatch(row3, /Older date — Generate again/);
     assert.match(row3, /posted today/);
 
-    assert.match(row4, /Prepared Nov 28, 10:00\sAM/);
+    assert.match(row4, /Résumé generated Nov 28, 2026/);
+    assert.doesNotMatch(row4, /Cover letter dated/, 'applied job keeps historical date without refresh note');
     assert.doesNotMatch(row4, /Older date — Generate again/, 'applied job never prompts Generate again');
 
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'list view zero horizontal overflow');
@@ -146,10 +150,12 @@ test('desktop 1440x900: List and Table render Prepared date in local TZ, stale b
     const cell1 = await page.locator('#jobsTable tr[data-id="1"] .jt-col-prepared').innerText();
     const cell2 = await page.locator('#jobsTable tr[data-id="2"] .jt-col-prepared').innerText();
     const cell3 = await page.locator('#jobsTable tr[data-id="3"] .jt-col-prepared').innerText();
-    assert.match(cell1, /Prepared Dec 4, 3:20\sPM/);
+    assert.match(cell1, /Résumé generated Dec 4, 2026/);
+    assert.doesNotMatch(cell1, /Cover letter dated/);
     assert.doesNotMatch(cell1, /Older date — Generate again/);
-    assert.match(cell2, /Prepared Dec 3, 1:15\sPM/);
-    assert.match(cell2, /Older date — Generate again/);
+    assert.match(cell2, /Résumé generated Dec 3, 2026/);
+    assert.match(cell2, /Cover letter dated Dec 4, 2026/);
+    assert.doesNotMatch(cell2, /Older date — Generate again/);
     assert.equal(cell3.trim(), 'Not prepared');
     assert.match(await page.locator('#jobsTable tr[data-id="1"]').innerText(), /posted 12 days ago/);
 
@@ -174,8 +180,9 @@ test('phone 390x844: List rows, Table phone cards, and New matches deck render P
     // 1. Phone List view
     await page.locator('.job-row[data-job-id="2"]').waitFor();
     const row2 = await page.locator('.job-row[data-job-id="2"]').innerText();
-    assert.match(row2, /Prepared Dec 3, 1:15\sPM/);
-    assert.match(row2, /Older date — Generate again/);
+    assert.match(row2, /Résumé generated Dec 3, 2026/);
+    assert.match(row2, /Cover letter dated Dec 4, 2026/);
+    assert.doesNotMatch(row2, /Older date — Generate again/);
     assert.match(row2, /posted 1 day ago/);
     const row3 = await page.locator('.job-row[data-job-id="3"]').innerText();
     assert.match(row3, /Not prepared/);
@@ -186,8 +193,9 @@ test('phone 390x844: List rows, Table phone cards, and New matches deck render P
     await page.getByRole('tab', { name: 'Table' }).click();
     await page.locator('#jobsTable .jt-card[data-id="2"]').waitFor();
     const card2 = await page.locator('#jobsTable .jt-card[data-id="2"]').innerText();
-    assert.match(card2, /Prepared Dec 3, 1:15\sPM/);
-    assert.match(card2, /Older date — Generate again/);
+    assert.match(card2, /Résumé generated Dec 3, 2026/);
+    assert.match(card2, /Cover letter dated Dec 4, 2026/);
+    assert.doesNotMatch(card2, /Older date — Generate again/);
     assert.match(card2, /posted 1 day ago/);
     const card3 = await page.locator('#jobsTable .jt-card[data-id="3"]').innerText();
     assert.match(card3, /Not prepared/);

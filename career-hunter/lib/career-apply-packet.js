@@ -17,6 +17,7 @@
  * 16 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.12 (Lithic's "What did you get when you cracked the code?"): a check that a person is applying is never answered from Saved answers, so the task's answers leave out a saved or kept answer to one (career-answers-check.js: a check that a person is human, or a challenge to find or crack a hidden code or a puzzle "to continue"), wherever it was kept from (a card's Keep). The form's question then waits for the person, as every check does.
  * 17 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: support optional resume-rtf document (application/rtf, {\rtf magic) for Autofill with Resume, carry recorded role location and tailored résumé bullets (falling back to careerDb deliverables) on packetRoles, and carry bounded languages (<=10, only when recorded) and skills (<=15 unique, from résumé skills falling back to careerDb) on task, withAnswers(), input() and review().
  * 18 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: include `missing` (`['name']`, `['email']`, or both) on the profile_incomplete refusal so step 3 · Send asks the person for only what their record lacks.
+ * 19 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: expose resumeGeneratedAt and coverLetterDate on review() so the approval screen displays when the résumé was generated alongside today's cover-letter submission date without altering task schema.
  */
 'use strict';
 const queue=require('./career-submission-queue'),roles=require('./career-resume-roles'),sites=require('./career-apply-sites'),flagsOf=require('./career-apply-flags'),helpOf=require('./career-apply-help');
@@ -341,7 +342,10 @@ function review(material){
   facts:Object.entries(task.facts).sort(([a],[b])=>shown(a)-shown(b)).map(([slot,value])=>({slot,label:SLOT_LABELS[slot]||slot,value})),roles:task.roles,education:task.education,
   ...(task.languages?{languages:task.languages}:{}),...(task.skills?{skills:task.skills}:{}),
   answers:task.answers,fromRecord:recordLines(task.answers,material.recordAnswers),attest:task.attest,attestLines:attestLines(task.attest),flags:task.flags,flagLines:flagsOf.lines(task.flags),stop:flagsOf.stopLine(task.flags,stopLine(site)),mode:modeLines(site,new URL(task.url).hostname),
-  assist:task.assist||null,...assistWords(task,material.help),handsLine:handsLine(task.assist||null),packetDigest:built.packetDigest};
+  assist:task.assist||null,...assistWords(task,material.help),handsLine:handsLine(task.assist||null),
+  ...(material.resumeGeneratedAt?{resumeGeneratedAt:material.resumeGeneratedAt}:{}),
+  ...(material.coverLetterDate?{coverLetterDate:material.coverLetterDate}:{}),
+  packetDigest:built.packetDigest};
 }
 /**
  * @description The approved input of one attempt, Appendix C: its own attempt number and request digest over the same

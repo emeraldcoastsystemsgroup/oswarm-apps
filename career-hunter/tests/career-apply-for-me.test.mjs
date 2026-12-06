@@ -8,6 +8,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0, Apply for me (the owner, 2026-11-28: "use the oswarm app for jobs, no workarounds"; "lets limit that sort by fit and date"; "please dont let old processes submit half-assed answers"): the career-apply-queue schedule's step (POST /apply-batch/tick) with Apply for me on, over Career's real routes (lib/career-apply-routes.js with the queue's, Generate again's queue and Didn't go through) on made-up people's real stores, the kernel's ticket port stood in at the harness boundary as a work record per ticket. Proved: off by default, a tick writes nothing of Apply for me and approves nothing; on, the person's saved jobs inside their rules are approved into Fill in several with their exact packets, best fit first and the newest posting first among equal fits, while fewer than five wait, each logged by Apply for me on its run and in the queue; the jobs left out (outside the Matching area, another country, the same job twice, an employer at its limit with its names folded, a Workday site until the person marks it ready, a closed posting) are listed on Didn't go through as not applied with the reason; a job whose documents are not today's goes into Generate again, within the next 40 chosen jobs, and none is approved; with another Career run holding the person's store the tick gives the kernel's busy answer and changes nothing; a job that ended in this run is not picked again until the person switches it on again. Old work: a queued job approved before the person changed a saved answer keeps its documents and starts with the answer as it is now (the same packet approved again, the earlier approval replaced), one whose answers did not change starts as approved, one approved before a record change keeps its packet, and one written under an older documents revision is refused at its start and put in Generate again.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7: a queued job's answers taken before its first start never include a written answer the person approved for another job only (career-apply-written.js forJob in refreshAnswers): the job starts on the approval he made. Red on 1.80.5.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.10: an ended job is final in Apply for me's run only for a final outcome, and a transient end gives its job back once its cause is gone (tests/career-apply-for-me-ended.test.mjs). The case of a job that ended in the run names what it proves: a job whose computer stopped before Review, an end whose cause Career cannot see pass, is not picked again until Apply for me is switched on again.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: Apply for me approves yesterday-dated packets of the current documents_revision directly with today's cover letter date; only packets of an older documents_revision go into Generate again.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -138,19 +139,25 @@ test('the rules leave jobs out with their reasons, listed on Didn\'t go through 
   assert.equal((await h.call('GET', '/didnt-go-through', null, cy.sub)).body.items.some((item) => item.postingId === 328), false);
 });
 
-test('a job without today\'s documents goes into Generate again within the next 40 chosen jobs and is not approved', async () => {
+test('a job of an older documents revision goes into Generate again within the next 40 chosen jobs, while a yesterday-dated packet is approved directly', async () => {
   const jobs = [[7, 'Example Freight Co', 'Office Manager', 99, '2026-11-20']];
   for (let n = 0; n < 44; n += 1) jobs.push([400 + n, 'Stale Co ' + n, 'Office Manager', 90 - n, '2026-11-20']);
   const di = person('di-documents', jobs);
   const yesterday = new Date(Date.now() - 36 * 3600 * 1000).toISOString(), state = json(di, 'job-board-state.json');
-  for (let n = 0; n < 44; n += 1) state.jobs[400 + n] = { ...state.jobs[400 + n], completedAt: yesterday };
+  state.jobs[7] = { ...state.jobs[7], completedAt: yesterday };
   fs.writeFileSync(fileOf(di, 'job-board-state.json'), JSON.stringify(state));
+  const appsDir = path.join(di.dir, 'applications'), names = fs.readdirSync(appsDir);
+  for (let n = 0; n < 44; n += 1) {
+    const folder = path.join(appsDir, names.find((name) => name.endsWith('__' + (400 + n))));
+    const rec = JSON.parse(fs.readFileSync(path.join(folder, 'application.json'), 'utf8'));
+    fs.writeFileSync(path.join(folder, 'application.json'), JSON.stringify({ ...rec, documents_revision: 0 }, null, 2));
+  }
   // The made-up jobs are written synchronously; let the idle connections' timers that came due meanwhile close them first.
   await new Promise((done) => setTimeout(done, 100));
   await turnOn(di);
   const answer = await tick(di);
   assert.equal(answer.code, 200, JSON.stringify(answer.body));
-  assert.deepEqual(order(di), [7], 'only the job with today\'s documents is approved');
+  assert.deepEqual(order(di), [7], 'yesterday-dated packet of the current documents_revision is approved directly without regeneration');
   const line = json(di, 'regenerate-queue.json').entries.map((entry) => entry.postingId);
   assert.deepEqual(line, Array.from({ length: 39 }, (_, n) => 400 + n), 'the next chosen jobs after it, up to 40 in all, in Apply for me\'s order');
   assert.equal(answer.body.applyForMe.writing, 39);
@@ -162,9 +169,9 @@ test('a job without today\'s documents goes into Generate again within the next 
 test('a posting with no online application (the feed\'s placeholder address) is never written or approved, and is listed as not applied', async () => {
   const ida = person('ida-placeholder', [[7, 'Example Freight Co', 'Office Manager', 90, '2026-11-20'],
     [701, 'TEKsystems', 'Office Manager', 99, '2026-11-20', { url: 'https://www.ats.com?jobId=4815162342' }]]);
-  const state = json(ida, 'job-board-state.json');
-  state.jobs[701] = { ...state.jobs[701], completedAt: new Date(Date.now() - 36 * 3600 * 1000).toISOString() };
-  fs.writeFileSync(fileOf(ida, 'job-board-state.json'), JSON.stringify(state));
+  const folder701 = path.join(ida.dir, 'applications', fs.readdirSync(path.join(ida.dir, 'applications')).find((name) => name.endsWith('__701')));
+  const rec701 = JSON.parse(fs.readFileSync(path.join(folder701, 'application.json'), 'utf8'));
+  fs.writeFileSync(path.join(folder701, 'application.json'), JSON.stringify({ ...rec701, documents_revision: 0 }, null, 2));
   await turnOn(ida);
   const answer = await tick(ida);
   assert.equal(answer.code, 200, JSON.stringify(answer.body));

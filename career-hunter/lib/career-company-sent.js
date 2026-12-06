@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com | 1.67.0: Compute owner-scoped per-company confirmed-sent counts and deterministic tracked-application age fields (asOfDate, daysSinceSent, daysSinceApplied, ageDays, olderThan30Days) from recorded application timestamps.
  * 2   | maintainer@emeraldcoastsystemsgroup.com | Attach posted_age_days and posted_age_label from career-job-age.js on every decorated job, plus prepared_at, cover_date, and cover_stale_day from the documents check's made-time source (career-documents-turn.js).
+ * 3   | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: expose resume_generated_at alongside prepared_at, reflect today's automatic submission date as cover_date on unsubmitted jobs with cover letters, and keep cover_stale_day false so earlier-day résumés stay Ready without regeneration prompts.
  */
 'use strict';
 const fs = require('node:fs');
@@ -170,7 +171,7 @@ function packetFolderOf(job, userDir) {
   return file.startsWith(path.resolve(userDir) + path.sep) ? path.dirname(file) : null;
 }
 
-/** Attach prepared_at, cover_date, and cover_stale_day matching career-documents-turn.js madeAt/staleWhy. */
+/** Attach resume_generated_at, prepared_at, cover_date, and cover_stale_day without demoting earlier-day résumés. */
 function decoratePreparedDate(job, { userDir = null, folders = null, receipt = null, nowMs = Date.now() } = {}) {
   const boardReceipt = receipt || job?.board || null;
   const rowTimes = [
@@ -179,14 +180,13 @@ function decoratePreparedDate(job, { userDir = null, folders = null, receipt = n
   ].filter(Number.isFinite);
   const folder = packetFolderOf(job, userDir) || (folders && folders.get(Number(job?.id))) || null;
   const hasDocs = Boolean(job?.has_resume || job?.has_cover || rowTimes.length);
-  if (!hasDocs) return { ...job, prepared_at: null, cover_date: null, cover_stale_day: false };
+  if (!hasDocs) return { ...job, resume_generated_at: null, prepared_at: null, cover_date: null, cover_stale_day: false };
   const madeMs = rowTimes.length ? Math.max(...rowTimes) : packetFileMtimeMs(folder);
   const preparedAt = Number.isFinite(madeMs) ? new Date(madeMs).toISOString() : null;
   const today = letterDayInZone(nowMs);
-  const dated = readCoverLetterDay(folder);
-  const coverDate = dated || (Number.isFinite(madeMs) ? letterDayInZone(madeMs) : null);
-  const coverStaleDay = !jobAge.isAppliedHistory(job) && Boolean(coverDate && coverDate < today);
-  return { ...job, prepared_at: preparedAt, cover_date: coverDate, cover_stale_day: coverStaleDay };
+  const dated = readCoverLetterDay(folder) || (Number.isFinite(madeMs) ? letterDayInZone(madeMs) : null);
+  const coverDate = jobAge.isAppliedHistory(job) ? dated : (job?.has_cover || dated ? today : null);
+  return { ...job, resume_generated_at: preparedAt, prepared_at: preparedAt, cover_date: coverDate, cover_stale_day: false };
 }
 
 /** Attach companySentCount, tracked-application age fields, and posting age fields onto a job record. */

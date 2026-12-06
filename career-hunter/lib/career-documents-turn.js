@@ -1,6 +1,7 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.78.0 (design career-self-improving-applications-2026-11-27 part 1): documents and Fill in several share the person's store (the kernel refuses every other write of theirs while a document run holds it, career_run_in_progress), so they take turns. documentsMayRun says whether a job's documents may be written now: not while their fill-in queue runs with three or more approved jobs waiting.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.78.0 (the coordinator, 2026-11-27: a Career release must not make every person's documents be written again, one at a time, ~3.5 minutes each): staleWhy names two things only. (1) letter-day: the cover letter is dated an earlier day than today in the zone the letter is dated in (the engine's _today: CAREER_TIME_ZONE, else the zone Career's schedules run on), read from the letter itself (CoverLetter.html), else from when the documents were last written. (2) revision: the packet records an older documents revision than the engine's (engine/jobhunter/documents_revision.py DOCUMENTS_REVISION, which only a change to how documents are written moves; a packet that records none was written under revision 1). The Career version a packet records no longer counts, so documents made today by an earlier Career stay fresh.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: an earlier-day cover letter never marks a prepared packet stale or triggers full LLM regeneration; Career deterministically updates the cover letter to today's submission date while preserving the generated résumé, so staleWhy checks only DOCUMENTS_REVISION.
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
@@ -78,18 +79,15 @@ function madeAt(row,receipt){
 }
 /**
  * @description Why a job's documents must be written again before Fill in several approves it, or '' when they are
- * fresh: 'letter-day' (its cover letter is dated an earlier day than today in the letter's zone) or 'revision' (they
- * were written under an older documents revision). The Career version a packet records never makes it stale.
- * @param {{row:object,folder:string|null,receipt:object|null,now:number,current?:number}} input current: the documents
- * revision now (the engine's, when not given). @returns {string}
+ * fresh: 'revision' when they were written under an older documents revision. Neither the Career version nor an
+ * earlier-day cover letter makes a packet stale (lib/career-cover-letter.js stamps today's submission date directly).
+ * @param {{row?:object,folder:string|null,receipt?:object|null,now?:number,current?:number}} input
+ * @returns {string}
  */
-function staleWhy({row,folder,receipt,now,current=documentsRevision()}){
- const zone=letterZone(),today=dayIn(now,zone),dated=letterDay(folder),made=madeAt(row,receipt);
- const letter=dated||(Number.isFinite(made)?dayIn(made,zone):null);
- if(letter&&letter<today)return 'letter-day';
+function staleWhy({folder,current=documentsRevision()}){
  return folder&&packetRevision(folder)<current?'revision':'';
 }
-const STALE={'letter-day':'Its cover letter is dated an earlier day.',revision:'Its documents were written before Career changed how it writes them.'};
+const STALE={revision:'Its documents were written before Career changed how it writes them.'};
 /** @description The refusal's words for a stale job. @param {string} why staleWhy's answer. @returns {string} */
 const staleWords=why=>`${STALE[why]||'Its documents are not today’s.'} Career is writing them again now; approve it once they are new.`;
 /** @description The job's packet folder from its row. @param {object} row @param {string} dir @returns {string|null} */

@@ -1,4 +1,5 @@
 /* CHANGE LOG:
+ * 40 | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: display "Résumé generated <Mon D, YYYY>" alongside "Cover letter dated <Mon D, YYYY>" on unapplied earlier-day packets and remove the "Older date — Generate again" badge.
  * 39 | maintainer@emeraldcoastsystemsgroup.com | Show "posted N days ago" age on every job row and posting sheet, plus the Prepared date line ("Prepared Dec 4, 3:20 PM" / "Not prepared") and earlier-day "Older date — Generate again" marker across all My jobs views at desktop and phone widths.
  * 38 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner's design, 2026-12-04): Getting ready says which computer Career applies from, with Change computer (the panel #applyReady, tools/career-apply-ready.js line): mountReady asks the panel for the line on Getting ready. Saved keeps the panel as it was, shown only when he must pick a computer or the chosen one cannot fill in a form.
  * 37 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner, 2026-12-04: "if they are no longer there then we should archive the job or classify it as closed"): Removed says of a job Career moved there itself, after the employer's site answered that its posting is gone (the note postingCheck on its board state, lib/career-posting-check.js), Removed by Career: the employer's posting is no longer open. A job the person removed says Removed as before. The list’s own line under its heading says both kinds of removal (it said only "Jobs you removed").
@@ -50,13 +51,13 @@
  /* 1.77.6: Didn't go through lists what Career tried to apply to and did not submit (tools/career-didnt-go-through.js); the job feed, its search, filters, pager and Table are not this stage's. */
  const DIDNT=stage==='didnt';labels.didnt='Didn’t go through';
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- /** @description Inject theme-token styles for the Prepared line and earlier-day warning badge once. */
+ /** @description Inject theme-token styles for the Résumé generated line and cover-letter date note once. */
  function ensurePreparedStyles(){
   if($('jlPreparedStyle'))return;
   const s=document.createElement('style');s.id='jlPreparedStyle';
   s.textContent='.prepared-line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:4px 0 0;font-size:13px;line-height:18px;color:var(--ds-ink-2,var(--muted));overflow-wrap:anywhere}'
    +'.prepared-line .prepared-time[data-prepared="yes"]{color:var(--ds-ink,var(--text));font-weight:600}'
-   +'.prepared-stale-badge{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid color-mix(in srgb,var(--ds-warn,var(--status-warning)) 55%,var(--ds-edge,var(--line)));border-radius:var(--ds-radius-m,10px);background:color-mix(in srgb,var(--ds-warn,var(--status-warning)) 14%,var(--ds-surface,var(--panel)));color:var(--ds-ink,var(--text));font-size:12px;font-weight:700;line-height:16px;max-width:100%;overflow-wrap:anywhere}';
+   +'.prepared-cover-note{color:var(--ds-ink-2,var(--muted));font-size:12px;line-height:16px;overflow-wrap:anywhere}';
   (document.head||document.documentElement).append(s);
  }
  /** @description Parse an ISO or SQLite UTC timestamp into epoch ms, or null. */
@@ -80,15 +81,16 @@
   const days=Math.max(0,Math.round((todayUtc-postedUtc)/86400000));
   return days===0?'posted today':days===1?'posted 1 day ago':`posted ${days} days ago`;
  }
- /** @description Render the Prepared timestamp line in the browser local time zone with earlier-day marker. */
+ /** @description Render the Résumé generated date line in the browser local time zone with cover-letter date note when generated on an earlier day. */
  function preparedLineMarkup(job){
-  const direct=parseUtcMs(job?.prepared_at),board=job?.board||{};
+  const direct=parseUtcMs(job?.resume_generated_at)??parseUtcMs(job?.prepared_at),board=job?.board||{};
   const hasDocs=Boolean(direct!=null||job?.has_resume||job?.has_cover||job?.generated_at);
   const ms=direct!=null?direct:hasDocs?Math.max(...[parseUtcMs(job?.generated_at),board.phase==='ready'?parseUtcMs(board.completedAt):null].filter(v=>v!=null)):NaN;
   if(!Number.isFinite(ms))return '<p class="prepared-line" data-prepared-cell><span class="prepared-time" data-prepared="none">Not prepared</span></p>';
-  const formatted=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(ms));
-  const stale=!DONE.has(job?.status)&&(job?.cover_stale_day===true||localDayKey(ms)<localDayKey(Date.now()));
-  return `<p class="prepared-line" data-prepared-cell><span class="prepared-time" data-prepared="yes">Prepared ${esc(formatted)}</span>${stale?'<span class="prepared-stale-badge" data-stale-cover="true">Older date — Generate again</span>':''}</p>`;
+  const fmt=value=>new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric'}).format(new Date(value));
+  const earlierDay=!DONE.has(job?.status)&&Boolean(job?.has_cover)&&localDayKey(ms)<localDayKey(Date.now());
+  const coverNote=earlierDay?`<span class="prepared-cover-note" data-cover-updated="true">· Cover letter dated ${esc(fmt(Date.now()))}</span>`:'';
+  return `<p class="prepared-line" data-prepared-cell><span class="prepared-time" data-prepared="yes">Résumé generated ${esc(fmt(ms))}</span>${coverNote}</p>`;
  }
  function companySentBadge(job){const n=Math.floor(Number(job?.companySentCount));if(!(n>=1))return '';const co=String(job?.company||'this company').trim()||'this company',label=n===1?`1 confirmed application sent to ${co}`:`${n} confirmed applications sent to ${co}`;return ` <span class="company-sent-badge" role="img" aria-label="${esc(label)}" title="${esc(label)}">✓ ${n} sent</span>`;}
  const fields=['q','sort','per','min_score','pay_period','min_pay','max_pay','days','remote','within'];let page=1,firstPage=1,rows=[],exhausted=false,epoch=0,controller=null,memoryKey=null,earlier=query.get('earlier')==='1',busy=false,returnY=0,firstLoad=true,savingJobs=new Set();

@@ -1,6 +1,7 @@
 "use strict";
 /**
  * CHANGE LOG
+ * 48 | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: attach resume_generated_at on GET /jobs/:id, serve today's submission date on unsubmitted cover-letter previews and downloads via career-cover-letter.js without invoking any LLM, and persist today's cover-letter date when marking an unsubmitted job applied.
  * 47 | maintainer@emeraldcoastsystemsgroup.com | Enforce 60-day archive exclusion in stats/counts and POST /jobs/:id/generate (startGeneration), expose archived_by_age on GET /jobs/:id, and attach prepared_at/cover_date/cover_stale_day and posted_age_label on GET /jobs and GET /jobs/:id.
  * 46 | maintainer@emeraldcoastsystemsgroup.com | Serve and resolve the original owner's stored mail review candidates.
  * 45 | maintainer@emeraldcoastsystemsgroup.com | Serve the Job market progress counts without computing the actionable-match count when the caller requests only progress.
@@ -116,6 +117,7 @@ const jobDetails = require('../lib/career-job-details');
 const docxExport = require('../lib/career-docx-export');
 const jobAge = require('../lib/career-job-age');
 const regen = require('../lib/career-regenerate');
+const coverLetter = require('../lib/career-cover-letter');
 const path = __importStar(require("path"));
 const logger = (0, logger_1.createChildLogger)({ module: 'career-board-routes' });
 const ALLOWED_STATUS = new Set([
@@ -513,6 +515,9 @@ async function serveResumeFile(req, res, postingId) {
         await serveParseResume(req, res, resolved, userDir);
         return;
     }
+    if (kind === 'cover_path' && coverLetter.serveUpdatedCoverIfNeeded({ req, res, userSub, postingId, resolved, userDir, openUserDb: career_user_store_1.openUserDb, boardState, docxExport, previewCss: career_resume_preview_1.PREVIEW_SCREEN_CSS })) {
+        return;
+    }
     if (req.query.as === 'html') {
         serveHtmlPreview(res, resolved, userDir);
         return;
@@ -640,6 +645,8 @@ async function applyStatus(ctx, req, res, db, userSub, input) {
         res.status(404).json({ error: 'job signal not found' });
         return;
     }
+    if (status === 'applied')
+        coverLetter.refreshCoverBeforeApplied({ db, userDir: (0, career_user_store_1.userPaths)(userSub).userDir, postingId, boardState, resolveContainedRegularFile: career_resume_preview_1.resolveContainedRegularFile });
     if (status === 'dismissed') {
         const changed = db.prepare("UPDATE user_signals SET status='dismissed' WHERE posting_id=?").run(postingId);
         if (!changed.changes)
@@ -760,7 +767,7 @@ async function getJob(ctx, req, res) {
         delete row.resume_path;
         delete row.cover_path;
         const placed = place.decorate(fit.decorateFit(pay.decoratePay(row)), homeOrNone(userSub));
-        const job = companySent.decorateJobSentAndAge({ ...emailUpdates.decorate(emailUpdates.read(userDir), boardState.decorateJob(saved, placed)), application, archived_by_age: archivedByAge, prepared_at: prepInfo.prepared_at, cover_date: prepInfo.cover_date, cover_stale_day: prepInfo.cover_stale_day }, sentCounts, nowMs);
+        const job = companySent.decorateJobSentAndAge({ ...emailUpdates.decorate(emailUpdates.read(userDir), boardState.decorateJob(saved, placed)), application, archived_by_age: archivedByAge, resume_generated_at: prepInfo.resume_generated_at, prepared_at: prepInfo.prepared_at, cover_date: prepInfo.cover_date, cover_stale_day: prepInfo.cover_stale_day }, sentCounts, nowMs);
         // ?details=read (the posting sheet, while Career cannot keep a copy): a job with no description is read for this view only.
         const viewRead = req.query.details === 'read' && !/\S/.test(String(job.description ?? '')) ? await jobDetails.readForView(ctx, db, postingId) : null;
         const shown = viewRead?.description ? { ...job, description: viewRead.description, description_context: viewRead.description_context } : job;

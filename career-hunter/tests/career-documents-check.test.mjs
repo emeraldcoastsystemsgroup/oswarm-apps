@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0 (the coordinator, 2026-11-28: no job is approved unless its résumé and cover letter match the person's own record; production 1.79.3 had written a role's dates wrong and one job twice on a résumé, which an outside checker caught after Generate again): the check every approval runs last (lib/career-documents-check.js, with the engine's jobhunter.documents_check over years_truth), over Career's real routes on a made-up person's real store, the kernel's ticket port stood in at the harness boundary. Proved: clean documents are approved; a role's dates that are not the record's, a role listed twice, a years claim that is not the person's figure and a cover letter dated an earlier day each refuse the person's own approval (one job, and Fill in several's batch), name the problem, and put the job in Generate again once with the problem on its line; documents written again that still do not match are refused with Career's documents did not match your record: <problems> and listed on Didn't go through until documents that match clear it; Apply for me's step is held by the same check; a job approved before this check, whose documents do not match, does not start and is written again; a check that cannot run approves nothing.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39: the person's own approval refused by the documents check is answered 200 {ok:false, refused:true} with the job named, because the kernel drops a refused request's writes at 400 and above (career-letter-loop-browser.test.mjs proves the loop over such a host); the second press says still writing and when it began; an approval is read by its run, not by the status.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: an earlier-day cover letter is restamped to today's submission date and approved without queueing Generate again, while role, duplicate, years, and contact mismatches still block approval.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -128,13 +129,16 @@ test('a years claim that is not the person\'s own figure blocks approval', async
   assert.equal((await approveOne(dee)).body.run?.status, 'approved', 'the person\'s own figure is approved');
 });
 
-test('a cover letter dated an earlier day blocks approval', async () => {
+test('a cover letter dated an earlier day is restamped to today and approved without regeneration', async () => {
   const eli = person('eli-letter');
-  fs.writeFileSync(path.join(eli.folder, 'CoverLetter.html'), `<html><body><p>${yesterday()}</p><p>Dear team,</p></body></html>`);
+  fs.writeFileSync(path.join(eli.folder, 'CoverLetter.html'), `<html><body><p class="date">${yesterday()}</p><p>Dear team,</p></body></html>`);
   const answer = await approveOne(eli);
-  assert.deepEqual([answer.code, answer.body.refused, answer.body.code], [200, true, 'documents_rewriting']);
-  assert.match(answer.body.error, new RegExp(`cover letter: dated ${yesterday()}, today is `));
-  assert.equal(runs(eli).length, 0);
+  assert.equal(answer.code, 200, JSON.stringify(answer.body));
+  assert.equal(answer.body.run?.status, 'approved');
+  assert.equal(runs(eli).length, 1);
+  assert.deepEqual(line(eli), [], 'no Generate again queued for an earlier-day cover letter');
+  const restamped = fs.readFileSync(path.join(eli.folder, 'CoverLetter.html'), 'utf8');
+  assert.equal(restamped.includes(yesterday()), false, 'yesterday date replaced in CoverLetter.html');
 });
 
 test('Fill in several\'s own approval passes the same check', async () => {

@@ -4,10 +4,11 @@
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39 (the owner on production, 2026-12-04, on a job whose letter was a week old: "I click the approve button to regenerate and get the same error. nothing is getting submitted"): the whole loop from Approve and start on documents a day old to the form opening, in Chromium at 1366x900 and 412x915, over Career's real approval and Generate again routes on made-up people's real stores, on a host that drops the store writes of every request answered 400 or above, as the kernel does (tests/helpers/career-apply-fixture.mjs kernelWriteRule; kernel crates/host-process/src/host/career.rs). The engine's run of Generate again and the kernel's Job Apply device routes are stood in. Also over the same host, without a page: a second Approve while the job is in line, documents written again that still do not match, a rewrite of an earlier day, and Go on after a refused start. Red on 1.80.38: the first Approve was answered 409, the host dropped its writes, Generate again held no job, the page repeated Career is writing them again now with Your approval is kept, and no later press changed anything.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: earlier-day cover letters restamp to today's submission date without rewriting the résumé; keep the 1.80.39 #assistRewrite -> #assistNew loop covered via a real record date mismatch (Apr 2018 vs Apr 2019), and prove a day-old cover letter approves on the first press with zero engine generation.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { playwright, tools, ORIGIN, PHONE } from './helpers/ux-page.mjs';
@@ -19,15 +20,18 @@ const NEW = 'The documents are new. Press Approve and start.';
 const NEXT = 'When this page says the documents are new, press Approve and start again.';
 /** A day as the documents check names it: "December 3, 2026", in the zone a letter is dated in. */
 const dayWords = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(ms));
-const stale = () => `cover letter: dated ${dayWords(Date.now() - DAY)}, today is ${dayWords(Date.now())}`;
+const stale = () => 'résumé: the email on it is not the email in your record';
 let browser, h, board;
 before(async () => { browser = await playwright().chromium.launch({ headless: true }); h = await applyHarness({ kernelWrites: true }); board = require('../lib/career-board-state'); });
 after(async () => { await browser?.close(); await h?.stop(); });
 
-/** A made-up person whose one prepared job (7, Office Manager) has documents written `days` ago: the letter's date and the receipt. */
+/** A made-up person whose one prepared job (7, Office Manager) has an outdated email on its snapshot that triggers documents_rewriting. */
 function personWithOldDocuments(sub, days = 1) {
   const person = h.person(sub), then = Date.now() - days * DAY;
   writeLetter(person.folder, then);
+  const appFile = join(person.folder, 'application.json'), rec = JSON.parse(readFileSync(appFile, 'utf8'));
+  rec.profile_snapshot.profile.email = 'old@example.test';
+  writeFileSync(appFile, JSON.stringify(rec, null, 2));
   board.updateBoardState(person.dir, 7, { completedAt: new Date(then).toISOString() });
   return person;
 }
@@ -146,7 +150,7 @@ test('the first refusal is answered under 400 with the job named, and its writes
   assert.ok(Number.isFinite(Date.parse(said.body.documents.since)));
   const queue = await queueOf(person.sub);
   assert.deepEqual(queue.entries.map((entry) => [entry.postingId, entry.state]), [[7, 'queued']], 'Generate again holds the job');
-  assert.match(queue.entries[0].retry, /^Writing again: cover letter: dated /, 'with why on its line');
+  assert.match(queue.entries[0].retry, /^Writing again: résumé: the email on it /, 'with why on its line');
   assert.equal(saved(person).documentsCheck.final, false);
   assert.equal((await runsOf(person.sub)).length, 0);
 });
@@ -209,4 +213,15 @@ test('Go on after a refused start keeps the ticket it bound, on a host that drop
     assert.notEqual(now, first, 'the fresh ticket Go on bound is the run’s ticket');
     assert.equal(now, h.port.created.at(-1) && 'a2000000-0000-0000-0000-00000000000' + h.port.created.length);
   } finally { h.port.refuseStart = null; }
+});
+
+test('a cover letter written yesterday approves on the first press with zero engine generation and today’s submission date', async () => {
+  const person = h.person('dana-yesterday-clean'), then = Date.now() - DAY;
+  writeLetter(person.folder, then);
+  board.updateBoardState(person.dir, 7, { completedAt: new Date(then).toISOString() });
+  const approved = await approve(person.sub);
+  assert.deepEqual([approved.code, approved.body.ok], [200, true], JSON.stringify(approved.body));
+  assert.deepEqual(h.generated.filter((made) => made.sub === person.sub), [], 'zero engine regeneration');
+  assert.equal(await queueOf(person.sub), null, 'nothing queued in Generate again');
+  assert.match(readFileSync(join(person.folder, 'CoverLetter.html'), 'utf8'), new RegExp(dayWords(Date.now()).replace(/(\d+),/, '0?$1,')));
 });

@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com | Verify the 60-day job archive rule end-to-end across career-job-age.js, board/browse/insights/recruiter/native readers, generate/approve/start/goOn/batch/apply-for-me refusals, Python closures.archive_stale_postings + match.py, and posted_age_label / prepared_at decoration.
+ * 2   | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: verify resume_generated_at is preserved and cover_stale_day stays false on earlier-day packets.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -214,7 +215,8 @@ test('routes & feeds: 60d stays visible, 61d excluded from matches/saved/queue/s
   assert.equal(day12.posted_age_days, 12);
   assert.equal(day12.posted_age_label, 'posted 12 days ago');
   assert.ok(day12.prepared_at, 'prepared_at attached from generated_at/receipt');
-  assert.equal(day12.cover_stale_day, true, 'cover letter dated 2 days ago is flagged stale');
+  assert.ok(day12.resume_generated_at, 'resume_generated_at preserved alongside prepared_at');
+  assert.equal(day12.cover_stale_day, false, 'earlier-day cover letter never flags packet stale');
   const day60 = saved.jobs.find((j) => j.id === 201);
   assert.equal(day60.prepared_at, null);
   assert.equal(day60.cover_stale_day, false);

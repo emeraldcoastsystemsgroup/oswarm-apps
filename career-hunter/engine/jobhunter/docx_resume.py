@@ -5,6 +5,7 @@
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Multi-user executive resume & cover-letter DOCX/DOTX/RTF/PDF pipeline built on pure-stdlib docx_ooxml with automatic family selection, LibreOffice headless conversion, progressive 2-page compaction guard, blank zero-PII template generator, and CLI helper for read-only packet/template export.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | 1.68.21: route shell-wrapper soffice binaries through /usr/bin/sh when /bin/sh is absent (as inside oshald's bwrap sandbox where /usr is mounted without /bin), keeping direct invocation when /bin/sh exists or for non-script binaries.
 # 3 | maintainer@emeraldcoastsystemsgroup.com | 1.72.0: export-packet --kind parse --format docx renders the job's parse résumé (docx_parse, Resume_Parse.docx) from application.json, for a packet made before 1.72.0; it is Word only and needs no LibreOffice.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: stamp today's submission date (Month D, YYYY in CAREER_TIME_ZONE or America/Chicago) on unsubmitted packets while preserving historical dates on submitted packets in _export_packet_cli.
 """Multi-user ATS-safe and RTF-safe executive resume & cover-letter pipeline.
 
 Zero hardcoded candidate PII, zero python-docx runtime dependency. Produces matched
@@ -606,17 +607,50 @@ def _export_parse_cli(app_data: dict[str, Any], out_dir: Path, fmt: str) -> int:
     return 0
 
 
+_COVER_DATE_RE = re.compile(
+    r"\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),\s+(\d{4})\b",
+    re.IGNORECASE,
+)
+
+
+def _export_today() -> str:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    tz_name = (os.environ.get("CAREER_TIME_ZONE") or "").strip() or "America/Chicago"
+    try:
+        now = datetime.now(ZoneInfo(tz_name))
+    except Exception:
+        now = datetime.now(ZoneInfo("America/Chicago"))
+    return f"{now.strftime('%B')} {now.day}, {now.year}"
+
+
+def _resolve_export_cover_date(packet_json: Path, app_data: dict[str, Any], cover: dict[str, Any]) -> str:
+    status = str(app_data.get("status") or "").strip().lower()
+    if app_data.get("submitted") is True or status in ("applied", "interview", "offer", "rejected"):
+        if isinstance(cover.get("date"), str) and cover["date"].strip():
+            return cover["date"].strip()
+        html_path = packet_json.parent / "CoverLetter.html"
+        if html_path.is_file():
+            m = _COVER_DATE_RE.search(html_path.read_text(encoding="utf-8", errors="ignore"))
+            if m:
+                return f"{m.group(1).capitalize()} {int(m.group(2))}, {m.group(3)}"
+    return _export_today()
+
+
 def _export_packet_cli(args: argparse.Namespace) -> int:
-    app_data = json.loads(Path(args.packet_json).read_text(encoding="utf-8"))
+    packet_path = Path(args.packet_json)
+    app_data = json.loads(packet_path.read_text(encoding="utf-8"))
     if args.kind == "parse":
         return _export_parse_cli(app_data, Path(args.out_dir), args.format)
     gen = app_data.get("generated") or {}
     snap = (app_data.get("profile_snapshot") or {}).get("profile") or {}
     out_dir = Path(args.out_dir)
+    cover = gen.get("cover") or {}
     res = build_packet_docx_artifacts(
-        out_dir, snap, gen.get("resume") or {}, gen.get("cover") or {},
+        out_dir, snap, gen.get("resume") or {}, cover,
         str(app_data.get("company") or ""), str(app_data.get("title") or ""),
-        "", family=args.family or app_data.get("template_family"),
+        _resolve_export_cover_date(packet_path, app_data, cover),
+        family=args.family or app_data.get("template_family"),
     )
     key = f"{args.kind}_{args.format}"
     artifact = res.get(key)

@@ -3,6 +3,7 @@
  * -----------------------------------------------------------------------------
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: earlier-day cover letters stay ready in Fill in several with their cover letter restamped to today's submission date and zero Generate again queueing; only an older documents_revision is refused as documents_stale.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.15: the tick's answer also says whether Applications paused is on (paused), so a person with no queue reads that it is off, beside nothing done.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Documents revision 2: the job written today by an earlier Career (1.77.6) records the current documents revision, so it still proves a plain version bump keeps today's documents; a packet that records no revision is revision 1, older than the engine's now, and is written again like job 12.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.78.0, the coordinator's change: a job written today by an earlier Career (1.77.6, no documents revision recorded) goes into the queue as it is; only a letter dated an earlier day or an older documents revision is written again before approval.
@@ -120,25 +121,24 @@ test('a tick that finds the queue busy changes nothing and the next moves it on;
   assert.deepEqual(states(answer.body.queue).slice(0, 1), [[7, 'filling', true]]);
 });
 
-test('a plain Career version bump keeps today\'s documents; a letter dated an earlier day or an older documents revision is written again before approval', async () => {
+test('a plain Career version bump and an earlier-day cover letter keep the résumé ready; only an older documents revision is written again before approval', async () => {
   const gail = await person('gail-tick', [10, 11, 12]);
-  const jobs = await reviewed(gail, [7, 10, 11, 12]);
   const folderOf = (id) => path.join(gail.dir, 'applications', fs.readdirSync(path.join(gail.dir, 'applications')).find((name) => name.endsWith('__' + id)));
   const rewrite = (id, change) => { const file = path.join(folderOf(id), 'application.json'), record = JSON.parse(fs.readFileSync(file, 'utf8')); fs.writeFileSync(file, JSON.stringify(change(record), null, 2)); };
-  // Job 10: written today by Career 1.77.6 under the current documents revision. Job 12: written under an older documents revision.
+  // Job 10: written today by Career 1.77.6 under the current documents revision. Job 11: written yesterday. Job 12: written under an older documents revision.
   rewrite(10, (record) => ({ ...record, career_version: '1.77.6' }));
   rewrite(12, (record) => ({ ...record, documents_revision: 0 }));
   const yesterday = new Date(Date.now() - 36 * 3600 * 1000).toISOString(), boardFile = path.join(gail.dir, 'job-board-state.json'), board = JSON.parse(fs.readFileSync(boardFile, 'utf8'));
   board.jobs[11] = { ...board.jobs[11], completedAt: yesterday }; fs.writeFileSync(boardFile, JSON.stringify(board));
+  const jobs = await reviewed(gail, [7, 10, 11, 12]);
   const answer = await h.call('POST', '/apply-batch', { jobs, approved: true }, gail.sub);
   assert.equal(answer.code, 200, JSON.stringify(answer.body));
   assert.deepEqual(answer.body.refused, [
-    { postingId: 11, code: 'documents_stale', why: 'Its cover letter is dated an earlier day. Career is writing them again now; approve it once they are new.' },
     { postingId: 12, code: 'documents_stale', why: 'Its documents were written before Career changed how it writes them. Career is writing them again now; approve it once they are new.' }]);
-  assert.deepEqual(states(answer.body.queue), [[7, 'waiting', false], [10, 'waiting', false]], 'documents made today by an earlier Career go in as they are');
-  assert.equal(answer.body.regenerating.added, 2, 'both stale jobs are put in Generate again, his approval being its confirmation');
+  assert.deepEqual(states(answer.body.queue), [[7, 'waiting', false], [10, 'waiting', false], [11, 'waiting', false]], 'yesterday packet stays ready with cover letter restamped to today');
+  assert.equal(answer.body.regenerating.added, 1, 'only the older documents_revision job is put in Generate again');
   const regen = JSON.parse(fs.readFileSync(path.join(gail.dir, 'regenerate-queue.json'), 'utf8'));
-  assert.deepEqual(regen.entries.map((entry) => [entry.postingId, entry.state]), [[11, 'queued'], [12, 'queued']]);
+  assert.deepEqual(regen.entries.map((entry) => [entry.postingId, entry.state]), [[12, 'queued']]);
 });
 
 test('the page\'s waiting cards are answered from the person\'s record only for her own run; another person\'s tick changes nothing', async () => {

@@ -4,13 +4,14 @@
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.10 (the lead's read of the owner's store, 2026-11-29 about 07:10 UTC: Apply for me kept 82 of his jobs as ended in its run and never chose one again, most for reasons that no longer held; fifteen were put back by Answers to review after he answered, skipped at their start because their letters were dated the day before, written again by Generate again, and never approved again; employers renamed): an ended job is final in Apply for me's run only for a final outcome, and a transient end gives its job back once its cause is gone. Over Career's real routes (the assisted application's, the fill-in queue's tick, Answers to review, Saved answers and Didn't go through) on made-up people's real stores, with the kernel's ticket port stood in at the harness boundary as a work record per ticket. Proved: the owner's shape (stepped past on a question, answered and put back, skipped at its start for a letter dated the day before, written again) is approved by Apply for me once its letter is new, and not while Generate again writes it, with the answer the person gave; a job that ended while it waited is chosen again once the person's record answers its question, also from a record an earlier Career kept (no retried in it); a job the person skipped stays ended though the question it waited on is answered; a job refused because another run held its form is chosen again once that run ended; a job is given back at most three times and then stays ended with the words saying so, listed on Didn't go through; the employer limit holds a job given back like any other; and every end Career writes is read as final, transient or neither by its words. Every behavior case fails on Career 1.80.9.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: earlier-day cover letters restamp to today's submission date without skipping; trigger the transient documents-skip -> Generate again -> Apply for me re-approval case via an older documents_revision while keeping historical letter-day end classification covered.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { applyHarness, packageRoot } from './helpers/career-apply-fixture.mjs';
+import { applyHarness, packageRoot, DOCUMENTS_REVISION } from './helpers/career-apply-fixture.mjs';
 
 const require = createRequire(import.meta.url);
 const toolchain = process.env.STORE_CI_TOOLCHAIN || path.join(packageRoot, '..', 'scripts/toolchain');
@@ -20,6 +21,7 @@ const HOME = { version: 1, near: 'Springfield, IL', lat: 39.7817, lon: -89.6501,
 const START = 'When can you start?', AUTHORIZED = 'Are you legally authorized to work in the United States?';
 const PAUSED = 'Paused: Career waited 5 minutes for you to answer its question. Nothing was submitted. Press Go on to start again.';
 const STALE = 'Its cover letter is dated an earlier day. Career is writing them again now; approve it once they are new.';
+const STALE_REVISION = 'Its documents were written before Career changed how it writes them. Career is writing them again now; approve it once they are new.';
 const CONFLICT = 'Career is already filling in this job’s form with other documents. Stop it before approving these.';
 let h, store, board, ids, cardId;
 const works = [], rows = new Map();
@@ -120,12 +122,14 @@ async function stepPast(one, id, question, before = workOf(one, id)?.id ?? null)
 }
 const STEPPED = (question) => `Stepped past while it waited for you: Needs your answer: Career asks you in Approvals: ${question}. Career types your answer in for you. Nothing was submitted.`;
 /** The job's documents as Generate again leaves them: written today, or (`hours` ago) dated an earlier day. */
-function documentsWritten(one, id, hours = 0) {
-  board.updateBoardState(one.dir, id, { phase: 'ready', completedAt: new Date(Date.now() - hours * 3600 * 1000).toISOString() });
+function documentsWritten(one, id, revision = DOCUMENTS_REVISION) {
+  const file = path.join(one.folders[id], 'application.json'), rec = JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, JSON.stringify({ ...rec, documents_revision: revision }, null, 2));
+  board.updateBoardState(one.dir, id, { phase: 'ready', completedAt: new Date().toISOString() });
 }
 const didnt = async (one) => (await h.call('GET', '/didnt-go-through', null, one.sub)).body.items;
 
-test('the owner’s shape: stepped past on a question, answered and put back, skipped at its start for a letter dated the day before; Apply for me approves it once Generate again made the letter new', async () => {
+test('the owner’s shape: stepped past on a question, answered and put back, skipped at its start for stale documents; Apply for me approves it once Generate again made them new', async () => {
   const ana = person('ana-shape', [[811, 'Example Payments Co', 'Program Manager', 90]]);
   await saved(ana, { applyForMe: { on: true } });
   await tick(ana);
@@ -141,9 +145,9 @@ test('the owner’s shape: stepped past on a question, answered and put back, sk
   assert.deepEqual(answered.body.back, [811], 'Answers to review put it back');
   assert.ok(waitsInLine(ana, 811, 'answers-to-review'));
 
-  documentsWritten(ana, 811, 36);
+  documentsWritten(ana, 811, 0);
   await tick(ana);
-  assert.deepEqual([entryOf(ana, 811).state, entryOf(ana, 811).reason, entryOf(ana, 811).stale], ['skipped', STALE, true], 'skipped at its start for its letter');
+  assert.deepEqual([entryOf(ana, 811).state, entryOf(ana, 811).reason, entryOf(ana, 811).stale], ['skipped', STALE_REVISION, true], 'skipped at its start for stale documents');
   assert.deepEqual(json(ana, 'regenerate-queue.json').entries.map((entry) => [entry.postingId, entry.state]), [[811, 'queued']], 'and Generate again writes it');
   await tick(ana);
   assert.equal(waitsInLine(ana, 811), false, 'not approved while its documents are written again');

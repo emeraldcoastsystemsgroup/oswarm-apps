@@ -6,6 +6,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.78.0 (the coordinator, 2026-11-27: a Career release must not make every person's documents be written again): lib/career-documents-turn.js staleWhy on made-up packets in a temporary folder. Proved: documents written today by an earlier Career (1.77.6, no documents revision recorded) stay fresh under this Career, so a plain Career version bump makes nothing stale; a bump of the documents revision makes a packet that records an older revision, or none, stale, and one that records the current revision stays fresh; a cover letter dated an earlier day than today in the letter's zone is stale, read from the letter itself, else from when the documents were last written, and a letter written late in the evening is still today in that zone; the revision is the engine's own constant, read from a packet's first bytes or its whole record.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Documents revision 2: the plain-version-bump packets record the current documents revision, so they still prove that a Career version alone makes nothing stale once the revision has moved past 1 (a packet that records none is revision 1, and the revision-bump case proves it stale after a bump).
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Verify both career-documents-turn.js letterDay/staleWhy and career-company-sent.js decoratePreparedDate accept legacy zero-padded ("December 04, 2026"), new unpadded ("December 4, 2026"), and two-digit ("December 14, 2026") cover letter dates.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: verify earlier-day cover letters of the current documents_revision stay fresh (staleWhy === ''), cover_stale_day is always false, and decoratePreparedDate preserves resume_generated_at while setting cover_date to today on unsubmitted jobs.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -68,21 +69,20 @@ test('a documents revision bump makes older packets stale, and a packet of the c
   assert.match(turn.staleWords('revision'), /^Its documents were written before Career changed how it writes them\. Career is writing them again now/);
 });
 
-test('a cover letter dated an earlier day than today in the letter\'s zone is stale, read from the letter, else from when it was written', () => {
-  assert.equal(stale(packet({ documents_revision: ENGINE }, NOW - 2 * DAY)), 'letter-day', 'the letter itself says an earlier day');
-  assert.equal(stale(packet({ documents_revision: ENGINE }, NOW), { row: { generated_at: new Date(NOW - 3 * DAY).toISOString() } }), '', 'a letter rendered again today is dated today');
+test('a cover letter dated an earlier day of the current documents revision stays fresh without triggering regeneration', () => {
+  assert.equal(stale(packet({ documents_revision: ENGINE }, NOW - 2 * DAY)), '', 'an earlier-day cover letter never forces résumé regeneration');
+  assert.equal(stale(packet({ documents_revision: ENGINE }, NOW), { row: { generated_at: new Date(NOW - 3 * DAY).toISOString() } }), '');
   const plain = packet({ documents_revision: ENGINE });
-  assert.equal(stale(plain, { row: { generated_at: new Date(NOW - 2 * DAY).toISOString() } }), 'letter-day', 'no readable letter: when the documents were written');
-  assert.equal(stale(plain, { row: { generated_at: new Date(NOW - 2 * DAY).toISOString() }, receipt: { phase: 'ready', completedAt: new Date(NOW).toISOString() } }), '', 'the later of the row and the receipt');
-  assert.equal(stale(plain), '', 'nothing says when: never stale by a guess');
-  // 22:30 Central on November 27 is already November 28 in UTC: the letter dated November 27 is still today's.
+  assert.equal(stale(plain, { row: { generated_at: new Date(NOW - 2 * DAY).toISOString() } }), '', 'earlier generated_at stays ready');
+  assert.equal(stale(plain, { row: { generated_at: new Date(NOW - 2 * DAY).toISOString() }, receipt: { phase: 'ready', completedAt: new Date(NOW).toISOString() } }), '');
+  assert.equal(stale(plain), '');
   const evening = Date.parse('2026-11-28T04:30:00Z');
   assert.equal(turn.staleWhy({ row: {}, folder: packet({ documents_revision: ENGINE }, Date.parse('2026-11-27T15:00:00Z')), receipt: null, now: evening }), '');
-  assert.equal(turn.staleWhy({ row: {}, folder: packet({ documents_revision: ENGINE }, Date.parse('2026-11-26T15:00:00Z')), receipt: null, now: evening }), 'letter-day');
+  assert.equal(turn.staleWhy({ row: {}, folder: packet({ documents_revision: ENGINE }, Date.parse('2026-11-26T15:00:00Z')), receipt: null, now: evening }), '');
   assert.equal(turn.letterDay(packet({}, 'November 07, 2026')), '2026-11-07', 'a zero-padded day ("November 07, 2026") is read');
 });
 
-test('letterDay and decoratePreparedDate accept both zero-padded ("December 04, 2026") and unpadded ("December 4, 2026") cover letter dates', () => {
+test('letterDay and decoratePreparedDate parse padded/unpadded dates, preserve resume_generated_at, and set cover_date to today on unsubmitted jobs', () => {
   const padded = packet({ documents_revision: ENGINE }, 'December 04, 2026');
   const unpadded = packet({ documents_revision: ENGINE }, 'December 4, 2026');
   const twoDigit = packet({ documents_revision: ENGINE }, 'December 14, 2026');
@@ -92,21 +92,24 @@ test('letterDay and decoratePreparedDate accept both zero-padded ("December 04, 
 
   const dec4Noon = Date.parse('2026-12-04T18:00:00Z');
   const dec5Noon = Date.parse('2026-12-05T18:00:00Z');
-  assert.equal(turn.staleWhy({ row: {}, folder: padded, receipt: null, now: dec4Noon }), '', 'padded Dec 04 is fresh on Dec 4');
-  assert.equal(turn.staleWhy({ row: {}, folder: unpadded, receipt: null, now: dec4Noon }), '', 'unpadded Dec 4 is fresh on Dec 4');
-  assert.equal(turn.staleWhy({ row: {}, folder: padded, receipt: null, now: dec5Noon }), 'letter-day', 'padded Dec 04 is stale on Dec 5');
-  assert.equal(turn.staleWhy({ row: {}, folder: unpadded, receipt: null, now: dec5Noon }), 'letter-day', 'unpadded Dec 4 is stale on Dec 5');
+  assert.equal(turn.staleWhy({ row: {}, folder: padded, receipt: null, now: dec4Noon }), '');
+  assert.equal(turn.staleWhy({ row: {}, folder: unpadded, receipt: null, now: dec4Noon }), '');
+  assert.equal(turn.staleWhy({ row: {}, folder: padded, receipt: null, now: dec5Noon }), '');
+  assert.equal(turn.staleWhy({ row: {}, folder: unpadded, receipt: null, now: dec5Noon }), '');
 
-  const baseJob = (folder) => ({ id: 901, status: 'generated', has_resume: true, has_cover: true, resume_path: path.join(folder, 'Resume_ATS.pdf'), generated_at: '2026-12-04T16:00:00Z' });
+  const baseJob = (folder, status = 'generated') => ({ id: 901, status, has_resume: true, has_cover: true, resume_path: path.join(folder, 'Resume_ATS.pdf'), generated_at: '2026-12-04T16:00:00Z' });
   const prepPaddedToday = companySent.decoratePreparedDate(baseJob(padded), { userDir: root, nowMs: dec4Noon });
   const prepUnpaddedToday = companySent.decoratePreparedDate(baseJob(unpadded), { userDir: root, nowMs: dec4Noon });
-  assert.deepEqual([prepPaddedToday.cover_date, prepPaddedToday.cover_stale_day], ['2026-12-04', false]);
-  assert.deepEqual([prepUnpaddedToday.cover_date, prepUnpaddedToday.cover_stale_day], ['2026-12-04', false]);
+  assert.deepEqual([prepPaddedToday.resume_generated_at, prepPaddedToday.cover_date, prepPaddedToday.cover_stale_day], ['2026-12-04T16:00:00.000Z', '2026-12-04', false]);
+  assert.deepEqual([prepUnpaddedToday.resume_generated_at, prepUnpaddedToday.cover_date, prepUnpaddedToday.cover_stale_day], ['2026-12-04T16:00:00.000Z', '2026-12-04', false]);
 
   const prepPaddedNext = companySent.decoratePreparedDate(baseJob(padded), { userDir: root, nowMs: dec5Noon });
   const prepUnpaddedNext = companySent.decoratePreparedDate(baseJob(unpadded), { userDir: root, nowMs: dec5Noon });
-  assert.deepEqual([prepPaddedNext.cover_date, prepPaddedNext.cover_stale_day], ['2026-12-04', true]);
-  assert.deepEqual([prepUnpaddedNext.cover_date, prepUnpaddedNext.cover_stale_day], ['2026-12-04', true]);
+  assert.deepEqual([prepPaddedNext.resume_generated_at, prepPaddedNext.cover_date, prepPaddedNext.cover_stale_day], ['2026-12-04T16:00:00.000Z', '2026-12-05', false]);
+  assert.deepEqual([prepUnpaddedNext.resume_generated_at, prepUnpaddedNext.cover_date, prepUnpaddedNext.cover_stale_day], ['2026-12-04T16:00:00.000Z', '2026-12-05', false]);
+
+  const prepApplied = companySent.decoratePreparedDate(baseJob(unpadded, 'applied'), { userDir: root, nowMs: dec5Noon });
+  assert.deepEqual([prepApplied.resume_generated_at, prepApplied.cover_date, prepApplied.cover_stale_day], ['2026-12-04T16:00:00.000Z', '2026-12-04', false]);
 
   const prepTwoDigit = companySent.decoratePreparedDate(baseJob(twoDigit), { userDir: root, nowMs: Date.parse('2026-12-14T18:00:00Z') });
   assert.deepEqual([prepTwoDigit.cover_date, prepTwoDigit.cover_stale_day], ['2026-12-14', false]);

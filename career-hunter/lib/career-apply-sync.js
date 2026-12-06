@@ -12,6 +12,7 @@
  * 11 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.15 (the quality plan of 2026-11-30, item 2): the form's own question to Career (POST /apply-settle) now reads only, so what it kept before it answered is kept here, once per attempt, when Career reads the attempt's end (bookRecordAnswers): each card the kernel's record says the record or Saved answers answered while the form was open (from: record:<rule>) is listed under Answers to review's Answered automatically, with its answer and rule (career-answers-review answeredLive), and kept in the question bank for the next approval (career-apply-question-bank remember). A box of one block of a repeated section is never kept (its card's id is the block's, not its words'), nor a check or a month. An answer the person kept on a card is banked with the run's employer too (an answer to a question about one employer itself is given only there).
  * 12 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.16 (the quality plan of 2026-11-30, item 7, the quality panel on My jobs): an attempt's receipt also keeps the fields the run handed to the person by name with the kernel's words (handed: field and words, at most 60), so the wrong answers the shape checks caught before they were typed (the kernel's "<what> is asked, not "<value>"", 1.80.14) are counted from the person's own records (career-apply-quality.js). Nothing else of the receipt changed.
  * 13 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: bookRecordAnswers() preserves each card's verbatim options (context.options(item.options)) instead of hardcoding empty arrays, and asked() preserves item.multiple when true so multi-select dropdowns and checkboxes retain their full choice lists.
+ * 14 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: accept visual-assessment screenshots (`assess-\d{1,3}.png`) alongside `page-` and `review-` artifacts in retainPictures() so ended attempts carrying kernel Shot::Assess pictures verify and sync cleanly.
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -208,10 +209,10 @@ function keepPicture(dir,name,evidence,hash){
  * @description Keep every picture an ended attempt reports, each fetched by its exact name and checked against its digest.
  * @returns {Promise<object[]>} [{n, attempt, file, sha256, page, at}]
  */
-async function retainPictures(dir,run,n,data,tickets,workId){
+ async function retainPictures(dir,run,n,data,tickets,workId){
  const kept=[];
  for(const [index,item] of list(data.pictures,MAX_PICTURES).entries()){
-  if(!/^(?:page|review)-\d{1,3}\.png$/.test(item.artifact||''))fail('evidence_invalid','A picture from this application could not be verified.');
+  if(!/^(?:page|review|assess)-\d{1,3}\.png$/.test(item.artifact||''))fail('evidence_invalid','A picture from this application could not be verified.');
   const evidence=await tickets.getAcceptedArtifact(run.nativeTicketId,workId,item.artifact);
   if(evidence?.name!==item.artifact)fail('evidence_invalid','A picture from this application could not be verified.');
   const file=keepPicture(dir,'apply-'+run.id+'-a'+n+'-'+item.artifact,evidence,item.sha256);

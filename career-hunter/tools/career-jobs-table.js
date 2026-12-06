@@ -7,6 +7,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.68.0 (Roger, 2026-11-16, 194 saved jobs on My jobs: "a consolidated job view where i can select multiple rows on a table and push all the applications to prepare application that i select ... bulk select for all of the subsequent screens as well"; and "the job location doesnt transfer to the my jobs page and i cant look at jobs near me"). A Table view beside the List on Saved, Getting ready, Removed, Applied, Interviewing, Offer and Closed, remembered per person in their own browser storage. One row per job with Company, Title, Location, Match, Stage, Saved and Résumé; every column sorts; filters for distance (within 10, 25, 50 or 100 miles, or Remote), résumé and stage. A checkbox on each row, select all of what the filters show (indeterminate when part is chosen, Shift for a range) and a running count. A bar with the stage's bulk actions: Saved prepares applications, removes, or moves to Getting ready; Getting ready sends from the person's computer, prepares again or removes; Removed puts back or prepares; Applications move between Interviewing, Offer and Closed. Prepare and every move run through CareerBulkQueue (each job's own writes, at most two preparations at a time), with progress on each row and overall, Cancel for what is queued, Resume after a pause and Clear. Send reads each job's exact packet, then asks once with the count and the companies and sends nothing until the person ticks the approval and presses Send. At phone width the table is a selectable list with the same actions. Guard: tests/career-jobs-table-browser.test.mjs.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (see career-job-lists.js 36): readComputer is public, so the bar's Fill in several on my Chrome is read again once the person picks the computer Career applies from on My jobs.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Add sortable Prepared column and phone prepared line ("Prepared Dec 4, 3:20 PM" / "Not prepared" + earlier-day "Older date — Generate again" marker) plus "posted N days ago" age display across Table rows and phone cards.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: show "Résumé generated <Mon D, YYYY>" and "Cover letter dated <Mon D, YYYY>" on unapplied earlier-day packets in the Prepared column and phone cards without any "Older date — Generate again" badge.
  */
 (function (root) {
   'use strict';
@@ -110,13 +111,13 @@
   function savedWords(job) { const at = savedTime(job); return at == null ? '—' : new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
   function matchOf(job) { const value = Number(job.ai_fit_score); return job.ai_fit_score != null && Number.isFinite(value) ? value : null; }
 
-  /** @description Inject theme-token styles for the Prepared column, stale-date badge, and posting age once. */
+  /** @description Inject theme-token styles for the Prepared column, cover-letter date note, and posting age once. */
   function ensurePreparedStyles() {
     if (!root.document || $('jtPreparedStyle')) return;
     const style = root.document.createElement('style');
     style.id = 'jtPreparedStyle';
     style.textContent = '.jt-col-prepared{min-width:155px;white-space:normal}.jt-prepared-time{display:block;font-size:13px;line-height:18px;color:var(--ds-ink)}.jt-prepared-time[data-prepared="none"]{color:var(--ds-ink-2)}'
-      + '.jt-stale-badge{display:inline-flex;align-items:center;margin-top:4px;padding:2px 8px;border:1px solid color-mix(in srgb,var(--ds-warn,var(--status-warning)) 55%,var(--ds-edge));border-radius:var(--ds-radius-m,10px);background:color-mix(in srgb,var(--ds-warn,var(--status-warning)) 14%,var(--ds-surface));color:var(--ds-ink);font-size:12px;font-weight:700;line-height:16px;max-width:100%;overflow-wrap:anywhere}'
+      + '.jt-cover-date{display:block;margin-top:2px;font-size:12px;line-height:16px;color:var(--ds-ink-2);overflow-wrap:anywhere}'
       + '.jt-age{display:block;margin-top:2px;font-size:12px;line-height:16px;color:var(--ds-ink-2)}.jt-prepared-line{margin:4px 0 0;font-size:13px;line-height:18px;color:var(--ds-ink-2);overflow-wrap:anywhere}';
     (root.document.head || root.document.documentElement).append(style);
   }
@@ -147,22 +148,22 @@
     const days = Math.max(0, Math.round((todayUtc - postedUtc) / 86400000));
     return days === 0 ? 'posted today' : days === 1 ? 'posted 1 day ago' : `posted ${days} days ago`;
   }
-  /** @description Prepared timestamp (local time zone) and earlier-day warning flag matching the documents check. */
+  /** @description Résumé generation date (local time zone) and today's cover-letter date note when generated on an earlier day. */
   function preparedInfo(job) {
     const board = job.board || {};
-    const direct = parseUtcMs(job.prepared_at);
+    const direct = parseUtcMs(job.resume_generated_at) ?? parseUtcMs(job.prepared_at);
     const hasDocs = Boolean(direct != null || job.has_resume || job.has_cover || job.generated_at);
     const ms = direct != null ? direct : hasDocs ? Math.max(...[parseUtcMs(job.generated_at), board.phase === 'ready' ? parseUtcMs(board.completedAt) : null].filter((v) => v != null)) : NaN;
-    if (!Number.isFinite(ms)) return { ms: null, label: 'Not prepared', stale: false };
-    const formatted = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
-    const stale = !DONE.has(job.status) && (job.cover_stale_day === true || localDayKey(ms) < localDayKey(Date.now()));
-    return { ms, label: 'Prepared ' + formatted, stale };
+    if (!Number.isFinite(ms)) return { ms: null, label: 'Not prepared', coverNote: '' };
+    const fmt = (value) => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(value));
+    const earlierDay = !DONE.has(job.status) && Boolean(job.has_cover) && localDayKey(ms) < localDayKey(Date.now());
+    return { ms, label: 'Résumé generated ' + fmt(ms), coverNote: earlierDay ? 'Cover letter dated ' + fmt(Date.now()) : '' };
   }
   /** @description Markup for a job's Prepared cell or phone line. */
   function preparedCell(job) {
     const info = preparedInfo(job);
-    const badge = info.stale ? '<span class="jt-stale-badge" data-stale-cover="true">Older date — Generate again</span>' : '';
-    return `<span class="jt-prepared-time" data-prepared="${info.ms == null ? 'none' : 'yes'}">${esc(info.label)}</span>${badge}`;
+    const note = info.coverNote ? `<span class="jt-cover-date" data-cover-updated="true">${esc(info.coverNote)}</span>` : '';
+    return `<span class="jt-prepared-time" data-prepared="${info.ms == null ? 'none' : 'yes'}">${esc(info.label)}</span>${note}`;
   }
 
   /** @description Whether a job passes the table's own filters (distance, résumé, stage). */

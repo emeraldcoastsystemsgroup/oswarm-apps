@@ -1,6 +1,7 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0 (the coordinator, 2026-11-28: "no job is approved unless its résumé and cover letter match the person's own record"; production 1.79.3 had written "dates for Systems/Network Administrator should read 2000 to 2001" and a résumé that listed one job twice, which the outside apply-all checker check_docs.py caught after Generate again): the check every approval runs last, before the approval is recorded, for Apply for me and the person's own press alike, ported from check_docs.py and made general (every person's own record; no name or figure of one person). It reads the documents through the text they are rendered from, the packet's application.json (generated résumé and letter, and the contact the résumé's header carries) and the letter's own date (CoverLetter.html), against the person's record as it is now (career_db.json): each role's dates as the résumé formats them (career-resume-roles plan), no role listed twice, the letter dated today in its zone (career-documents-turn staleWhy, the existing rule), every years claim the person's own figure (engine jobhunter.documents_check over years_truth, generation's own rule), and the person's name and email on it. A failure sends the job to Generate again once, with the problems named on its line; documents written again that still fail are not approved, and the job is kept as Career's documents did not match your record: <problems>, in the job's board state, for My jobs > Didn't go through. Clean documents clear what was kept.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39 (the owner on production, 2026-12-04: Approve and start said "Career is writing them again now; approve it once they are new" on every press and nothing was written again). The kernel publishes none of a Career request's store writes when the request answers 400 or above (crates/host-process/src/host/career.rs), so what gate() kept (documentsCheck on the board state, the job in Generate again) went with the 409 it then threw. Each refusal of gate() is now marked kept (error.kept, with error.documents saying writing, mismatch or unwritten), which the apply routes answer under 400. It says writing only when Generate again took the job (documents_unwritten with Generate again's own reason otherwise); an approval pressed again while the job is still in line is answered still writing, with when it began, and queues nothing twice; documents Career wrote again on an earlier day are written again today, not held against the job, since their letter is a day old again. said() is the sentence for the person's own approval: it names the job and says what to press and when. The messages gate() throws keep their shapes for Fill in several and Apply for me (career-apply-for-me-ends.js).
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: remove cover-letter earlier-day rejection from problemsOf() because lib/career-cover-letter.js deterministically stamps today's submission date onto the cover letter without regenerating the résumé.
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{execFile}=require('node:child_process');
@@ -73,13 +74,6 @@ function contactProblems(snapshot,careerDb){
  if(fold(own.email)&&fold(own.email)!==fold(shown.email))problems.push('résumé: the email on it is not the email in your record');
  return problems;
 }
-/** @description The letter dated today in its zone (the existing staleness rule), else what it is dated. */
-function letterProblems({row,folder,receipt,now}){
- if(turn.staleWhy({row,folder,receipt,now,current:0})!=='letter-day')return [];
- const zone=turn.letterZone(),words=day=>{const [y,m,d]=day.split('-').map(Number);return `${MONTHS[m-1][0].toUpperCase()+MONTHS[m-1].slice(1)} ${d}, ${y}`;};
- const dated=turn.letterDay(folder)||turn.dayIn(turn.madeAt(row,receipt),zone);
- return [`cover letter: dated ${words(dated)}, today is ${words(turn.dayIn(now,zone))}`];
-}
 /** @description The years claims that are not the person's own figures, from the engine's years_truth (generation's rule). */
 function yearsProblems(generated,careerDb){
  return new Promise((resolve,reject)=>{
@@ -102,12 +96,12 @@ function yearsProblems(generated,careerDb){
  * the person's record and the job's preparation receipt. @returns {Promise<string[]>} The problems; none when they match.
  * Throws a 503 refusal when the years cannot be checked, so nothing is approved unchecked.
  */
-async function problemsOf({row,folder,record,careerDb,receipt,now=Date.now()}){
+async function problemsOf({row,record,careerDb}){
  const generated=record?.generated||{};
  let years;
  try{years=await yearsProblems(generated,careerDb||{});}
  catch(error){logger.error({err:error,postingId:row?.id},'years check unavailable');fail('documents_unchecked','Career could not check this job’s documents against your record just now. Try again in a moment.',503);}
- return [...rolesProblems(generated.resume,careerDb),...years,...letterProblems({row,folder,receipt,now}),...contactProblems(record?.profile_snapshot,careerDb)];
+ return [...rolesProblems(generated.resume,careerDb),...years,...contactProblems(record?.profile_snapshot,careerDb)];
 }
 /** @description The problems as one line, at most eight. */
 const listed=problems=>problems.slice(0,MAX_PROBLEMS).join('; ')+(problems.length>MAX_PROBLEMS?`; and ${problems.length-MAX_PROBLEMS} more`:'');
