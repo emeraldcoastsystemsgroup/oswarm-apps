@@ -1,4 +1,5 @@
 /* CHANGE LOG:
+ * 41 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: add persistent Pin to top ([data-pin] / [data-sheet-pin]) across My jobs stages and the posting sheet, sorting pinned jobs first across stages and redraws until unpinned.
  * 40 | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: display "Résumé generated <Mon D, YYYY>" alongside "Cover letter dated <Mon D, YYYY>" on unapplied earlier-day packets and remove the "Older date — Generate again" badge.
  * 39 | maintainer@emeraldcoastsystemsgroup.com | Show "posted N days ago" age on every job row and posting sheet, plus the Prepared date line ("Prepared Dec 4, 3:20 PM" / "Not prepared") and earlier-day "Older date — Generate again" marker across all My jobs views at desktop and phone widths.
  * 38 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner's design, 2026-12-04): Getting ready says which computer Career applies from, with Change computer (the panel #applyReady, tools/career-apply-ready.js line): mountReady asks the panel for the line on Getting ready. Saved keeps the panel as it was, shown only when he must pick a computer or the chosen one cannot fill in a form.
@@ -57,8 +58,24 @@
   const s=document.createElement('style');s.id='jlPreparedStyle';
   s.textContent='.prepared-line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:4px 0 0;font-size:13px;line-height:18px;color:var(--ds-ink-2,var(--muted));overflow-wrap:anywhere}'
    +'.prepared-line .prepared-time[data-prepared="yes"]{color:var(--ds-ink,var(--text));font-weight:600}'
-   +'.prepared-cover-note{color:var(--ds-ink-2,var(--muted));font-size:12px;line-height:16px;overflow-wrap:anywhere}';
+   +'.prepared-cover-note{color:var(--ds-ink-2,var(--muted));font-size:12px;line-height:16px;overflow-wrap:anywhere}'
+   +'.job-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}'
+   +'.pin-toggle{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;min-height:30px;padding:3px 9px;border-radius:999px;border:1px solid var(--ds-line-control,rgba(128,128,128,.32));background:transparent;color:var(--ds-ink-2,var(--muted));font-size:12px;font-weight:600;line-height:16px;cursor:pointer}'
+   +'.pin-toggle[aria-pressed="true"]{background:color-mix(in srgb,var(--ds-accent,#2563eb) 14%,transparent);border-color:var(--ds-accent,#2563eb);color:var(--ds-accent,#2563eb)}'
+   +'.job-row[data-pinned="true"]{border-color:color-mix(in srgb,var(--ds-accent,#2563eb) 42%,var(--ds-line-control,rgba(128,128,128,.32)))}'
+   +'@media(max-width:640px){.pin-toggle{min-height:44px;padding:6px 12px}}';
   (document.head||document.documentElement).append(s);
+ }
+ function pinButtonMarkup(job,attr='data-pin'){
+  const pinned=job?.pinned===true,title=String(job?.title||'this job').trim()||'this job';
+  return `<button type="button" class="pin-toggle" ${attr}="${job.id}" aria-pressed="${pinned}" aria-label="${esc((pinned?'Unpin ':'Pin to top: ')+title)}" title="${pinned?'Pinned to top — click to unpin':'Pin to top of lists'}">${pinned?'📌 Pinned':'📌 Pin'}</button>`;
+ }
+ function sortPinnedRows(items){
+  if(!Array.isArray(items)||items.length<2||!items.some(job=>job?.pinned===true))return items;
+  const pinned=[],unpinned=[];
+  for(const job of items)(job?.pinned===true?pinned:unpinned).push(job);
+  pinned.sort((a,b)=>String(b?.pinnedAt||'').localeCompare(String(a?.pinnedAt||'')));
+  return [...pinned,...unpinned];
  }
  /** @description Parse an ISO or SQLite UTC timestamp into epoch ms, or null. */
  function parseUtcMs(raw){
@@ -193,7 +210,7 @@
  function regenWords(id){const entry=regenQueue?.entries.find(item=>item.postingId===id&&['queued','claimed','running'].includes(item.state));return entry?'Generate again: '+(window.CareerRegenerate.WORD[entry.state]||entry.state):'';}
  /** @description Show Generate again above the jobs on the stages whose jobs have documents; a change redraws the List's rows so each says its place. @returns {void} */
  function mountRegenerate(){const host=$('regenerate');if(!host||!['saved','queue','matches'].includes(stage)||!window.CareerRegenerate)return;CareerRegenerate.mount(host,{say,onChange:queue=>{const before=regenStates(regenQueue);regenQueue=queue;if(regenStates(queue)!==before&&!busy&&rows.length&&!window.CareerJobsTable?.active())render();}});}
- function listed(){if(stage!=='saved'||firstPage>1||!picked.length)return rows;const ids=new Set(picked.map(job=>job.id));return [...picked,...rows.filter(job=>!ids.has(job.id))];}
+ function listed(){if(stage!=='saved'||firstPage>1||!picked.length)return sortPinnedRows(rows);const ids=new Set(picked.map(job=>job.id));return sortPinnedRows([...picked,...rows.filter(job=>!ids.has(job.id))]);}
  /** @description Under Career's picks, when the filters match none of the person's saved jobs: say so, with the way out. Without it the picks would look like the search's results. @returns {Array<[string,string]>} The one keyed note, or none. */
  function filterNote(){return stage==='saved'&&firstPage<=1&&picked.length&&!rows.length&&filtered()?[['filter-note','<p class="hint filter-note" data-job-id="filter-note">No saved jobs match these filters. <button type="button" class="ck-tertiary" data-clear-filters>Clear filters</button></p>']]:[];}
  /**
@@ -309,7 +326,7 @@
   const second=job.picked||(stage==='saved'&&!done)?`<button class="btn quiet" data-remove-pick="${job.id}">Remove</button>`:stage==='saved'?`<button class="btn quiet" data-unstar="${job.id}">Unsave</button>`:'';
   const pick=window.CareerJobsTable?.picks()?`<label class="row-pick"><input type="checkbox" data-select="${job.id}" aria-label="Select ${esc(job.title)} at ${esc(job.company)}"${CareerJobsTable.isSelected(job.id)?' checked':''}></label>`:'';
   const age=postedAgeLabel(job);
-  return `<article class="job-row${pick?' has-pick':''}" data-job-id="${job.id}"${job.picked?' data-picked':''}>${pick}<div class="summary">${job.picked?'<p class="pick-mark">Career picked this for you</p>':''}<button class="job-title" data-posting="${job.id}">${esc(job.title)}</button><p class="job-company muted">${esc(job.company)}${companySentBadge(job)}</p><div class="meta"><span>${esc(pay(job))}</span>${placeMeta(job)}${fitMarkup(job)}${age?`<span class="job-age" data-job-age>${esc(age)}</span>`:''}${job.active===0?'<span>Posting no longer active</span>':''}</div>${preparedLineMarkup(job)}${reply?`<button type="button" class="reply-line" data-reply="${job.id}">${esc(reply)}</button>`:''}${status}</div><div class="row-actions">${recommended?`<button class="btn${job.favorite?'':' primary'}" data-save="${job.id}" ${job.favorite?'disabled':''}>${job.favorite?'Saved':'Save'}</button><button class="btn" data-job-feedback="${job.id}">Not interested</button>`:`${fill?`<button class="btn primary" data-fill="${job.id}">Fill it in on my Chrome</button>`:''}<button class="btn${done||fill?'':' primary'}" data-open="${job.id}" data-done="${done}"${pending?.busy?' disabled aria-busy="true"':''}>${action}</button>${second}`}</div></article>`;
+  return `<article class="job-row${pick?' has-pick':''}" data-job-id="${job.id}"${job.picked?' data-picked':''}${job.pinned===true?' data-pinned="true"':''}>${pick}<div class="summary">${job.picked?'<p class="pick-mark">Career picked this for you</p>':''}<button class="job-title" data-posting="${job.id}">${esc(job.title)}</button><p class="job-company muted">${esc(job.company)}${companySentBadge(job)}</p><div class="meta"><span>${esc(pay(job))}</span>${placeMeta(job)}${fitMarkup(job)}${age?`<span class="job-age" data-job-age>${esc(age)}</span>`:''}${job.active===0?'<span>Posting no longer active</span>':''}</div>${preparedLineMarkup(job)}${reply?`<button type="button" class="reply-line" data-reply="${job.id}">${esc(reply)}</button>`:''}${status}<div class="pin-line">${pinButtonMarkup(job)}</div></div><div class="row-actions">${recommended?`<button class="btn${job.favorite?'':' primary'}" data-save="${job.id}" ${job.favorite?'disabled':''}>${job.favorite?'Saved':'Save'}</button><button class="btn" data-job-feedback="${job.id}">Not interested</button>`:`${fill?`<button class="btn primary" data-fill="${job.id}">Fill it in on my Chrome</button>`:''}<button class="btn${done||fill?'':' primary'}" data-open="${job.id}" data-done="${done}"${pending?.busy?' disabled aria-busy="true"':''}>${action}</button>${second}`}</div></article>`;
  }
 
  /** @description New matches with no résumé (or while a first one is read): what will appear, and the one step. @returns {void} */
@@ -430,7 +447,7 @@
  }
  const sheetJobs=new Map();
  async function posting(id){const startedFit=fitRevision,dialog=document.createElement('dialog');dialog.className='ck-sheet edit-dialog';dialog.setAttribute('data-ds-sheet','');dialog.setAttribute('data-no-glass','');dialog.innerHTML='<header><b>Job posting and fit</b><button class="btn" type="button" data-close>Close posting</button></header><section class="ck-sheet-body" style="padding:20px" role="status">Loading posting…</section>';document.body.append(dialog);const openPosting=wireSheetBack(dialog,'boardPosting');dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});dialog.addEventListener('close',()=>{sheetJobs.delete(id);dialog.remove();});openPosting();
-  try{const response=await fetch('/api/career-hunter/jobs/'+id,{cache:'no-store'});if(!response.ok)throw Error('Could not load this posting.');const {job:readJob}=await response.json(),finished=fitResults.get(id),job=finished&&finished.revision>startedFit?{...readJob,...finished.job}:readJob;sheetJobs.set(id,job);const missing=!hasWords(job.description),age=postedAgeLabel(job);dialog.querySelector('section').innerHTML=`<h1>${esc(job.title)}</h1><p class="muted">${esc(job.company)}${companySentBadge(job)} · ${esc(job.location)}${age?' · '+esc(age):''}</p><p>${esc(pay(job))}</p><h2>Fit assessment</h2><div data-posting-fit="${id}">${postingFitMarkup(job)}</div><h2>Employer description</h2><div data-posting-description="${id}">${postingDescription(job,{reading:missing})}</div>`;if(missing)void readPostingDescription(id,job,dialog);}catch(error){dialog.querySelector('section').textContent=error.message;}
+  try{const response=await fetch('/api/career-hunter/jobs/'+id,{cache:'no-store'});if(!response.ok)throw Error('Could not load this posting.');const {job:readJob}=await response.json(),finished=fitResults.get(id),job=finished&&finished.revision>startedFit?{...readJob,...finished.job}:readJob;sheetJobs.set(id,job);const missing=!hasWords(job.description),age=postedAgeLabel(job);dialog.querySelector('section').innerHTML=`<div class="job-head"><h1>${esc(job.title)}</h1>${pinButtonMarkup(job,'data-sheet-pin')}</div><p class="muted">${esc(job.company)}${companySentBadge(job)} · ${esc(job.location)}${age?' · '+esc(age):''}</p><p>${esc(pay(job))}</p><h2>Fit assessment</h2><div data-posting-fit="${id}">${postingFitMarkup(job)}</div><h2>Employer description</h2><div data-posting-description="${id}">${postingDescription(job,{reading:missing})}</div>`;if(missing)void readPostingDescription(id,job,dialog);}catch(error){dialog.querySelector('section').textContent=error.message;}
  }
  /** @description Paste it in Prepare application: the same press as the job's Prepare application, from its sheet, so step 1 · Tailor opens with its paste box. The sheet closes first and its Back entry is gone before the page moves. @param {number} id @param {HTMLDialogElement|null} dialog @returns {void} */
  function pasteFromSheet(id,dialog){
@@ -440,8 +457,29 @@
   if(history.state?.dsSheet==='boardPosting'){let gone=false;const once=()=>{if(gone)return;gone=true;window.removeEventListener('popstate',once);go();};window.addEventListener('popstate',once);setTimeout(once,600);dialog?.close();}
   else{dialog?.close();go();}
  }
+ const pinningJobs=new Set();
+ async function togglePin(button,id){
+  if(!Number.isSafeInteger(id)||id<=0||pinningJobs.has(id))return;
+  const current=find(id)||sheetJobs.get(id)||{id},prevPinned=current.pinned===true,prevAt=current.pinnedAt||null,next=!prevPinned,nextAt=next?new Date().toISOString():null;
+  const applyPin=(pinned,pinnedAt)=>{
+   rows=rows.map(j=>j.id===id?{...j,pinned,pinnedAt}:j);
+   picked=picked.map(j=>j.id===id?{...j,pinned,pinnedAt}:j);
+   if(sheetJobs.has(id))sheetJobs.set(id,{...sheetJobs.get(id),pinned,pinnedAt});
+   for(const sheetBtn of document.querySelectorAll(`[data-sheet-pin="${id}"]`))sheetBtn.outerHTML=pinButtonMarkup({...(sheetJobs.get(id)||current),id,pinned,pinnedAt},'data-sheet-pin');
+   render();
+  };
+  pinningJobs.add(id);button.disabled=true;applyPin(next,nextAt);
+  try{
+   await CareerJobActions.pin(id,next);
+   say(next?`Pinned ${current.title||'this job'} to top.`:`Unpinned ${current.title||'this job'}.`);
+  }catch(error){
+   applyPin(prevPinned,prevAt);
+   say('Could not update pin: '+error.message);
+  }finally{pinningJobs.delete(id);if(button.isConnected)button.disabled=false;}
+ }
  document.addEventListener('click',async event=>{const el=event.target.closest('button');if(!el)return;
   if(el.hasAttribute('data-clear-filters')){$('clearFilters')?.click();return;}
+  if(el.dataset.pin||el.dataset.sheetPin){void togglePin(el,Number(el.dataset.pin||el.dataset.sheetPin));return;}
   if(el.dataset.deckAct){void CareerMatchDeck.act(el.dataset.deckAct);return;}
   if(el.dataset.reply){remember();CareerJobActions.openApplication(Number(el.dataset.reply),DONE.has(rows.find(j=>j.id===Number(el.dataset.reply))?.status));return;}
   if(el.dataset.application){remember();CareerJobActions.openApplication(Number(el.dataset.application),false);return;}

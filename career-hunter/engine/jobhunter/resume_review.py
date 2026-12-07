@@ -5,6 +5,7 @@
 # 1 | maintainer@emeraldcoastsystemsgroup.com | 1.68.15: deterministic resume typography normalizer (strips inline <b>/<strong>/** bold and numeric '+' suffixes while preserving C++, Security+, A+, etc.), deterministic post-checks/auditor, and thin Career worker rail client invoking the dynamically-loaded career-resume-reviewer Swarm bot (personas/career-resume-reviewer.yaml, cb000000-0000-0000-0000-000000000006) with 1-shot targeted repair and structured application.json receipt.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | 1.76.1 (Roger, 2026-11-25: the job page said "Conflicting year claims for Java (summary: '2 years')" on a résumé whose final summary said 11 years): the review receipt records which remaining items its own checks found (deterministic_remaining), and settle() judges those again on the final packet after the years and term passes, so the page names only what the sent résumé still holds.
 # 3 | maintainer@emeraldcoastsystemsgroup.com | 1.81.4: route `career-resume-reviewer` calls to `enrich.resume_choice()` (`claude-account/opus-high`), replace raw byte-slicing of `prof_doc` in `_review_payload()` with valid priority-ordered JSON compaction so `additional_experience`, `framing_notes`, `metrics_bank`, and `years_by_skill` are never truncated off and falsely deleted, preserve claims-verified selected `additional_experience`/`open_source` entries across reviewer rewrites, and enforce deterministic checks against stem-repeating phrasing (`leader who led`/`leader who lead`) and senior incident-command/MCC role downplaying.
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: expose `writer_playbook()` from `personas/career-resume-reviewer.yaml` so Career's résumé writer receives the canonical 5-pillar Executive & ATS Resume Best-Practices Playbook on pass 1 before the reviewer audits it.
 """Deterministic resume normalizer, auditor, and rail client for the career-resume-reviewer Swarm bot."""
 from __future__ import annotations
 
@@ -124,6 +125,19 @@ def _standalone_perspective() -> str:
             break
         lines.append(line[2:] if line.startswith("  ") else "")
     return "\n".join(lines).strip()
+
+
+def writer_playbook() -> str:
+    """@description Extract the canonical 5-pillar Executive & ATS Resume Best-Practices Playbook for writer prompts."""
+    text = _standalone_perspective()
+    heading = text.find("## Executive & ATS Resume Best-Practices Playbook")
+    if heading < 0:
+        return ""
+    rubric = text.find("Rubric Version:")
+    start = rubric if 0 <= rubric < heading else heading
+    end = text.find("## Mandatory Review & Repair Contract", heading)
+    block = (text[start:end] if end > start else text[start:]).strip()
+    return f"\n\n{block}\n" if block else ""
 
 
 def strip_inline_bold(text: str) -> str:
@@ -345,7 +359,21 @@ def _compact_profile_for_review(prof_doc: dict, budget: int) -> str:
             role.pop("stories", None)
             role.pop("engagements", None)
     raw = dump(ordered)
-    for cap in (15, 13, 10, 6, 3, 1, 0):
+    if len(raw.encode("utf-8")) <= budget:
+        return raw
+    if isinstance(ordered.get("skills"), dict):
+        ordered["skills"] = {
+            k: (v.get("items") if isinstance(v, dict) and "items" in v else v)
+            for k, v in ordered["skills"].items()
+        }
+        raw = dump(ordered)
+    if len(raw.encode("utf-8")) > budget and "additional_experience" in ordered and "oss_portfolio" in ordered:
+        ordered.pop("oss_portfolio", None)
+        raw = dump(ordered)
+    if len(raw.encode("utf-8")) > budget and isinstance(ordered.get("framing_notes"), list):
+        ordered["framing_notes"] = ordered["framing_notes"][:3]
+        raw = dump(ordered)
+    for cap in (25, 18, 15, 13, 10, 6, 3, 1, 0):
         if len(raw.encode("utf-8")) <= budget:
             return raw
         for role in ordered.get("roles") or []:

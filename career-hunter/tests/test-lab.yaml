@@ -1,3 +1,4 @@
+# 173 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: register career-job-pin (persistent Pin-to-top across career-board-state, SQLite fetchBoardPage stage transitions & pagination, didnt-go-through ordering, and Chromium UI interactions on My jobs List/Table, Didn't go through, and Find jobs).
 # 172 | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: register career-cover-letter-submission-date (yesterday-generated packets stay Ready with zero LLM calls, missing Resume_Parse.rtf synthesized deterministically, cover-letter HTML/PDF/DOCX/RTF stamped with today's submission date while tailored résumé files and resume_generated_at remain untouched, and Chromium proof of "Résumé generated <date>" + "Cover letter dated <date>" at 1366x900 and 390x844); update career-prepared-date-pages, documents-staleness, documents-check, apply-queue-schedule, apply-for-me, apply-for-me-ended, and assisted-application (assess-1.png picture verification) expectations.
 # 169 | maintainer@emeraldcoastsystemsgroup.com | 1.81.0: register career-job-age-60d (60-day archive across reads, matching, nightly closures, and apply gates plus posted-age labels), career-prepared-date-pages (Prepared column/phone row, earlier-day Generate again marker, and sorting in Chromium), career-answers-bucket (general answer bucket, fast-first-then-smart, any-employer work history, years-in-field from roles, open-review drain), career-answers-dropdowns-pages (verbatim dropdown options, preselected grounded proposal + 1-line reason, ungrounded blank, searchable/multi-select UI in Chromium), career-apply-ready-platform (platform-labeled computer names), and career-settings-apply-device-pages (Career Settings apply-device picker in Chromium).
 # 171 | maintainer@emeraldcoastsystemsgroup.com | 1.81.2: update getting-ready-fill-in, getting-ready-fill-in-live, posting-gone, source-memory, profile-qualification-intake, and bounded-master-edit for Workday untitled 404 settlement, inactive/Go-on posting closure checks, resume email capture, and contact edits on Send; register career-frame-flicker for host framing continuity, AI Office light skin, My résumé zero double-render, and in-frame link navigation.
@@ -5774,4 +5775,17 @@ cases:
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Close Chromium contexts and remove disposable store roots."}
     limits: {timeoutMs: 180000, maxMemoryMb: 1536}
+    installation: never
+  - id: career-job-pin
+    name: Persistent Pin to top across My jobs stages, Didn't go through, and Find jobs
+    purpose: "Prove pinned jobs stay at the top across Saved, Queue, Applied, Interview, Dismissed, Didn't go through, and Find jobs until unpinned, in SQLite board feeds and Chromium UI."
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/career-job-pin.test.mjs]}
+    expected:
+      - "Pinned jobs lead fetchBoardPage across Saved, Queue, Applied, Interview, and Dismissed stage transitions and pagination, lead didnt-go-through listFor ordering, and return to normal sort order once unpinned."
+      - "Chromium UI toggles Pin to top via POST /api/career-hunter/jobs/:id/status across My jobs List, My jobs Table, Didn't go through, and Find jobs."
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close Chromium browser and remove temporary SQLite directories."}
+    limits: {timeoutMs: 120000, maxMemoryMb: 1536}
     installation: never

@@ -1,6 +1,7 @@
 "use strict";
 /**
  * CHANGE LOG
+ * 49 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: accept `pinned` boolean mutations on `POST /jobs/:id/status` and pass `boardState.pinnedIds(state)` into `fetchBoardPage()` so pinned jobs lead every stage list across pagination until unpinned.
  * 48 | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: attach resume_generated_at on GET /jobs/:id, serve today's submission date on unsubmitted cover-letter previews and downloads via career-cover-letter.js without invoking any LLM, and persist today's cover-letter date when marking an unsubmitted job applied.
  * 47 | maintainer@emeraldcoastsystemsgroup.com | Enforce 60-day archive exclusion in stats/counts and POST /jobs/:id/generate (startGeneration), expose archived_by_age on GET /jobs/:id, and attach prepared_at/cover_date/cover_stale_day and posted_age_label on GET /jobs and GET /jobs/:id.
  * 46 | maintainer@emeraldcoastsystemsgroup.com | Serve and resolve the original owner's stored mail review candidates.
@@ -118,6 +119,7 @@ const docxExport = require('../lib/career-docx-export');
 const jobAge = require('../lib/career-job-age');
 const regen = require('../lib/career-regenerate');
 const coverLetter = require('../lib/career-cover-letter');
+const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
 const logger = (0, logger_1.createChildLogger)({ module: 'career-board-routes' });
 const ALLOWED_STATUS = new Set([
@@ -148,7 +150,7 @@ async function getJobs(ctx, req, res) {
         const state = boardState.readBoardState((0, career_user_store_1.userPaths)(userSub).userDir);
         const currentQueue = Object.entries(state.jobs).filter(([, value]) => value.favorite || value.workflowEnteredAt || value.applicationDraft).map(([id]) => Number(id));
         scope = (0, career_search_scope_1.readJobSearchScope)((0, career_user_store_1.userPaths)(userSub).userDir);
-        const result = (0, career_board_feed_1.fetchBoardPage)(db, query, scope, query.status === 'saved' ? boardState.favoriteIds(state, db) : query.status === 'queue' && query.current === '1' ? currentQueue : undefined, feedback.read((0, career_user_store_1.userPaths)(userSub).userDir), boardState.favoriteIds(state, db));
+        const result = (0, career_board_feed_1.fetchBoardPage)(db, query, scope, query.status === 'saved' ? boardState.favoriteIds(state, db) : query.status === 'queue' && query.current === '1' ? currentQueue : undefined, feedback.read((0, career_user_store_1.userPaths)(userSub).userDir), boardState.favoriteIds(state, db), boardState.pinnedIds(state));
         const userDir = (0, career_user_store_1.userPaths)(userSub).userDir;
         const emails = emailUpdates.read(userDir), nowMs = Date.now(), sentCounts = companySent.companySentCounts(db, nowMs), folders = regen.packetFolders(userDir);
         result.jobs = result.jobs.map(job => {
@@ -363,7 +365,7 @@ async function serveFormattedPacket(req, res, resolved, userDir, kind) {
         const contained = sibling ? resolvePacketPath(sibling, userDir) : null;
         if (contained) {
             res.setHeader('Content-Type', docxExport.MIME_BY_FORMAT[format]);
-            if (format !== 'pdf') {
+            if (format !== 'pdf' || typeof req.query.format === 'string') {
                 const suffix = kind === 'cover_path' ? 'Cover_Letter' : `Resume_${meta.family || 'Executive'}`;
                 const fname = docxExport.safeFilename([meta.name, meta.company, suffix].filter(Boolean).join('_'), format);
                 res.setHeader('Content-Disposition', `attachment; filename="${fname}"`);
@@ -393,19 +395,21 @@ async function serveFormattedPacket(req, res, resolved, userDir, kind) {
         res.status(502).json({ error: 'Could not render the requested format.' });
     }
 }
-/** The job's parse résumé: the packet's own Resume_Parse.docx, else rendered from its application.json. Word only. */
+/** The job's parse résumé: the packet's own Resume_Parse.{docx,rtf}, else rendered from its application.json. */
 async function serveParseResume(req, res, resolved, userDir) {
-    if (docxExport.normalizeFormat(req.query.format || 'docx', false) !== 'docx') {
-        res.status(400).json({ error: 'The résumé for upload forms is a Word (.docx) file.' });
+    const format = docxExport.normalizeFormat(req.query.format || 'docx', false);
+    if (format !== 'docx' && format !== 'rtf') {
+        res.status(400).json({ error: 'The résumé for upload forms is available in Word (.docx) or RTF (.rtf).' });
         return;
     }
     const packetDir = path.dirname(resolved), meta = docxExport.packetMeta(packetDir);
-    const fname = docxExport.safeFilename([meta.name, meta.company, 'Resume_For_Upload'].filter(Boolean).join('_'), 'docx');
+    const fname = docxExport.safeFilename([meta.name, meta.company, 'Resume_For_Upload'].filter(Boolean).join('_'), format);
     const sendHeaders = () => {
-        res.setHeader('Content-Type', docxExport.MIME_BY_FORMAT.docx);
+        res.setHeader('Content-Type', docxExport.MIME_BY_FORMAT[format]);
         res.setHeader('Content-Disposition', `attachment; filename="${fname}"`);
     };
-    const own = resolvePacketPath(path.join(packetDir, docxExport.PARSE_FILE), userDir);
+    const diskFile = format === 'rtf' ? 'Resume_Parse.rtf' : docxExport.PARSE_FILE;
+    const own = resolvePacketPath(path.join(packetDir, diskFile), userDir);
     if (own) {
         sendHeaders();
         res.sendFile(own, (err) => { if (err) {
@@ -420,6 +424,16 @@ async function serveParseResume(req, res, resolved, userDir) {
         return;
     }
     try {
+        if (format === 'rtf') {
+            const parseRtf = require('../lib/career-resume-rtf');
+            const record = JSON.parse(fs.readFileSync(appJson, 'utf8'));
+            const dbFile = (0, career_resume_preview_1.resolveContainedRegularFile)(path.join(userDir, 'career_db.json'), userDir);
+            const careerDb = dbFile ? JSON.parse(fs.readFileSync(dbFile, 'utf8')) : {};
+            const bytes = parseRtf.fromPacket(record, careerDb);
+            sendHeaders();
+            res.send(bytes);
+            return;
+        }
         const out = await docxExport.renderPacketArtifact({ packetJsonPath: appJson, kind: 'parse', format: 'docx' });
         sendHeaders();
         res.send(out.bytes);
@@ -554,7 +568,7 @@ async function recordApplied(ctx, db, userSub, postingId) {
     return true;
 }
 /** Publish the SQL status and original-owner board receipt together in the request's generation. */
-function persistStatus(db, userDir, postingId, status, favorite, interviewAt) {
+function persistStatus(db, userDir, postingId, status, favorite, interviewAt, pinned) {
     db.prepare('BEGIN IMMEDIATE').run();
     db.prepare('INSERT OR IGNORE INTO user_signals(posting_id) VALUES(?)').run(postingId);
     const appliedAt = status === 'applied' ? "COALESCE(applied_at, datetime('now'))" : 'applied_at';
@@ -568,6 +582,10 @@ function persistStatus(db, userDir, postingId, status, favorite, interviewAt) {
     const patch = {}, current = boardState.readBoardState(userDir).jobs[postingId] || {};
     if (typeof favorite === 'boolean')
         patch.favorite = favorite;
+    if (typeof pinned === 'boolean') {
+        patch.pinned = pinned;
+        patch.pinnedAt = pinned ? (typeof current.pinnedAt === 'string' && current.pinnedAt ? current.pinnedAt : new Date().toISOString()) : null;
+    }
     if (status === 'promoted') {
         patch.favorite = true;
         if (!current.workflow) {
@@ -586,29 +604,29 @@ function persistStatus(db, userDir, postingId, status, favorite, interviewAt) {
             ...(status === 'interview' ? { interviewAt: interviewAt ?? current.manualTracking?.interviewAt ?? null } : {}) };
     const saved = boardState.updateBoardState(userDir, postingId, patch);
     db.prepare('COMMIT').run();
-    return { ok: true, status, favorite: saved.favorite === true };
+    return { ok: true, status, favorite: saved.favorite === true, pinned: saved.pinned === true, pinnedAt: saved.pinned === true ? (saved.pinnedAt || null) : null };
 }
 /** Parse one existing status mutation before opening a writable owner store. */
 function statusInput(req) {
     const postingId = Number(req.params.id), status = typeof req.body?.status === 'string' ? req.body.status : '';
-    const favorite = req.body?.favorite, draftInput = req.body?.draft, draftMutation = draftInput !== undefined;
+    const favorite = req.body?.favorite, pinned = req.body?.pinned, draftInput = req.body?.draft, draftMutation = draftInput !== undefined;
     const reviewInput = req.body?.applicationReview, reviewMutation = reviewInput !== undefined;
     const correction = req.body?.correction, undoManual = correction === 'undo-manual-submission';
     const interviewAt = interviewInstant(req.body?.interview_at, status);
     if (interviewAt === null)
         throw Error('Choose a valid interview date and time with its time zone.');
     if (!Number.isSafeInteger(postingId) || postingId <= 0 || (status && !ALLOWED_STATUS.has(status))
-        || (favorite !== undefined && typeof favorite !== 'boolean') || (correction !== undefined && !undoManual)
-        || (undoManual && (status || favorite !== undefined || req.body?.feedback || draftMutation))
-        || (reviewMutation && (status || favorite !== undefined || req.body?.feedback || correction !== undefined || draftMutation))
-        || (draftMutation && (status || favorite !== undefined || req.body?.feedback || correction !== undefined))
-        || (!status && typeof favorite !== 'boolean' && !req.body?.feedback && !undoManual && !draftMutation && !reviewMutation))
+        || (favorite !== undefined && typeof favorite !== 'boolean') || (pinned !== undefined && typeof pinned !== 'boolean') || (correction !== undefined && !undoManual)
+        || (undoManual && (status || favorite !== undefined || pinned !== undefined || req.body?.feedback || draftMutation))
+        || (reviewMutation && (status || favorite !== undefined || pinned !== undefined || req.body?.feedback || correction !== undefined || draftMutation))
+        || (draftMutation && (status || favorite !== undefined || pinned !== undefined || req.body?.feedback || correction !== undefined))
+        || (!status && typeof favorite !== 'boolean' && typeof pinned !== 'boolean' && !req.body?.feedback && !undoManual && !draftMutation && !reviewMutation))
         throw Error('bad request');
-    return { postingId, status, favorite, interviewAt, draftInput, draftMutation, undoManual, reviewInput, reviewMutation };
+    return { postingId, status, favorite, pinned, interviewAt, draftInput, draftMutation, undoManual, reviewInput, reviewMutation };
 }
 /** Apply the same draft, correction, feedback and application admission rules to the admitted owner. */
 async function applyStatus(ctx, req, res, db, userSub, input) {
-    const { postingId, favorite, interviewAt, draftInput, draftMutation, undoManual } = input;
+    const { postingId, favorite, pinned, interviewAt, draftInput, draftMutation, undoManual } = input;
     let { status } = input;
     const posting = db.prepare('SELECT p.id,p.title,p.location,c.name AS company FROM corpus.postings_corpus p JOIN corpus.companies c ON c.id=p.company_id WHERE p.id=?').get(postingId);
     if (posting && req.body?.feedback) {
@@ -651,10 +669,16 @@ async function applyStatus(ctx, req, res, db, userSub, input) {
         const changed = db.prepare("UPDATE user_signals SET status='dismissed' WHERE posting_id=?").run(postingId);
         if (!changed.changes)
             db.prepare("INSERT INTO user_signals(posting_id,status)VALUES(?,'dismissed')").run(postingId);
+        if (typeof pinned === 'boolean') {
+            const uDir = (0, career_user_store_1.userPaths)(userSub).userDir, cur = boardState.readBoardState(uDir).jobs[postingId] || {};
+            const saved = boardState.updateBoardState(uDir, postingId, { pinned, pinnedAt: pinned ? (cur.pinnedAt || new Date().toISOString()) : null });
+            res.json({ ok: true, status: 'dismissed', favorite: false, pinned: saved.pinned === true, pinnedAt: saved.pinned === true ? (saved.pinnedAt || null) : null });
+            return;
+        }
         res.json({ ok: true, status: 'dismissed', favorite: false });
         return;
     }
-    const result = persistStatus(db, (0, career_user_store_1.userPaths)(userSub).userDir, postingId, status, favorite, interviewAt);
+    const result = persistStatus(db, (0, career_user_store_1.userPaths)(userSub).userDir, postingId, status, favorite, interviewAt, pinned);
     const preparation = (favorite === true || status === 'promoted') ? await workflowRoutes.prepareSaved(ctx, userSub, [postingId], career_engine_dispatch_1.runCareerCliAsync) : null;
     res.json({ ...result, ...(preparation ? { preparation } : {}) });
 }

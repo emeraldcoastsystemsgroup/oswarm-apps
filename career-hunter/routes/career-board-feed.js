@@ -7,6 +7,7 @@ exports.countNewMatches = countNewMatches;
 exports.fetchBoardPage = fetchBoardPage;
 /**
  * CHANGE LOG
+ * 31 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: support persistent `pinnedOrder` prefix pagination across every stage of `GET /jobs` so pinned jobs stay at the top of each stage across pages until unpinned.
  * 30 | maintainer@emeraldcoastsystemsgroup.com | Enforce the 60-day active age boundary on non-application board feeds, favorites, keyword search, and New matches counts via lib/career-job-age.js while keeping Applications history (tracked/applied/interview/offer/rejected) untouched.
  * 29 | maintainer@emeraldcoastsystemsgroup.com | Normalize SORT_MAP.salary across currencies using annualUsdPayExpr so foreign figures (e.g. INR) never outrank higher USD-equivalent pay on My jobs while preserving raw displayed currency.
  * 28 | maintainer@emeraldcoastsystemsgroup.com | 1.67.4 (Roger, 2026-11-16: "the job location doesnt transfer to the my jobs page and i cant look at jobs near me"): every card carries where its job is. The card's columns gain the posting's own city point (p.city, p.lat, p.lon, the values Find jobs maps); each job is decorated by lib/career-job-place.js with workplaceType and distanceMiles from the person's saved Matching area; `within=N|remote` and `sort=distance` apply to every page, not one. A corpus without the place columns (an old published corpus, or a minimal test corpus) is read without them, and a distance asked of it is refused as places_unavailable.
@@ -262,7 +263,7 @@ function buildJobFilters(query) {
     };
 }
 /** @description Normalize bounded original-owner saved identities for pages and counts. @param ids Saved posting IDs. @returns Unique valid IDs. */
-function savedIds(ids) { return [...new Set(ids.filter(id => Number.isSafeInteger(id) && id > 0))].slice(0, 2000); }
+function savedIds(ids) { return [...new Set((Array.isArray(ids) ? ids : []).filter(id => Number.isSafeInteger(id) && id > 0))].slice(0, 2000); }
 /** @description Explicit actionable matches use the hunt scope; named saved/application history stays separate. @param query Board query. @returns Whether this is the actionable match view. */
 function actionableMatches(query) { return param(query, 'matches') === '1' && !param(query, 'status'); }
 /** @description Compose the same personal eligibility for match pages and counts. @param query Board query. @param scope Saved matching area. @param exclusions Owner feedback. @param favorites Owner saved IDs. @returns Composed predicates and bindings. */
@@ -447,8 +448,41 @@ function runDateBounded(db, parts, order, per, offset, days, unread = false) {
  * @param query - The board request query (filters, `sort`, `per`, `page`).
  * @returns The page of job cards plus the plan that produced it.
  */
+/** Return eligible pinned postings for the active stage/filters in exact `pinnedOrder` sequence. */
+function stagePinnedRows(db, query, scope, selectedIds, exclusions, favorites, near, pinnedOrder) {
+    if (!pinnedOrder.length)
+        return [];
+    const allowed = Array.isArray(selectedIds) ? new Set(savedIds(selectedIds)) : null;
+    const candidateIds = allowed ? pinnedOrder.filter((id) => allowed.has(id)) : pinnedOrder;
+    if (!candidateIds.length)
+        return [];
+    const parts = feedFilters(query, scope, exclusions, favorites);
+    if (near.where)
+        parts.corpWhere += ' AND ' + near.where;
+    const workflow = !!param(query, 'status');
+    const unread = actionableMatches(query) && hasNeedsDetailsIndex(db);
+    const scorePred = workflow ? '1=1' : unread ? `(s.ai_fit_score IS NOT NULL OR (${NEEDS_DETAILS}))` : 's.ai_fit_score IS NOT NULL';
+    const rows = db.prepare(`SELECT ${SELECT_COLS} FROM user_signals s
+    CROSS JOIN corpus.postings_corpus p ON p.id=s.posting_id
+    CROSS JOIN corpus.companies c ON c.id=p.company_id
+    WHERE s.posting_id IN (${candidateIds.map(() => '?').join(',')})
+      AND ${scorePred} AND ${parts.scoredWhere} AND ${parts.corpWhere}`).all(...candidateIds, ...parts.scoredArgs, ...parts.corpArgs);
+    const rank = new Map(candidateIds.map((id, i) => [id, i]));
+    rows.sort((a, b) => (rank.get(Number(a.id)) ?? 0) - (rank.get(Number(b.id)) ?? 0));
+    return rows;
+}
 /** Starred openings are a stable prefix across the entire paginated board, including pending scores. */
-function boardPage(db, query, scope, selectedIds, exclusions, favorites, near) {
+function boardPage(db, query, scope, selectedIds, exclusions, favorites, near, pinnedOrder = []) {
+    if ((param(query, 'status') || actionableMatches(query)) && pinnedOrder.length) {
+        const pinnedRows = stagePinnedRows(db, query, scope, selectedIds, exclusions, favorites, near, pinnedOrder);
+        if (pinnedRows.length) {
+            const per = Math.min(Math.max(Math.trunc(Number(query.per)) || 120, 1), 300), page = Math.max(1, Math.trunc(Number(query.page)) || 1), offset = (page - 1) * per;
+            const head = pinnedRows.slice(offset, offset + per), remaining = per - head.length;
+            const tail = fetchBoardPageRaw(db, query, scope, selectedIds, exclusions, { offset: Math.max(0, offset - pinnedRows.length), per: remaining + 1, exclude: pinnedRows.map((j) => Number(j.id)) }, favorites, near);
+            return { ...tail, jobs: [...head, ...tail.jobs.slice(0, remaining)], page, per,
+                exhausted: offset + per >= pinnedRows.length && tail.jobs.length <= remaining };
+        }
+    }
     if (!param(query, 'status') && !actionableMatches(query) && favorites.length) {
         const per = Math.min(Math.max(Math.trunc(Number(query.per)) || 120, 1), 300), page = Math.max(1, Math.trunc(Number(query.page)) || 1), offset = (page - 1) * per;
         // Explicit saves remain visible outside the matching area's age/radius defaults.
@@ -464,6 +498,10 @@ function boardPage(db, query, scope, selectedIds, exclusions, favorites, near) {
         AND COALESCE(s.status,'') NOT IN ('dismissed','applied','interview','offer','rejected')
         AND ${parts.scoredWhere} AND ${parts.corpWhere}
       ORDER BY ${order}`).all(...favorites, ...parts.scoredArgs, ...parts.corpArgs);
+        if (pinnedOrder.length) {
+            const pRank = new Map(pinnedOrder.map((id, i) => [id, i]));
+            pinned.sort((a, b) => (pRank.has(Number(a.id)) ? (pRank.has(Number(b.id)) ? (pRank.get(Number(a.id)) - pRank.get(Number(b.id))) : -1) : (pRank.has(Number(b.id)) ? 1 : 0)));
+        }
         const head = pinned.slice(offset, offset + per), remaining = per - head.length;
         const tail = fetchBoardPageRaw(db, query, scope, selectedIds, exclusions, { offset: Math.max(0, offset - pinned.length), per: remaining + 1, exclude: pinned.map(j => Number(j.id)) }, favorites, near);
         return { ...tail, jobs: [...head, ...tail.jobs.slice(0, remaining)], page, per,
@@ -484,18 +522,18 @@ function withoutPlaces(db) {
  * @param scope - The person's saved Matching area: their home for distances, and the hunt scope of new matches.
  * @returns The page of job cards plus the plan that produced it.
  */
-function fetchBoardPage(db, query, scope, selectedIds, exclusions, favoriteIds = []) {
-    const favorites = savedIds(favoriteIds), near = place.nearQuery(query, scope);
+function fetchBoardPage(db, query, scope, selectedIds, exclusions, favoriteIds = [], pinnedIds = []) {
+    const favorites = savedIds(favoriteIds), pinnedOrder = savedIds(pinnedIds), near = place.nearQuery(query, scope);
     let result;
     try {
-        result = boardPage(db, query, scope, selectedIds, exclusions, favorites, near);
+        result = boardPage(db, query, scope, selectedIds, exclusions, favorites, near, pinnedOrder);
     }
     catch (err) {
         if (!MISSING_PLACE.test(String(err?.message)))
             throw err;
         if (near.places)
             throw new place.PlaceFilterError('places_unavailable', 'This installation\'s jobs have no map points yet, so Career cannot tell how far they are.');
-        result = boardPage(withoutPlaces(db), query, scope, selectedIds, exclusions, favorites, near);
+        result = boardPage(withoutPlaces(db), query, scope, selectedIds, exclusions, favorites, near, pinnedOrder);
     }
     result.jobs = result.jobs.map(job => place.decorate(fit.decorateFit(pay.decoratePay(job, query)), scope));
     return result;
@@ -573,7 +611,7 @@ function fetchBoardPageRaw(db, query, scope, selectedIds, exclusions, window, fa
     const order = near.order || (param(query, 'status') === 'queue' && sort === 'generated' ? "MAX(COALESCE(julianday(s.promoted_at),0),COALESCE(julianday(s.generated_at),0)) DESC, s.posting_id DESC" : exports.SORT_MAP[sort] || exports.SORT_MAP.ai);
     const poolOrder = POOL_ORDER[sort] || POOL_ORDER.ai, per = window?.per ?? Math.min(Math.max(Number(query.per) || 120, 1), 300), page = Math.max(1, Number(query.page) || 1), offset = window?.offset ?? (page - 1) * per;
     const includeUnscored = !actionableMatches(query) && param(query, 'include_unscored') === '1', expression = (0, career_browse_feed_1.ftsExpressionFor)({ q: param(query, 'q') });
-    const indexedKeywords = !includeUnscored && !!expression && (0, career_browse_feed_1.hasFullText)(db) && selectedIds === undefined;
+    const indexedKeywords = !includeUnscored && !!expression && (0, career_browse_feed_1.hasFullText)(db) && selectedIds == null;
     const parts = feedFilters(indexedKeywords ? { ...query, q: '' } : query, scope, exclusions, favorites);
     if (near.where)
         parts.corpWhere += ' AND ' + near.where;
@@ -584,7 +622,7 @@ function fetchBoardPageRaw(db, query, scope, selectedIds, exclusions, window, fa
         parts.tailWhere += ' AND ' + omit.replace(/s\.posting_id/g, 'p.id');
         parts.tailArgs.push(...window.exclude);
     }
-    const workflow = !!param(query, 'status'), selected = selectedIds === undefined ? null : savedIds(selectedIds);
+    const workflow = !!param(query, 'status'), selected = selectedIds == null ? null : savedIds(selectedIds);
     const unread = actionableMatches(query) && selected === null && hasNeedsDetailsIndex(db);
     const plan = { sort, order, poolOrder, per, page, offset, includeUnscored, selected, workflow, unread };
     if (selected && selected.length === 0)

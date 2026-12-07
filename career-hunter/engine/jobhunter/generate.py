@@ -27,6 +27,7 @@
 # 59 | maintainer@emeraldcoastsystemsgroup.com | Format generated cover-letter dates without a leading zero on single-digit days (e.g. "December 4, 2026" instead of "December 04, 2026") using cross-platform month/day/year formatting in _today().
 # 60 | maintainer@emeraldcoastsystemsgroup.com | 1.81.1: _packet_files also writes Resume_Parse.rtf (rtf_parse) beside Resume_Parse.docx and Resume_ATS.pdf for Autofill with Resume, so every generated and re-rendered packet carries a clean single-column RTF parse résumé.
 # 61 | maintainer@emeraldcoastsystemsgroup.com | 1.81.4: route tailored résumé/cover generation and cover rewrites to `enrich.resume_choice()` (`claude-account/opus-high`), ban tautological stem-repeating openers (`leader who led`/`leader who lead`), enforce senior primary-charter bullet ordering on incident-command/MCC roles ahead of low-code/admin utilities, and record `resume_review.writer_model`/`reviewer_model` provenance in `application.json`.
+# 62 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: inject the canonical 5-pillar Executive & ATS Resume Best-Practices Playbook (`resume_review.writer_playbook()`) directly into `_sys_post()` so both standard and selected-additional-experience writer passes draft against the full executive/ATS skill rubric on pass 1.
 """Generate a powerful, tailored resume + cover letter for one job, as PDF.
 
 Pipeline: pull the job + the candidate's full career_db -> ask the LLM to select and sharpen
@@ -269,7 +270,7 @@ def _sys_post(f: dict) -> str:
         "NEVER put '+' after years, counts, dollars, or percentages (write 'over 20 years', '100 workshops', "
         "'200 architecture records', 'over $30M'); keep '+' ONLY inside real tech/cert names (C++, Security+, A+). "
         "NEVER wrap numbers or words in HTML <b>/<strong> or Markdown **bold**."
-    )
+    ) + resume_review.writer_playbook()
     return s
 
 

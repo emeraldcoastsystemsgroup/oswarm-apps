@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: Send's résumé row also offers Autofill RTF (kind=parse&format=rtf), named <Company> - <Job title> - Job <id> - Resume (for upload).rtf: eight links.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Deliver the existing real-route browser answers through owned loopback HTTP so attachment requests save native files, retaining workflow settings and exact document assertions.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Drive saved-job preparation settings, review and automatic readiness through the shipped owner writer with disposable people/jobs and external-work tripwires.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.80.34: the posting's Text (.txt) is handed to Career's real download routes (registered here) and saved from Career's own link; the fixture answers those routes with their own headers and bytes.
@@ -186,8 +187,9 @@ test('Send offers the résumé and cover letter in Word, RTF and PDF and the pos
   await page.locator('#sendFiles').waitFor();
   const links=await page.locator('#sendFiles a[data-file]').evaluateAll(nodes=>nodes.map(node=>[node.dataset.file,node.getAttribute('href'),node.getAttribute('download')]));
   const job=(await f.job()).json.job,base=`${job.company} - ${job.title} - Job 1 - `;
-  assert.equal(links.length,7,JSON.stringify(links));
-  assert.deepEqual(links.find(([file])=>file==='parse:docx'),['parse:docx','/api/career-hunter/resume?id=1&kind=parse&format=docx',base+'Resume (for upload).docx'],'the résumé for upload forms');
+  assert.equal(links.length,8,JSON.stringify(links));
+  assert.deepEqual(links.find(([file])=>file==='parse:docx'),['parse:docx','/api/career-hunter/resume?id=1&kind=parse&format=docx',base+'Resume (for upload).docx'],'the résumé for upload forms (Word)');
+  assert.deepEqual(links.find(([file])=>file==='parse:rtf'),['parse:rtf','/api/career-hunter/resume?id=1&kind=parse&format=rtf',base+'Resume (for upload).rtf'],'the résumé for upload forms (Autofill RTF)');
   for(const part of ['resume','cover'])for(const format of ['docx','rtf','pdf']){
    const link=links.find(([file])=>file===part+':'+format);assert.ok(link,part+':'+format);
    assert.equal(link[1],`/api/career-hunter/resume?id=1&kind=${part}&format=${format}`);

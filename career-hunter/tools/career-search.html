@@ -18,6 +18,7 @@
   sort / page.
 
   CHANGE LOG
+  60 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: add persistent Pin-to-top toggle (`data-pin-job`) on `Find jobs` cards and sort pinned jobs to the top of search results until unpinned.
   59 | maintainer@emeraldcoastsystemsgroup.com | Render "posted N days ago" age on every Find jobs card using posted_age_label with posted_date/first_seen_at fallback.
   58 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-CONCURRENT (Roger, 2026-11-25: "when im batch running resumes and trying to look for jobs i cant post them .. hit save... ect.."): Save on a job waits while a résumé is being written and saves by itself (tools/career-pending-writes.js, loaded by the page frame). The account's copy of the last search (remember, adopt) is kept on a best-effort basis as before, as batch work, so a search does not show a waiting line; saving or removing a named search is the person's own change and waits like Save. Guard: tests/career-concurrent-writes-browser.test.mjs.
   56 | maintainer@emeraldcoastsystemsgroup.com | G7 adds honest deterministic title-first ordering, preserving chosen sorts and disclosing bounded fallback samples.
@@ -666,6 +667,19 @@ function postedAgeLabel(j){
   return days === 0 ? 'posted today' : days === 1 ? 'posted 1 day ago' : 'posted ' + days + ' days ago';
 }
 
+function pinSearchButton(j){
+  const on = j.pinned === true;
+  return '<button class="btn pin-btn" type="button" data-pin-job="' + esc(j.id) + '" aria-pressed="' + on + '" aria-label="' + (on ? 'Unpin from top: ' : 'Pin to top: ') + esc(j.title) + '" title="' + (on ? 'Pinned to top — click to unpin' : 'Pin to top of list') + '">📌 ' + (on ? 'Pinned' : 'Pin') + '</button>';
+}
+function sortSearchPinned(jobs){
+  if (!Array.isArray(jobs) || jobs.length < 2 || !jobs.some(j => j && j.pinned === true)) return jobs;
+  const top = [], rest = [];
+  for (const j of jobs) (j && j.pinned === true ? top : rest).push(j);
+  top.sort((a, b) => String(b.pinnedAt || '').localeCompare(String(a.pinnedAt || '')));
+  return [...top, ...rest];
+}
+let currentBrowseJobs = [];
+
 function jobCard(j){
   const pay = salary(j), age = postedAgeLabel(j);
   const bits = [
@@ -675,13 +689,14 @@ function jobCard(j){
     age ? '<span class="job-age" data-job-age>' + esc(age) + '</span>' : '',
     j.industry ? '<span>' + esc(j.industry) + '</span>' : '',
   ].filter(Boolean).join('');
-  return '<div class="job" id="job-' + esc(j.id) + '" tabindex="-1">'
+  return '<div class="job' + (j.pinned ? ' is-pinned' : '') + '" id="job-' + esc(j.id) + '" tabindex="-1"' + (j.pinned ? ' data-pinned="true"' : '') + '>'
     + '<h2><button class="job-title" data-read-job="'+esc(j.id)+'">'+esc(j.title)+'</button></h2>'
     + '<p class="co">' + esc(j.company || '') + '</p>'
     + '<div class="meta">' + bits + '</div>'
     + aboutRow(j)
     + '<div class="acts">'
     + saveButton(j)
+    + pinSearchButton(j)
     + (j.url ? '<a class="btn" href="' + esc(j.url) + '" target="_blank" rel="noopener">Employer posting ↗</a>' : '')
     + moreActions(j)
     + '</div></div>';
@@ -695,6 +710,17 @@ listEl.addEventListener('click', e => {
   const read=e.target.closest && e.target.closest('[data-read-job]');if(read){void readPosting(Number(read.dataset.readJob));return;}
   const save=e.target.closest && e.target.closest('[data-save-job]');
   if(save){ addToBoard(Number(save.dataset.saveJob),save); return; }
+  const pinBtn=e.target.closest && e.target.closest('[data-pin-job]');
+  if(pinBtn && window.CareerJobActions && window.CareerJobActions.pin){
+    const id=Number(pinBtn.dataset.pinJob), cur=currentBrowseJobs.find(j=>Number(j.id)===id)||{}, next=cur.pinned!==true;
+    pinBtn.disabled=true;
+    window.CareerJobActions.pin(id,next).then(saved=>{
+      currentBrowseJobs=sortSearchPinned(currentBrowseJobs.map(j=>Number(j.id)===id?{...j,pinned:saved.pinned===true,pinnedAt:saved.pinnedAt||(next?new Date().toISOString():null)}:j));
+      listEl.innerHTML=currentBrowseJobs.map(jobCard).join('');
+      searchStatus((saved.pinned===true?'Pinned to top: ':'Unpinned: ')+(cur.title||'this job')+'.');
+    }).catch(err=>{pinBtn.disabled=false;searchStatus(err.message);});
+    return;
+  }
   const b = e.target.closest && e.target.closest('[data-company]');
   if (!b) return;
   $('company').value = b.dataset.company || '';
@@ -784,7 +810,8 @@ async function search(firstResult=false){
       mapData = null; if (browser) window.CareerSearchMap?.clear(); searchStatus('');
       return;
     }
-    const jobs = CareerFeedback.unique(data.jobs || []);
+    const jobs = sortSearchPinned(CareerFeedback.unique(data.jobs || []));
+    currentBrowseJobs = jobs;
     CareerFeedback.configure(jobs,data.exclusions||[],(rules,removed)=>{if(removed){refilter();return;}const visible=new Set(CareerFeedback.visible(jobs,rules).map(j=>String(j.id)));for(const el of listEl.querySelectorAll('.job'))if(!visible.has(el.id.replace('job-','')))el.remove();renderCount(data,visible.size);searchStatus('Preference saved. Hidden jobs will stay out of future searches.');});
     listEl.innerHTML = jobs.length ? jobs.map(jobCard).join('')
       : '<div class="empty">Nothing matched.<br/>Try different keywords in the search box above, or remove a filter.</div>';

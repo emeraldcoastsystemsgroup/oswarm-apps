@@ -3,6 +3,7 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0 (the coordinator, 2026-11-28): a job whose documents Career wrote again and which still did not match the person's record (career-documents-check.js, the last check of every approval) is listed with Career's documents did not match your record: <problems> and Open the job, whoever pressed the approval; a later attempt of the job, or documents that match, replace it.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0, Apply for me: while the person's Apply for me is on, each saved job it left out in this run (career-apply-for-me-step.js leftOf: outside their Matching rules, in another country, the same job as another, an employer at its limit, a site waiting for their account, a closed posting, a posting with no online application, an approval refused, documents it could not write) is listed as not applied, "Not applied: <the reason>", with what to do next, from when it was first left out for that reason. A later attempt of the job replaces it, as any later attempt does; a job applied, removed or still going is not listed. A record that cannot be read is named in `unread` as apply-for-me.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | A newer approval now replaces a paused run (career-apply-runs REPLACED). The replaced run's stopped time is later than the moment the fill-in queue's newer entry records as approved, so the job was listed "Replaced by a newer approval while it was paused" with Approve again while that approval waited in line. A run a newer approval replaced (replacedBy) is no attempt of its own: the newer approval speaks for the job.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: attach owner `pinned` / `pinnedAt` metadata from `career-board-state.js` and sort pinned postings to the top of `GET /didnt-go-through`.
  */
 'use strict';
 const {createChildLogger}=require('@/shared/logger');
@@ -199,6 +200,8 @@ function nextFor(item,row){
  */
 function listFor(dir,rowsOf,{now=Date.now(),wallMs}){
  if(!(wallMs>0))throw Error('listFor needs the longest time one attempt runs (wallMs)');
+ const boardState=require('./career-board-state');
+ let savedJobs={};try{savedJobs=boardState.readBoardState(dir).jobs||{};}catch(_){/* pin metadata is optional when board state is unreadable */}
  const unread=[],{attempts,documents,left}=attemptsOf(dir,now,wallMs,unread),items=[],onComputer=[];
  const rows=rowsOf([...new Set([...attempts.keys(),...documents.keys(),...left.keys()])]);
  for(const item of [...attempts.values()].flat())if(item.state==='live'&&item.onComputer&&!onComputer.some(one=>one.postingId===item.postingId)){
@@ -211,12 +214,13 @@ function listFor(dir,rowsOf,{now=Date.now(),wallMs}){
   const made=documents.has(postingId)?fromRegenerate(documents.get(postingId),row):null;
   const item=[own,made,left.get(postingId)].filter(Boolean).sort(newer).at(-1);if(!item)continue;
   const place=item.host?{site:item.site,host:item.host}:siteOfUrl(row.url);
+  const saved=savedJobs[postingId]||{},pinned=saved.pinned===true,pinnedAt=pinned&&typeof saved.pinnedAt==='string'?saved.pinnedAt:null;
   items.push({postingId,company:words(row.company,300)||words(item.company,300),title:words(row.title,300)||words(item.title,300),site:place.site||'',host:place.host||'',
-   endedAt:new Date(time(item.at)||now).toISOString(),from:item.from,what:sentence(item.what),...nextFor(item,row),runId:item.runId||null,
+   endedAt:new Date(time(item.at)||now).toISOString(),from:item.from,what:sentence(item.what),...nextFor(item,row),runId:item.runId||null,pinned,pinnedAt,
    job:{status:row.status||'',has_resume:Boolean(row.has_resume),has_cover:Boolean(row.has_cover)}});
  }
  items.sort((a,b)=>time(b.endedAt)-time(a.endedAt)||b.postingId-a.postingId);
- return {count:items.length,items,onComputer,unread};
+ return {count:items.length,items:boardState.sortPinnedFirst(items),onComputer,unread};
 }
 const ROW=`SELECT s.posting_id AS id,s.status,p.title,p.url,p.active,c.name AS company,
  CASE WHEN s.resume_path IS NOT NULL AND s.resume_path<>'' THEN 1 ELSE 0 END AS has_resume,

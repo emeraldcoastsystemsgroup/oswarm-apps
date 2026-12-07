@@ -7,6 +7,7 @@
 # 3 | maintainer@emeraldcoastsystemsgroup.com | Overlay candidate-confirmed skill and career year figures (years_truth.stated_overlay) into records() so over-claim checks accept the person's own figures.
 # 4 | maintainer@emeraldcoastsystemsgroup.com | The check's sentence to a person read "your records name it only at <project> | independent product at <project> | independent product": _where printed an entry's title and organization as recorded, and an Other experience entry made from a saved portfolio holds one label in both. _where now names each as a sentence does (label_prose.name: the text before a " | descriptor" tail) and names the entry once when its title and organization are the same text; a job still reads as its title at its employer.
 # 5 | maintainer@emeraldcoastsystemsgroup.com | A person who states Java 11 years got "The résumé claimed 11 years; your records support about 2. Career toned it down to what your records say", and a résumé that said "2 years of Java": _years_problems held "11 years of Java and Spring" to the tool with the fewest recorded years, and claims_fix wrote that count in. A years figure is now the person's own when it equals what they stated for what the claim names (years_truth.own_figure, the rule of years_truth.enforce): it is supported and never a problem; a claim that names one of their figures with another number is left for years_truth.enforce, which writes theirs; and "9 years of Java and 2 years of Python" is read as two claims, each with its own tool. Any other figure the dated records do not add up to is still a problem, but the problem no longer carries a count of Career's own ("supported" is gone), so nothing can write one: claims_fix takes the figure out. describe() says "a years figure you have not stated" and never what the records "support".
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: treat "N-year retirement offer/option/package/milestone" descriptors as non-skill-tenure qualifiers in _years_problems so a purpose clause later in the sentence ("after optioning on a 20-year retirement offer from SAP to deliver enterprise AI applications") is never misread as claiming 20 years of AI.
 """The claims a generated cover letter or résumé makes, and whether the person's records support each one.
 
 Records are the profile the documents were generated from: roles (titles, employers, dates, bullets, skills, stories),
@@ -583,7 +584,8 @@ def _years_problems(rec, document, path, text, terms) -> list:
     out = []
     for found in [*_YEARS.finditer(text), *_DECADE.finditer(text)]:
         rest, phrase = found.group("rest") or "", text[found.start():found.start("rest")].strip()
-        if _YEARS_NOT_CLAIM.search(text[max(0, found.start() - 12):found.start()]) or re.match(r"\s*(?:ago|old)\b", rest):
+        if (_YEARS_NOT_CLAIM.search(text[max(0, found.start() - 12):found.start()])
+                or re.match(r"\s*(?:ago|old|retirement\s+(?:offer|option|package|program|plan|milestone))\b", rest, re.I)):
             continue
         claimed = _claimed_years(found)
         if rest.lstrip().startswith(")"):

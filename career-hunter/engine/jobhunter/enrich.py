@@ -1,4 +1,5 @@
 # CHANGE LOG
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: harden `parse_json()` with `JSONDecoder.raw_decode()` scanning `{` offsets so valid JSON objects followed by trailing prose or extra braces still parse cleanly.
 # 6 | maintainer@emeraldcoastsystemsgroup.com | 1.81.4: forward optional explicit `{ provider, model }` `choice` (with `resume_choice()` defaulting to `claude-account/opus-high`) through `complete()` and `_rail_completion()`, and record last completion model metadata per thread so resume generation and review never route through `vllm/bot-fast`.
 # 5 | maintainer@emeraldcoastsystemsgroup.com | 1.68.15: accept optional bot selector ('career-hunter' | 'career-resume-reviewer') in complete() and forward it in the Career worker rail payload so pre-return resume reviews run on the dynamically-loaded career-resume-reviewer Swarm bot.
 # 4 | maintainer@emeraldcoastsystemsgroup.com | A scoring call may ask for an answer with no text (the rail's `empty-answer` detail) to be one unanswered run (EmptyAnswer) instead of ending the run; only the settled nightly pass asks, every other call trips the rail as before.
@@ -505,9 +506,22 @@ def parse_json(text: str) -> dict | None:
     if start < 0 or end < 0:
         return None
     try:
-        return json.loads(text[start:end + 1])
+        parsed = json.loads(text[start:end + 1])
+        if isinstance(parsed, dict):
+            return parsed
     except json.JSONDecodeError:
-        return None
+        pass
+    decoder = json.JSONDecoder()
+    pos = start
+    while 0 <= pos < len(text):
+        try:
+            parsed, _ = decoder.raw_decode(text, pos)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            pass
+        pos = text.find("{", pos + 1)
+    return None
 
 
 _parse = parse_json  # backwards-compatible alias

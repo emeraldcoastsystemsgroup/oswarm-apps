@@ -1,4 +1,5 @@
 # CHANGE LOG
+# 9 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: log unhandled `preparation_failed` exception class and summary to stderr so `career-engine-runner` captures exact diagnostics in `lastWords`.
 # 8 | maintainer@emeraldcoastsystemsgroup.com | A résumé the packet writer refuses because it does not match the person's record (role_truth.RecordMismatch) ends the preparation with its own reason, resume_record_mismatch, in place of preparation_failed, and the problems are in the engine's log.
 # 7 | maintainer@emeraldcoastsystemsgroup.com | 1.66.0 (Roger, 2026-11-15: "make the user get the position details and paste them before generating the resume"): a preparation may carry the description the person pasted from the posting. It is kept as their own copy of this listing before scoring (job_context.remember_pasted), the nightly "details needed" mark is cleared, and scoring and generation read it like an employer's text. Text outside 200 to 20,000 characters is refused as pasted_details_invalid before any model call.
 # 6 | maintainer@emeraldcoastsystemsgroup.com | Resolve explicit additional experience revisions before scoring or generation and retain per-job selection receipts.
@@ -13,6 +14,7 @@ import datetime
 import json
 import os
 import re
+import sys
 import uuid
 from . import config, db, profile, score, generate, render, job_context, enrich, experience_bank, role_truth
 
@@ -66,6 +68,22 @@ def failure_reason(error) -> str:
     return failure if failure in _REASONS else 'preparation_failed'
 
 
+def _load_prepare_posting(posting_id: int, documents: bool) -> dict:
+    if documents:
+        try:
+            render._chromium_binary()
+        except RuntimeError as error:
+            raise ValueError('renderer_unavailable') from error
+    with db.connect() as conn:
+        value = conn.execute('SELECT * FROM postings WHERE id=?', (posting_id,)).fetchone()
+        if not value:
+            raise ValueError('posting_not_found')
+        row = dict(value)
+        if documents and row.get('status') in ('applied', 'interview', 'offer', 'rejected'):
+            raise ValueError('already_submitted')
+    return row
+
+
 def prepare_job(posting_id: int, documents=True, include_oshal=False, request_id='', guidance='', experience_ids=None, experience_revision='', pasted_description=''):
     if isinstance(posting_id, bool) or not isinstance(posting_id, int) or posting_id <= 0:
         raise ValueError('invalid posting')
@@ -79,18 +97,7 @@ def prepare_job(posting_id: int, documents=True, include_oshal=False, request_id
         if not saved.get('roles') and not saved.get('profile', {}).get('experience_summary'):
             raise ValueError('resume_required')
         selected_experience=experience_bank.selected(experience_ids or [],experience_revision)
-        if documents:
-            try:
-                render._chromium_binary()
-            except RuntimeError as error:
-                raise ValueError('renderer_unavailable') from error
-        with db.connect() as conn:
-            value = conn.execute('SELECT * FROM postings WHERE id=?', (posting_id,)).fetchone()
-            if not value:
-                raise ValueError('posting_not_found')
-            row = dict(value)
-            if documents and row.get('status') in ('applied', 'interview', 'offer', 'rejected'):
-                raise ValueError('already_submitted')
+        row = _load_prepare_posting(posting_id, bool(documents))
         selection_patch={'experienceIds':experience_ids or [],'experienceRevision':experience_revision} if documents else {}
         _receipt(posting_id, favorite=True, savedAt=prior.get('savedAt') or now(), requestId=request_id,
                  phase='scoring', requestedAt=now(), completedAt=None, error=None, **selection_patch)
@@ -113,5 +120,7 @@ def prepare_job(posting_id: int, documents=True, include_oshal=False, request_id
         return {'ok':True,'postingId':posting_id,'phase':phase,'fitScore':int(fit)}
     except Exception as error:
         reason = failure_reason(error)
+        if reason == 'preparation_failed':
+            print(f'career prepare_job failed ({posting_id}): {type(error).__name__}: {error}', file=sys.stderr, flush=True)
         _receipt(posting_id, requestId=request_id, phase='failed', completedAt=now(), error=reason)
         return {'ok':False,'postingId':posting_id,'phase':'failed','error':reason}

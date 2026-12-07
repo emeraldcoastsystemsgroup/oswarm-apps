@@ -1,6 +1,7 @@
 "use strict";
 /**
  * CHANGE LOG
+ * 21 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: sort owner-pinned postings to the top of browse results via `boardState.sortPinnedFirst()`.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Apply original-owner Not interested preferences to open search before pagination.
  * -----------------------------------------------------------------------------
  * SEQ                 | AUTHOR                      | DESCRIPTION
@@ -194,7 +195,7 @@ function getBrowse(req, res) {
         const exclusions = require('../lib/career-job-feedback').read((0, career_user_store_1.userPaths)(userSub).userDir);
         const result = { ...(0, career_browse_feed_1.fetchBrowsePage)(db, query, exclusions), exclusions };
         const saved = boardState.readBoardState((0, career_user_store_1.userPaths)(userSub).userDir);
-        result.jobs = result.jobs.map(job => boardState.decorateJob(saved, job));
+        result.jobs = boardState.sortPinnedFirst(result.jobs.map(job => boardState.decorateJob(saved, job)));
         logger.info({
             userSub,
             searched: !!result.pooled,

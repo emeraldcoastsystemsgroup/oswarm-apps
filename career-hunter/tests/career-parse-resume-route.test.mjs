@@ -3,6 +3,7 @@
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.72.0: the Send step's "Résumé for upload forms" download, GET /resume?id=<job>&kind=parse&format=docx, through Career's real compiled board routes over real Express and HTTP on made-up people's real stores. It serves the packet's own Resume_Parse.docx byte for byte; for a packet made before 1.72.0 it renders one from the packet's application.json with the real docx_resume.py (the same bytes as the export, and nothing written into the packet); it is Word only (400 for PDF or RTF); nobody signed in is refused (401) and another person's job is not found (404). Red before: kind=parse was read as the résumé, so it served the executive Word résumé (Resume_Professional.docx) and a PDF for format=pdf.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: GET /resume?id=<job>&kind=parse&format=rtf serves the packet's Resume_Parse.rtf or synthesizes valid {\rtf1 bytes from application.json and career_db.json without writing into the packet; format=pdf remains refused with 400.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -77,13 +78,18 @@ test('a packet made before the parse résumé gets one rendered from its applica
   assert.deepEqual(fs.readdirSync(folder).sort(), before, 'a download changes nothing in the packet');
 });
 
-test('it is Word only, and only the signed-in person’s own job', async () => {
-  seed('morgan-refusals', OWN);
-  for (const format of ['pdf', 'rtf']) {
-    const refused = await get(`/resume?id=81&kind=parse&format=${format}`, 'morgan-refusals');
-    assert.equal(refused.status, 400, format);
-    assert.match(refused.bytes.toString(), /Word \(\.docx\)/);
-  }
+test('it is Word or RTF only, and only the signed-in person’s own job', async () => {
+  const folder = seed('morgan-refusals', OWN), before = fs.readdirSync(folder).sort();
+  const refused = await get('/resume?id=81&kind=parse&format=pdf', 'morgan-refusals');
+  assert.equal(refused.status, 400, 'pdf');
+  assert.match(refused.bytes.toString(), /Word \(\.docx\) or RTF \(\.rtf\)/);
+  const rtf = await get('/resume?id=81&kind=parse&format=rtf', 'morgan-refusals');
+  assert.equal(rtf.status, 200, 'rtf');
+  assert.equal(rtf.type.split(';')[0], docx.MIME_BY_FORMAT.rtf);
+  assert.match(rtf.disposition, /Resume_For_Upload\.rtf"$/);
+  assert.ok(rtf.bytes.toString('ascii').startsWith('{\\rtf1'), 'synthesized RTF starts with {\\rtf1');
+  assert.ok(rtf.bytes.toString('ascii').includes('Office Manager'), 'synthesized RTF carries role title');
+  assert.deepEqual(fs.readdirSync(folder).sort(), before, 'on-the-fly RTF changes nothing in the packet');
   assert.equal((await get('/resume?id=81&kind=parse&format=docx', null)).status, 401, 'nobody signed in');
   fs.mkdirSync(modules.store.userPaths('someone-else').userDir, { recursive: true });
   sqliteRows(modules.store.userPaths('someone-else'), 'someone-else', []);

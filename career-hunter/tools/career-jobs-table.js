@@ -7,6 +7,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.68.0 (Roger, 2026-11-16, 194 saved jobs on My jobs: "a consolidated job view where i can select multiple rows on a table and push all the applications to prepare application that i select ... bulk select for all of the subsequent screens as well"; and "the job location doesnt transfer to the my jobs page and i cant look at jobs near me"). A Table view beside the List on Saved, Getting ready, Removed, Applied, Interviewing, Offer and Closed, remembered per person in their own browser storage. One row per job with Company, Title, Location, Match, Stage, Saved and Résumé; every column sorts; filters for distance (within 10, 25, 50 or 100 miles, or Remote), résumé and stage. A checkbox on each row, select all of what the filters show (indeterminate when part is chosen, Shift for a range) and a running count. A bar with the stage's bulk actions: Saved prepares applications, removes, or moves to Getting ready; Getting ready sends from the person's computer, prepares again or removes; Removed puts back or prepares; Applications move between Interviewing, Offer and Closed. Prepare and every move run through CareerBulkQueue (each job's own writes, at most two preparations at a time), with progress on each row and overall, Cancel for what is queued, Resume after a pause and Clear. Send reads each job's exact packet, then asks once with the count and the companies and sends nothing until the person ticks the approval and presses Send. At phone width the table is a selectable list with the same actions. Guard: tests/career-jobs-table-browser.test.mjs.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (see career-job-lists.js 36): readComputer is public, so the bar's Fill in several on my Chrome is read again once the person picks the computer Career applies from on My jobs.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Add sortable Prepared column and phone prepared line ("Prepared Dec 4, 3:20 PM" / "Not prepared" + earlier-day "Older date — Generate again" marker) plus "posted N days ago" age display across Table rows and phone cards.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: keep pinned jobs at the top of Table and Phone card views regardless of active column sort, with one-click row/card pin toggles (`data-table-pin`) and bulk Pin/Unpin actions.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: show "Résumé generated <Mon D, YYYY>" and "Cover letter dated <Mon D, YYYY>" on unapplied earlier-day packets in the Prepared column and phone cards without any "Older date — Generate again" badge.
  */
 (function (root) {
@@ -31,7 +32,7 @@
     interview: { buttons: [], moves: ['offer', 'rejected'] }, offer: { buttons: [], moves: ['interview', 'rejected'] },
     closed: { buttons: [], moves: ['interview', 'offer'] },
   };
-  const LABELS = { prepare: 'Prepare applications', remove: 'Remove', putback: 'Put back in Saved', send: 'Send from my computer', fill: 'Fill in several on my Chrome', regenerate: 'Generate again' };
+  const LABELS = { prepare: 'Prepare applications', remove: 'Remove', putback: 'Put back in Saved', send: 'Send from my computer', fill: 'Fill in several on my Chrome', regenerate: 'Generate again', pin: 'Pin to top', unpin: 'Unpin' };
   /** The stages whose List rows can be selected, for Fill in several on my Chrome and Generate again. */
   const LIST_PICKS = new Set(['saved', 'queue']);
   const MILES = [10, 25, 50, 100], PER = 300, MOST = 2000;
@@ -118,7 +119,10 @@
     style.id = 'jtPreparedStyle';
     style.textContent = '.jt-col-prepared{min-width:155px;white-space:normal}.jt-prepared-time{display:block;font-size:13px;line-height:18px;color:var(--ds-ink)}.jt-prepared-time[data-prepared="none"]{color:var(--ds-ink-2)}'
       + '.jt-cover-date{display:block;margin-top:2px;font-size:12px;line-height:16px;color:var(--ds-ink-2);overflow-wrap:anywhere}'
-      + '.jt-age{display:block;margin-top:2px;font-size:12px;line-height:16px;color:var(--ds-ink-2)}.jt-prepared-line{margin:4px 0 0;font-size:13px;line-height:18px;color:var(--ds-ink-2);overflow-wrap:anywhere}';
+      + '.jt-age{display:block;margin-top:2px;font-size:12px;line-height:16px;color:var(--ds-ink-2)}.jt-prepared-line{margin:4px 0 0;font-size:13px;line-height:18px;color:var(--ds-ink-2);overflow-wrap:anywhere}'
+      + '.jt-pin-btn{display:inline-flex;align-items:center;gap:3px;min-height:30px;padding:3px 9px;margin-right:6px;border-radius:999px;border:1px solid var(--ds-border,var(--line,#334155));background:transparent;color:var(--ds-ink-2);font:600 12px/1.2 inherit;cursor:pointer}'
+      + '.jt-pin-btn:hover{border-color:var(--ds-accent);color:var(--ds-ink)}.jt-pin-btn[aria-pressed="true"]{border-color:var(--ds-accent);background:color-mix(in srgb,var(--ds-accent,#38bdf8) 16%,transparent);color:var(--ds-ink)}'
+      + '@media(max-width:640px){.jt-pin-btn{min-height:44px;padding:6px 12px}}';
     (root.document.head || root.document.documentElement).append(style);
   }
   /** @description Parse an ISO or SQLite UTC timestamp into epoch ms, or null. */
@@ -192,6 +196,11 @@
     if (S.layout !== 'table') return S.deps && S.deps.rows ? S.deps.rows() : [];
     const { key, dir } = S.sort;
     return S.rows.filter(passes).sort((a, b) => {
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+      if (a.pinned && b.pinned) {
+        const pa = String(b.pinnedAt || '').localeCompare(String(a.pinnedAt || ''));
+        if (pa !== 0) return pa;
+      }
       const x = sortValue(a, key), y = sortValue(b, key);
       if (x == null || y == null) return x == null && y == null ? a.id - b.id : x == null ? 1 : -1;
       return (x < y ? -1 : x > y ? 1 : 0) * dir || a.id - b.id;
@@ -221,10 +230,14 @@
       + `<label class="jt-filter"><span>Résumé</span><select id="jtResume"><option value="">Any résumé</option><option value="prepared"${pick('prepared', S.filter.resume)}>Résumé prepared</option><option value="none"${pick('none', S.filter.resume)}>Not prepared</option></select></label>`
       + `${stage}<span class="jt-count" id="jtCount" role="status"></span></div>${homeLine()}`;
   }
+  function pinButton(job) {
+    const on = job.pinned === true;
+    return `<button type="button" class="jt-pin-btn" data-table-pin="${job.id}" aria-pressed="${on}" title="${on ? 'Pinned to top — click to unpin' : 'Pin to top of list'}" aria-label="${on ? 'Unpin from top' : 'Pin to top'}: ${esc(job.title)} at ${esc(job.company)}"><span aria-hidden="true">📌</span><span>${on ? 'Pinned' : 'Pin'}</span></button>`;
+  }
   /** @description The way into an application already in Getting ready or Applications (a saved job is prepared from the bar). */
   function openButton(job) {
-    if (!DONE.has(job.status) && !READY.has(job.status)) return '';
-    return `<button type="button" class="ck-btn jt-open-btn" data-table-open="${job.id}" data-done="${DONE.has(job.status)}" aria-label="Open the application for ${esc(job.title)} at ${esc(job.company)}">Open</button>`;
+    const open = (!DONE.has(job.status) && !READY.has(job.status)) ? '' : `<button type="button" class="ck-btn jt-open-btn" data-table-open="${job.id}" data-done="${DONE.has(job.status)}" aria-label="Open the application for ${esc(job.title)} at ${esc(job.company)}">Open</button>`;
+    return pinButton(job) + open;
   }
   /** @description The words in a job's Résumé cell, with the reason under a failure. */
   function resumeCell(job) {
@@ -352,8 +365,11 @@
     const names = plan.buttons.filter((name) => (name !== 'send' || S.computer === true) && (name !== 'fill' || S.fill === true) && (name !== 'regenerate' || (again > 0 && Boolean(root.CareerRegenerate))) && (!list || name === 'fill' || name === 'regenerate'));
     const label = (name) => (name === 'regenerate' ? `${LABELS.regenerate} (${again})` : LABELS[name]);
     const buttons = names.map((name, index) => `<button type="button" class="${index === 0 ? 'ck-primary' : 'ck-btn'}" data-bulk="${name}">${esc(label(name))}</button>`).join('');
+    const anyUnpinned = chosen.some((job) => !job.pinned), anyPinned = chosen.some((job) => job.pinned === true);
+    const pinBulk = list ? '' : ((anyUnpinned ? `<button type="button" class="ck-btn" data-bulk="pin">${esc(LABELS.pin)}</button>` : '')
+      + (anyPinned ? `<button type="button" class="ck-btn" data-bulk="unpin">${esc(LABELS.unpin)}</button>` : ''));
     const moves = plan.moves.length && !list ? `<select class="jt-move" data-bulk-move aria-label="Move the selected jobs to"><option value="">Move to…</option>${plan.moves.map((name) => `<option value="${name}">${esc(MOVES[name].label)}</option>`).join('')}</select>` : '';
-    bar.innerHTML = `<button type="button" class="ck-icon" data-bulk="clear" aria-label="Clear the selection">✕</button><span class="jt-selected" role="status">${chosen.length} selected</span><div class="jt-actions">${buttons}${moves}</div>`;
+    bar.innerHTML = `<button type="button" class="ck-icon" data-bulk="clear" aria-label="Clear the selection">✕</button><span class="jt-selected" role="status">${chosen.length} selected</span><div class="jt-actions">${buttons}${pinBulk}${moves}</div>`;
   }
 
   /** @description Whether the queue already holds this work for the job. */
@@ -403,8 +419,29 @@
    * @param {string} name prepare, remove, putback, send, or a move (queue, interview, offer, rejected).
    * @returns {void}
    */
+  async function toggleTablePin(ids, next) {
+    const nowIso = next ? new Date().toISOString() : null, set = new Set(ids);
+    const prev = new Map(S.rows.filter((j) => set.has(j.id)).map((j) => [j.id, { pinned: j.pinned === true, pinnedAt: j.pinnedAt || null }]));
+    S.rows = S.rows.map((j) => (set.has(j.id) ? { ...j, pinned: next, pinnedAt: next ? (j.pinnedAt || nowIso) : null } : j));
+    renderTable();
+    try {
+      await Promise.all(ids.map((id) => root.CareerJobActions.pin(id, next)));
+      if (S.layout !== 'table' && S.deps.reload) S.deps.reload();
+      if (S.deps.say) S.deps.say(`${next ? 'Pinned to top' : 'Unpinned'} ${ids.length === 1 ? '1 job' : ids.length + ' jobs'}.`);
+    } catch (error) {
+      S.rows = S.rows.map((j) => (prev.has(j.id) ? { ...j, ...prev.get(j.id) } : j));
+      renderTable();
+      if (S.deps.say) S.deps.say('Could not update pin: ' + error.message);
+    }
+  }
   function act(name) {
     const chosen = selectedRows(), take = [], left = [];
+    if (name === 'pin' || name === 'unpin') {
+      const want = name === 'pin', ids = chosen.filter((j) => Boolean(j.pinned) !== want).map((j) => j.id);
+      S.selected.clear(); syncChecks();
+      if (ids.length) void toggleTablePin(ids, want);
+      return;
+    }
     if (name === 'fill') { void fillChosen(chosen); return; }
     if (name === 'regenerate') { void regenerateChosen(chosen); return; }
     for (const job of chosen) { const why = leftOut(name, job); if (why) left.push({ job, why }); else take.push(job); }
@@ -696,8 +733,9 @@
   /** @description Clicks the table owns: the switch, sorting, the bar, the progress panel, Open, and a tap on a phone card. */
   function onClick(event) {
     const at = (selector) => event.target.closest && event.target.closest(selector);
-    const view = at('[data-jobs-view]'), bulk = at('[data-bulk]'), sort = at('[data-sort]'), open = at('[data-table-open]'), progress = at('[data-progress]');
+    const view = at('[data-jobs-view]'), bulk = at('[data-bulk]'), sort = at('[data-sort]'), open = at('[data-table-open]'), pinBtn = at('[data-table-pin]'), progress = at('[data-progress]');
     if (view) { if (view.dataset.jobsView !== S.layout) setLayout(view.dataset.jobsView); return; }
+    if (pinBtn) { const id = Number(pinBtn.dataset.tablePin), row = S.rows.find((j) => j.id === id); if (row) void toggleTablePin([id], row.pinned !== true); return; }
     if (bulk) { if (bulk.dataset.bulk === 'clear') { S.selected.clear(); syncChecks(); } else act(bulk.dataset.bulk); return; }
     if (sort) { sortBy(sort.dataset.sort, true); return; }
     if (open) { void Promise.resolve(root.CareerJobActions.openApplication(Number(open.dataset.tableOpen), open.dataset.done === 'true')).catch((error) => S.deps.say(error.message)); return; }

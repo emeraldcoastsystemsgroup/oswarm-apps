@@ -24,6 +24,7 @@
  * 15 | maintainer@emeraldcoastsystemsgroup.com | Save acknowledges only its favorite write; fit checks and document preparation stay explicit existing actions.
  * 24 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-CONCURRENT (Roger, 2026-11-25: "when im batch running resumes and trying to look for jobs i cant post them .. hit save... ect.."): batch.promote and batch.prepare are promote and prepare sent as batch work (careerBatch), for My jobs' bulk queue: tools/career-pending-writes.js makes a person's own Save, status and Generate wait while a résumé is written and save by themselves, and batch work keeps its own waiting instead. Prepare application's 15-second deadline for an unanswered promotion stops once the door says the promotion is waiting to save (careerWaiting), so a promotion pressed during a résumé lands instead of being cancelled. Guard: tests/career-concurrent-writes.test.mjs.
  * 25 | maintainer@emeraldcoastsystemsgroup.com | A résumé the packet writer refused because it did not match the person's record (reason resume_record_mismatch, the engine's role_truth check) says so and what to do: "The résumé Career wrote did not match your record, so Career did not save it. Use Regenerate to write it again."
+ * 27 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: add `pin(id, value)` helper on `CareerJobActions` to pin or unpin jobs to the top of lists across status changes via `POST /jobs/:id/status`.
  * 26 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (see career-job-lists.js 36): openApplication takes options.fill, carried to the job's page as fill=1, for the Fill it in on my Chrome button of a row on My jobs. The page opens the approval of the exact packet only when nothing holds it, and starts nothing.
  */
 (function(root){
@@ -40,6 +41,7 @@
   }
   function requestId(){return typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2);}
   async function favorite(id,value){return post('/api/career-hunter/jobs/'+id+'/status',{favorite:value});}
+  async function pin(id,value=true){return post('/api/career-hunter/jobs/'+id+'/status',{pinned:Boolean(value)});}
   async function prepare(id,documents,options){return post('/api/career-hunter/jobs/'+id+'/generate',
     {documents,requestId:requestId(),...(options||{})});}
   async function save(id){
@@ -181,6 +183,7 @@
   }
   /** Promote and prepare as batch work: the queue that sends them waits on its own while Career is busy (career-bulk-queue.js). */
   const batch={promote:(id)=>promote(id,{careerBatch:true}),
+    pin:(id,value=true)=>post('/api/career-hunter/jobs/'+id+'/status',{pinned:Boolean(value)},{careerBatch:true}),
     prepare:(id,documents,options)=>post('/api/career-hunter/jobs/'+id+'/generate',{documents,requestId:requestId(),...(options||{})},{careerBatch:true})};
-  root.CareerJobActions={favorite,prepare,save,promote,preparation,navigate,openApplication,poll,monitor,message,announce,announced,employerUrl,detailsNeeded,DETAILS_NEEDED,batch};
+  root.CareerJobActions={favorite,pin,prepare,save,promote,preparation,navigate,openApplication,poll,monitor,message,announce,announced,employerUrl,detailsNeeded,DETAILS_NEEDED,batch};
 })(typeof window==='undefined'?globalThis:window);

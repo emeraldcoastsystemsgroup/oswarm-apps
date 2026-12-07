@@ -8,6 +8,7 @@
 # 2 | maintainer@emeraldcoastsystemsgroup.com | 1.68.17: verify skill_tenure counts start-of-title/line "Java" roles and structured engagement tech lists across multi-role spans.
 # 5 | maintainer@emeraldcoastsystemsgroup.com | claims_fix._retime, which wrote a count worked out from the roles' dates over a years claim ("20+ years" became "11 years"), is gone; the check now proves the figure is taken out and no number written (claims_fix._untime).
 # 6 | maintainer@emeraldcoastsystemsgroup.com | 1.81.4: contract checks for `claude-account/opus-high` `choice` routing on resume generation and review, valid priority-ordered JSON compaction of >58 KB profiles keeping tail `additional_experience`/`framing_notes`/`years_by_skill` intact, selected portfolio preservation across reviewer rewrites, stem-repeating tautology elimination (`leader who led`/`leader who lead`), and MCC/incident-command role altitude downplay detection.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: contract checks verifying the 5-pillar Executive & ATS Resume Best-Practices Playbook (`Rubric Version: 1.0.0`) is injected directly into the writer bot prompt (`build_system` and `_sys_post`) and verifying `enrich.parse_json` recovers JSON objects even when trailing braces appear in prose.
 """Resume quality & career-resume-reviewer Swarm bot contract tests."""
 from __future__ import annotations
 
@@ -521,7 +522,8 @@ def test_opus_choice_and_large_profile_compaction() -> None:
     check("compacted review profile is valid JSON preserving tail additional_experience & years_by_skill",
           len(parsed_prof.get("additional_experience") or []) == 1
           and "34-crate Rust platform" in json.dumps(parsed_prof["additional_experience"])
-          and len(parsed_prof.get("years_by_skill") or []) == 2)
+          and len(parsed_prof.get("years_by_skill") or []) == 2
+          and len((parsed_prof.get("roles") or [{}])[1].get("deliverables") or []) == 40)
 
 
 def test_tautology_mcc_altitude_and_portfolio_guard() -> None:
@@ -563,11 +565,42 @@ def test_tautology_mcc_altitude_and_portfolio_guard() -> None:
           and receipt["status"] == "passed")
 
 
+def test_writer_playbook_and_parse_json_recovery() -> None:
+    """Verify writer bot receives the 5-pillar Executive & ATS Playbook on pass 1 and parse_json survives trailing braces."""
+    playbook = resume_review.writer_playbook()
+    check("writer_playbook extracts 5-pillar Executive & ATS Resume Best-Practices Playbook",
+          "## Executive & ATS Resume Best-Practices Playbook" in playbook
+          and "Rubric Version: 1.0.0" in playbook
+          and "### 1. ATS & Typography Cleanliness" in playbook
+          and "### 4. Bullet Craft" in playbook)
+    prof = sample_profile()
+    sys_prompt = generate.build_system(prof, False)
+    sys_post = generate._sys_post(generate._framing(prof))
+    check("generate.build_system injects 5-pillar playbook into writer prompt", playbook in sys_prompt)
+    check("generate._sys_post injects 5-pillar playbook into portfolio writer prompt", playbook in sys_post)
+    noisy = 'Thinking notes {draft}.\n{"resume":{"headline":"Architect"},"cover":{"paragraphs":["Hi"]}}\nTrailing note {end}.'
+    parsed = generate.enrich.parse_json(noisy)
+    check("enrich.parse_json recovers valid packet JSON when prose contains leading/trailing braces",
+          isinstance(parsed, dict) and (parsed.get("resume") or {}).get("headline") == "Architect")
+    retire_rec = claims_check.records(prof, prof["additional_experience"], claims_check.posting_terms(TITLE, DESCRIPTION), TODAY)
+    retire_bullet = (
+        "Co-founded Coastal Systems Group after optioning on a 20-year retirement offer from Enterprise Cloud Inc "
+        "to deliver Python and Kubernetes platforms."
+    )
+    retire_issues = claims_check.check(
+        {"resume": {"experience": [{"title": "Co-Founder / Principal", "org": "Coastal Systems Group", "bullets": [retire_bullet]}]}, "cover": {}},
+        retire_rec, {"title": TITLE, "company": COMPANY, "terms": claims_check.posting_terms(TITLE, DESCRIPTION)},
+    )
+    check("20-year retirement offer descriptor is never misread as a 20-year skill tenure claim on Python/Kubernetes",
+          not any(item.get("kind") == "years" for item in retire_issues))
+
+
 def main() -> int:
     for fn in (test_templates_and_bold_stripping, test_plus_normalization,
                test_skill_tenure_and_claims_fix, test_lockheed_contradiction_and_reviewer_bot,
                test_generate_for_end_to_end, test_generate_for_states_the_persons_own_years,
-               test_opus_choice_and_large_profile_compaction, test_tautology_mcc_altitude_and_portfolio_guard):
+               test_opus_choice_and_large_profile_compaction, test_tautology_mcc_altitude_and_portfolio_guard,
+               test_writer_playbook_and_parse_json_recovery):
         try:
             fn()
         except Exception as err:
