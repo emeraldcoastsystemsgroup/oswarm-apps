@@ -2,6 +2,7 @@
  * -----------------------------------------------------------------------------
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.81.4: verify worker-rail `choice` forwarding (`claude-account/opus-high`), fail-closed rejection on malformed `choice` or `choice` + `expectedModelIdentity`, and automatic single-slot fallback when the host lacks or denies the requested rail.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.68.15: verify the dynamically-loaded career-resume-reviewer Swarm bot declaration (oshal-app.yaml, personas/career-resume-reviewer.yaml, authorization.yaml), worker-rail bot routing & fail-closed rejection (routes/career-worker-rail.js), Python resume quality contract (career-resume-reviewer-contract.py), and UI/draft surfacing (lib/career-resume-review.js, lib/career-application-draft.js).
  */
 import { test } from 'node:test';
@@ -82,6 +83,85 @@ test('worker rail routes bot=career-resume-reviewer to inline agentId and fails 
     });
     assert.equal(badGuard.status, 400);
     assert.equal(state.calls.length, 1, 'reviewer bot rejects career scoring model identity guard');
+    const withChoice = await postCompletion(server.url, {
+      ...auth,
+      body: {
+        system: '',
+        prompt: 'Review resume',
+        bot: 'career-resume-reviewer',
+        choice: { provider: 'claude-account', model: 'opus-high' },
+        maxTokens: 2000,
+        jsonMode: true,
+      },
+    });
+    assert.equal(withChoice.status, 200, JSON.stringify(withChoice));
+    assert.deepEqual(state.calls.at(-1).request.choice, { provider: 'claude-account', model: 'opus-high' });
+
+    const badChoice = await postCompletion(server.url, {
+      ...auth,
+      body: { system: '', prompt: 'Review resume', choice: { provider: 'claude-account' }, maxTokens: 2000 },
+    });
+    assert.equal(badChoice.status, 400);
+
+    const choiceWithIdentity = await postCompletion(server.url, {
+      ...auth,
+      body: {
+        system: '',
+        prompt: 'Score posting',
+        choice: { provider: 'claude-account', model: 'opus-high' },
+        expectedModelIdentity: 'a'.repeat(64),
+      },
+    });
+    assert.equal(choiceWithIdentity.status, 400);
+
+    let fallbackAttempts = 0;
+    state.behavior = async (request) => {
+      fallbackAttempts += 1;
+      if (request.choice) {
+        throw new Error("inference provider 'claude-account' is not registered");
+      }
+      return { success: true, response: '{"passed":true,"issues":[],"revised_resume":null,"reviewer_notes":"fallback"}', model: 'auto-m', provider: 'auto-p' };
+    };
+    const fellBack = await postCompletion(server.url, {
+      ...auth,
+      body: {
+        system: '',
+        prompt: 'Review resume on host without claude-account',
+        bot: 'career-resume-reviewer',
+        choice: { provider: 'claude-account', model: 'opus-high' },
+        maxTokens: 2000,
+        jsonMode: true,
+      },
+    });
+    assert.equal(fellBack.status, 200, JSON.stringify(fellBack));
+    assert.equal(fallbackAttempts, 2);
+    assert.equal(fellBack.body.model, 'auto-m');
+    assert.equal(state.calls.at(-1).request.choice, undefined);
+
+    let policyAttempts = 0;
+    state.behavior = async (request) => {
+      policyAttempts += 1;
+      if (request.choice) {
+        throw new Error('claude-account cannot be chosen by name. Use Automatic');
+      }
+      return { success: true, response: '{"passed":true,"issues":[],"revised_resume":null,"reviewer_notes":"policy-fallback"}', model: 'swarm-m', provider: 'swarm-p' };
+    };
+    const policyFellBack = await postCompletion(server.url, {
+      ...auth,
+      body: {
+        system: '',
+        prompt: 'Review resume for non-admin standing',
+        bot: 'career-resume-reviewer',
+        choice: { provider: 'claude-account', model: 'opus-high' },
+        maxTokens: 2000,
+        jsonMode: true,
+      },
+    });
+    assert.equal(policyFellBack.status, 200, JSON.stringify(policyFellBack));
+    assert.equal(policyAttempts, 2);
+    assert.equal(policyFellBack.body.model, 'swarm-m');
+    assert.equal(state.calls.at(-1).request.choice, undefined);
+
     assert.notEqual(WORKER_ID, REVIEWER_ID);
   } finally {
     try { runs.settleEngineRun(run.runId, { code: 0 }); } finally { await server.close(); }

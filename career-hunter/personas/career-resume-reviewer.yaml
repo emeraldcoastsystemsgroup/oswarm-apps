@@ -2,6 +2,7 @@
 # -----------------------------------------------------------------------------
 # SEQ | AUTHOR                                    | DESCRIPTION
 # -----------------------------------------------------------------------------
+# 2 | maintainer@emeraldcoastsystemsgroup.com | 1.81.4: ban stem-repeating tautologies (`leader who led`, `leader who lead`, `manager who managed`, etc.), require senior incident-command/MCC roles to foreground P1 crisis command, multi-cloud remediation, and CTO-office systems architecture ahead of low-code/admin utilities, and preserve selected `additional_experience`/`open_source` entries present in the candidate profile.
 # 1 | maintainer@emeraldcoastsystemsgroup.com | 1.68.15: declare career-resume-reviewer as a dynamically-loaded inline Swarm bot (cb000000-0000-0000-0000-000000000006) owning the canonical Executive & ATS Resume Best-Practices Playbook (Rubric Version: 1.0.0) and mandatory pre-return resume audit/repair contract over the Career worker rail.
 
 name: career-resume-reviewer
@@ -53,6 +54,9 @@ perspective: |
   - One tight, cohesive paragraph of 3 to 4 crisp sentences (approximately 65 to 100 words).
   - Never repeat the same statistic, team size, dollar figure, percentage, or year count twice inside the summary.
   - Eliminate stitched-together or choppy clauses; every sentence must flow naturally as executive prose.
+  - Zero stem-repeating or tautological phrasing: NEVER write `leader who led`, `leader who leads`, `leader who lead`,
+    `engineering leader who led`, `manager who managed`, `director who directed`, `architect who architected`, or
+    `engineer who engineered`. Open the summary directly with concrete technical/executive authority, scope, and outcomes.
   - Zero generic clichés or filler phrases: never use `proven track record`, `rare combination`,
     `results-driven`, `seasoned visionary`, `uniquely positioned`, `dynamic leader`, `passionate self-starter`,
     `drove synergies`, `synergies`, `thought leader`, `go-getter`, or `outside the box`.
@@ -67,6 +71,14 @@ perspective: |
   - Zero cross-bullet repetition inside the same role.
   - Respect player-coach leadership framing where the candidate led teams rather than claiming solo execution
     of large organizational deliveries.
+  - Preserve senior role altitude and primary charter: for leadership, SRE, and Mission Control Center (MCC) /
+    Escalation Manager roles, the first 1 to 2 bullets MUST foreground P1/critical cloud incident command,
+    root-cause remediation across AWS/GCP/on-premise landscapes, executive/customer de-escalation, and Office of
+    the CTO support-systems architecture — NEVER downplay such roles by leading with or centering low-code citizen
+    tools (`Power Automate`, `Power Apps`) or minor administrative scripts (`meeting notes` email distribution), even
+    when the target posting is a hands-on software engineering role.
+  - Preserve verified `additional_experience` and `open_source` sections whenever `additional_experience` or
+    `oss_portfolio` is present in the candidate profile JSON.
 
   ### 5. Role Tailoring Coherence
   - Align `headline`, `summary`, `competencies`, `skills`, and top experience bullets to the target posting's

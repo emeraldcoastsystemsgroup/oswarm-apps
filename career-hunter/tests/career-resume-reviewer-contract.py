@@ -7,6 +7,7 @@
 # 4 | maintainer@emeraldcoastsystemsgroup.com | 1.68.23: the years case uses new made-up figures (12, 5 and 24).
 # 2 | maintainer@emeraldcoastsystemsgroup.com | 1.68.17: verify skill_tenure counts start-of-title/line "Java" roles and structured engagement tech lists across multi-role spans.
 # 5 | maintainer@emeraldcoastsystemsgroup.com | claims_fix._retime, which wrote a count worked out from the roles' dates over a years claim ("20+ years" became "11 years"), is gone; the check now proves the figure is taken out and no number written (claims_fix._untime).
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.81.4: contract checks for `claude-account/opus-high` `choice` routing on resume generation and review, valid priority-ordered JSON compaction of >58 KB profiles keeping tail `additional_experience`/`framing_notes`/`years_by_skill` intact, selected portfolio preservation across reviewer rewrites, stem-repeating tautology elimination (`leader who led`/`leader who lead`), and MCC/incident-command role altitude downplay detection.
 """Resume quality & career-resume-reviewer Swarm bot contract tests."""
 from __future__ import annotations
 
@@ -449,10 +450,124 @@ def test_generate_for_states_the_persons_own_years() -> None:
             generate.APP_DIR = saved_app_dir
 
 
+def _large_mcc_profile() -> dict:
+    prof = sample_profile()
+    prof["roles"][1]["deliverables"] = [
+        f"Engineered distributed cloud platform service #{i} across Kubernetes and GitLab CI/CD." for i in range(40)
+    ]
+    prof["roles"][1]["stories"] = [{"id": f"s{i}", "narrative": "z" * 1800} for i in range(35)]
+    prof["roles"].insert(2, {
+        "id": "r_mcc",
+        "title": "Escalation Manager, Mission Control Center (MCC)",
+        "org": "Defense Cloud Corp",
+        "start": "2021-06",
+        "end": "2024-10",
+        "deliverables": [
+            "Directed P1/critical incident response across secure cloud landscapes; orchestrated global resources.",
+            "Served as escalation lead in the Mission Control Center, debugging critical issues across AWS and GCP.",
+            "Partnered within the office of the CTO to design and build the underlying support systems for the escalation function.",
+            "De-escalated business-critical customer situations across enterprise systems.",
+            "Established the Mission Control Center escalation practice, building it on Power Automate and Power Apps.",
+            "Built Microsoft Graph integrations to generate meeting notes from recorded meetings.",
+        ],
+    })
+    prof["named_accounts"] = [{"name": f"Account {i}", "notes": "x" * 500} for i in range(130)]
+    prof["framing_notes"] = ["Keep real titles and verified metrics intact." for _ in range(10)]
+    prof["years_by_skill"] = [{"skill": "Java", "years": 11}, {"skill": "Python", "years": 4}]
+    return prof
+
+
+def _bad_mcc_resume() -> dict:
+    return {
+        "headline": "Program Manager / SRE Lead | Agentic AI",
+        "summary": "Engineering leader who led the design and build of cloud enclaves. Leader who lead teams shipping Java and Python.",
+        "competencies": ["Agentic AI", "Java and Python"],
+        "skills": ["Rust, Python, Java (11 years)"],
+        "experience": [
+            {"title": "Co-Founder / Principal", "org": "Coastal Systems Group", "span": "Jul 2026 to Present",
+             "bullets": ["Leads secure enclave delivery and architecture advisory."]},
+            {"title": "Program Manager / SRE Lead", "org": "Defense Cloud Corp", "span": "Oct 2024 to Aug 2026",
+             "bullets": ["Engineered distributed cloud platform service #0 across Kubernetes and GitLab CI/CD."]},
+            {"title": "Escalation Manager, Mission Control Center (MCC)", "org": "Defense Cloud Corp", "span": "Jun 2021 to Oct 2024",
+             "bullets": [
+                 "Established the Mission Control Center escalation practice, built heavily on Power Automate and Power Apps.",
+                 "Built Microsoft Graph integrations to generate meeting notes from recorded meetings.",
+             ]},
+        ],
+        "additional_experience": [
+            {"title": "Open Platform", "org": "Independent R&D", "span": "2024 to Present",
+             "bullets": ["Created a 34-crate Rust platform with 200 architecture decision records and Python automation."]},
+        ],
+    }
+
+
+def test_opus_choice_and_large_profile_compaction() -> None:
+    """Verify opus-high choice routing and >128 KB story-heavy profile compaction keeping tail Open Swarm intact."""
+    with patch.dict(os.environ, {"CAREER_RESUME_PROVIDER": "   ", "CAREER_RESUME_MODEL": "   "}):
+        check("resume_choice defaults to claude-account/opus-high even on whitespace env",
+              generate.enrich.resume_choice() == {"provider": "claude-account", "model": "opus-high"})
+    big_prof = _large_mcc_profile()
+    raw_bytes = len(json.dumps(big_prof, separators=(",", ":")).encode("utf-8"))
+    check("synthetic story-heavy profile exceeds 128 KB raw", raw_bytes > 128000)
+    bad_resume = _bad_mcc_resume()
+    posting = {"title": "Sr. Software Engineer - Agentic AI", "company": "Retail Corp", "description": DESCRIPTION}
+    tenure = skill_tenure.compute_tenure(big_prof, big_prof["additional_experience"], today=TODAY)
+    payload = resume_review._review_payload(bad_resume, posting, big_prof, tenure, [])
+    check("compacted review payload stays within 56 KB limit", len(payload.encode("utf-8")) <= 56000)
+    prof_slice = payload.split("CANDIDATE PROFILE (source of truth; never invent beyond this):\n", 1)[1].split(
+        "\n\nASSEMBLED RESUME TO REVIEW:\n", 1
+    )[0]
+    parsed_prof = json.loads(prof_slice)
+    check("compacted review profile is valid JSON preserving tail additional_experience & years_by_skill",
+          len(parsed_prof.get("additional_experience") or []) == 1
+          and "34-crate Rust platform" in json.dumps(parsed_prof["additional_experience"])
+          and len(parsed_prof.get("years_by_skill") or []) == 2)
+
+
+def test_tautology_mcc_altitude_and_portfolio_guard() -> None:
+    """Verify tautology fixes, MCC incident-command altitude checks, and selected portfolio preservation."""
+    big_prof = _large_mcc_profile()
+    bad_resume = _bad_mcc_resume()
+    posting = {"title": "Sr. Software Engineer - Agentic AI", "company": "Retail Corp", "description": DESCRIPTION}
+    tenure = skill_tenure.compute_tenure(big_prof, big_prof["additional_experience"], today=TODAY)
+    rec = claims_check.records(big_prof, big_prof["additional_experience"], claims_check.posting_terms(posting["title"], DESCRIPTION), TODAY)
+    kinds = {item["kind"] for item in resume_review.audit_resume(bad_resume, tenure, rec, big_prof)}
+    check("audit catches stem-repeating 'leader who led' tautology", "prose_tautology" in kinds)
+    check("audit catches MCC role_altitude_downplay when Power Automate/meeting notes lead", "role_altitude_downplay" in kinds)
+    norm_summary = resume_review.normalize_text(bad_resume["summary"] + " Leader who led and directed platforms.").lower()
+    check("normalize_text eliminates 'leader who led/lead' without creating 'directed and directed'",
+          "leader who led" not in norm_summary and "leader who lead" not in norm_summary and "directed and directed" not in norm_summary)
+
+    seen_choices = []
+
+    def reviewer_drops_portfolio(system, prompt, max_tokens=0, bot=None, choice=None, **_kw):
+        seen_choices.append((bot, choice))
+        fixed = json.loads(json.dumps(bad_resume))
+        fixed["summary"] = "Program Manager and SRE Lead directing cloud enclaves and shipping Java and Python services."
+        fixed["experience"][2]["bullets"] = [
+            "Led critical cloud incident command across AWS and GCP landscapes and partnered in the office of the CTO on escalation systems.",
+        ]
+        fixed["additional_experience"] = [{"title": "Open Platform", "org": "Independent R&D", "span": "2024 to Present",
+                                           "bullets": ["Invented unverified GraphQL quantum mesh."]}]
+        return json.dumps({"passed": False, "issues": ["Fixed summary and MCC charter."], "revised_resume": fixed, "reviewer_notes": "ok"})
+
+    roles = role_plan.plan(big_prof, today=TODAY)
+    reviewed, receipt = resume_review.review_resume(
+        {"resume": bad_resume, "cover": {"paragraphs": ["Ok."]}},
+        big_prof, big_prof["additional_experience"], posting, roles, (), [], today=TODAY, complete_fn=reviewer_drops_portfolio,
+    )
+    check("reviewer bot receives claude-account/opus-high choice",
+          seen_choices and seen_choices[0] == ("career-resume-reviewer", {"provider": "claude-account", "model": "opus-high"}))
+    check("selected additional_experience restores verified bullets when reviewer/claims_fix strips them",
+          "34-crate Rust platform" in json.dumps(reviewed["resume"].get("additional_experience") or [])
+          and receipt["status"] == "passed")
+
+
 def main() -> int:
     for fn in (test_templates_and_bold_stripping, test_plus_normalization,
                test_skill_tenure_and_claims_fix, test_lockheed_contradiction_and_reviewer_bot,
-               test_generate_for_end_to_end, test_generate_for_states_the_persons_own_years):
+               test_generate_for_end_to_end, test_generate_for_states_the_persons_own_years,
+               test_opus_choice_and_large_profile_compaction, test_tautology_mcc_altitude_and_portfolio_guard):
         try:
             fn()
         except Exception as err:

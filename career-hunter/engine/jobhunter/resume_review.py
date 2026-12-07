@@ -4,6 +4,7 @@
 # -----------------------------------------------------------------------------
 # 1 | maintainer@emeraldcoastsystemsgroup.com | 1.68.15: deterministic resume typography normalizer (strips inline <b>/<strong>/** bold and numeric '+' suffixes while preserving C++, Security+, A+, etc.), deterministic post-checks/auditor, and thin Career worker rail client invoking the dynamically-loaded career-resume-reviewer Swarm bot (personas/career-resume-reviewer.yaml, cb000000-0000-0000-0000-000000000006) with 1-shot targeted repair and structured application.json receipt.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | 1.76.1 (Roger, 2026-11-25: the job page said "Conflicting year claims for Java (summary: '2 years')" on a résumé whose final summary said 11 years): the review receipt records which remaining items its own checks found (deterministic_remaining), and settle() judges those again on the final packet after the years and term passes, so the page names only what the sent résumé still holds.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.81.4: route `career-resume-reviewer` calls to `enrich.resume_choice()` (`claude-account/opus-high`), replace raw byte-slicing of `prof_doc` in `_review_payload()` with valid priority-ordered JSON compaction so `additional_experience`, `framing_notes`, `metrics_bank`, and `years_by_skill` are never truncated off and falsely deleted, preserve claims-verified selected `additional_experience`/`open_source` entries across reviewer rewrites, and enforce deterministic checks against stem-repeating phrasing (`leader who led`/`leader who lead`) and senior incident-command/MCC role downplaying.
 """Deterministic resume normalizer, auditor, and rail client for the career-resume-reviewer Swarm bot."""
 from __future__ import annotations
 
@@ -62,6 +63,36 @@ _AI_CLICHES = (
     "outside the box",
 )
 _CLICHE_RE = re.compile(r"\b(?:" + "|".join(re.escape(c) for c in _AI_CLICHES) + r")\b", re.I)
+_TAUTOLOGY_RE = re.compile(
+    r"\b(?:leader(?:s)?\s+(?:who|that)\s+(?:led|leads?|leading)|"
+    r"manager(?:s)?\s+(?:who|that)\s+manag\w+|"
+    r"director(?:s)?\s+(?:who|that)\s+direct\w+|"
+    r"architect(?:s)?\s+(?:who|that)\s+architect\w+|"
+    r"engineer(?:s)?\s+(?:who|that)\s+engineer\w+|"
+    r"builder(?:s)?\s+(?:who|that)\s+buil\w+)\b",
+    re.I,
+)
+_STEM_FIXES = (
+    (re.compile(r"\b(leader)(s?)\s+(?:who|that)\s+(?:led|leads?|leading)\s+(?=the\s+design\b)", re.I), r"\1\2 directing "),
+    (re.compile(r"\b(leader)(s?)\s+(who|that)\s+(?:led)\b(?!\s+(?:and|or)\s+direct\w+)", re.I), r"\1\2 \3 directed"),
+    (re.compile(r"\b(leader)(s?)\s+(who|that)\s+(?:led)\b", re.I), r"\1\2 \3 oversaw"),
+    (re.compile(r"\b(leader)(s?)\s+(who|that)\s+(?:leads?|leading)\b(?!\s+(?:and|or)\s+direct\w+)", re.I), r"\1\2 \3 directs"),
+    (re.compile(r"\b(leader)(s?)\s+(who|that)\s+(?:leads?|leading)\b", re.I), r"\1\2 \3 oversees"),
+    (re.compile(r"\b(manager)(s?)\s+(who|that)\s+managed\b(?!\s+(?:and|or)\s+direct\w+)", re.I), r"\1\2 \3 directed"),
+    (re.compile(r"\b(manager)(s?)\s+(who|that)\s+managed\b", re.I), r"\1\2 \3 oversaw"),
+    (re.compile(r"\b(manager)(s?)\s+(who|that)\s+manages?\b(?!\s+(?:and|or)\s+direct\w+)", re.I), r"\1\2 \3 directs"),
+    (re.compile(r"\b(manager)(s?)\s+(who|that)\s+manages?\b", re.I), r"\1\2 \3 oversees"),
+    (re.compile(r"\b(director)(s?)\s+(who|that)\s+directed\b", re.I), r"\1\2 \3 led"),
+    (re.compile(r"\b(architect)(s?)\s+(who|that)\s+architected\b", re.I), r"\1\2 \3 designed"),
+    (re.compile(r"\b(engineer)(s?)\s+(who|that)\s+engineered\b", re.I), r"\1\2 \3 built"),
+    (re.compile(r"\b(builder)(s?)\s+(who|that)\s+built\b", re.I), r"\1\2 \3 delivered"),
+)
+_LOW_CODE_ADMIN_RE = re.compile(r"\b(?:power\s+automate|power\s+apps|meeting\s+notes)\b", re.I)
+_MISSION_CHARTER_RE = re.compile(
+    r"\b(?:p1\b|critical\s+incident|incident\s+command|escalation\s+lead|office\s+of\s+the\s+cto|"
+    r"de-escalat\w+|critical\s+issues\s+across\s+aws|incident\s+response)\b",
+    re.I,
+)
 _STAT_RE = re.compile(
     r"(?:\$\s?\d[\d,]*(?:\.\d+)?\s?[KMB]?|\b\d[\d,]*(?:\.\d+)?%|\b\d[\d,]*-person\b|\b\d[\d,]+\b)",
     re.I,
@@ -140,11 +171,21 @@ def strip_numeric_plus(text: str) -> str:
     return re.sub(r"[ \t]{2,}", " ", value)
 
 
+def strip_tautologies(text: str) -> str:
+    """@description Rewrite jarring stem-repeating phrasing ('leader who led/lead', etc.) into clean executive syntax."""
+    if not isinstance(text, str) or not text or not _TAUTOLOGY_RE.search(text):
+        return text
+    value = text
+    for pattern, repl in _STEM_FIXES:
+        value = pattern.sub(repl, value)
+    return value
+
+
 def normalize_text(text: str) -> str:
-    """@description Strip inline bold wrappers and disallowed numeric '+' suffixes from one text value."""
+    """@description Strip inline bold wrappers, disallowed numeric '+' suffixes, and 'leader who led' tautologies."""
     if not isinstance(text, str) or not text:
         return text
-    return strip_numeric_plus(strip_inline_bold(text))
+    return strip_tautologies(strip_numeric_plus(strip_inline_bold(text)))
 
 
 def normalize_packet(obj):
@@ -218,10 +259,39 @@ def _audit_duplicate_bullets(resume: dict) -> list:
     return issues
 
 
-def audit_resume(resume: dict, tenure: dict, rec: dict | None = None) -> list:
+def _audit_role_altitude(resume: dict, prof_doc: dict | None, today=None) -> list:
+    """Flag incident-command / MCC roles that lead with low-code/admin scripts or drop their P1/CTO charter."""
+    if not isinstance(prof_doc, dict):
+        return []
+    roles = prof_doc.get("roles") or []
+    planned = role_plan.plan(prof_doc, today=today)
+    by_key = {entry["key"]: roles[entry["index"]] for entry in planned if 0 <= entry["index"] < len(roles)}
+    issues = []
+    for r_idx, entry in enumerate((resume or {}).get("experience") or []):
+        if not isinstance(entry, dict) or not (entry.get("bullets") or []):
+            continue
+        matched = role_plan.roles_of(entry, planned, strict=True) or role_plan.roles_of(entry, planned)
+        rec_role = by_key.get(matched[0]["key"]) if matched else None
+        rec_text = " ".join(str(x) for x in ((rec_role or {}).get("deliverables") or []))
+        if not _MISSION_CHARTER_RE.search(rec_text):
+            continue
+        bullets = [str(b or "").strip() for b in (entry.get("bullets") or []) if str(b or "").strip()]
+        label = f"{entry.get('title') or 'role'} ({entry.get('org') or 'experience'})"
+        if bullets and _LOW_CODE_ADMIN_RE.search(bullets[0]):
+            issues.append({"kind": "role_altitude_downplay", "section": f"experience[{r_idx}].bullets[0]",
+                           "message": f"{label} leads with low-code or meeting-note tooling instead of its recorded P1 incident command, cloud remediation, and CTO-office systems charter."})
+        if bullets and not _MISSION_CHARTER_RE.search(" ".join(bullets)):
+            issues.append({"kind": "role_altitude_downplay", "section": f"experience[{r_idx}]",
+                           "message": f"{label} omits its recorded P1/critical incident command, executive de-escalation, or CTO-office escalation systems charter."})
+    return issues
+
+
+def audit_resume(resume: dict, tenure: dict, rec: dict | None = None,
+                 prof_doc: dict | None = None, today=None) -> list:
     """@description Deterministic executive/ATS post-check of an assembled resume.
     @param resume - Generated resume dict. @param tenure - skill_tenure.compute_tenure() dict.
-    @param rec - Optional claims_check.records() dict. @returns List of issue dicts."""
+    @param rec - Optional claims_check.records() dict. @param prof_doc - Optional candidate profile dict.
+    @returns List of issue dicts."""
     issues = []
     for section, text in _resume_text_segments(resume or {}):
         if _HTML_BOLD_RE.search(text) or _MD_BOLD_RE.search(text) or _MD_UNDER_RE.search(text):
@@ -235,17 +305,66 @@ def audit_resume(resume: dict, tenure: dict, rec: dict | None = None) -> list:
         if cliche:
             issues.append({"kind": "ai_cliche", "section": section, "phrase": cliche.group(0),
                            "message": f"{section} uses banned cliché '{cliche.group(0)}'."})
+        taut = _TAUTOLOGY_RE.search(text)
+        if taut:
+            issues.append({"kind": "prose_tautology", "section": section, "phrase": taut.group(0),
+                           "message": f"{section} uses stem-repeating phrasing '{taut.group(0)}'; rewrite with direct, varied executive syntax."})
     issues += skill_tenure.find_year_contradictions(resume or {}, tenure or {}, rec)
     issues += _audit_summary(str((resume or {}).get("summary") or ""))
     issues += _audit_duplicate_bullets(resume or {})
+    issues += _audit_role_altitude(resume or {}, prof_doc, today=today)
     return issues
+
+
+def _compact_profile_for_review(prof_doc: dict, budget: int) -> str:
+    """Serialize prof_doc as valid JSON within `budget` bytes, keeping tail verification keys intact."""
+    if budget <= 2:
+        return "{}"
+    src = dict(prof_doc or {})
+    ordered: dict = {}
+    priority = (
+        "profile", "locked_facts", "additional_experience", "oss_portfolio", "years_by_skill",
+        "career_years", "framing_notes", "skills", "metrics_bank", "education", "certifications",
+        "roles", "project_ledger",
+    )
+    for key in priority:
+        if key in src and src[key] is not None:
+            ordered[key] = copy.deepcopy(src[key])
+    if isinstance(src.get("named_accounts"), list):
+        names = [str(a.get("name") or a.get("account") or a) for a in src["named_accounts"] if a]
+        if names:
+            ordered["named_accounts"] = names[:40]
+    dump = lambda obj: json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+    raw = dump(ordered)
+    if len(raw.encode("utf-8")) <= budget:
+        return raw
+    ordered.pop("named_accounts", None)
+    ordered.pop("project_ledger", None)
+    for role in ordered.get("roles") or []:
+        if isinstance(role, dict):
+            role.pop("stories", None)
+            role.pop("engagements", None)
+    raw = dump(ordered)
+    for cap in (15, 13, 10, 6, 3, 1, 0):
+        if len(raw.encode("utf-8")) <= budget:
+            return raw
+        for role in ordered.get("roles") or []:
+            if isinstance(role, dict) and isinstance(role.get("deliverables"), list) and len(role["deliverables"]) > cap:
+                role["deliverables"] = role["deliverables"][:cap]
+        raw = dump(ordered)
+    for drop_key in ("metrics_bank", "framing_notes", "education", "certifications", "skills", "roles", "locked_facts"):
+        if len(raw.encode("utf-8")) <= budget:
+            return raw
+        ordered.pop(drop_key, None)
+        raw = dump(ordered)
+    return raw if len(raw.encode("utf-8")) <= budget else "{}"
 
 
 def _review_payload(resume: dict, posting: dict, prof_doc: dict, tenure: dict,
                     det_issues: list, repair_mode: bool = False) -> str:
     """Build bounded review input for the dynamically-loaded career-resume-reviewer Swarm bot (<= 56 KiB)."""
     title, company = posting.get("title") or "", posting.get("company") or ""
-    jd = (posting.get("description") or "(none)")[:8000]
+    jd = (posting.get("description") or "(none)")[:6000]
     tenure_text = skill_tenure.prompt_block(tenure, claims_check.posting_terms(title, jd))
     issue_lines = "\n".join(f"- {item['message']}" for item in det_issues) if det_issues else "- (none detected deterministically)"
     mode = (
@@ -261,8 +380,8 @@ def _review_payload(resume: dict, posting: dict, prof_doc: dict, tenure: dict,
         f"{tenure_text}\nDETERMINISTIC AUDIT FINDINGS:\n{issue_lines}\n\n"
     )
     tail = f"\n\nASSEMBLED RESUME TO REVIEW:\n{resume_json}\n"
-    budget = max(2000, _MAX_REVIEW_PROMPT_BYTES - len(head.encode("utf-8")) - len(tail.encode("utf-8")) - 120)
-    profile_json = json.dumps(prof_doc, ensure_ascii=False, separators=(",", ":"))[:budget]
+    budget = max(2, _MAX_REVIEW_PROMPT_BYTES - len(head.encode("utf-8")) - len(tail.encode("utf-8")) - 120)
+    profile_json = _compact_profile_for_review(prof_doc, budget)
     return f"{head}CANDIDATE PROFILE (source of truth; never invent beyond this):\n{profile_json}{tail}"
 
 
@@ -273,7 +392,10 @@ def _invoke_reviewer_bot(resume: dict, posting: dict, prof_doc: dict, tenure: di
     system = "" if config.MULTIUSER else _standalone_perspective()
     prompt = _review_payload(resume, posting, prof_doc, tenure, det_issues, repair_mode)
     try:
-        raw = complete_fn(system, prompt, max_tokens=6000, bot=REVIEWER_BOT)
+        try:
+            raw = complete_fn(system, prompt, max_tokens=6000, bot=REVIEWER_BOT, choice=enrich.resume_choice())
+        except TypeError:
+            raw = complete_fn(system, prompt, max_tokens=6000, bot=REVIEWER_BOT)
         parsed = enrich.parse_json(raw)
     except Exception:
         import traceback
@@ -297,10 +419,37 @@ def _usable_revised(candidate, original: dict) -> dict | None:
     return merged
 
 
+def _has_portfolio_bullets(entries) -> bool:
+    return isinstance(entries, list) and any(
+        isinstance(e, dict) and any(str(b or "").strip() for b in (e.get("bullets") or [])) for e in entries
+    )
+
+
+def _keep_portfolio(cleaned: dict, orig: dict, prof_doc: dict, selected) -> None:
+    """Enforce selected/open_source gating and restore claims-verified entries if reviewer or fixer stripped them."""
+    if selected:
+        cleaned.pop("open_source", None)
+        orig_add = orig.get("additional_experience") or []
+        cur_add = cleaned.get("additional_experience") or []
+        if _has_portfolio_bullets(orig_add) and (len(cur_add) < len(orig_add) or not _has_portfolio_bullets(cur_add)):
+            cleaned["additional_experience"] = copy.deepcopy(orig_add)
+    else:
+        cleaned.pop("additional_experience", None)
+        if "oss_portfolio" not in (prof_doc or {}):
+            cleaned.pop("open_source", None)
+        else:
+            orig_oss = orig.get("open_source") or []
+            cur_oss = cleaned.get("open_source") or []
+            if _has_portfolio_bullets(orig_oss) and (len(cur_oss) < len(orig_oss) or not _has_portfolio_bullets(cur_oss)):
+                cleaned["open_source"] = copy.deepcopy(orig_oss)
+
+
 def _guard_revised(revised: dict, data: dict, prof_doc: dict, selected, posting: dict,
                    roles: list, embargo: tuple, ranked: list, today) -> dict:
-    """Re-apply deterministic normalization, required roles, and claims verification to a revised resume."""
+    """Re-apply deterministic normalization, required roles, selected portfolio preservation, and claims verification."""
     cleaned = normalize_packet(revised)
+    orig = data.get("resume") or {}
+    _keep_portfolio(cleaned, orig, prof_doc, selected)
     role_plan.carry(cleaned, roles, prof_doc, embargo)
     trial = {"resume": cleaned, "cover": data.get("cover") or {}}
     job = {"title": posting.get("title") or "", "company": posting.get("company") or "",
@@ -310,6 +459,7 @@ def _guard_revised(revised: dict, data: dict, prof_doc: dict, selected, posting:
     if problems:
         fixed, _actions = claims_fix.fix(trial, problems, rec, job, claims_check.allowed(rec, ranked), prof_doc)
         cleaned = normalize_packet(fixed["resume"])
+        _keep_portfolio(cleaned, orig, prof_doc, selected)
     return cleaned
 
 
@@ -331,6 +481,8 @@ def _normalize_diff_messages(before: dict, after: dict) -> list:
             notes.append("Removed stray inline bold formatting from resume copy.")
         if _AUDIT_NUMERIC_PLUS_RE.search(raw_before):
             notes.append("Removed '+' suffixes from years and numeric quantities.")
+        if _TAUTOLOGY_RE.search(raw_before):
+            notes.append("Rewrote stem-repeating phrasing into varied executive syntax.")
     return notes
 
 
@@ -346,7 +498,7 @@ def _run_reviewer_bot(out: dict, prof_doc: dict, selected, posting: dict,
     revised = _usable_revised(verdict.get("revised_resume"), out["resume"])
     if revised is not None and (not verdict["passed"] or det_initial):
         out["resume"] = _guard_revised(revised, out, prof_doc, selected, posting, roles, embargo, ranked, today)
-        det_after = audit_resume(out["resume"], tenure, rec)
+        det_after = audit_resume(out["resume"], tenure, rec, prof_doc)
     else:
         det_after = det_initial
     if (not verdict["passed"] and revised is None) or det_after:
@@ -373,13 +525,14 @@ def review_resume(data: dict, prof_doc: dict, selected, posting: dict, roles: li
     job_terms = claims_check.posting_terms(posting.get("title") or "", posting.get("description") or "")
     rec = claims_check.records(prof_doc, selected, job_terms, today)
     tenure = skill_tenure.compute_tenure(prof_doc, selected, today)
-    det_initial = audit_resume(out["resume"], tenure, rec)
+    det_initial = audit_resume(out["resume"], tenure, rec, prof_doc)
     issues_found = _normalize_diff_messages(raw_resume, norm_resume) + _dedup_messages(det_initial)
     caller = complete_fn if complete_fn is not None else enrich.complete
     attempts, bot_reviewed, llm_issues, notes = _run_reviewer_bot(
         out, prof_doc, selected, posting, roles, embargo, ranked, tenure, rec, det_initial, today, caller)
+    rev_model = enrich.last_completion_meta() if (bot_reviewed and complete_fn is None) else None
     issues_found = _dedup_messages(issues_found + llm_issues)
-    remaining = _dedup_messages(audit_resume(out["resume"], tenure, rec))
+    remaining = _dedup_messages(audit_resume(out["resume"], tenure, rec, prof_doc))
     if bot_reviewed and attempts == 2 and not remaining and out["resume"] == norm_resume and llm_issues:
         remaining = llm_issues
     fixed = [msg for msg in issues_found if msg not in remaining]
@@ -387,11 +540,12 @@ def review_resume(data: dict, prof_doc: dict, selected, posting: dict, roles: li
     notes = notes or ("Resume passed automated executive and ATS quality review."
                       if status == "passed" else "Resume has unresolved quality items that need review.")
     receipt = {
-        "deterministic_remaining": [msg for msg in remaining if msg in _dedup_messages(audit_resume(out["resume"], tenure, rec))][:20],
+        "deterministic_remaining": [msg for msg in remaining if msg in _dedup_messages(audit_resume(out["resume"], tenure, rec, prof_doc))][:20],
         "version": VERSION, "bot": REVIEWER_BOT, "rubric_version": rubric_version(), "status": status,
         "attempts": attempts, "llm_reviewed": bot_reviewed, "issues_found": issues_found[:30],
         "issues_fixed": fixed[:30], "remaining_issues": remaining[:20],
         "skill_tenure": skill_tenure.compact_summary(tenure), "reviewer_notes": notes,
+        **({"reviewer_model": rev_model} if rev_model else {}),
     }
     return out, receipt
 
@@ -408,7 +562,7 @@ def settle(receipt: dict, data: dict, prof_doc: dict, selected, posting: dict, t
     job_terms = claims_check.posting_terms(posting.get("title") or "", posting.get("description") or "")
     rec = claims_check.records(prof_doc, selected, job_terms, today)
     tenure = skill_tenure.compute_tenure(prof_doc, selected, today)
-    final = _dedup_messages(audit_resume(data["resume"], tenure, rec))
+    final = _dedup_messages(audit_resume(data["resume"], tenure, rec, prof_doc))
     ours = set(receipt.get("deterministic_remaining") or [])
     before = list(receipt.get("remaining_issues") or [])
     remaining = [msg for msg in before if msg not in ours or msg in final] + [msg for msg in final if msg not in before]

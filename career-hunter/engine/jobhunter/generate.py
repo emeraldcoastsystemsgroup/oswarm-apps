@@ -26,6 +26,7 @@
 # 58 | maintainer@emeraldcoastsystemsgroup.com | Production 1.79.3, 2026-11-28 (documents written by Generate again): a résumé gave two early jobs one "Early career" line dated 2000 to 2002 (the record holds 2000 to 2001 and 2001 to 2002) and another listed a job twice. The EXPERIENCE rule asked the model to collapse work over 20 years old into one "Early career" line, a span no record holds; it now asks for each such job's own one-line entry with its recorded title, employer and dates, or none, and never one entry over several jobs. _packet_files first holds the written résumé to the record (role_truth.hold: each recorded job once, with its recorded title, employer and dates, or no file is made and the generation fails with the reason), for new packets and re-rendered ones; application.json records what it did as role_truth.
 # 59 | maintainer@emeraldcoastsystemsgroup.com | Format generated cover-letter dates without a leading zero on single-digit days (e.g. "December 4, 2026" instead of "December 04, 2026") using cross-platform month/day/year formatting in _today().
 # 60 | maintainer@emeraldcoastsystemsgroup.com | 1.81.1: _packet_files also writes Resume_Parse.rtf (rtf_parse) beside Resume_Parse.docx and Resume_ATS.pdf for Autofill with Resume, so every generated and re-rendered packet carries a clean single-column RTF parse résumé.
+# 61 | maintainer@emeraldcoastsystemsgroup.com | 1.81.4: route tailored résumé/cover generation and cover rewrites to `enrich.resume_choice()` (`claude-account/opus-high`), ban tautological stem-repeating openers (`leader who led`/`leader who lead`), enforce senior primary-charter bullet ordering on incident-command/MCC roles ahead of low-code/admin utilities, and record `resume_review.writer_model`/`reviewer_model` provenance in `application.json`.
 """Generate a powerful, tailored resume + cover letter for one job, as PDF.
 
 Pipeline: pull the job + the candidate's full career_db -> ask the LLM to select and sharpen
@@ -259,7 +260,11 @@ def _sys_post(f: dict) -> str:
             "'single-handedly'. "
         )
     s += (
-        "PUNCTUATION & TYPOGRAPHY (hard rule): NEVER use em/en dashes (— or –) or spaced hyphens to join clauses; "
+        "PUNCTUATION, PROSE & TYPOGRAPHY (hard rule): NEVER write tautological or stem-repeating phrases such as "
+        "'leader who led', 'leader who leads', 'leader who lead', 'engineering leader who led', 'manager who managed', "
+        "'director who directed', 'architect who architected', or 'engineer who engineered'; open the summary with "
+        "concrete technical and executive authority, domain scope, and verified outcomes. "
+        "NEVER use em/en dashes (— or –) or spaced hyphens to join clauses; "
         "use commas, periods, parentheses, or 'to' for ranges (normal compound hyphens like full-stack are fine). "
         "NEVER put '+' after years, counts, dollars, or percentages (write 'over 20 years', '100 workshops', "
         "'200 architecture records', 'over $30M'); keep '+' ONLY inside real tech/cert names (C++, Security+, A+). "
@@ -359,7 +364,7 @@ Produce a tailored resume and cover letter. Return STRICT JSON only:
     "closing": "Sincerely,"
   }}
 }}
-EXPERIENCE — favor a tight, senior, ~2-page résumé over completeness. Reverse-chronological, no fabricated gaps. Give the RECENT, relevant roles full weight: the current role and the other recent roles most relevant to THIS job each get 3-4 quantified bullets. Condense older mid-career roles to ONE tight line each. Leave out work more than roughly 20 years old, or give each such role its OWN one-line entry with its recorded title, employer and dates and no bullets; NEVER merge several roles into one entry (no "Early career" line over several jobs), and NEVER write dates for a role other than the dates the profile records for it. NEVER show a placeholder or generic employer name (e.g. never an industry label in place of a company); if an employer name isn't a real, specific company in the profile, leave that role's org blank or omit the role. Each kept entry cites a CONCRETE real accomplishment — never generic filler like "led enterprise applications." Do not pad the résumé to look complete; relevance and altitude beat length. Keep every bullet under the role where it ACTUALLY occurred — NEVER move an accomplishment into a different role to make that role look more relevant to the job."""
+EXPERIENCE — favor a tight, senior, ~2-page résumé over completeness. Reverse-chronological, no fabricated gaps. Give the RECENT, relevant roles full weight: the current role and the other recent roles most relevant to THIS job each get 3-4 quantified bullets. ROLE ALTITUDE & PRIMARY CHARTER (critical): every role's FIRST 1 to 2 bullets MUST foreground its highest-authority charter, mission-critical scope, and architectural or crisis-command impact (for example, in an Escalation Manager / Mission Control Center or SRE/Program leadership role: directing P1/critical cloud incident command and root-cause remediation across AWS/GCP/on-premise landscapes, partnering in the Office of the CTO to design escalation and support systems, and leading executive/customer de-escalation across enterprise platforms). NEVER downplay a senior leadership, escalation-command, or architecture role when targeting a hands-on engineering title by leading with or centering low-code citizen tools (Power Automate, Power Apps) or minor administrative utilities (meeting-notes email scripts) ahead of distributed cloud debugging, P1 remediation, ITSM architecture, and CTO-office engineering; drop or subordinate low-code/office-workflow bullets whenever stronger engineering, cloud, RCA, or architecture bullets exist for that role. Condense older mid-career roles to ONE tight line each. Leave out work more than roughly 20 years old, or give each such role its OWN one-line entry with its recorded title, employer and dates and no bullets; NEVER merge several roles into one entry (no "Early career" line over several jobs), and NEVER write dates for a role other than the dates the profile records for it. NEVER show a placeholder or generic employer name (e.g. never an industry label in place of a company); if an employer name isn't a real, specific company in the profile, leave that role's org blank or omit the role. Each kept entry cites a CONCRETE real accomplishment — never generic filler like "led enterprise applications." Do not pad the résumé to look complete; relevance and altitude beat length. Keep every bullet under the role where it ACTUALLY occurred — NEVER move an accomplishment into a different role to make that role look more relevant to the job."""
 
 
 def _start_year(span: str) -> int:
@@ -546,7 +551,9 @@ def _polish_cover(cover, title, company, jd, profile_json, prof=None, letter_blo
             f"DRAFT COVER (rewrite to the quality bar; keep it strictly truthful):\n"
             f"{json.dumps(cover, indent=1)}\n"
         )
-        polished = enrich.parse_json(enrich.complete(build_editor_system(prof or {}), prompt, max_tokens=2000))
+        polished = enrich.parse_json(
+            enrich.complete(build_editor_system(prof or {}), prompt, max_tokens=2000, choice=enrich.resume_choice())
+        )
         if polished and polished.get("greeting") and polished.get("paragraphs"):
             polished.setdefault("closing", cover.get("closing", "Sincerely,"))
             return polished
@@ -575,7 +582,9 @@ def _rewrite_cover(problems, cover, title, company, jd, profile_json, prof=None,
         f"problems above; keep it strictly truthful):\n{json.dumps(cover, indent=1)}\n"
     )
     try:
-        letter = enrich.parse_json(enrich.complete(build_editor_system(prof or {}), prompt, max_tokens=2000))
+        letter = enrich.parse_json(
+            enrich.complete(build_editor_system(prof or {}), prompt, max_tokens=2000, choice=enrich.resume_choice())
+        )
     except Exception:  # the held first draft stands; the failure is logged, never silent
         import traceback
         print("career letter rewrite failed:\n" + traceback.format_exc(limit=3), file=sys.stderr, flush=True)
@@ -753,7 +762,8 @@ def _tailored_packet(prof, selected, row, company_doc, include_oshal, guidance):
     # tokens; the generation model holds 200k+.
     prompt, ranked, letter_block = _packet_prompt(prof, prof_doc, prof_json, selected, row, company_doc, include_oshal, guidance)
     roles = role_plan.plan(prof)   # which recorded roles this résumé carries, most recent first
-    data = enrich.parse_json(enrich.complete(sys_prompt, prompt, max_tokens=8000))
+    data = enrich.parse_json(enrich.complete(sys_prompt, prompt, max_tokens=8000, choice=enrich.resume_choice()))
+    writer_model = enrich.last_completion_meta()
     if not data or "resume" not in data:
         raise RuntimeError("AI did not return a usable resume/cover.")
     # Verify the story citations BEFORE the dash sanitiser rewrites the text they are matched
@@ -779,6 +789,8 @@ def _tailored_packet(prof, selected, row, company_doc, include_oshal, guidance):
     data, terms_fixed = term_fidelity.restore(data, prof_doc, selected, posting)
     data, labels_fixed = _plain_labels(data, prof_doc, selected, claims_checked)
     resume_reviewed = resume_review.settle(resume_reviewed, data, prof_doc, selected, posting)
+    if writer_model and isinstance(resume_reviewed, dict):
+        resume_reviewed["writer_model"] = writer_model
     return data, prof_doc, stories_cited, roles_carried, claims_checked, resume_reviewed, years_fixed, terms_fixed, labels_fixed
 
 

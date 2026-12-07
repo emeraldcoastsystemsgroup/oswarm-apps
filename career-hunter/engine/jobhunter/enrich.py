@@ -1,4 +1,5 @@
 # CHANGE LOG
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.81.4: forward optional explicit `{ provider, model }` `choice` (with `resume_choice()` defaulting to `claude-account/opus-high`) through `complete()` and `_rail_completion()`, and record last completion model metadata per thread so resume generation and review never route through `vllm/bot-fast`.
 # 5 | maintainer@emeraldcoastsystemsgroup.com | 1.68.15: accept optional bot selector ('career-hunter' | 'career-resume-reviewer') in complete() and forward it in the Career worker rail payload so pre-return resume reviews run on the dynamically-loaded career-resume-reviewer Swarm bot.
 # 4 | maintainer@emeraldcoastsystemsgroup.com | A scoring call may ask for an answer with no text (the rail's `empty-answer` detail) to be one unanswered run (EmptyAnswer) instead of ending the run; only the settled nightly pass asks, every other call trips the rail as before.
 # 3 | maintainer@emeraldcoastsystemsgroup.com | Resolve guarded native scoring identity before cache selection and carry actual completion attribution per result while preserving legacy completion callers.
@@ -37,6 +38,21 @@ RAIL_CONTENT_TYPE = "application/vnd.oshal.career-rail+json"
 _RAIL_HOSTS = ("http://127.0.0.1:", "http://localhost:", "http://[::1]:")
 _RAIL_LOCK = threading.Lock()
 _RAIL_FAILURE = None
+_LAST_META = threading.local()
+
+
+def resume_choice() -> dict[str, str]:
+    """Preferred high-capability model rail for tailored résumé/cover writing and review."""
+    return {
+        "provider": (os.environ.get("CAREER_RESUME_PROVIDER") or "").strip() or "claude-account",
+        "model": (os.environ.get("CAREER_RESUME_MODEL") or "").strip() or "opus-high",
+    }
+
+
+def last_completion_meta() -> dict | None:
+    """Metadata (`{provider, model}`) recorded by the most recent rail completion on this thread."""
+    meta = getattr(_LAST_META, "value", None)
+    return dict(meta) if isinstance(meta, dict) else None
 # The signed rail contract (lib/career-engine-runs.js): a grant is `<run id>.<secret>`; the key is
 # SHA-256("oshal-career-rail-grant-v1:" + secret); the signature is HMAC-SHA256(key,
 # "POST|<path>|<unix seconds>|<nonce>|<hex sha256(body)>"), sent as five headers.
@@ -186,7 +202,8 @@ def resolve_scoring_identity(model=None) -> ScoringIdentity:
                            primary['provider'], value['identity'])
 
 
-def _rail_completion(system, prompt, max_tokens, json_mode, identity=None, empty_is_unanswered=False, bot=None):
+def _rail_completion(system, prompt, max_tokens, json_mode, identity=None, empty_is_unanswered=False,
+                     bot=None, choice=None):
     """One completion on a declared Career Swarm bot through the package's worker rail."""
     if _RAIL_FAILURE is not None:
         raise CareerWorkerUnavailable(_RAIL_FAILURE.reason, _RAIL_FAILURE.status)
@@ -198,6 +215,8 @@ def _rail_completion(system, prompt, max_tokens, json_mode, identity=None, empty
     }
     if bot is not None:
         document["bot"] = str(bot)
+    if isinstance(choice, dict) and choice.get("provider") and choice.get("model"):
+        document["choice"] = {"provider": str(choice["provider"]), "model": str(choice["model"])}
     if identity is not None:
         document['expectedModelIdentity'] = identity.expected
     body = json.dumps(document).encode('utf-8')
@@ -208,6 +227,7 @@ def _rail_completion(system, prompt, max_tokens, json_mode, identity=None, empty
                 or type(payload.get('fallback')) is not bool
                 or not payload['fallback'] and payload['provider'] != identity.provider):
             _rail_trip('model-identity-unavailable', status)
+        _LAST_META.value = {"provider": payload.get("provider"), "model": payload.get("model")}
         return payload
     error = payload.get("error")
     if empty_is_unanswered and status == 503 and payload.get("detail") == "empty-answer":
@@ -216,8 +236,8 @@ def _rail_completion(system, prompt, max_tokens, json_mode, identity=None, empty
     return ""  # unreachable: _rail_trip always raises
 
 
-def _complete_rail(system, prompt, max_tokens, json_mode, bot=None) -> str:
-    return _rail_completion(system, prompt, max_tokens, json_mode, bot=bot)['text']
+def _complete_rail(system, prompt, max_tokens, json_mode, bot=None, choice=None) -> str:
+    return _rail_completion(system, prompt, max_tokens, json_mode, bot=bot, choice=choice)['text']
 
 
 def complete_scoring(system, prompt, *, max_tokens, model, identity: ScoringIdentity,
@@ -441,14 +461,15 @@ def _complete_cli(system, prompt, model):
 
 
 def complete(system: str, prompt: str, max_tokens: int = 900, json_mode: bool = True,
-             model: str | None = None, bot: str | None = None) -> str | None:
+             model: str | None = None, bot: str | None = None, choice: dict | None = None) -> str | None:
     """Single LLM completion. In multi-user (OSHAL) mode: the Career worker rail, only — no
     subprocess, SDK or fallback is reachable, and a rail failure raises CareerWorkerUnavailable.
     Standalone: prefers the platform's configured codex credential (off the operator's Claude
     subscription); else a connected Anthropic key / OAuth (falling back to the `claude` CLI on
     rate-limit); else OpenAI."""
+    _LAST_META.value = None
     if _rail_mode():
-        return _complete_rail(system, prompt, max_tokens, json_mode, bot=bot)
+        return _complete_rail(system, prompt, max_tokens, json_mode, bot=bot, choice=choice)
     if _have_codex():
         return _complete_codex(system, prompt, json_mode=json_mode, max_tokens=max_tokens)
     if _have_raw_anthropic():
