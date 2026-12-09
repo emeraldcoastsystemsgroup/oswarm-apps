@@ -4,6 +4,7 @@
 2 | maintainer@emeraldcoastsystemsgroup.com | Career opens as its own application: load the page frame (career-frame.js and its stylesheet), which draws Career's top bar and takes the whole window when the page is the top window or the cockpit frames it.
 3 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, change 5: résumé carries its accents in the lines a person reads.
 4 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, changes 4, 12, 13 and 14: one name for each page. The way back and the empty line say My jobs (was Job Board). Guard: tests/career-page-names.test.mjs.
+5 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: Add matched employer interview/meeting email & submitted résumé card plus interactive multi-technology training studio with primers, cheat-sheets, official reference material links, mastery tracking, and drill practice.
 -->
 <html lang="en" data-theme="midnight" data-career-surface="interview"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,29 +13,294 @@
 <link rel="stylesheet" href="/api/career-hunter/static/career-hunter.css">
 <link rel="stylesheet" href="/api/career-hunter/static/career-theme.css">
 <style>
-*{box-sizing:border-box}body{margin:0}.wrap{max-width:1160px;margin:auto;padding:28px 24px 60px}header{display:flex;align-items:start;justify-content:space-between;gap:20px}h1{margin:12px 0 8px}h2{font-size:18px;margin:0 0 12px}h3{font-size:16px;line-height:1.5}p,li{line-height:1.65}a{color:var(--accent,#7165e8)}.hint{color:var(--muted,#8993a5);font-size:13px}.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:22px 0}.btn,button,textarea{font:inherit}.btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 14px;border:1px solid var(--line,#39404f);border-radius:10px;background:transparent;color:inherit;text-decoration:none;cursor:pointer}.go{background:var(--accent,#635bd7);color:#fff;border-color:transparent}button:disabled{opacity:.55;cursor:wait}button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid var(--accent,#7165e8);outline-offset:3px}.panel{padding:22px;border:1px solid var(--line,#39404f);border-radius:14px;margin:16px 0}.layout{display:grid;grid-template-columns:minmax(230px,1fr) minmax(0,2fr);gap:20px}.question{display:block;width:100%;text-align:left;margin:8px 0;padding:12px;border:1px solid var(--line,#39404f);border-radius:10px;background:transparent;color:inherit;line-height:1.5;cursor:pointer}.question[aria-pressed=true]{border-color:var(--accent,#7165e8);box-shadow:inset 3px 0 var(--accent,#7165e8)}.question small{display:block;color:var(--muted,#8993a5)}textarea{width:100%;min-height:180px;resize:vertical;border:1px solid var(--line,#39404f);border-radius:10px;padding:12px;background:transparent;color:inherit;line-height:1.6}blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid var(--accent,#7165e8);white-space:pre-wrap}.evidence{padding:12px;margin:10px 0;border:1px solid var(--line,#39404f);border-radius:10px}.evidence p{white-space:pre-wrap;font-size:14px}.feedback{padding-top:18px;margin-top:18px;border-top:1px solid var(--line,#39404f)}#status{min-height:24px}#error{color:var(--danger,#e67d7d)}[hidden]{display:none!important}summary{cursor:pointer;padding:8px 0}.recorded{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted,#8993a5)}@media(max-width:720px){.wrap{padding:18px 14px 40px}header{display:block}.layout{grid-template-columns:1fr}.panel{padding:16px}.toolbar .btn{flex:1}textarea{font-size:16px}}
+*{box-sizing:border-box}body{margin:0}.wrap{max-width:1200px;margin:auto;padding:24px 22px 60px}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+h1{margin:10px 0 6px}h2{font-size:18px;margin:0 0 10px}h3{font-size:15.5px;line-height:1.45;margin:0 0 6px}
+p,li{line-height:1.6}a{color:var(--accent-primary,var(--accent,#7165e8))}
+.hint{color:var(--text-secondary,var(--muted,#8993a5));font-size:13px}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0}
+.btn,button,textarea{font:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:8px 14px;border:1px solid var(--border-color,var(--line,#39404f));border-radius:10px;background:transparent;color:inherit;text-decoration:none;cursor:pointer}
+.btn:hover{background:var(--bg-card-hover,rgba(148,163,184,.1))}
+.go{background:var(--accent-primary,var(--accent,#635bd7));color:var(--text-on-accent,#fff);border-color:transparent;font-weight:600}
+button:disabled{opacity:.55;cursor:wait}
+button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid var(--accent-primary,var(--accent,#7165e8));outline-offset:3px}
+.panel{padding:20px;border:1px solid var(--border-color,var(--line,#39404f));border-radius:14px;margin:14px 0;background:var(--bg-card,transparent)}
+.match-banner{border-color:var(--accent-primary,var(--accent,#7165e8));background:var(--bg-secondary,rgba(99,91,215,.07))}
+.match-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;margin-top:12px}
+.pill-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid var(--border-color,var(--line,#39404f));background:var(--bg-tertiary,rgba(148,163,184,.12))}
+.badge.direct{border-color:var(--status-success,rgba(16,185,129,.55));color:var(--status-success,#34d399)}
+.badge.transferable{border-color:var(--accent-primary,rgba(99,102,241,.55));color:var(--accent-primary,#a5b4fc)}
+.badge.gap{border-color:var(--status-warning,rgba(245,158,11,.6));color:var(--status-warning,#fbbf24)}
+.badge.core{font-weight:700}
+.mail-list,.skill-list{margin:8px 0 0;padding-left:18px;font-size:13.5px}
+.gap-callout{margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--status-warning,rgba(245,158,11,.45));font-size:13px}
+.tech-header{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.tech-progress-wrap{display:flex;align-items:center;gap:10px;min-width:220px}
+.tech-progress-wrap progress{height:10px;width:150px;accent-color:var(--accent-primary,var(--accent,#635bd7))}
+.filter-chip{min-height:34px;padding:5px 12px;border-radius:999px;border:1px solid var(--border-color,var(--line,#39404f));background:transparent;color:inherit;font-size:12.5px;cursor:pointer}
+.filter-chip[aria-pressed="true"]{background:var(--accent-primary,var(--accent,#635bd7));color:var(--text-on-accent,#fff);border-color:transparent;font-weight:600}
+.tech-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:14px;margin-top:14px}
+.tech-card{padding:16px;border:1px solid var(--border-color,var(--line,#39404f));border-radius:12px;background:var(--bg-primary,transparent);display:flex;flex-direction:column;gap:10px}
+.tech-card[data-mastery="ready"]{border-color:var(--status-success,rgba(16,185,129,.5))}
+.tech-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.mastery-group{display:inline-flex;border:1px solid var(--border-color,var(--line,#39404f));border-radius:8px;overflow:hidden;flex:0 0 auto}
+.mastery-btn{border:0;background:transparent;color:inherit;padding:5px 8px;font-size:11.5px;cursor:pointer;min-height:32px}
+.mastery-btn+.mastery-btn{border-left:1px solid var(--border-color,var(--line,#39404f))}
+.mastery-btn[aria-pressed="true"]{background:var(--accent-primary,var(--accent,#635bd7));color:var(--text-on-accent,#fff);font-weight:600}
+.tech-bridge{font-size:13px;padding:8px 10px;border-left:3px solid var(--accent-primary,var(--accent,#7165e8));background:var(--bg-secondary,rgba(148,163,184,.07));border-radius:0 8px 8px 0;margin:0}
+.tech-primer{font-size:13.5px;margin:0}
+.tech-sub{font-size:13px}
+.tech-sub ul{margin:6px 0 0;padding-left:18px}
+.ref-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.ref-link{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;padding:4px 10px;border-radius:8px;border:1px solid var(--border-color,var(--line,#39404f));text-decoration:none}
+.ref-link:hover{border-color:var(--accent-primary,var(--accent,#7165e8))}
+.layout{display:grid;grid-template-columns:minmax(240px,1fr) minmax(0,2fr);gap:20px}
+.question{display:block;width:100%;text-align:left;margin:8px 0;padding:12px;border:1px solid var(--border-color,var(--line,#39404f));border-radius:10px;background:transparent;color:inherit;line-height:1.5;cursor:pointer}
+.question[aria-pressed=true]{border-color:var(--accent-primary,var(--accent,#7165e8));box-shadow:inset 3px 0 var(--accent-primary,var(--accent,#7165e8))}
+.question small{display:block;color:var(--text-secondary,var(--muted,#8993a5))}
+textarea{width:100%;min-height:180px;resize:vertical;border:1px solid var(--border-color,var(--line,#39404f));border-radius:10px;padding:12px;background:transparent;color:inherit;line-height:1.6}
+blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid var(--accent-primary,var(--accent,#7165e8));white-space:pre-wrap}
+.evidence{padding:12px;margin:10px 0;border:1px solid var(--border-color,var(--line,#39404f));border-radius:10px}
+.evidence p{white-space:pre-wrap;font-size:14px}
+.feedback{padding-top:18px;margin-top:18px;border-top:1px solid var(--border-color,var(--line,#39404f))}
+#status{min-height:24px}#error{color:var(--status-error,var(--danger,#e67d7d))}[hidden]{display:none!important}
+summary{cursor:pointer;padding:6px 0;font-weight:600}
+.recorded{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-secondary,var(--muted,#8993a5))}
+@media(max-width:760px){.wrap{padding:18px 14px 40px}header{display:block}.layout,.match-grid{grid-template-columns:1fr}.panel{padding:16px}.toolbar .btn{flex:1}textarea{font-size:16px}.mastery-btn{min-height:38px;padding:6px 10px}}
 </style><link rel="stylesheet" href="/api/career-hunter/static/career-frame.css"><script src="/api/career-hunter/static/career-frame.js"></script></head><body><main class="wrap">
-<header><div><a href="/api/career-hunter/board-native">← My jobs</a><h1>Interview preparation</h1><p id="job" class="hint">Loading the selected job…</p></div><a class="btn" id="employer" hidden target="_blank" rel="noopener">Employer posting ↗</a></header>
-<p class="hint">Prepare with your recorded experience, then practice in your own words. These are suggested questions for this role.</p>
+<header>
+  <div><a href="/api/career-hunter/board-native">← My jobs</a><h1>Interview preparation</h1><p id="job" class="hint">Loading the selected job…</p></div>
+  <div class="pill-row"><a class="btn" id="submittedDocsLink" hidden>Submitted résumé &amp; cover letter</a><a class="btn" id="employer" hidden target="_blank" rel="noopener">Employer posting ↗</a></div>
+</header>
+<p class="hint">Train on every technology in this posting with reference material bridged to your submitted résumé, then practice interview answers in your own words.</p>
+
+<section id="matchedApplicationCard" class="panel match-banner" aria-label="Matched interview and submitted résumé" hidden></section>
+
 <div class="toolbar"><button class="btn go" id="prepare" disabled>Prepare for this interview</button><button class="btn" id="refresh">Refresh</button><span id="saved" class="hint"></span></div>
 <div id="status" role="status" aria-live="polite"></div><p id="error" role="alert"></p>
-<div id="empty" class="panel" hidden>Build a preparation guide for this job using your saved résumé and experience. You can then practice answers and keep the feedback here.</div>
-<section id="content" hidden><div class="panel"><h2>What to focus on</h2><p id="focus"></p></div>
-<div class="layout"><aside class="panel" aria-label="Practice questions"><h2>Practice questions</h2><div id="questions"></div></aside>
-<section class="panel" aria-label="Answer practice"><span id="category" class="recorded"></span><h2 id="question"></h2><p id="why" class="hint"></p>
-<details><summary>Plan your answer</summary><ul id="approach"></ul></details>
-<details><summary>Experience you can draw on</summary><div id="evidence"></div></details>
-<label for="answer"><h3>Your practice answer</h3></label><textarea id="answer" maxlength="8000" placeholder="Describe the situation, your role, what you did, and the actual result. Be clear about what you have not done."></textarea>
-<div class="toolbar"><button id="practice" class="btn go">Get feedback and save practice</button><span class="hint">Private to your Career account</span></div><div id="feedback"></div>
-</section></div><div class="layout"><section class="panel"><h2>Ask the employer</h2><ul id="askEmployer"></ul></section><section class="panel"><h2>Preparation checklist</h2><ul id="checklist"></ul></section></div><details class="panel" id="history" hidden><summary>Practice from earlier guides</summary><div id="historyItems"></div></details></section>
+<div id="empty" class="panel" hidden>Build a preparation guide for this job using your saved résumé and experience. You can then study the role’s technologies and practice answers here.</div>
+
+<section id="content" hidden>
+  <div class="panel"><h2>What to focus on</h2><p id="focus"></p></div>
+
+  <section id="techTrainingSection" class="panel" aria-labelledby="techTrainingHeading" hidden>
+    <div class="tech-header">
+      <div>
+        <h2 id="techTrainingHeading">Technology training &amp; reference guide</h2>
+        <p class="hint" id="techSubtitle" style="margin:4px 0 0"></p>
+      </div>
+      <div class="tech-progress-wrap">
+        <progress id="techProgress" max="1" value="0" aria-label="Technology readiness progress"></progress>
+        <span class="hint" id="techProgressLabel"></span>
+      </div>
+    </div>
+    <div class="pill-row" id="techFilters" role="toolbar" aria-label="Filter technologies"></div>
+    <div class="tech-grid" id="techGrid"></div>
+  </section>
+
+  <div class="layout" id="practiceCoachSection"><aside class="panel" aria-label="Practice questions"><h2>Practice questions</h2><div id="questions"></div></aside>
+  <section class="panel" aria-label="Answer practice"><span id="category" class="recorded"></span><h2 id="question"></h2><p id="why" class="hint"></p>
+  <details open><summary>Plan your answer</summary><ul id="approach"></ul></details>
+  <details><summary>Experience you can draw on</summary><div id="evidence"></div></details>
+  <label for="answer"><h3 style="margin-top:14px">Your practice answer</h3></label><textarea id="answer" maxlength="8000" placeholder="Describe the situation, your role, what you did, and the actual result. Be clear about what you have not done."></textarea>
+  <div class="toolbar"><button id="practice" class="btn go">Get feedback and save practice</button><span class="hint">Private to your Career account</span></div><div id="feedback"></div>
+  </section></div>
+
+  <div class="layout"><section class="panel"><h2>Ask the employer</h2><ul id="askEmployer"></ul></section><section class="panel"><h2>Preparation checklist</h2><ul id="checklist"></ul></section></div>
+  <details class="panel" id="history" hidden><summary>Practice from earlier guides</summary><div id="historyItems"></div></details>
+</section>
 </main><script>
 'use strict';
 const $=id=>document.getElementById(id),id=Number(new URLSearchParams(location.search).get('postingId'));
-const endpoint='/api/career-hunter/interview/'+id,drafts=new Map();let data=null,selected=null,pending=null,timer=null,reading=false,idleReads=0;
+const endpoint='/api/career-hunter/interview/'+id,studyKey='career.interview.study.'+id,drafts=new Map();
+let data=null,selected=null,pending=null,timer=null,reading=false,idleReads=0,techFilter='all';
 const errors={resume_required:'Upload your résumé before preparing for this interview.',preparation_stale:'Your experience or this job changed. Prepare a fresh guide before practicing.',prepare_first:'Prepare the interview guide first.',question_not_found:'Choose a question from this guide.',practice_limit_reached:'This job has reached 40 saved practice answers. Your existing answers and feedback remain available.',interview_generation_failed:'The interview coach could not finish. Your previous preparation and practice are retained. Retry when the Career worker is available.'};
 function text(tag,value,parent,cls){const node=document.createElement(tag);node.textContent=value;if(cls)node.className=cls;parent.append(node);return node;}
 function list(node,items){node.replaceChildren();for(const value of items||[])text('li',value,node);}
 function controls(){const busy=!!pending||!!data?.processing;$('prepare').disabled=busy||!data;$('practice').disabled=busy||!selected||data?.stale;$('refresh').disabled=reading;}
+function readStudyState(){try{return JSON.parse(localStorage.getItem(studyKey)||'{}')||{};}catch{return {};}}
+function writeStudyState(map){try{localStorage.setItem(studyKey,JSON.stringify(map));}catch{}}
+
+function renderMatchedApplication(){
+  const card=$('matchedApplicationCard'),app=data?.application,j=data?.job;
+  if(!card||!j)return;
+  const updates=Array.isArray(app?.emailUpdates)?app.emailUpdates:[];
+  const hasApp=Boolean(app?.hasSubmittedResume||updates.length||j.status==='interview'||j.appliedAt);
+  card.hidden=!hasApp;
+  if(app?.submittedDocsUrl&&app?.hasSubmittedResume){$('submittedDocsLink').href=app.submittedDocsUrl;$('submittedDocsLink').hidden=false;}
+  if(!hasApp){card.replaceChildren();return;}
+  card.replaceChildren();
+  const top=text('div','',card,'pill-row');
+  text('span',j.status==='offer'?'Offer stage':j.status==='interview'?'Active interview workflow':'Submitted application',top,'badge direct');
+  if(j.atsJobId)text('span','Req '+j.atsJobId,top,'badge');
+  if(j.location)text('span',j.location,top,'badge');
+  if(j.appliedAt&&Number.isFinite(Date.parse(j.appliedAt)))text('span','Submitted '+new Date(j.appliedAt).toLocaleDateString(),top,'badge');
+  if(j.interviewAt&&Number.isFinite(Date.parse(j.interviewAt)))text('span','Meeting '+new Date(j.interviewAt).toLocaleString(),top,'badge direct');
+
+  const grid=text('div','',card,'match-grid');
+  const left=text('div','',grid),right=text('div','',grid);
+  text('h2','Matched employer communication & submitted résumé',left);
+  if(app?.headline)text('p','Submitted résumé headline: '+app.headline,left);
+  if(app?.submissionProof)text('p',app.submissionProof,left,'hint');
+  if(updates.length){
+    text('h3','Matched mailbox thread ('+updates.length+')',left);
+    const ul=text('ul','',left,'mail-list');
+    for(const u of updates){
+      const li=text('li','',ul);
+      const rawKind=u.kind||u.status||'update';
+      const kindWord=rawKind==='interview'?'Interview / next-stage invite':rawKind==='offer'?'Offer':rawKind==='acknowledged'?'Submission receipt':rawKind;
+      const rawDate=u.date||u.at||'';
+      const dt=rawDate&&Number.isFinite(Date.parse(rawDate))?new Date(rawDate).toLocaleString():'';
+      text('b',kindWord+(dt?' · '+dt:'')+': ',li);
+      if(u.threadId){
+        const a=text('a',u.subject||'Open email',li);
+        a.href='https://mail.google.com/mail/u/?authuser='+encodeURIComponent(u.mailbox||'')+'&view=pt&search=all&th='+encodeURIComponent(u.threadId);
+        a.target='_blank';a.rel='noopener';
+      }else text('span',u.subject||'Recorded update',li);
+      if(u.from)text('span',' — '+u.from,li,'hint');
+    }
+  }
+  const actions=text('div','',left,'toolbar');
+  if(app?.submittedDocsUrl&&app?.hasSubmittedResume){
+    const docsBtn=text('a','Review submitted résumé & cover letter',actions,'btn');
+    docsBtn.href=app.submittedDocsUrl;
+  }
+  if(app?.resumePreviewUrl&&app?.hasSubmittedResume){
+    const pdfBtn=text('a','Open submitted résumé PDF ↗',actions,'btn');
+    pdfBtn.href=app.resumePreviewUrl;pdfBtn.target='_blank';pdfBtn.rel='noopener';
+  }
+  if(app?.applicationUrl){
+    const appBtn=text('a','Application status',actions,'btn');
+    appBtn.href=app.applicationUrl;
+  }
+
+  if(Array.isArray(app?.skills)&&app.skills.length){
+    text('h3','Skills on the résumé you submitted',right);
+    const sul=text('ul','',right,'skill-list');
+    for(const s of app.skills)text('li',s,sul);
+  }
+  if(Array.isArray(app?.claimsRemoved)&&app.claimsRemoved.length){
+    const warn=text('div','',right,'gap-callout');
+    text('b','Honest gap alert: ',warn);
+    text('span','Your submitted résumé intentionally excluded unverified claims ('+app.claimsRemoved.join(', ')+'). Use the gap primers below so you can speak accurately to fundamentals and bridge from your production experience.',warn);
+  }
+}
+
+function practiceDrillForTech(tech){
+  const qs=data?.record?.plan?.questions||[];
+  const tokens=String(tech.name||'').toLowerCase().split(/[^a-z0-9+]+/).filter(w=>w.length>=3);
+  const match=qs.find(q=>{
+    const hay=(q.question+' '+q.why).toLowerCase();
+    return tokens.some(tok=>hay.includes(tok));
+  })||qs.find(q=>tech.readiness==='gap'&&q.category==='gap')||qs[0];
+  if(match){
+    choose(match);
+    if(!$('answer').value.trim()&&tech.drillQuestion){
+      $('answer').placeholder='Suggested drill ('+tech.name+'): '+tech.drillQuestion;
+    }
+    $('practiceCoachSection')?.scrollIntoView({behavior:'smooth',block:'start'});
+    $('answer')?.focus();
+  }
+}
+
+function renderTechnologies(){
+  const sec=$('techTrainingSection'),techs=data?.record?.plan?.technologies||[];
+  if(!sec)return;
+  sec.hidden=!techs.length;
+  if(!techs.length)return;
+  const study=readStudyState();
+  const readyCount=techs.filter(t=>study[t.id]==='ready').length;
+  const revCount=techs.filter(t=>study[t.id]==='reviewing').length;
+  $('techProgress').max=techs.length;
+  $('techProgress').value=readyCount;
+  $('techProgressLabel').textContent=`${readyCount} / ${techs.length} ready`+(revCount?` · ${revCount} reviewing`:'');
+  const gapCount=techs.filter(t=>t.readiness==='gap').length;
+  const coreCount=techs.filter(t=>t.priority==='core').length;
+  const directCount=techs.filter(t=>t.readiness==='direct').length;
+  $('techSubtitle').textContent=`${techs.length} technologies mapped from this posting against your submitted résumé (${directCount} direct, ${techs.length-directCount-gapCount} transferable, ${gapCount} gap${gapCount===1?'':'s'} to study).`;
+
+  const filters=[
+    ['all',`All (${techs.length})`],
+    ['core',`Core (${coreCount})`],
+    ['gap',`Gaps to study (${gapCount})`],
+    ['direct',`On submitted résumé (${directCount})`],
+    ['unready',`To study (${techs.length-readyCount})`],
+  ];
+  const fbar=$('techFilters');fbar.replaceChildren();
+  for(const [key,label]of filters){
+    const b=text('button',label,fbar,'filter-chip');b.type='button';
+    b.dataset.filter=key;
+    b.setAttribute('aria-pressed',String(techFilter===key));
+    b.onclick=()=>{techFilter=key;renderTechnologies();};
+  }
+
+  const shown=techs.filter(t=>{
+    if(techFilter==='core')return t.priority==='core';
+    if(techFilter==='gap')return t.readiness==='gap';
+    if(techFilter==='direct')return t.readiness==='direct';
+    if(techFilter==='unready')return study[t.id]!=='ready';
+    return true;
+  });
+
+  const grid=$('techGrid');grid.replaceChildren();
+  for(const [idx,tech]of shown.entries()){
+    const state=study[tech.id]||'todo';
+    const card=text('article','',grid,'tech-card');
+    card.dataset.techId=tech.id;
+    card.dataset.mastery=state;
+    const top=text('div','',card,'tech-top');
+    const titleBox=text('div','',top);
+    const badges=text('div','',titleBox,'pill-row');
+    text('span',tech.priority==='core'?'Core qualification':'Desired skill',badges,'badge '+(tech.priority==='core'?'core':''));
+    const rLabel=tech.readiness==='direct'?'On submitted résumé':tech.readiness==='transferable'?'Transferable':'Gap — study up';
+    text('span',rLabel,badges,'badge '+tech.readiness);
+    const h3=text('h3',(techs.indexOf(tech)+1)+'. '+tech.name,titleBox);h3.style.marginTop='6px';
+
+    const mGroup=text('div','',top,'mastery-group');
+    mGroup.setAttribute('role','group');mGroup.setAttribute('aria-label','Study status for '+tech.name);
+    for(const [mKey,mWord]of [['todo','To study'],['reviewing','Reviewing'],['ready','Ready']]){
+      const mb=text('button',mWord,mGroup,'mastery-btn');mb.type='button';
+      mb.setAttribute('aria-pressed',String(state===mKey));
+      mb.onclick=()=>{const cur=readStudyState();cur[tech.id]=mKey;writeStudyState(cur);renderTechnologies();};
+    }
+
+    if(tech.resumeBridge)text('p',tech.resumeBridge,card,'tech-bridge');
+    if(tech.primer)text('p',tech.primer,card,'tech-primer');
+
+    if(Array.isArray(tech.keyConcepts)&&tech.keyConcepts.length){
+      const kc=text('details','',card,'tech-sub');
+      if(tech.readiness==='gap'||idx<4)kc.open=true;
+      text('summary','Key concepts & technical cheat-sheet ('+tech.keyConcepts.length+')',kc);
+      const ul=text('ul','',kc);
+      for(const item of tech.keyConcepts)text('li',item,ul);
+    }
+
+    if(tech.drillQuestion){
+      const dq=text('details','',card,'tech-sub');
+      text('summary','Likely technical drill question & talking points',dq);
+      text('p','Question: '+tech.drillQuestion,dq);
+      if(Array.isArray(tech.talkingPoints)&&tech.talkingPoints.length){
+        const tul=text('ul','',dq);
+        for(const tp of tech.talkingPoints)text('li',tp,tul);
+      }
+      const pBtn=text('button','Practice in answer coach ↓',dq,'btn');
+      pBtn.type='button';pBtn.style.marginTop='8px';
+      pBtn.onclick=()=>practiceDrillForTech(tech);
+    }
+
+    if(Array.isArray(tech.references)&&tech.references.length){
+      const rWrap=text('div','',card,'ref-links');
+      for(const ref of tech.references){
+        if(!ref?.url||!String(ref.url).startsWith('https://'))continue;
+        const a=text('a','📖 '+(ref.title||ref.url)+' ↗',rWrap,'ref-link');
+        a.href=ref.url;a.target='_blank';a.rel='noopener';
+      }
+    }
+  }
+}
+
 function showFeedback(){
   const out=$('feedback');out.replaceChildren();
   const attempts=(data?.record?.practice||[]).filter(item=>item.questionId===selected?.id&&item.planId===data.record.planId).slice().reverse();
@@ -54,11 +320,14 @@ function choose(question){
   $('answer').value=drafts.get(question.id)||'';showFeedback();controls();
 }
 function render(previousPlan){
-  $('job').textContent=data.job.title+' · '+data.job.company;const record=data.record,plan=record?.plan;
+  $('job').textContent=[data.job.title,data.job.company,data.job.location||data.application?.location].filter(Boolean).join(' · ');
+  renderMatchedApplication();
+  const record=data.record,plan=record?.plan;
   $('empty').hidden=!!plan;$('content').hidden=!plan;$('prepare').textContent=plan?'Prepare a fresh guide':'Prepare for this interview';
   if(!plan){controls();return;}
   $('saved').textContent='Prepared '+new Date(record.preparedAt).toLocaleString();$('focus').textContent=plan.focus;
-  const url=new URL(record.job.url,location.origin);if(url.protocol==='https:'){$('employer').href=url.href;$('employer').hidden=false;}
+  try{const url=new URL(record.job.url,location.origin);if(url.protocol==='https:'){$('employer').href=url.href;$('employer').hidden=false;}}catch{}
+  renderTechnologies();
   list($('askEmployer'),plan.askEmployer);list($('checklist'),plan.checklist);
   const history=(record.practice||[]).filter(item=>item.planId!==record.planId);$('history').hidden=!history.length;$('historyItems').replaceChildren();
   for(const item of history.slice().reverse()){const box=text('details','',$('historyItems'));text('summary',item.question||'Earlier practice',box);text('p',new Date(item.at).toLocaleString(),box,'hint');text('blockquote',item.answer,box);text('p',item.feedback.summary,box);list(text('ul','',box),item.feedback.improvements);}
@@ -78,7 +347,7 @@ async function load(){
   finally{reading=false;controls();}
 }
 async function start(kind){
-  $('error').textContent='';const requestId=crypto.randomUUID();pending=requestId;idleReads=0;controls();$('status').textContent=kind==='prepare'?'Preparing questions and experience references…':'Reviewing your answer…';
+  $('error').textContent='';const requestId=crypto.randomUUID();pending=requestId;idleReads=0;controls();$('status').textContent=kind==='prepare'?'Preparing technology study guide, questions, and experience references…':'Reviewing your answer…';
   try{const body={requestId};if(kind==='practice'){body.questionId=selected.id;body.answer=$('answer').value;body.planId=data.record.planId;if(!body.answer.trim())throw Error('Enter your practice answer first.');}
     const response=await fetch(endpoint+'/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),result=await response.json();if(!response.ok)throw Error(result.error||'Could not start the coach.');
     clearTimeout(timer);timer=setTimeout(load,1500);

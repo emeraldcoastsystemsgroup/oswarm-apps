@@ -208,28 +208,28 @@ test('routes & feeds: 60d stays visible, 61d excluded from matches/saved/queue/s
 
   const saved = (await callRoute('GET', '/jobs?status=saved&per=50')).json;
   const savedIds = saved.jobs.map((j) => j.id);
-  assert.ok(savedIds.includes(201) && savedIds.includes(205), 'day 60 and day 12 stay in Saved');
+  assert.ok(savedIds.includes(201) && !savedIds.includes(205), 'day 60 unbuilt job stays in Saved while generated job 205 moved to Prepared');
   assert.ok(!savedIds.includes(202) && !savedIds.includes(203) && !savedIds.includes(207), 'day 61 jobs excluded from Saved');
 
-  const day12 = saved.jobs.find((j) => j.id === 205);
-  assert.equal(day12.posted_age_days, 12);
-  assert.equal(day12.posted_age_label, 'posted 12 days ago');
-  assert.ok(day12.prepared_at, 'prepared_at attached from generated_at/receipt');
-  assert.ok(day12.resume_generated_at, 'resume_generated_at preserved alongside prepared_at');
-  assert.equal(day12.cover_stale_day, false, 'earlier-day cover letter never flags packet stale');
   const day60 = saved.jobs.find((j) => j.id === 201);
   assert.equal(day60.prepared_at, null);
   assert.equal(day60.cover_stale_day, false);
 
   const queue = (await callRoute('GET', '/jobs?status=queue&current=1&per=50')).json;
-  assert.deepEqual(queue.jobs.map((j) => j.id), [205], 'day 61 queued job 207 excluded from Getting ready');
+  assert.deepEqual(queue.jobs.map((j) => j.id), [205], 'day 61 queued job 207 excluded from Prepared');
+  const day12 = queue.jobs.find((j) => j.id === 205);
+  assert.equal(day12.posted_age_days, 12);
+  assert.equal(day12.posted_age_label, 'posted 12 days ago');
+  assert.ok(day12.prepared_at, 'prepared_at attached from generated_at/receipt');
+  assert.ok(day12.resume_generated_at, 'resume_generated_at preserved alongside prepared_at');
+  assert.equal(day12.cover_stale_day, false, 'earlier-day cover letter never flags packet stale');
 
   const tracked = (await callRoute('GET', '/jobs?status=tracked&per=50')).json;
   assert.deepEqual(tracked.jobs.map((j) => j.id), [204], '90-day applied job stays visible in Applications');
 
   const stats = (await callRoute('GET', '/jobs/stats')).json;
-  assert.equal(stats.saved, 2, 'only non-archived saved jobs counted (201, 205)');
-  assert.equal(stats.queued, 1, 'only non-archived queued job counted (205)');
+  assert.equal(stats.saved, 1, 'only non-archived unbuilt saved job counted (201)');
+  assert.equal(stats.queued, 1, 'only non-archived prepared job counted (205)');
   assert.equal(stats.tracked, 1, '90-day applied job stays counted in tracked');
   assert.equal(stats.matches, 2, 'countNewMatches excludes >60d jobs');
 

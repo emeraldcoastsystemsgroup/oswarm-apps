@@ -18,6 +18,7 @@
  * 13 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7: withAnswers() leaves out the decline wordings an approval made before 1.80.7 carried in its site's rules (the kernel chose one for every self-identification question the person had not answered), so Fill in several approves such a job again without them before its first start; a task with none keeps its rules object, and its digest. Red on 1.80.5.
  * 14 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39: a start refused after Go on published the next attempt is answered 200 {ok:false, refused:true}, so the host keeps the attempt (the kernel drops a request's writes at 400 and above).
  * 15 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: assert resume-rtf attachment beside resume-docx/resume-pdf/cover-pdf, tailored résumé bullets in role deliverables, recorded role.location in typed roles and Workday Work Experience rules, and task.skills in the frozen task.
+ * 16 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: Workday profile declares `mail: ["myworkday.com"]` (kept out of `task.rules` and added to `task.assist.mailCodes.senders`).
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -68,7 +69,8 @@ test('the packet carries this job’s parse résumé from the real docx_resume.p
   assert.equal(sha(word), input.task.documents[0].sha256);
   assert.equal(sha(word), sha(direct.bytes));
   assert.equal(Buffer.from(input.task.documents[1].base64, 'base64').subarray(0, 5).toString(), '%PDF-');
-  assert.deepEqual(input.task.rules, JSON.parse(fs.readFileSync(new URL('../lib/apply-profiles/workday.json', import.meta.url), 'utf8')));
+  const { mail: _workdayMail, ...expectedWorkdayRules } = JSON.parse(fs.readFileSync(new URL('../lib/apply-profiles/workday.json', import.meta.url), 'utf8'));
+  assert.deepEqual(input.task.rules, expectedWorkdayRules);
   assert.ok(Date.parse(approved.body.run.expiresAt) - Date.now() > 23.9 * 3600 * 1000, 'the approval lasts 24 hours');
 });
 
@@ -272,12 +274,12 @@ test('the Attestations switches ride in the packet under the approval digest; a 
 test('the switches the kernel acts on ride in the packet as task.assist under the approval digest; every switch off sends none; a later change does not reach that run', async () => {
   const dana = h.person('dana-assist'), read = async () => (await h.call('GET', '/saved-answers', null, dana.sub)).body;
   const set = async (help) => assert.equal((await h.call('POST', '/saved-answers', { revision: (await read()).revision, help }, dana.sub)).code, 200);
-  const mail = { route: '/api/career-hunter/apply-code', senders: ['myworkdayjobs.com'] };
+  const mail = { route: '/api/career-hunter/apply-code', senders: ['myworkdayjobs.com', 'myworkday.com'] };
   const on = (await h.call('GET', '/apply-review/7', null, dana.sub)).body;
   assert.deepEqual(on.assist, { signIn: true, createAccount: true, mailCodes: mail }, 'on unless he switched one off, and only what the kernel acts on');
   assert.deepEqual(on.assistLines.slice(0, 2), ['Career remembers nothing about this employer’s site.', 'Career does not look at pictures of the page before moving on.'], 'neither is available yet');
   assert.equal(on.assistLines.length, 6);
-  assert.match(on.assistLines[4], /from myworkdayjobs\.com\) and types the code\. It reads nothing else\./);
+  assert.match(on.assistLines[4], /from myworkdayjobs\.com or myworkday\.com\) and types the code\. It reads nothing else\./);
   assert.equal(on.assistLines[5], 'A “verify you are human” check is always yours. Career never solves or skips one.');
   assert.equal(on.handsLine, 'Career never sees or types a password. A verification code the site emails you is the only code Career types. When the site asks you to sign in, Chrome fills the login it saved and Career presses Sign in; with no saved login, Career waits for you in that window. A question nothing you recorded answers comes to you as a card.');
   // Every switch off: no assist at all, and the task is the task before the switches.

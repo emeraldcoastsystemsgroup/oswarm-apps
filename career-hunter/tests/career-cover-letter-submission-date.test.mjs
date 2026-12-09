@@ -448,7 +448,7 @@ async function assertChromiumPacketDates(page, label) {
   assert.match(await page.locator('#sendPacketDates').innerText(), /Résumé generated Dec 4, 2026 · Cover letter dated Dec 5, 2026/);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${label} Step 3 Send zero overflow`);
 
-  await page.locator('#sendAssist').getByRole('button', { name: 'Fill it in on my Chrome' }).click();
+  await page.locator('#sendAssist').getByRole('button', { name: 'Submit with Chrome' }).click();
   await page.getByRole('heading', { name: 'Approve Career filling in this form' }).waitFor();
   assert.match(await page.locator('#assistPacketDates').innerText(), /Résumé generated Dec 4, 2026 · Cover letter dated December 5, 2026/);
   assert.equal(await page.locator('#assistRewrite').count(), 0, 'zero forced Regenerate gate');

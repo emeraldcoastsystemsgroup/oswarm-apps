@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: Enrich GET /interview/:postingId with matched email updates, submitted résumé summary/skills/claims metadata, and application status/document links for the active interview training workflow.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Read the complete objective listing for the employer-cache binding while preserving the interview response shape.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Check interview freshness against the same exact private employer context used by the engine.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Serve original-owner interview preparation and practice through bounded background engine runs and the same UI/Jarvis routes, with source freshness checks.
@@ -13,11 +14,42 @@ const {runCareerCliAsync}=require('../routes/career-engine-dispatch');
 const {rejectEngineStart}=require('../routes/career-engine-response');
 const {nativeRunInProgress}=require('../routes/career-engine-runner');
 const {applyJobContext}=require('./career-job-context');
+const emailUpdates=require('./career-email-updates');
 const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 function job(sub,id){
   const db=openUserDb(sub);if(!db)return null;
-  try{const row=db.prepare(`SELECT p.*,c.name AS company FROM corpus.postings_corpus p
-    JOIN corpus.companies c ON c.id=p.company_id WHERE p.id=?`).get(id);return row?applyJobContext(userPaths(sub).userDir,row):null;}finally{db.close();}
+  try{
+    const hasSignals=!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='user_signals'").get();
+    const row=hasSignals
+      ?db.prepare(`SELECT p.*,c.name AS company,s.status AS user_status,s.applied_at,s.interview_at
+        FROM corpus.postings_corpus p JOIN corpus.companies c ON c.id=p.company_id
+        LEFT JOIN user_signals s ON s.posting_id=p.id WHERE p.id=?`).get(id)
+      :db.prepare(`SELECT p.*,c.name AS company
+        FROM corpus.postings_corpus p JOIN corpus.companies c ON c.id=p.company_id WHERE p.id=?`).get(id);
+    return row?applyJobContext(userPaths(sub).userDir,row):null;
+  }finally{db.close();}
+}
+function readSubmittedPacket(dir,id){
+  const appsDir=path.join(dir,'applications');
+  if(!fs.existsSync(appsDir))return null;
+  let folderName=null;
+  try{folderName=fs.readdirSync(appsDir).filter(name=>name.endsWith('__'+id)).sort().at(-1)||null;}catch{return null;}
+  if(!folderName)return null;
+  const appFile=resolveContainedRegularFile(path.join(appsDir,folderName,'application.json'),dir);
+  if(!appFile)return null;
+  try{
+    const raw=JSON.parse(fs.readFileSync(appFile,'utf8')),gen=raw?.generated?.resume||{};
+    const removed=Array.from(new Set((raw?.claims_check?.problems||[]).filter(p=>p?.action==='removed'&&p?.claim).map(p=>String(p.claim).trim()))).slice(0,10);
+    let submittedAt=null,submissionProof=null;
+    const recFile=resolveContainedRegularFile(path.join(appsDir,folderName,'apply-receipt.json'),dir);
+    if(recFile){
+      const rec=JSON.parse(fs.readFileSync(recFile,'utf8')),last=Array.isArray(rec?.attempts)?rec.attempts.at(-1):null;
+      submittedAt=last?.endedAt||null;submissionProof=last?.reason||null;
+    }
+    return {headline:String(gen.headline||'').slice(0,300),summary:String(gen.summary||'').slice(0,1200),
+      skills:Array.isArray(gen.skills)?gen.skills.map(s=>String(s).trim()).filter(Boolean).slice(0,12):[],
+      claimsRemoved:removed,submittedAt,submissionProof};
+  }catch{return null;}
 }
 function read(dir,id){
   const lexical=path.join(dir,'interviews',id+'.json');
@@ -50,8 +82,25 @@ function createCareerInterviewRoutes(ctx){
   router.get('/interview',createCareerToolFileHandler('career-interview.html'));
   router.get('/interview/:postingId',run(async(_req,res,_sub,id,current,dir)=>{
     const record=read(dir,id);
-    res.json({job:{postingId:id,title:current.title,company:current.company},record,
-      stale:stale(dir,record,current),processing:!!await nativeRunInProgress()});
+    let updates=[];
+    try{updates=emailUpdates.decorate(emailUpdates.read(dir),{id}).emailUpdates||[];}catch{updates=[];}
+    const packet=readSubmittedPacket(dir,id)||record?.plan?.submittedApplication||null;
+    res.json({
+      job:{postingId:id,title:current.title,company:current.company},
+      application:{
+        ...(packet||{skills:[],claimsRemoved:[]}),
+        location:current.location||'',
+        atsJobId:current.ats_job_id||'',
+        status:current.user_status||null,
+        appliedAt:current.applied_at||null,
+        interviewAt:current.interview_at||null,
+        hasSubmittedResume:Boolean(packet),
+        emailUpdates:updates,
+        applicationUrl:'/api/career-hunter/board-native?application='+id,
+        submittedDocsUrl:'/api/career-hunter/board-native?application='+id+'&docs=1',
+        resumePreviewUrl:'/api/career-hunter/resume?id='+id+'&kind=resume&submitted=1',
+      },
+      record,stale:stale(dir,record,current),processing:!!await nativeRunInProgress()});
   }));
   const start=operation=>run(async(req,res,sub,id)=>{
     const input=req.body||{},allowed=operation==='practice'?['postingId','requestId','questionId','answer','planId']:['postingId','requestId'];

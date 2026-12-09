@@ -3,10 +3,21 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.79.0, Answers to review: when questions only the person can answer hold up their jobs (tools/career-answers-review.js read), the list opens with Answers to review and its count, saying how many questions hold up how many jobs; a job that waits on one leads with Answer the question (a 44px link to that page) and says what to do in those words, its other buttons beside it. With none, the tab is as it was.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0, Apply for me: a saved job Apply for me left out reads Not applied with its reason under What went wrong and its next step, with Open the job; a record of Apply for me that cannot be read is named like the others, and so is the record of the check of a job's documents against the person's record.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.5: add persistent Pin to top ([data-dg-pin]) on Didn't go through rows, sorting pinned jobs first until unpinned, and add 1-click RTF, Autofill RTF, Word (.docx), and PDF download links right on failed job rows that have prepared documents.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: add 1-click `Mark as submitted` (`data-dg-applied`) on Failed rows so manually submitted jobs create an Application record, archive their packet, and leave Failed immediately; restructure Failed cards with a clean top header + single-row toolbar (compact `📌` icon button inline with actions), full-width body with inline badge callouts, and `Autofill DOCX` downloads.
  */
 (()=>{'use strict';
  const API='/api/career-hunter',BOARD=API+'/board-native',FRESH_MS=3000,REVIEW=API+'/answers-to-review-ui';
  const BUTTON={'go-on':'Go on','approve-again':'Approve again'};
+ const ICON={
+  answer:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 3.5"/><circle cx="12" cy="15.5" r=".7" fill="currentColor"/></svg>',
+  'approve-again':'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>',
+  'go-on':'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
+  job:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>',
+  req:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+  submitted:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+  archive:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
+ };
+ const safeHttpUrl=raw=>{if(typeof raw!=='string'||!/\S/.test(raw))return '';try{const u=new URL(raw.trim());return u.protocol==='http:'||u.protocol==='https:'?u.href:'';}catch{return '';}};
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  let reading=null,last=null;
  /**
@@ -32,17 +43,43 @@
  function ensurePinStyles(){
   if(document.getElementById('dgPinStyle'))return;
   const s=document.createElement('style');s.id='dgPinStyle';
-  s.textContent='.dg-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}'
-   +'.pin-toggle{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;min-height:30px;padding:3px 9px;border-radius:999px;border:1px solid var(--ds-line-control,rgba(128,128,128,.32));background:transparent;color:var(--ds-ink-2,var(--muted));font-size:12px;font-weight:600;line-height:16px;cursor:pointer}'
-   +'.pin-toggle[aria-pressed="true"]{background:color-mix(in srgb,var(--ds-accent,#2563eb) 14%,transparent);border-color:var(--ds-accent,#2563eb);color:var(--ds-accent,#2563eb)}'
-   +'.dg-files{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:6px 0 0;font-size:13px;line-height:20px}'
-   +'.dg-files a{display:inline-flex;align-items:center;min-height:28px;padding:2px 8px;border-radius:6px;border:1px solid var(--ds-line-control,rgba(128,128,128,.32));text-decoration:none;font-weight:600}'
-   +'@media(max-width:640px){.pin-toggle,.dg-files a{min-height:44px;padding:6px 12px}}';
+  s.textContent='.job-row.dg-row{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:14px 18px;margin:0 0 10px;border:1px solid var(--ds-edge,var(--line));border-radius:14px;background:var(--ds-surface,var(--panel))}'
+   +'.job-row.dg-row[data-pinned="true"]{border-color:color-mix(in srgb,var(--ds-accent,var(--accent)) 45%,var(--ds-edge,var(--line)))}'
+   +'.job-row.dg-row[data-submitted="true"],.job-row.dg-row[data-archived="true"]{opacity:.45;background:color-mix(in srgb,var(--ds-surface-2,var(--panel2)) 55%,var(--ds-surface,var(--panel)));border-color:var(--ds-hairline,var(--line))}'
+   +'.job-row.dg-row:is([data-submitted="true"],[data-archived="true"]) :is(.dg-title,.job-company,.dg-what,.dg-next){color:var(--ds-ink-2,var(--muted))}'
+   +'.dg-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}'
+   +'.dg-title-block{flex:1 1 auto;min-width:0}'
+   +'.dg-row .dg-title{display:inline-block;min-height:0;font-size:16px;font-weight:700;line-height:22px}'
+   +'.dg-sub{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:3px 0 0}'
+   +'.dg-sub .job-company{margin:0;font-size:14px;font-weight:600;line-height:20px;color:var(--ds-ink,var(--text))}'
+   +'.dg-sub .meta{gap:4px 10px;font-size:12px;line-height:18px}'
+   +'.dg-row .row-actions{display:flex;flex:0 0 auto;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:8px;max-width:none}'
+   +'.dg-row .row-actions .btn.dg-icon-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border-radius:10px;white-space:nowrap}'
+   +'.dg-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}'
+   +'.dg-row .pin-toggle,.dg-row .dg-archive-toggle{display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border-radius:10px;border:1px solid var(--ds-line-control,var(--line));background:var(--ds-surface-2,var(--panel));color:var(--ds-ink-2,var(--muted));font-size:16px;line-height:1;cursor:pointer}'
+   +'.dg-row .pin-toggle:hover{border-color:var(--accent)}'
+   +'.dg-row .dg-archive-toggle:hover{border-color:var(--ds-bad,var(--status-error));color:var(--ds-bad,var(--status-error))}'
+   +'.dg-row .pin-toggle[aria-pressed="true"]{background:color-mix(in srgb,var(--ds-accent,var(--accent)) 16%,var(--ds-surface,var(--panel)));border-color:var(--ds-accent,var(--accent));color:var(--ds-accent,var(--accent))}'
+   +'.dg-body{display:flex;flex-direction:column;gap:6px;min-width:0}'
+   +'.dg-row .dg-what,.dg-row .dg-next{margin:0;font-size:14px;line-height:20px;max-width:none;overflow-wrap:break-word;color:var(--ds-ink,var(--text))}'
+   +'.dg-row .dg-next{color:var(--ds-ink-2,var(--muted))}'
+   +'.dg-row .dg-what b,.dg-row .dg-next b{display:inline-block;margin:0 6px 0 0;padding:1px 8px;border-radius:6px;font-size:12px;font-weight:700;line-height:18px;vertical-align:baseline}'
+   +'.dg-row .dg-what b{background:color-mix(in srgb,var(--ds-bad,var(--status-error)) 14%,var(--ds-surface,var(--panel)));color:var(--ds-bad,var(--status-error))}'
+   +'.dg-row .dg-next b{background:var(--ds-surface-2,var(--panel2));color:var(--ds-ink,var(--text))}'
+   +'.dg-files{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:2px 0 0;padding:8px 0 0;border-top:1px solid color-mix(in srgb,var(--ds-edge,var(--line)) 60%,transparent);font-size:12px;line-height:18px;color:var(--ds-ink-2,var(--muted))}'
+   +'.dg-files a{display:inline-flex;align-items:center;min-height:28px;padding:2px 10px;border-radius:6px;border:1px solid var(--ds-line-control,var(--line));background:var(--ds-surface-2,var(--panel));color:var(--ds-ink,var(--text));text-decoration:none;font-size:12px;font-weight:600}'
+   +'.dg-files a:hover{border-color:var(--accent)}'
+   +'@media(max-width:960px){.dg-top{flex-direction:column;align-items:stretch;gap:10px}.dg-row .row-actions{flex-wrap:wrap;justify-content:flex-start}}'
+   +'@media(pointer:coarse),(max-width:640px){.dg-row .dg-title{display:inline-flex;align-items:center;min-height:44px}.dg-files a{min-height:44px;padding:6px 12px}}';
   (document.head||document.documentElement).append(s);
  }
  function pinButtonMarkup(item){
-  const id=Number(item.postingId),pinned=item.pinned===true,title=String(item.title||'Application').trim()||'Application';
-  return `<button type="button" class="pin-toggle" data-dg-pin="${id}" aria-pressed="${pinned}" aria-label="${esc((pinned?'Unpin ':'Pin to top: ')+title)}" title="${pinned?'Pinned to top — click to unpin':'Pin to top of lists'}">${pinned?'📌 Pinned':'📌 Pin'}</button>`;
+  const id=Number(item.postingId),pinned=item.pinned===true,inactive=item.sessionSubmitted===true||item.sessionArchived===true,title=String(item.title||'Application').trim()||'Application';
+  return `<button type="button" class="pin-toggle" data-dg-pin="${id}" aria-pressed="${pinned}"${inactive?' disabled':''} aria-label="${esc((pinned?'Unpin ':'Pin to top: ')+title)}" title="${pinned?'Pinned to top — click to unpin':'Pin to top of lists'}">📌</button>`;
+ }
+ function archiveButtonMarkup(item,name){
+  const id=Number(item.postingId),arch=item.sessionArchived===true,sub=item.sessionSubmitted===true;
+  return `<button type="button" class="dg-archive-toggle" data-dg-archive="${id}"${arch||sub?' disabled aria-disabled="true"':''} title="${arch?'Archived — résumé files removed':'Remove & archive — delete résumé files and move to History'}" aria-label="${esc((arch?'Archived: ':'Remove and archive: ')+name)}">${ICON.archive}</button>`;
  }
  /**
   * @description One job's row: title (to its page), company, site, when it ended, what went wrong, what to do next and its buttons.
@@ -51,26 +88,34 @@
   * @param {object} item An item of GET /didnt-go-through. @param {string[]} [asked] The questions this job waits on. @returns {string} Markup.
   */
  function fileStripMarkup(item){
+  if(item.sessionArchived)return '';
   const id=Number(item.postingId),hasRes=Boolean(item.job?.has_resume),hasCov=Boolean(item.job?.has_cover);
-  if(!hasRes&&!hasCov)return '';
+  const regenChip=`<a href="${jobHref(id)}&amp;step=tailor" data-dg-tailor="${id}" data-career-tool="career-submissions" title="Open step 1 · Tailor to regenerate résumé &amp; cover letter">↻ Tailor / Regenerate</a>`;
+  if(!hasRes&&!hasCov)return `<p class="dg-files" data-dg-files="${id}">${regenChip}</p>`;
   const safe=v=>String(v??'').replace(/[\u0000-\u001f\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,70);
-  const base=[safe(item.company)||'Employer',safe(item.title)||'Job','Job '+id].join(' - ');
+  const base=[safe(item.company)||'Employer',safe(item.req)||('Job '+id),safe(item.title)||'Job'].join(' - ');
   const dl=(kind,fmt,label,doc)=>`<a href="${API}/resume?id=${id}&amp;kind=${kind}&amp;format=${fmt}" download="${esc(base+' - '+doc+'.'+fmt)}" data-dg-dl="${kind}:${fmt}">${label}</a>`;
-  const resLinks=hasRes?`<b>Résumé:</b> ${dl('resume','rtf','RTF','Resume')} ${dl('parse','rtf','Autofill RTF','Resume (for upload)')} ${dl('resume','docx','Word (.docx)','Resume')} ${dl('resume','pdf','PDF','Resume')}`:'';
+  const resLinks=hasRes?`<b>Résumé:</b> ${dl('parse','docx','Autofill DOCX','Resume (for upload)')} ${dl('resume','docx','Word (.docx)','Resume')} ${dl('resume','rtf','RTF','Resume')} ${dl('resume','pdf','PDF','Resume')}`:'';
   const covLinks=hasCov?`${hasRes?' · ':''}<b>Cover:</b> ${dl('cover','rtf','RTF','Cover Letter')} ${dl('cover','docx','Word','Cover Letter')} ${dl('cover','pdf','PDF','Cover Letter')}`:'';
-  return `<p class="dg-files" data-dg-files="${id}">${resLinks}${covLinks}</p>`;
+  return `<p class="dg-files" data-dg-files="${id}">${resLinks}${covLinks} · ${regenChip}</p>`;
  }
  function row(item,asked=[]){
-  const id=Number(item.postingId),place=[item.site,item.host].filter(Boolean).join(' · '),at=when(item.endedAt),name=`${item.title||'this job'} at ${item.company||'this employer'}`,ask=asked.length>0;
-  const answer=ask?`<a class="btn primary" href="${REVIEW}" data-dg-review="${id}">Answer the question</a>`:'';
-  const main=BUTTON[item.action]?`<button type="button" class="btn${ask?'':' primary'}" data-dg-act="${esc(item.action)}" data-dg-job="${id}">${BUTTON[item.action]}</button>`:'';
-  const open=`<a class="btn${item.action==='open'&&!ask?' primary':''}" href="${jobHref(id)}" data-career-tool="career-submissions" aria-label="Open the job: ${esc(name)}">Open the job</a>`;
-  const next=ask?`Answer “${asked[0]}”${asked.length>1?` and ${asked.length-1} more`:''} on Answers to review: Career keeps your answer and puts this job back in Fill in several by itself.`:item.next;
-  return `<article class="job-row dg-row" data-job-id="dg-${id}" data-dg-row="${id}" data-dg-from="${esc(item.from)}"${item.pinned===true?' data-pinned="true"':''}><div class="summary">`
-   +`<div class="dg-head"><a class="job-title dg-title" href="${jobHref(id)}" data-career-tool="career-submissions">${esc(item.title||'Application')}</a>${pinButtonMarkup(item)}</div><p class="job-company muted">${esc(item.company)}</p>`
-   +`<div class="meta">${place?`<span class="dg-site">${esc(place)}</span>`:''}${at?`<span>Ended <time datetime="${esc(item.endedAt)}">${esc(at)}</time></span>`:''}</div>`
-   +`<p class="dg-what"><b>What went wrong</b>${esc(item.what)}</p>${next?`<p class="dg-next"><b>What to do next</b>${esc(next)}</p>`:''}${fileStripMarkup(item)}`
-   +`</div><div class="row-actions">${answer}${main}${open}</div></article>`;
+  const id=Number(item.postingId),place=[item.site,item.host].filter(Boolean).join(' · '),at=when(item.endedAt),name=`${item.title||'this job'} at ${item.company||'this employer'}`,ask=asked.length>0,sub=item.sessionSubmitted===true,arch=item.sessionArchived===true,done=sub||arch;
+  const reqUrl=window.CareerJobActions?.employerUrl?window.CareerJobActions.employerUrl(item.url):safeHttpUrl(item.url);
+  const answer=!done&&ask?`<a class="btn primary dg-icon-btn" href="${REVIEW}" data-dg-review="${id}" title="Answer the question" aria-label="Answer the question">${ICON.answer}<span class="dg-sr">Answer the question</span></a>`:'';
+  const actTitle=item.action==='go-on'?'Go on — resume on your Chrome':'Approve again — queue on your Chrome';
+  const main=BUTTON[item.action]?`<button type="button" class="btn${ask||done?'':' primary'} dg-icon-btn" data-dg-act="${esc(item.action)}" data-dg-job="${id}"${done?' disabled aria-disabled="true"':''} title="${actTitle}" aria-label="${BUTTON[item.action]}">${ICON[item.action]}<span class="dg-sr">${BUTTON[item.action]}</span></button>`:'';
+  const openJob=arch?`<button type="button" class="btn dg-icon-btn" data-dg-open-job="${id}" disabled aria-disabled="true" title="Archived — packet removed">${ICON.job}<span class="dg-sr">Open the job</span></button>`
+   :`<a class="btn${!done&&item.action==='open'&&!ask?' primary':''} dg-icon-btn" href="${jobHref(id)}" data-dg-open-job="${id}" data-career-tool="career-submissions" title="Open job in Career" aria-label="Open the job: ${esc(name)}">${ICON.job}<span class="dg-sr">Open the job</span></a>`;
+  const openReq=reqUrl?`<a class="btn dg-icon-btn" href="${esc(reqUrl)}" target="_blank" rel="noopener" data-dg-open-req="${id}" title="Open employer requisition in new tab" aria-label="Open requisition: ${esc(name)}">${ICON.req}<span class="dg-sr">Open req</span></a>`:'';
+  const markSub=sub?`<button type="button" class="btn dg-icon-btn" data-dg-applied="${id}" disabled aria-disabled="true" title="Submitted — archived to Applications" aria-label="Submitted: ${esc(name)}">${ICON.submitted}<span class="dg-sr">Submitted</span></button>`
+   :`<button type="button" class="btn dg-icon-btn" data-dg-applied="${id}"${arch?' disabled aria-disabled="true"':''} title="Mark as submitted" aria-label="Mark as submitted: ${esc(name)}">${ICON.submitted}<span class="dg-sr">Mark as submitted</span></button>`;
+  const next=arch?'Archived and removed — résumé files deleted; record kept in History.':sub?'Marked as submitted and archived to Applications.':(ask?`Answer “${asked[0]}”${asked.length>1?` and ${asked.length-1} more`:''} on Answers to review: Career keeps your answer and puts this job back in your Chrome queue by itself.`:item.next);
+  return `<article class="job-row dg-row" data-job-id="dg-${id}" data-dg-row="${id}" data-dg-from="${esc(item.from)}"${item.pinned===true?' data-pinned="true"':''}${sub?' data-submitted="true"':''}${arch?' data-archived="true"':''}>`
+   +`<div class="dg-top"><div class="dg-title-block"><a class="job-title dg-title" href="${jobHref(id)}" data-career-tool="career-submissions">${esc(item.title||'Application')}</a>`
+   +`<div class="dg-sub"><p class="job-company muted">${esc(item.company)}</p><div class="meta">${place?`<span class="dg-site">${esc(place)}</span>`:''}${at?`<span>Ended <time datetime="${esc(item.endedAt)}">${esc(at)}</time></span>`:''}</div></div></div>`
+   +`<div class="row-actions">${pinButtonMarkup(item)}${answer}${main}${openJob}${openReq}${markSub}${archiveButtonMarkup(item,name)}</div></div>`
+   +`<div class="dg-body"><p class="dg-what"><b>What went wrong</b> ${esc(item.what)}</p>${next?`<p class="dg-next"><b>What to do next</b> ${esc(next)}</p>`:''}${fileStripMarkup(item)}</div></article>`;
  }
  /**
   * @description The entry to Answers to review, with its count, when questions only the person can answer hold up jobs.
@@ -79,14 +124,14 @@
  function reviewEntry(review){
   const n=Number(review?.count)||0,jobs=Number(review?.jobs)||0;if(n<1)return '';
   return `<div class="dg-review" role="note"><a class="dg-review-link" href="${REVIEW}">Answers to review <span class="dg-review-n" aria-label="${n} waiting">${n}</span></a>`
-   +`<p>${n===1?'One question':n+' questions'} only you can answer ${n===1?'holds':'hold'} up ${jobs===1?'one job':jobs+' jobs'}. Approve each answer once and the jobs go back in Fill in several by themselves.</p></div>`;
+   +`<p>${n===1?'One question':n+' questions'} only you can answer ${n===1?'holds':'hold'} up ${jobs===1?'one job':jobs+' jobs'}. Approve each answer once and the jobs go back in your Chrome queue by themselves.</p></div>`;
  }
  /** @description The questions only the person can answer, by the job waiting on each; none when that page is not loaded. @returns {Promise<object|null>} */
  async function questions(fresh){try{return window.CareerAnswersReview?await CareerAnswersReview.read({fresh}):null;}catch{return null;}}
  /** @description The questions one job waits on. @param {object|null} review @param {number} id @returns {string[]} */
  const askedOf=(review,id)=>[...(review?.written||[]),...(review?.plain||[])].filter(question=>(question.jobs||[]).some(job=>Number(job.postingId)===id)).map(question=>question.text);
  const EMPTY='<div class="ck-empty dg-empty"><h2>Nothing to fix</h2><p>When Career tries to apply to a job and it is not submitted, the job is listed here with what went wrong and what to do next.</p>'
-  +`<a class="ck-primary" href="${BOARD}?view=queue" data-career-tool="career-submissions">Open Getting ready</a></div>`;
+  +`<a class="ck-primary" href="${BOARD}?view=queue" data-career-tool="career-submissions">Open Prepared</a></div>`;
  const SOURCES={runs:'your applications filled in on your Chrome',queue:'your fill-in queue',documents:'Generate again','apply-for-me':'Apply for me','documents-check':'the check of your documents'};
  /**
   * @description Draw the person's list into `host` and answer its buttons. @param {Element} host The list.
@@ -94,23 +139,35 @@
   * hears the count after each read. @returns {{refresh:Function}}
   */
  function mount(host,options){
-  const status=options.status,say=options.say||(()=>{});let items=[],pressing=false,review=null;
+  const status=options.status,say=options.say||(()=>{});let items=[],pressing=false,review=null,lastData={unread:[]};
+  const submittedInSession=new Map(),archivedInSession=new Map();
+  const activeCount=()=>items.filter(one=>!one.sessionSubmitted&&!one.sessionArchived).length;
   const line=text=>{if(status)status.textContent=text;};
   function failed(error){
    if(!status)return;status.replaceChildren(document.createTextNode(error.message+' '));
    const again=document.createElement('button');again.type='button';again.className='btn';again.textContent='Try again';again.onclick=()=>void refresh(true);status.append(again);
   }
-  function draw(data){
+  function draw(data=lastData){
+   lastData=data||lastData;
    ensurePinStyles();
-   const unread=(data.unread||[]).map(name=>SOURCES[name]).filter(Boolean);
+   const unread=(lastData.unread||[]).map(name=>SOURCES[name]).filter(Boolean);
    const note=unread.length?`<p class="dg-unread" role="note">Career could not read ${esc(unread.join(' or '))} just now, so a job may be missing from this list. Try again in a moment.</p>`:'';
    host.innerHTML=note+reviewEntry(review)+(items.length?items.map(item=>row(item,askedOf(review,Number(item.postingId)))).join(''):EMPTY);
-   line(items.length?`${items.length} shown · newest first`:'');
+   const rem=activeCount();
+   line(items.length?`${rem} shown · newest first`:'');
   }
-  /** @description Read the list again and draw it. @param {boolean} [fresh] @returns {Promise<void>} */
+  /** @description Read the list again and draw it, retaining any cards marked submitted during this session as grayed-out rows. @param {boolean} [fresh] @returns {Promise<void>} */
   async function refresh(fresh=false){
    if(!items.length)line('Reading what did not go through…');host.setAttribute('aria-busy','true');
-   try{const [data,asked]=await Promise.all([read({fresh}),questions(fresh)]);review=asked;items=Array.isArray(data.items)?data.items:[];draw(data);options.onCount?.(items.length);}
+   try{
+    const [data,asked]=await Promise.all([read({fresh}),questions(fresh)]);
+    review=asked;
+    const freshItems=Array.isArray(data.items)?data.items:[],seen=new Set(freshItems.map(one=>Number(one.postingId)));
+    const merged=freshItems.map(one=>archivedInSession.has(Number(one.postingId))?{...one,sessionArchived:true}:submittedInSession.has(Number(one.postingId))?{...one,sessionSubmitted:true}:one);
+    for(const [sid,kept] of submittedInSession)if(!seen.has(sid))merged.splice(Math.min(kept.index,merged.length),0,{...kept.item,sessionSubmitted:true});
+    for(const [aid,kept] of archivedInSession)if(!seen.has(aid))merged.splice(Math.min(kept.index,merged.length),0,{...kept.item,sessionArchived:true});
+    items=merged;draw(data);options.onCount?.(activeCount());
+   }
    catch(error){failed(error);}
    finally{host.setAttribute('aria-busy','false');}
   }
@@ -128,6 +185,11 @@
    const queue=await CareerApplyBatch.confirm([job],{say});
    if(queue)await refresh(true);
   }
+  const busyJobs=new Set();let countRefreshTimer=null;
+  function scheduleCountRefresh(){
+   clearTimeout(countRefreshTimer);
+   countRefreshTimer=setTimeout(()=>{window.CareerNavigation?.refreshCounts?.();window.CareerFrame?.refresh?.();},250);
+  }
   host.addEventListener('click',event=>{
    const pinBtn=event.target.closest?.('button[data-dg-pin]');
    if(pinBtn){
@@ -137,6 +199,36 @@
     CareerJobActions.pin(id,next).then(()=>{say(next?`Pinned ${item.title||'this job'} to top.`:`Unpinned ${item.title||'this job'}.`);return refresh(true);})
      .catch(error=>say('Could not update pin: '+error.message))
      .finally(()=>{if(pinBtn.isConnected)pinBtn.disabled=false;});
+    return;
+   }
+   const archBtn=event.target.closest?.('button[data-dg-archive]');
+   if(archBtn){
+    const idx=items.findIndex(one=>Number(one.postingId)===Number(archBtn.dataset.dgArchive)),item=items[idx];
+    const id=Number(item?.postingId);
+    if(!item||item.sessionArchived||item.sessionSubmitted||archBtn.disabled||busyJobs.has(id))return;
+    busyJobs.add(id);
+    archivedInSession.set(id,{index:idx,item:{...item,sessionArchived:true}});
+    items=items.map((one,i)=>i===idx?{...one,sessionArchived:true}:one);
+    draw();options.onCount?.(activeCount());
+    const doArch=window.CareerJobActions?.archive?(()=>window.CareerJobActions.archive([id],'failed')):(()=>fetch(`${API}/history/archive`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({postingIds:[id],outcome:'failed'})}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);}));
+    doArch().then(()=>{last=null;say(`Archived ${item.title||'Application'} at ${item.company||'employer'} · résumé files deleted and record kept in History.`);scheduleCountRefresh();})
+     .catch(error=>{archivedInSession.delete(id);items=items.map(one=>Number(one.postingId)===id?{...one,sessionArchived:false}:one);draw();options.onCount?.(activeCount());say('Could not archive job: '+error.message);})
+     .finally(()=>{busyJobs.delete(id);});
+    return;
+   }
+   const appliedBtn=event.target.closest?.('button[data-dg-applied]');
+   if(appliedBtn){
+    const idx=items.findIndex(one=>Number(one.postingId)===Number(appliedBtn.dataset.dgApplied)),item=items[idx];
+    const id=Number(item?.postingId);
+    if(!item||item.sessionSubmitted||appliedBtn.disabled||busyJobs.has(id))return;
+    busyJobs.add(id);
+    submittedInSession.set(id,{index:idx,item:{...item,sessionSubmitted:true}});
+    items=items.map((one,i)=>i===idx?{...one,sessionSubmitted:true}:one);
+    draw();options.onCount?.(activeCount());
+    const mark=window.CareerJobActions?.markApplied||((pid)=>fetch(`${API}/jobs/${pid}/status`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'applied'})}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);}));
+    mark(id).then(()=>{last=null;say(`Marked as submitted: ${item.title||'Application'} at ${item.company||'employer'} · archived and moved to Applications.`);scheduleCountRefresh();})
+     .catch(error=>{submittedInSession.delete(id);items=items.map(one=>Number(one.postingId)===id?{...one,sessionSubmitted:false}:one);draw();options.onCount?.(activeCount());say('Could not mark as submitted: '+error.message);})
+     .finally(()=>{busyJobs.delete(id);});
     return;
    }
    const button=event.target.closest?.('button[data-dg-act]');if(!button||pressing)return;

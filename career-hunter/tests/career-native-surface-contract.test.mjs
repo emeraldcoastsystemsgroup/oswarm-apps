@@ -9,6 +9,7 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Await the compiled stats response and retain known pipeline counts when the separate actionable-match scope is unavailable.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Every module script a shipped Career page imports from /static is served by the real route (1.60.8 shipped career-concierge.mjs, which the route refused, so the concierge never loaded); other extensions stay refused.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Job market progress must read the owner's saved and pipeline counts without looking up match preferences.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: verify exclusive Saved vs Prepared/Applied stage counts on minimal user_signals schemas without resume_path.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -45,7 +46,7 @@ function response() {
 test('compiled stats count the actual applied and interview vocabulary in SQLite', async () => {
   nextDb = new DatabaseSync(':memory:');
   nextDb.exec("CREATE TABLE user_signals(posting_id INTEGER PRIMARY KEY,status TEXT); INSERT INTO user_signals(status) VALUES ('applied'), ('applied'), ('interview'), ('offer'), (NULL)");
-  writeFileSync(join(ownerDir,'job-board-state.json'),JSON.stringify({version:1,jobs:{2:{favorite:true}}}));
+  writeFileSync(join(ownerDir,'job-board-state.json'),JSON.stringify({version:1,jobs:{2:{favorite:true},5:{favorite:true}}}));
   const handler = routes(modules.board.registerCareerBoardRoutes).get('/jobs/stats');
   const reply = response();
   handler({ userSub: 'owned-career-fixture' }, reply);
@@ -71,8 +72,8 @@ test('compiled stats count the actual applied and interview vocabulary in SQLite
 
 test('Job market progress counts the owner’s stages without reading matching preferences', async () => {
   nextDb = new DatabaseSync(':memory:');
-  nextDb.exec("CREATE TABLE user_signals(posting_id INTEGER PRIMARY KEY,status TEXT); INSERT INTO user_signals VALUES (2, 'generated'), (3, 'applied'), (4, 'interview')");
-  writeFileSync(join(ownerDir, 'job-board-state.json'), JSON.stringify({ version: 1, jobs: { 2: { favorite: true } } }));
+  nextDb.exec("CREATE TABLE user_signals(posting_id INTEGER PRIMARY KEY,status TEXT); INSERT INTO user_signals VALUES (2, 'generated'), (3, 'applied'), (4, 'interview'), (5, NULL)");
+  writeFileSync(join(ownerDir, 'job-board-state.json'), JSON.stringify({ version: 1, jobs: { 2: { favorite: true }, 5: { favorite: true } } }));
   let preferenceReads = 0;
   const pool = { async query() { preferenceReads += 1; throw new Error('Matching preferences unavailable'); } };
   const handler = routes(modules.board.registerCareerBoardRoutes, pool).get('/jobs/stats');

@@ -10,6 +10,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-CONCURRENT (Roger, 2026-11-25): the kernel's busy answer (409 career_run_in_progress, nothing ran) is no longer a refusal on these pages: the change waits and saves by itself (tools/career-pending-writes.js). The Remove refusal cases now use a refusal of the route's own (the job changed on another screen), so they still prove a refused Remove brings its row back; the phone Pass case proves a Pass answered busy waits, says so and lands once, with Undo then offered.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.69.0: the phone Pass that Career refuses while it is working says so in plain words ("Not passed: Career is working on your account. Try again when it finishes. … is back on top."), not the refusal's code, which is what this case used to wait for. It read the lead card's id from an attribute the card never had, so both reads were empty and equal; it reads the card's own id now, and checks that Undo has nothing to undo and that the Pass was sent once.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.77.6 (the owner, 2026-11-27: "have a new tab that listas the failed aplications and what went wrong"): My jobs' stage row gains Didn’t go through after Getting ready; the expected row follows.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: Saved rows carry `['Prepare application', 'Remove', 'Remove & archive']` actions.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -76,12 +77,12 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     try {
       await page.locator('.job-row[data-job-id="21"]').waitFor();
       const stages = page.getByRole('tablist', { name: 'Application stages' });
-      assert.deepEqual((await stages.locator('a[role=tab]').allTextContents()).map((text) => text.replace(/\d+$/, '')), ['New matches', 'Saved', 'Getting ready', 'Didn’t go through', 'Removed']);
+      assert.deepEqual((await stages.locator('a[role=tab]').allTextContents()).map((text) => text.replace(/\d+$/, '')), ['New matches', 'Saved', 'Prepared', 'Failed', 'Removed']);
       assert.equal(await page.getByText('To approve').count(), 0, 'no stage, tab or link is called To approve');
       assert.deepEqual(await rowsOf(page), [
-        [21, 'Career picked this for you', ['Prepare application', 'Remove']],
-        [1, 'Career picked this for you', ['Prepare application', 'Remove']],
-        [2, null, ['Prepare application', 'Remove']],
+        [21, 'Career picked this for you', ['Prepare application', 'Remove', 'Remove & archive']],
+        [1, 'Career picked this for you', ['Prepare application', 'Remove', 'Remove & archive']],
+        [2, null, ['Prepare application', 'Remove', 'Remove & archive']],
       ], 'picks lead, a pick that is also saved is listed once, and a prepared or drafted pick is not a pick any more');
       assert.equal(await page.evaluate(() => window.__injected), undefined, 'a job title is text');
       assert.equal(await page.locator('#requestState').innerText(), '3 shown', 'the count is what the list shows');
@@ -104,7 +105,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       assert.deepEqual(state.writes, [{ path: '/api/career-hunter/jobs/21/status', body: { status: 'promoted', favorite: true } }], 'the same one write a saved job gets');
       assert.ok(!calls.some((c) => c.path.startsWith('/api/career-hunter/applications/')), 'and no call to the approve, applied or deny routes');
       const kept = await page.evaluate(() => JSON.parse(sessionStorage.getItem('career-move-line') || 'null'));
-      assert.match(kept.text, /^Getting ready: .*Office Manager 21 at Example Co\.$/, 'the move is said on the page the press opens');
+      assert.match(kept.text, /^Prepared: .*Office Manager 21 at Example Co\.$/, 'the move is said on the page the press opens');
     } finally { await context.close(); }
   });
 
@@ -180,8 +181,8 @@ test('a typed search narrows the saved jobs and Career\'s picks stay in the lead
     await page.locator('#q').fill('nurse');
     await page.getByText('No saved jobs match these filters.').waitFor();
     assert.deepEqual(await rowsOf(page), [
-      [21, 'Career picked this for you', ['Prepare application', 'Remove']],
-      [1, 'Career picked this for you', ['Prepare application', 'Remove']],
+      [21, 'Career picked this for you', ['Prepare application', 'Remove', 'Remove & archive']],
+      [1, 'Career picked this for you', ['Prepare application', 'Remove', 'Remove & archive']],
     ], 'a pick is not a filtered result: both picks are still there, and the saved job the search did not match is not');
     assert.equal(await page.getByRole('heading', { name: 'No jobs match these filters' }).count(), 0, 'the page is not an empty state while it shows picks');
     assert.equal(await page.locator('#requestState').innerText(), '2 shown');
@@ -216,7 +217,7 @@ test('the second page of Saved does not repeat Career\'s picks', async () => {
     // The page read its picks when it opened. A second read answers after the first has, so the picks are in hand by then.
     assert.deepEqual(await page.evaluate(async () => (await CareerStages.picks()).map((job) => job.id)), [21, 1], 'there are picks to repeat');
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    assert.deepEqual(await rowsOf(page), [[1, null, ['Prepare application', 'Remove']], [2, null, ['Prepare application', 'Remove']]], 'page 2 is the saved jobs only, each once and none marked as a pick');
+    assert.deepEqual(await rowsOf(page), [[1, null, ['Prepare application', 'Remove', 'Remove & archive']], [2, null, ['Prepare application', 'Remove', 'Remove & archive']]], 'page 2 is the saved jobs only, each once and none marked as a pick');
   } finally { await context.close(); }
 });
 

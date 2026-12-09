@@ -5,6 +5,8 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.80.2 (production, 2026-11-28: an employer's Greenhouse-hosted receipt, "your application has been received!" followed by a "What to Expect" section about the hiring stages, moved its job from applied to interview). Made-up person, employer and role, with the receipt's subject and opening in the words it had and its stages written for this test; receipts in the wording patterns of Lever, Ashby, Workday and SmartRecruiters with stages of their own; real invitations (an invitation to interview, a request to choose a time or share availability, a scheduling link, a calendar invitation with its .ics part, a next step named outside a receipt); a receipt read through the real check and then an invitation two days later. A fixture message may carry other parts whole.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Use generated Gmail-shaped receipts for bounded scanning, thread ancestry, original-owner choices, and the correction of stored interview labels.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.80.37 (production, 2026-12-01 to 2026-12-04: every 15-minute check ended "Unexpected end of JSON input" and asked the same window again; the kernel's log shows the profile answered 200 and the message list 204 with no body). A stand-in Gmail answers through Responses built the way the kernel's egress fetch builds them, keeps only the fields a `fields` mask names, and answers 204 with no body when the mask leaves nothing. Proved: a window whose list is that answer completes, with the status connected and lastSuccessAt at its end; and from the state production is in (a kept window minutes after a lastSuccessAt three days old) the checks that follow file each of six made-up replies once, read no message twice, join their windows without a gap, and stay within the time budget; the test counts the checks the backlog needs. Only a message list with no body is an empty list: a message whose first full read answers with no body is not read, the check fails with words that say the mailbox could not be read and keeps it queued, and the next check files it once and moves its job; a profile with no body fails the same way and never says the mailbox is the wrong one. `empty` names the profile or messages whose first answer has no body.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: auto-pair employer-only submission confirmations 1-to-1 across unacknowledged applications without holding confirmations for manual review, disambiguate specific role titles over generic substring titles, match stripped `(Remote)` / `- E3` qualifiers and `@lmco.com` / `LMCO` employer aliases, and heal stored `needsReview` confirmations via `reconcileConfirmations`.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: match next-round/stage invitations, Teams/Zoom/.ics meeting invitations with DTSTART timestamps, location/program-code disambiguation for employer meeting emails, and automatic promotion of matching recruiter-leads.json entries.
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -160,12 +162,96 @@ test('a SmartRecruiters-hosted confirmation that names the employer and no job i
     assert.equal(mail.match(brightConfirmation(applied(BRIGHT)+offset),jobs)?.postingId??null,linked?22:null,String(offset));
 });
 
-test('two applications at that employer in that hour leave its confirmation for review',()=>{
+test('two applications at that employer in that hour auto-pair each confirmation without manual review',()=>{
   const second={...HARBOR,id:24,title:'Analytics Engineer',applied_at:new Date(applied(HARBOR)+10*MINUTE).toISOString()};
-  const event=mail.match(harborConfirmation(applied(second)+2000),[LANTERN,HARBOR,second,BRIGHT]);
-  assert.equal(event.kind,'acknowledged');assert.equal(event.postingId,null);assert.equal(event.needsReview,true);assert.deepEqual([...event.candidateIds].sort(),[21,24]);
+  const jobs=[LANTERN,HARBOR,second,BRIGHT];
+  const first=mail.match(harborConfirmation(applied(HARBOR)+2000,'harbor-1'),jobs);
+  assert.equal(first.kind,'acknowledged');assert.equal(first.postingId,21);assert.equal(first.needsReview,false);
+  const next=mail.match(harborConfirmation(applied(second)+2000,'harbor-2'),jobs,false,new Set([21]));
+  assert.equal(next.kind,'acknowledged');assert.equal(next.postingId,24);assert.equal(next.needsReview,false);
+  // Even if the first application's receipt arrived slightly after the second was submitted, ackedIds pairs the unacknowledged one.
+  const delayed=mail.match(harborConfirmation(applied(second)+5000,'harbor-delayed'),jobs,false,new Set([24]));
+  assert.equal(delayed.postingId,21);assert.equal(delayed.needsReview,false);
   // An hour and a minute after the first, only the second is in its hour.
   assert.equal(mail.match(harborConfirmation(applied(HARBOR)+61*MINUTE),[HARBOR,second]).postingId,24);
+});
+
+test('specific role titles beat generic substring titles, workplace/level qualifiers strip cleanly, and LMCO matches Lockheed Martin',()=>{
+  const lmBase={company:'Lockheed Martin',status:'applied'};
+  const lmGeneric={...lmBase,id:101,title:'Software Engineer',applied_at:'2026-11-26T18:23:58.000Z'};
+  const lmStaff={...lmBase,id:102,title:'Staff Software Engineer',applied_at:'2026-11-27T23:57:55.000Z'};
+  const lmSenior={...lmBase,id:103,title:'Software Engineer Senior - E3',applied_at:'2026-11-28T10:33:05.000Z'};
+  const lmJobs=[lmGeneric,lmStaff,lmSenior];
+  const staffMail=message('lm-staff','Thank you for applying to Lockheed Martin',Date.parse('2026-11-27T23:57:58Z'),{text:'We received your application for Staff Software Engineer at Lockheed Martin.'});
+  const staffMatch=mail.match(staffMail,lmJobs);
+  assert.equal(staffMatch?.postingId,102);assert.equal(staffMatch?.needsReview,false);
+  const lmcoInvite=message('lm-inv','Interview request: Senior Software Engineer',Date.parse('2026-12-05T15:00:00Z'),{from:'Recruiting <talent@lmco.com>',text:'Hi Roger, we would like to schedule an interview with you for the Senior Software Engineer role at LMCO.'});
+  const invMatch=mail.match(lmcoInvite,lmJobs);
+  assert.equal(invMatch?.kind,'interview');assert.equal(invMatch?.postingId,103);assert.equal(invMatch?.needsReview,false);
+  const remoteJob={id:201,company:'Home Depot',title:'Sr. Software Engineer - Agentic AI & MongoDB (Remote)',status:'applied',applied_at:'2026-12-08T01:29:29.000Z'};
+  const remoteOther={id:202,company:'Home Depot',title:'Software Engineer II - Backend (Remote)',status:'applied',applied_at:'2026-12-08T01:55:30.000Z'};
+  const hdInvite=message('hd-inv','Home Depot Interview Invitation',Date.parse('2026-12-09T14:00:00Z'),{text:'We would like to invite you to interview for Senior Software Engineer - Agentic AI & MongoDB at The Home Depot.'});
+  const hdMatch=mail.match(hdInvite,[remoteJob,remoteOther]);
+  assert.equal(hdMatch?.kind,'interview');assert.equal(hdMatch?.postingId,201);assert.equal(hdMatch?.needsReview,false);
+
+  // SuccessFactors / Lockheed Martin next-round invitation matches Software Engineer Senior - E3 as interview.
+  const sfNextRound=message('lm-sf-1','Lockheed Martin - Req ID: 1234 - Multi-Stage Application Reasonable Accommodations Request',Date.parse('2026-12-07T16:34:36Z'),{
+    from:'LM Talent Acquisition Team <system@successfactors.com>',
+    text:'Dear Roger, Thank you for your interest in Software Engineer Senior - E3 (1234). We have reviewed your qualifications and would like to invite you to complete the next round of application questions.'});
+  const sfMatch=mail.match(sfNextRound,lmJobs);
+  assert.equal(sfMatch?.kind,'interview');assert.equal(sfMatch?.postingId,103);assert.equal(sfMatch?.needsReview,false);
+
+  // Teams / .ics meeting invite from @lmco.com mentioning Hurlburt Field / C-130J disambiguates to posting 103 and extracts DTSTART.
+  const lmWithCtx=lmJobs.map(j=>j.id===103?{...j,location:'Hurlburt Field, FL',description_head:'C-130J and CV-22 Aircrew Training Devices (ATDs) real-time flight simulator software'}:{...j,location:'Virtual Three, CO',description_head:'EADGE-T Tech Refresh'});
+  const icsBody='BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20261210T153000Z\r\nSUMMARY:Lockheed Martin Teams Meeting - Hurlburt Field C-130J Simulator Team\r\nEND:VEVENT\r\nEND:VCALENDAR';
+  const teamsInvite=message('lm-teams-1','Lockheed Martin Teams Meeting - Hurlburt Field C-130J Simulator Team',Date.parse('2026-12-07T19:00:00Z'),{
+    from:'Hiring Manager <manager@lmco.com>',
+    text:'We would like to meet with you regarding our Hurlburt Field C-130J Aircrew Training Devices opening. Join Microsoft Teams Meeting: https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc123/0',
+    parts:[{mimeType:'text/calendar',filename:'invite.ics',body:{data:b64(icsBody)}}]});
+  const teamsMatch=mail.match(teamsInvite,lmWithCtx);
+  assert.equal(teamsMatch?.kind,'interview');assert.equal(teamsMatch?.postingId,103);assert.equal(teamsMatch?.needsReview,false);
+  assert.equal(teamsMatch?.meetingAt,'2026-12-10T15:30:00.000Z');
+});
+
+test('reconcileRecruiterLeads promotes a stored recruiter-leads.json interview invite to application-email-state and bumps status',()=>{
+  const person=store([{id:501,company:'Lockheed Martin',title:'Software Engineer Senior - E3',status:'applied',applied_at:'2026-11-28T10:33:05.000Z'}]);
+  try{
+    writeFileSync(join(person.dir,'recruiter-leads.json'),JSON.stringify({
+      version:1,after:'2026-12-08T05:07:04.165Z',seen:['1a2515b70d18261f'],
+      leads:[{id:'1a2515b70d18261f',source:'mail',label:'E-mail',name:'LM Talent Acquisition Team',email:'system@successfactors.com',firm:'successfactors',
+        subject:'Lockheed Martin - Req ID: 1234 - Multi-Stage Application Reasonable Accommodations Request',
+        link:'https://mail.google.com/mail/u/0/#all/1a2515b70d18261f',
+        preview:'Dear Roger, Thank you for your interest in Software Engineer Senior - E3 (1234). We have reviewed your qualifications and would like to invite you to complete the next round of application questions.',
+        date:'2026-12-07T16:34:36.000Z',state:'new'}]
+    }));
+    const st=mail.read(person.dir);
+    const promoted=mail.reconcileRecruiterLeads(person.dir,person.db,st);
+    assert.equal(promoted,1);
+    assert.equal(person.status(501),'interview');
+    const saved=mail.read(person.dir);
+    assert.equal(saved.events.length,1);
+    assert.equal(saved.events[0].postingId,501);
+    assert.equal(saved.events[0].kind,'interview');
+  }finally{person.close();}
+});
+
+test('reconcileConfirmations auto-heals stored needsReview confirmations while preserving ambiguous interview prompts',()=>{
+  const person=store([{id:301,company:'BAE Systems',title:'ServiceNow Systems Architect',status:'applied',applied_at:'2026-12-05T02:26:42.000Z'}]);
+  try{
+    person.db.prepare("INSERT INTO corpus.postings_corpus(id,company_id,ats_job_id,title,description,active,target_role,remote,state,posted_date)VALUES(302,301,'req-302','Systems Integration Engineer','',1,0,1,'','2026-11-20')").run();
+    person.db.prepare("INSERT INTO user_signals(posting_id,status,applied_at,application_source)VALUES(302,'applied','2026-12-05T02:29:35.000Z','verified-submission')").run();
+    const st={version:1,seen:[],events:[
+      {messageId:'bae-1',threadId:'t-bae',subject:'BAE Systems - Thank you for your application',date:'2026-12-05T02:29:04.000Z',kind:'acknowledged',postingId:null,candidateIds:[302,301],needsReview:true},
+      {messageId:'bae-2',threadId:'t-bae',subject:'BAE Systems - Thank you for your application',date:'2026-12-05T02:31:03.000Z',kind:'acknowledged',postingId:302,candidateIds:[302,301],needsReview:false},
+      {messageId:'bae-int',threadId:'t-int',subject:'A conversation about your application',date:'2026-12-06T15:00:00.000Z',kind:'interview',postingId:null,candidateIds:[301,302],needsReview:true},
+    ]};
+    mail.write(person.dir,st);
+    const healed=mail.reconcileConfirmations(person.dir,person.db,st);
+    assert.equal(healed,1);
+    const after=mail.read(person.dir);
+    assert.equal(after.events[0].postingId,301);assert.equal(after.events[0].needsReview,false);
+    assert.equal(after.events[2].needsReview,true,'genuine ambiguous interview reply stays for user review');
+  }finally{person.close();}
 });
 
 test('a rejection, an interview or an offer that names only the employer is linked to nothing',()=>{
@@ -679,6 +765,8 @@ function masked(data,fields){
  * stage only the records marked `keyword`, and holds no recruiter messages. Each call costs `latency` of the check's
  * clock. `empty` names the profile or messages whose first answer has no body. It records every call (its kind, status
  * and bytes), each window asked and each message read.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: auto-pair employer-only submission confirmations 1-to-1 across unacknowledged applications without holding confirmations for manual review, disambiguate specific role titles over generic substring titles, match stripped `(Remote)` / `- E3` qualifiers and `@lmco.com` / `LMCO` employer aliases, and heal stored `needsReview` confirmations via `reconcileConfirmations`.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: match next-round/stage invitations, Teams/Zoom/.ics meeting invitations with DTSTART timestamps, location/program-code disambiguation for employer meeting emails, and automatic promotion of matching recruiter-leads.json entries.
  */
 function maskedMailbox(records,{latency=0,empty=[]}={}){
   const calls=[],windows=[],reads=[],byId=new Map(records.map(({mail})=>[mail.id,mail])),once=new Set(empty);

@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: update `MOVES.preparing` label to `Prepared` matching the renamed Prepared stage.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Share each permitted press’s words and retained picture across job and activity pages.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Distinguish owner-resolved sent and not-sent outcomes from worker confirmation.
  * -----------------------------------------------------------------------------
@@ -41,7 +42,7 @@
     unverified: 'Career has no record of how this was sent.',
   };
   /** The stages a job can move to, as the line that says so. */
-  var MOVES = { saved: 'Saved', unsaved: 'Unsaved', preparing: 'Getting ready', removed: 'Removed' };
+  var MOVES = { saved: 'Saved', unsaved: 'Unsaved', preparing: 'Prepared', removed: 'Removed' };
 
   /**
    * @description A stored time as a date. The engine writes SQLite's "YYYY-MM-DD HH:MM:SS", which is UTC with no zone;

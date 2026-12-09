@@ -9,6 +9,7 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Judge's report 2026-11-11, change 9: a move is said in one line that names the job, so Unsave reads "Unsaved: Office Manager 1 at Example Co."
  * 4 | maintainer@emeraldcoastsystemsgroup.com | An unscored job says Not scored yet while retaining résumé guidance, saved controls and truthful replies.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.67.0: Wait for the Remove status response to settle after optimistic row removal before asserting #actionState.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: Use exact match on `Remove` button locator alongside `Remove & archive`.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -115,7 +116,7 @@ for (const [name, resume] of [['a résumé', HAS], ['no answer about a résumé'
     try {
       await saved.page.locator('.job-row[data-job-id="1"]').waitFor();
       await saved.page.waitForFunction(() => performance.getEntriesByType('resource').some((r) => r.name.endsWith('/api/career-hunter/resume/state') && r.responseEnd > 0));
-      await saved.page.getByRole('button', { name: 'Remove' }).waitFor();
+      await saved.page.getByRole('button', { name: 'Remove', exact: true }).waitFor();
       assert.match(await saved.page.locator('.job-row[data-job-id="1"]').innerText(), /Not scored yet/);
       assert.equal(await saved.page.getByText('Add your résumé').count(), 0);
     } finally { await saved.context.close(); }

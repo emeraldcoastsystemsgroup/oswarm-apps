@@ -199,7 +199,10 @@ test('routes & native readers: companySentCount, asOfDate, ageDays and owner iso
   assert.equal(byId[104].companySentCount, 3, 'counts applied + interview + archived-after-send across Acme variants');
   assert.equal(byId[104].daysSinceSent, null);
   assert.equal(byId[104].olderThan30Days, false);
-  assert.equal(byId[105].companySentCount, 0, 'generated + unapplied dismissed at Beacon Labs count as 0');
+  assert.equal(byId[105], undefined, 'generated job 105 moved from Saved to Prepared');
+  const queue = (await callRoute('GET', '/jobs?status=queue&per=25')).json;
+  const queueById = Object.fromEntries(queue.jobs.map((j) => [j.id, j]));
+  assert.equal(queueById[105].companySentCount, 0, 'generated + unapplied dismissed at Beacon Labs count as 0');
 
   const detail = (await callRoute('GET', '/jobs/104')).json;
   assert.equal(detail.asOfDate, saved.asOfDate);

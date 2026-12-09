@@ -1,3 +1,4 @@
+# 174 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: register career-exclusive-pipeline-and-submit (exclusive Saved -> Prepared -> Failed -> Applications stage feeds, Mark as submitted career_hunter_applications upsert + submitted_archive.json SHA-256 packet snapshot + apply-batch retirement, and Workday DOCX autofill), update career-rtf-workday-record for workday.json autofillDocument docx, and add tests/career-apply-verify-link.test.mjs to assisted-application for Greenhouse code disambiguation and Workday Gmail verification-link lookup.
 # 173 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: register career-job-pin (persistent Pin-to-top across career-board-state, SQLite fetchBoardPage stage transitions & pagination, didnt-go-through ordering, and Chromium UI interactions on My jobs List/Table, Didn't go through, and Find jobs).
 # 172 | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: register career-cover-letter-submission-date (yesterday-generated packets stay Ready with zero LLM calls, missing Resume_Parse.rtf synthesized deterministically, cover-letter HTML/PDF/DOCX/RTF stamped with today's submission date while tailored résumé files and resume_generated_at remain untouched, and Chromium proof of "Résumé generated <date>" + "Cover letter dated <date>" at 1366x900 and 390x844); update career-prepared-date-pages, documents-staleness, documents-check, apply-queue-schedule, apply-for-me, apply-for-me-ended, and assisted-application (assess-1.png picture verification) expectations.
 # 169 | maintainer@emeraldcoastsystemsgroup.com | 1.81.0: register career-job-age-60d (60-day archive across reads, matching, nightly closures, and apply gates plus posted-age labels), career-prepared-date-pages (Prepared column/phone row, earlier-day Generate again marker, and sorting in Chromium), career-answers-bucket (general answer bucket, fast-first-then-smart, any-employer work history, years-in-field from roles, open-review drain), career-answers-dropdowns-pages (verbatim dropdown options, preselected grounded proposal + 1-line reason, ungrounded blank, searchable/multi-select UI in Chromium), career-apply-ready-platform (platform-labeled computer names), and career-settings-apply-device-pages (Career Settings apply-device picker in Chromium).
@@ -4591,7 +4592,7 @@ cases:
     name: Fill it in on my Chrome, the approval packet and what Career does with the kernel's record
     purpose: Prove the assisted application's approved input (browser-task version 2), its approval, bind, start and Go on, and the sync that reads the kernel's record, keeps verified pictures, writes the receipt and writes back what the person kept, all through Career's real routes on a made-up person's real store.
     level: integration
-    runner: {kind: node-test, scope: package, files: [tests/career-apply-packet.test.mjs, tests/career-apply-sync.test.mjs, tests/career-apply-sites.test.mjs, tests/career-apply-ashby-profile.test.mjs, tests/career-apply-lever-profile.test.mjs, tests/career-apply-workday-profile.test.mjs, tests/career-apply-brassring-profile.test.mjs, tests/career-apply-eightfold-profile.test.mjs, tests/career-apply-help.test.mjs, tests/career-apply-codes.test.mjs, tests/career-apply-bank.test.mjs]}
+    runner: {kind: node-test, scope: package, files: [tests/career-apply-packet.test.mjs, tests/career-apply-sync.test.mjs, tests/career-apply-sites.test.mjs, tests/career-apply-ashby-profile.test.mjs, tests/career-apply-lever-profile.test.mjs, tests/career-apply-workday-profile.test.mjs, tests/career-apply-brassring-profile.test.mjs, tests/career-apply-eightfold-profile.test.mjs, tests/career-apply-help.test.mjs, tests/career-apply-codes.test.mjs, tests/career-apply-verify-link.test.mjs, tests/career-apply-bank.test.mjs]}
     expected:
       - Any public employer site is filled, never refused as site_unsupported. A site Career names no engine for is the generic site (careful general rules, no page kinds guessed, Next or Continue to move, a stop before any button that sends); a company page embedding Greenhouse, Lever, Ashby or SmartRecruiters is approved at that engine's own form address from the source's engine, token and job id (or gh_jid / ashby_jid), never a guessed one; SAP SuccessFactors, BrassRing, Amazon, Eightfold, SmartRecruiters, iCIMS (at its in_iframe address), Oracle Recruiting Cloud and Taleo are recognised by host and get their own rules; no profile presses a submit word or maps State to anything but the state, and only Workday's (its self-identification page) and BrassRing's (its Acknowledgment page's Full Legal Name and Date) name a signature line, entered only with his signature switch on.
       - A Greenhouse form, embedded on a company page or on Greenhouse's own host (a board's job page on boards.greenhouse.io or job-boards, or an old embed address), is approved at https://job-boards.greenhouse.io/embed/job_app?for=<board>&token=<id> on that one origin, never at an address that redirects; an Ashby form, on Ashby's host or embedded, opens at its application with embed=js.
@@ -5743,7 +5744,7 @@ cases:
     level: unit
     runner: {kind: node-test, scope: package, files: [tests/career-rtf-workday-record.test.mjs]}
     expected:
-      - Python rtf_parse.py and Node career-resume-rtf.js emit byte-identical valid RTF with single-column labelled sections, safe escaping, recorded locations, MM/YYYY dates, and bullets; career-apply-packet carries resume-rtf, role.location, bullets, languages, and skills across build/input/withAnswers; workday.json declares autofillDocument rtf, Location, School, Languages, and Skills.
+      - Python rtf_parse.py and Node career-resume-rtf.js emit byte-identical valid RTF with single-column labelled sections, safe escaping, recorded locations, MM/YYYY dates, and bullets; career-apply-packet carries resume-rtf, role.location, bullets, languages, and skills across build/input/withAnswers; workday.json declares autofillDocument docx, Location, School, Languages, and Skills.
     prerequisites: [runner:node-test]
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Remove temporary packet output folder."}
@@ -5788,4 +5789,17 @@ cases:
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Close Chromium browser and remove temporary SQLite directories."}
     limits: {timeoutMs: 120000, maxMemoryMb: 1536}
+    installation: never
+  - id: career-exclusive-pipeline-and-submit
+    name: Exclusive Saved -> Prepared -> Failed -> Applications stages and Mark as submitted archive
+    purpose: "Prove strict 1-job-1-stage progression across Saved, Prepared, Failed, and Applications, Mark as submitted application-record upsert + submitted_archive.json SHA-256 snapshot + queue retirement, and Workday DOCX autofill."
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/career-exclusive-pipeline-and-submit.test.mjs]}
+    expected:
+      - "savedStageIds, failedPostingIds, and fetchBoardPage keep Saved, Prepared, Failed, and Applications strictly mutually exclusive as jobs progress."
+      - "recordManualSubmission upserts career_hunter_applications, completes open approval tickets, writes submitted_archive.json SHA-256 digests, and retires active apply-batch entries; workday.json declares autofillDocument docx."
+    prerequisites: [runner:node-test, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close in-memory SQLite connection and delete temporary userDir."}
+    limits: {timeoutMs: 60000, maxMemoryMb: 512}
     installation: never

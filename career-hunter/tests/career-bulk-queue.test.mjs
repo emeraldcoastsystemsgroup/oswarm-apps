@@ -3,6 +3,7 @@
  * -----------------------------------------------------------------------------
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: verify interrupted `status` items stored as `running` recover and complete on reload, and `clearFinished()` persists `clearedAt` so a second open tab never resurrects cleared items.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.68.1 (Roger, 2026-11-16: "this is not a choice in bulk edit"): a bulk preparation carries the Other experience the person chose in bulk Prepare's step. The simulated Career keeps each job's tailoring as the draft writer does (POST /jobs/:id/status draft: the revision must be the saved one, it moves on only when the inputs change, experienceChosen is kept). The queue saves the choice on the job's tailoring before it moves and prepares the job (no write when it already holds it), Generate sends exactly that choice with experienceChosen, the choice survives a reload and Prepare the failed ones again, with the person's preparation choice on the job's tailoring holds it before the move starts its preparation, and a preparation queued before 1.68.1 (no choice) is cancelled with words and writes nothing.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.68.0 (Roger, 2026-11-16: "select multiple rows on a table and push all the applications to prepare application"). The shipped tools/career-job-actions.js and tools/career-bulk-queue.js run together against a simulated Career that behaves as the native kernel does: one run holds a person's Career files, every other write of that person is refused 409 career_run_in_progress before the package runs, and a run's writes appear only when it ends. Bulk Prepare makes each job's own two writes (status promoted, then generate with the job's saved tailoring), at most two preparations at a time, waits instead of failing while Career is busy, keeps its progress through a reload, cancels what is still queued, ends a failed preparation with its reason in words, pauses after three failures in a row with one reason, reports a run that ended without its receipt, lets one tab drive (only it writes), and puts only the failed preparations back when asked.
  */
@@ -391,4 +392,25 @@ test('a preparation queued before Career asked about other experience (no choice
   assert.match(page.Queue.UNASKED, /before Career asked about your other experience.*Prepare applications/);
   assert.deepEqual(server.writes, [], 'no move, no tailoring, no preparation');
   assert.equal(page.queue.summary().paused, null, 'it pauses nothing');
+});
+
+test('interrupted status writes left running across a reload recover and finish, and clearFinished never resurrects across tabs', async () => {
+  const time = clock(), server = career(time, { seconds: 20 }), store = storage();
+  for (const id of [171, 172]) server.add(id, { status: 'applied' });
+  store.setItem('career-bulk:v1:tenant-1:person-1', JSON.stringify({
+    version: 1, paused: null, updatedAt: time.now - 5000,
+    items: [
+      { key: 'b1:171:status', batch: 'b1', id: 171, seq: 1, kind: 'status', title: 'Staff Software Engineer', company: 'Lockheed Martin', body: { status: 'interview' }, label: 'Move to Interviewing', done: 'Moved to Interviewing', state: 'running', reason: '', note: '', queuedAt: time.now - 6000, rev: 2, at: time.now - 5000 },
+      { key: 'b1:172:status', batch: 'b1', id: 172, seq: 2, kind: 'status', title: 'Systems Architect', company: 'BAE Systems', body: { status: 'rejected' }, label: 'Move to Closed', done: 'Moved to Closed', state: 'done', reason: '', note: '', queuedAt: time.now - 6000, endedAt: time.now - 5500, rev: 3, at: time.now - 5500 },
+    ],
+  }));
+  const tabA = tab(server, time, store, 'tab-a'), tabB = tab(server, time, store, 'tab-b');
+  await run(tabA, time, 6);
+  assert.equal(server.jobs.get(171).status, 'interview', 'interrupted status item recovered and saved');
+  assert.deepEqual(states(tabA), { 171: 'done', 172: 'done' });
+  assert.equal(tabA.queue.clearFinished(), 2);
+  assert.deepEqual(plain(tabA.queue.items()), []);
+  time.advance(15000);
+  await tabB.queue.tick();
+  assert.deepEqual(plain(tabB.queue.items()), [], 'second tab does not resurrect cleared items');
 });

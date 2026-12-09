@@ -403,7 +403,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       await page.waitForFunction(() => /3 to review/.test(document.querySelector('a[role=tab][data-stage="didnt-go-through"]')?.textContent || ''));
       const row = page.locator('[data-dg-row="8"]');
       await row.waitFor();
-      assert.deepEqual(await row.locator('.row-actions .btn').allInnerTexts(), ['Answer the question', 'Go on', 'Open the job'], 'Answer the question leads; Go on would ask again');
+      assert.deepEqual(await row.locator('.row-actions .btn').allInnerTexts(), ['Answer the question', 'Go on', 'Open the job', 'Open req', 'Mark as submitted'], 'Answer the question leads; Go on, Open job, Open req, and Mark as submitted follow');
       assert.match(await row.locator('.row-actions .btn').first().getAttribute('class'), /\bprimary\b/);
       assert.equal(await row.locator('.row-actions .btn.primary').count(), 1, 'one filled button');
       assert.match(await text(row.locator('.dg-next')), new RegExp('^What to do next Answer “' + WRITTEN.replace(/[.?]/g, '\\$&') + '” on Answers to review'));

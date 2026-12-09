@@ -279,7 +279,7 @@ test('every end Career writes is read as final, transient or neither, by its sta
   const ends = require('../lib/career-apply-for-me-ends.js'), kind = (state, why) => ends.kindOf({ state, why });
   const cases = [
     ['submitted', 'Submitted by Career after your approval; the employer’s confirmation was seen.', 'final'],
-    ['ready', 'Left open in its Chrome window for you to check and submit. Press I applied on the job when you have.', 'final'],
+    ['ready', 'Left open in its Chrome window for you to check and submit. Press Mark as submitted on the job when you have.', 'final'],
     ['needs-you', 'Career did not see the employer’s confirmation. Mark it applied when you have.', 'final'],
     ['refused', 'Career already sent this application. A job is filled in only once.', 'final'],
     ['refused', 'Career’s documents did not match your record: the dates of Office Manager should read 2019 to now.', 'final'],

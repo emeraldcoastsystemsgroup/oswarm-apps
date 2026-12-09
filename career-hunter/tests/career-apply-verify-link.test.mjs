@@ -1,0 +1,120 @@
+/**
+ * CHANGE LOG
+ * -----------------------------------------------------------------------------
+ * SEQ | AUTHOR                                  | DESCRIPTION
+ * -----------------------------------------------------------------------------
+ * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: verify POST /apply-verify-link and lib/career-apply-verify-link.js extract Workday "Verify your account" links strictly isolated by approved sender domain (myworkday.com / myworkdayjobs.com) and exact employer tenant origin, attempt bounded *.myworkdayjobs.com GET pre-activation, refuse cross-tenant links and unauthenticated/mailCodes-off requests, and log zero URLs or tokens.
+ */
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { applyHarness } from './helpers/career-apply-fixture.mjs';
+
+const require = createRequire(import.meta.url);
+const verifyLink = require('../lib/career-apply-verify-link');
+const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me/';
+
+let h;
+before(async () => { h = await applyHarness(); });
+after(async () => { await h?.stop(); });
+
+const b64 = (text) => Buffer.from(text).toString('base64url');
+function htmlMessage(id, at, from, subject, html) {
+  return {
+    id,
+    threadId: 't' + id,
+    internalDate: String(at),
+    payload: {
+      mimeType: 'multipart/alternative',
+      headers: [{ name: 'From', value: from }, { name: 'Subject', value: subject }],
+      parts: [{ mimeType: 'text/html', body: { data: b64(html) } }],
+    },
+  };
+}
+
+function fakeFetch(address, messages, onActivate) {
+  const requests = [];
+  const fetcher = async (url, init = {}) => {
+    requests.push({ method: init.method || 'GET', url: String(url) });
+    if (String(url).startsWith(GMAIL)) {
+      const path = String(url).slice(GMAIL.length);
+      const json = (v) => new Response(JSON.stringify(v), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (path === 'profile') return json({ emailAddress: address });
+      if (path.startsWith('messages?')) {
+        const asked = new URLSearchParams(path.slice(9)), q = asked.get('q');
+        const after = Number(/after:(\d+)/.exec(q)[1]), words = /from:\(([^)]*)\)/.exec(q)[1].split(' OR ');
+        const found = messages
+          .filter((m) => Number(m.internalDate) / 1000 >= after && words.some((w) => m.payload.headers[0].value.toLowerCase().includes(w)))
+          .sort((a, b) => Number(b.internalDate) - Number(a.internalDate))
+          .slice(0, Number(asked.get('maxResults')));
+        return json({ messages: found.map((m) => ({ id: m.id, threadId: m.threadId })) });
+      }
+      const one = /^messages\/([^?]+)\?format=full$/.exec(path);
+      const held = one && messages.find((m) => m.id === decodeURIComponent(one[1]));
+      return held ? json(held) : new Response('{}', { status: 404 });
+    }
+    if (onActivate) return onActivate(String(url), init);
+    return new Response('', { status: 200 });
+  };
+  return { fetcher, requests };
+}
+
+test('extracts exact-origin Workday account verification link from myworkday.com, ignores other Workday tenants, pre-activates via GET, and logs no token', async () => {
+  const sub = 'dana-workday-verify';
+  const person = h.person(sub, { url: 'https://allstate.wd5.myworkdayjobs.com/en-US/allstate_careers/job/USA---IL-Remote/SWE_R37166' });
+  const now = Date.now();
+  const verifyUrl = 'https://allstate.wd5.myworkdayjobs.com/en-US/allstate_careers/activate/secret-token-abc123?lang=en-US';
+  const otherTenantUrl = 'https://zillow.wd5.myworkdayjobs.com/en-US/Zillow_Group_External/activate/zillow-secret-999';
+  const messages = [
+    htmlMessage('m-zillow', now - 10_000, 'Workday <zillow@myworkday.com>', 'Verify your account',
+      `<p>Welcome to Zillow! Click below to verify your account:</p><p><a href="${otherTenantUrl}">Verify your account</a></p>`),
+    htmlMessage('m-allstate', now - 20_000, 'Allstate Workday <allstate@myworkday.com>', 'Verify your account',
+      `<p>Thank you for creating an account. Please click below to verify your email address:</p><p><a href="${verifyUrl.replace('&', '&amp;')}">Verify your account</a></p><p><a href="https://allstate.wd5.myworkdayjobs.com/en-US/allstate_careers/job/USA---IL-Remote/SWE_R37166">View job</a></p>`),
+  ];
+  const activated = [];
+  const box = fakeFetch('dana@example.test', messages, (u) => { activated.push(u); return new Response('', { status: 200 }); });
+  const logs = [];
+  const deps = { posting: () => ({ id: 7, url: 'https://allstate.wd5.myworkdayjobs.com/en-US/allstate_careers/job/USA---IL-Remote/SWE_R37166', company: 'Allstate' }) };
+  const out = await verifyLink.lookup(sub, person.dir, { postingId: 7 }, deps, { now, fetcher: box.fetcher, log: (n) => logs.push(n) });
+  assert.equal(out.status, 'found');
+  assert.equal(out.url, verifyUrl, 'picks Allstate link and passes over newer Zillow tenant link');
+  assert.equal(out.origin, 'https://allstate.wd5.myworkdayjobs.com');
+  assert.equal(out.activatedHttpStatus, 200);
+  assert.deepEqual(activated, [verifyUrl]);
+  assert.equal(JSON.stringify(logs).includes('secret-token-abc123'), false, 'secret token is never logged');
+});
+
+test('POST /api/career-hunter/apply-verify-link enforces signed-in owner auth, mailCodes switch, and closed body schema', async () => {
+  const sub = 'dana-verify-route';
+  h.person(sub, { url: 'https://zillow.wd5.myworkdayjobs.com/en-US/Zillow_Group_External/job/Remote-USA/TPM_P751886-1' });
+  const now = Date.now();
+  const zillowUrl = 'https://zillow.wd5.myworkdayjobs.com/en-US/Zillow_Group_External/activate/tok-zillow-777';
+  const box = fakeFetch('dana@example.test', [
+    htmlMessage('m-z', now - 5000, 'Workday <donotreply@myworkday.com>', 'Verify Your Account',
+      `<p>Please verify your candidate account:</p><a href="${zillowUrl}">Verify Account</a>`),
+  ]);
+  const real = globalThis.fetch;
+  globalThis.fetch = (url, init) => (String(url).startsWith('http://127.0.0.1') ? real(url, init) : box.fetcher(url, init));
+  try {
+    const unauth = await real(h.origin + '/api/career-hunter/apply-verify-link', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ postingId: 7 }),
+    });
+    assert.equal(unauth.status, 401);
+
+    const bad = await h.call('POST', '/apply-verify-link', { postingId: 7, extra: true }, sub);
+    assert.equal(bad.code, 400);
+
+    const ok = await h.call('POST', '/apply-verify-link', { postingId: 7 }, sub);
+    assert.equal(ok.code, 200);
+    assert.equal(ok.body.status, 'found');
+    assert.equal(ok.body.url, zillowUrl);
+
+    const read = (await h.call('GET', '/saved-answers', null, sub)).body;
+    assert.equal((await h.call('POST', '/saved-answers', { revision: read.revision, help: { mailCodes: false } }, sub)).code, 200);
+    const off = await h.call('POST', '/apply-verify-link', { postingId: 7 }, sub);
+    assert.equal(off.code, 200);
+    assert.equal(off.body.status, 'off');
+  } finally {
+    globalThis.fetch = real;
+  }
+});

@@ -1,4 +1,5 @@
 # CHANGE LOG
+# 4 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: Attach role-specific technology training primers, official reference links, drill questions, and submitted-résumé cross-referencing via interview_tech.
 # 3 | maintainer@emeraldcoastsystemsgroup.com | 1.67.0: Raise per-bullet evidence excerpt cap from 1500 to 4096 characters to match long work-history bullet limits.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | Prepare interviews from the same owner-private employer detail used for fit and documents.
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Prepare one job's interview from exact recorded experience, validate evidence references, and persist bounded private practice feedback without changing the candidate profile.
@@ -11,7 +12,7 @@ import os
 import re
 import stat
 import uuid
-from . import config, db, enrich, profile, job_context
+from . import config, db, enrich, profile, job_context, interview_tech
 
 SYSTEM = ("You are an interview coach for the actual candidate and job provided. "
           "Do not assume seniority, salary, gender, teaching credentials or technical depth. "
@@ -121,13 +122,18 @@ def _references(value, available):
     return list(dict.fromkeys(value))
 
 
-def _prepare(job, saved, evidence):
-    prompt = json.dumps({'job': {**job, 'description': job['description'][:18000]},
-                         'candidate': {'profile': saved.get('profile', {}),
-                                       'skills': saved.get('skills', {}),
-                                       'education': saved.get('education', []),
-                                       'certifications': saved.get('certifications', [])},
-                         'recordedEvidence': evidence}, ensure_ascii=False)
+def _prepare(job, saved, evidence, posting_id=None):
+    submitted = interview_tech.load_submitted_application(posting_id) if isinstance(posting_id, int) else None
+    technologies = interview_tech.build_technologies(job, saved, submitted)
+    payload = {'job': {**job, 'description': job['description'][:18000]},
+               'candidate': {'profile': saved.get('profile', {}),
+                             'skills': saved.get('skills', {}),
+                             'education': saved.get('education', []),
+                             'certifications': saved.get('certifications', [])},
+               'recordedEvidence': evidence}
+    if submitted:
+        payload['submittedResume'] = {k: submitted.get(k) for k in ('headline', 'summary', 'skills', 'claimsRemoved')}
+    prompt = json.dumps(payload, ensure_ascii=False)
     prompt += ('\nReturn strict JSON: {"focus":"specific role preparation priorities",'
                '"questions":[{"question":"likely interview question",'
                '"category":"role|technical|behavioral|gap",'
@@ -151,6 +157,8 @@ def _prepare(job, saved, evidence):
                           'approach': _list(question.get('approach'), maximum=5),
                           'evidenceIds': _references(question.get('evidenceIds'), available)})
     return {'focus': _text(result.get('focus')), 'questions': questions, 'evidence': evidence,
+            'technologies': technologies,
+            **({'submittedApplication': submitted} if submitted else {}),
             'askEmployer': _list(result.get('askEmployer'), maximum=6),
             'checklist': _list(result.get('checklist'), maximum=6)}
 
@@ -195,7 +203,7 @@ def run(posting_id, operation='prepare', request_id='', question_id='', answer='
     try:
         job, saved, evidence, digests = source(posting_id)
         if operation == 'prepare':
-            plan = _prepare(job, saved, evidence)
+            plan = _prepare(job, saved, evidence, posting_id)
             record.update(job={k: job[k] for k in ('title', 'company', 'url')}, source=digests,
                           plan=plan, planId=uuid.uuid4().hex, preparedAt=_now())
         else:

@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1   | maintainer@emeraldcoastsystemsgroup.com | Real Playwright browser proof at 1440x900 and 390x844 verifying the Prepared column/line (local timezone, "Not prepared", earlier-day "Older date — Generate again" marker), Prepared column sorting, "posted N days ago" display across views, zero horizontal overflow, and zero console/page errors.
+ * 3   | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: verify compact short dates (`Dec 4`, `Dec 3`, `—`) in Table cells with full `Résumé generated ... · Cover letter dated ...` tooltips and 3-icon `Status` column (`!` / `⚠` / `✓`).
  * 2   | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: verify "Résumé generated <Mon D, YYYY>" and "Cover letter dated <Mon D, YYYY>" across My jobs List, Table, and phone cards with zero "Older date — Generate again" badge.
  */
 import { test, before, after } from 'node:test';
@@ -146,17 +147,22 @@ test('desktop 1440x900: List and Table render Prepared date in local TZ, stale b
 
     const headers = (await page.locator('#jobsTable thead th').allInnerTexts()).map((t) => t.replace(/[▲▼\s]/g, ''));
     assert.ok(headers.includes('Prepared'), `Prepared column missing from headers: ${headers.join(', ')}`);
+    assert.ok(headers.includes('Status'), `Status column missing from headers: ${headers.join(', ')}`);
 
     const cell1 = await page.locator('#jobsTable tr[data-id="1"] .jt-col-prepared').innerText();
     const cell2 = await page.locator('#jobsTable tr[data-id="2"] .jt-col-prepared').innerText();
     const cell3 = await page.locator('#jobsTable tr[data-id="3"] .jt-col-prepared').innerText();
-    assert.match(cell1, /Résumé generated Dec 4, 2026/);
-    assert.doesNotMatch(cell1, /Cover letter dated/);
-    assert.doesNotMatch(cell1, /Older date — Generate again/);
-    assert.match(cell2, /Résumé generated Dec 3, 2026/);
-    assert.match(cell2, /Cover letter dated Dec 4, 2026/);
-    assert.doesNotMatch(cell2, /Older date — Generate again/);
-    assert.equal(cell3.trim(), 'Not prepared');
+    const title1 = await page.locator('#jobsTable tr[data-id="1"] .jt-prepared-time').getAttribute('title');
+    const title2 = await page.locator('#jobsTable tr[data-id="2"] .jt-prepared-time').getAttribute('title');
+    assert.equal(cell1.trim(), 'Dec 4');
+    assert.match(title1, /Résumé generated Dec 4, 2026/);
+    assert.doesNotMatch(title1, /Cover letter dated/);
+    assert.equal(await page.locator('#jobsTable tr[data-id="1"] .jt-status-btn').getAttribute('data-status-kind'), 'complete');
+    assert.equal(cell2.trim(), 'Dec 3');
+    assert.match(title2, /Résumé generated Dec 3, 2026 · Cover letter dated Dec 4, 2026/);
+    assert.equal(await page.locator('#jobsTable tr[data-id="2"] .jt-status-btn').getAttribute('data-status-kind'), 'warning');
+    assert.equal(cell3.trim(), '—');
+    assert.equal(await page.locator('#jobsTable tr[data-id="3"] .jt-status-btn').getAttribute('data-status-kind'), 'warning');
     assert.match(await page.locator('#jobsTable tr[data-id="1"]').innerText(), /posted 12 days ago/);
 
     // 3. Sort Prepared descending, then ascending (Not prepared stays last in both)
@@ -193,12 +199,13 @@ test('phone 390x844: List rows, Table phone cards, and New matches deck render P
     await page.getByRole('tab', { name: 'Table' }).click();
     await page.locator('#jobsTable .jt-card[data-id="2"]').waitFor();
     const card2 = await page.locator('#jobsTable .jt-card[data-id="2"]').innerText();
-    assert.match(card2, /Résumé generated Dec 3, 2026/);
-    assert.match(card2, /Cover letter dated Dec 4, 2026/);
+    const card2Tip = await page.locator('#jobsTable .jt-card[data-id="2"] .jt-prepared-time').getAttribute('title');
+    assert.match(card2, /Prepared Dec 3/);
+    assert.match(card2Tip, /Résumé generated Dec 3, 2026 · Cover letter dated Dec 4, 2026/);
     assert.doesNotMatch(card2, /Older date — Generate again/);
     assert.match(card2, /posted 1 day ago/);
     const card3 = await page.locator('#jobsTable .jt-card[data-id="3"]').innerText();
-    assert.match(card3, /Not prepared/);
+    assert.match(card3, /Prepared —/);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'phone table cards zero horizontal overflow');
     assert.deepEqual(errors, [], `zero console/page errors: ${errors.join('; ')}`);
   } finally { await context.close(); }

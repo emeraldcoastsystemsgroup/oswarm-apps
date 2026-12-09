@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Lane APPLY-BATCH (Roger, 2026-11-21: "i really need to be able to post 200 resumes by monday"): Fill in several on my Chrome over Career's real routes (lib/career-apply-routes.js with lib/career-apply-batch-routes.js) on a made-up person's real store, with the kernel's ticket port stood in at the harness boundary as a work record per ticket. Proved: each job is approved with its own packet and digest; the queue starts one job, never a second while one is on his computer (also under concurrent advances and while a run from a job's own page is on it); a job ready at Review waits until Next job, refused while its run is still on the computer and, once the page stopped it through the kernel's cancel, left open with the next job started; a submitted job is recorded with the employer's confirmation and the next starts; a failed job is reported and the next starts; Pause, Go on and Stop; a start whose acknowledgement was lost is sent again, not a second job; a kernel restart's paused attempt is reported and the queue goes on from his store; an expired approval asks again instead of running and is approved again in place; a job already sent, already queued, applied while waiting, past the 50, or whose packet changed is refused; another person sees and changes nothing. Red on store main 6ffd5378: POST /apply-batch answers 404.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: align LEFT_OPEN wording with Mark as submitted.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +16,7 @@ import { applyHarness } from './helpers/career-apply-fixture.mjs';
 const sha = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 const png = (label) => Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.from(label)]);
 const uuid = (head, n) => head + '-0000-0000-0000-' + String(n).padStart(12, '0');
-const LEFT_OPEN = 'Left open in its Chrome window for you to check and submit. Press I applied on the job when you have.';
+const LEFT_OPEN = 'Left open in its Chrome window for you to check and submit. Press Mark as submitted on the job when you have.';
 let h;
 const works = [], rows = new Map();
 before(async () => {

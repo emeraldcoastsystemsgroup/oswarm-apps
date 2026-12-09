@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 12 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: update Send actions to `Mark as submitted` and `Submit with Orbit`, with `For upload forms (.docx)` leading résumé download links.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | Exercise the shipped attachment routes on an isolated owner store and native loopback HTTP, including the eighth posting-text file; retain every Send, authorization and approval assertion.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Show approved press bounds and per-step evidence in actual approval, outcome and status screens.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Exercise non-question stop recovery from the actual application page.
@@ -98,11 +99,11 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     try {
       await toSend(page, size);
       assert.deepEqual(await page.locator('.send-ways > *').evaluateAll((nodes) => nodes.map((n) => [n.tagName, n.textContent])),
-        [['A', 'Open the employer’s form'], ['BUTTON', 'Download résumé and cover letter'], ['BUTTON', 'I applied']]);
+        [['A', 'Open the employer’s form'], ['BUTTON', 'Download résumé and cover letter'], ['BUTTON', 'Mark as submitted']]);
       assert.deepEqual(await filled(page), ['Open the employer’s form'], 'one filled button on the page');
       const form = page.getByRole('link', { name: 'Open the employer’s form' });
       assert.deepEqual([await form.getAttribute('href'), await form.getAttribute('target'), await form.getAttribute('rel')], ['https://jobs.example.com/apply/7', '_blank', 'noopener'], 'the posting\'s own address, in a new tab');
-      assert.equal(await page.getByRole('button', { name: /Send it for me from my computer|Connect submission browser|Approve/ }).count(), 0, 'no button that needs a computer');
+      assert.equal(await page.getByRole('button', { name: /Submit with Orbit|Connect submission browser|Approve/ }).count(), 0, 'no button that needs a computer');
       assert.equal(await page.locator('#computerNeeded').innerText(), 'No computer is connected, so Career cannot send this for you yet. You can apply yourself with the buttons above.');
       const tops = await page.locator('.send-ways > *').evaluateAll((nodes) => nodes.map((n) => { const r = n.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height), Math.round(r.width)]; }));
       for (const [, height] of tops) assert.ok(height >= 44, 'each is a 44px target');
@@ -127,7 +128,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     const { page, context } = await open(state, size);
     try {
       await toSend(page, size);
-      await press(size, page.getByRole('button', { name: 'I applied', exact: true }));
+      await press(size, page.getByRole('button', { name: 'Mark as submitted', exact: true }));
       await page.getByRole('heading', { name: 'Application status' }).waitFor();
       assert.deepEqual(state.writes, [{ path: '/api/career-hunter/jobs/7/status', body: { status: 'applied' } }], 'one write, on the job\'s own route');
       assert.match(await page.locator('#message').innerText(), /^Applied to Example Co, [A-Z][a-z]+ \d{1,2}\.$/);
@@ -135,8 +136,8 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       const sent = (await page.locator('#sentLine').innerText()).replace(/\s+/g, ' ');
       assert.match(sent, /^Applied · November 10 You marked this as applied yourself\. Career has no confirmation that it was sent\./, '02:00 UTC on the 11th is the evening of the 10th in Pacific time: the stored time is read as UTC, not as local time');
       assert.equal(new URL(page.url()).searchParams.get('view'), 'status', 'the address is on the Applications side now');
-      assert.equal(await page.getByRole('button', { name: 'I applied' }).count(), 0);
-      await press(size, page.getByText('Pressed I applied by mistake?'));
+      assert.equal(await page.getByRole('button', { name: 'Mark as submitted' }).count(), 0);
+      await press(size, page.getByText('Marked as submitted by mistake?'));
       assert.equal(await page.getByRole('button', { name: 'Return to preparation', exact: true }).isVisible(), true, 'and it can be taken back');
     } finally { await context.close(); }
   });
@@ -147,7 +148,7 @@ test('a job that came from Career\'s picks is recorded through the route Mark ap
   const { page, context } = await open(state, DESKTOP);
   try {
     await toSend(page, DESKTOP);
-    await page.getByRole('button', { name: 'I applied', exact: true }).click();
+    await page.getByRole('button', { name: 'Mark as submitted', exact: true }).click();
     await page.getByRole('heading', { name: 'Application status' }).waitFor();
     assert.deepEqual(state.writes, [{ path: '/api/career-hunter/applications/7/applied', body: {} }], 'the record and its ticket are closed by their own route');
   } finally { await context.close(); }
@@ -155,7 +156,7 @@ test('a job that came from Career\'s picks is recorded through the route Mark ap
   const again = await open(closed, DESKTOP);
   try {
     await toSend(again.page, DESKTOP);
-    await again.page.getByRole('button', { name: 'I applied', exact: true }).click();
+    await again.page.getByRole('button', { name: 'Mark as submitted', exact: true }).click();
     await again.page.getByRole('heading', { name: 'Application status' }).waitFor();
     assert.deepEqual(closed.writes, [{ path: '/api/career-hunter/jobs/7/status', body: { status: 'applied' } }], 'a record that was already closed is left alone');
   } finally { await again.context.close(); }
@@ -183,13 +184,13 @@ test('Download résumé and cover letter starts each document in Word, RTF and P
     const links = await page.locator('#sendFiles a[data-file]').evaluateAll((nodes) => nodes.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('download')]));
     assert.deepEqual(links.slice(0, 4), [['Word (.docx)', '/api/career-hunter/resume?id=7&kind=resume&format=docx', base + 'Resume.docx'], ['RTF', '/api/career-hunter/resume?id=7&kind=resume&format=rtf', base + 'Resume.rtf'], ['PDF', '/api/career-hunter/resume?id=7&kind=resume&format=pdf', base + 'Resume.pdf'],
       ['For upload forms (.docx)', '/api/career-hunter/resume?id=7&kind=parse&format=docx', base + 'Resume (for upload).docx']], 'the résumé for upload forms sits beside Word, RTF and PDF');
-    assert.equal(await page.locator('#sendFiles .hint').first().innerText(), 'For upload forms is your résumé laid out for a site that reads it to fill in its form, such as Workday’s Autofill with Resume: one column, every value on its own labelled line.');
+    assert.equal(await page.locator('#sendFiles .hint').first().innerText(), 'For upload forms (.docx) is your résumé laid out for a site that reads it to fill in its form, such as Workday’s Autofill with Resume (which accepts Word .docx and PDF, not .rtf): one column, every value on its own labelled line.');
   } finally { await context.close(); }
   const one = { job: { ...ready(), has_cover: false }, computer: false, writes: [] };
   const single = await open(one, PHONE);
   try {
     await toSend(single.page, PHONE);
-    assert.deepEqual(await single.page.locator('.send-ways > *').allTextContents(), ['Open the employer’s form', 'Download résumé', 'I applied'], 'the button names only what there is to download');
+    assert.deepEqual(await single.page.locator('.send-ways > *').allTextContents(), ['Open the employer’s form', 'Download résumé', 'Mark as submitted'], 'the button names only what there is to download');
     assert.equal(await single.page.locator('#sendFiles a[data-file="parse:docx"]').isVisible(), true, 'on a phone too');
     assert.ok(await single.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'four résumé buttons at 412 px, nothing wider than the screen');
   } finally { await single.context.close(); }
@@ -201,17 +202,17 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     const { page, context, calls } = await open(state, size);
     try {
       await toSend(page, size);
-      assert.deepEqual(await page.locator('.send-ways > *').allTextContents(), ['Open the employer’s form', 'Download résumé and cover letter', 'I applied'], 'the three by-hand buttons stay first');
+      assert.deepEqual(await page.locator('.send-ways > *').allTextContents(), ['Open the employer’s form', 'Download résumé and cover letter', 'Mark as submitted'], 'the three by-hand buttons stay first');
       assert.deepEqual(await filled(page), ['Open the employer’s form'], 'still one filled button');
-      const computer = page.locator('#sendComputer').getByRole('button', { name: 'Send it for me from my computer', exact: true });
-      assert.ok((await computer.boundingBox()).y > (await page.getByRole('button', { name: 'I applied', exact: true }).boundingBox()).y, 'it comes after them');
+      const computer = page.locator('#sendComputer').getByRole('button', { name: 'Submit with Orbit', exact: true });
+      assert.ok((await computer.boundingBox()).y > (await page.getByRole('button', { name: 'Mark as submitted', exact: true }).boundingBox()).y, 'it comes after them');
       assert.equal(await page.locator('#sendComputer .computer-how > summary').innerText(), 'How to set up your computer');
       await press(size, computer);
       await page.getByRole('heading', { name: 'Approve this application' }).waitFor();
       await page.getByRole('button', { name: 'Approve & submit', exact: true }).waitFor();
       assert.ok(!calls.some((c) => c.method === 'POST' && c.path.startsWith('/api/career-hunter/submission-queue')), 'opening the approval approves nothing');
       await press(size, page.getByRole('button', { name: '← Other ways to send', exact: true }));
-      await page.getByRole('button', { name: 'I applied', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Mark as submitted', exact: true }).waitFor();
     } finally { await context.close(); }
   });
 }
@@ -222,8 +223,8 @@ test('when the computer cannot be checked, or the visit is a guest\'s, the page 
   try {
     await toSend(first.page, PHONE);
     assert.equal(await first.page.locator('#computerNeeded').innerText(), 'Career could not check for a connected computer just now. You can apply yourself with the buttons above.');
-    assert.equal(await first.page.getByRole('button', { name: 'Send it for me from my computer' }).count(), 0);
-    assert.equal(await first.page.getByRole('button', { name: 'I applied', exact: true }).isEnabled(), true);
+    assert.equal(await first.page.getByRole('button', { name: 'Submit with Orbit' }).count(), 0);
+    assert.equal(await first.page.getByRole('button', { name: 'Mark as submitted', exact: true }).isEnabled(), true);
   } finally { await first.context.close(); }
   const guest = { job: ready(), computer: false, guest: true, writes: [] };
   const second = await open(guest, DESKTOP);
@@ -244,13 +245,13 @@ test('after a send from the computer did not go through, applying yourself is on
     assert.equal(await page.locator('#applicationState').innerText(), 'Did not go through', 'the header reads in the words Applications uses');
     await page.getByRole('button', { name: 'Apply yourself instead', exact: true }).tap();
     await page.getByRole('heading', { name: 'Send your application' }).waitFor();
-    await page.getByRole('button', { name: 'I applied', exact: true }).tap();
+    await page.getByRole('button', { name: 'Mark as submitted', exact: true }).tap();
     await page.getByRole('heading', { name: 'Application status' }).waitFor();
     assert.deepEqual(state.writes, [{ path: '/api/career-hunter/jobs/7/status', body: { status: 'applied' } },
       { path: '/api/career-hunter/submission-queue/ab000000-0000-0000-0000-000000000001/cancel', body: {} }],
       'the attempt that did not go through is closed, so the activity page stops showing it as one that needs the person');
     assert.match(await page.locator('#sentLine').innerText(), /You marked this as applied yourself/);
-    assert.equal(await page.getByText('Pressed I applied by mistake?').count(), 0, 'the correction route refuses a job with a submission record, so it is not offered');
+    assert.equal(await page.getByText('Marked as submitted by mistake?').count(), 0, 'the correction route refuses a job with a submission record, so it is not offered');
   } finally { await context.close(); }
 });
 
@@ -260,7 +261,7 @@ test('a job with no posting address says so, offers no link that goes nowhere, a
   try {
     await toSend(page, PHONE);
     assert.match(await page.locator('.send-lead').innerText(), /^Career has no address for this employer’s form\./);
-    assert.deepEqual(await page.locator('.send-ways > *').allTextContents(), ['Download résumé and cover letter', 'I applied']);
+    assert.deepEqual(await page.locator('.send-ways > *').allTextContents(), ['Download résumé and cover letter', 'Mark as submitted']);
     assert.deepEqual(await filled(page), ['Download résumé and cover letter'], 'the next thing to do is the filled one');
   } finally { await context.close(); }
 });
@@ -279,7 +280,7 @@ for (const address of ['javascript:alert(1)', 'data:text/html,x', 'java\tscript:
       await toSend(page, DESKTOP);
       assert.equal(await page.locator('#employerForm').count(), 0, 'no Open the employer\'s form');
       assert.match(await page.locator('.send-lead').innerText(), /^Career has no address for this employer’s form\./);
-      assert.deepEqual(await page.locator('.send-ways > *').allTextContents(), ['Download résumé and cover letter', 'I applied']);
+      assert.deepEqual(await page.locator('.send-ways > *').allTextContents(), ['Download résumé and cover letter', 'Mark as submitted']);
       assert.deepEqual(await filled(page), ['Download résumé and cover letter'], 'the next thing to do is the filled one');
       assert.deepEqual(await otherSchemes(page), [], 'nothing on the page links to a script or to data');
     } finally { await context.close(); }
@@ -322,14 +323,14 @@ for (const [status, stage, size] of [['applied', 'Applied', DESKTOP], ['intervie
       await toSend(page, size);
       // Another tab, or a reply Career read, moved the job on after this page drew its buttons.
       Object.assign(state.job, { status, application_source: 'manual-mark', applied_at: '2026-11-09 18:00:00' });
-      await press(size, page.getByRole('button', { name: 'I applied', exact: true }));
+      await press(size, page.getByRole('button', { name: 'Mark as submitted', exact: true }));
       await page.getByRole('heading', { name: 'Application status' }).waitFor();
       assert.deepEqual(state.writes, [], 'nothing is written, on either route: the job is not moved back to Applied');
       assert.equal(state.job.status, status);
       assert.equal(await page.locator('#message').innerText(), `This job is already in ${stage}.`);
       assert.equal(await page.locator('#message').isVisible(), true, 'the line is on screen');
       assert.equal(new URL(page.url()).searchParams.get('view'), 'status', 'the address is on the Applications side');
-      assert.equal(await page.getByRole('button', { name: 'I applied' }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: 'Mark as submitted' }).count(), 0);
     } finally { await context.close(); }
   });
 }
@@ -356,7 +357,7 @@ test('a link to ?step=review opens the ways to send, not an approval that needs 
   const state = { job: ready(), computer: false, writes: [] };
   const { page, context } = await openScreen(browser, 'career-application.html', application(state), at(DESKTOP), '?view=queue&application=7&step=review');
   try {
-    await page.getByRole('button', { name: 'I applied', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Mark as submitted', exact: true }).waitFor();
     assert.equal(await page.getByRole('heading', { name: 'Approve this application' }).count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Connect submission browser' }).count(), 0);
   } finally { await context.close(); }
@@ -368,9 +369,9 @@ test('the line a press on another page left is read once on the application page
   try {
     await opened.page.getByRole('heading', { name: 'Review the documents for this job' }).waitFor();
     assert.equal((await opened.page.locator('#message').innerText()).trim(), '', 'nothing is said when nothing moved');
-    await opened.page.evaluate(() => window.CareerJobActions.announce('Getting ready: Office Manager at Example Co.'));
+    await opened.page.evaluate(() => window.CareerJobActions.announce('Prepared: Office Manager at Example Co.'));
     await opened.page.reload();
-    await opened.page.getByText('Getting ready: Office Manager at Example Co.').waitFor();
+    await opened.page.getByText('Prepared: Office Manager at Example Co.').waitFor();
     await opened.page.reload();
     await opened.page.getByRole('heading', { name: 'Review the documents for this job' }).waitFor();
     assert.equal((await opened.page.locator('#message').innerText()).trim(), '', 'and only once');
@@ -414,7 +415,7 @@ test('a stop without employer questions shows the reason and offers review or ma
     await page.reload();
     await page.getByRole('button', { name: 'Apply yourself instead' }).click();
     await page.getByRole('heading', { name: 'Send your application' }).waitFor();
-    await page.getByRole('button', { name: 'I applied', exact: true }).click();
+    await page.getByRole('button', { name: 'Mark as submitted', exact: true }).click();
     await page.waitForFunction(() => document.getElementById('sentLine'));
     assert.equal(state.job.application_source, 'manual-mark');
   } finally { await context.close(); }
@@ -439,7 +440,7 @@ for (const outcome of ['sent','not_sent']) test(`an unknown outcome shows the ke
 test('approval names four buttons and the approved employer site before any write',async()=>{
   const state={job:ready(),computer:true,writes:[]},f=await open(state,DESKTOP);
   try{
-    await toSend(f.page,DESKTOP);await f.page.getByRole('button',{name:'Send it for me from my computer'}).click();
+    await toSend(f.page,DESKTOP);await f.page.getByRole('button',{name:'Submit with Orbit'}).click();
     await f.page.getByRole('heading',{name:'Approve this application'}).waitFor();
     assert.match(await f.page.locator('#application').innerText(),/This form can have more than one step; Career will press up to 4 buttons on jobs.example.com\./);
     assert.match(await f.page.locator('#application').innerText(),/never the same step twice/);assert.deepEqual(state.writes,[]);

@@ -3,6 +3,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.78.0 (production 2026-11-27: Generate again finished 0 of 249 jobs; its one job taken ended "The generation stopped before it finished, so nothing was saved" without ever being started): a job taken and not started within three minutes was judged a lost run, but on the native kernel every advance is refused before Career runs (career_run_in_progress) while any run of the person's holds the store, and 45 document runs held it back to back that afternoon, so the take only aged. A take is now judged lost only when no other run of the person's finished after it and it is younger than any run lasts; otherwise it is taken again as it is (no try counted) and started in the next step. Documents take turns with Fill in several (career-documents-turn.js): no job's documents start while three or more approved jobs wait to be filled in; the queue says so and goes on when fewer wait. Guard: tests/career-regenerate-route.test.mjs.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0: queueBecause() puts jobs in Generate again with the reason named on each one's line (its retry words), for the check every approval runs last (career-documents-check.js): documents that did not match the person's record are written again once, and the panel says why.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | The engine's reason resume_record_mismatch (the packet writer refused a résumé that did not match the person's record) has its words; it is tried once more like any failure another try can change.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: allow named posting IDs without an existing user_signals row or prior resume_path to be queued for async first-time background generation, and default generateBody to all active Other experience entries when no prior choice was recorded.
  */
 'use strict';
 const {randomUUID}=require('node:crypto');
@@ -49,12 +50,16 @@ const ROW=`SELECT s.posting_id AS id,s.status,s.resume_path,s.cover_path,s.ai_fi
  CASE WHEN s.resume_path IS NOT NULL AND s.resume_path<>'' THEN 1 ELSE 0 END AS has_resume,
  CASE WHEN s.cover_path IS NOT NULL AND s.cover_path<>'' THEN 1 ELSE 0 END AS has_cover
  FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id LEFT JOIN corpus.companies c ON c.id=p.company_id`;
+const NAMED_ROW=`SELECT p.id AS id,s.status,s.resume_path,s.cover_path,s.ai_fit_score,p.active,p.url,p.title,c.name AS company,
+ CASE WHEN s.resume_path IS NOT NULL AND s.resume_path<>'' THEN 1 ELSE 0 END AS has_resume,
+ CASE WHEN s.cover_path IS NOT NULL AND s.cover_path<>'' THEN 1 ELSE 0 END AS has_cover
+ FROM corpus.postings_corpus p LEFT JOIN user_signals s ON s.posting_id=p.id LEFT JOIN corpus.companies c ON c.id=p.company_id`;
 
 /** @description His job rows (all with documents, or the named ones), by id. @param {string} sub @param {number[]} [ids] @returns {Map<number,object>} */
 function jobRows(sub,ids){
  const db=openUserDb(sub);if(!db)return new Map();
  try{
-  const rows=ids?db.prepare(`${ROW} WHERE s.posting_id IN (${ids.map(()=>'?').join(',')})`).all(...ids):db.prepare(`${ROW} WHERE s.resume_path IS NOT NULL AND s.resume_path<>''`).all();
+  const rows=ids?db.prepare(`${NAMED_ROW} WHERE p.id IN (${ids.map(()=>'?').join(',')})`).all(...ids):db.prepare(`${ROW} WHERE s.resume_path IS NOT NULL AND s.resume_path<>''`).all();
   return new Map(rows.map(row=>[Number(row.id),{...row,id:Number(row.id)}]));
  }finally{try{db.close();}catch(error){logger.error({err:error},'regenerate job database close failed');}}
 }
@@ -126,14 +131,15 @@ function claimNext(sub,dir,state,now){
  }
  return null;
 }
-/** @description What the job page's Generate sends for this job: its own tailoring and Other experience choice, else his last choice. */
+/** @description What the job page's Generate sends for this job: its own tailoring and Other experience choice, else his last choice, else all active personal-project / Other experience entries by default. */
 function generateBody(dir,entry,row){
  const application=drafts.view(dir,entry.postingId,row);
  if(application.locked)return {skip:W.held};
- const tailoring=workflowRoutes.tailoringFor(dir,application.draft);
- if(!tailoring)return {code:'choose'};
- return {body:{documents:true,requestId:entry.requestIds.at(-1),guidance:tailoring.guidance||'',experienceIds:tailoring.experienceIds||[],
-  experienceRevision:experienceBank.read(dir).revision,draftRevision:Number(application.draft.revision)||0,experienceChosen:tailoring.experienceChosen===true}};
+ const bank=experienceBank.read(dir),activeIds=bank.entries.filter(e=>!e.archived).map(e=>e.id);
+ const savedTailoring=workflowRoutes.tailoringFor(dir,application.draft);
+ const experienceIds=savedTailoring?(savedTailoring.experienceIds||[]).filter(id=>activeIds.includes(id)):activeIds;
+ return {body:{documents:true,requestId:entry.requestIds.at(-1),guidance:application.draft.guidance||'',experienceIds,
+  experienceRevision:bank.revision,draftRevision:Number(application.draft.revision)||0,experienceChosen:savedTailoring?savedTailoring.experienceChosen===true:false}};
 }
 /** @description Whether a start was refused only because Career is busy on his account (wait, then try again). */
 function busy(started){

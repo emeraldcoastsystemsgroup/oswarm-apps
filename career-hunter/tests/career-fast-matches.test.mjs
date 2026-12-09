@@ -1,5 +1,6 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Guard real fixture-volume route latency, pipeline plans, and one-write durable relationship removal.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: align removal count check with exclusive Saved vs Prepared stage counts (job 1 is generated, so removing it decrements Prepared/queued while Saved holds only unbuilt saved jobs).
  */
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,8 +38,9 @@ test('Remove updates one relationship, leaves board receipts unchanged, and fres
  f.writes.length=0;const out=await f.call('POST','/jobs/1/status',{status:'dismissed',favorite:false});assert.equal(out.status,200);
  assert.equal(f.writes.length,1,JSON.stringify(f.writes));assert.match(f.writes[0],/^UPDATE user_signals SET status/);
  assert.deepEqual(readFileSync(file),before,'Remove stores its tombstone only on the relationship');
- assert.equal((await f.call('GET','/jobs/stats')).json.saved,stats.saved-1);
+ assert.equal((await f.call('GET','/jobs/stats')).json.queued,stats.queued-1);
  assert.ok(!(await f.call('GET','/jobs?status=saved&per=300')).json.jobs.some(j=>j.id===1));
+ assert.ok(!(await f.call('GET','/jobs?status=queue&per=300')).json.jobs.some(j=>j.id===1));
  const removed=(await f.call('GET','/jobs/1')).json.job;assert.equal(removed.status,'dismissed');assert.equal(removed.favorite,false);
  const night=spawnSync(process.env.CAREER_PYTHON||'python3',['-c',
   'from jobhunter import match; match.rescore_new()'],{encoding:'utf8',timeout:10000,env:{...process.env,

@@ -1,6 +1,7 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Resume a bounded Gmail scan, reusing known thread metadata without opening unrelated messages.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.80.37 (production, 2026-12-01 to 2026-12-04: every 15-minute check ended "Unexpected end of JSON input", kept its window and asked it again, so no employer reply was read for three days; the kernel's log shows the message list, which has carried a `fields` mask since 2026-12-01, answered 204 with no body). A message list with no body (204 or 205, or a Response whose body is null, as the kernel's egress fetch builds an empty answer) is now an empty list, {}: no messages and no next page, so the window completes. The lists are the calls whose path starts `messages?`: the application scan's search and thread lists (page()) and the recruiter searches (lib/career-inbound-mail.js), which read through this reader. The profile or one message read in full with no body is a failed read: the check fails with words that say the mailbox could not be read, and the message stays queued (pendingIds, readAgain, interviewsToReview, the recruiter pass's unseen ids) for the next check.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: widen Gmail search keywords to include meeting, invite, invitation, phone screen, teams meeting, and schedule so employer calendar/Teams meeting invitations that omit the word "interview" or "application" are scanned and matched.
  */
 'use strict';
 
@@ -9,7 +10,7 @@ const TIME_BUDGET_MS = 42000;
 const CALL_TIMEOUT_MS = 5500;
 const PAGE_SIZE = 100;
 const MAX_DEFERRED = 500;
-const SEARCH = ' {application interview "job offer" "offer letter"}';
+const SEARCH = ' {application interview "job offer" "offer letter" meeting invite invitation "phone screen" "teams meeting" schedule}';
 const OUT_OF_TIME = Symbol('mail scan deadline');
 
 /** A message list (`messages?...`): the application scan's search and thread lists and the recruiter searches. */

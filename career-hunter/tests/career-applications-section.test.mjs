@@ -11,6 +11,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Keep actionable match counts and links distinct from dated scoring activity while preserving saved and pipeline records.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.68.18: Applications stages act as mutually exclusive workflow filters — Applied (?view=status) requests status=applied and excludes Interviewing, Offer, and Closed applications with matching stage counts.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.77.6 (the owner, 2026-11-27: "have a new tab that listas the failed aplications and what went wrong"): My jobs' stage row gains Didn’t go through after Getting ready; the row My jobs draws follows. Applications' row is unchanged.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: update stage names (`Prepared`, `Failed`), `Mark as submitted` action button, and primary `Train & prepare` action on Interviewing rows.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,7 +51,7 @@ test('a stored time is read as the UTC it was written in, and a move is one line
   assert.equal(line.move('applied', { title: 'Office Manager' }, at, 'en-US'), 'Applied: Office Manager, November 10.');
   assert.equal(line.move('saved', job), 'Saved: Office Manager at Acme.');
   assert.equal(line.move('unsaved', job), 'Unsaved: Office Manager at Acme.');
-  assert.equal(line.move('preparing', job), 'Getting ready: Office Manager at Acme.');
+  assert.equal(line.move('preparing', job), 'Prepared: Office Manager at Acme.');
   assert.equal(line.move('removed', { company: 'Acme' }), 'Removed: Acme.');
   assert.equal(line.move('removed', null), 'Removed.');
   assert.equal(line.move('promoted', job), '', 'a move with no name for a person is not said');
@@ -109,7 +110,7 @@ test('computer: Applications opens the jobs a person has applied to, the bar mar
     // 1.68.18: Applied (?view=status) filters strictly to status='applied' (mutually exclusive workflow stage).
     ['?view=status', 'Applications', ['Applied', 'Interviewing', 'Offer', 'Closed'], 'applied'], ['?view=interviewing', 'Applications', null, 'interview'],
     ['?view=offer', 'Applications', null, 'offer'], ['?view=closed', 'Applications', null, 'rejected'],
-    ['', 'My jobs', ['New matches', 'Saved', 'Getting ready', 'Didn’t go through', 'Removed'], 'saved'], ['?view=queue', 'My jobs', null, 'queue'], ['?view=dismissed', 'My jobs', null, 'dismissed'], ['?view=approve', 'My jobs', null, 'saved'],
+    ['', 'My jobs', ['New matches', 'Saved', 'Prepared', 'Failed', 'Removed'], 'saved'], ['?view=queue', 'My jobs', null, 'queue'], ['?view=dismissed', 'My jobs', null, 'dismissed'], ['?view=approve', 'My jobs', null, 'saved'],
   ]) {
     const { page, context, calls } = await board({}, DESKTOP, query);
     try {
@@ -188,7 +189,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       assert.ok((await marks(page, bar)).includes('My jobs*'));
       assert.equal((await page.textContent('.cf-chip')).trim(), '3 saved');
       await press(size, page.getByRole('button', { name: 'Continue to send', exact: true }));
-      await press(size, page.getByRole('button', { name: 'I applied', exact: true }));
+      await press(size, page.getByRole('button', { name: 'Mark as submitted', exact: true }));
       await page.getByRole('heading', { name: 'Application status' }).waitFor();
       await page.waitForFunction(() => document.querySelector('.cf-chip')?.textContent.trim() === '1 applied');
       const now = await marks(page, bar);
@@ -224,7 +225,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       assert.equal(await page.locator('#requestState').innerText(), '9 shown', 'the count is what the list shows');
       assert.doesNotMatch(await page.locator('#list').innerText(), /Application recorded|marked manually|verified in/i);
       assert.doesNotMatch(await page.locator('#list').innerText(), /private|c\.png/, 'no confirmation path is shown');
-      assert.deepEqual([...new Set(await page.locator(':is(.ck-primary, .btn.primary):visible').allInnerTexts())], ['Open application'],
+      assert.deepEqual([...new Set(await page.locator(':is(.ck-primary, .btn.primary):visible').allInnerTexts())], ['Open application', 'Train & prepare'],
         'the filled button is the next thing to do on a job; Search and View application are outlined');
       assert.equal(await page.getByRole('button', { name: 'View application', exact: true }).count(), 4, 'each applied job can still be opened');
       const link = page.getByRole('link', { name: 'Follow what is being sent' });
@@ -307,7 +308,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       await ready(page);
       await page.waitForSelector('#todayPanel[aria-busy="false"]');
       assert.deepEqual(await page.locator('.stage').evaluateAll((nodes) => nodes.map((n) => n.querySelector('span').textContent + ' ' + n.querySelector('b').textContent)),
-        ['New matches 5', 'Saved 7', 'Getting ready 3', 'Applied 2', 'Interviewing 1', 'Offer 1']);
+        ['New matches 5', 'Saved 7', 'Prepared 3', 'Applied 2', 'Interviewing 1', 'Offer 1']);
       assert.doesNotMatch(await page.locator('#stages').innerText(), /→|To approve/);
       assert.equal(await page.locator('.stage[data-stage="matches"]').getAttribute('data-query'), 'view=matches&page=1');
       assert.deepEqual(await page.locator('#explore .tile strong').allTextContents(), ['Search Jobs', 'Job Board', 'Resume Studio', 'Insights', 'Career Settings']);

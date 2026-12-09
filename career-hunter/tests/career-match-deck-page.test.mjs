@@ -3,6 +3,7 @@
  * -----------------------------------------------------------------------------
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: allow optional pin button (`📌`) between title and employer on 1440px New matches rows.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-CONCURRENT (Roger, 2026-11-25: "when im batch running resumes and trying to look for jobs i cant post them .. hit save... ect.."): Career's busy answer to a Save (409 career_run_in_progress, nothing ran) no longer brings the card back with "Try saving again": the card stays away, the page says it is waiting (tools/career-pending-writes.js) and the Save lands in the real store once Career takes it, also when he searched meanwhile, and the searched list does not get the job.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.69.0 (career-hunter backlog, "The Discover swipe deck as the Job Board's phone layout"): the shipped My jobs page in Chromium, served by Career's real compiled surface routes and reading and writing through its real compiled board routes over a real SQLite corpus and store (tests/helpers/career-match-deck-fixture.mjs), as a made-up person. At 412x915 with touch, New matches is the deck: one card with the employer, the title, the place, pay only when the posting states it and the fit; Pass and Save by button and by swipe write what the board's own buttons write; Undo reverses the last action in the store and leaves a job that has moved on alone; More opens the job's details and writes nothing; the buttons are 44px targets above the bottom bar, keep keyboard focus and are the only tab stops of the deck besides the lead card's title; the wait for the list, a list that cannot be read, a Pass that cannot be sent, a Save that cannot be confirmed or that Career refuses while it is working, a stage with no matches and the end of the deck each say what happened and what to do; a deck longer than one page shows every job once. /api/career-hunter/mobile opens the deck. At 1440x900 the stage is the list it was, with Save and Not interested on each row, and /mobile opens that list. (CAREER_DECK_SHOTS=<folder> also keeps a picture of each state; the gate leaves it unset.)
  */
@@ -210,7 +211,7 @@ test('412: Undo leaves a job that has moved on where it is, and says where that 
     await press(page, 'Save'); await said(page, /^Saved: /);
     career.mark(101, 'promoted'); // prepared from another screen since
     await press(page, 'Undo');
-    await said(page, 'Not undone: Staff Site Reliability Engineer, Developer Infrastructure and Tooling at Invented Employer 01 is in Getting ready now, so it was left there.');
+    await said(page, 'Not undone: Staff Site Reliability Engineer, Developer Infrastructure and Tooling at Invented Employer 01 is in Prepared now, so it was left there.');
     assert.equal(career.signals()[101], 'promoted'); assert.deepEqual(career.favorites(), [101], 'still saved and still being prepared');
     assert.equal(await leadId(page), 102, 'and it did not come back to the deck');
     assert.deepEqual(writes, ['/api/career-hunter/jobs/101/status {"favorite":true}'], 'Undo read the job and wrote nothing');
@@ -362,7 +363,7 @@ test('1440: New matches is the list it was, with Save and Not interested on ever
       assert.deepEqual(await row.locator('.row-actions button').allInnerTexts(), ['Save', 'Not interested']);
     }
     const first = page.locator('.job-row[data-job-id="101"]');
-    assert.match(await first.innerText(), /Staff Site Reliability Engineer, Developer Infrastructure and Tooling\s+Invented Employer 01\s+\$120,000–\$150,000 \/ year/);
+    assert.match(await first.innerText(), /Staff Site Reliability Engineer, Developer Infrastructure and Tooling\s+(?:📌\s+)?Invented Employer 01\s+\$120,000–\$150,000 \/ year/);
     assert.match(await first.innerText(), /AI fit 95/); assert.match(await first.innerText(), /posted (?:\d+ days? ago|today)/i);
     assert.match(await page.locator('.job-row[data-job-id="102"]').innerText(), /Pay estimate unavailable/, 'the list says what it said');
     for (const id of ['keywordSearch', 'searchModes', 'filters']) assert.equal(await page.locator('#' + id).isVisible(), true, id);

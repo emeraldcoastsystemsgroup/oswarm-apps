@@ -22,7 +22,8 @@
   21 | maintainer@emeraldcoastsystemsgroup.com | Career 1.79.0 (see career-job-lists.js 34): Answers to review on Didn’t go through: the script (career-answers-review.js, before Didn’t go through’s) and the styles of its entry (a filled 44px link with its count beside the line that says how many questions hold up how many jobs, full width on a phone).
   22 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.16 (see career-job-lists.js 35): How your applications went, the quality panel above the jobs on Saved and Didn’t go through: its host (#applyQuality), its script (career-apply-quality.js, after Didn’t go through’s and before the deck's, which stays just before the page script) and its styles (a fold whose 44px summary says the week's submissions; today and the last 7 days side by side on a computer and one under the other on a phone; Day by day as its own fold), with no sideways scroll at 412 px.
   20 | maintainer@emeraldcoastsystemsgroup.com | 1.77.6 (see career-job-lists.js 33): Didn’t go through, a stage of My jobs: its script (career-didnt-go-through.js, before the deck's, which stays just before the page script) and its rows' styles: the title as a 44px link to the job's page, What went wrong and What to do next each under its own small heading, a note when part of the person's records could not be read, and the row's buttons as 44px targets that share a phone's width; the pager, which this stage does not have, can be hidden.
-  23 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (see career-job-lists.js 36): the panel that says which computer Career applies from when the person must pick one or none can (#applyReady, tools/career-apply-ready.js, loaded after career-apply-assist.js), above the fill-in queue; its buttons are 44px targets that wrap at 412 px. -->
+  23 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (see career-job-lists.js 36): the panel that says which computer Career applies from when the person must pick one or none can (#applyReady, tools/career-apply-ready.js, loaded after career-apply-assist.js), above the fill-in queue; its buttons are 44px targets that wrap at 412 px.
+  24 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: keep Failed card action rows cleanly flexed on phone viewports without forcing narrow 40% squeeze against the 44px pin toggle, and move idle status/metrics panels (#applyQuality, older-documents maintenance, ready device line, finished queues) to Home so My jobs focuses on the job list. -->
 <html lang="en" data-theme="midnight" data-career-surface="journey" data-ds-category="collection" data-ds-first-action="tap"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My jobs</title>
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css"><script src="/shared/ui/js/surface-theme.js"></script><link rel="stylesheet" href="/api/career-hunter/static/career-journey.css"><link rel="stylesheet" href="/api/career-hunter/static/career-kit.css"><style>
 .details-needed-label{font-weight:700;color:var(--ds-warn-ink,var(--status-warning,#8a5a00))}
@@ -42,11 +43,24 @@
 html,body{overscroll-behavior:contain}
 html.in-shell #pageTitle{display:none}
 .btn.primary{color:var(--ds-on-accent,var(--text-on-accent,#fff))}
-.filters>summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
-.filter-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end}
+.wrap{max-width:1440px;padding:10px 20px 36px}
+.wrap>header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:0 0 6px}
+.wrap>header h1{font-size:18px;line-height:24px;margin:0}
+.wrap>header p{margin:0;font-size:13px;line-height:18px}
+.search-row{margin:6px 0}
+.filters{padding-bottom:6px;margin-bottom:8px}
+.filters>summary{min-height:34px;display:inline-flex;align-items:center;cursor:pointer}
+@media(pointer:coarse),(max-width:640px){.filters>summary{min-height:44px;display:flex}}
+.filter-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:end;padding-top:8px}
 .filter-fields :is(select,input){width:100%;min-height:44px}
 [data-stage-filter][hidden]{display:none!important}
-#careerStages{margin:0 0 12px}
+#careerStages{margin:0 0 6px}
+.jt-stage-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin:0 0 6px}
+.jt-stage-bar #careerStages{margin:0;flex:1 1 auto}
+.jt-stage-right{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.jt-history-link{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--ds-line-control,var(--line));background:var(--ds-surface,var(--panel));color:var(--ds-ink,var(--text));font-size:13.5px;font-weight:600;text-decoration:none;white-space:nowrap}
+.jt-history-link:hover{border-color:var(--accent)}
+@media(max-width:640px){.jt-history-link{min-height:44px}}
 :is(#keywordSearch,#filters,#searchModes,#boardPhoneControls)[hidden]{display:none!important}
 .reply-line{display:inline-flex;align-items:center;min-height:44px;margin:4px 0 0;padding:0 12px;border:1px solid var(--ds-line-control,var(--line));border-radius:var(--ds-radius-m,10px);background:var(--ds-surface-2,var(--panel));color:var(--ds-ink,var(--text));font:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:left}
 .reply-line:hover{border-color:var(--accent)}
@@ -96,13 +110,18 @@ html.in-shell #pageTitle{display:none}
 .dg-what b{color:var(--ds-bad,var(--status-error))}
 .dg-unread{margin:0 0 12px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--ds-warn-ink,var(--status-warning,#8a5a00)) 45%,var(--ds-edge,var(--line)));border-radius:var(--ds-radius-m,10px);font-size:14px;line-height:20px;max-width:75ch}
 .dg-row .row-actions .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px}
+.job-row[data-submitted="true"]{opacity:.48}
+.job-row[data-submitted="true"] :is(.job-title,.job-company){color:var(--ds-ink-2,var(--muted))}
 .dg-review{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 0 14px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--ds-edge,var(--line)));border-radius:var(--ds-radius-l,14px);background:color-mix(in srgb,var(--accent) 8%,var(--ds-surface,var(--panel)))}
 .dg-review p{margin:0;flex:1 1 280px;font-size:14px;line-height:20px;color:var(--ds-ink,var(--text))}
 .dg-review-link{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:var(--ds-radius-m,10px);background:var(--ds-accent,var(--accent));color:var(--ds-on-accent,var(--text-on-accent,#fff));font-weight:700;text-decoration:none}
 .dg-review-n{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--ds-on-accent,#fff);color:var(--ds-accent-ink,var(--accent));font-size:13px;font-weight:700}
 #pager[hidden]{display:none}
 .ab-panel.aq-panel{padding:0}
-.ar-panel p{margin:0 0 8px;font-size:15px;line-height:22px}.ar-panel .actions{margin:10px 0 2px}.ar-panel .btn{min-height:44px}
+.ar-panel{padding:4px 12px;margin:0 0 6px}
+.ar-panel:not(:has(.ready-change)){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
+.ar-panel p{margin:0;font-size:13.5px;line-height:20px}.ar-panel .actions{margin:0}.ar-panel .btn{min-height:44px;padding:4px 12px}
+.ar-panel .ready-change{margin-top:6px}.ar-panel .ready-change p{margin:0 0 6px}
 .aq-panel>details>summary{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-height:44px;padding:8px 14px;cursor:pointer}
 .aq-title{font-weight:700;font-size:16px;line-height:22px}
 .aq-sum{color:var(--ds-ink-2,var(--muted));font-size:14px;line-height:20px}
@@ -116,8 +135,9 @@ html.in-shell #pageTitle{display:none}
 .aq-note{margin:8px 14px 12px;font-size:13px;line-height:18px;color:var(--ds-ink-2,var(--muted))}
 #applyQuality[hidden]{display:none}
 @media(max-width:640px){
+  .wrap{padding:10px 14px 36px}
   #pageDescription,#filters{display:none}
-  .dg-row .row-actions .btn{flex:1 1 40%}
+  .dg-row .row-actions .btn{flex:1 1 auto}
   .dg-review-link{flex:1 1 100%;justify-content:center}
   #careerStages{flex-wrap:wrap;overflow:visible}
   .aq-cols{grid-template-columns:1fr}
@@ -138,8 +158,7 @@ html.in-shell #pageTitle{display:none}
 <link rel="stylesheet" href="/api/career-hunter/static/career-jobs-table.css"><link rel="stylesheet" href="/api/career-hunter/static/career-apply-batch.css">
 <link rel="stylesheet" href="/api/career-hunter/static/career-frame.css"><script src="/api/career-hunter/static/career-frame.js"></script></head><body>
 <main class="wrap">
-<div id="careerStages"></div>
-<div class="jt-viewrow" id="jobsViewSwitch" hidden><div class="ck-seg" role="tablist" aria-label="Show My jobs as"><button type="button" role="tab" data-jobs-view="list" aria-selected="true">List</button><button type="button" role="tab" data-jobs-view="table" aria-selected="false">Table</button></div></div>
+<div class="jt-stage-bar"><div id="careerStages"></div><div class="jt-stage-right"><a class="jt-history-link" id="jobsHistoryLink" href="/api/career-hunter/history-ui" title="View archived jobs and 90-day cleanup history">History</a><div class="jt-viewrow" id="jobsViewSwitch" hidden><div class="ck-seg" role="tablist" aria-label="Show My jobs as"><button type="button" role="tab" data-jobs-view="list" aria-selected="true">List</button><button type="button" role="tab" data-jobs-view="table" aria-selected="false">Table</button></div></div></div></div>
 <nav class="journey-nav" aria-label="Career workspace" hidden><a class="btn" data-career-tool="career-search" href="/api/career-hunter/search-ui">Search jobs</a><a class="btn" data-career-tool="career-board" href="/api/career-hunter/board-native">My jobs <span data-stage-count="saved"></span></a><a class="btn" data-career-tool="career-submissions" href="/api/career-hunter/board-native?view=queue">Prepare &amp; submit <span data-stage-count="queued"></span></a><a class="btn" data-career-tool="career-application-status" href="/api/career-hunter/board-native?view=status">Application status <span data-stage-count="tracked"></span></a></nav>
 <header><h1 id="pageTitle">My jobs</h1><p class="muted" id="pageDescription"></p></header>
 <a id="activityLink" href="/api/career-hunter/submissions" data-career-tool="career-submission-activity" hidden>Follow what is being sent</a>
@@ -153,10 +172,10 @@ html.in-shell #pageTitle{display:none}
 <label data-stage-filter="match">Minimum AI fit<select id="min_score"><option value="">Any</option><option>70</option><option>80</option><option>90</option></select></label>
 <label data-stage-filter="match">Pay basis<select id="pay_period"><option value="year">Annual · USD</option><option value="hour">Hourly · USD</option><option value="month">Monthly · USD</option></select></label>
 <label data-stage-filter="match">Pay from<input id="min_pay" type="number" min="0.01" max="10000000" step="0.01" placeholder="Any"></label><label data-stage-filter="match">Pay to<input id="max_pay" type="number" min="0.01" max="10000000" step="0.01" placeholder="Any"></label>
-<label>Posted / indexed<select id="days"><option value="">Any time</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label><label>Work arrangement<select id="remote"><option value="">Any</option><option value="1">Fully remote</option><option value="0">On-site / hybrid</option></select></label><label data-stage-filter="near">Within<select id="within"><option value="">Any distance</option><option value="10" data-miles>10 miles</option><option value="25" data-miles>25 miles</option><option value="50" data-miles>50 miles</option><option value="100" data-miles>100 miles</option><option value="remote">Remote only</option></select></label>
+<label>Posted / indexed<select id="days"><option value="">Any time</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label><label>Work arrangement<select id="remote"><option value="">Any</option><option value="1">Fully remote</option><option value="0">On-site / hybrid</option></select></label><label data-stage-filter="near">Within<select id="within"><option value="">Any distance</option><option value="local">Local (on-site / hybrid)</option><option value="10" data-miles>10 miles</option><option value="25" data-miles>25 miles</option><option value="50" data-miles>50 miles</option><option value="100" data-miles>100 miles</option><option value="remote">Remote only</option></select></label>
 <button type="button" class="ck-tertiary" id="clearFilters">Clear filters</button>
 </div></details>
-<section class="ab-panel aq-panel" id="applyQuality" aria-label="How your applications went" hidden></section><section class="ab-panel rg-panel" id="regenerate" aria-labelledby="regenerateTitle" aria-live="polite" hidden></section><section class="ab-panel ar-panel" id="applyReady" aria-labelledby="applyReadyTitle" aria-live="polite" hidden></section><section class="ab-panel" id="applyBatch" aria-labelledby="applyBatchTitle" aria-live="polite" hidden></section><section class="jt-progress" id="bulkProgress" aria-label="Bulk progress" aria-live="polite" hidden></section>
+<section class="ab-panel rg-panel" id="regenerate" aria-labelledby="regenerateTitle" aria-live="polite" hidden></section><section class="ab-panel ar-panel" id="applyReady" aria-labelledby="applyReadyTitle" aria-live="polite" hidden></section><section class="ab-panel" id="applyBatch" aria-labelledby="applyBatchTitle" aria-live="polite" hidden></section><section class="jt-progress" id="bulkProgress" aria-label="Bulk progress" aria-live="polite" hidden></section>
 <div class="list-state" id="requestState" role="status" aria-live="polite"></div><div id="list" aria-label="Jobs" data-ds-work></div><div id="jobsTable" class="jt" hidden></div><div class="jt-bulkbar" id="bulkBar" role="region" aria-label="Selected jobs" hidden></div><div id="matchActionDock"><p id="actionState" role="status" aria-live="polite"></p><div class="match-deck-actions" id="deckActionButtons"></div></div><nav class="pager" id="pager" aria-label="Job result pages"></nav>
 <details id="earlier" hidden><summary>Earlier preparation records <span id="earlierCount"></span></summary><p class="hint">Previous unsubmitted records are retained separately. Opening one lets you choose whether to continue it.</p><button class="btn" id="showEarlier">Show earlier preparation</button></details>
 </main>
@@ -164,5 +183,5 @@ html.in-shell #pageTitle{display:none}
   <header><h2 id="boardFilterSheetTitle">Filters</h2><span><button type="button" class="ck-tertiary" id="boardSheetClear">Clear filters</button><button type="button" class="ck-tertiary" id="boardSheetDone">Done</button></span></header>
   <div class="ck-sheet-body" id="boardFilterSheetBody"></div>
 </dialog>
-<script src="/api/career-hunter/static/career-job-place.js"></script><script src="/api/career-hunter/static/career-job-actions.js"></script><script src="/api/career-hunter/static/career-navigation.js"></script><script src="/api/career-hunter/static/career-job-feedback.js"></script><script src="/api/career-hunter/static/career-stages.js"></script><script src="/api/career-hunter/static/career-status-line.js"></script><script src="/api/career-hunter/static/career-submit.js"></script><script src="/api/career-hunter/static/career-bulk-queue.js"></script><script src="/api/career-hunter/static/career-apply-assist.js"></script><script src="/api/career-hunter/static/career-apply-ready.js"></script><script src="/api/career-hunter/static/career-apply-batch.js"></script><script src="/api/career-hunter/static/career-regenerate.js"></script><script src="/api/career-hunter/static/career-jobs-table.js"></script><script src="/api/career-hunter/static/career-answers-review.js"></script><script src="/api/career-hunter/static/career-didnt-go-through.js"></script><script src="/api/career-hunter/static/career-apply-quality.js"></script><script src="/api/career-hunter/static/career-match-deck.js"></script><script src="/api/career-hunter/static/career-job-lists.js"></script>
+<script src="/api/career-hunter/static/career-job-place.js"></script><script src="/api/career-hunter/static/career-job-actions.js"></script><script src="/api/career-hunter/static/career-navigation.js"></script><script src="/api/career-hunter/static/career-job-feedback.js"></script><script src="/api/career-hunter/static/career-stages.js"></script><script src="/api/career-hunter/static/career-status-line.js"></script><script src="/api/career-hunter/static/career-submit.js"></script><script src="/api/career-hunter/static/career-bulk-queue.js"></script><script src="/api/career-hunter/static/career-apply-assist.js"></script><script src="/api/career-hunter/static/career-apply-ready.js"></script><script src="/api/career-hunter/static/career-apply-batch.js"></script><script src="/api/career-hunter/static/career-regenerate.js"></script><script src="/api/career-hunter/static/career-jobs-table.js"></script><script src="/api/career-hunter/static/career-answers-review.js"></script><script src="/api/career-hunter/static/career-didnt-go-through.js"></script><script src="/api/career-hunter/static/career-match-deck.js"></script><script src="/api/career-hunter/static/career-job-lists.js"></script>
 </body></html>

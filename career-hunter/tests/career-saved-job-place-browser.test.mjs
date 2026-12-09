@@ -3,6 +3,7 @@
  * -----------------------------------------------------------------------------
  * SEQ | AUTHOR | DESCRIPTION
  * -----------------------------------------------------------------------------
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: include `Local (on-site / hybrid)` (`local`, enabled with or without home) in `#within` distance options.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | CAREER_PLACE_SHOTS=<folder> keeps a full-page picture of the screens checked (fixture data only); the gate leaves it unset.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.67.4 (Roger, 2026-11-16: "the job location doesnt transfer to the my jobs page and i cant look at jobs near me"). The shipped tools/career-job-lists.html and tools/career-settings.html in Chromium over fixture answers shaped as GET /jobs now answers (invented jobs, a made-up home), at 1440x900 and at 412x915 with touch: each saved job's facts say where it is (the place, or Location unknown), how it is worked (Fully remote, Hybrid, On-site) and how far from home; Within and Distance from home ask the server, which answers every page; with no home one line says so with Set your home, which opens Settings on What I'm looking for (Matching area) by its address alone, and the choices that need a home are off; a remembered distance with no home says why instead of "Could not update jobs"; the stages of Applications have neither control.
  */
@@ -81,7 +82,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     try {
       await page.locator('.job-row[data-job-id="12"]').waitFor();
       await openFilters(page, size);
-      assert.deepEqual(await page.locator('#within option').allTextContents(), ['Any distance', '10 miles', '25 miles', '50 miles', '100 miles', 'Remote only']);
+      assert.deepEqual(await page.locator('#within option').allTextContents(), ['Any distance', 'Local (on-site / hybrid)', '10 miles', '25 miles', '50 miles', '100 miles', 'Remote only']);
       await page.locator('#within').selectOption('25');
       await page.waitForFunction(() => /within=25/.test(location.search));
       await page.locator('#sort').selectOption('distance');
@@ -105,7 +106,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       assert.equal(await link.getAttribute('data-career-tool'), 'career-settings');
       if (size === PHONE) assert.ok((await link.boundingBox()).height >= 44, 'a 44px target on a phone');
       assert.deepEqual(await page.locator('#within option').evaluateAll(options => options.map(o => [o.value, o.disabled])),
-        [['', false], ['10', true], ['25', true], ['50', true], ['100', true], ['remote', false]]);
+        [['', false], ['local', false], ['10', true], ['25', true], ['50', true], ['100', true], ['remote', false]]);
       assert.equal(await page.locator('#sort option[value="distance"]').evaluate(option => option.disabled), true, 'Distance from home is off');
       assert.deepEqual(await facts(page, 12), ['Redmond, OR', 'On-site', null], 'the place is there, the miles are not');
       await shot(page, `my-jobs-no-home-${label}`);

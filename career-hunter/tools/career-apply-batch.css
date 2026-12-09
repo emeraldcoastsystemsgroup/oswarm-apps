@@ -2,15 +2,19 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Lane APPLY-BATCH: the fill-in queue panel on My jobs and the job page, and the approval sheet of Fill in several on my Chrome. One column that wraps at 412 px, nothing wider than the screen, 44 px buttons, each job's state as a word with its own tone, the job on the computer marked.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-REGEN: Generate again's panel (.rg-panel) uses these styles; its failed jobs, the done and failed words' tones and its confirmation sheet are added at the end.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.15: the Applications paused line at the top of the panel (.ab-paused), in the warning tone, wrapping at 412 px.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: render `#applyBatch` and `#regenerate` panels in a compact horizontal flex layout so status banners never push Prepared job rows below the fold while retaining 44px action buttons and 412px mobile wrap.
  */
-.ab-panel { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--ds-edge, #d0d5dd); border-radius: var(--ds-radius-l, 14px); background: var(--ds-surface, var(--panel, #fff)); color: var(--ds-ink, inherit); max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
-.ab-panel h2 { margin: 0 0 4px; font-size: 17px; line-height: 24px; }
-.ab-counts { margin: 0 0 6px; font-size: 15px; line-height: 22px; color: var(--ds-ink-2, inherit); }
-.ab-line { margin: 0 0 8px; font-size: 15px; line-height: 22px; }
-.ab-paused { margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; font-size: 15px; line-height: 22px; background: var(--ds-warn-bg, #fff4e5); color: var(--ds-warn-ink, #7a4a00); border: 1px solid var(--ds-warn-edge, #f0c36d); }
+.ab-panel { margin: 0 0 6px; padding: 6px 12px; border: 1px solid var(--ds-edge, #d0d5dd); border-radius: var(--ds-radius-l, 12px); background: var(--ds-surface, var(--panel, #fff)); color: var(--ds-ink, inherit); max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.ab-panel > :is(.ab-paused, .ab-list, .rg-failed-title, .hint, .rg-break) { flex: 1 1 100%; }
+.rg-break { height: 0; border-top: 1px solid var(--ds-hairline, rgba(128, 128, 128, .2)); margin: 2px 0; }
+.ab-panel > details.ab-details[open] { flex: 1 1 100%; }
+.ab-panel h2 { margin: 0; font-size: 14.5px; line-height: 20px; }
+.ab-counts { margin: 0; font-size: 13.5px; line-height: 20px; color: var(--ds-ink-2, inherit); }
+.ab-line { margin: 0; font-size: 13.5px; line-height: 20px; }
+.ab-paused { margin: 0 0 4px; padding: 6px 10px; border-radius: 10px; font-size: 14px; line-height: 20px; background: var(--ds-warn-bg, #fff4e5); color: var(--ds-warn-ink, #7a4a00); border: 1px solid var(--ds-warn-edge, #f0c36d); }
 .ab-paused a { color: inherit; font-weight: 600; }
-.ab-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
-.ab-actions button { min-height: 44px; }
+.ab-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.ab-actions button { min-height: 44px; padding: 0 12px; font-size: 13.5px; }
 .ab-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .ab-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 8px 10px; border: 1px solid var(--ds-edge, #d0d5dd); border-radius: 10px; }
 .ab-row[data-ab-current] { border-width: 2px; border-color: var(--ds-accent, currentColor); }

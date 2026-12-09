@@ -103,6 +103,7 @@ input[type=checkbox]{width:22px;height:22px}
     <li><a href="#accounts" data-open="accounts">Accounts<small>Gmail for application replies and how LinkedIn uses your browser</small></a></li>
     <li><a href="#materials" data-open="materials">Résumé and materials<small>Your résumé, work samples and other materials</small></a></li>
     <li><a href="/api/career-hunter/saved-answers-ui" id="savedAnswersLink">Saved answers<small>Answers Career may give on an employer’s form, and the ones you kept</small></a></li>
+    <li><a href="/api/career-hunter/history-ui" id="historyLink">History<small>Archived jobs, 90-day automatic file cleanup, and your submitted or failed outcomes</small></a></li>
     <li><a href="#refresh" id="applyDeviceLink">Computer for applying<small>Choose which connected computer Career applies from</small></a></li>
   </ul>
   <button type="button" class="ck-tertiary" id="sectionBack">‹ Settings</button>
@@ -199,18 +200,18 @@ input[type=checkbox]{width:22px;height:22px}
       <label class="choice"><input type="radio" name="workflowMode" value="review" checked> Review each application first</label>
       <label class="choice"><input type="radio" name="workflowMode" value="automatic"> Let Career finish preparation by itself</label>
     </fieldset>
-    <p class="hint">Automatic preparation ends at ready to submit with the employer’s link. Career does not send an application to an employer automatically. Apply on the employer’s form, or separately approve the exact packet for a connected computer to send. Anything stuck stays in Getting ready with a reason.</p>
-    <p class="hint">Turning this off stops future preparations. Work already started may finish. Career does not retry stopped work by itself; open it in Getting ready to review and retry.</p>
+    <p class="hint">Automatic preparation ends at ready to submit with the employer’s link. Career does not send an application to an employer automatically. Apply on the employer’s form, or separately approve the exact packet for a connected computer to send. Anything stuck stays in Prepared with a reason.</p>
+    <p class="hint">Turning this off stops future preparations. Work already started may finish. Career does not retry stopped work by itself; open it in Prepared to review and retry.</p>
     <button class="btn primary" id="workflowSave" disabled>Save preparation choice</button>
     <p id="workflowState" role="status">Reading your preparation choice…</p>
-    <a class="btn" href="/api/career-hunter/board-native?view=queue" data-career-tool="career-submissions">Open Getting ready</a>
+    <a class="btn" href="/api/career-hunter/board-native?view=queue" data-career-tool="career-submissions">Open Prepared</a>
   </div>
 
   <div class="card" id="operationAvailability" data-section="refresh">
     <h2>Job preparation &amp; submission</h2>
     <p class="hint" id="operationModeStatus" role="status">Checking available automation controls…</p>
     <div id="nativeWorkflow" hidden>
-      <p class="hint">Nightly matching refreshes your fits. In My jobs, press <b>Prepare application</b> on a job to write its résumé and cover letter with you. On its Send step, <b>Open the employer’s form</b>, apply, and press <b>I applied</b>; with a computer connected, <b>Send it for me from my computer</b> is offered there too, using the connected device you choose below or in <a href="/cockpit/?app=job-apply" target="_top">Job Apply</a>. Email updates watch for replies to the applications you have recorded.</p>
+      <p class="hint">Nightly matching refreshes your fits. In My jobs, press <b>Prepare application</b> on a job to write its résumé and cover letter with you. On its Send step, <b>Open the employer’s form</b>, apply, and press <b>Mark as submitted</b>; with a computer connected, <b>Submit with Orbit</b> is offered there too, using the connected device you choose below or in <a href="/cockpit/?app=job-apply" target="_top">Job Apply</a>. Email updates watch for replies to the applications you have recorded.</p>
       <a class="btn" href="/api/career-hunter/board-native" data-career-tool="career-board">Open My jobs</a>
     </div>
     <section class="settings-apply-device" id="settingsApplyDevice" aria-label="The computer Career applies from" hidden></section>

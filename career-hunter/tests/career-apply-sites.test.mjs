@@ -9,6 +9,7 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.79.3 (Roger's Chainguard Greenhouse run, 2026-11-27): a profile may name its job site's own sending domains beside its rules (`mail`, plain host names, ten at most); Greenhouse's is greenhouse-mail.io, the domain its security-code message came from. A Greenhouse packet's approved senders are greenhouse.io and greenhouse-mail.io, and the rules the kernel reads hold no mail list. Red before: the profile named none, so the only sender was greenhouse.io.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7: no profile, and no rules the kernel reads, names a decline wording (the kernel chose a site's decline option for every self-identification question the person had not answered, from: decline in the owner's receipts); a profile that names `decline` again does not match the closed shape. Red on 1.80.5.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: allow optional autofillDocument and skills in the closed profile shape check and verify Workday's autofillDocument: rtf, Work Experience Location, Languages group, and skills rule.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: verify Workday's sending domain (myworkday.com) rides with the approved senders alongside myworkdayjobs.com and stays excluded from the closed rules object sent to the kernel.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -127,7 +128,8 @@ test('each named engine is recognised by its own host and filled in its own rule
     assert.equal(review.site.id, id, url);
     assert.equal(review.url, opens || url, `${id} opens at its own form`);
     assert.equal(input.origin, new URL(opens || url).origin);
-    assert.deepEqual(input.task.rules, rules(id), `${id} rules`);
+    const { mail: _engineMail, ...expectedRules } = rules(id);
+    assert.deepEqual(input.task.rules, expectedRules, `${id} rules`);
   }
 });
 
@@ -211,4 +213,8 @@ test('Greenhouse’s sending domain rides with the approved senders, and the rul
   assert.equal('mail' in input.task.rules, false, 'the kernel’s rules are closed: the sending domains travel only as senders');
   const { mail: _mail, ...own } = rules('greenhouse');
   assert.deepEqual(input.task.rules, own);
+  assert.deepEqual(rules('workday').mail, ['myworkday.com']);
+  const wd = await approve('dana-workday-mail', { url: 'https://allstate.wd5.myworkdayjobs.com/en-US/allstate_careers/job/Remote/SWE_R37166' });
+  assert.deepEqual(wd.input.task.assist.mailCodes, { route: '/api/career-hunter/apply-code', senders: ['myworkdayjobs.com', 'myworkday.com'] });
+  assert.equal('mail' in wd.input.task.rules, false);
 });

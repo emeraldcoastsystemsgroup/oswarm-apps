@@ -240,7 +240,7 @@ for (const [label, size] of [['1366x900', COMPUTER], ['412x915', PHONE]]) {
     const { page, context, posts } = await open(person, size);
     try {
       await page.getByRole('heading', { name: 'Send your application' }).waitFor();
-      await press(size, page.locator('#sendAssist').getByRole('button', { name: 'Fill it in on my Chrome' }));
+      await press(size, page.locator('#sendAssist').getByRole('button', { name: 'Submit with Chrome' }));
       await page.getByRole('heading', { name: 'Approve Career filling in this form' }).waitFor();
       await press(size, page.getByRole('button', { name: 'Approve and start' }));
       await page.locator('#assistClosed').waitFor();
@@ -262,7 +262,7 @@ for (const [label, size] of [['1366x900', COMPUTER], ['412x915', PHONE]]) {
     check.resting.clear(); h.employer = () => ({ status: 403, body: '{"errorCode":"S22","httpStatus":403}' });
     const { page, context } = await open(person, size);
     try {
-      await press(size, page.locator('#sendAssist').getByRole('button', { name: 'Fill it in on my Chrome' }));
+      await press(size, page.locator('#sendAssist').getByRole('button', { name: 'Submit with Chrome' }));
       await page.getByRole('heading', { name: 'Approve Career filling in this form' }).waitFor();
       await press(size, page.getByRole('button', { name: 'Approve and start' }));
       await page.locator('#assistState').waitFor();

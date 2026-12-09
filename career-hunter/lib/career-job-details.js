@@ -1,6 +1,7 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.68.6 (Roger, 2026-11-16: "there are a bunch of jobs from torch technology that i want to apply for but in the my jobs initial screen the popup says that there is no information about the job"): the posting sheet's description when the corpus has none. Workday lists carry no description (engine ats.py Workday.fetch) and the pull's description stage leaves Workday, Oracle Recruiting Cloud and SmartRecruiters to the person's own reads, which only the nightly pass (50 a night) and Check my fit or Prepare made; the sheet showed "No description was provided." for every such job nobody had read. A job with no description is now read here, once, through the kernel's egress at the one structured address the engine's readers use (lib/career-employer-detail.js admits it, as it does for the engine's rail), its text taken from the same fields, with paragraph and list breaks kept as the pull keeps a description (engine posting_page.detail_text), and kept as the person's own copy in the engine's format (engine job_context.py: version 2, employer-detail, bound to the listing) so the sheet, the Concierge, preparation and scoring reuse it with no new read. A job no such address fits, or whose read fails, gets a plain reason. POST /jobs/:id/details reads and keeps; GET /jobs/:id?details=read reads for that view only (a read cannot write, and a write waits while Career is preparing the person's applications). Guards: tests/career-job-details.test.mjs, tests/career-job-details-contract.py.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner, 2026-12-04: "some of them are no longer there. if they are no longer there then we should archive the job or classify it as closed"): readDescription also returns reasons, why each read gave no description, in order. The check before an approval (lib/career-posting-check.js) calls a posting closed only when every read said closed; reason, the first read's, is unchanged for the job sheet.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: add keepPasted(userSub, userDir, postingId, description) so a description pasted on Prepare application is durably written to job-context/<id>.json (basis person-pasted, version 2) and clears needsDetails before starting or queueing background generation.
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -179,16 +180,18 @@ async function readDescription(ctx,posting,company){
  * @param {string} description - The employer's text.
  * @returns {{kept:boolean,retrievedAt?:string,reason?:string}} Whether it was kept.
  */
-function keepCopy(userDir,posting,description){
-  if(chars(description)>MAX_CHARS)return {kept:false,reason:'too-large'};
+function keepCopy(userDir,posting,description,basis='employer-detail'){
+  const n=chars(description);
+  if(basis==='person-pasted'&&(n<200||n>20000))return {kept:false,reason:'invalid-pasted'};
+  if(n>MAX_CHARS)return {kept:false,reason:'too-large'};
   const directory=path.join(userDir,'job-context'),file=path.join(directory,posting.id+'.json');
   fs.mkdirSync(directory,{recursive:true,mode:0o700});
   const info=fs.lstatSync(directory);if(!info.isDirectory()||info.isSymbolicLink())return {kept:false,reason:'unavailable'};
   let present=false;try{fs.lstatSync(file);present=true;}catch(error){if(error.code!=='ENOENT')throw error;}
-  if(!present&&fs.readdirSync(directory).filter(name=>name.endsWith('.json')).length>=MAX_ENTRIES)return {kept:false,reason:'full'};
+  if(!present&&basis!=='person-pasted'&&fs.readdirSync(directory).filter(name=>name.endsWith('.json')).length>=MAX_ENTRIES)return {kept:false,reason:'full'};
   const retrievedAt=new Date().toISOString().replace(/\.(\d{3})Z$/,'.$1000Z');
   const value={version:VERSION,snapshot:snapshot(posting),description,descriptionSha256:crypto.createHash('sha256').update(description).digest('hex'),
-    retrievedAt,basis:'employer-detail',sourceChars:chars(description),sourceBytes:Buffer.byteLength(description,'utf8'),truncated:false};
+    retrievedAt,basis,sourceChars:n,sourceBytes:Buffer.byteLength(description,'utf8'),truncated:false};
   const rendered=JSON.stringify(value);if(Buffer.byteLength(rendered,'utf8')>LIMIT)return {kept:false,reason:'too-large'};
   const temporary=file+'.'+crypto.randomUUID()+'.tmp';
   try{
@@ -197,6 +200,25 @@ function keepCopy(userDir,posting,description){
     fs.renameSync(temporary,file);
   }finally{try{fs.unlinkSync(temporary);}catch(error){if(error.code!=='ENOENT')logger.error({err:error},'career job description temporary file not removed');}}
   return {kept:true,retrievedAt};
+}
+
+/**
+ * @description Persist a person-pasted job description immediately to job-context/<id>.json and clear any
+ * nightly needsDetails flag so background queue workers and immediate page reloads see the pasted text.
+ * @param {string} userSub - The authenticated owner.
+ * @param {string} userDir - The owner's Career store directory.
+ * @param {number} postingId - The posting ID.
+ * @param {string} description - Validated pasted description text (200..20,000 chars).
+ * @returns {{kept:boolean,retrievedAt?:string,reason?:string}}
+ */
+function keepPasted(userSub,userDir,postingId,description){
+  const db=openUserDb(userSub);if(!db)return {kept:false,reason:'no-db'};
+  let row;
+  try{row=postingRow(db,postingId);}finally{db.close();}
+  if(!row)return {kept:false,reason:'not-found'};
+  const kept=keepCopy(userDir,listing(row),description,'person-pasted');
+  if(kept.kept)clearNeedsDetails(userSub,postingId);
+  return kept;
 }
 
 /** The corpus row GET /jobs/:id reads (its remote as the board reads it), with the employer's name and source. */
@@ -289,4 +311,4 @@ function register(router,ctx){
   });});
 }
 
-module.exports={register,postDetails,readForView,readDescription,detailAddresses,describe,detailText,unescapeHtml,keepCopy,REASONS};
+module.exports={register,postDetails,readForView,readDescription,detailAddresses,describe,detailText,unescapeHtml,keepCopy,keepPasted,REASONS};

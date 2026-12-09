@@ -42,7 +42,7 @@ const localInstants=t=>String(t).replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{
 async function readStats(){try{const response=await fetch('/api/'+app+'/jobs/stats',{cache:'no-store'});return response.ok?await response.json():null;}catch{return null;}}
 /** @description Keep saved and application pipeline sets distinct from scoring history. @param {object|null} stats @returns {object[]} Metrics. */
 function activityMetrics(stats){
-  return [['new-matches','New matches',stats?.matches],['saved-jobs','Saved jobs',stats?.saved],['preparing-applications','Getting ready',stats?.queued],['pipeline-applications','Applications',stats?.tracked],['earlier-preparation','Earlier preparation',stats?.earlierPreparation]]
+  return [['new-matches','New matches',stats?.matches],['saved-jobs','Saved jobs',stats?.saved],['preparing-applications','Prepared',stats?.queued],['pipeline-applications','Applications',stats?.tracked],['earlier-preparation','Earlier preparation',stats?.earlierPreparation]]
     .filter(([, ,value])=>isCount(value)).map(([id,label,value])=>({id,label,value:String(value)}));
 }
 /** @description Explain unavailable sets instead of declaring an empty career. @param {object|null} stats @returns {string} Warning or empty. */

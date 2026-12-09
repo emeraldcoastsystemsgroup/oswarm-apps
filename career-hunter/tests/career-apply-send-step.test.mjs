@@ -3,6 +3,7 @@
  * -----------------------------------------------------------------------------
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: Workday approval sentence names `myworkdayjobs.com or myworkday.com` and buttons read `Submit with Chrome` / `Submit with Orbit`.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.79.2: an embedded Greenhouse form opens at job-boards.greenhouse.io (boards.greenhouse.io answers a 301 there, another origin), and the approval screen names that host.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.77.5: the signature switch's off sentence on the approval screen says it also covers an application's signature line that asks for the name and the date, such as an acknowledgment (BrassRing's rules name one).
  * 6 | maintainer@emeraldcoastsystemsgroup.com | The smart build (design apply-smart-design-2026-11-26, 2.0): the approval screen says what Career does by itself on this site, one sentence for each of his five switches, that a check is always his, and what Career does with a sign-in and a code.
@@ -74,13 +75,13 @@ const fits = (page) => page.evaluate(() => document.documentElement.scrollWidth 
 
 /** The offer on Send, then its approval screen, as the person reads them. */
 async function offeredAndReviewed(page, size) {
-  await page.getByRole('button', { name: 'Fill it in on my Chrome' }).waitFor();
-  assert.deepEqual(await filled(page), ['Fill it in on my Chrome'], 'the one filled button');
+  await page.getByRole('button', { name: 'Submit with Chrome' }).waitFor();
+  assert.deepEqual(await filled(page), ['Submit with Chrome'], 'the one filled button');
   assert.equal(await page.locator('#sendAssist p').first().innerText(), 'Career opens the employer’s form in your Chrome, uploads this job’s résumé, fixes what the site read wrong, and stops at Review. You press Submit.');
-  assert.deepEqual(await page.locator('.send-ways > *').allInnerTexts(), ['Open the employer’s form', 'Download résumé and cover letter', 'I applied'], 'the ways to send by hand stay');
-  assert.equal(await page.getByRole('button', { name: 'Send it for me from my computer' }).isVisible(), true, 'and the other computer option stays');
+  assert.deepEqual(await page.locator('.send-ways > *').allInnerTexts(), ['Open the employer’s form', 'Download résumé and cover letter', 'Mark as submitted'], 'the ways to send by hand stay');
+  assert.equal(await page.getByRole('button', { name: 'Submit with Orbit' }).isVisible(), true, 'and the other computer option stays');
   assert.ok((await page.locator('#sendAssist').boundingBox()).y < (await page.locator('.send-ways').boundingBox()).y, 'it is the first way to send');
-  await press(size, page.getByRole('button', { name: 'Fill it in on my Chrome' }));
+  await press(size, page.getByRole('button', { name: 'Submit with Chrome' }));
   await page.getByRole('heading', { name: 'Approve Career filling in this form' }).waitFor();
   await page.locator('#assistStop').waitFor();
   const text = await page.locator('main').innerText();
@@ -94,7 +95,7 @@ async function offeredAndReviewed(page, size) {
     'You sign the self-identification form, and an application’s signature line that asks for your name and the date (such as an acknowledgment), yourself. Career hands them back to you there.'], 'the approval says each switch in words');
   const help = await page.locator('#assistHelp li').allInnerTexts();
   assert.equal(help.length, 6, 'and each thing Career does by itself on this site, one sentence each');
-  assert.match(help[4], /Career reads that one message in your mailbox \(only mail that arrived after the code was asked for, from myworkdayjobs\.com\) and types the code\./);
+  assert.match(help[4], /Career reads that one message in your mailbox \(only mail that arrived after the code was asked for, from myworkdayjobs\.com or myworkday\.com\) and types the code\./);
   assert.equal(help[5], 'A “verify you are human” check is always yours. Career never solves or skips one.');
   assert.match(await page.locator('#assistHands').innerText(), /^Career never sees or types a password\. A verification code the site emails you is the only code Career types\./);
   const facts = await page.locator('#assistFacts dt').evaluateAll((terms) => terms.map((dt) => [dt.textContent, dt.nextElementSibling.textContent]));
@@ -107,9 +108,9 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
   test(`${label}: without browser-apply on the Job Apply computer there is no Fill it in on my Chrome, and Send is as it was`, async () => {
     const { page, context } = await open('dana-send-none-' + label, size, ['holds-person-mark']);
     try {
-      assert.equal(await page.getByRole('button', { name: 'Fill it in on my Chrome' }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: 'Submit with Chrome' }).count(), 0);
       assert.deepEqual(await filled(page), ['Open the employer’s form']);
-      assert.equal(await page.getByRole('button', { name: 'Send it for me from my computer' }).isVisible(), true);
+      assert.equal(await page.getByRole('button', { name: 'Submit with Orbit' }).isVisible(), true);
     } finally { await context.close(); }
   });
 
@@ -152,7 +153,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       await page.locator('#assistStopped').waitFor();
       assert.deepEqual(kernel.cancelled, [{ ticket: run.nativeTicketId, confirm: 'confirm-1' }], 'Stop is the kernel’s own confirmed ticket cancel');
       assert.equal(await page.locator('#assistStopped').innerText(), 'You stopped it. Nothing was submitted.');
-      assert.equal(await page.getByRole('button', { name: 'Fill it in on my Chrome' }).isVisible(), true, 'and the ways to send are back');
+      assert.equal(await page.getByRole('button', { name: 'Submit with Chrome' }).isVisible(), true, 'and the ways to send are back');
       assert.equal(dana.signal().status, 'generated', 'nothing was recorded as applied');
     } finally { await context.close(); }
   });
@@ -169,7 +170,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       h.person(sub, options);
       const { page, context } = await open(sub, size, ['holds-person-mark', 'browser-apply']);
       try {
-        await press(size, page.getByRole('button', { name: 'Fill it in on my Chrome' }));
+        await press(size, page.getByRole('button', { name: 'Submit with Chrome' }));
         await page.getByRole('heading', { name: 'Approve Career filling in this form' }).waitFor();
         assert.deepEqual(await page.locator('[data-assist-mode]').allInnerTexts(), lines, sub);
         assert.equal(await page.locator('#assistStop b').innerText(), stop, sub);

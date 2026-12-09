@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: recover interrupted non-prepare status/send items left in `running` across tab reloads so status moves execute instead of hanging as "in progress", and persist `clearedAt` so `clearFinished` / `clearAll` never resurrect cleared items from another open tab.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-CONCURRENT (Roger, 2026-11-25: "when im batch running resumes and trying to look for jobs i cant post them .. hit save... ect.."): the queue yields between jobs to the person. While any change they made is waiting to save (deps.pendingWrites, tools/career-pending-writes.js: a Save, a status, notes refused because a résumé is being written), no preparation starts, so when the résumé being written finishes their change goes next and the next résumé after it. Writes the person queued here still go first, as before. Guard: tests/career-concurrent-writes.test.mjs.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.68.1 (Roger, 2026-11-16: "when i get to the application screen it fully generated my resume without asking me about adding in my optional addendum"; "this is not a choice in bulk edit"): a preparation carries the Other experience the person chose in bulk Prepare's step (experienceIds, kept with the item in their storage, so a reload or Prepare the failed ones again keeps it). Before a job is prepared the choice is saved on its own tailoring (POST /jobs/:id/status draft, with experienceChosen; nothing is written when it already holds it), so the job is prepared with it whichever way it starts, and Generate sends exactly that choice. A preparation queued before 1.68.1 has no choice and is cancelled with words instead of prepared without asking. Guard: tests/career-bulk-queue.test.mjs, tests/career-prepare-other-experience-browser.test.mjs.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.68.0 (Roger, 2026-11-16, on My jobs with 194 saved jobs: "select multiple rows on a table and push all the applications to prepare application that i select ... bulk select for all of the subsequent screens as well"). The queue behind My jobs' bulk actions. Prepare runs one job's own two writes (POST /jobs/:id/status promoted through CareerJobActions.promote, then POST /jobs/:id/generate through CareerJobActions.prepare with the job's saved tailoring), never a second preparation. At most two preparations at a time, because Career's documents come from the local models the host shares; the kernel lets one run hold a person's Career files, so in practice they run one after another, and a write refused because Career is working on the account waits and is tried again, never counted as a failure. Each item is queued, running, done, failed with its reason in words, skipped or cancelled; what is still queued can be cancelled. The queue is kept in the person's own browser storage (per tenant and principal) and survives a reload; one tab drives it at a time. A preparation whose run ended without its receipt, or that passed the kernel's 30 minute run limit, is failed with words and never retried by itself. Three failures in a row with one reason pause the preparations. Guard: tests/career-bulk-queue.test.mjs.
@@ -82,7 +83,7 @@
   function create(deps) {
     const now = deps.now || (() => Date.now()), tab = deps.tab || newRequestId(), owner = String(deps.owner || '');
     const KEY = owner ? 'career-bulk:v1:' + owner : '', LEASE = owner ? 'career-bulk-lead:v1:' + owner : '';
-    const state = { items: [], paused: null, busyUntil: 0, writing: false, ticking: false, bank: null, streak: null, timer: null, shown: '' };
+    const state = { items: [], paused: null, clearedAt: 0, busyUntil: 0, writing: false, ticking: false, bank: null, streak: null, timer: null, shown: '' };
 
     /** @description Read a stored JSON value; null when storage refuses or holds nothing usable. */
     function readStored(key) {
@@ -94,24 +95,31 @@
       if (!key || !deps.storage) return false;
       try { if (value == null) deps.storage.removeItem(key); else deps.storage.setItem(key, JSON.stringify(value)); return true; } catch (_) { return false; }
     }
-    /** @description Take what another tab stored: the newer revision of each item wins. */
+    /** @description Take what another tab stored: the newer revision of each item wins, and items cleared elsewhere stay gone. */
     function reload() {
       const stored = readStored(KEY);
       if (!stored || stored.version !== 1 || !Array.isArray(stored.items)) return;
+      state.clearedAt = Math.max(state.clearedAt || 0, Number(stored.clearedAt) || 0);
+      const storedAt = Number(stored.updatedAt) || 0;
       const mine = new Map(state.items.map((item) => [item.key, item]));
       const merged = stored.items.filter((item) => item && typeof item.key === 'string').map((item) => {
         const held = mine.get(item.key);
         mine.delete(item.key);
         return held && (held.rev || 0) > (item.rev || 0) ? held : item;
       });
-      state.items = [...merged, ...mine.values()].sort((a, b) => a.queuedAt - b.queuedAt || (a.seq || 0) - (b.seq || 0));
+      const unsaved = [...mine.values()].filter((item) => {
+        const stamp = Number(item.endedAt || item.at || item.queuedAt) || 0;
+        if (stamp <= state.clearedAt) return false;
+        return (Number(item.queuedAt) || 0) > storedAt;
+      });
+      state.items = [...merged, ...unsaved].sort((a, b) => a.queuedAt - b.queuedAt || (a.seq || 0) - (b.seq || 0));
       state.paused = stored.paused || null;
     }
     /** @description Keep the queue in the person's storage; the oldest finished items go when it grows past KEEP. */
     function persist() {
       const live = state.items.filter((item) => !TERMINAL.has(item.state)), ended = state.items.filter((item) => TERMINAL.has(item.state));
       state.items = [...ended.slice(Math.max(0, ended.length + live.length - KEEP)), ...live].sort((a, b) => a.queuedAt - b.queuedAt || (a.seq || 0) - (b.seq || 0));
-      writeStored(KEY, { version: 1, items: state.items, paused: state.paused, updatedAt: now() });
+      writeStored(KEY, { version: 1, items: state.items, paused: state.paused, clearedAt: state.clearedAt || 0, updatedAt: now() });
     }
     /** @description What a person can see of the queue, to tell the page only when that changed. */
     function signature() { return JSON.stringify([state.paused, state.items.map((item) => [item.key, item.state, item.note, item.reason])]); }
@@ -184,10 +192,21 @@
     /** @description Take the finished items off the list; what is queued or running stays. @returns {number} */
     function clearFinished() {
       reload();
-      const before = state.items.length;
-      state.items = state.items.filter((item) => !TERMINAL.has(item.state));
+      const before = state.items.length, at = now();
+      state.items = state.items.filter((item) => !TERMINAL.has(item.state) && !(item.kind !== 'prepare' && item.state === 'running' && !state.writing && at - (item.at || 0) > LEASE_MS));
       if (!state.items.some((item) => item.kind === 'prepare')) state.paused = null;
-      if (before !== state.items.length) changed();
+      if (before !== state.items.length) { state.clearedAt = at; changed(); }
+      return before - state.items.length;
+    }
+
+    /** @description Cancel queued work and clear all finished or stuck non-prepare items. @returns {number} */
+    function clearAll() {
+      reload();
+      const before = state.items.length, at = now();
+      state.items = state.items.filter((item) => item.kind === 'prepare' && item.state === 'running');
+      state.paused = null;
+      state.clearedAt = at;
+      changed();
       return before - state.items.length;
     }
 
@@ -414,6 +433,13 @@
         reload();
         leading = lead();
         if (!leading) return;
+        if (!state.writing) {
+          for (const item of state.items) {
+            if (item.kind === 'prepare' || item.state !== 'running') continue;
+            if (item.kind === 'status') update(item, { state: 'queued', note: '' });
+            else finish(item, 'failed', 'The page reloaded while sending. Open the job to check it.');
+          }
+        }
         for (const item of running()) {
           if (now() - (item.lastPoll || 0) < POLL_MS) continue;
           try { await pollPrepare(item); } catch (_) { update(item, { note: UNREACHABLE }); }
@@ -458,7 +484,7 @@
 
     reload();
     state.shown = signature();
-    return { add, cancelQueued, clearFinished, resume, retryFailed, tick, start, stop, summary, latest, reload,
+    return { add, cancelQueued, clearFinished, clearAll, resume, retryFailed, tick, start, stop, summary, latest, reload,
       items: () => state.items.map((item) => ({ ...item })), owner };
   }
 

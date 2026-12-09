@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- CHANGE LOG:
+  1 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: History screen (/api/career-hunter/history-ui) displaying the lightweight 90-day & manual job archive (Job ID, Req #, Company, Title, Submitted/Failed/Removed outcome, and stats) after generated résumés, cover letters, and run files have been cleaned up. -->
+<html lang="en" data-theme="midnight" data-career-surface="journey" data-ds-category="collection" data-ds-first-action="tap"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>History</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css"><script src="/shared/ui/js/surface-theme.js"></script>
+<link rel="stylesheet" href="/api/career-hunter/static/career-journey.css">
+<link rel="stylesheet" href="/api/career-hunter/static/career-kit.css">
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css">
+<link rel="stylesheet" href="/api/career-hunter/static/career-theme.css">
+<link rel="stylesheet" href="/api/career-hunter/static/career-jobs-table.css">
+<link rel="stylesheet" href="/api/career-hunter/static/career-frame.css"><script src="/api/career-hunter/static/career-frame.js"></script>
+<style>
+html,body{overscroll-behavior:contain}
+.ch-top{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px 20px;margin:0 0 16px}
+.ch-top p{margin:4px 0 0;color:var(--ds-ink-2,var(--muted));font-size:14px;max-width:72ch}
+.ch-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 16px}
+.ch-stat{padding:12px 14px;border:1px solid var(--ds-edge,var(--line));border-radius:14px;background:var(--ds-surface,var(--panel))}
+.ch-stat-n{display:block;font-size:24px;font-weight:700;line-height:28px;color:var(--ds-ink,var(--text))}
+.ch-stat-lbl{display:block;margin-top:2px;font-size:12px;font-weight:600;color:var(--ds-ink-2,var(--muted))}
+.ch-controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px;margin:0 0 12px}
+.ch-search{flex:1 1 240px;max-width:360px;min-height:44px}
+.ch-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:700;line-height:18px;white-space:nowrap}
+.ch-badge[data-outcome="submitted"]{background:color-mix(in srgb,var(--ds-ok,var(--status-success)) 14%,var(--ds-surface,var(--panel)));color:var(--ds-ok,var(--status-success))}
+.ch-badge[data-outcome="failed"]{background:color-mix(in srgb,var(--ds-bad,var(--status-error)) 14%,var(--ds-surface,var(--panel)));color:var(--ds-bad,var(--status-error))}
+.ch-badge[data-outcome="removed"]{background:var(--ds-surface-2,var(--panel2));color:var(--ds-ink-2,var(--muted))}
+.ch-table{width:100%;border-collapse:collapse;font-size:14px}
+.ch-table th,.ch-table td{padding:10px 12px;border-bottom:1px solid var(--ds-edge,var(--line));text-align:left;vertical-align:middle}
+.ch-table th{font-size:12px;font-weight:700;color:var(--ds-ink-2,var(--muted));white-space:nowrap}
+.ch-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;white-space:nowrap;color:var(--ds-ink-2,var(--muted))}
+.ch-status{margin:0 0 10px;font-size:14px;color:var(--ds-ink-2,var(--muted))}
+.ch-cards{display:none;list-style:none;margin:0;padding:0;flex-direction:column;gap:8px}
+.ch-card{padding:12px 14px;border:1px solid var(--ds-edge,var(--line));border-radius:14px;background:var(--ds-surface,var(--panel))}
+.ch-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.ch-card-co{font-size:14px;font-weight:700;margin:0}
+.ch-card-title{font-size:15px;font-weight:600;margin:2px 0 4px}
+.ch-card-meta{font-size:12px;color:var(--ds-ink-2,var(--muted));margin:0}
+@media(max-width:720px){
+  .ch-table-wrap{display:none}
+  .ch-cards{display:flex}
+  .ch-search{max-width:none;flex:1 1 100%}
+}
+</style></head><body>
+<main class="wrap">
+  <div class="back"><a class="btn" href="/api/career-hunter/board-native?view=saved">← My jobs</a></div>
+  <div class="ch-top">
+    <div>
+      <h1>History</h1>
+      <p>Archived jobs and jobs older than 90 days. Generated résumés, cover letters, and run files are cleaned up while keeping your job ID, requisition number, company, title, and outcome for your statistics.</p>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn" id="sweepBtn">Run 90-day cleanup now</button>
+    </div>
+  </div>
+  <section class="ch-stats" id="historyStats" aria-label="Archive statistics"></section>
+  <div class="ch-controls">
+    <div class="ck-seg" role="tablist" aria-label="Filter by outcome" id="outcomeTabs">
+      <button type="button" role="tab" data-outcome="" aria-selected="true">All</button>
+      <button type="button" role="tab" data-outcome="submitted" aria-selected="false">Submitted</button>
+      <button type="button" role="tab" data-outcome="failed" aria-selected="false">Failed</button>
+      <button type="button" role="tab" data-outcome="removed" aria-selected="false">Removed</button>
+    </div>
+    <input type="search" class="ch-search" id="historySearch" placeholder="Search company, req #, job ID or title…" aria-label="Search history">
+  </div>
+  <p class="ch-status" id="historyMessage" role="status" aria-live="polite"></p>
+  <div id="historyHost" data-ds-work></div>
+</main>
+<script src="/api/career-hunter/static/career-history.js"></script>
+</body></html>

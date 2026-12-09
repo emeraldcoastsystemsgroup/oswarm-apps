@@ -106,10 +106,10 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     const { page, context } = await open(sub, size);
     try {
       await page.locator('[data-dg-row="7"]').waitFor();
-      assert.deepEqual(await tabs(page).allTextContents(), ['New matches', 'Saved', 'Getting ready', 'Didn’t go through3', 'Removed'], 'after Getting ready, with its count');
+      assert.deepEqual(await tabs(page).allTextContents(), ['New matches', 'Saved', 'Prepared', 'Failed3', 'Removed'], 'after Prepared, with its count');
       assert.equal(await mine(page).getAttribute('aria-selected'), 'true');
-      assert.equal(await page.locator('#pageTitle').textContent(), 'Didn’t go through');
-      assert.equal(await page.title(), 'Didn’t go through');
+      assert.equal(await page.locator('#pageTitle').textContent(), 'Failed');
+      assert.equal(await page.title(), 'Failed');
       for (const id of ['keywordSearch', 'filters', 'jobsViewSwitch']) assert.equal(await page.locator('#' + id).isVisible(), false, `no ${id} on this tab`);
       assert.equal(await page.locator('#pager').isVisible(), false, 'no pager');
       assert.equal(await text(page.locator('#requestState')), '3 shown · newest first');
@@ -122,30 +122,30 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       assert.equal(await text(left.locator('.dg-site')), 'Workday · example9.wd1.myworkdayjobs.com');
       assert.match(await text(left.locator('.meta')), /Ended [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M/);
       assert.equal(await text(left.locator('.dg-what')), 'What went wrong Career filled it in and left it open at the employer’s Review page in its Chrome window. Career did not see it submitted.');
-      assert.equal(await text(left.locator('.dg-next')), 'What to do next If you pressed Submit in that Chrome window, open the job and press I applied. If not, open the job and press Fill it in on my Chrome.');
-      assert.deepEqual(await left.locator('.row-actions .btn').allInnerTexts(), ['Open the job']);
-      assert.match(await left.locator('.row-actions .btn').getAttribute('class'), /\bprimary\b/, 'Open the job is the next thing to do here');
+      assert.equal(await text(left.locator('.dg-next')), 'What to do next If you pressed Submit in that Chrome window, press Mark as submitted. If not, open the job and press Submit with Chrome.');
+      assert.deepEqual(await left.locator('.row-actions .btn').allInnerTexts(), ['Open the job', 'Open req', 'Mark as submitted']);
+      assert.deepEqual(await left.locator('.row-actions .btn.primary').allInnerTexts(), ['Open the job'], 'Open the job is the next thing to do here');
 
       const stopped = page.locator('[data-dg-row="8"]');
       assert.equal(await text(stopped.locator('.dg-what')), 'What went wrong You stopped it. Nothing was submitted.');
       assert.match(await text(stopped.locator('.dg-next')), /^What to do next Press Approve again to put it back in your fill-in queue\./);
-      assert.deepEqual(await stopped.locator('.row-actions .btn').allInnerTexts(), ['Approve again', 'Open the job']);
+      assert.deepEqual(await stopped.locator('.row-actions .btn').allInnerTexts(), ['Approve again', 'Open the job', 'Open req', 'Mark as submitted']);
       const failed = page.locator('[data-dg-row="7"]');
       assert.equal(await text(failed.locator('.dg-what')), 'What went wrong Your computer stopped before the form reached Review. Nothing was submitted.');
-      assert.deepEqual(await failed.locator('.row-actions .btn').allInnerTexts(), ['Go on', 'Open the job']);
+      assert.deepEqual(await failed.locator('.row-actions .btn').allInnerTexts(), ['Go on', 'Open the job', 'Open req', 'Mark as submitted']);
       assert.equal(await failed.locator('.row-actions .btn.primary').count(), 1, 'one filled button for the next thing to do');
       const sizes = await page.locator('[data-dg-row] .row-actions .btn').evaluateAll((list) => list.map((el) => el.getBoundingClientRect().height));
       assert.ok(sizes.every((height) => height >= 44), `every button is a 44px target (${sizes.join(', ')})`);
       assert.ok(await fits(page), 'nothing is wider than the screen');
 
       await press(size, stopped.getByRole('button', { name: 'Approve again' }));
-      const sheet = page.getByRole('dialog', { name: 'Fill in 1 job on my Chrome?' });
+      const sheet = page.getByRole('dialog', { name: 'Submit 1 job with Chrome?' });
       await sheet.waitFor();
       assert.match(await text(sheet.locator('.ab-job')), /^Sample Freight 8 · Office Manager/, 'the fill-in queue’s own sheet, for that job');
       await press(size, sheet.getByRole('button', { name: 'Approve and start 1' }));
       await page.locator('[data-dg-row="8"]').waitFor({ state: 'detached' });
       assert.deepEqual(await order(page), [9, 7], 'approved again, it is in the queue and no longer listed');
-      await tabReads(page, 'Didn’t go through2');
+      await tabReads(page, 'Failed2');
       await page.locator('#applyBatchLine').getByText('Waiting for the form Career is filling in for Sample Freight 10 to end; the next job starts after it.').waitFor();
       assert.equal(await page.locator('#applyBatch [data-ab-job="8"]').getAttribute('data-ab-state'), 'waiting', 'the queue waits for the job on his computer');
 
@@ -172,9 +172,9 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       const row = page.locator('[data-dg-row="7"]');
       await row.waitFor();
       assert.equal(await text(row.locator('.dg-what')), 'What went wrong Skipped while it waited for you: Needs your answer: Do you hold a clearance? Nothing was submitted.');
-      assert.deepEqual(await row.locator('.row-actions .btn').allInnerTexts(), ['Approve again', 'Open the job']);
+      assert.deepEqual(await row.locator('.row-actions .btn').allInnerTexts(), ['Approve again', 'Open the job', 'Open req', 'Mark as submitted']);
       assert.deepEqual(await order(page), [7], 'the queue’s next job, on the computer now, is not listed');
-      await tabReads(page, 'Didn’t go through1');
+      await tabReads(page, 'Failed1');
       assert.ok(await fits(page), 'nothing is wider than the screen');
     } finally { await context.close(); }
   });
@@ -183,7 +183,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     const sub = `blake-rivera-${label}`, { runs } = await person(sub, { going: false });
     let { page, context } = await open(sub, size, 'saved');
     try {
-      await tabReads(page, 'Didn’t go through3');
+      await tabReads(page, 'Failed3');
       assert.equal(await mine(page).getAttribute('href'), `${API}/board-native?view=didnt-go-through`);
       assert.equal(await mine(page).getAttribute('aria-selected'), 'false');
     } finally { await context.close(); }
@@ -205,8 +205,8 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     ({ page, context } = await open(`casey-morgan-${label}`, size));
     try {
       await page.getByRole('heading', { name: 'Nothing to fix' }).waitFor();
-      assert.equal(await page.getByRole('link', { name: 'Open Getting ready' }).getAttribute('href'), `${API}/board-native?view=queue`);
-      await tabReads(page, 'Didn’t go through');
+      assert.equal(await page.getByRole('link', { name: 'Open Prepared' }).getAttribute('href'), `${API}/board-native?view=queue`);
+      await tabReads(page, 'Failed');
       assert.equal(await mine(page).locator('.n').count(), 0, 'no count when nothing is listed');
       assert.equal((await page.locator('#requestState').innerText()).trim(), '');
       assert.ok(await fits(page), 'nothing is wider than the screen');

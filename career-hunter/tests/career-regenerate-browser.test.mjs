@@ -3,6 +3,7 @@
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-REGEN (Roger, 2026-11-21: 200 applications by Monday; his open jobs need Generate résumé & cover letter again, one action, not 251 presses): Generate again on the shipped My jobs page (tools/career-job-lists.html) in Chromium at 1440x900 and 412x915. Every Generate again call goes to Career's real routes and engine (tests/helpers/career-regenerate-fixture.mjs) on a made-up person's real store; the job list, the person and the platform's schedules are stood in. Proved: the panel counts his open jobs with older documents; jobs selected in the List give Generate again (N) in the bar, whose one confirmation says the words and Cancel queues nothing; Select all with older documents selects exactly those jobs and Generate again (N) queues them and turns on his career-regenerate background job; the panel shows done, left and failed and the job being written, and Pause, Go on and Stop; a reload keeps the queue; nothing is wider than the screen. Red on store main 1ac6e2fd: My jobs has no Generate again panel.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: Documents from an earlier Career (#regenerateOlder / Select all with older documents) and idle/finished batch summaries live on Home (/api/career-hunter/home), while My jobs hides idle status clutter and still offers Regenerate résumé (N) from #bulkBar and active batch progress.
  */
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,6 +27,7 @@ async function open(sub,size){
  await context.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url()),p=url.pathname,json=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
   if(url.origin!==ORIGIN)return route.abort();
+  if(p===`${API}/home`)return route.fulfill({status:200,contentType:'text/html',body:readFileSync(join(tools,'career-home.html'))});
   if(p===`${API}/board-native`)return route.fulfill({status:200,contentType:'text/html',body:readFileSync(join(tools,'career-job-lists.html'))});
   const asset=p.match(/^\/api\/career-hunter\/static\/([\w.-]+)$/);
   if(asset&&existsSync(join(tools,asset[1])))return route.fulfill({status:200,contentType:asset[1].endsWith('.css')?'text/css':'application/javascript',body:readFileSync(join(tools,asset[1]))});
@@ -67,16 +69,15 @@ for(const [label,size] of [['computer',DESKTOP],['phone',PHONE]]){
   const sub=`regen-page-${label}`;h.person(sub);
   const {page,context,platform}=await open(sub,size);
   try{
-   await panel(page).getByText('Documents from an earlier Career').waitFor();
-   assert.equal(await panel(page).locator('#regenerateOlder').innerText(),
-    '3 of your open jobs have a résumé and cover letter made before this version of Career ('+(await (await fetch(h.origin+'/api/career-hunter/regenerate/older',{headers:{'x-test-person':sub}})).json()).version+'), or without the résumé for upload forms.');
-   assert.ok(await fits(page),'nothing is wider than the screen');
-   // Jobs he selects in the List.
+   // Idle My jobs (Prepared) hides the older-documents maintenance panel so the job list starts right at the top.
    await page.locator('[data-job-id="204"] [data-select]').waitFor();
+   assert.equal(await panel(page).isHidden(),true,'idle Prepared hides older-documents status clutter');
+   assert.ok(await fits(page),'nothing is wider than the screen');
+   // Jobs he selects in the List on My jobs.
    for(const id of [201,204])await press(size,page.locator(`[data-job-id="${id}"] [data-select]`));
    await page.locator('#bulkBar').getByText('2 selected').waitFor();
-   assert.deepEqual(await page.locator('#bulkBar .jt-actions button').allInnerTexts(),['Generate again (2)'],'the List offers Generate again for the jobs with documents');
-   await press(size,page.locator('#bulkBar').getByRole('button',{name:'Generate again (2)'}));
+   assert.deepEqual(await page.locator('#bulkBar .jt-actions button').allInnerTexts(),['Regenerate résumé (2)'],'the List offers Regenerate résumé for the jobs with documents');
+   await press(size,page.locator('#bulkBar').getByRole('button',{name:'Regenerate résumé (2)'}));
    let sheet=page.getByRole('dialog',{name:'Generate again for 2 jobs?'});
    await sheet.waitFor();
    assert.equal(await sheet.locator('.rg-confirm').innerText(),CONFIRM(2));
@@ -84,7 +85,13 @@ for(const [label,size] of [['computer',DESKTOP],['phone',PHONE]]){
    await page.getByText('Nothing was generated again.').waitFor();
    assert.equal(await queueOf(sub),null,'Cancel queues nothing');
    await press(size,page.locator('#bulkBar [data-bulk="clear"]'));
-   // Select all with older documents.
+   // Home surfaces Documents from an earlier Career and manages the full Generate again run.
+   await page.goto(`${ORIGIN}${API}/home`,{waitUntil:'load'});
+   await panel(page).getByText('Documents from an earlier Career').waitFor();
+   assert.equal(await panel(page).locator('#regenerateOlder').innerText(),
+    '3 of your open jobs have a résumé and cover letter made before this version of Career ('+(await (await fetch(h.origin+'/api/career-hunter/regenerate/older',{headers:{'x-test-person':sub}})).json()).version+'), or without the résumé for upload forms.');
+   assert.ok(await fits(page),'nothing is wider than the screen');
+   // Select all with older documents on Home.
    await press(size,panel(page).getByRole('button',{name:'Select all with older documents'}));
    await panel(page).getByText('3 jobs with older documents are selected.').waitFor();
    await press(size,panel(page).getByRole('button',{name:'Generate again (3)'}));
@@ -93,7 +100,7 @@ for(const [label,size] of [['computer',DESKTOP],['phone',PHONE]]){
    assert.equal(await sheet.locator('.rg-confirm').innerText(),CONFIRM(3));
    assert.ok(await fits(page));
    await press(size,sheet.getByRole('button',{name:'Generate again (3)'}));
-   await page.getByText('3 jobs are in line to be generated again.').waitFor();
+   await page.locator('#homeOpsStatus').getByText('3 jobs are in line to be generated again.').waitFor();
    assert.deepEqual((await queueOf(sub)).entries.map(entry=>entry.postingId),[201,202,203],'exactly the jobs with older documents, best match first');
    assert.deepEqual(platform.activated,[{class:'person',configuration:{timeoutMs:60000}}],'his background job is turned on, so it goes on with the page closed');
    assert.ok(await until(page,async()=>/^Generating again: job 1 of 3$/.test(await heading(page))&&/writing its résumé and cover letter/.test(await panel(page).locator('#regenerateLine').innerText().catch(()=>''))));

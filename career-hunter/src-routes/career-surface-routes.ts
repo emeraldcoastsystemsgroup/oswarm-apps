@@ -11,6 +11,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | T63: the retired /board and /board/* addresses answer a hand-off page to the native board (src-routes/hand-off-page.ts) instead of a 308. On the native kernel a package cannot redirect: the response has no `redirect` and no Location header is relayed, so these answered HTTP 500 on the test slot (2026-11-11).
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Serve .mjs module scripts from /static: 1.60.8 shipped career-concierge.mjs and this route refused it, so the shared concierge never loaded on a deployed kernel.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.61.0: serve the Work history page (GET /work-history, career-work-history.html), where a person enters and edits the jobs their résumé is built from.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: set `Cache-Control: no-cache, must-revalidate, private` on `/static/:file` so browsers revalidate hot-reloaded Career surface scripts and stylesheets immediately.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.69.0: GET /mobile answers a hand-off page to the Job Board's New matches stage (/board-native?view=matches). The swipe deck that page carried is the phone layout of that stage now, so the old address opens it there; it used to serve career-mobile.html, a second deck over the application records with its own Ready and Status lists.
  */
 
@@ -37,7 +38,7 @@ const TOOL_DIR = path.resolve(__dirname, '..', 'tools');
  */
 export function createCareerToolFileHandler(fileName: string): RequestHandler {
   return (_req: Request, res: Response) => {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    if (typeof res.setHeader === 'function') res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     res.sendFile(path.join(TOOL_DIR, fileName), (err: unknown) => {
       if (err) {
         logger.error({ err, fileName }, 'career surface serve failed');
@@ -51,6 +52,7 @@ export function createCareerToolFileHandler(fileName: string): RequestHandler {
 function serveStatic(req: Request, res: Response): void {
   const file = path.basename(String(req.params.file));
   if (file !== 'career-local-sources.json' && !/\.(css|js|mjs|png|svg)$/.test(file)) { res.status(404).end(); return; }
+  if (typeof res.setHeader === 'function') res.setHeader('Cache-Control', 'no-cache, must-revalidate, private');
   res.sendFile(path.join(TOOL_DIR, file), (err: unknown) => {
     if (err) {
       logger.error({ err, file }, 'career static asset serve failed');

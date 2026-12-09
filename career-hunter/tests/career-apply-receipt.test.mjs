@@ -103,7 +103,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     try {
       await page.getByRole('heading', { name: 'Not seen yet' }).waitFor();
       assert.equal(await page.locator('#assistLine').innerText(), 'Mark it applied when you have.');
-      assert.equal(await page.getByRole('button', { name: 'I applied', exact: true }).isVisible(), true);
+      assert.equal(await page.getByRole('button', { name: 'Mark as submitted', exact: true }).isVisible(), true);
       await receiptReads(page);
     } finally { await context.close(); }
   });

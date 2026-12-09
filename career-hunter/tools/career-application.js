@@ -1,4 +1,6 @@
 /* CHANGE LOG
+ * 37 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: auto-expand read-only `#submittedDocuments` preview on view-only Applications pages when opened with `?documents=1`.
+ * 36 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: update stage back-link and undo text to `Prepared`, rename `I applied` -> `Mark as submitted` and `Send it for me from my computer` -> `Submit with Orbit`, and align Chrome assist copy with `Submit with Chrome`.
  * 25 | maintainer@emeraldcoastsystemsgroup.com | 1.80.34 (CATALOG-CAREER-POSTING-TEXT-DOWNLOAD-003: inside the cockpit 3 · Send, Job posting, Text (.txt) left no file and no words): the posting text is handed to Career (POST /api/career-hunter/downloads, through CareerResumeDownloads.handBytes) and the browser saves it from Career's own link; the page says it asked the browser to save the named file, or why it could not.
  * 24 | maintainer@emeraldcoastsystemsgroup.com | 1.68.9: Step 3 · Send and the exact-packet approval screen name the chosen Job Apply connected device ("Applies from: <Device> · Change device" and "<Device> (ready)"), and explain in plain words when the person's chosen device is offline.
  * 23 | maintainer@emeraldcoastsystemsgroup.com | 1.68.5 (Roger, 2026-11-16: "my cover letter ... lies about my level of expertise on c# ... the cover letter is not acceptable"): step 2 · Review documents says what the engine's claims check did (job.application.claims, lib/career-letter-claims.js). A cover letter it marked needs your review shows the notice that names the problems (role="alert"), Edit documents, and I checked the cover letter in place of Continue to send, so it is never sent before the person looks; the line beside the title reads "Cover letter needs your review". A letter the check fixed lists what Career took out or toned down in one muted line.
@@ -41,6 +43,8 @@
  * 39 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: handle profile_incomplete (`missing`) in Fill it in on my Chrome by showing #assistContactForm, saving validated name/email onto career_db.json via CareerApplyReady.saveContact (POST /apply-contact), waiting cleanly through document regeneration (#assistRewrite -> #assistNew), and allowing Change name or email on Approval.
  * 40 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: display "Résumé generated <Mon D, YYYY>" and "Cover letter dated <Mon D, YYYY>" across the application header, Step 2 · Review documents, and Step 3 · Send while preserving the original résumé generation timestamp.
  * 41 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.5: add 1-click RTF, Word (.docx), PDF, and For upload forms (.rtf) downloads on Step 2 · Review, Step 3 · Send, and directly below active/paused/failed automation runs (#finishByHandFiles) so the candidate can immediately download RTF/Word/PDF and finish any application by hand.
+ * 43 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: show live process status, queue position, started time, and ticking elapsed duration inside `Preparing your application`, and open directly into that status screen whenever `job.generation_status` or `CareerJobActions.activeGeneration` is active.
+ * 42 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: persist pasted job descriptions across reloads in browser storage, atomically save draft + pasted description via POST /jobs/:id/generate with asyncQueue + careerWaiting handoff so busy runs never hang on Draft · not submitted, and open the Continue browsing jobs background popup.
  */
 (()=>{'use strict';const API='/api/career-hunter',params=new URLSearchParams(location.search),id=Number(params.get('application')),root=document.getElementById('application'),message=document.getElementById('message');
  const DONE=new Set(['applied','interview','offer','rejected']),RUNNING=new Set(['queued','claimed','reviewing','submitting']);
@@ -50,8 +54,19 @@
  /* Employer forms such as Workday take Word, RTF or PDF. Every file is named for the job it was made for, so a download says where it went; the kernel drops a package's download name, so the page names each file itself. */
  const FORMATS=[['docx','Word (.docx)'],['rtf','RTF'],['pdf','PDF']];
  const safeName=value=>String(value??'').replace(/[\u0000-\u001f\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80);
- /** @description The name of one downloaded file: company, job title, Career's job number and the document. @param {string} part resume, cover, parse (the résumé for upload forms) or posting. @param {string} ext The extension. @returns {string} The file name. */
- function fileName(part,ext){const label=part==='cover'?'Cover Letter':part==='posting'?'Job Posting':part==='parse'?'Resume (for upload)':'Resume';return [safeName(job?.company)||'Employer',safeName(job?.title)||'Job','Job '+id,label].join(' - ')+'.'+ext;}
+ function explicitReqTag(item){
+  const raw=String(item?.ats_job_id??item?.req??'').trim(),urlStr=String(item?.url??'').trim();
+  const wd=s=>{const m=String(s||'').match(/_([A-Za-z]{0,6}[-_]?\d[A-Za-z0-9.-]{0,28})(?:[/?#]|$)/);return m?m[1]:'';};
+  const fmt=c=>/^(?:req|jr|wd|job|r[-_]?\d)/i.test(c)?c:'Req-'+c;
+  const w1=wd(raw);if(w1)return fmt(w1);
+  if(raw&&!/[\/\s]/.test(raw)&&raw.length<=40){
+   if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw))return 'Req-'+raw.slice(0,8);
+   if(/\d/.test(raw))return fmt(raw);
+  }
+  const w2=wd(urlStr);return w2?fmt(w2):'';
+ }
+ /** @description The name of one downloaded file: company, requisition number (or Career's job number), job title and the document. @param {string} part resume, cover, parse (the résumé for upload forms) or posting. @param {string} ext The extension. @returns {string} The file name. */
+ function fileName(part,ext){const label=part==='cover'?'Cover Letter':part==='posting'?'Job Posting':part==='parse'?'Resume (for upload)':'Resume',req=explicitReqTag(job);return (req?[safeName(job?.company)||'Employer',safeName(req),safeName(job?.title)||'Job',label]:[safeName(job?.company)||'Employer',safeName(job?.title)||'Job','Job '+id,label]).join(' - ')+'.'+ext;}
  const fileAddress=(part,format)=>API+'/resume?id='+id+'&kind='+part+'&format='+format;
  /** @description The job posting as plain text: title, employer, place, address and the description Career holds. @returns {string} The text. */
  function postingText(){const html=String(job?.description||'').replace(/<(br|\/p|\/li|\/h\d|\/div|\/tr)\b[^>]*>/gi,'\n'),body=(new DOMParser().parseFromString(html,'text/html').body?.textContent||'').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();return [job?.title,job?.company,job?.location,job?.url?'Posting: '+job.url:'','Career job '+id+' · saved '+new Date().toLocaleString(),'',body||'(Career holds no description for this posting.)'].filter((line,index)=>line||index===5).join('\r\n')+'\r\n';}
@@ -60,7 +75,7 @@
   const handed=await downloads.handBytes(new TextEncoder().encode(postingText()),fileName('posting','txt'),'txt');downloads.saveFrom(handed);
   say('Your browser was asked to save '+handed.name+'. Career cannot see your downloads; if no file arrives, try again.');}
  /** The résumé for upload forms (the parse résumé, Resume_Parse.docx), and where to use it. */
- const UPLOAD_HINT='For upload forms is your résumé laid out for a site that reads it to fill in its form, such as Workday’s Autofill with Resume: one column, every value on its own labelled line.';
+ const UPLOAD_HINT='For upload forms (.docx) is your résumé laid out for a site that reads it to fill in its form, such as Workday’s Autofill with Resume (which accepts Word .docx and PDF, not .rtf): one column, every value on its own labelled line.';
  /** @description One named download link. @param {string} part @param {string} format @param {string} name The button's words. @returns {string} Markup. */
  const fileLink=(part,format,name)=>`<a class="btn" data-file="${part}:${format}" href="${esc(fileAddress(part,format))}" download="${esc(fileName(part,format))}">${name}</a>`;
  /** @description Each document in each format, the résumé for upload forms (.docx and .rtf), and the posting, as named links. @returns {string} Markup. */
@@ -70,7 +85,7 @@
   const parts=[job?.has_resume&&['resume','Résumé'],job?.has_cover&&['cover','Cover letter']].filter(Boolean);
   if(!parts.length)return '';
   const form=employer()?`<a class="btn" href="${esc(employer())}" target="_blank" rel="noopener">Open the employer’s form ↗</a>`:'';
-  return `<section class="notice send-files" id="finishByHandFiles" aria-label="Download files to finish by hand" style="margin-top:16px"><p><b>Finish by hand anytime — grab your files</b></p>${parts.map(([part,label])=>`<p style="display:flex;flex-wrap:wrap;align-items:center;gap:6px"><strong>${label}</strong> ${[fileLink(part,'rtf','RTF'),...(part==='resume'?[fileLink('parse','rtf','For upload forms (.rtf)')]:[]),fileLink(part,'docx','Word (.docx)'),...(part==='resume'?[fileLink('parse','docx','For upload forms (.docx)')]:[]),fileLink(part,'pdf','PDF')].join(' ')}</p>`).join('')}${form?`<p style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">${form}</p>`:''}</section>`;
+  return `<section class="notice send-files" id="finishByHandFiles" aria-label="Download files to finish by hand" style="margin-top:16px"><p><b>Finish by hand anytime — grab your files</b></p>${parts.map(([part,label])=>`<p style="display:flex;flex-wrap:wrap;align-items:center;gap:6px"><strong>${label}</strong> ${[...(part==='resume'?[fileLink('parse','docx','For upload forms (.docx)')]:[]),fileLink(part,'docx','Word (.docx)'),fileLink(part,'pdf','PDF'),fileLink(part,'rtf','RTF')].join(' ')}</p>`).join('')}${form?`<p style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">${form}</p>`:''}</section>`;
  }
  function parseIsoMs(raw){if(typeof raw!=='string'||!raw.trim())return null;const s=raw.trim(),iso=/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(s)?s.replace(' ','T')+'Z':s,ms=Date.parse(iso);return Number.isFinite(ms)?ms:null;}
  const shortDay=ms=>new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric'}).format(new Date(ms));
@@ -93,12 +108,75 @@
   if(match&&window.CareerApplyReady?.labelOf)return window.CareerApplyReady.labelOf(match);
   return String(av?.selectedDeviceName||'').trim();
  }
- let interviewEditing=false;
- let job,bank={entries:[]},resumeState={},draft,revision=0,dirty=false,edits=0,pasted='',step=params.get('step'),kind='resume',suggested=false,saveTimer,saveChain=Promise.resolve(),pollTimer,genStop,leaving=false,reviewPacket=null,availability=null,preparing=false,acting=false,reviewingHeld=false,previewEpoch=0,approving=false,canConnect=false,assistRun=null,assistCards=[],assistPacket=null,assisting=false,assistOther=false,assistTimer,assistShown='',rewrite=null,rewriteTimer,renewed=false,postingNote=null,changing=false,batchPanel=null,hold=null,ask=null,wantFill=params.get('fill')==='1';
+ let interviewEditing=false,wantDocs=params.get('documents')==='1';
+ let job,bank={entries:[]},resumeState={},draft,revision=0,dirty=false,edits=0,pasted='',queuedBehindRun=false,genStartedMs=null,genClockTimer=null,pendingWaitTimer=null,step=params.get('step'),kind='resume',suggested=false,saveTimer,saveChain=Promise.resolve(),pollTimer,genStop,leaving=false,reviewPacket=null,availability=null,preparing=false,acting=false,reviewingHeld=false,previewEpoch=0,approving=false,canConnect=false,assistRun=null,assistCards=[],assistPacket=null,assisting=false,assistOther=false,assistTimer,assistShown='',rewrite=null,rewriteTimer,renewed=false,postingNote=null,changing=false,batchPanel=null,hold=null,ask=null,wantFill=params.get('fill')==='1';
+ function resolveGenStartMs(item){
+  const active=CareerJobActions.activeGeneration?.(id,item),iso=item?.generation_status?.startedAt||item?.board?.generationDraft?.requestedAt||active?.startedAt||'';
+  const ms=Date.parse(String(iso));
+  return Number.isFinite(ms)?ms:null;
+ }
+ function generationPhaseInfo(){
+  const srv=job?.generation_status,isQueued=queuedBehindRun||srv?.state==='queued';
+  const startMs=genStartedMs||resolveGenStartMs(job)||Date.now(),sec=Math.max(0,Math.floor((Date.now()-startMs)/1000));
+  const elapsed=CareerJobActions.formatDuration?CareerJobActions.formatDuration(startMs):`${Math.floor(sec/60)}m ${String(sec%60).padStart(2,'0')}s`;
+  const startedClock=new Date(startMs).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+  const pos=srv?.position&&srv?.total&&srv.total>1?`Position ${srv.position} of ${srv.total} in queue`:'';
+  const stageIdx=isQueued?0:sec<25?1:sec<135?2:3;
+  const badge=isQueued?(pos?`Queued in background · ${pos}`:'Queued in background'):stageIdx===1?'Reading job description & matching résumé':stageIdx===2?'Tailoring experience & writing résumé + cover letter':'Checking claims & rendering PDF, Word (.docx), and RTF';
+  return {isQueued,startMs,elapsed,startedClock,pos,stageIdx,badge};
+ }
+ function stopClock(){if(genClockTimer&&typeof clearInterval==='function')clearInterval(genClockTimer);genClockTimer=null;}
+ function syncGenerationClock(){
+  stopClock();
+  if(!document.getElementById('generationStatusCard'))return;
+  const tick=()=>{
+   const card=document.getElementById('generationStatusCard');if(!card){stopClock();return;}
+   const info=generationPhaseInfo();
+   const b=document.getElementById('generationBadgeText'),e=document.getElementById('generationElapsed');
+   if(b)b.textContent=info.badge;
+   if(e)e.textContent=info.elapsed;
+   card.querySelectorAll('[data-gen-step]').forEach(li=>{
+    const idx=Number(li.dataset.genStep),st=info.isQueued?(idx===0?'active':'pending'):(idx<info.stageIdx?'done':idx===info.stageIdx?'active':'pending');
+    li.dataset.state=st;const dot=li.querySelector('.gen-dot');if(dot)dot.textContent=st==='done'?'✓':String(idx+1);
+   });
+  };
+  if(typeof setInterval==='function')genClockTimer=setInterval(tick,1000);
+ }
+ const PASTE_KEY='career-pasted-desc:v1:'+id;
+ function savePastedDraft(val){try{if(val)sessionStorage.setItem(PASTE_KEY,val);else sessionStorage.removeItem(PASTE_KEY);}catch{}try{if(val)localStorage.setItem(PASTE_KEY,JSON.stringify({text:val,at:Date.now()}));else localStorage.removeItem(PASTE_KEY);}catch{}}
+ function loadPastedDraft(){try{const s=sessionStorage.getItem(PASTE_KEY);if(s)return s;}catch{}try{const raw=JSON.parse(localStorage.getItem(PASTE_KEY)||'null');if(raw&&typeof raw.text==='string'&&Date.now()-Number(raw.at||0)<24*3600000)return raw.text;}catch{}return '';}
+ function activateRegenSchedule(){void fetch('/api/v1/agent/schedules',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{const s=(d?.schedules||[]).find(x=>x.app==='career-hunter'&&x.name==='career-regenerate');if(s?.id&&s.status!=='active')return fetch('/api/v1/agent/schedules/'+encodeURIComponent(s.id)+'/activate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({class:'person',configuration:{timeoutMs:60000}})});}).catch(()=>{});}
+ function hideAsyncPopup(){const b=document.getElementById('asyncGenerateBackdrop');if(b)b.hidden=true;}
+ function showAsyncPopup(isQueued){
+  const b=document.getElementById('asyncGenerateBackdrop'),t=document.getElementById('asyncGenerateTitle'),p=document.getElementById('asyncGenerateText');
+  if(!b)return;
+  if(t)t.textContent=isQueued?'Résumé queued in the background':'Generating your résumé in the background';
+  if(p)p.textContent='Your tailored résumé and cover letter were submitted as a background job and will be ready in Prepared in about 5 minutes. You can continue browsing jobs while Career writes them.';
+  b.hidden=false;
+ }
+ function continueBrowsingTarget(){
+  const from=params.get('from');
+  if(from==='search')return ['career-search',API+'/search-ui'];
+  if(from==='matches')return ['career-board',API+'/board-native?view=matches'];
+  try{
+   if(document.referrer){
+    const ref=new URL(document.referrer,location.origin);
+    if(ref.origin===location.origin){
+     if(ref.pathname.startsWith(API+'/search-ui'))return ['career-search',ref.pathname+ref.search];
+     if(ref.pathname.startsWith(API+'/board-native')&&!ref.searchParams.has('application'))return ['career-board',ref.pathname+ref.search];
+    }
+   }
+  }catch{}
+  return ['career-board',API+'/board-native?view=saved'];
+ }
+ document.getElementById('asyncGenerateStay')?.addEventListener('click',()=>hideAsyncPopup());
+ document.getElementById('asyncGenerateBrowse')?.addEventListener('click',()=>{hideAsyncPopup();leaving=true;const [tool,href]=continueBrowsingTarget();CareerJobActions.navigate(tool,href);});
+ document.getElementById('asyncGenerateBackdrop')?.addEventListener('click',e=>{if(e.target?.id==='asyncGenerateBackdrop')hideAsyncPopup();});
+ window.addEventListener('keydown',e=>{if(e.key==='Escape')hideAsyncPopup();});
  const btn=(text,action,primary=false,extra='')=>`<button type="button" class="btn${primary?' primary':''}" data-action="${action}" ${extra}>${text}</button>`;
  function say(text,error=false){message.textContent=text;message.className=error?'error':'';}
  async function request(path,body){let response;try{response=await fetch(API+path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});}catch{throw Error('Connection interrupted. Your current input is retained. Check this application before trying again.');}const data=await response.json().catch(()=>({}));if(!response.ok){const busy=response.status===409&&data.error==='career_run_in_progress';const error=Error(busy?'Career is working on your account. Your changes are still here. Try saving again when it finishes.':data.error||'Request failed (HTTP '+response.status+').');error.status=response.status;error.code=busy?data.error:data.code;error.missing=data.missing;error.careerRunInProgress=busy;throw error;}return data;}
- function adopt(value){job=value;const stored=job.application?.draft||{revision:0,guidance:'',experienceIds:job.board?.experienceIds||[],experienceRevision:bank.revision};revision=stored.revision||0;const own=chose(stored),ids=own?[...(stored.experienceIds||[])]:lastChoice();suggested=!own&&ids.length>0;draft={guidance:stored.guidance||'',experienceIds:ids,experienceRevision:bank.revision};dirty=false;}
+ function adopt(value){job=value;const gs=resolveGenStartMs(value);if(gs)genStartedMs=gs;if(hasText(job?.description)&&pastedMine())savePastedDraft('');else if(!hasText(job?.description)&&!pasted)pasted=loadPastedDraft();const stored=job.application?.draft||{revision:0,guidance:'',experienceIds:job.board?.experienceIds||[],experienceRevision:bank.revision};revision=stored.revision||0;const own=chose(stored),ids=own?[...(stored.experienceIds||[])]:lastChoice();suggested=!own&&ids.length>0;draft={guidance:stored.guidance||'',experienceIds:ids,experienceRevision:bank.revision};dirty=false;}
  /** @description The Other experience entries the person can choose from (archived ones are not offered). @returns {object[]} */
  function offered(){return (bank.entries||[]).filter(entry=>!entry.archived);}
  /** @description Whether a job's tailoring holds an Other experience choice the person made (lib/career-experience-choice.js chosen()). @param {object} saved The job's draft. @returns {boolean} */
@@ -148,14 +226,15 @@
   return `<ol class="steps" aria-label="Prepare this application">${[['tailor','1 · Tailor'],['documents','2 · Review documents'],['review','3 · Send']].map(([key,text])=>item(key,text)).join('')}</ol>`;
  }
  function render(){if(!job)return;clearTimeout(pollTimer);clearTimeout(assistTimer);root.setAttribute('aria-busy','false');const saved=intent(),submitted=done(),progress=!!saved&&['queued','claimed','reviewing','submitting','needs_you','unknown','failed'].includes(saved.status)&&!reviewingHeld;
+  const movingNow=(assistOn()&&window.CareerApplyAssist?.POLLING.has(assistRun?.status))||(progress&&RUNNING.has(saved?.status));
   const selected=submitted?'career-application-status':'career-submissions';document.querySelectorAll('.journey-nav [data-career-tool]').forEach(link=>{if(link.dataset.careerTool===selected)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});document.title=(submitted?'Application status · ':'Prepare · ')+job.title;
-  if(!['tailor','documents','review'].includes(step))step=job.application?.needsGeneration||choiceMissing()?'tailor':'documents';if(job.application?.needsGeneration&&step!=='tailor')step='tailor';
-  const back=submitted?'Applications':'Getting ready',label=preparing||job.application?.busy?'Generating documents':submitted?'Application recorded':saved&&CareerStatusLine.forSubmission(saved)&&saved.status!=='submitted'?CareerStatusLine.forSubmission(saved).word:job.application?.workflow?.ready?'Ready to submit':job.application?.workflow?.state==='review'?'Review application':rolesLeftOut()?'Résumé leaves out your work history · generate it again':job.application?.documentsOutdated?'Draft changed · regenerate documents':job.application?.needsGeneration?'Draft · not submitted':job.application?.claims?.needsReview?'Cover letter needs your review':'Documents ready to review';
+  if(!['tailor','documents','review'].includes(step))step=job.application?.needsGeneration||choiceMissing()?'tailor':(assistOn()||progress)?'review':'documents';if(job.application?.needsGeneration&&step!=='tailor'&&!movingNow)step='tailor';if(movingNow)step='review';
+  const back=submitted?'Applications':'Prepared',label=preparing||job.application?.busy?'Generating documents':submitted?'Application recorded':saved&&CareerStatusLine.forSubmission(saved)&&saved.status!=='submitted'?CareerStatusLine.forSubmission(saved).word:job.application?.workflow?.ready?'Ready to submit':job.application?.workflow?.state==='review'?'Review application':rolesLeftOut()?'Résumé leaves out your work history · generate it again':job.application?.documentsOutdated?'Draft changed · regenerate documents':job.application?.needsGeneration?'Draft · not submitted':job.application?.claims?.needsReview?'Cover letter needs your review':'Documents ready to review';
   const age=postedAge(job),resGen=resumeGeneratedWords(job),covDate=coverSubmissionWords(job);
   const heading=`<div class="back">${btn('← '+back,'back')}</div><header class="heading"><div><h1>${esc(job.title)}</h1><p class="muted" id="company">${esc(job.company)}${companySentBadge(job)}${job.location?' · '+esc(job.location):''}${age?` · <span id="postedAge">${esc(age)}</span>`:''}${resGen?` · <span id="resumeGeneratedAt">${esc(resGen)}</span>`:''}${covDate?` · <span id="coverSubmissionDate">${esc(covDate)}</span>`:''}</p></div><span class="status" id="applicationState">${esc(label)}</span></header>`;
-  let content;if(submitted)content=tracking();else if(assistOn()){step='review';content=stepBar()+assistView();}else if(progress)content=execution(saved);else if(preparing||job.application?.busy)content=generation();else content=stepBar()+(step==='tailor'?tailor():step==='documents'?documents():assisting?assistReview():approving?submissionReview():sendStep());
+  let content;if(submitted)content=tracking();else if(preparing||job.application?.busy)content=generation();else if(step==='tailor')content=stepBar()+tailor();else if(step==='documents')content=stepBar()+documents();else if(assistOn())content=stepBar()+assistView();else if(progress)content=execution(saved);else content=stepBar()+(assisting?assistReview():approving?submissionReview():sendStep());
   formatDownloads?.dispose(); formatDownloads=null;
-  root.innerHTML=heading+workflowNotice()+content;updateAddress();mountDownloads();assistAfter();if(root.querySelector('[data-preview]'))void preview();if(submitted)void mailState();else if(progress&&RUNNING.has(saved.status))pollTimer=setTimeout(sync,2500);else if(!preparing&&job.application?.busy)watchGeneration();
+  root.innerHTML=heading+workflowNotice()+content;updateAddress();mountDownloads();assistAfter();syncGenerationClock();if(root.querySelector('[data-preview]'))void preview();if(submitted)void mailState();else if(progress&&RUNNING.has(saved.status))pollTimer=setTimeout(sync,2500);else if(!preparing&&job.application?.busy)watchGeneration();
  }
  function mountDownloads(){
   const host=root.querySelector('[data-career-downloads]');
@@ -181,7 +260,16 @@
  /** @description Pre-return career-resume-reviewer quality notice or passed summary. @returns {string} Markup. */
  function resumeReviewNotice(){const rr=job.application?.resumeReview;if(rr?.needsReview)return `<div class="notice error" id="resumeReviewNotice" role="alert">${esc(rr.notice)}</div>`;return rr?.summary?`<p class="hint" id="resumeReviewPassed">${esc(rr.summary)}</p>`:'';}
  function documents(){const review=job.application?.claims?.needsReview,dates=packetDateSummary(job);return `<div class="heading"><div><h2>Review the documents for this job</h2><p class="packet-state">${job.application?.legacy?'Existing packet · review before submitting':'Generated for this application'}${dates?' · '+esc(dates):(job.generated_at?' · '+esc(new Date(job.generated_at).toLocaleString()):'')}</p></div>${btn('Edit documents','edit')}</div>${claimsNotice()}${resumeReviewNotice()}${viewer()}<footer class="footer">${btn('← Change tailoring','tailor')}${review?btn('I checked the cover letter','claims-checked',true):job.application?.workflow?.state==='review'?btn('Review complete · ready to submit','ready',true):btn('Continue to send','send',true)}</footer>${notes()}`;}
- function generation(){return `<h2>Preparing your application</h2><p>Comparing the full job description with your recorded experience, then generating the résumé and cover letter.</p><p class="hint">Your saved draft stays with this job. You can leave and return.</p>${btn('Refresh preparation status','refresh',false,preparing?'disabled':'')}${job.application?.workflow?btn('Retry interrupted preparation','generate'):''}`;}
+ function generation(){
+  const info=generationPhaseInfo();
+  const steps=['Job description & tailoring saved to queue','Reading posting & matching against your main résumé','Drafting tailored résumé & cover letter','Checking factual claims & rendering PDF, Word (.docx), and RTF'].map((label,idx)=>{
+   const st=info.isQueued?(idx===0?'active':'pending'):(idx<info.stageIdx?'done':idx===info.stageIdx?'active':'pending');
+   return `<li class="gen-step" data-gen-step="${idx}" data-state="${st}"><span class="gen-dot" aria-hidden="true">${st==='done'?'✓':idx+1}</span><span>${esc(label)}</span></li>`;
+  }).join('');
+  const spinner='<svg class="gen-spin" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-opacity=".25"/><path d="M12 3a9 9 0 0 1 9 9"/></svg>';
+  const card=`<section class="gen-status-card" id="generationStatusCard" role="status" aria-live="polite"><div class="gen-status-head"><span class="gen-status-badge">${spinner}<span id="generationBadgeText">${esc(info.badge)}</span></span><div class="gen-metrics"><span>Elapsed: <b id="generationElapsed">${esc(info.elapsed)}</b></span><span>Started <b id="generationStartedAt">${esc(info.startedClock)}</b></span><span>Typical run: ~3–5 min</span></div></div><ol class="gen-steps">${steps}</ol></section>`;
+  return `<h2>Preparing your application</h2>${card}<p>${info.isQueued?'Queued behind your current Career run — Career will generate this résumé and cover letter automatically in the background (ready in Prepared in about 5 minutes).':'Comparing the full job description with your recorded experience, then generating the résumé and cover letter.'}</p><p class="hint">Your saved draft stays with this job. You can leave and return anytime — it will appear in Prepared when finished.</p><div class="actions">${btn('Continue browsing jobs','continue-browsing',true)}${btn('Refresh preparation status','refresh',false,preparing&&!queuedBehindRun?'disabled':'')}${job.application?.workflow?btn('Retry interrupted preparation','generate'):''}</div>`;
+ }
  /* Step 3, Send. Applying on the employer's own form is the main route: open it, take the documents, say when it is done. Career sending it from the person's computer is the option after it, and is a button only while a computer is connected. */
  function sendStep(){
   if(job.application?.claims?.needsReview)return documents();
@@ -189,13 +277,13 @@
   const lead=address?'Apply on the employer’s own form with the documents you checked, then tell Career.':'Career has no address for this employer’s form. Find this job on the employer’s site, apply with the documents you checked, then tell Career.';
   const assist=address&&window.CareerApplyAssist?CareerApplyAssist.offer(availability,hold,closedPosting(),changing,ask):'',stopped=assistRun?.status==='stopped'?`<p class="notice" id="assistStopped">${esc(assistRun.reason||'You stopped Career filling in this form. Nothing was submitted.')}</p>`:'';
   const form=address?`<a class="btn${/class="btn primary"/.test(assist)?'':' primary'}" id="employerForm" href="${esc(address)}" target="_blank" rel="noopener">Open the employer’s form</a>`:'';
-  return `<h2>Send your application</h2>${stopped}${assist}<p class="send-lead">${lead}</p><div class="send-ways">${form}${files?btn('Download '+files,'download',!address):''}${btn('I applied','applied')}</div>${downloadBlock()}<p class="hint" id="downloadLinks" hidden></p>${computerBlock()}<footer class="footer">${btn('← Review documents','documents')}</footer>`;
+  return `<h2>Send your application</h2>${stopped}${assist}<p class="send-lead">${lead}</p><div class="send-ways">${form}${files?btn('Download '+files,'download',!address):''}${btn('Mark as submitted','applied')}</div>${downloadBlock()}<p class="hint" id="downloadLinks" hidden></p>${computerBlock()}<footer class="footer"><div class="actions">${btn('← Review documents','documents')}${btn('← Change tailoring','tailor')}${btn('Regenerate résumé & cover letter','generate')}</div>${btn('Remove & archive','archive')}</footer>`;
  }
  /** @description The option under the three buttons: a button while a computer is connected, otherwise what is needed, and always how to set one up. @returns {string} Markup. */
  function computerBlock(){
-  const how=`<details class="computer-how"><summary>How to set up your computer</summary><ol><li>Press Connect a computer. Career makes a private settings file for that computer and downloads it.</li><li>Career’s browser helper is installed on that computer with that file. If someone set Career up for you, ask them to do this step.</li><li>Leave that computer on. When it is ready, this page offers Send it for me from my computer.</li></ol><p>Career fills in the employer’s form in a browser window of its own on that computer, and only for an application you approve.</p>${canConnect?btn('Connect a computer','connect'):'<p class="hint">A guest visit cannot connect a computer.</p>'}</details>`;
+  const how=`<details class="computer-how"><summary>How to set up your computer</summary><ol><li>Press Connect a computer. Career makes a private settings file for that computer and downloads it.</li><li>Career’s browser helper is installed on that computer with that file. If someone set Career up for you, ask them to do this step.</li><li>Leave that computer on. When it is ready, this page offers Submit with Orbit.</li></ol><p>Career fills in the employer’s form in a browser window of its own on that computer, and only for an application you approve.</p>${canConnect?btn('Connect a computer','connect'):'<p class="hint">A guest visit cannot connect a computer.</p>'}</details>`;
   const chosen=computerLabel(availability)||'Connected computer';
-  const found=window.CareerApplyReady?.standing(availability),gone=!!found&&found.why===CareerApplyReady.GONE,pick=found?.state==='choose'?' Choose one under Fill it in on my Chrome, above.':'';
+  const found=window.CareerApplyReady?.standing(availability),gone=!!found&&found.why===CareerApplyReady.GONE,pick=found?.state==='choose'?' Choose one under Submit with Chrome, above.':'';
   const picked=availability?.selectionConfigured||gone,linked=(availability?.workers||[]).some(worker=>worker.kind==='orbit'&&worker.connected===true);
   /* A saved choice that cannot be used is said as that, whatever reason the kernel gives; No computer is connected is said only when none is. */
   const needed=availability?.unread?'Career could not check for a connected computer just now.'
@@ -204,14 +292,14 @@
    :linked?'You have not chosen a computer for Career to send from, so Career cannot send this for you yet.'+pick
    :'No computer is connected, so Career cannot send this for you yet.';
   const body=!availability?'<p class="hint" role="status">Checking for a connected computer…</p>'
-   :availability.available?`<p class="hint" id="chosenApplyDevice">Applies from: <b>${esc(chosen)}</b> · <a href="/cockpit/?app=job-apply" target="_top">Change device</a></p><div class="actions">${btn('Send it for me from my computer','computer')}</div>`
+   :availability.available?`<p class="hint" id="chosenApplyDevice">Applies from: <b>${esc(chosen)}</b> · <a href="/cockpit/?app=job-apply" target="_top">Change device</a></p><div class="actions">${btn('Submit with Orbit','computer')}</div>`
    :`<p id="computerNeeded">${needed} You can apply yourself with the buttons above.</p>`;
   return `<section class="send-computer" id="sendComputer" aria-labelledby="sendComputerTitle"><h3 id="sendComputerTitle">Or have Career send it</h3>${body}${how}</section>`;
  }
  function submissionReview(){if(!reviewPacket)return '<p role="status">Loading the exact documents and application details…</p>';const packet=reviewPacket,chosenName=computerLabel(availability),computerWord=availability?.available?(chosenName?esc(chosenName)+' (ready)':'Ready'):'Not connected';return `<h2>Approve this application</h2><p class="muted">The employer receives these exact documents and the application details below.</p><dl class="facts"><dt>Employer</dt><dd>${esc(packet.company)}</dd><dt>Position</dt><dd>${esc(packet.title)}</dd><dt>Destination</dt><dd><a href="${esc(packet.url)}" target="_blank" rel="noopener">${esc(new URL(packet.url).hostname)}</a></dd><dt>Documents</dt><dd>${packet.documents.map(doc=>`${doc.kind==='cover'?'Cover letter':'Résumé'} · version ${esc(doc.sha256.slice(0,10))}`).join('<br>')}</dd>${Object.entries(packet.profile||{}).map(([key,value])=>`<dt>${esc(packet.questionLabels?.[key]||key.replace(/([a-z])([A-Z])/g,'$1 $2'))}</dt><dd>${esc(value)}</dd>`).join('')}<dt>Your computer</dt><dd>${computerWord}</dd></dl>${availability?.available?`<div class="notice">This form can have more than one step; Career will press up to ${esc(packet.maxPresses)} buttons on ${esc(new URL(packet.url).hostname)}.<p>It presses one at a time, never the same step twice, and stops at the first page it does not recognise or that leads to another site. It keeps a picture after every press. Approval applies once to this exact packet.</p></div>`:'<div class="notice">Your computer is not answering, so Career cannot send this now. Check that it is on, or apply yourself. Your work is saved.</div>'}<footer class="footer">${btn('← Other ways to send','send')}${availability?.available?btn('Approve & submit','submit',true):btn('Check again','recheck')}</footer>`;}
  function execution(item){const history=CareerStatusLine.pressHistory(item)+`<ol class="activity"><li>Exact documents and applicant details approved</li>${item.nativeTicketId?'<li>Submission ticket retained</li>':''}${item.nativeWorkId?'<li>Browser execution recorded</li>':''}<li>${esc(({queued:'Waiting to start',claimed:'Browser connected',reviewing:'Reviewing employer form',submitting:'Final submission in progress',needs_you:'Employer questions need your answers',failed:'Browser work stopped',unknown:'Final outcome needs checking'})[item.status]||item.status)}</li></ol>`;
   if(item.status==='needs_you'&&item.answersSaved)return `<h2>Your employer answers are saved</h2>${history}<p>Review the application with these answers before authorizing another attempt.</p>${btn('Review saved answers','review-answers',true)}`;
-  if(item.status==='needs_you'&&!item.questions?.length)return `<h2>Submission needs attention</h2><div class="notice error">${esc(item.reason||'The browser stopped before submission. Review the application before trying again.')}</div>${history}<p>Fix the issue and review again, apply yourself and record I applied, or leave this application for later.</p><div class="actions">${btn('Review application again','retry-review',true)}${btn('Apply yourself instead','send')}</div>${finishByHandFiles()}`;
+  if(item.status==='needs_you'&&!item.questions?.length)return `<h2>Submission needs attention</h2><div class="notice error">${esc(item.reason||'The browser stopped before submission. Review the application before trying again.')}</div>${history}<p>Fix the issue and review again, apply yourself and record Mark as submitted, or leave this application for later.</p><div class="actions">${btn('Review application again','retry-review',true)}${btn('Apply yourself instead','send')}</div>${finishByHandFiles()}`;
   if(item.status==='needs_you')return `<h2>The employer needs your answers</h2>${history}<p class="muted">This application is not submitted yet. Review your answers before authorizing the next attempt.</p>${(item.questions||[]).map(question=>`<label style="margin:18px 0">${esc(question.text)}${question.options?.length?`<select name="answer" data-question="${esc(question.id)}"><option value="">Choose an answer</option>${question.options.map(value=>`<option value="${esc(value)}">${esc(value)}</option>`).join('')}</select>`:`<textarea name="answer" data-question="${esc(question.id)}" rows="2" maxlength="2000"></textarea>`}</label>`).join('')}<footer class="footer"><span class="hint">Answers apply only to this job.</span>${btn('Save answers & review application','answers',true)}</footer>${finishByHandFiles()}`;
   if(item.status==='unknown')return unknownOutcome(item,history)+finishByHandFiles();
   if(item.status==='failed')return `<h2>Submission needs attention</h2><div class="notice error">${esc(item.reason||'The browser stopped before a confirmed submission.')}</div>${history}<p class="hint">Check the retained activity and employer outcome before authorizing another attempt.</p><div class="actions">${btn('Check latest outcome','sync')}${btn('Review application again','retry-review',true)}${btn('Apply yourself instead','send')}</div>${finishByHandFiles()}`;
@@ -231,7 +319,7 @@
   }finally{acting=false;root.querySelectorAll('button').forEach(button=>button.disabled=false);}
  }
  /* An applied job's page. The word is Sent when the person's computer sent it (its record says submitted) or the job's own line says so, and Applied for a job the person marked themselves. */
- function tracking(){const saved=intent(),line=CareerStatusLine.forJob(job),computer=saved?.status==='submitted',proof=computer?'Career kept the employer’s confirmation.':line.detail,word=computer?CareerStatusLine.WORDS.sent:line.word,recorded=CareerStatusLine.when(job.applied_at);return `<h2>Application status</h2><div class="provenance" id="sentLine"><b>${esc(word)}${line.day?' · '+esc(line.day):''}</b><p>${esc(proof)}</p><p>${recorded?'Recorded '+esc(recorded.toLocaleString()):''}${job.status==='interview'?' · Interview':job.status==='offer'?' · Offer':job.status==='rejected'?' · Closed':''}</p>${manualTrackingLine()}</div>${(job.emailUpdates||[]).map(update=>`<p>Email: ${esc(update.kind)} · ${esc(update.date||'')} · <a href="https://mail.google.com/mail/u/?authuser=${encodeURIComponent(update.mailbox||'')}&amp;view=pt&amp;search=all&amp;th=${encodeURIComponent(update.threadId)}" target="_blank" rel="noopener">${esc(update.subject)}</a></p>`).join('')}<div class="notice" id="mailState" role="status">Checking application email monitoring…</div>${assistRun?.status==='submitted'?`<p id="assistSubmitted">Submitted by you; the employer’s confirmation was seen.</p><figure><img style="max-width:100%" src="${API}/apply-runs/${encodeURIComponent(assistRun.id)}/confirmation" alt="The employer’s confirmation"></figure>`:''}${assistRun?'<div id="applyReceiptHost"></div>':''}${saved?CareerStatusLine.pressHistory(saved):''}${trackingControls()}<div class="actions"><a class="btn primary" href="${API}/interview?postingId=${id}">Prepare for interview</a>${btn('View submitted documents','submitted-documents')}</div>${job.application_source==='manual-mark'&&!saved?`<details style="margin-top:22px"><summary>Pressed I applied by mistake?</summary><p class="hint">This puts the job back in Getting ready. Career keeps a note that you corrected it.</p>${btn('Return to preparation','undo')}</details>`:''}<div id="submittedDocuments" hidden style="margin-top:24px"><h2>Submitted documents</h2><p class="readonly-note">Read-only record of the submitted version.</p>${viewer()}</div>`;}
+ function tracking(){const saved=intent(),line=CareerStatusLine.forJob(job),computer=saved?.status==='submitted',proof=computer?'Career kept the employer’s confirmation.':line.detail,word=computer?CareerStatusLine.WORDS.sent:line.word,recorded=CareerStatusLine.when(job.applied_at);return `<h2>Application status</h2><div class="provenance" id="sentLine"><b>${esc(word)}${line.day?' · '+esc(line.day):''}</b><p>${esc(proof)}</p><p>${recorded?'Recorded '+esc(recorded.toLocaleString()):''}${job.status==='interview'?' · Interview':job.status==='offer'?' · Offer':job.status==='rejected'?' · Closed':''}</p>${manualTrackingLine()}</div>${(job.emailUpdates||[]).map(update=>`<p>Email: ${esc(update.kind)} · ${esc(update.date||'')} · <a href="https://mail.google.com/mail/u/?authuser=${encodeURIComponent(update.mailbox||'')}&amp;view=pt&amp;search=all&amp;th=${encodeURIComponent(update.threadId)}" target="_blank" rel="noopener">${esc(update.subject)}</a></p>`).join('')}<div class="notice" id="mailState" role="status">Checking application email monitoring…</div>${assistRun?.status==='submitted'?`<p id="assistSubmitted">Submitted by you; the employer’s confirmation was seen.</p><figure><img style="max-width:100%" src="${API}/apply-runs/${encodeURIComponent(assistRun.id)}/confirmation" alt="The employer’s confirmation"></figure>`:''}${assistRun?'<div id="applyReceiptHost"></div>':''}${saved?CareerStatusLine.pressHistory(saved):''}${trackingControls()}<div class="actions"><a class="btn primary" href="${API}/interview?postingId=${id}">Prepare for interview</a>${btn('View submitted documents','submitted-documents')}</div>${job.application_source==='manual-mark'&&!saved?`<details style="margin-top:22px"><summary>Marked as submitted by mistake?</summary><p class="hint">This puts the job back in Prepared. Career keeps a note that you corrected it.</p>${btn('Return to preparation','undo')}</details>`:''}<div id="submittedDocuments"${wantDocs?'':' hidden'} style="margin-top:24px"><h2>Submitted documents</h2><p class="readonly-note">Read-only record of the submitted version.</p>${viewer()}</div>`;}
  function manualTrackingLine(){
   const saved=job.board?.manualTracking;if(!saved)return '';
   const words={interview:'an interview',offer:'an offer',rejected:'this application as closed'},at=job.interview_at||saved.interviewAt;
@@ -263,8 +351,66 @@
  function queueSave(){clearTimeout(saveTimer);const operation=async()=>{if(!dirty||!draft)return;const stamp=edits,snapshot={...draft,experienceIds:[...draft.experienceIds],revision,experienceChosen:true};const data=await request('/jobs/'+id+'/status',{draft:snapshot});revision=data.application.draft.revision;job.application=data.application;if(stamp===edits)dirty=false;updateSaveState();};saveChain=saveChain.catch(()=>{}).then(operation);return saveChain;}
  async function flush(){clearTimeout(saveTimer);await queueSave();if(dirty)await queueSave();}
  async function refresh(replaceDraft=true){const data=await request('/jobs/'+id);if(replaceDraft&&!dirty)adopt(data.job);else job={...data.job,application:data.job.application};return job;}
- async function generate(){if(pasteBlocked()){say(pasteCount(),true);return;}const boxes=[...root.querySelectorAll('[name=experience]')];if(boxes.length){draft.experienceIds=boxes.filter(box=>box.checked).map(box=>box.value);draft.experienceRevision=bank.revision;}const description=pasteReady()?pasted.trim():'';await flush();preparing=true;render();try{const result=await CareerJobActions.prepare(id,true,{guidance:draft.guidance,experienceIds:draft.experienceIds,experienceRevision:draft.experienceRevision,draftRevision:revision,experienceChosen:true,...(description?{jobDescription:description}:{})});if(description)pasted='';genStop?.();genStop=CareerJobActions.poll(id,result.requestId,updated=>{preparing=false;if(!updated){say('Preparation is still pending. Refresh this application to check its retained status.',true);void refresh().then(render).catch(error=>say(error.message,true));return;}adopt(updated);step=job.application?.needsGeneration?'tailor':'documents';render();});}catch(error){preparing=false;await refresh().catch(()=>{});render();say(error.message,true);}}
- function watchGeneration(){if(genStop)return;const requestId=job.board?.generationDraft?.requestId||job.board?.requestId;if(!requestId)return;genStop=CareerJobActions.poll(id,requestId,updated=>{genStop=null;preparing=false;if(updated){adopt(updated);step=job.application?.needsGeneration?'tailor':'documents';render();}else say('Preparation is still pending. Refresh status before starting another request.',true);});}
+ async function generate(){
+  if(pasteBlocked()){say(pasteCount(),true);return;}
+  const boxes=[...root.querySelectorAll('[name=experience]')];
+  if(boxes.length){draft.experienceIds=boxes.filter(box=>box.checked).map(box=>box.value);draft.experienceRevision=bank.revision;}
+  const description=pasteReady()?pasted.trim():'';
+  if(description)savePastedDraft(description);
+  clearTimeout(saveTimer);dirty=false;
+  if(assistRun&&!window.CareerApplyAssist?.POLLING.has(assistRun.status))assistOther=true;
+  preparing=true;queuedBehindRun=false;if(!genStartedMs)genStartedMs=Date.now();render();
+  let announcedWaiting=false;
+  const onWaiting=()=>{
+   if(announcedWaiting)return;
+   announcedWaiting=true;queuedBehindRun=true;
+   activateRegenSchedule();render();showAsyncPopup(true);
+   say('Queued in background. Your résumé will be ready in Prepared in about 5 minutes.');
+  };
+  const omitRev=Boolean(window.CareerPendingWrites?.waiting?.()>0);
+  try{
+   const payload={guidance:draft.guidance,experienceIds:draft.experienceIds,experienceRevision:draft.experienceRevision,...(omitRev?{}:{draftRevision:revision}),experienceChosen:true,asyncQueue:true,...(description?{jobDescription:description}:{})};
+   const result=await CareerJobActions.prepare(id,true,payload,{careerWaiting:onWaiting});
+   queuedBehindRun=result?.status==='queued'||result?.queued===true;
+   if(description){pasted='';savePastedDraft('');}
+   if(queuedBehindRun){
+    activateRegenSchedule();render();
+    if(!announcedWaiting)showAsyncPopup(true);
+    watchQueuedRegen();
+    return;
+   }
+   if(!announcedWaiting)showAsyncPopup(false);
+   genStop?.();
+   genStop=CareerJobActions.poll(id,result.requestId,updated=>{
+    preparing=false;queuedBehindRun=false;genStartedMs=null;CareerJobActions.clearGenerating?.(id);hideAsyncPopup();
+    if(!updated){say('Preparation is still pending. Refresh this application to check its retained status.',true);void refresh().then(render).catch(error=>say(error.message,true));return;}
+    adopt(updated);step=job.application?.needsGeneration?'tailor':'documents';render();
+   });
+  }catch(error){
+   preparing=false;queuedBehindRun=false;hideAsyncPopup();
+   await refresh().catch(()=>{});render();say(error.message,true);
+  }
+ }
+ function watchQueuedRegen(){
+  clearTimeout(pendingWaitTimer);
+  const tick=async()=>{
+   try{
+    if(!window.CareerPendingWrites?.waiting?.())await CareerSubmit.request('/regenerate/advance',{},{batch:true}).catch(()=>{});
+    await refresh();
+    if(job.application?.busy){queuedBehindRun=false;preparing=false;render();watchGeneration();return;}
+    if(job.has_resume&&!job.application?.needsGeneration){preparing=false;queuedBehindRun=false;genStartedMs=null;CareerJobActions.clearGenerating?.(id);hideAsyncPopup();step='documents';render();return;}
+    if(!CareerJobActions.hasPendingGenerate?.(id)){
+     const rq=await request('/regenerate').catch(()=>null);
+     const entry=(rq?.queue?.entries||[]).find(e=>Number(e.postingId)===id);
+     if(entry&&['failed','skipped'].includes(entry.state)){preparing=false;queuedBehindRun=false;genStartedMs=null;CareerJobActions.clearGenerating?.(id);hideAsyncPopup();render();say(entry.reason||'Background generation stopped.',true);return;}
+     if(!entry&&!job.application?.busy&&job.has_resume){preparing=false;queuedBehindRun=false;genStartedMs=null;CareerJobActions.clearGenerating?.(id);hideAsyncPopup();step='documents';render();return;}
+    }
+   }catch{}
+   pendingWaitTimer=setTimeout(tick,3500);
+  };
+  pendingWaitTimer=setTimeout(tick,3000);
+ }
+ function watchGeneration(){if(genStop)return;const requestId=job.board?.generationDraft?.requestId||job.board?.requestId;if(!requestId)return;genStop=CareerJobActions.poll(id,requestId,updated=>{genStop=null;preparing=false;queuedBehindRun=false;hideAsyncPopup();if(updated){adopt(updated);step=job.application?.needsGeneration?'tailor':'documents';render();}else say('Preparation is still pending. Refresh status before starting another request.',true);});}
  async function review(){await flush();reviewingHeld=['needs_you','failed'].includes(intent()?.status);await refresh();if(job.application?.needsGeneration){step='tailor';render();throw Error('Generate documents for the current draft before submitting.');}reviewPacket=null;approving=true;step='review';render();const values=await Promise.all([request('/submission-review/'+id),readComputer()]);[reviewPacket,availability]=values;render();}
  /** @description Whether a computer is connected for this person; a failed read is reported as unread, never as an error on the page. @returns {Promise<object>} */
  const readComputer=()=>CareerSubmit.workers().catch(()=>({available:false,unread:true}));
@@ -287,19 +433,19 @@
   * @returns {Promise<void>}
   */
  async function applied(){
-  if(acting)return;acting=true;root.querySelectorAll('.send-ways button').forEach(button=>button.disabled=true);
+  if(acting)return;acting=true;root.style.opacity='0.52';root.querySelectorAll('.send-ways button').forEach(button=>{button.disabled=true;if(button.dataset.action==='applied')button.textContent='✓ Submitted…';});
   try{
    /* The page may have stood open while the job moved on (another tab, a reply Career read). Marking it applied now would move it back, so the job is read again first and nothing is written when it is already there. */
    const current=(await request('/jobs/'+id)).job;
-   if(DONE.has(current?.status)){adopt(current);render();say('This job is already in '+STAGE_NAME[current.status]+'.');return;}
+   if(DONE.has(current?.status)){adopt(current);root.style.opacity='';render();say('This job is already in '+STAGE_NAME[current.status]+'.');return;}
    await flush();let record=null;
    try{record=((await request('/applications')).applications||[]).find(a=>Number(a.posting_id)===id&&!['applied','denied'].includes(a.status))||null;}catch{/* without the list, the job's own route still records it */}
    if(record)await request('/applications/'+id+'/applied',{});else await request('/jobs/'+id+'/status',{status:'applied'});
    /* A computer attempt that stopped is closed through the queue's own cancel route, so the activity page stops listing it as waiting on the person. An attempt whose outcome is not known is never reached from here; that route refuses it. */
    const stopped=current?.application?.intent||intent();
    if(stopped&&['needs_you','failed'].includes(stopped.status)){try{await CareerSubmit.request('/submission-queue/'+encodeURIComponent(stopped.id)+'/cancel',{});}catch(error){console.warn('career: the stopped attempt stays listed', error&&error.message);}}
-   await refresh();render();say(CareerStatusLine.move('applied',job,new Date()));
-  }catch(error){root.querySelectorAll('.send-ways button').forEach(button=>button.disabled=false);throw error;}
+   await refresh();root.style.opacity='';render();say(CareerStatusLine.move('applied',job,new Date()));
+  }catch(error){root.style.opacity='';root.querySelectorAll('.send-ways button').forEach(button=>{button.disabled=false;if(button.dataset.action==='applied')button.textContent='Mark as submitted';});throw error;}
   finally{acting=false;}
  }
  /** @description One press takes both documents. Each is its own file, so one download follows the other, and a link to each stays on the page in case the browser held one back. @returns {void} */
@@ -320,7 +466,7 @@
   try{const response=await fetch(url+'&as=html',{cache:'no-store'});if(!response.ok)throw Error('Unavailable');const html=await response.text();if(mine!==previewEpoch||!box.isConnected)return;const doc=new DOMParser().parseFromString(html,'text/html');doc.querySelectorAll('script,iframe,form,object,embed,base,meta[http-equiv="refresh" i]').forEach(node=>node.remove());doc.querySelectorAll('*').forEach(node=>{for(const attr of [...node.attributes])if(/^on/i.test(attr.name))node.removeAttribute(attr.name);});const frame=document.createElement('iframe');frame.title=kind==='cover'?'Cover letter preview':'Résumé preview';frame.setAttribute('sandbox','');frame.setAttribute('referrerpolicy','no-referrer');frame.srcdoc='<!doctype html>'+doc.documentElement.outerHTML;box.replaceChildren(frame);
   }catch{if(mine===previewEpoch&&box.isConnected)box.innerHTML='<div class="preview-message"><p>Preview unavailable for this version. Use Download PDF above to open the exact document.</p></div>';}}
  async function edit(){await flush();leaving=true;CareerJobActions.navigate('career-resume-studio',API+'/resume-studio?id='+id+'&application=1');}
- root.addEventListener('input',event=>{if(event.target.id==='pastedDescription'){pasted=event.target.value;updatePaste();return;}if(event.target.id!=='guidance')return;draft.guidance=event.target.value;dirty=true;edits++;updateSaveState();clearTimeout(saveTimer);saveTimer=setTimeout(()=>queueSave().catch(saveError),600);});root.addEventListener('change',event=>{if(event.target.name!=='experience')return;draft.experienceIds=[...root.querySelectorAll('[name=experience]:checked')].map(el=>el.value);draft.experienceRevision=bank.revision;dirty=true;edits++;updateSaveState();clearTimeout(saveTimer);saveTimer=setTimeout(()=>queueSave().catch(saveError),300);});
+ root.addEventListener('input',event=>{if(event.target.id==='pastedDescription'){pasted=event.target.value;savePastedDraft(pasted);updatePaste();return;}if(event.target.id!=='guidance')return;draft.guidance=event.target.value;dirty=true;edits++;updateSaveState();clearTimeout(saveTimer);saveTimer=setTimeout(()=>queueSave().catch(saveError),600);});root.addEventListener('change',event=>{if(event.target.name!=='experience')return;draft.experienceIds=[...root.querySelectorAll('[name=experience]:checked')].map(el=>el.value);draft.experienceRevision=bank.revision;dirty=true;edits++;updateSaveState();clearTimeout(saveTimer);saveTimer=setTimeout(()=>queueSave().catch(saveError),300);});
  function saveError(error){
   const busy=error.status===409&&error.careerRunInProgress===true,conflict=error.status===409&&!busy;
   say(error.message,true);
@@ -334,13 +480,24 @@
  }
  root.addEventListener('submit',event=>{if(!event.target.matches('[data-assist-contact]'))return;event.preventDefault();say('');void assistAct('assist-contact-save',event.target).catch(error=>say(error.message,true));});
  root.addEventListener('click',event=>{const tab=event.target.closest('[data-kind]');if(tab){kind=tab.dataset.kind;void preview();return;}const target=event.target.closest('[data-action]'),action=target?.dataset.action;if(!action)return;void act(action,target).catch(error=>say(error.message,true));});
- async function act(action,target){say('');if(action.startsWith('assist'))await assistAct(action,target);else if(action==='record-interview'){interviewEditing=true;render();document.getElementById('interviewAt')?.focus();}
+ async function archiveThisJob(){
+  if(acting)return;acting=true;root.style.opacity='0.48';root.querySelectorAll('button').forEach(b=>b.disabled=true);
+  try{
+   await request('/history/archive',{postingIds:[id]});
+   leaving=true;window.CareerFrame?.refresh?.();
+   CareerJobActions.announce(`Archived ${job?.title||'this job'} at ${job?.company||'employer'} · résumé files removed and record kept in History.`);
+   CareerJobActions.navigate('career-board',API+'/board-native?view=saved');
+  }catch(error){root.style.opacity='';root.querySelectorAll('button').forEach(b=>b.disabled=false);throw error;}
+  finally{acting=false;}
+ }
+ async function act(action,target){say('');if(action.startsWith('assist'))await assistAct(action,target);else if(action==='archive')await archiveThisJob();else if(action==='record-interview'){interviewEditing=true;render();document.getElementById('interviewAt')?.focus();}
   else if(action==='cancel-interview'){interviewEditing=false;render();}
   else if(action==='save-interview')await recordOutcome('interview');
   else if(action==='resolve-sent')await resolveOutcome('sent');
   else if(action==='resolve-not-sent')await resolveOutcome('not_sent');
   else if(action==='record-offer')await recordOutcome('offer');
   else if(action==='record-closed')await recordOutcome('rejected');
+  else if(action==='continue-browsing'){hideAsyncPopup();leaving=true;const [tool,href]=continueBrowsingTarget();CareerJobActions.navigate(tool,href);}
   else if(action==='back'){await flush();leaving=true;CareerJobActions.navigate(done()?'career-application-status':'career-submissions',API+'/board-native?view='+(done()?'status':'queue'));}
   else if(action==='ready'){await flush();await request('/jobs/'+id+'/status',{applicationReview:{proof:job.application?.workflow?.proof}});await refresh();render();}
   else if(action==='claims-checked'){await flush();await request('/jobs/'+id+'/status',{applicationReview:{claims:job.application?.claims?.digest}});await refresh();render();say('Thanks. Career marked this cover letter as checked by you.');}
@@ -365,11 +522,16 @@
   adopt({...job,application:data.application});step='documents';render();say('Previous version selected. Review its exact documents before submitting.');
  }
  async function retireApproval(){const saved=intent();if(!saved||saved.status!=='queued')throw Error('Check this submission’s outcome before changing its approval.');try{await CareerSubmit.request('/submission-queue/'+saved.id+'/cancel',{});}catch(error){if(error.code!=='native_cancel_required')throw error;const confirmation=await fetch('/confirmations',{method:'POST'});const token=await confirmation.json();if(!confirmation.ok||!token.confirmation)throw Error('Could not confirm retirement of the old approval.');const cancelled=await fetch('/tickets/'+saved.nativeTicketId+'/cancel',{method:'POST',headers:{'x-oshal-confirm':token.confirmation}});if(!cancelled.ok)throw Error('The previous native ticket could not be retired. Check its outcome before another submission.');await CareerSubmit.request('/submission-queue/'+saved.id+'/cancel',{});}}
- window.addEventListener('beforeunload',event=>{if(dirty&&!leaving){event.preventDefault();event.returnValue='';}});window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);genStop?.();});
+ window.addEventListener('beforeunload',event=>{if(dirty&&!leaving){event.preventDefault();event.returnValue='';}});window.addEventListener('pagehide',()=>{clearTimeout(pollTimer);clearTimeout(pendingWaitTimer);stopClock();genStop?.();});
  /** @description Whether the Send step shows an assisted application's run (not one stopped, nor one the person left for the other ways). @returns {boolean} */
  function assistOn(){return !!assistRun&&!assistOther&&!done()&&!!window.CareerApplyAssist?.SHOWN.has(assistRun.status);}
  /** @description The run's state, and under it what the approval said when Career could not read the employer's posting. @returns {string} Markup. */
- function assistView(){assistShown=CareerApplyAssist.state(assistRun,assistCards);return assistShown+CareerApplyAssist.unread(postingNote,assistRun)+finishByHandFiles();}
+ function assistView(){
+  assistShown=CareerApplyAssist.state(assistRun,assistCards);
+  const moving=!!window.CareerApplyAssist?.POLLING.has(assistRun?.status);
+  const foot=moving?'':`<footer class="footer"><div class="actions">${btn('← Review documents','step-documents')}${btn('← Change tailoring','tailor')}${btn('Regenerate résumé & cover letter','generate')}</div>${btn('Remove & archive','archive')}</footer>`;
+  return assistShown+CareerApplyAssist.unread(postingNote,assistRun)+finishByHandFiles()+foot;
+ }
  /** @description The note of Career's own read on a job it moved to Removed because the employer's site answered that its posting is gone; null for any other job, and once the person put the job back. @returns {{state:string,at?:string}|null} */
  function closedPosting(){const note=job?.board?.postingCheck;return job?.status==='dismissed'&&note?.state==='closed'?note:null;}
  function assistReview(){return rewrite?CareerApplyAssist.rewriting(rewrite):assistPacket?CareerApplyAssist.review(assistPacket,availability,renewed):'<p role="status">Loading the exact documents and what Career may type…</p>';}
@@ -501,9 +663,9 @@
   else if(action==='assist-on-page'){say(await CareerApplyAssist.onPage(target.dataset.card));await watchAssist();}
  }
  /** @description His fill-in queue above the application, with its state and buttons (tools/career-apply-batch.js). @returns {void} */
- function mountBatch(){const host=document.getElementById('applyBatch');if(host&&window.CareerApplyBatch&&window.CareerSubmit)batchPanel=CareerApplyBatch.mount(host,{say,compact:true,onPause:paused=>{hold=paused;if(step==='review'&&!approving&&!assisting&&!assistOn()&&document.getElementById('sendAssist'))render();}});}
+ function mountBatch(){const host=document.getElementById('applyBatch');if(host&&window.CareerApplyBatch&&window.CareerSubmit)batchPanel=CareerApplyBatch.mount(host,{say,compact:true,activeOnly:true,onPause:paused=>{hold=paused;if(step==='review'&&!approving&&!assisting&&!assistOn()&&document.getElementById('sendAssist'))render();}});}
  /** @description Whether Fill it in on my Chrome can be pressed now: the Send step is showing its ways, the job has an employer address, the person's Job Apply computer can fill in a form, and Applications paused is off. @returns {boolean} */
  function assistReady(){return step==='review'&&!approving&&!assisting&&!assistOn()&&!closedPosting()&&!!employer()&&!!window.CareerApplyAssist?.device(availability).ready&&hold?.on!==true;}
- async function boot(){if(!Number.isSafeInteger(id)||id<1){root.innerHTML='<h1>Select an application</h1><a href="'+API+'/board-native?view=queue" data-career-tool="career-submissions">Open preparation list</a>';return;}say('');try{const values=await Promise.all([request('/jobs/'+id),request('/experience-bank'),request('/resume/state').catch(()=>({hasResume:true})),window.CareerApplyAssist?CareerApplyAssist.latest(id).catch(error=>{console.warn('career: assisted applications unread',error.message);return null;}):null]);bank=values[1];resumeState=values[2];assistRun=values[3];if(assistRun)await readCards();adopt(values[0].job);if(!resumeState.hasResume&&!done()){root.innerHTML=`<h1>${esc(job.title)}</h1><p>Save your main résumé before preparing this application. The selected job stays in My jobs.</p><a class="btn primary" href="${API}/resume-studio?id=master" data-career-tool="career-resume-studio">Add main résumé</a>`;root.setAttribute('aria-busy','false');return;}render();mountBatch();const line=CareerJobActions.announced();if(line)say(line);if(step==='review'&&!done()&&!intent()&&!assistOn())await send();if(wantFill){wantFill=false;if(availability&&assistReady())await assistAct('assist');}}catch(error){root.innerHTML='<h1>Could not open this application</h1><p class="error">'+esc(error.message)+'</p>'+btn('Retry','refresh');root.setAttribute('aria-busy','false');}}
+ async function boot(){if(!Number.isSafeInteger(id)||id<1){root.innerHTML='<h1>Select an application</h1><a href="'+API+'/board-native?view=queue" data-career-tool="career-submissions">Open preparation list</a>';return;}say('');try{const values=await Promise.all([request('/jobs/'+id),request('/experience-bank'),request('/resume/state').catch(()=>({hasResume:true})),window.CareerApplyAssist?CareerApplyAssist.latest(id).catch(error=>{console.warn('career: assisted applications unread',error.message);return null;}):null]);bank=values[1];resumeState=values[2];assistRun=values[3];if(assistRun)await readCards();adopt(values[0].job);if(!resumeState.hasResume&&!done()){root.innerHTML=`<h1>${esc(job.title)}</h1><p>Save your main résumé before preparing this application. The selected job stays in My jobs.</p><a class="btn primary" href="${API}/resume-studio?id=master" data-career-tool="career-resume-studio">Add main résumé</a>`;root.setAttribute('aria-busy','false');return;}if(!done()&&!job.application?.busy){const activeGen=CareerJobActions.activeGeneration?.(id,job);if(activeGen?.active||CareerJobActions.hasPendingGenerate?.(id)){preparing=true;queuedBehindRun=activeGen?.state==='queued'||Boolean(CareerJobActions.hasPendingGenerate?.(id));if(!genStartedMs)genStartedMs=resolveGenStartMs(job)||Date.now();watchQueuedRegen();}}render();mountBatch();const line=CareerJobActions.announced();if(line)say(line);if(step==='review'&&!done()&&!intent()&&!assistOn())await send();if(wantFill){wantFill=false;if(availability&&assistReady())await assistAct('assist');}}catch(error){root.innerHTML='<h1>Could not open this application</h1><p class="error">'+esc(error.message)+'</p>'+btn('Retry','refresh');root.setAttribute('aria-busy','false');}}
  void boot();
 })();

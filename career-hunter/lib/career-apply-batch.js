@@ -3,6 +3,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.78.0: WAIT_MS, five minutes, the wait for the person each run of the queue is approved with (career-apply-packet.js input waitMs): a job waiting for a sign-in, a check or a question nobody answers pauses by itself and the queue starts the next, with no page open.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0, Apply for me: the queue as the pages read it names who approved each job (by, 'apply-for-me' when the person's Apply for me setting approved it), so the panel and the job's page can say so.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Every new entry names who put its job in line (BY): 'you' for the person's own press, 'apply-for-me', or 'answers-to-review' for a job Answers to review put back after a question it waited on was answered; until now a put-back looked like the person's own press. careerOwn() is whether Career put the job in line on its own, which the employer limit holds at its start; an entry with no marker (a queue kept before this) reads as Career's own. STARTED: a job's places in the queue once it started, which count against its employer's limit. Old queues stay readable: the marker is not required.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: deduplicate identical/prefix `live.line` and `live.reason.text` in `waitingWords()` and collapse already-stored `.:` duplicated clauses in `cleanWaitingWords()`.
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -36,6 +37,16 @@ const STARTED=new Set(['submitted','filling','needs-you','ready']);
 const fail=(code,message,status=409)=>{throw new queue.SubmissionError(code,message,status);};
 const iso=now=>new Date(now).toISOString();
 const words=(value,limit=600)=>typeof value==='string'?value.replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,limit):'';
+function cleanWaitingWords(value,limit=600){
+ const s=words(value,limit);if(!s)return '';
+ return s.replace(/(^|:\s+)([^:]{15,}?)\.?:\s+\2(?=[.?!]|\s|$)/gi,'$1$2').replace(/\.\s*:/g,':');
+}
+function waitingWords(live){
+ const a=words(live?.line),b=words(live?.reason?.text);
+ if(!a)return b||'Waiting for you';
+ if(!b||a.replace(/[.]+$/,'').toLowerCase()===b.replace(/[.]+$/,'').toLowerCase())return a;
+ return a.replace(/[.]+$/,'')+': '+b;
+}
 
 function validEntry(entry){
  return entry&&Number.isSafeInteger(entry.postingId)&&ID.test(entry.runId||'')&&STATES.has(entry.state)&&typeof entry.active==='boolean';
@@ -98,7 +109,7 @@ function counts(entries){
 function publicQueue(state){
  if(!state)return null;
  const entries=state.entries.map(({postingId,runId,ticketId,title,company,site,host,state:at,reason,active,expired,startedAt,endedAt,by})=>
-  ({postingId,runId,ticketId:ticketId||null,title,company,site,host,state:at,reason,active,expired:expired===true,startedAt:startedAt||null,endedAt:endedAt||null,...(by?{by}:{})}));
+  ({postingId,runId,ticketId:ticketId||null,title,company,site,host,state:at,reason:cleanWaitingWords(reason),active,expired:expired===true,startedAt:startedAt||null,endedAt:endedAt||null,...(by?{by}:{})}));
  return {id:state.id,state:state.state,reason:state.reason||'',createdAt:state.createdAt,updatedAt:state.updatedAt,most:MOST,entries,
   counts:counts(state.entries),current:entries.find(entry=>entry.active)||null,room:Math.max(0,MOST-open(state).length)};
 }
@@ -111,7 +122,7 @@ function fromRun(run){
  const table={
   approved:['filling','Starting on your computer',false],queued:['filling','Waiting for your computer',false],
   running:['filling',words(live.line)||'Filling in the form',false],
-  waiting:['needs-you',[words(live.line),words(live.reason?.text)].filter(Boolean).join(': ')||'Waiting for you',false],
+  waiting:['needs-you',waitingWords(live),false],
   ready:['ready',words(live.ready)||'Ready: check it and press Submit in the Chrome window. Or press Next job to leave it open and go on.',false],
   submitted:['submitted',run.submittedBy==='career'?'Submitted by Career after your approval; the employer’s confirmation was seen.':'Submitted by you; the employer’s confirmation was seen.',true],
   not_seen:['needs-you',run.pressedByCareer?why||'Career pressed Submit once; the employer’s confirmation was not seen. Check the employer’s site before anything else.':'Career did not see the employer’s confirmation. Mark it applied when you have.',true],
@@ -121,5 +132,5 @@ function fromRun(run){
  const [state,reason,ended]=table[run.status]||['failed','Career could not read this job’s run.',true];
  return {state,reason,ended};
 }
-function end(entry,state,reason,now){Object.assign(entry,{state,reason:words(reason),active:false,endedAt:iso(now)});}
-module.exports={FILE,MOST,WAIT_MS,ON_COMPUTER,DONE,BY,STARTED,careerOwn,read,write,locked,open,publicQueue,fromRun,end,words,iso,fail};
+function end(entry,state,reason,now){Object.assign(entry,{state,reason:cleanWaitingWords(reason),active:false,endedAt:iso(now)});}
+module.exports={FILE,MOST,WAIT_MS,ON_COMPUTER,DONE,BY,STARTED,careerOwn,read,write,locked,open,publicQueue,fromRun,end,words,cleanWaitingWords,waitingWords,iso,fail};

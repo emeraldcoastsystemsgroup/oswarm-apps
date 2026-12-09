@@ -8,6 +8,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0, Apply for me: a job the person's Apply for me setting approved says Approved by Apply for me in the panel.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (the owner, 2026-12-04: a job with prepared documents and "no path to submit them"; what holds an application is said, and lifted, on the screen he is on): under the Applications paused line the panel has Turn the pause off. His press switches the pause off in his store through Career's own POST /saved-answers with the revision just read (tools/career-apply-ready.js lift()), says The pause is off. Career starts only what you approve., and tells the page (options.onPause). It approves and starts nothing; until he presses it every start is refused as before.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: label resume-rtf in the approval sheet's document list.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: update approval sheet title and device notice to `Submit with Chrome`, and support `options.activeOnly` so My jobs hides stale finished/stopped fill-in queues on initial load while Home displays full queue status.
  */
 (()=>{'use strict';
  const API='/api/career-hunter',MOST=50,CHUNK=5,EVERY=4000,DONE=new Set(['applied','interview','offer','rejected']);
@@ -94,7 +95,7 @@
    const dialog=make('dialog',null,document.body,'ck-sheet ab-sheet'),n=plan.ok.length;
    dialog.setAttribute('data-ds-sheet','');dialog.setAttribute('data-no-glass','');dialog.setAttribute('aria-labelledby','abSheetTitle');
    const head=make('header',null,dialog),body=make('div',null,dialog,'ck-sheet-body'),foot=make('footer',null,dialog);
-   make('h2',n?`Fill in ${plural(n,'job','jobs')} on my Chrome?`:'None of these can be filled in now',head).id='abSheetTitle';
+   make('h2',n?`Submit ${plural(n,'job','jobs')} with Chrome?`:'None of these can be submitted with Chrome now',head).id='abSheetTitle';
    let done=false;const finish=value=>{if(done)return;done=true;if(dialog.open)dialog.close();dialog.remove();resolve(value);};
    if(n){batchWords(body,plan);make('h3',plural(n,'job','jobs'),body);const list=make('ol',null,body,'ab-jobs');for(const one of plan.ok)jobLine(list,one);}
    leftWords(body,plan,prepare,finish);
@@ -127,7 +128,7 @@
   say(`Reading the exact documents for ${plural(take.length,'job','jobs')}…`);
   const read2=await reviews(take);say('');
   const plan={device:chosen.name,room,over:parts.ready.length-take.length,needDocs:parts.needDocs,applied:parts.applied,ok:read2.filter(one=>one.packet),refused:read2.filter(one=>!one.packet)};
-  if(!chosen.ready){say('Fill in several on my Chrome needs your Job Apply computer connected with the Orbit Browser add-on. Nothing was approved.');return null;}
+  if(!chosen.ready){say('Submit with Chrome needs your Job Apply computer connected with the Orbit Browser add-on. Nothing was approved.');return null;}
   if(!await sheet(plan,options.prepare||null)){say('Nothing was approved.');return null;}
   say(`Approving ${plural(plan.ok.length,'job','jobs')}…`);
   const {queue,refused}=await approveAll(plan.ok),names=new Map(plan.ok.map(({job})=>[job.id,job.company]));
@@ -187,9 +188,17 @@
   * @returns {{refresh:Function}}
   */
  function mount(host,options){
-  const say=options.say||(()=>{}),handled=new Set(),asked=new Set();let queue=null,timer=null,busy=false,pressing=false;
+  const say=options.say||(()=>{}),activeOnly=options.activeOnly===true,handled=new Set(),asked=new Set();let queue=null,timer=null,busy=false,pressing=false,sawActive=false;
   const moving=()=>!!queue&&(queue.state==='running'||!!queue.current);
-  const draw=()=>{host.hidden=!queue&&!paused?.on;host.innerHTML=queue||paused?.on?panel(queue,options):'';if(options.onChange)options.onChange(queue);};
+  const draw=()=>{
+   const going=!!queue&&!['done','stopped'].includes(queue.state);
+   const hasExpired=!!queue?.entries?.some(entry=>entry.expired&&entry.state==='needs-you');
+   if(going||hasExpired)sawActive=true;
+   if(!queue)sawActive=false;
+   const showQueue=!!queue&&(!activeOnly||going||hasExpired||sawActive);
+   const show=showQueue||!!paused?.on;
+   host.hidden=!show;host.innerHTML=show?panel(showQueue?queue:null,options):'';if(options.onChange)options.onChange(queue);
+  };
   async function handCards(){
    const current=queue?.current;if(!current||!window.CareerApplyAssist)return;
    try{const read=await CareerApplyAssist.cards(current.runId),fresh=read.kept.filter(item=>!handled.has(item.id));
@@ -219,6 +228,7 @@
    if(['skip','next','stop'].includes(name))await stopCurrent(queue);
    const body=['skip','next'].includes(name)?{postingId:queue.current.postingId}:{};
    queue=note(await request('/apply-batch/'+name,body));
+   if(name==='clear')sawActive=false;
    say({pause:'Paused. Career finishes the job on your computer and starts no other.','go-on':'Going on.',stop:'Stopped. Nothing more is filled in.',skip:'Skipped. Nothing was submitted for it.',
     next:'Left open in its Chrome window. Career goes on with the next job.',clear:'Cleared.'}[name]);
    draw();if(moving())timer=setTimeout(tick,EVERY);

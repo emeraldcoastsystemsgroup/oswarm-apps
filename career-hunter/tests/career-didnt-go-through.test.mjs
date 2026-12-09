@@ -19,7 +19,7 @@ const uuid = (head, n) => head + '-0000-0000-0000-' + String(n).padStart(12, '0'
 const sha = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 const HOUR = 60 * 60 * 1000, WALL = 2 * HOUR;
 const SIGN_IN = 'Sign in to this employer’s site in the Chrome window Career opened, or create your account there. Career goes on when you are in.';
-const LEFT_OPEN = 'Left open in its Chrome window for you to check and submit. Press I applied on the job when you have.';
+const LEFT_OPEN = 'Left open in its Chrome window for you to check and submit. Press Mark as submitted on the job when you have.';
 let h, lib, regen, store, Database;
 const works = [], rows = new Map();
 before(async () => {

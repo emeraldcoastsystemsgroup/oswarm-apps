@@ -516,7 +516,7 @@ function applicationProofHtml(record){
 function toast(m,err){ toastEl.textContent=m; toastEl.className='toast show'+(err?' err':''); setTimeout(()=>toastEl.className='toast',2400); }
 function updateWorkflowHeading(){
   const queue=activeStatus==='queue',tracked=activeStatus==='tracked';
-  document.querySelector('h1').textContent=queue?'Getting ready':tracked?'Applied':'Job Board';updateStageFilters();
+  document.querySelector('h1').textContent=queue?'Prepared':tracked?'Applied':'Job Board';updateStageFilters();
   const stage=queue?'queue':tracked?'status':'board',filters=$('jobBoardFilters');document.documentElement.dataset.workflow=stage;if(filters.dataset.stage!==stage){filters.open=stage==='board';filters.dataset.stage=stage;}
   $('queueWorkspace').classList.toggle('queue-workspace-active',queue&&boardRows.length>0);$('queueNavigator').hidden=!queue||!boardRows.length;
   document.querySelector('.countrow .bulk').hidden=!queue;

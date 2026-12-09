@@ -4,24 +4,27 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0, Apply for me: while the person's Apply for me is on, each saved job it left out in this run (career-apply-for-me-step.js leftOf: outside their Matching rules, in another country, the same job as another, an employer at its limit, a site waiting for their account, a closed posting, a posting with no online application, an approval refused, documents it could not write) is listed as not applied, "Not applied: <the reason>", with what to do next, from when it was first left out for that reason. A later attempt of the job replaces it, as any later attempt does; a job applied, removed or still going is not listed. A record that cannot be read is named in `unread` as apply-for-me.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | A newer approval now replaces a paused run (career-apply-runs REPLACED). The replaced run's stopped time is later than the moment the fill-in queue's newer entry records as approved, so the job was listed "Replaced by a newer approval while it was paused" with Approve again while that approval waited in line. A run a newer approval replaced (replacedBy) is no attempt of its own: the newer approval speaks for the job.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: attach owner `pinned` / `pinnedAt` metadata from `career-board-state.js` and sort pinned postings to the top of `GET /didnt-go-through`.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: export `DEFAULT_WALL_MS`, `dbJobRows()`, and `failedPostingIds()` so Saved and Prepared stages exclude postings currently in Failed, and deduplicate repeated waiting clauses / `.:` punctuation in `sentence()` and `lastWords()`.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: export `failedItemsByPosting()` returning a posting-id map of active Failed reasons/timestamps so Prepared (`GET /jobs?status=queue`) joins every non-submitted Failed attempt and surfaces its exact failure reason.
  */
 'use strict';
 const {createChildLogger}=require('@/shared/logger');
 const {callerSub,findUserPaths,openUserDb}=require('../routes/career-user-store');
 const runs=require('./career-apply-runs'),batch=require('./career-apply-batch'),regen=require('./career-regenerate'),{SITES}=require('./career-apply-sites'),forMeStep=require('./career-apply-for-me-step');
-const documentsCheck=require('./career-documents-check');
+const documentsCheck=require('./career-documents-check'),docxExport=require('./career-docx-export');
 const logger=createChildLogger({module:'career-didnt-go-through'});
 /** Job statuses that are not listed: applied or later, and removed. */
 const GONE=new Set(['applied','interview','offer','rejected','dismissed']);
 /** A run approved but not started on the computer this long ago did not go through (its start was refused or never came). */
 const IDLE_MS=10*60*1000;
+const DEFAULT_WALL_MS=2*60*60*1000;
 /** What a person reads under What to do next. Each names the button the page has for it. */
 const NEXT={
  goOn:'Press Go on: Career fills it in again on your Chrome from where it stopped, with the documents you approved, and the job’s page opens so you can follow it.',
  start:'Press Go on to start it on your Chrome. The job’s page opens so you can follow it.',
  again:'Press Approve again to put it back in your fill-in queue. You check its documents once more before Career starts it.',
- check:'Check the employer’s site or your email for their confirmation. If it went through, open the job and press I applied. If not, open the job and press Fill it in on my Chrome.',
- leftOpen:'If you pressed Submit in that Chrome window, open the job and press I applied. If not, open the job and press Fill it in on my Chrome.',
+ check:'Check the employer’s site or your email for their confirmation. If it went through, press Mark as submitted. If not, open the job and press Submit with Chrome.',
+ leftOpen:'If you pressed Submit in that Chrome window, press Mark as submitted. If not, open the job and press Submit with Chrome.',
  documents:'Open the job and press Generate résumé & cover letter to make its documents again.',
  needsDocuments:'Open the job and press Generate résumé & cover letter first: Career fills in a form only with the job’s own résumé and cover letter.',
  closed:'Nothing to send: the employer’s posting is no longer open.',
@@ -54,7 +57,7 @@ const WHAT={
 const words=batch.words;
 const time=value=>{const at=Date.parse(value||'');return Number.isFinite(at)?at:0;};
 /** @description One sentence: Career's words as they are, with a full stop when they end without one. @param {string} text @returns {string} */
-const sentence=text=>{const said=words(text);return !said||/[.?!]$/.test(said)?said:said+'.';};
+const sentence=text=>{const said=batch.cleanWaitingWords(text);return !said||/[.?!]$/.test(said)?said:said+'.';};
 
 /** @description Whether a run's 24-hour approval has ended. @param {object} run @param {number} now @returns {boolean} */
 const expired=(run,now)=>time(run.expiresAt)<=now;
@@ -74,7 +77,7 @@ const stoppedAtReview=run=>run.status==='stopped'&&run.events.at(-2)?.kind==='re
 /** @description What a run that stopped moving last said it was doing, in its own words. @param {object} run @returns {string} */
 function lastWords(run){
  const live=run.live||{};
- if(run.status==='waiting')return [words(live.line),words(live.reason?.text)].filter(Boolean).join(': ')||'Waiting for you';
+ if(run.status==='waiting')return batch.waitingWords(live);
  if(run.status==='queued')return 'Waiting for your computer to start it';
  return words(live.line)||'Filling in the form';
 }
@@ -82,6 +85,11 @@ function lastWords(run){
 function runSite(run){
  let host='';try{host=new URL(run.origin||run.url).hostname;}catch{host='';}
  return {site:(SITES.find(([id])=>id===run.site)||[])[1]||'',host};
+}
+function safeHttpUrl(raw){
+ if(typeof raw!=='string'||!/\S/.test(raw))return '';
+ try{const u=new URL(raw.trim());return u.protocol==='http:'||u.protocol==='https:'?u.href:'';}
+ catch{return '';}
 }
 /** @description A posting address's engine name and host, for a job no run has filled in. @param {string} url @returns {{site:string,host:string}} */
 function siteOfUrl(url){
@@ -94,7 +102,7 @@ function siteOfUrl(url){
  * one attempt runs on the computer. @returns {object}
  */
 function fromRun(run,now,wallMs){
- const base={postingId:run.postingId,at:changedAt(run),created:run.createdAt,runId:run.id,from:'run',title:run.title,company:run.company,...runSite(run)};
+ const base={postingId:run.postingId,at:changedAt(run),created:run.createdAt,runId:run.id,from:'run',title:run.title,company:run.company,url:run.url||'',...runSite(run)};
  const allowed=goOnAllowed(run,now),retry=allowed?'go-on':'approve-again',again=allowed?'goOn':'again';
  const end=(what,action,next)=>({...base,state:'ended',what,action,next});
  if(run.status==='submitted')return {...base,state:'success'};
@@ -201,21 +209,24 @@ function nextFor(item,row){
 function listFor(dir,rowsOf,{now=Date.now(),wallMs}){
  if(!(wallMs>0))throw Error('listFor needs the longest time one attempt runs (wallMs)');
  const boardState=require('./career-board-state');
- let savedJobs={};try{savedJobs=boardState.readBoardState(dir).jobs||{};}catch(_){/* pin metadata is optional when board state is unreadable */}
+ let savedState={jobs:{}},archivedSet=new Set();
+ try{savedState=boardState.readBoardState(dir);archivedSet=new Set(boardState.archivedIds(savedState,dir));}catch(_){/* pin/archive metadata optional when board state is unreadable */}
+ const savedJobs=savedState.jobs||{};
  const unread=[],{attempts,documents,left}=attemptsOf(dir,now,wallMs,unread),items=[],onComputer=[];
  const rows=rowsOf([...new Set([...attempts.keys(),...documents.keys(),...left.keys()])]);
  for(const item of [...attempts.values()].flat())if(item.state==='live'&&item.onComputer&&!onComputer.some(one=>one.postingId===item.postingId)){
   const row=rows.get(item.postingId)||{};onComputer.push({postingId:item.postingId,company:words(row.company,300)||words(item.company,300),title:words(row.title,300)||words(item.title,300)});
  }
  for(const [postingId,row] of rows){
-  if(!row||GONE.has(row.status||''))continue;
+  if(!row||GONE.has(row.status||'')||archivedSet.has(Number(postingId))||savedJobs[postingId]?.archived===true)continue;
   const own=(attempts.get(postingId)||[]).sort(newer).at(-1);
   if(own&&own.state!=='ended')continue;
   const made=documents.has(postingId)?fromRegenerate(documents.get(postingId),row):null;
   const item=[own,made,left.get(postingId)].filter(Boolean).sort(newer).at(-1);if(!item)continue;
   const place=item.host?{site:item.site,host:item.host}:siteOfUrl(row.url);
   const saved=savedJobs[postingId]||{},pinned=saved.pinned===true,pinnedAt=pinned&&typeof saved.pinnedAt==='string'?saved.pinnedAt:null;
-  items.push({postingId,company:words(row.company,300)||words(item.company,300),title:words(row.title,300)||words(item.title,300),site:place.site||'',host:place.host||'',
+  const req=docxExport.extractReqTag(row.ats_job_id,row.url,postingId),url=safeHttpUrl(row.url||item.url);
+  items.push({postingId,req,url,company:words(row.company,300)||words(item.company,300),title:words(row.title,300)||words(item.title,300),site:place.site||'',host:place.host||'',
    endedAt:new Date(time(item.at)||now).toISOString(),from:item.from,what:sentence(item.what),...nextFor(item,row),runId:item.runId||null,pinned,pinnedAt,
    job:{status:row.status||'',has_resume:Boolean(row.has_resume),has_cover:Boolean(row.has_cover)}});
  }
@@ -226,11 +237,18 @@ const ROW=`SELECT s.posting_id AS id,s.status,p.title,p.url,p.active,c.name AS c
  CASE WHEN s.resume_path IS NOT NULL AND s.resume_path<>'' THEN 1 ELSE 0 END AS has_resume,
  CASE WHEN s.cover_path IS NOT NULL AND s.cover_path<>'' THEN 1 ELSE 0 END AS has_cover
  FROM user_signals s LEFT JOIN corpus.postings_corpus p ON p.id=s.posting_id LEFT JOIN corpus.companies c ON c.id=p.company_id WHERE s.posting_id IN `;
+const ROW_WITH_REQ=`SELECT s.posting_id AS id,s.status,p.ats_job_id,p.title,p.url,p.active,c.name AS company,
+ CASE WHEN s.resume_path IS NOT NULL AND s.resume_path<>'' THEN 1 ELSE 0 END AS has_resume,
+ CASE WHEN s.cover_path IS NOT NULL AND s.cover_path<>'' THEN 1 ELSE 0 END AS has_cover
+ FROM user_signals s LEFT JOIN corpus.postings_corpus p ON p.id=s.posting_id LEFT JOIN corpus.companies c ON c.id=p.company_id WHERE s.posting_id IN `;
+function corpusHasAtsJobId(db){
+ try{return db.prepare('PRAGMA corpus.table_info(postings_corpus)').all().some(c=>c&&c.name==='ats_job_id');}catch(_){return false;}
+}
 /** @description The person's own job rows for these postings, by id. @param {string} sub @param {number[]} ids @returns {Map<number,object>} */
 function jobRows(sub,ids){
  const wanted=ids.filter(id=>Number.isSafeInteger(id)&&id>0);if(!wanted.length)return new Map();
  const db=openUserDb(sub);if(!db)return new Map();
- try{return new Map(db.prepare(ROW+'('+wanted.map(()=>'?').join(',')+')').all(...wanted).map(row=>[Number(row.id),{...row,id:Number(row.id)}]));}
+ try{const sql=corpusHasAtsJobId(db)?ROW_WITH_REQ:ROW;return new Map(db.prepare(sql+'('+wanted.map(()=>'?').join(',')+')').all(...wanted).map(row=>[Number(row.id),{...row,id:Number(row.id)}]));}
  finally{db.close();}
 }
 /**
@@ -238,6 +256,37 @@ function jobRows(sub,ids){
  * nothing listed. @param {import('express').Router} router @param {{wallMs:number}} options The longest one attempt runs.
  * @returns {void}
  */
+/** @description Build a rowsOf reader from an already-open user_signals SQLite connection (with or without attached corpus). */
+function dbJobRows(db){
+ let withCorpus=false;
+ try{withCorpus=Boolean(db.prepare("SELECT 1 FROM corpus.sqlite_master WHERE type='table' AND name='postings_corpus'").get());}catch(_){withCorpus=false;}
+ const withReq=withCorpus&&corpusHasAtsJobId(db);
+ const bare=`SELECT s.posting_id AS id,s.status,'' AS title,'' AS url,1 AS active,'' AS company,
+  CASE WHEN s.resume_path IS NOT NULL AND s.resume_path<>'' THEN 1 ELSE 0 END AS has_resume,
+  CASE WHEN s.cover_path IS NOT NULL AND s.cover_path<>'' THEN 1 ELSE 0 END AS has_cover
+  FROM user_signals s WHERE s.posting_id IN `;
+ return ids=>{
+  const wanted=(ids||[]).filter(id=>Number.isSafeInteger(id)&&id>0);if(!wanted.length)return new Map();
+  const sql=(withReq?ROW_WITH_REQ:withCorpus?ROW:bare)+'('+wanted.map(()=>'?').join(',')+')';
+  return new Map(db.prepare(sql).all(...wanted).map(row=>[Number(row.id),{...row,id:Number(row.id)}]));
+ };
+}
+/** @description Map of postingId -> latest Failed summary (`what`, `next`, `action`, `endedAt`) for this owner store. */
+function failedItemsByPosting(dir,db,{now=Date.now(),wallMs=DEFAULT_WALL_MS}={}){
+ if(!dir||!db)return new Map();
+ try{
+  const out=new Map();
+  for(const item of listFor(dir,dbJobRows(db),{now,wallMs}).items){
+   const id=Number(item.postingId);
+   if(Number.isSafeInteger(id)&&id>0&&!out.has(id))out.set(id,{what:item.what||'',next:item.next||'',action:item.action||'',endedAt:item.endedAt||null});
+  }
+  return out;
+ }catch(_){return new Map();}
+}
+/** @description Posting IDs currently listed in Failed (didnt-go-through) for this owner store. */
+function failedPostingIds(dir,db,options={}){
+ return new Set(failedItemsByPosting(dir,db,options).keys());
+}
 function register(router,{wallMs}){
  router.get('/didnt-go-through',async(req,res)=>{
   res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
@@ -246,4 +295,4 @@ function register(router,{wallMs}){
   catch(error){logger.error({err:error},'didnt-go-through read failed');res.status(503).json({error:'Career could not read what did not go through just now. Try again in a moment.',code:'didnt_go_through_unavailable'});}
  });
 }
-module.exports={NEXT,WHAT,IDLE_MS,listFor,jobRows,register,goOnAllowed};
+module.exports={NEXT,WHAT,IDLE_MS,DEFAULT_WALL_MS,listFor,jobRows,dbJobRows,failedItemsByPosting,failedPostingIds,register,goOnAllowed};

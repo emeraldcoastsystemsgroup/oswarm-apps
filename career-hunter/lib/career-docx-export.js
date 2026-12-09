@@ -5,6 +5,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.68.20: read-only helper for serving matched executive DOCX/RTF/PDF packet artifacts and zero-PII blank templates via engine/jobhunter/docx_resume.py without mutating owner packets.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.72.0: renderPacketArtifact takes kind 'parse', the job's parse résumé (Resume_Parse.docx, Word only, from docx_resume.py export-packet --kind parse), named <name>_<company>_Resume_For_Upload.docx; PARSE_FILE names the file generation writes beside the packet.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: extract employer requisition number (`extractReqTag`) from `application.json` / `ats_job_id` / Workday URL and lead every packet download filename with `<Company>_<ReqNumber>_...` via `packetFilename()`.
  */
 'use strict';
 
@@ -48,8 +49,50 @@ function normalizeFormat(raw, allowDotx = false) {
 }
 
 function safeFilename(base, ext) {
-  const clean = String(base || 'Document').replace(/[^A-Za-z0-9._ -]+/g, '_').trim().slice(0, 96) || 'Document';
+  const clean = String(base || 'Document').replace(/[^A-Za-z0-9._ -]+/g, '_').trim().slice(0, 120) || 'Document';
   return `${clean}.${ext}`;
+}
+
+function extractReqTag(rawReq, rawUrl, postingId) {
+  const reqStr = typeof rawReq === 'string' ? rawReq.trim() : typeof rawReq === 'number' ? String(rawReq) : '';
+  const urlStr = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  const wdFrom = (s) => {
+    if (!s) return '';
+    const m = s.match(/_([A-Za-z]{0,6}[-_]?\d[A-Za-z0-9.-]{0,28})(?:[/?#]|$)/);
+    return m ? m[1] : '';
+  };
+  const fmtCode = (code) => (/^(?:req|jr|wd|job|r[-_]?\d)/i.test(code) ? code : `Req-${code}`);
+  const wdReq = wdFrom(reqStr);
+  if (wdReq) return fmtCode(wdReq);
+  if (reqStr && !/[\/\s]/.test(reqStr) && reqStr.length <= 40) {
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reqStr)) return `Req-${reqStr.slice(0, 8)}`;
+    if (/\d/.test(reqStr)) return fmtCode(reqStr);
+  }
+  const wdUrl = wdFrom(urlStr);
+  if (wdUrl) return fmtCode(wdUrl);
+  if (urlStr) {
+    try {
+      const u = new URL(urlStr);
+      for (const k of ['gh_jid', 'reqId', 'requisitionId', 'req', 'jobId', 'job_id']) {
+        const v = (u.searchParams.get(k) || '').trim();
+        if (v && /^[A-Za-z0-9._-]{1,32}$/.test(v) && /\d/.test(v)) return fmtCode(v);
+      }
+    } catch { /* ignore invalid URL */ }
+  }
+  const pid = Number(postingId);
+  return Number.isSafeInteger(pid) && pid > 0 ? `Req-${pid}` : '';
+}
+
+function cleanPart(val, max) {
+  return String(val || '').replace(/[^A-Za-z0-9._ -]+/g, '_').replace(/\s+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '').slice(0, max);
+}
+
+function packetFilename(meta, suffix, ext) {
+  const co = cleanPart(meta?.company, 36) || 'Employer';
+  const req = cleanPart(meta?.reqTag, 28);
+  const who = cleanPart(meta?.name, 26);
+  const tail = cleanPart(suffix, 28) || 'Resume';
+  return safeFilename([co, req, who, tail].filter(Boolean).join('_'), ext);
 }
 
 function siblingArtifactPath(pdfPath, format) {
@@ -57,20 +100,25 @@ function siblingArtifactPath(pdfPath, format) {
   return pdfPath.replace(/\.pdf$/i, `.${format}`);
 }
 
-function packetMeta(packetDir) {
+function packetMeta(packetDir, fallback = null) {
+  let data = null;
   try {
-    const raw = fs.readFileSync(path.join(packetDir, 'application.json'), 'utf8');
-    const data = JSON.parse(raw);
-    const name = data?.profile_snapshot?.profile?.name || '';
-    const company = data?.company || '';
-    return {
-      family: normalizeFamily(data?.template_family),
-      name: typeof name === 'string' ? name : '',
-      company: typeof company === 'string' ? company : '',
-    };
+    data = JSON.parse(fs.readFileSync(path.join(packetDir, 'application.json'), 'utf8'));
   } catch {
-    return { family: null, name: '', company: '' };
+    data = null;
   }
+  const name = typeof data?.profile_snapshot?.profile?.name === 'string' ? data.profile_snapshot.profile.name : '';
+  const company = (typeof data?.company === 'string' && data.company.trim()) ? data.company.trim()
+    : (typeof fallback?.company === 'string' ? fallback.company.trim() : '');
+  const rawReq = data?.req ?? data?.ats_job_id ?? fallback?.ats_job_id ?? '';
+  const rawUrl = (typeof data?.url === 'string' && data.url) ? data.url : (typeof fallback?.url === 'string' ? fallback.url : '');
+  const postingId = data?.posting_id ?? fallback?.postingId ?? null;
+  return {
+    family: normalizeFamily(data?.template_family),
+    name,
+    company,
+    reqTag: extractReqTag(rawReq, rawUrl, postingId),
+  };
 }
 
 function runDocxCli(args) {
@@ -95,17 +143,16 @@ function runDocxCli(args) {
   });
 }
 
-async function renderPacketArtifact({ packetJsonPath, kind, format, family }) {
+async function renderPacketArtifact({ packetJsonPath, kind, format, family, fallbackMeta = null }) {
   const tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'career-docx-export-'));
   try {
     const args = ['export-packet', '--packet-json', packetJsonPath, '--out-dir', tmpDir, '--kind', kind, '--format', format];
     if (family) args.push('--family', family);
     const result = await runDocxCli(args);
     const bytes = await fsp.readFile(result.path);
-    const meta = packetMeta(path.dirname(packetJsonPath));
+    const meta = packetMeta(path.dirname(packetJsonPath), fallbackMeta);
     const suffix = kind === 'cover' ? 'Cover_Letter' : kind === 'parse' ? 'Resume_For_Upload' : `Resume_${result.family || 'Executive'}`;
-    const base = [meta.name, meta.company, suffix].filter(Boolean).join('_');
-    return { bytes, mime: MIME_BY_FORMAT[format], filename: safeFilename(base, format), family: result.family || family || 'Professional' };
+    return { bytes, mime: MIME_BY_FORMAT[format], filename: packetFilename(meta, suffix, format), family: result.family || family || 'Professional' };
   } finally {
     await fsp.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }
@@ -129,6 +176,8 @@ module.exports = {
   normalizeFamily,
   normalizeFormat,
   safeFilename,
+  extractReqTag,
+  packetFilename,
   siblingArtifactPath,
   packetMeta,
   renderPacketArtifact,

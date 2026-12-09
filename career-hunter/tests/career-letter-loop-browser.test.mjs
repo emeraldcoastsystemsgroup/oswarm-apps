@@ -106,7 +106,7 @@ for (const [label, size] of [['1366x900', COMPUTER], ['412x915', PHONE]]) {
     const { page, context, posts } = await open(person, size);
     try {
       await page.getByRole('heading', { name: 'Send your application' }).waitFor();
-      await press(size, page.locator('#sendAssist').getByRole('button', { name: 'Fill it in on my Chrome' }));
+      await press(size, page.locator('#sendAssist').getByRole('button', { name: 'Submit with Chrome' }));
       await page.getByRole('heading', { name: 'Approve Career filling in this form' }).waitFor();
       await press(size, page.getByRole('button', { name: 'Approve and start' }));
       // The refusal: it names the job, and what it says Career is doing is so on a host that drops a refused request's writes.

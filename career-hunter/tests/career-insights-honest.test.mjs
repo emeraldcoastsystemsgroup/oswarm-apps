@@ -77,7 +77,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     try {
       await page.locator('#own .frow').first().waitFor();
       await page.locator('#market .stat').first().waitFor();
-      assert.deepEqual(await rows(page), [['Saved', '7'], ['Getting ready', '5'], ['Applied', '2'], ['Interviewing', '0'], ['Offer', '0']]);
+      assert.deepEqual(await rows(page), [['Saved', '7'], ['Prepared', '5'], ['Applied', '2'], ['Interviewing', '0'], ['Offer', '0']]);
       assert.deepEqual(await page.locator('#body h2').allTextContents(), ['Your search', 'The job market Career can see', 'Companies with the most open jobs', 'Open jobs by state', 'How these jobs fit your résumé', 'Pay of jobs with fit 70 or better']);
       assert.deepEqual(await cards(page, 0), [['Open technology and professional jobs', '40'], ['Posted in the last 7 days', '12'], ['Companies hiring', '3']]);
       assert.deepEqual(await cards(page, 1), [['Fit 70 or better', '9'], ['Fit 80 or better', '5'], ['Average pay, fit 70 or better', '$105k']]);
@@ -94,7 +94,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       const week = page.getByRole('tab', { name: '7 days', exact: true });
       if (size === PHONE) await week.tap(); else await week.click();
       await page.waitForFunction(() => document.querySelector('#market .stat .v').textContent === '12');
-      assert.deepEqual(await rows(page), [['Saved', '7'], ['Getting ready', '5'], ['Applied', '2'], ['Interviewing', '0'], ['Offer', '0']], 'a period never changes the person\'s own counts');
+      assert.deepEqual(await rows(page), [['Saved', '7'], ['Prepared', '5'], ['Applied', '2'], ['Interviewing', '0'], ['Offer', '0']], 'a period never changes the person\'s own counts');
       assert.equal(ownReads(), before, 'the market period does not reload the owner progress counts');
       assert.ok(calls.some((c) => c.path === '/api/career-hunter/analytics?days=7'));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'nothing is wider than the screen');
@@ -142,7 +142,7 @@ for(const queued of [2,0,null,undefined])test('G14: Getting ready reads the owne
   const {page,context}=await openScreen(browser,'career-insights.html',insights({stats}),PHONE);
   try{
     await page.locator('#own .frow').first().waitFor();
-    assert.deepEqual(await rows(page),[['Saved','7'],['Getting ready',queued===null||queued===undefined?'Unavailable':String(queued)],['Applied','2'],['Interviewing','3'],['Offer','0']]);
+    assert.deepEqual(await rows(page),[['Saved','7'],['Prepared',queued===null||queued===undefined?'Unavailable':String(queued)],['Applied','2'],['Interviewing','3'],['Offer','0']]);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   }finally{await context.close();}
 });

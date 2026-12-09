@@ -100,7 +100,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
         'Which jobs: your saved jobs you have not applied to, remote or within your Matching area, never one in another country or one that would mean moving.',
         'Order: best fit first; among equal fits, the newest posting first.',
         'The same job listed twice at one employer is applied to once.',
-        'Every job Career leaves out is listed on My jobs, Didn’t go through, as not applied, with the reason.',
+        'Every job Career leaves out is listed on My jobs, Failed, as not applied, with the reason.',
         'Each job approved this way says Approved by Apply for me.']);
       const per = page.getByLabel('Most applications to one employer');
       assert.equal(await per.inputValue(), '2');
@@ -179,15 +179,15 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     try {
       const last = page.locator('#forMeLast');
       await last.waitFor({ state: 'visible' });
-      assert.match(await text(last), /^Last step .+: 1 approved into Fill in several since you switched it on, 1 waiting there now, 0 having their documents written, 1 not applied \(listed on Didn’t go through\)\. Didn’t go through$/);
-      assert.equal(await last.getByRole('link', { name: 'Didn’t go through' }).getAttribute('href'), `${API}/board-native?view=didnt-go-through`);
+      assert.match(await text(last), /^Last step .+: 1 approved into Fill in several since you switched it on, 1 waiting there now, 0 having their documents written, 1 not applied \(listed on Failed\)\. Failed$/);
+      assert.equal(await last.getByRole('link', { name: 'Failed' }).getAttribute('href'), `${API}/board-native?view=didnt-go-through`);
       await page.goto(`${ORIGIN}${API}/board-native?view=didnt-go-through`, { waitUntil: 'load' });
       const row = page.locator('[data-dg-row="702"]');
       await row.waitFor();
       assert.equal(await row.getAttribute('data-dg-from'), 'apply-for-me');
       assert.equal(await text(row.locator('.dg-what')), 'What went wrong Not applied: Outside your rules: the role is in London (London, UK), not the United States.');
       assert.match(await text(row.locator('.dg-next')), /^What to do next Nothing to do: Career keeps to your Matching rules\./);
-      assert.deepEqual(await row.locator('.row-actions .btn').allInnerTexts(), ['Open the job']);
+      assert.deepEqual(await row.locator('.row-actions .btn').allInnerTexts(), ['Open the job', 'Open req', 'Mark as submitted']);
       await shot(page, `apply-for-me-didnt-${label}`);
       assert.ok((await heights(row.locator('.row-actions .btn'))).every((height) => height >= 44));
       assert.ok(await fits(page));

@@ -1,4 +1,5 @@
 /* CHANGE LOG
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: rename My jobs stages `Getting ready` -> `Prepared` and `Didn’t go through` -> `Failed` to match the exclusive Saved -> Prepared -> Failed -> Applications progression.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Career 1.79.0: Didn’t go through carries a second badge, “N to review”, when questions only the person can answer wait on Answers to review (count key answersToReview); none when there are none, so the row reads as before.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.77.6 (the owner, 2026-11-27: "have a new tab that listas the failed aplications and what went wrong"): My jobs gains Didn’t go through after Getting ready (?view=didnt-go-through, count key didntGoThrough). Its status is its own name, which no feed answers: the page lists it from GET /didnt-go-through (tools/career-didnt-go-through.js), and its count is that list's. Home's pipeline is unchanged.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.68.18: Applications stages are a mutually exclusive workflow filter — Applied (?view=status) filters and counts strictly status='applied' so jobs promoted to Interviewing/Offer or moved to Closed leave Applied and appear only in their current stage.
@@ -16,8 +17,8 @@
   const STAGES = [
     { id: 'matches', label: 'New matches', status: '', href: BOARD + '?view=matches', count: 'matches', side: 'jobs' },
     { id: 'saved', label: 'Saved', status: 'saved', href: BOARD + '?view=saved', count: 'saved', side: 'jobs' },
-    { id: 'preparing', label: 'Getting ready', status: 'queue', href: BOARD + '?view=queue', count: 'queue', side: 'jobs' },
-    { id: 'didnt-go-through', label: 'Didn’t go through', status: 'didnt-go-through', href: BOARD + '?view=didnt-go-through', count: 'didntGoThrough', side: 'jobs' },
+    { id: 'preparing', label: 'Prepared', status: 'queue', href: BOARD + '?view=queue', count: 'queue', side: 'jobs' },
+    { id: 'didnt-go-through', label: 'Failed', status: 'didnt-go-through', href: BOARD + '?view=didnt-go-through', count: 'didntGoThrough', side: 'jobs' },
     { id: 'dismissed', label: 'Removed', status: 'dismissed', href: BOARD + '?view=dismissed', side: 'jobs' },
     { id: 'applied', label: 'Applied', status: 'applied', href: BOARD + '?view=status', count: 'applied', side: 'applications' },
     { id: 'interviewing', label: 'Interviewing', status: 'interview', href: BOARD + '?view=interviewing', count: 'interview', side: 'applications' },

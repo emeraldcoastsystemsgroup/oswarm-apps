@@ -7,6 +7,7 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0 (92e6852): expect platform-labeled computer names ('<hostname>, your Linux computer') for workers declaring platform: 'linux'.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40 (the owner's design, 2026-12-04: the page says which computer Career applies from and he can change it there). At both sizes: Step 3 · Send says Career applies from <computer name> with Change computer, which lists his connected computers only (the one in use, a Use button for the other that can fill in a form, why a third cannot; one that is not connected is not listed); Keep saves nothing; Use sends the kernel's own PUT /api/apply-operator/workers with that computer and nothing else, the line names it, no approval opens and nothing starts, and the next approval names it. Getting ready says the same line with Change computer above the jobs; Saved does not; with one connected computer the list says no other is connected. Two older expectations moved with the words: the Send card said On <name>, and Getting ready's panel hid once a computer was picked.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: verify missing email and missing name+email prompt cleanly in #assistContactForm (refusing blank/invalid inputs without mutating career_db.json), save atomically into career_db.json via POST /apply-contact, wait smoothly through document regeneration (#assistRewrite -> #assistNew), pass Approve and start on the first press, support Change name or email from Approval, and match #assistDoes Submit wording across both Saved answers choices.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: move the steady-state "Career applies from <computer>" status card (#applyReadyFrom / Change computer) off Prepared onto Home (/api/career-hunter/home) while keeping missing/broken device alerts on Prepared.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,6 +64,7 @@ async function open(sub, size, query, kernel) {
   await context.route('**/*', async (route) => {
     const req = route.request(), url = new URL(req.url()), p = url.pathname, json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (url.origin !== ORIGIN) return route.abort();
+    if (p === `${API}/home`) return route.fulfill({ status: 200, contentType: 'text/html', body: readFileSync(join(tools, 'career-home.html')) });
     // The page the real route serves at this address (routes/career-surface-routes.js): a job's page when it names one.
     if (p === `${API}/board-native`) return route.fulfill({ status: 200, contentType: 'text/html', body: readFileSync(join(tools, /^[1-9]\d{0,14}$/.test(url.searchParams.get('application') || '') ? 'career-application.html' : 'career-job-lists.html')) });
     const asset = p.match(/^\/api\/career-hunter\/static\/([\w.-]+)$/);
@@ -99,7 +101,8 @@ async function open(sub, size, query, kernel) {
     return json({});
   });
   const page = await context.newPage();
-  await page.goto(`${ORIGIN}${API}/board-native?${query}`, { waitUntil: 'load' });
+  const dest = query === '__home__' ? `${ORIGIN}${API}/home` : `${ORIGIN}${API}/board-native?${query}`;
+  await page.goto(dest, { waitUntil: 'load' });
   return { page, context };
 }
 const SEND = 'view=queue&application=7&step=review', READY = 'view=queue';
@@ -132,7 +135,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     try {
       await sendStep(page);
       await page.locator('#sendAssist').waitFor();
-      assert.equal(await text(page.locator('#sendAssist h3')), 'Fill it in on my Chrome');
+      assert.equal(await text(page.locator('#sendAssist h3')), 'Submit with Chrome');
       assert.equal(await text(page.locator('#assistDevice')), GONE, 'the card says the saved choice is gone');
       assert.deepEqual(await names(page.locator('#sendAssist button')), ['Use Dana’s laptop, your Linux computer', 'Use Dana’s desk computer, your Linux computer'], 'and offers each connected computer that can fill in a form');
       assert.doesNotMatch(await text(page.locator('main')), /No computer is connected/, 'two computers are connected: the page never says none is');
@@ -164,7 +167,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       assert.equal(await text(page.locator('#assistDevice')), 'More than one of your computers can fill in a form.');
       assert.deepEqual(await names(page.locator('#sendAssist button')), ['Use Dana’s laptop, your Linux computer', 'Use Dana’s desk computer, your Linux computer']);
       assert.equal(await page.locator('#sendAssist .btn.primary').count(), 0, 'neither is picked for him');
-      assert.equal(await text(page.locator('#computerNeeded')), 'You have not chosen a computer for Career to send from, so Career cannot send this for you yet. Choose one under Fill it in on my Chrome, above. You can apply yourself with the buttons above.',
+      assert.equal(await text(page.locator('#computerNeeded')), 'You have not chosen a computer for Career to send from, so Career cannot send this for you yet. Choose one under Submit with Chrome, above. You can apply yourself with the buttons above.',
         'two computers are connected: the page never says none is');
       kernel.put = (body) => { kernel.puts.push(body); return { status: 403, body: { error: 'deny_tier', detail: 'You can only choose a device connected to your own account.' } }; };
       await press(size, page.getByRole('button', { name: 'Use Dana’s laptop, your Linux computer' }));
@@ -185,7 +188,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       await sendStep(opened.page);
       assert.equal(await text(opened.page.locator('#assistDevice')), GONE);
       assert.deepEqual(await names(opened.page.locator('#sendAssist button')), ['Use Dana’s laptop, your Linux computer', 'Use Dana’s desk computer, your Linux computer']);
-      assert.equal(await text(opened.page.locator('#computerNeeded')), `${GONE} Choose one under Fill it in on my Chrome, above. You can apply yourself with the buttons above.`);
+      assert.equal(await text(opened.page.locator('#computerNeeded')), `${GONE} Choose one under Submit with Chrome, above. You can apply yourself with the buttons above.`);
     } finally { await opened.context.close(); }
     // A reason Career has never heard of, for a chosen computer that is listed and switched off, while another can apply.
     const off = computer('orbit-laptop', 'Dana’s laptop', { connected: false, available: false, state: 'offline' }), odd = jobApply([off, desk()], 'orbit-laptop'), was = odd.answer;
@@ -216,7 +219,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       assert.equal(await text(opened.page.locator('#computerNeeded')), 'No computer is connected, so Career cannot send this for you yet. You can apply yourself with the buttons above.');
       Object.assign(off, { connected: true, available: true, state: 'ready' });
       await press(size, opened.page.getByRole('button', { name: 'Check again' }));
-      await opened.page.getByRole('button', { name: 'Fill it in on my Chrome' }).waitFor();
+      await opened.page.getByRole('button', { name: 'Submit with Chrome' }).waitFor();
     } finally { await opened.context.close(); }
     Object.assign(off, { connected: false, available: false, state: 'offline' });
     opened = await open(sub, size, READY, kernel);
@@ -225,7 +228,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       await opened.page.waitForFunction(() => window.CareerApplyReady && document.querySelector('#applyReady'));
       await opened.page.waitForTimeout(600);
       assert.equal(await opened.page.locator('#applyReady').isHidden(), true, 'a person who never chose a computer is not told about one above their jobs');
-      assert.equal(await opened.page.getByRole('button', { name: 'Fill it in on my Chrome' }).count(), 0);
+      assert.equal(await opened.page.getByRole('button', { name: 'Submit with Chrome' }).count(), 0);
     } finally { await opened.context.close(); }
   });
 
@@ -239,7 +242,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       assert.deepEqual(await names(page.locator('#sendAssist button')), ['Check again']);
       unlinked.features = ABLE;
       await press(size, page.getByRole('button', { name: 'Check again' }));
-      await page.getByRole('button', { name: 'Fill it in on my Chrome' }).waitFor();
+      await page.getByRole('button', { name: 'Submit with Chrome' }).waitFor();
       assert.equal(await text(page.locator('#assistFrom')), 'Career applies from Dana’s laptop, your Linux computer');
       assert.deepEqual(kernel.puts, []);
     } finally { await context.close(); }
@@ -254,7 +257,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       await sendStep(page);
       await page.locator('#assistPaused').waitFor();
       assert.match(await text(page.locator('#assistPaused')), /^Applications are paused\. You paused all applications on [A-Z][a-z]{2} \d{1,2}\. Career starts no application until you turn the pause off\. Turn the pause off$/);
-      assert.equal(await page.getByRole('button', { name: 'Fill it in on my Chrome' }).isDisabled(), true, 'the action is there and cannot be pressed while paused');
+      assert.equal(await page.getByRole('button', { name: 'Submit with Chrome' }).isDisabled(), true, 'the action is there and cannot be pressed while paused');
       assert.ok(await tall(page.locator('#assistPaused button')) >= 44);
       assert.ok(await fits(page));
       assert.equal(paused(dana).on, true, 'opening the page lifted nothing');
@@ -263,8 +266,8 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       assert.equal(paused(dana).on, false, 'his press switched Applications paused off in his own store');
       assert.equal(await text(page.locator('#message')), 'The pause is off. Career starts only what you approve.');
       assert.equal((await runs(sub)).length, 0, 'lifting the pause starts nothing');
-      assert.equal(await page.getByRole('button', { name: 'Fill it in on my Chrome' }).isDisabled(), false);
-      await press(size, page.getByRole('button', { name: 'Fill it in on my Chrome' }));
+      assert.equal(await page.getByRole('button', { name: 'Submit with Chrome' }).isDisabled(), false);
+      await press(size, page.getByRole('button', { name: 'Submit with Chrome' }));
       await page.getByRole('heading', { name: 'Approve Career filling in this form' }).waitFor();
     } finally { await context.close(); }
   });
@@ -279,19 +282,18 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       assert.equal(await text(page.locator('#applyReadyWhy')), GONE);
       assert.deepEqual(await names(page.locator('#applyReady button')), ['Use Dana’s laptop, your Linux computer', 'Use Dana’s desk computer, your Linux computer']);
       const row = (id) => page.locator(`.job-row[data-job-id="${id}"]`);
-      await row(7).getByRole('button', { name: 'Fill it in on my Chrome' }).waitFor();
-      assert.equal(await row(11).getByRole('button', { name: 'Fill it in on my Chrome' }).count(), 0, 'a job with no documents yet has none');
-      assert.deepEqual(await names(row(7).locator('.row-actions .btn.primary')), ['Fill it in on my Chrome'], 'it is the row’s one filled button');
+      await row(7).getByRole('button', { name: 'Submit with Chrome' }).waitFor();
+      assert.equal(await row(11).getByRole('button', { name: 'Submit with Chrome' }).count(), 0, 'a job with no documents yet has none');
+      assert.deepEqual(await names(row(7).locator('.row-actions .btn.primary')), ['Submit with Chrome'], 'it is the row’s one filled button');
       for (const button of await page.locator('#applyReady button, .job-row[data-job-id="7"] .row-actions button').all()) assert.ok(await tall(button) >= 44, 'a 44px target');
       assert.ok(await fits(page), 'nothing is wider than the screen');
       await press(size, page.getByRole('button', { name: 'Use Dana’s laptop, your Linux computer' }));
-      await page.locator('#applyReadyFrom').waitFor();
-      assert.equal(await text(page.locator('#applyReadyFrom')), 'Career applies from Dana’s laptop, your Linux computer', 'the pick is made: the panel now names the computer');
-      assert.equal(await page.locator('#applyReady h2').count(), 0);
+      await page.waitForFunction(() => document.getElementById('applyReady')?.hidden === true);
+      assert.equal(await page.locator('#applyReady').isHidden(), true, 'once a ready computer is picked, the warning steps aside on Prepared');
       assert.deepEqual(kernel.puts, [{ deviceId: 'orbit-laptop' }]);
       assert.equal(await text(page.locator('#actionState')), 'Career applies from Dana’s laptop, your Linux computer now.');
-      await row(7).getByRole('button', { name: 'Fill it in on my Chrome' }).waitFor();
-      await press(size, row(7).getByRole('button', { name: 'Fill it in on my Chrome' }));
+      await row(7).getByRole('button', { name: 'Submit with Chrome' }).waitFor();
+      await press(size, row(7).getByRole('button', { name: 'Submit with Chrome' }));
       await page.getByRole('heading', { name: 'Approve Career filling in this form' }).waitFor();
       assert.match(await text(page.locator('main')), /Employer Example Freight Co Position Office Manager/);
       assert.match(await text(page.locator('main')), /Your computer Dana’s laptop, your Linux computer \(ready\)/);
@@ -308,7 +310,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     try {
       await sendStep(page);
       assert.equal(await text(page.locator('#assistFrom')), 'Career applies from Dana’s laptop, your Linux computer');
-      assert.deepEqual(await names(page.locator('#sendAssist button')), ['Change computer', 'Fill it in on my Chrome']);
+      assert.deepEqual(await names(page.locator('#sendAssist button')), ['Change computer', 'Submit with Chrome']);
       await press(size, page.locator('#sendAssist').getByRole('button', { name: 'Change computer' }));
       const list = page.locator('#assistFromList'); await list.waitFor();
       assert.deepEqual(await names(list.locator('li')), ['Dana’s laptop, your Linux computer: Career applies from this one now.', 'Use Dana’s desk computer, your Linux computer',
@@ -330,16 +332,16 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       assert.equal(await page.locator('#assistFromList').count(), 0, 'the list is closed');
       assert.equal(await page.getByRole('heading', { name: 'Approve Career filling in this form' }).count(), 0, 'changing the computer opens no approval');
       assert.equal((await runs(sub)).length, 0, 'and starts nothing');
-      await press(size, page.locator('#sendAssist').getByRole('button', { name: 'Fill it in on my Chrome' }));
+      await press(size, page.locator('#sendAssist').getByRole('button', { name: 'Submit with Chrome' }));
       await page.getByRole('heading', { name: 'Approve Career filling in this form' }).waitFor();
       assert.match(await text(page.locator('main')), /Your computer Dana’s desk computer, your Linux computer \(ready\)/, 'the approval names the computer he changed to');
     } finally { await context.close(); }
   });
 
-  test(`${label}: Getting ready says which computer Career applies from, with Change computer; Saved does not; one connected computer has no other to change to`, async () => {
+  test(`${label}: Home says which computer Career applies from, with Change computer; Prepared and Saved keep the panel hidden once a computer is ready`, async () => {
     const sub = `dana-line-ready-${label}`; h.person(sub);
     const kernel = jobApply([laptop(), desk()], 'orbit-laptop');
-    let opened = await open(sub, size, READY, kernel);
+    let opened = await open(sub, size, '__home__', kernel);
     try {
       const { page } = opened, panel = page.locator('#applyReady');
       await page.locator('#applyReadyFrom').waitFor();
@@ -354,20 +356,21 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       await press(size, panel.getByRole('button', { name: 'Use Dana’s desk computer, your Linux computer' }));
       await page.locator('#applyReadyFrom', { hasText: 'Dana’s desk computer, your Linux computer' }).waitFor();
       assert.deepEqual(kernel.puts, [{ deviceId: 'orbit-desk' }]);
-      assert.equal(await text(page.locator('#actionState')), 'Career applies from Dana’s desk computer, your Linux computer now.');
+      assert.equal(await text(page.locator('#homeOpsStatus')), 'Career applies from Dana’s desk computer, your Linux computer now.');
       assert.equal(await page.locator('#applyReadyFromList').count(), 0);
-      await page.locator('.job-row[data-job-id="7"]').getByRole('button', { name: 'Fill it in on my Chrome' }).waitFor();
       assert.equal((await runs(sub)).length, 0, 'changing the computer starts nothing');
     } finally { await opened.context.close(); }
-    opened = await open(sub, size, '', kernel);
-    try {
-      await opened.page.locator('.job-row[data-job-id="7"]').waitFor();
-      await opened.page.waitForFunction(() => window.CareerApplyReady && document.querySelector('#applyReady'));
-      await opened.page.waitForTimeout(600);
-      assert.equal(await opened.page.locator('#applyReady').isHidden(), true, 'Saved keeps the panel for when he must pick');
-    } finally { await opened.context.close(); }
+    for (const listQuery of [READY, '']) {
+      opened = await open(sub, size, listQuery, kernel);
+      try {
+        await opened.page.locator('.job-row[data-job-id="7"]').waitFor();
+        await opened.page.waitForFunction(() => window.CareerApplyReady && document.querySelector('#applyReady'));
+        await opened.page.waitForTimeout(300);
+        assert.equal(await opened.page.locator('#applyReady').isHidden(), true, 'My jobs lists hide the ready-computer card');
+      } finally { await opened.context.close(); }
+    }
     const alone = jobApply([laptop(), computer('orbit-away', 'Dana’s travel laptop', { connected: false, available: false, state: 'offline' })], 'orbit-laptop');
-    opened = await open(sub, size, READY, alone);
+    opened = await open(sub, size, '__home__', alone);
     try {
       const { page } = opened;
       await press(size, page.locator('#applyReady').getByRole('button', { name: 'Change computer' }));
@@ -407,7 +410,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     const { page, context } = await open(sub, size, SEND, kernel);
     try {
       await sendStep(page);
-      await press(size, page.getByRole('button', { name: 'Fill it in on my Chrome' }));
+      await press(size, page.getByRole('button', { name: 'Submit with Chrome' }));
       await page.locator('#assistContactForm').waitFor();
       assert.match(await text(page.locator('#assistContactWhy')), /^Career needs your email before it fills in a form\./);
       assert.deepEqual(await page.locator('#assistContactForm input').evaluateAll((nodes) => nodes.map((node) => node.name)), ['email']);
@@ -448,7 +451,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     try {
       const { page } = opened;
       await sendStep(page);
-      await press(size, page.getByRole('button', { name: 'Fill it in on my Chrome' }));
+      await press(size, page.getByRole('button', { name: 'Submit with Chrome' }));
       await page.locator('#assistContactForm').waitFor();
       assert.deepEqual(await page.locator('#assistContactForm input').evaluateAll((nodes) => nodes.map((node) => node.name)), ['name', 'email']);
       await page.locator('#assist-email').fill('dana.applies@example.test');
@@ -482,7 +485,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
         await sendStep(page);
         const says = await text(page.locator('#assistDoes'));
         assert.match(says, card);
-        await press(size, page.getByRole('button', { name: 'Fill it in on my Chrome' }));
+        await press(size, page.getByRole('button', { name: 'Submit with Chrome' }));
         await page.getByRole('heading', { name: 'Approve Career filling in this form' }).waitFor();
         assert.ok((await text(page.locator('#assistStop'))).startsWith(approval + ' '));
       } finally { await context.close(); }

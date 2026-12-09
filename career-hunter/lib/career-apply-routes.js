@@ -30,6 +30,7 @@
  * 29 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: supply resumeRtf on every approval packet from Resume_Parse.rtf when present beside the packet, else synthesize deterministic valid {\rtf1...} bytes on the fly from application.json via career-resume-rtf.js.
  * 30 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: treat corpus postings already closed nightly (active = 0) as posting_closed (kept, Moved to Removed) with no second site read in approve(), start(), and goOn(); verify open/closed posting status inside goOn() (both direct and batch) so resumed runs whose posting closed stop without reopening tabs; forward `missing` on profile_incomplete, expose record contact on savedView(), and add POST /apply-contact to save validated name/email via `resume base-patch` and queue document regeneration cleanly.
  * 31 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: stamp and serve today's submission date on unsubmitted cover letters across material(), approve(), checkDocuments(), and refreshAnswers() via career-cover-letter.js without modifying tailored résumés or invoking any LLM, and expose resumeGeneratedAt and coverLetterDate on review packets.
+ * 32 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: mount POST /apply-verify-link (lib/career-apply-verify-link.js) for owner-scoped Workday account-verification link lookup and *.myworkdayjobs.com pre-activation from Gmail.
  */
 'use strict';
 const {Router}=require('express'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -51,6 +52,7 @@ const applyQuality=require('./career-apply-quality');
 const settleLive=require('./career-apply-settle'),batch=require('./career-apply-batch'),paused=require('./career-apply-paused'),rules=require('./career-apply-record-rules');
 const analysis=require('./career-answers-analysis'),postingCheck=require('./career-posting-check'),jobAge=require('./career-job-age'),resumeRtf=require('./career-resume-rtf');
 const board=require('./career-board-state'),turn=require('./career-documents-turn'),coverLetter=require('./career-cover-letter');
+const verifyLink=require('./career-apply-verify-link');
 const logger=createChildLogger({module:'career-apply-routes'});
 const DONE=['applied','interview','offer','rejected'],MAX_DOCUMENT=350000,MAX_RECORD=4*1024*1024;
 const LIMITS={wall_ms:2*60*60*1000,output_tokens:16000,artifact_bytes:12*1024*1024};
@@ -519,6 +521,7 @@ function createCareerApplyRoutes(ctx){
  };
  registerRunRoutes(router,run,ctx,approveAndRead,goOnAndRead);
  registerEvidence(router,run);registerAnswers(router,run);registerCodes(router,run);registerSettle(router,run);
+ verifyLink.register(router,run,{posting:postingRow,log:note=>logger.info(note,'apply verify link lookup')});
  batchRoutes.register(router,run,{ctx,approve:approveAndRead,bind,start,goOn:goOnAndRead,writers,postingRow,material,refresh:refreshAnswers,documents:checkDocuments,engineBusy:answersReview.engineBusy,
   questionsHeld:(sub,dir,ids)=>answersReview.heldJobs(sub,dir,{persons},ids)});
  didntGoThrough.register(router,{wallMs:LIMITS.wall_ms});

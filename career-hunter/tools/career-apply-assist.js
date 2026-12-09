@@ -17,6 +17,8 @@
  * 16 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: label resume-rtf in the approval screen's document list.
  * 17 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: reflect Submit choice accurately on offer() (`hold.submit`), show #assistContactForm via contactForm(ask) when name or email is missing or being edited, and offer Change name or email on review().
  * 18 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: display "Résumé generated <Mon D, YYYY>" and "Cover letter dated <date>" on the approval screen's Files block.
+ * 19 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: rename assisted Chrome heading and button from `Fill it in on my Chrome` to `Submit with Chrome`.
+ * 20 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: expose `verifyLink({postingId|runId})` helper calling `POST /api/career-hunter/apply-verify-link` for employer account-verification link lookup from Gmail.
  */
 (()=>{'use strict';
  const API='/api/career-hunter',MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -66,7 +68,7 @@
   return `<form class="assist-contact" id="assistContactForm" data-assist-contact novalidate>${why}${field('name','Your full name','text')}${field('email','Your email','email')}${ask.error?`<p class="notice error" id="assistContactError" role="alert">${esc(ask.error)}</p>`:''}<div class="actions"><button type="submit" class="btn primary">${ask.change?'Save':'Save and continue'}</button>${ask.change?btn('Cancel','assist-contact-cancel'):''}</div></form>`;
  }
  function offer(availability,paused,closed,changing,ask){
-  const chosen=device(availability),ready=window.CareerApplyReady,card=inner=>`<section class="send-assist" id="sendAssist" aria-labelledby="sendAssistTitle"><h3 id="sendAssistTitle">Fill it in on my Chrome</h3>${inner}</section>`;
+  const chosen=device(availability),ready=window.CareerApplyReady,card=inner=>`<section class="send-assist" id="sendAssist" aria-labelledby="sendAssistTitle"><h3 id="sendAssistTitle">Submit with Chrome</h3>${inner}</section>`;
   if(closed?.state==='closed')return card(`<p id="assistClosed">${esc(closedWords(closed))}</p>`);
   if(!chosen.ready){
    const found=ready?ready.standing(availability):null;
@@ -78,7 +80,7 @@
    ||`<p class="hint" id="assistFrom">Career applies from <b>${esc(chosen.name)}</b></p>`;
   const does=paused?.submit==='submit-after-approval'?SUBMITS:STOPS,lead=`${held}<p id="assistDoes">Career opens the employer’s form in your Chrome, uploads this job’s résumé, fixes what the site read wrong, ${does}</p>${from}`;
   if(ask)return card(lead+contactForm(ask));
-  return card(`${lead}<div class="actions">${held?'<button type="button" class="btn" data-action="assist" disabled>Fill it in on my Chrome</button>':btn('Fill it in on my Chrome','assist',true)}</div>`);
+  return card(`${lead}<div class="actions">${held?'<button type="button" class="btn" data-action="assist" disabled>Submit with Chrome</button>':btn('Submit with Chrome','assist',true)}</div>`);
  }
  /**
   * @description What a page says of a job Career moved to Removed because the employer's site answered that its posting
@@ -177,8 +179,8 @@
   const pages=live.pages?.length?`<ul class="assist-pages">${live.pages.map(page=>`<li>${esc(page)}</li>`).join('')}</ul>`:'';
   const moving=['approved','queued','running','waiting','ready'].includes(run.status),again=['paused','failed'].includes(run.status)&&!run.expired;
   const remembered=again?'<p class="hint" id="assistRemembered">Career remembers what it already entered and your answers, so it fills in again from where it was without asking you again.</p>':'';
-  const actions=[moving?btn('Stop','assist-stop'):'',run.status==='approved'&&!run.expired?btn('Go on','assist-go-on',true):again?btn('Go on — fill in again from where it was','assist-go-on',true):'',run.status==='not_seen'?btn('I applied','applied',true):'',
-   ['stopped','failed','not_seen'].includes(run.status)||run.expired?btn('← Other ways to send','assist-other'):''].join('');
+  const actions=[moving?btn('Stop','assist-stop'):'',run.status==='approved'&&!run.expired?btn('Go on','assist-go-on',true):again?btn('Go on — fill in again from where it was','assist-go-on',true):'',run.status==='not_seen'?btn('Mark as submitted','applied',true):'',
+   ['paused','stopped','failed','not_seen'].includes(run.status)||run.expired?btn('← Other ways to send','assist-other'):''].join('');
   const picture=run.status==='submitted'&&run.confirmationFile?`<figure><img style="max-width:100%" src="${API}/apply-runs/${encodeURIComponent(run.id)}/confirmation" alt="The employer’s confirmation"><figcaption>The employer’s confirmation, kept by Career.</figcaption></figure>`:'';
   return `<section class="assist-run" id="assistRun" aria-live="polite"><h2 id="assistState">${esc(heading)}</h2>${line?`<p id="assistLine">${esc(line)}</p>`:''}${approvedBy(run)}${remembered}${pages}${cards.map(cardView).join('')}${picture}<div class="actions">${actions}</div><div id="applyReceiptHost"></div></section>`;
  }
@@ -234,5 +236,6 @@
  }
  /** @description Give one card an answer the person's record settled ({option} or {answer}), in the person's own session. @returns {Promise<object>} */
  const answerCard=(id,body)=>press(id,'/answer',{...body,keep:false});
- window.CareerApplyAssist={POLLING,SHOWN,NEW,device,offer,closedWords,unread,review,rewriting,rewriteNote,state,latest,approve,sync,goOn,stop,cards,keep,answer,answerCard,onPage};
+ const verifyLink=body=>request('/apply-verify-link',body||{});
+ window.CareerApplyAssist={POLLING,SHOWN,NEW,device,offer,closedWords,unread,review,rewriting,rewriteNote,state,latest,approve,sync,goOn,stop,cards,keep,answer,answerCard,onPage,verifyLink};
 })();

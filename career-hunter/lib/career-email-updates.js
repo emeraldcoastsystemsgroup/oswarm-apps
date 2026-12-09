@@ -7,6 +7,8 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Resume deadline-bounded mailbox scans, file replies by their own established thread, resolve stored candidates by owner choice, and correct mistaken historical interviews.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.80.33, CAR-6 part 3: the recruiter messages pass is handed the recruiters already in the person's list (name and own e-mail address), so their mail and LinkedIn's notices about them are kept and linked to them.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27, plan 2026-12-01 sections 4.1 M6 and 4.2 (a): after the application pass, and within the same time, the check reads recruiter messages from its list of sources (lib/career-inbound-mail.js) into the person's Recruiters as leads; a message that fits an application is never a lead. Sends nothing.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: match base role titles across workplace/level qualifiers and From domains/acronyms (including LMCO), disambiguate specific role titles over generic substring titles, and auto-pair submission confirmations (acknowledged) without holding them for manual review on Home.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: recognize Teams/Zoom/Webex/Meet/HireVue/Paradox/Eightfold meeting links, .ics DTSTART meeting timestamps, next-round/meeting invitations (including Lockheed Martin / SuccessFactors), location/program-code disambiguation for employer meeting invites, and automatic promotion of stored recruiter-leads.json entries that match submitted applications.
  */
 'use strict';
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
@@ -23,10 +25,12 @@ const READER_REVISION=2,READ_AGAIN=50;
 const INTERVIEW_REVISION=1,RECHECK_PER_RUN=4;
 const MAX_THREAD_LINKS=2000;
 const STATUS_RANK={applied:0,interview:1,rejected:2,offer:3};
+const COMPANY_ALIASES={'lockheed martin':['lmco','lockheedmartin'],'bae systems':['baesystems'],'northrop grumman':['ngc','northropgrumman'],
+  'general dynamics':['gdit','gdms','generaldynamics'],'booz allen hamilton':['booz allen','boozallen'],'home depot':['the home depot','homedepot']};
 const checks=new Map();
 /** Offer and interview words, wherever they stand. They count in a subject, and in the body of a message that is not a receipt: a receipt's body uses them about the hiring stages. */
 const OFFER=/(?:offer of employment|job offer|offer letter|pleased to offer)/;
-const INTERVIEW=/(?:schedule.{0,30}interview|interview invitation|invite.{0,30}interview|interview availability|interview with|next step.{0,30}interview)/;
+const INTERVIEW=/(?:schedule.{0,30}interview|interview invitation|invite.{0,30}interview|interview availability|interview with|next step.{0,30}interview|(?:teams|zoom|webex|video) meeting|meeting invitation|phone screen|technical screen)/;
 /** How much of a message's body, after the subject, is its opening, the part that says what the message is: about its first three sentences. */
 const OPENING=400;
 /** What an employer asks a person to, in a sentence about it. */
@@ -37,7 +41,9 @@ const ASK='(?:(?:would|d) (?:like|love)|(?:am|m|are|re) (?:happy|glad|pleased|de
 const INVITED=new RegExp([
   '^let s (?:schedule|set up|arrange|book) (?:a |an |our )?'+MEETING+'\\b',
   ASK+'(?:invite|schedule|set up|arrange|book|line up) (?:you )?(?:\\w+ ){0,3}?'+MEETING+'\\b',
-  ASK+'(?:interview you|move you forward)\\b',
+  ASK+'(?:interview you|move you forward|(?:meet|speak|talk|chat|connect) with you)\\b',
+  ASK+'(?:invite|move|advance) you (?:to |forward to )?(?:complete |begin |start )?(?:the |our )?next (?:round|stage|step|phase)\\b',
+  '\\breviewed your (?:qualifications|application|resume|background) and (?:would|d) (?:like|love) to invite you\\b',
   '(?<!\\b(?:once|when|after|before|soon as) )you (?:are|re|have been|ve been) (?:\\w+ ){0,2}?(?:invited|selected|shortlisted) (?:to|for) (?:\\w+ ){0,3}?'+MEETING+'\\b',
   '(?:please|kindly) (?:(?:use|click|follow|visit|open|tap|go to|log in to|sign in to) (?:\\w+ ){0,5}?to )?(?:self )?(?:schedule|book|select|choose|pick|reserve) (?:\\w+ ){0,4}?(?:'+MEETING+'|times?|slots?)\\b(?! zones?\\b)',
   '(?:please|kindly) (?:share|send|provide|let us know|tell us|confirm|(?:reply|respond)(?: \\w+){0,3}? with) (?:\\w+ ){0,4}?(?:availability|available times|times? that work|dates? and times?)\\b',
@@ -47,8 +53,8 @@ const INVITED=new RegExp([
 /** An offer of the job made to this person in what a sentence states. "We would like to offer you our thanks" and an interview offered are no offer. */
 const OFFERED=new RegExp(ASK+'(?:offer you (?:the |this |a |an |our )?(?:\\w+ ){0,3}?(?:role|position|job|employment)|extend (?:to you |you )?(?:an? |the |this |our )?(?:\\w+ ){0,2}?offer)\\b(?! (?:to |for )?(?:an? |the )?(?:\\w+ )?interview)'
   +'|(?:your|the) (?:\\w+ )?offer letter (?:is )?(?:attached|enclosed)|attached (?:is|please find|you ll find|you will find) (?:your|the) (?:\\w+ )?offer\\b');
-/** A link that picks a meeting time: a scheduling service, or a calendar's booking page, read as host and path. */
-const SCHEDULER=/^(?:[a-z0-9-]+\.)*(?:calendly\.com|goodtime\.io|savvycal\.com|youcanbook\.me|zcal\.co|chilipiper\.com|doodle\.com|cal\.com|calendar\.app\.google|modernloop\.io)\/|^calendar\.google\.com\/calendar\/(?:u\/\d+\/)?appointments\b|^outlook\.office(?:365)?\.com\/(?:owa\/calendar\/[^/]+\/bookings|bookwithme|book)\//;
+/** A link that picks or joins a meeting time: a scheduling service, video meeting room, or a calendar's booking page, read as host and path. */
+const SCHEDULER=/^(?:[a-z0-9-]+\.)*(?:calendly\.com|goodtime\.io|savvycal\.com|youcanbook\.me|zcal\.co|chilipiper\.com|doodle\.com|cal\.com|calendar\.app\.google|modernloop\.io|hirevue\.com|paradox\.ai|eightfold\.ai)\/|^teams\.microsoft\.com\/l\/meetup-join\/|^(?:[a-z0-9-]+\.)*zoom\.us\/[jw]\/|^(?:[a-z0-9-]+\.)*webex\.com\/(?:meet|wbxmjs)\/|^meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}\b|^calendar\.google\.com\/calendar\/(?:u\/\d+\/)?appointments\b|^outlook\.office(?:365)?\.com\/(?:owa\/calendar\/[^/]+\/bookings|bookwithme|book)\//;
 /** The words that confirm an application arrived. */
 const CONFIRMS=/(?:application.{0,25}(?:received|submitted|review)|received.{0,25}application|we have your application|thank you for applying|thanks for applying|thank(?:s| you) for (?:your|the|submitting (?:your|an)) application)/;
 /** Receipt words of a Workday-hosted confirmation. They read a message as an acknowledgement; unlike CONFIRMS they leave the rejection words counting, so a message that read as a rejection reads as one still. */
@@ -121,6 +127,18 @@ function invitation(part,ownOnly=false){
   const data=ownOnly?ownText(raw):raw;
   return (data.match(/https?:\/\/[^\s"'<>()]+/gi)||[]).some(scheduling)||(part?.parts||[]).slice(0,12).some(child=>invitation(child,ownOnly));
 }
+function calendarStart(part){
+  const raw=part?.body?.data?Buffer.from(part.body.data,'base64url').toString('utf8').slice(0,24000):'';
+  if(/^(?:text\/calendar|application\/ics)\b/i.test(part?.mimeType||'')||/\.ics$/i.test(part?.filename||'')||/BEGIN:VCALENDAR/i.test(raw)){
+    const m=raw.match(/DTSTART(?:;[^:\r\n]+)?:(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?/);
+    if(m){
+      const iso=`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}${m[7]||'Z'}`;
+      if(Number.isFinite(Date.parse(iso)))return new Date(Date.parse(iso)).toISOString();
+    }
+  }
+  for(const child of (part?.parts||[]).slice(0,12)){const found=calendarStart(child);if(found)return found;}
+  return null;
+}
 /** @description Mail text without its character references: one that stands for an apostrophe becomes one, any other a space, so the semicolon that ends a reference is never read as the end of a sentence. @param {string} text @returns {string} */
 function plain(text){return String(text||'').replace(/&(?:#0*39|#x0*27|#8217|#8216|apos|rsquo|lsquo);/gi,"'").replace(/&#?[a-z0-9]{2,8};/gi,' ');}
 /** @description The part of one sentence that states something: its clauses up to the first one that holds a condition. "If you are not selected, keep an eye on our careers page" states nothing; "we will not be moving forward, but if another role fits, apply" states its first clause. @param {string} sentence One sentence as written. @returns {string} The stated part, normalised. */
@@ -151,28 +169,106 @@ function reading(subject,rest,invited=false){
  * @param {Array<{id:number,title:string,company:string,applied_at:string}>} jobs The person's submitted jobs.
  * @returns {object|null} The event to store, or null when the message is no update for any of them.
  */
-function match(message,jobs,ownOnly=false){
+function companyTokens(rawCompany){
+  const base=normal(rawCompany).replace(/ (?:inc|llc|ltd|corporation|corp|co|company)$/,'').trim();
+  if(base.length<3)return [];
+  const out=new Set([base,...(COMPANY_ALIASES[base]||[])]);
+  const joined=base.replace(/\s+/g,'');
+  if(joined.length>=6)out.add(joined);
+  return Array.from(out);
+}
+function stripTitleQualifiers(raw){
+  return String(raw||'').replace(/(?:Multiple Locations|Date Posted:|Job ID:).*$/i,'')
+    .replace(/(?:\s*(?:\([^)]{1,40}\)|\[[^\]]{1,40}\]))+\s*$/,'')
+    .replace(/(?:\s*(?:[-–—|]\s*(?:remote|hybrid(?:\s+telework)?|on[\s-]?site|us|usa|[eln]\d|level\s+(?:\d+|[ivx]+)|r(?:eq)?[\s-]?\d+[a-z0-9]*)))+\s*$/i,'').trim();
+}
+function titleVariants(rawTitle,atsJobId){
+  const cleaned=String(rawTitle||'').replace(/(?:Multiple Locations|Date Posted:|Job ID:).*$/i,'').trim();
+  const stripped=stripTitleQualifiers(cleaned),variants=new Set();
+  const add=v=>{const n=normal(v);if(n.length>=6)variants.add(n);};
+  for(const src of [cleaned,stripped]){
+    add(src);
+    const expanded=normal(src).replace(/\bsr\b/g,'senior').replace(/\bstf\b/g,'staff').replace(/\basc\b/g,'associate');
+    add(expanded);
+    const swapped=expanded.replace(/^(.+?)\s+(senior|staff|principal|lead|associate)$/,'$2 $1');
+    if(swapped!==expanded)add(swapped);
+  }
+  const inlineReq=(String(rawTitle||'').match(/Job ID:\s*([A-Za-z0-9-]{5,24})/i)||[])[1]||'';
+  for(const code of [atsJobId,inlineReq]){
+    const raw=String(code||'').trim();
+    if(/^(?:[a-z]{1,4}\d{4,}[a-z0-9]*|\d{4,}[a-z]{1,4}[a-z0-9]*|\d{6,})$/i.test(raw))add(raw);
+  }
+  return Array.from(variants).sort((a,b)=>b.length-a.length);
+}
+function jobContextVariants(job){
+  const out=new Set(),loc=normal(String(job.location||'').split(/[,|/]/)[0]);
+  if(loc.length>=5&&!/^(?:remote|virtual|hybrid|united states|multiple)/.test(loc))out.add(loc);
+  const desc=String(job.description_head||job.description||'');
+  for(const m of desc.matchAll(/\b(?:C-130J?|CV-22|F-35|F-16|F-22|EADGE-T|AEGIS|THAAD|Hurlburt Field|Eglin|Aircrew Training Devices?)\b/gi)){
+    const tok=normal(m[0]);if(tok.length>=4)out.add(tok);
+  }
+  return Array.from(out).sort((a,b)=>b.length-a.length);
+}
+function matchCandidatesByTitle(jobs,named,text){
+  const hits=[];
+  for(const job of jobs){
+    if(!named(job))continue;
+    const variant=titleVariants(job.title,job.ats_job_id).find(v=>text.includes(' '+v+' '));
+    if(variant)hits.push({job,variant});
+  }
+  if(!hits.length){
+    for(const job of jobs){
+      if(!named(job))continue;
+      const ctxVar=jobContextVariants(job).find(v=>text.includes(' '+v+' '));
+      if(ctxVar)hits.push({job,variant:ctxVar});
+    }
+  }
+  if(hits.length<=1)return hits.map(h=>h.job);
+  return hits.filter(hit=>{
+    const longer=hits.filter(other=>other.variant!==hit.variant&&(' '+other.variant+' ').includes(' '+hit.variant+' '));
+    if(!longer.length)return true;
+    let masked=text;
+    for(const other of longer)masked=masked.split(' '+other.variant+' ').join(' | ');
+    return masked.includes(' '+hit.variant+' ');
+  }).map(h=>h.job);
+}
+function pickAcknowledgedPosting(candidates,at,ackedIds){
+  const unacked=ackedIds?candidates.filter(job=>!ackedIds.has(Number(job.id))):candidates;
+  const pool=unacked.length?unacked:candidates;
+  return pool.slice().sort((a,b)=>{
+    const ta=timestamp(a.applied_at),tb=timestamp(b.applied_at);
+    const aBefore=Number.isFinite(ta)&&ta<=at?0:1,bBefore=Number.isFinite(tb)&&tb<=at?0:1;
+    if(aBefore!==bBefore)return aBefore-bBefore;
+    const da=Number.isFinite(ta)?Math.abs(at-ta):Infinity,db=Number.isFinite(tb)?Math.abs(at-tb):Infinity;
+    return da-db||(ta||0)-(tb||0)||Number(a.id)-Number(b.id);
+  })[0];
+}
+function match(message,jobs,ownOnly=false,ackedIds=null){
   const headers=message.payload?.headers||[];
   const header=name=>String(headers.find(h=>h.name.toLowerCase()===name)?.value||'');
-  const subject=header('subject').slice(0,500);
+  const subject=header('subject').slice(0,500),from=header('from').slice(0,300);
   const body=content(message.payload,ownOnly);
   const said=reading(ownOnly?'':subject,ownOnly?body:(message.snippet||'')+'\n\n'+body,invitation(message.payload,ownOnly));
   const text=' '+(ownOnly?normal(subject)+' ':'')+said.text+' ';
+  const employerText=' '+(from?normal(from)+' ':'')+text;
   const at=Number(message.internalDate),date=Number.isFinite(at)?new Date(at).toISOString():null;
   let kind=said.kind;
   if(!kind||!date)return null;
-  const named=job=>{const company=normal(job.company).replace(/ (?:inc|llc|ltd|corporation|corp)$/,'');return company.length>=3&&text.includes(' '+company+' ');};
+  const named=job=>companyTokens(job.company).some(token=>employerText.includes(' '+token+' '));
   const dated=jobs.filter(job=>Number.isFinite(timestamp(job.applied_at))&&at>=timestamp(job.applied_at)-SLACK);
-  let candidates=dated.filter(job=>{const title=normal(job.title);return named(job)&&title.length>=6&&text.includes(' '+title+' ');});
+  let candidates=matchCandidatesByTitle(dated,named,text);
   if(kind==='rejected'){
     const old=candidates.filter(job=>at>=timestamp(job.applied_at)+SLACK);
     if(old.length)candidates=old;else kind=said.otherwise;
   }
   if(!candidates.length&&said.kind==='acknowledged')candidates=dated.filter(job=>at<=timestamp(job.applied_at)+RECEIPT_HOUR&&named(job));
   if(!kind||!candidates.length)return null;
+  const chosen=candidates.length===1?candidates[0]:kind==='acknowledged'?pickAcknowledgedPosting(candidates,at,ackedIds):null;
+  const meetingAt=kind==='interview'?calendarStart(message.payload):null;
   return {messageId:String(message.id),threadId:String(message.threadId||''),subject,date,kind,
-    postingId:candidates.length===1?Number(candidates[0].id):null,
-    candidateIds:candidates.map(j=>Number(j.id)),needsReview:candidates.length!==1};
+    ...(meetingAt?{meetingAt}:{}),
+    postingId:chosen?Number(chosen.id):null,
+    candidateIds:candidates.map(j=>Number(j.id)),needsReview:!chosen};
 }
 
 function indexThreads(state,mailbox){
@@ -201,24 +297,36 @@ function saveThreads(state,threads,mailbox){
   }));
 }
 
-function inThread(message,jobs,owners){
-  if(!owners?.size)return match(message,jobs);
-  const direct=match(message,jobs,true);
+function inThread(message,jobs,owners,ackedIds=null){
+  if(!owners?.size)return match(message,jobs,false,ackedIds);
   const subject=String(message.payload?.headers?.find(h=>h.name.toLowerCase()==='subject')?.value||'').slice(0,500);
+  const own=reading('',content(message.payload,true),invitation(message.payload,true));
+  if(!/^(?:re|fw|fwd):/i.test(subject.trim())&&own.kind==='acknowledged'){
+    const receipt=match(message,jobs,false,ackedIds);
+    if(receipt)return receipt;
+  }
+  const direct=match(message,jobs,true,ackedIds);
   const at=Number(message.internalDate),date=new Date(at);
   if(!Number.isFinite(date.getTime()))return null;
-  const own=reading('',content(message.payload,true),invitation(message.payload,true));
   const candidateIds=Array.from(new Set([...owners,...(direct?.candidateIds||[])]))
     .filter(id=>jobs.some(job=>job.id===id&&at>=timestamp(job.applied_at)-SLACK));
   if(!candidateIds.length)return null;
-  const postingId=owners.size===1&&candidateIds.length===1&&owners.has(candidateIds[0])?candidateIds[0]:null;
+  const singleOwner=owners.size===1&&candidateIds.length===1&&owners.has(candidateIds[0])?candidateIds[0]:null;
+  const namedOwner=direct?.postingId&&!direct.needsReview&&candidateIds.includes(direct.postingId)?direct.postingId:null;
+  const postingId=singleOwner||namedOwner||null;
   const tooEarly=postingId&&at<timestamp(jobs.find(job=>job.id===postingId).applied_at)+SLACK;
   const kind=(own.kind==='rejected'&&tooEarly?own.otherwise:own.kind)||'reply';
+  if(!postingId&&kind==='acknowledged'){
+    const pool=jobs.filter(job=>candidateIds.includes(Number(job.id)));
+    const chosen=pool.length?pickAcknowledgedPosting(pool,at,ackedIds):null;
+    if(chosen)return {messageId:String(message.id),threadId:String(message.threadId),subject,date:date.toISOString(),kind,postingId:Number(chosen.id),candidateIds,needsReview:false};
+  }
   return {messageId:String(message.id),threadId:String(message.threadId),subject,date:date.toISOString(),
     kind,postingId,candidateIds,needsReview:!postingId};
 }
 
 function bumpStatus(db,event,job,events){
+  if(!job)return;
   const prior=events.filter(row=>row!==event&&row.postingId===job.id&&!row.needsReview&&row.kind!=='reply')
     .reduce((latest,row)=>row.date>latest?row.date:latest,'');
   const status=event.kind;
@@ -226,10 +334,16 @@ function bumpStatus(db,event,job,events){
     const report=db.prepare('UPDATE user_signals SET status=? WHERE posting_id=? AND status=?').run(status,job.id,job.status);
     if(report.changes)job.status=status;
   }
+  if(status==='interview'&&event.meetingAt){
+    try{db.prepare('UPDATE user_signals SET interview_at=COALESCE(interview_at,?) WHERE posting_id=?').run(event.meetingAt,job.id);}catch{/* older fixture table without interview_at */}
+  }
 }
 
+function ackedPostingSet(state){
+  return new Set((state.events||[]).filter(e=>!e.needsReview&&e.kind==='acknowledged'&&e.postingId).map(e=>Number(e.postingId)));
+}
 function ingest(state,db,jobs,threads,message){
-  const event=inThread(message,jobs,threads.get(String(message.threadId||'')));
+  const event=inThread(message,jobs,threads.get(String(message.threadId||'')),ackedPostingSet(state));
   if(!event)return false;
   event.mailbox=state.mailbox;
   if(event.postingId){
@@ -285,7 +399,7 @@ function queueReadAgain(state){
 async function readAgain(state,jobs,api,room){
   const queue=Array.isArray(state.readAgain)?state.readAgain:[];
   while(room-->0&&queue.length){
-    const message=await api('messages/'+encodeURIComponent(queue[0])+'?format=full',true),event=message&&match(message,jobs);
+    const message=await api('messages/'+encodeURIComponent(queue[0])+'?format=full',true),event=message&&match(message,jobs,false,ackedPostingSet(state));
     if(event?.kind==='acknowledged'&&!state.events.some(e=>e.messageId===event.messageId)){
       event.mailbox=state.mailbox;state.events.splice(state.events.findLastIndex(e=>e.date<=event.date)+1,0,event);
     }
@@ -330,9 +444,68 @@ async function recheckInterviews(dir,db,state,api){
 }
 
 function application(db,id){
-  return db.prepare(`SELECT s.posting_id AS id,p.title,c.name AS company,s.status,s.applied_at
-    FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id JOIN corpus.companies c ON c.id=p.company_id
-    WHERE s.posting_id=? AND s.status IN ('applied','interview','offer','rejected') AND s.applied_at IS NOT NULL`).get(id);
+  try{
+    return db.prepare(`SELECT s.posting_id AS id,p.title,p.ats_job_id,p.location,substr(p.description,1,2000) AS description_head,c.name AS company,s.status,s.applied_at
+      FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id JOIN corpus.companies c ON c.id=p.company_id
+      WHERE s.posting_id=? AND s.status IN ('applied','interview','offer','rejected') AND s.applied_at IS NOT NULL`).get(id);
+  }catch{
+    return db.prepare(`SELECT s.posting_id AS id,p.title,c.name AS company,s.status,s.applied_at
+      FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id JOIN corpus.companies c ON c.id=p.company_id
+      WHERE s.posting_id=? AND s.status IN ('applied','interview','offer','rejected') AND s.applied_at IS NOT NULL`).get(id);
+  }
+}
+
+function reconcileRecruiterLeads(dir,db,state){
+  if(!dir||!db)return 0;
+  const leadsFile=path.join(dir,inbound.FILE),leadsState=inbound.readLeads(fs,leadsFile);
+  if(!leadsState.leads.length)return 0;
+  const since=state.startedAt||new Date(Date.now()-30*86400000).toISOString();
+  const jobs=liveJobs(db,since,new Map());
+  if(!jobs.length)return 0;
+  const existing=new Set((state.events||[]).map(e=>String(e.messageId)));
+  let promoted=0;
+  for(const lead of leadsState.leads){
+    if(!lead?.id||existing.has(String(lead.id))||lead.source==='linkedin')continue;
+    const at=Date.parse(lead.date||'');
+    if(!Number.isFinite(at))continue;
+    const from=[lead.name,lead.email?`<${lead.email}>`:''].filter(Boolean).join(' ');
+    const synth={id:String(lead.id),threadId:String((String(lead.link||'').match(/#all\/([^/?#]+)/)||[])[1]||lead.id),
+      internalDate:String(at),snippet:String(lead.preview||''),
+      payload:{headers:[{name:'Subject',value:String(lead.subject||'')},...(from?[{name:'From',value:from}]:[])]}};
+    const event=match(synth,jobs,false,ackedPostingSet(state));
+    if(event&&(event.kind==='interview'||event.kind==='offer')&&event.postingId){
+      event.mailbox=state.mailbox||expectedMailboxSafe(dir);
+      bumpStatus(db,event,jobs.find(j=>j.id===event.postingId),state.events);
+      state.events.splice(state.events.findLastIndex(row=>row.date<=event.date)+1,0,event);
+      existing.add(event.messageId);lead.state='linked';promoted++;
+    }
+  }
+  if(promoted){
+    inbound.writeLeads(fs,leadsFile,leadsState);
+    if(state.mailbox)saveThreads(state,indexThreads(state,state.mailbox),state.mailbox);
+    if(!checks.has(dir)){try{write(dir,state);}catch{/* read-only caller still sees reconciled state */}}
+  }
+  return promoted;
+}
+function expectedMailboxSafe(dir){try{return expectedMailbox(dir)||null;}catch{return null;}}
+
+function reconcileConfirmations(dir,db,state){
+  const held=(state?.events||[]).filter(event=>event&&event.needsReview&&event.kind==='acknowledged');
+  if(!held.length)return 0;
+  const acked=ackedPostingSet(state),cache=new Map();
+  const jobOf=id=>{if(!db)return {id};if(!cache.has(id))cache.set(id,application(db,id)||null);return cache.get(id);};
+  let changed=0;
+  for(const event of held.slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')))){
+    const ids=Array.from(new Set((event.candidateIds||[]).map(Number).filter(n=>Number.isSafeInteger(n)&&n>0)));
+    const jobs=ids.map(jobOf).filter(Boolean);
+    if(!jobs.length){if(db){event.needsReview=false;changed++;}continue;}
+    const byTitle=db?matchCandidatesByTitle(jobs,()=>true,' '+normal(plain(event.subject||''))+' '):[];
+    const chosen=pickAcknowledgedPosting(byTitle.length?byTitle:jobs,Date.parse(event.date)||0,acked);
+    event.postingId=Number(chosen.id);event.needsReview=false;acked.add(event.postingId);changed++;
+  }
+  if(changed&&state.mailbox)saveThreads(state,indexThreads(state,state.mailbox),state.mailbox);
+  if(changed&&dir&&!checks.has(dir)){try{write(dir,state);}catch{/* read-only snapshot still returns reconciled state */}}
+  return changed;
 }
 
 function reviews(state,db){
@@ -388,10 +561,18 @@ function publicState(state,db){return {mailbox:state.mailbox||null,expectedMailb
   pending:!!(state.window||state.pageToken||state.pendingIds?.length),events:state.events.slice(-50).reverse(),reviews:reviews(state,db)};}
 
 function liveJobs(db,since,threads){
-  const jobs=db.prepare(`SELECT s.posting_id AS id,p.title,c.name AS company,s.status,s.applied_at FROM user_signals s
-    JOIN corpus.postings_corpus p ON p.id=s.posting_id JOIN corpus.companies c ON c.id=p.company_id
-    WHERE s.status IN ('applied','interview','offer','rejected') AND s.applied_at IS NOT NULL
-      AND julianday(s.applied_at)>=julianday(?) ORDER BY s.applied_at DESC LIMIT 200`).all(since);
+  let jobs;
+  try{
+    jobs=db.prepare(`SELECT s.posting_id AS id,p.title,p.ats_job_id,p.location,substr(p.description,1,2000) AS description_head,c.name AS company,s.status,s.applied_at FROM user_signals s
+      JOIN corpus.postings_corpus p ON p.id=s.posting_id JOIN corpus.companies c ON c.id=p.company_id
+      WHERE s.status IN ('applied','interview','offer','rejected') AND s.applied_at IS NOT NULL
+        AND julianday(s.applied_at)>=julianday(?) ORDER BY s.applied_at DESC LIMIT 200`).all(since);
+  }catch{
+    jobs=db.prepare(`SELECT s.posting_id AS id,p.title,c.name AS company,s.status,s.applied_at FROM user_signals s
+      JOIN corpus.postings_corpus p ON p.id=s.posting_id JOIN corpus.companies c ON c.id=p.company_id
+      WHERE s.status IN ('applied','interview','offer','rejected') AND s.applied_at IS NOT NULL
+        AND julianday(s.applied_at)>=julianday(?) ORDER BY s.applied_at DESC LIMIT 200`).all(since);
+  }
   const missing=new Set(Array.from(threads.values()).flatMap(ids=>Array.from(ids)));
   for(const row of jobs)missing.delete(row.id);
   for(const id of missing){const row=application(db,id);if(row)jobs.push(row);}
@@ -403,7 +584,7 @@ async function runCheck(dir,db,fetcher,now,monotonic,deadline){
   const api=scan.reader(fetcher,monotonic,deadline);
   let connected=false,threads;
   try{
-    repair(dir,db,state);queueReadAgain(state);queueInterviews(state);
+    repair(dir,db,state);reconcileConfirmations(null,db,state);reconcileRecruiterLeads(dir,db,state);queueReadAgain(state);queueInterviews(state);
     const expected=expectedMailbox(dir);state.expectedMailbox=expected;
     const profile=await api('profile');state.mailbox=String(profile.emailAddress||'').toLowerCase();
     if(!expected||state.mailbox!==expected)throw Error('The connected Gmail mailbox must match the submission email on your resume ('+(expected||'email missing')+').');
@@ -438,4 +619,4 @@ function check(dir,db,fetcher=fetch,now=Date.now(),{clock=()=>performance.now(),
   checks.set(dir,pending);
   return pending;
 }
-module.exports={read,write,match,decorate,publicState,check,timestamp,reading,repair,resolve};
+module.exports={read,write,match,decorate,publicState,check,timestamp,reading,repair,reconcileConfirmations,reconcileRecruiterLeads,resolve};

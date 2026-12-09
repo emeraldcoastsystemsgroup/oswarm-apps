@@ -4,6 +4,7 @@
   -----------------------------------------------------------------------------
   SEQ | AUTHOR | DESCRIPTION
   -----------------------------------------------------------------------------
+  16 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: update Apply for me last-step link and status summary from `Didn’t go through` to `Failed`.
   15 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.15 (the quality plan of 2026-11-30, item 1): an Applications paused card first, in the style of the switches below it: one switch, Pause all applications, off unless the person switched it on, whose words say that while it is on Career approves no job into Fill in several, starts none and puts none back (not Apply for me, not Answers to review, not their own Approve), and that their answers, documents and jobs stay as they are. It saves at once with the revision the page read and offers Undo; a line says since when applications are paused. The kept answers say how far each one carries: for every employer, only at the employers it was given at, or only for the jobs it was given for.
   14 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7: Answers you give up front lists Website and GitHub after Phone type, each an open box in the person's own words that says where Career types it and what Blank does (saved with Save answers, kept as website and github).
   13 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7 (the owner, 2026-11-28: Career answered self-identification questions he never answered): the self-identification answers say Ask me each time when blank, and blank means Career asks the person, never that it declines; each also offers Prefer not to say, the person's own choice to decline, and says what Blank (Career never answers it for the person, and asks them when the form requires it) and Prefer not to say do. Three more: Sexual orientation (Heterosexual/Straight, Gay or Lesbian, Bisexual, Another orientation), Transgender (No, Yes) and Pronouns (He/him, She/her, They/them), each with Prefer not to say. How you heard about the job says what Blank does, since Career no longer answers "Company careers website" for a person who gave nothing. From the sent-answers audit: Text messages about my applications and Employers may contact me about other roles say Not chosen leaves those consents to the person (Career no longer answers No for them), and the Written questions switch says that, off, an answer approved or typed for one job waits for the person again before another job uses it.
@@ -191,7 +192,7 @@
       <li>Which jobs: your saved jobs you have not applied to, remote or within your Matching area, never one in another country or one that would mean moving.</li>
       <li>Order: best fit first; among equal fits, the newest posting first.</li>
       <li>The same job listed twice at one employer is applied to once.</li>
-      <li>Every job Career leaves out is listed on My jobs, Didn’t go through, as not applied, with the reason.</li>
+      <li>Every job Career leaves out is listed on My jobs, Failed, as not applied, with the reason.</li>
       <li>Each job approved this way says Approved by Apply for me.</li>
     </ul>
     <label class="per" for="forMePer">Most applications to one employer
@@ -337,7 +338,7 @@
   /** @description What Apply for me's last step did, in one line. @returns {string} */
   function lastLine(last) {
     if (!last) return '';
-    const parts = [`${last.approved} approved into Fill in several since you switched it on`, `${last.waiting} waiting there now`, `${last.writing} having their documents written`, `${last.left} not applied (listed on Didn’t go through)`];
+    const parts = [`${last.approved} approved into Fill in several since you switched it on`, `${last.waiting} waiting there now`, `${last.writing} having their documents written`, `${last.left} not applied (listed on Failed)`];
     return `Last step ${at(last.at)}: ${parts.join(', ')}.${last.note ? ' ' + last.note : ''}`;
   }
   /** @description Draw the Apply for me card from what the route answered. @returns {void} */
@@ -348,7 +349,7 @@
     $('forMeWorkday').checked = setting.ready?.workday === true;
     $('forMeBrassring').checked = setting.ready?.brassring === true;
     $('forMeSubmit').textContent = SUBMIT[data.flags?.submit] || SUBMIT['stop-before-submit'];
-    $('forMeLast').innerHTML = setting.on && setting.last ? `${esc(lastLine(setting.last))} <a href="/api/career-hunter/board-native?view=didnt-go-through" data-career-tool="career-submissions">Didn’t go through</a>` : '';
+    $('forMeLast').innerHTML = setting.on && setting.last ? `${esc(lastLine(setting.last))} <a href="/api/career-hunter/board-native?view=didnt-go-through" data-career-tool="career-submissions">Failed</a>` : '';
   }
   /** His own jobs that keep Apply for me going with no page open (the platform's schedules). */
   const SCHEDULES = ['career-apply-queue', 'career-regenerate'];

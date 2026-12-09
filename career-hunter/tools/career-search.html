@@ -669,7 +669,7 @@ function postedAgeLabel(j){
 
 function pinSearchButton(j){
   const on = j.pinned === true;
-  return '<button class="btn pin-btn" type="button" data-pin-job="' + esc(j.id) + '" aria-pressed="' + on + '" aria-label="' + (on ? 'Unpin from top: ' : 'Pin to top: ') + esc(j.title) + '" title="' + (on ? 'Pinned to top — click to unpin' : 'Pin to top of list') + '">📌 ' + (on ? 'Pinned' : 'Pin') + '</button>';
+  return '<button class="btn pin-btn" type="button" data-pin-job="' + esc(j.id) + '" aria-pressed="' + on + '" aria-label="' + (on ? 'Unpin from top: ' : 'Pin to top: ') + esc(j.title) + '" title="' + (on ? 'Pinned to top — click to unpin' : 'Pin to top of list') + '"><span aria-hidden="true">📌</span></button>';
 }
 function sortSearchPinned(jobs){
   if (!Array.isArray(jobs) || jobs.length < 2 || !jobs.some(j => j && j.pinned === true)) return jobs;

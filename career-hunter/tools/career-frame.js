@@ -88,7 +88,7 @@
   /** Addresses that are a page of a section without being its tile. */
   /** The query shape the cockpit passes on to a screen it opens (its sanitizeToolQuery). */
   var HOST_QUERY = /^[A-Za-z0-9_.~%-]+=[A-Za-z0-9_.~%-]*(?:&[A-Za-z0-9_.~%-]+=[A-Za-z0-9_.~%-]*)*$/;
-  var ALIASES = { '/api/career-hunter': 'board', '/api/career-hunter/approvals': 'board', '/api/career-hunter/board': 'board', '/api/career-hunter/submissions': 'board' };
+  var ALIASES = { '/api/career-hunter': 'board', '/api/career-hunter/approvals': 'board', '/api/career-hunter/board': 'board', '/api/career-hunter/submissions': 'board', '/api/career-hunter/history-ui': 'board' };
   var ICONS = {
     home: '<path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>',
     search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/>',

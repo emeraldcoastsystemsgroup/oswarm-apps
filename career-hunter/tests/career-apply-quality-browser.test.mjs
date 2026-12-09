@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.16 (the quality plan of 2026-11-30, items 3 and 7), in Chromium at 1440x900 and 412x915, for made-up people (employers made up), the shipped pages and every Career call going to Career's real routes on a disposable store. Answers to review: four jobs at four employers paused on where the person heard of them, in four wordings, show as one card (the count says 1), with Also asked as listing the other three wordings and their own choices where they differ, every job listed with the words it was asked in, and What this question is about for each; choosing LinkedIn and Approve sends the other wordings with the answer, and the card says which took it and which list had no such choice. My jobs: How your applications went, above the jobs on Saved and on Didn't go through, says for today and the last 7 days the share submitted, the questions sent per job, the wrong answers caught, the Chrome hours per submission and why runs stopped, in words; Day by day lists each day; the fold is open on a computer and folded on a phone and remembers the person's choice. Nothing is wider than the screen, and every summary is a 44px target. Red on 1.80.15 (four cards, no panel).
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: How your applications went (#applyQuality) lives on Home (/api/career-hunter/home) under Where everything stands so My jobs stays uncluttered.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -73,6 +74,7 @@ async function open(sub, size, address, sent) {
     const req = route.request(), url = new URL(req.url()), p = url.pathname, json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (url.origin !== ORIGIN) return route.abort();
     if (p === `${API}/answers-to-review-ui`) return route.fulfill({ status: 200, contentType: 'text/html', body: readFileSync(join(tools, 'career-answers-review.html')) });
+    if (p === `${API}/home`) return route.fulfill({ status: 200, contentType: 'text/html', body: readFileSync(join(tools, 'career-home.html')) });
     if (p === `${API}/board-native`) return route.fulfill({ status: 200, contentType: 'text/html', body: readFileSync(join(tools, 'career-job-lists.html')) });
     const asset = p.match(/^\/api\/career-hunter\/static\/([\w.-]+)$/);
     if (asset && existsSync(join(tools, asset[1]))) return route.fulfill({ status: 200, contentType: asset[1].endsWith('.css') ? 'text/css' : 'application/javascript', body: readFileSync(join(tools, asset[1])) });
@@ -145,10 +147,14 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     } finally { await context.close(); }
   });
 
-  test(`${label}: How your applications went on My jobs says today and the last 7 days in words, folded on a phone`, async () => {
+  test(`${label}: How your applications went on Home says today and the last 7 days in words, folded on a phone, and stays off My jobs`, async () => {
     const sub = `hal-quality-${label}`;
     h.person(sub);
-    for (const address of [`${API}/board-native`, `${API}/board-native?view=didnt-go-through`]) {
+    const { page: boardPage, context: boardCtx } = await open(sub, size, `${API}/board-native`, []);
+    try {
+      assert.equal(await boardPage.locator('#applyQuality').count(), 0, 'quality metrics panel is kept off My jobs');
+    } finally { await boardCtx.close(); }
+    for (const address of [`${API}/home`]) {
       const sent = [], { page, context } = await open(sub, size, address, sent);
       try {
         const panel = page.locator('#applyQuality');

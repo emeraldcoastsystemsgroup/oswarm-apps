@@ -1,4 +1,6 @@
 /** CHANGE LOG
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: align Send download filename expectation with `<Company> - <ReqTag> - <Title> - <Document>.<ext>` when `ats_job_id` (`fiction-1` -> `Req-fiction-1`) is present.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: un-generated stuck preparation remains in Saved (?view=saved) with its stopped-job reason until documents generate.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: Send's résumé row also offers Autofill RTF (kind=parse&format=rtf), named <Company> - <Job title> - Job <id> - Resume (for upload).rtf: eight links.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Deliver the existing real-route browser answers through owned loopback HTTP so attachment requests save native files, retaining workflow settings and exact document assertions.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Drive saved-job preparation settings, review and automatic readiness through the shipped owner writer with disposable people/jobs and external-work tripwires.
@@ -164,10 +166,11 @@ test('unsafe or unreadable preference files never start work or undo an acknowle
  assert.equal((await f.call('GET','/application-workflow')).status,503);assert.equal((await save(f)).status,200);assert.equal(starts.length,n);assert.equal((await f.job()).json.job.favorite,true);
 });
 
-test('Getting ready shows the real writer’s stopped-job reason on the actual list',async()=>{
+test('Saved shows the real writer’s stopped-job reason while un-generated jobs stay out of Prepared',async()=>{
  const f=fixture();await settings(f,'automatic');refusal=true;try{await save(f);}finally{refusal=false;}
- const feed=await f.call('GET','/jobs?status=queue&current=1');assert.equal(feed.status,200);assert.equal(feed.json.jobs[0].preparation.state,'stuck');
- const {page,context}=await screen(f,{name:'career-job-lists.html'},'?view=queue');
+ assert.deepEqual((await f.call('GET','/jobs?status=queue&current=1')).json.jobs,[]);
+ const feed=await f.call('GET','/jobs?status=saved');assert.equal(feed.status,200);assert.equal(feed.json.jobs[0].preparation.state,'stuck');
+ const {page,context}=await screen(f,{name:'career-job-lists.html'},'?view=saved');
  try{await page.locator('.job-row').first().waitFor();assert.match(await page.locator('.job-row').first().innerText(),/could not start/i);}
  finally{await context.close();}
 });
@@ -186,7 +189,7 @@ test('Send offers the résumé and cover letter in Word, RTF and PDF and the pos
   await page.getByRole('button',{name:'Continue to send'}).click();
   await page.locator('#sendFiles').waitFor();
   const links=await page.locator('#sendFiles a[data-file]').evaluateAll(nodes=>nodes.map(node=>[node.dataset.file,node.getAttribute('href'),node.getAttribute('download')]));
-  const job=(await f.job()).json.job,base=`${job.company} - ${job.title} - Job 1 - `;
+  const job=(await f.job()).json.job,base=`${job.company} - Req-${job.ats_job_id} - ${job.title} - `;
   assert.equal(links.length,8,JSON.stringify(links));
   assert.deepEqual(links.find(([file])=>file==='parse:docx'),['parse:docx','/api/career-hunter/resume?id=1&kind=parse&format=docx',base+'Resume (for upload).docx'],'the résumé for upload forms (Word)');
   assert.deepEqual(links.find(([file])=>file==='parse:rtf'),['parse:rtf','/api/career-hunter/resume?id=1&kind=parse&format=rtf',base+'Resume (for upload).rtf'],'the résumé for upload forms (Autofill RTF)');

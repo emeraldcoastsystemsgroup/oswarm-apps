@@ -1,6 +1,8 @@
 # CHANGE LOG: 1 | maintainer@emeraldcoastsystemsgroup.com | Bind original-owner per-press evidence reads to career.read.
 # 41 | maintainer@emeraldcoastsystemsgroup.com | 1.80.34 (browser downloads inside the cockpit): bind GET /companies-admin/briefs/:id/download (one open repair brief as its file) to career.administer, as the list it comes from is; GET /worker-setup and /worker-setup/config (the caller's own worker registration and its configuration) to career.read and POST /worker-setup, /worker-setup/handed and /worker-setup/forget to career.change; bind GET /master-record/download (the caller's own data as its file) and GET /downloads/:token (a résumé file the caller's page handed over) to career.read, as GET /master-record is, and POST /downloads (keeping that file ten minutes in the caller's own folder) to career.change, as Career's other writes are. No new permission and no role change.
 # 42 | maintainer@emeraldcoastsystemsgroup.com | 1.81.2: bind POST /apply-contact to career.change so step 3 · Send saves missing or updated name/email onto career_db.json via the owner-scoped record edit and queues document regeneration.
+# 43 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: bind GET /history-ui to app.open, GET /history to career.read, and POST /history/archive and POST /history/sweep (owner Remove & Archive + 90-day file cleanup) to career.change. No new permission and no role change.
+# 44 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0 (lib/career-apply-verify-link.js): bind POST /apply-verify-link, the signed-in owner's Gmail lookup for an employer account-verification link on their own Workday posting or run, to career.change, as POST /apply-code and POST /jobs/updates/check are. No new permission and no role change.
 # 40 | maintainer@emeraldcoastsystemsgroup.com | 1.80.32 (CAR-6 part 2): bind POST /recruiter-find (Find recruiters now, and the weekly career-recruiter-find schedule's step, which adds to the caller's own list) to career.change, as POST /recruiter-import is. No new permission and no role change.
 # 39 | maintainer@emeraldcoastsystemsgroup.com | 1.80.31 (CAR-6 part 1): bind GET /recruiter-outreach, the caller's own note settings and résumé link check, to career.read; POST /recruiter-outreach (save the two note settings), POST /recruiter-outreach/check (check the caller's own résumé link) and POST /recruiters/:id/intro (write or keep the note on the caller's own entry) to career.change, as their neighbours are.
 # 38 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27 (plan 2026-12-01 sections 4.1 and 4.2): bind GET /recruiter-leads, the caller's own read of the recruiter messages the mail check filed, to career.read; POST /recruiter-leads/:id (add one to the caller's list or set it aside) and POST /recruiter-import-linkedin (the caller's own LinkedIn export's messages file into their list) to career.change, as their neighbours are.
@@ -151,10 +153,15 @@ bindings:
     - { id: saved-answers-ui, method: GET, path: /saved-answers-ui, allOf: [app.open] }
     - { id: saved-answers-read, method: GET, path: /saved-answers, allOf: [career.read] }
     - { id: saved-answers-write, method: POST, path: /saved-answers, allOf: [career.change] }
+    - { id: history-ui, method: GET, path: /history-ui, allOf: [app.open] }
+    - { id: history-read, method: GET, path: /history, allOf: [career.read] }
+    - { id: history-archive, method: POST, path: /history/archive, allOf: [career.change] }
+    - { id: history-sweep, method: POST, path: /history/sweep, allOf: [career.change] }
     - { id: apply-contact, method: POST, path: /apply-contact, allOf: [career.change] }
     - { id: application-mail-check, method: POST, path: /jobs/updates/check, allOf: [career.change] }
     - { id: application-mail-resolve, method: POST, path: /jobs/updates/resolve, allOf: [career.change] }
     - { id: apply-code, method: POST, path: /apply-code, allOf: [career.change] }
+    - { id: apply-verify-link, method: POST, path: /apply-verify-link, allOf: [career.change] }
     - { id: apply-settle, method: POST, path: /apply-settle, allOf: [career.change] }
     # Surfaces (career-surface-routes, career-profile-studio-routes): the app's own pages and assets.
     - { id: board-native, method: GET, path: /board-native, allOf: [app.open] }

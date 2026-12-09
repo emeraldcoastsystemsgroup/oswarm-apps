@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: add `generationStatusMap(dir)` and `decorateGenerationStatus(job, receipt, rqMap)` so `GET /jobs` and `GET /jobs/:id` expose live background generation/queue state, queue position, and start timestamps for the Saved in-progress icon and application progress view.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-REGEN (Roger, 2026-11-21: 200 applications by Monday, and 251 open jobs whose documents were made before this week's fixes: one copy of each role, the years truth, the résumé for upload forms): Generate again's queue, regenerate-queue.json in the person's own store beside board-state.json, so it survives a reload and a kernel restart. One entry per job, in his order, at most 300 in one run; each entry is In line, Starting, Writing now, Done, Failed (with its reason in words) or Skipped. Which open jobs have older documents: a packet made by an earlier Career (application.json's career_version below this manifest's version, or none) or without Resume_Parse.docx. Every change is under one lock file, so a second tab, the background job and a retry never start a job twice.
  */
 'use strict';
@@ -143,4 +144,45 @@ function olderJobs(dir,rows,held){
  }
  return out.sort((a,b)=>(b.match??-1)-(a.match??-1)||a.id-b.id);
 }
-module.exports={FILE,MOST,CLOSED,RegenerateError,fail,iso,words,read,write,remove,locked,open,publicQueue,end,careerVersion,older,whyOlder,packetFolders,olderJobs};
+function generationStatusMap(dir){
+ const map=new Map();
+ let state=null;
+ try{state=read(dir);}catch{return map;}
+ if(!state||['done','stopped'].includes(state.state))return map;
+ const active=open(state),total=active.length;
+ active.forEach((entry,idx)=>{
+  map.set(Number(entry.postingId),{
+   active:true,
+   state:entry.state==='queued'?'queued':'generating',
+   startedAt:entry.startedAt||state.createdAt||null,
+   queuedAt:state.createdAt||null,
+   position:idx+1,
+   total,
+   requestId:Array.isArray(entry.requestIds)&&entry.requestIds.length?entry.requestIds.at(-1):null,
+  });
+ });
+ return map;
+}
+function decorateGenerationStatus(job,receipt,rqMap){
+ const id=Number(job?.id),rec=receipt||job?.board||{},draft=rec.generationDraft||null;
+ const draftRunning=draft?.state==='requested'&&!(rec.requestId===draft.requestId&&rec.completedAt);
+ const phaseRunning=rec.phase==='generating'||rec.phase==='scoring';
+ const rq=rqMap instanceof Map?rqMap.get(id):null;
+ if(draftRunning||phaseRunning){
+  return {
+   ...job,
+   generation_status:{
+    active:true,
+    state:rec.phase==='scoring'||draft?.documents===false?'scoring':'generating',
+    startedAt:draft?.requestedAt||rq?.startedAt||rec.updatedAt||rec.workflowEnteredAt||null,
+    queuedAt:rq?.queuedAt||draft?.requestedAt||null,
+    position:rq?.position||1,
+    total:rq?.total||1,
+    requestId:draft?.requestId||rec.requestId||rq?.requestId||null,
+   },
+  };
+ }
+ if(rq)return {...job,generation_status:rq};
+ return job;
+}
+module.exports={FILE,MOST,CLOSED,RegenerateError,fail,iso,words,read,write,remove,locked,open,publicQueue,end,careerVersion,older,whyOlder,packetFolders,olderJobs,generationStatusMap,decorateGenerationStatus};

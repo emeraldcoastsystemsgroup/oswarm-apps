@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 31 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: support `options.documents` on `openApplication()` (`?documents=1`) so opening a completed/submitted application from Table view expands its read-only Submitted documents preview immediately.
  * 23 | maintainer@emeraldcoastsystemsgroup.com | 1.69.0: a link that names the Mobile screen (career-mobile) opens the Job Board on New matches (?view=matches), where its swipe deck is the phone layout now; it opened the board on Saved. Guard: tests/career-match-deck-page.test.mjs.
  * 21 | maintainer@emeraldcoastsystemsgroup.com | 1.68.6 (Roger, 2026-11-16, Torch Technologies on My jobs): detailsNeeded(job) is also false once the job has a description (the posting sheet read it from the employer's posting, or the person pasted one); a job with no description reads as before. A list row carries no description, so rows are unchanged. Guard: tests/career-job-details-sheet-browser.test.mjs.
  * 22 | maintainer@emeraldcoastsystemsgroup.com | 1.68.20: qualify member tool names (`career-hunter--<tool>`) inside the native experience shell when hosted under the intelligent-career group (iframe data-hosted-app, parent ?app=intelligent-career, or CareerFrame cache) even when parent.document has no legacy [data-view] ribbon nodes, and navigate directly inside #tool-frame when carrying query params so post-edit return to 2 · Review documents never lands on My jobs or fails silently.
@@ -24,6 +25,9 @@
  * 15 | maintainer@emeraldcoastsystemsgroup.com | Save acknowledges only its favorite write; fit checks and document preparation stay explicit existing actions.
  * 24 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-CONCURRENT (Roger, 2026-11-25: "when im batch running resumes and trying to look for jobs i cant post them .. hit save... ect.."): batch.promote and batch.prepare are promote and prepare sent as batch work (careerBatch), for My jobs' bulk queue: tools/career-pending-writes.js makes a person's own Save, status and Generate wait while a résumé is written and save by themselves, and batch work keeps its own waiting instead. Prepare application's 15-second deadline for an unanswered promotion stops once the door says the promotion is waiting to save (careerWaiting), so a promotion pressed during a résumé lands instead of being cancelled. Guard: tests/career-concurrent-writes.test.mjs.
  * 25 | maintainer@emeraldcoastsystemsgroup.com | A résumé the packet writer refused because it did not match the person's record (reason resume_record_mismatch, the engine's role_truth check) says so and what to do: "The résumé Career wrote did not match your record, so Career did not save it. Use Regenerate to write it again."
+ * 30 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: add `markGenerating`, `clearGenerating`, `activeGeneration(id, job)`, and `formatDuration(startedAt, nowMs)` so Saved rows and the application screen display live background generation state and elapsed duration seamlessly across tabs.
+ * 29 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: add coalescing batch queue on `archive(ids, outcome)` so rapid delete clicks coalesce without dropping or stalling, add `regenerateOne(id)` for 1-click document regeneration preserving personal-project / Other experience choices (falling back to `/regenerate` queue if a generation is already running), forward `fetchInit` on `prepare()` for `careerWaiting` async handoff, and add `hasPendingGenerate(id)`.
+ * 28 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: add `markApplied(id)` helper on `CareerJobActions` (and `batch.markApplied`) so Table, List, and Failed views can mark any job submitted in one click.
  * 27 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: add `pin(id, value)` helper on `CareerJobActions` to pin or unpin jobs to the top of lists across status changes via `POST /jobs/:id/status`.
  * 26 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.38 (see career-job-lists.js 36): openApplication takes options.fill, carried to the job's page as fill=1, for the Fill it in on my Chrome button of a row on My jobs. The page opens the approval of the exact packet only when nothing holds it, and starts nothing.
  */
@@ -42,8 +46,123 @@
   function requestId(){return typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2);}
   async function favorite(id,value){return post('/api/career-hunter/jobs/'+id+'/status',{favorite:value});}
   async function pin(id,value=true){return post('/api/career-hunter/jobs/'+id+'/status',{pinned:Boolean(value)});}
-  async function prepare(id,documents,options){return post('/api/career-hunter/jobs/'+id+'/generate',
-    {documents,requestId:requestId(),...(options||{})});}
+  async function markApplied(id){return post('/api/career-hunter/jobs/'+id+'/status',{status:'applied'});}
+  let archiveInFlight=false,archiveWaiters=[];
+  function drainArchiveQueue(){
+    if(archiveInFlight||!archiveWaiters.length)return;
+    archiveInFlight=true;
+    const batch=archiveWaiters;archiveWaiters=[];
+    const byOutcome=new Map();
+    for(const item of batch){
+      const key=item.outcome||'';
+      if(!byOutcome.has(key))byOutcome.set(key,{ids:new Set(),waiters:[]});
+      const bucket=byOutcome.get(key);
+      for(const id of item.ids)bucket.ids.add(id);
+      bucket.waiters.push(item);
+    }
+    (async()=>{
+      for(const [outcome,bucket] of byOutcome){
+        try{
+          const res=await post('/api/career-hunter/history/archive',{postingIds:[...bucket.ids],...(outcome?{outcome}:{})});
+          for(const w of bucket.waiters)w.resolve(res);
+        }catch(err){
+          for(const w of bucket.waiters)w.reject(err);
+        }
+      }
+    })().finally(()=>{archiveInFlight=false;drainArchiveQueue();});
+  }
+  function archive(ids,outcome=''){
+    const postingIds=(Array.isArray(ids)?ids:[ids]).map(Number).filter(n=>Number.isSafeInteger(n)&&n>0);
+    if(!postingIds.length)return Promise.resolve({ok:true,archived:0});
+    return new Promise((resolve,reject)=>{
+      archiveWaiters.push({ids:postingIds,outcome:outcome||'',resolve,reject});
+      drainArchiveQueue();
+    });
+  }
+  const ACTIVE_GEN_PREFIX='career-active-gen:v1:',ACTIVE_GEN_TTL=30*60*1000;
+  function markGenerating(id,info={}){
+    try{
+      const st=root.localStorage;if(!st)return;
+      const key=ACTIVE_GEN_PREFIX+Number(id),prev=JSON.parse(st.getItem(key)||'null');
+      const prevAt=prev&&Date.now()-Date.parse(prev.startedAt||'')<ACTIVE_GEN_TTL?prev.startedAt:null;
+      st.setItem(key,JSON.stringify({startedAt:info.startedAt||prevAt||new Date().toISOString(),state:info.state||'generating',requestId:info.requestId||prev?.requestId||null}));
+    }catch(_){}
+  }
+  function clearGenerating(id){try{root.localStorage?.removeItem(ACTIVE_GEN_PREFIX+Number(id));}catch(_){}}
+  function pendingGenerateEntry(id){
+    try{
+      const st=root.localStorage;if(!st)return null;
+      const target='/api/career-hunter/jobs/'+Number(id)+'/generate',now=Date.now();
+      for(let i=0;i<st.length;i+=1){
+        const k=st.key(i);if(!k||!k.startsWith('career-pending-write:v1:'))continue;
+        const entry=JSON.parse(st.getItem(k)||'null');
+        if(entry&&entry.url===target&&now-Number(entry.at||0)<ACTIVE_GEN_TTL)return entry;
+      }
+    }catch(_){}
+    return null;
+  }
+  function hasPendingGenerate(id){return Boolean(pendingGenerateEntry(id));}
+  function activeGeneration(id,job){
+    const num=Number(id??job?.id);if(!Number.isSafeInteger(num)||num<=0)return null;
+    const srv=job?.generation_status;
+    if(srv?.active)return srv;
+    const board=job?.board||{},draft=board.generationDraft||{};
+    if(draft.state==='requested'&&!(board.requestId===draft.requestId&&board.completedAt)){
+      return {active:true,state:draft.documents===false?'scoring':'generating',startedAt:draft.requestedAt||board.updatedAt||null,requestId:draft.requestId||null};
+    }
+    const pending=pendingGenerateEntry(num);
+    if(pending)return {active:true,state:'queued',startedAt:new Date(Number(pending.at)||Date.now()).toISOString()};
+    try{
+      const raw=JSON.parse(root.localStorage?.getItem(ACTIVE_GEN_PREFIX+num)||'null');
+      if(raw&&raw.startedAt){
+        const age=Date.now()-Date.parse(raw.startedAt);
+        if(!(age>=0&&age<ACTIVE_GEN_TTL)||(board.phase==='failed'&&board.completedAt&&Date.parse(board.completedAt)>=Date.parse(raw.startedAt))||(board.phase==='ready'&&board.completedAt&&Date.parse(board.completedAt)>=Date.parse(raw.startedAt))){
+          clearGenerating(num);return null;
+        }
+        return {active:true,state:raw.state||'generating',startedAt:raw.startedAt,requestId:raw.requestId||null};
+      }
+    }catch(_){}
+    return null;
+  }
+  function formatDuration(startedAt,nowMs=Date.now()){
+    const ms=typeof startedAt==='number'?startedAt:Date.parse(String(startedAt||''));
+    if(!Number.isFinite(ms))return '';
+    const sec=Math.max(0,Math.floor((nowMs-ms)/1000)),m=Math.floor(sec/60),s=sec%60;
+    return m>0?`${m}m ${String(s).padStart(2,'0')}s`:`${s}s`;
+  }
+  async function regenerateOne(id){
+    const reqId=requestId(),startedAt=new Date().toISOString();
+    markGenerating(id,{startedAt,state:'generating',requestId:reqId});
+    try{
+      const out=await post('/api/career-hunter/jobs/'+id+'/generate',{documents:true,useSavedTailoring:true,requestId:reqId});
+      markGenerating(id,{startedAt,state:out?.status==='queued'?'queued':'generating',requestId:out?.requestId||reqId});
+      return out;
+    }catch(error){
+      if(!error.careerRunInProgress){clearGenerating(id);throw error;}
+      const queued=await post('/api/career-hunter/regenerate',{jobs:[Number(id)],confirmed:true});
+      markGenerating(id,{startedAt,state:'queued',requestId:reqId});
+      try{
+        const sRes=await fetch('/api/v1/agent/schedules',{cache:'no-store'});
+        if(sRes.ok){
+          const sched=((await sRes.json()).schedules||[]).find(s=>s.app==='career-hunter'&&s.name==='career-regenerate');
+          if(sched?.id&&sched.status!=='active')await fetch('/api/v1/agent/schedules/'+encodeURIComponent(sched.id)+'/activate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({class:'person',configuration:{timeoutMs:60000}})});
+        }
+      }catch(_){/* schedule optional */}
+      if(typeof root.dispatchEvent==='function'&&typeof CustomEvent==='function'){
+        root.dispatchEvent(new CustomEvent('career-regenerate',{detail:{queue:queued.queue}}));
+      }
+      return {ok:true,status:'queued',queue:queued.queue};
+    }
+  }
+  async function prepare(id,documents,options,fetchInit){
+    const reqId=requestId(),startedAt=new Date().toISOString();
+    if(documents!==false)markGenerating(id,{startedAt,state:'generating',requestId:reqId});
+    try{
+      const out=await post('/api/career-hunter/jobs/'+id+'/generate',{documents,requestId:reqId,...(options||{})},fetchInit);
+      if(documents!==false)markGenerating(id,{startedAt,state:out?.status==='queued'?'queued':'generating',requestId:out?.requestId||reqId});
+      return out;
+    }catch(err){if(documents!==false&&!err?.careerRunInProgress)clearGenerating(id);throw err;}
+  }
   async function save(id){
     await favorite(id,true);
     return {saved:true};
@@ -126,7 +245,7 @@
         const response=await fetch('/api/career-hunter/jobs/'+id);
         if(!response.ok)throw new Error('HTTP '+response.status);
         const {job}=await response.json();
-        if(job?.board?.requestId===idempotency&&job.board.completedAt){stopped=true;update(job);return;}
+        if(job?.board?.requestId===idempotency&&job.board.completedAt){stopped=true;clearGenerating(id);update(job);return;}
       }catch(_){/* A read hiccup cannot turn queued work into a completed job. */}
       if(++attempts>=120){stopped=true;update(null);return;}
       timer=setTimeout(tick,3000);
@@ -159,7 +278,7 @@
     if(reason==='model_identity_unavailable')return 'The scoring configuration could not be verified. Retry when the Career service is available.';
     if(reason==='model_identity_mismatch')return 'The scoring model changed during this request. Please retry to use the current configuration.';
     return ({profile_too_large_for_scoring:'The saved career profile is too large for one scoring request. Preparation stopped without changing your profile.',job_details_unavailable:DETAILS_NEEDED,job_details_needed:DETAILS_NEEDED,pasted_details_invalid:'The pasted job description was not used. Paste between 200 and 20,000 characters of the job description.',job_context_too_large:'The employer description is too large to prepare in one request. Open the original posting to review it.',job_context_unavailable:'Saved employer details could not be verified. Open the original posting and retry.',job_context_limit_reached:'Saved job detail storage is full. Older details expire automatically; please try again later.',resume_required:'Upload your résumé to prepare this application.',posting_not_found:'This posting is no longer available.',score_unavailable:'Scoring is unavailable. Please retry.',already_submitted:'This application is already submitted.',renderer_unavailable:'This server cannot make PDF documents right now. It is a fault on the server, not something you can change: tell whoever runs it, and try again once it is fixed.'})[reason]||'Could not prepare the documents. Please retry.';}
-  function openApplication(id,tracked=false,step,options){const query=new URLSearchParams({view:tracked?'status':'queue',application:String(id)});if(step)query.set('step',step);if(options?.fill)query.set('fill','1');return navigate(tracked?'career-application-status':'career-submissions','/api/career-hunter/board-native?'+query,options);}
+  function openApplication(id,tracked=false,step,options){const query=new URLSearchParams({view:tracked?'status':'queue',application:String(id)});if(step)query.set('step',step);if(options?.fill)query.set('fill','1');if(options?.documents)query.set('documents','1');return navigate(tracked?'career-application-status':'career-submissions','/api/career-hunter/board-native?'+query,options);}
   const ANNOUNCE_KEY='career-move-line',ANNOUNCE_MS=20000;
   /** Keep one line about a job that just moved for the page this press is about to open. */
   function announce(text){try{if(text)root.sessionStorage.setItem(ANNOUNCE_KEY,JSON.stringify({text:String(text),at:Date.now()}));}catch(_){/* the move happened; only its line is lost */}}
@@ -184,6 +303,8 @@
   /** Promote and prepare as batch work: the queue that sends them waits on its own while Career is busy (career-bulk-queue.js). */
   const batch={promote:(id)=>promote(id,{careerBatch:true}),
     pin:(id,value=true)=>post('/api/career-hunter/jobs/'+id+'/status',{pinned:Boolean(value)},{careerBatch:true}),
+    markApplied:(id)=>post('/api/career-hunter/jobs/'+id+'/status',{status:'applied'},{careerBatch:true}),
+    archive:(ids,outcome='')=>post('/api/career-hunter/history/archive',{postingIds:(Array.isArray(ids)?ids:[ids]).map(Number),...(outcome?{outcome}:{})},{careerBatch:true}),
     prepare:(id,documents,options)=>post('/api/career-hunter/jobs/'+id+'/generate',{documents,requestId:requestId(),...(options||{})},{careerBatch:true})};
-  root.CareerJobActions={favorite,pin,prepare,save,promote,preparation,navigate,openApplication,poll,monitor,message,announce,announced,employerUrl,detailsNeeded,DETAILS_NEEDED,batch};
+  root.CareerJobActions={favorite,pin,markApplied,archive,regenerateOne,prepare,markGenerating,clearGenerating,activeGeneration,formatDuration,hasPendingGenerate,save,promote,preparation,navigate,openApplication,poll,monitor,message,announce,announced,employerUrl,detailsNeeded,DETAILS_NEEDED,batch};
 })(typeof window==='undefined'?globalThis:window);

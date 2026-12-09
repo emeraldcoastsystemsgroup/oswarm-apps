@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 5 | maintainer@emeraldcoastsystemsgroup.com | The smart build (design apply-smart-design-2026-11-26, 2.0): the approval sheet says what Career does by itself on these sites, one sentence for each of his five switches and that a check is always his, naming no one site's senders.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: update Submit with Chrome and Regenerate résumé (N) bulk-bar and approval dialog labels.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-REGEN: the List's bar also offers Generate again (3), the three selected jobs that have documents (tools/career-jobs-table.js 5); Fill in several on my Chrome is still its filled button.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Store gate (Career 1.74.0): a queue read that fails is never written into My jobs' status line (it replaced New matches' Saved: after a swipe in the gate's match-deck case), and New matches does not read the queue at all. Red before the fix: the status line said the read's error.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | The Table too: select all there, Fill in several on my Chrome is the bar's filled button; a job whose approval ended while it waited says so and Approve again (1) approves it again on its own sheet and puts it back in the queue.
@@ -121,9 +122,9 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       await page.locator('[data-job-id="11"] [data-select]').waitFor();
       for (const id of [7, 8, 9, 11]) await press(size, page.locator(`[data-job-id="${id}"] [data-select]`));
       await page.locator('#bulkBar').getByText('4 selected').waitFor();
-      assert.deepEqual(await page.locator('#bulkBar .jt-actions button').allInnerTexts(), ['Fill in several on my Chrome', 'Generate again (3)'], 'the List offers these two (Generate again counts the three with documents)');
-      await press(size, page.getByRole('button', { name: 'Fill in several on my Chrome' }));
-      const sheet = page.getByRole('dialog', { name: 'Fill in 3 jobs on my Chrome?' });
+      assert.deepEqual(await page.locator('#bulkBar .jt-actions button').allInnerTexts(), ['Submit with Chrome', 'Regenerate résumé (3)'], 'the List offers these two (Regenerate résumé counts the three with documents)');
+      await press(size, page.locator('#bulkBar').getByRole('button', { name: 'Submit with Chrome' }));
+      const sheet = page.getByRole('dialog', { name: 'Submit 3 jobs with Chrome?' });
       await sheet.waitFor();
       const items = await sheet.locator('.ab-job').allInnerTexts();
       assert.equal(items.length, 3);
@@ -208,9 +209,9 @@ test('the Table: Fill in several on my Chrome is the bar’s filled button, and 
     await page.locator('#jobsTable [data-id="9"]').waitFor();
     await page.locator('#jtAll').check();
     await page.locator('#bulkBar').getByText('4 selected').waitFor();
-    assert.deepEqual(await page.locator('#bulkBar .jt-actions .ck-primary').allInnerTexts(), ['Fill in several on my Chrome'], 'the filled button of Getting ready');
-    await page.locator('#bulkBar').getByRole('button', { name: 'Fill in several on my Chrome' }).click();
-    const sheet = page.getByRole('dialog', { name: 'Fill in 3 jobs on my Chrome?' });
+    assert.deepEqual(await page.locator('#bulkBar .jt-actions .ck-primary').allInnerTexts(), ['Submit with Chrome'], 'the filled button of Prepared');
+    await page.locator('#bulkBar').getByRole('button', { name: 'Submit with Chrome' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Submit 3 jobs with Chrome?' });
     await sheet.getByRole('button', { name: 'Approve and start 3' }).click();
     await panel(page).locator('[data-ab-job="9"]').waitFor();
     const file = join(dir, 'apply-runs.json'), stored = JSON.parse(readFileSync(file, 'utf8'));
@@ -222,7 +223,7 @@ test('the Table: Fill in several on my Chrome is the bar’s filled button, and 
     assert.match(await panel(page).locator('[data-ab-job="8"]').innerText(), /Your approval of this job ended \(an approval lasts 24 hours\)\. Approve it again to fill it in\./);
     assert.equal(workOf(dir, 8), undefined, 'the expired job never started');
     await panel(page).getByRole('button', { name: 'Approve again (1)' }).click();
-    const again = page.getByRole('dialog', { name: 'Fill in 1 job on my Chrome?' });
+    const again = page.getByRole('dialog', { name: 'Submit 1 job with Chrome?' });
     await again.getByRole('button', { name: 'Approve and start 1' }).click();
     assert.ok(await until(page, async () => (await state(page, 8)) === 'waiting'), 'approved again, it waits for the job on the computer');
     assert.ok(await fits(page), 'nothing is wider than the screen');

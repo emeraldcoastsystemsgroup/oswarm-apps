@@ -253,7 +253,7 @@ function readPostingSignal(openUserDb, userSub, postingId) {
   try {
     try {
       return db.prepare(
-        `SELECT s.status, s.generated_at, s.resume_path, s.cover_path, p.title, c.name AS company
+        `SELECT s.status, s.generated_at, s.resume_path, s.cover_path, p.title, p.ats_job_id, p.url, c.name AS company
            FROM user_signals s
            LEFT JOIN corpus.postings_corpus p ON p.id = s.posting_id
            LEFT JOIN corpus.companies c ON c.id = p.company_id
@@ -291,15 +291,15 @@ function serveUpdatedCoverIfNeeded({ req, res, userSub, postingId, resolved, use
     const rawFamily = typeof req.query.family === 'string' && req.query.family.trim() ? req.query.family.trim() : '';
     const family = rawFamily ? docxExport.normalizeFamily(rawFamily) : null;
     if (!format || (rawFamily && !family)) return false;
-    const meta = docxExport.packetMeta(packetDir);
+    const meta = docxExport.packetMeta(packetDir, { postingId, company: row?.company, ats_job_id: row?.ats_job_id, url: row?.url });
     const sibling = (!family || family === meta.family)
       ? (format === 'pdf' ? resolved : docxExport.siblingArtifactPath(resolved, format))
       : null;
     if (!stale && sibling && readPlain(sibling)) return false;
     const ensured = ensureCurrentCoverLetter({ folder: packetDir, row, receipt, family: family || meta.family || '', persist: false });
     res.setHeader('Content-Type', docxExport.MIME_BY_FORMAT[format]);
-    if (format !== 'pdf' || family) {
-      const fname = docxExport.safeFilename([meta.name, meta.company, 'Cover_Letter'].filter(Boolean).join('_'), format);
+    if (format !== 'pdf' || family || typeof req.query.format === 'string') {
+      const fname = docxExport.packetFilename ? docxExport.packetFilename(meta, 'Cover_Letter', format) : docxExport.safeFilename([meta.company, meta.reqTag, meta.name, 'Cover_Letter'].filter(Boolean).join('_'), format);
       res.setHeader('Content-Disposition', `attachment; filename="${fname}"`);
     }
     res.send(ensured[format]);

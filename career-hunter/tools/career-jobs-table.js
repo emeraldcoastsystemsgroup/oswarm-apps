@@ -1,4 +1,8 @@
 /** CHANGE LOG
+ * 14 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: add super-slim sortable 3-icon `Status` column (`!` Issue, `⚠` Warning, `✓` Complete), default Prepared Table view to Status order so failed attempts lead, replace verbose multi-line date prose in Table cells with compact `Saved` / `Prepared` / `Submitted` short dates (keeping full details in `title` tooltips), and wire Complete rows to gray out in place while keeping view-only document review (`?documents=1` in Applications) one click away.
+ * 13 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: default New matches Table view to Date posted (newest first), add explicit Sort selector (`#jtSortBar`) in the table filter bar and sync `#sort` in "Sort and filter", hide finished-only status clutter in `#bulkProgress`, and show specific action labels + companies instead of vague "Other changes".
+ * 12 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: add desktop Table view on New matches (`STAGE_ACTIONS.matches` with Posted column, Min match filter, and compact single-line 📌 / Save / Open / Dismiss icons + bulk Save selected), replace the `Open` word button with a single-line icon button across Table rows, and swap to an animated In-Progress spinner icon (`data-in-progress="true"`) whenever background generation is running or queued.
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: unify bulk/row actions (`Submit with Chrome`, `Submit with Orbit`, `Mark as submitted`, and mutually exclusive `Prepare résumé` vs `Regenerate résumé`), rename `Getting ready` -> `Prepared`, remove duplicate Stage filter, and render compact single-line `📌` icon pins.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-CONCURRENT (Roger, 2026-11-25: "when im batch running resumes and trying to look for jobs i cant post them .. hit save... ect.."): the bulk queue's own writes are batch work (careerBatch, and CareerJobActions.batch for promote and prepare), and it is told how many of the person's changes are waiting to save (tools/career-pending-writes.js), so it starts no preparation until they have. Guard: tests/career-concurrent-writes.test.mjs.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-REGEN (Roger, 2026-11-21: 200 applications by Monday; his open jobs need new documents): Generate again (N), a bulk action of Saved and Getting ready in the Table and the List, where N counts the selected jobs that have documents and are not applied or removed; it hands them to tools/career-regenerate.js, which asks once and queues them in his store. The List's rows of those stages can now always be selected (Generate again needs no computer); its bar offers Fill in several on my Chrome (while offered) and Generate again. Guard: tests/career-regenerate-browser.test.mjs.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Lane APPLY-BATCH (Roger, 2026-11-21: "i really need to be able to post 200 resumes by monday"): Fill in several on my Chrome, the bulk action of Saved and Getting ready when his Job Apply computer reports browser-apply (the filled button of Getting ready). It hands every selected job to tools/career-apply-batch.js, whose approval sheet says which still need documents and offers Prepare them (this table's own Prepare applications for those jobs). The List can select too: while the action is offered, each List row of those stages has the same checkbox (the page draws it, CareerJobsTable.picks), the selection is this module's, and the List's bar offers only Fill in several on my Chrome.
@@ -16,31 +20,50 @@
   const DONE = new Set(['applied', 'interview', 'offer', 'rejected']), READY = new Set(['promoted', 'generated', 'deferred']);
   const DETAIL_FAILURES = new Set(['job_details_unavailable', 'job_context_unavailable']);
   /** The stages a job can be in, in the order a job moves, as a person reads them. */
-  const STAGE_ORDER = ['Saved', 'Getting ready', 'Applied', 'Interviewing', 'Offer', 'Closed', 'Removed'];
+  const STAGE_ORDER = ['Saved', 'Prepared', 'Applied', 'Interviewing', 'Offer', 'Closed', 'Removed'];
   const STATUS_STAGE = { applied: 'Applied', interview: 'Interviewing', offer: 'Offer', rejected: 'Closed', dismissed: 'Removed' };
   /** Moves a job can make, the body its own page or row sends, and the word for it done. */
   const MOVES = {
-    queue: { label: 'Getting ready', body: { status: 'promoted', favorite: true }, done: 'Moved to Getting ready' },
+    queue: { label: 'Prepared', body: { status: 'promoted', favorite: true }, done: 'Moved to Prepared' },
     interview: { label: 'Interviewing', body: { status: 'interview' }, done: 'Moved to Interviewing' },
     offer: { label: 'Offer', body: { status: 'offer' }, done: 'Moved to Offer' },
     rejected: { label: 'Closed', body: { status: 'rejected' }, done: 'Moved to Closed' },
   };
   /** Each stage's bulk actions; the first named is the stage's filled button. */
   const STAGE_ACTIONS = {
-    saved: { buttons: ['prepare', 'fill', 'regenerate', 'remove'], moves: ['queue'] }, queue: { buttons: ['fill', 'send', 'prepare', 'regenerate', 'remove'], moves: [] },
-    dismissed: { buttons: ['putback', 'prepare'], moves: [] }, status: { buttons: [], moves: ['interview', 'offer', 'rejected'] },
-    interview: { buttons: [], moves: ['offer', 'rejected'] }, offer: { buttons: [], moves: ['interview', 'rejected'] },
-    closed: { buttons: [], moves: ['interview', 'offer'] },
+    matches: { buttons: ['save', 'prepare', 'remove'], moves: [] },
+    saved: { buttons: ['prepare', 'fill', 'send', 'markApplied', 'regenerate', 'remove', 'archive'], moves: [] },
+    queue: { buttons: ['fill', 'send', 'markApplied', 'prepare', 'regenerate', 'remove', 'archive'], moves: [] },
+    dismissed: { buttons: ['putback', 'prepare', 'archive'], moves: [] }, status: { buttons: ['archive'], moves: ['interview', 'offer', 'rejected'] },
+    interview: { buttons: ['archive'], moves: ['offer', 'rejected'] }, offer: { buttons: ['archive'], moves: ['interview', 'rejected'] },
+    closed: { buttons: ['archive'], moves: ['interview', 'offer'] },
   };
-  const LABELS = { prepare: 'Prepare applications', remove: 'Remove', putback: 'Put back in Saved', send: 'Send from my computer', fill: 'Fill in several on my Chrome', regenerate: 'Generate again', pin: 'Pin to top', unpin: 'Unpin' };
+  const LABELS = { save: 'Save selected', prepare: 'Prepare applications', remove: 'Remove', archive: 'Remove & archive', putback: 'Put back in Saved', send: 'Submit with Orbit', fill: 'Submit with Chrome', markApplied: 'Mark as submitted', regenerate: 'Regenerate résumé', pin: 'Pin', unpin: 'Unpin' };
   /** The stages whose List rows can be selected, for Fill in several on my Chrome and Generate again. */
   const LIST_PICKS = new Set(['saved', 'queue']);
   const MILES = [10, 25, 50, 100], PER = 300, MOST = 2000;
-  const COLUMNS = [['company', 'Company'], ['title', 'Title'], ['location', 'Location'], ['match', 'Match'], ['stage', 'Stage'], ['saved', 'Saved'], ['prepared', 'Prepared'], ['resume', 'Résumé']];
+  const APPLICATIONS_STAGES = new Set(['status', 'interview', 'offer', 'closed']);
+  const BASE_COLUMNS = [['status', 'Status'], ['company', 'Company'], ['title', 'Title'], ['location', 'Location'], ['match', 'Match'], ['saved', 'Saved']];
+  const MATCH_COLUMNS = [['company', 'Company'], ['title', 'Title'], ['location', 'Location'], ['match', 'Match'], ['posted', 'Posted']];
+  const isMatchesStage = () => Boolean(S.deps && S.deps.stage === 'matches');
+  const isApplicationsStage = () => Boolean(S.deps && APPLICATIONS_STAGES.has(S.deps.stage));
+  const tableAllowed = () => Boolean(S.deps && STAGE_ACTIONS[S.deps.stage] && !(S.deps.stage === 'matches' && phone.matches));
+  function showPreparedColumn(rows) {
+    const st = S.deps && S.deps.stage;
+    if (st === 'matches') return false;
+    if (st && st !== 'saved' && st !== 'dismissed') return true;
+    return (rows || S.rows).some((job) => Boolean(job.has_resume || job.prepared_at || job.resume_generated_at || job.generated_at || (root.CareerJobActions?.activeGeneration?.(job.id, job)?.active) || (S.queue && S.queue.latest(job.id))));
+  }
+  function activeColumns(rows) {
+    if (isMatchesStage()) return MATCH_COLUMNS;
+    const cols = showPreparedColumn(rows) ? [...BASE_COLUMNS, ['prepared', 'Prepared']] : [...BASE_COLUMNS];
+    if (isApplicationsStage()) cols.push(['submitted', 'Submitted']);
+    return cols;
+  }
   const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (id) => root.document.getElementById(id);
   const S = { deps: null, layout: 'list', rows: [], selected: new Set(), anchor: null, sort: { key: 'match', dir: -1 },
-    filter: { within: '', resume: '', stage: '' }, home: null, epoch: 0, queue: null, error: '', loading: false, reloadTimer: null, ended: new Set(), computer: null, fill: false, availability: null, shift: false, busy: false };
+    filter: { within: '', resume: '', stage: '', attempt: '', minMatch: '', days: '' }, home: null, epoch: 0, queue: null, error: '', loading: false, reloadTimer: null, genPollTimer: null, ended: new Set(), computer: null, fill: false, availability: null, shift: false, busy: false };
   const phone = typeof root.matchMedia === 'function' ? root.matchMedia('(max-width: 640px)') : { matches: false, addEventListener() {} };
 
   /** @description Read a remembered value from the person's own storage; '' when the browser refuses. */
@@ -50,7 +73,7 @@
   const viewKey = () => (S.deps && S.deps.owner ? 'career-jobs-view:v1:' + S.deps.owner : '');
 
   /** @description The stage a job is in, in a person's words. @param {object} job @returns {string} */
-  function stageOf(job) { return STATUS_STAGE[job.status] || (READY.has(job.status) ? 'Getting ready' : 'Saved'); }
+  function stageOf(job) { return STATUS_STAGE[job.status] || ((job.has_resume || job.status === 'generated') ? 'Prepared' : 'Saved'); }
   /** @description The words for an engine reason, the paste words for a job Career could not read. */
   function reasonWords(code, job) {
     const actions = root.CareerJobActions;
@@ -107,24 +130,34 @@
     // Miles as the List says them (career-job-place.js): one decimal at most, "from home".
     return { word: where + hybrid + (miles != null ? ' · ' + Number(miles.toFixed(1)) + ' mi from home' : ''), miles, remote: false };
   }
+  function shortDate(ms) {
+    if (!Number.isFinite(ms)) return '—';
+    const d = new Date(ms), sameYear = d.getFullYear() === new Date().getFullYear();
+    return new Intl.DateTimeFormat(undefined, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: '2-digit' }).format(d);
+  }
+  function fullDate(ms) { return Number.isFinite(ms) ? new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(ms)) : ''; }
   /** @description When the person saved the job, as a time; null when unknown. */
   function savedTime(job) { const at = Date.parse((job.board && job.board.savedAt) || ''); return Number.isFinite(at) ? at : null; }
-  function savedWords(job) { const at = savedTime(job); return at == null ? '—' : new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
+  function savedWords(job) { const at = savedTime(job); return at == null ? '—' : shortDate(at); }
+  function submittedTime(job) { return parseUtcMs(job.applied_at); }
+  function submittedWords(job) { const at = submittedTime(job); return at == null ? '—' : shortDate(at); }
+  function postedTime(job) {
+    const raw = String(job.posted_date || job.posted_at || job.first_seen_at || '').trim();
+    if (!raw) return null;
+    const ms = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? Date.parse(raw + 'T00:00:00Z') : parseUtcMs(raw);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  function postedWords(job) { const at = postedTime(job); return at == null ? '—' : shortDate(at); }
+  function shortPay(job) {
+    const a = Number(job.salary_min), b = Number(job.salary_max);
+    if (!a && !b) return '';
+    const sym = job.salary_currency === 'USD' || !job.salary_currency ? '$' : job.salary_currency + ' ';
+    const fmt = (n) => (n >= 1000 && (job.salary_period === 'year' || !job.salary_period) ? sym + Math.round(n / 1000) + 'k' : sym + n.toLocaleString('en-US', { maximumFractionDigits: 0 }));
+    const unit = { year: '/yr', hour: '/hr', month: '/mo' }[job.salary_period] || '';
+    return (a && b && a !== b ? `${fmt(a)}–${fmt(b)}` : fmt(b || a)) + unit + (['heuristic', 'ai_estimated', 'bls_estimated'].includes(job.salary_source) ? ' est.' : '');
+  }
   function matchOf(job) { const value = Number(job.ai_fit_score); return job.ai_fit_score != null && Number.isFinite(value) ? value : null; }
 
-  /** @description Inject theme-token styles for the Prepared column, cover-letter date note, and posting age once. */
-  function ensurePreparedStyles() {
-    if (!root.document || $('jtPreparedStyle')) return;
-    const style = root.document.createElement('style');
-    style.id = 'jtPreparedStyle';
-    style.textContent = '.jt-col-prepared{min-width:155px;white-space:normal}.jt-prepared-time{display:block;font-size:13px;line-height:18px;color:var(--ds-ink)}.jt-prepared-time[data-prepared="none"]{color:var(--ds-ink-2)}'
-      + '.jt-cover-date{display:block;margin-top:2px;font-size:12px;line-height:16px;color:var(--ds-ink-2);overflow-wrap:anywhere}'
-      + '.jt-age{display:block;margin-top:2px;font-size:12px;line-height:16px;color:var(--ds-ink-2)}.jt-prepared-line{margin:4px 0 0;font-size:13px;line-height:18px;color:var(--ds-ink-2);overflow-wrap:anywhere}'
-      + '.jt-pin-btn{display:inline-flex;align-items:center;gap:3px;min-height:30px;padding:3px 9px;margin-right:6px;border-radius:999px;border:1px solid var(--ds-border,var(--line,#334155));background:transparent;color:var(--ds-ink-2);font:600 12px/1.2 inherit;cursor:pointer}'
-      + '.jt-pin-btn:hover{border-color:var(--ds-accent);color:var(--ds-ink)}.jt-pin-btn[aria-pressed="true"]{border-color:var(--ds-accent);background:color-mix(in srgb,var(--ds-accent,#38bdf8) 16%,transparent);color:var(--ds-ink)}'
-      + '@media(max-width:640px){.jt-pin-btn{min-height:44px;padding:6px 12px}}';
-    (root.document.head || root.document.documentElement).append(style);
-  }
   /** @description Parse an ISO or SQLite UTC timestamp into epoch ms, or null. */
   function parseUtcMs(raw) {
     if (typeof raw !== 'string') return null;
@@ -152,29 +185,67 @@
     const days = Math.max(0, Math.round((todayUtc - postedUtc) / 86400000));
     return days === 0 ? 'posted today' : days === 1 ? 'posted 1 day ago' : `posted ${days} days ago`;
   }
-  /** @description Résumé generation date (local time zone) and today's cover-letter date note when generated on an earlier day. */
+  /** @description Résumé generation date (local time zone) in both compact short-date and full tooltip forms. */
   function preparedInfo(job) {
     const board = job.board || {};
     const direct = parseUtcMs(job.resume_generated_at) ?? parseUtcMs(job.prepared_at);
     const hasDocs = Boolean(direct != null || job.has_resume || job.has_cover || job.generated_at);
     const ms = direct != null ? direct : hasDocs ? Math.max(...[parseUtcMs(job.generated_at), board.phase === 'ready' ? parseUtcMs(board.completedAt) : null].filter((v) => v != null)) : NaN;
-    if (!Number.isFinite(ms)) return { ms: null, label: 'Not prepared', coverNote: '' };
-    const fmt = (value) => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(value));
+    if (!Number.isFinite(ms)) return { ms: null, shortLabel: job.has_resume ? 'Prepared' : '—', fullTitle: job.has_resume ? 'Résumé prepared' : 'Not prepared', coverNote: '', earlierDay: false };
     const earlierDay = !DONE.has(job.status) && Boolean(job.has_cover) && localDayKey(ms) < localDayKey(Date.now());
-    return { ms, label: 'Résumé generated ' + fmt(ms), coverNote: earlierDay ? 'Cover letter dated ' + fmt(Date.now()) : '' };
+    const coverNote = earlierDay ? 'Cover letter dated ' + fullDate(Date.now()) : '';
+    const fullTitle = 'Résumé generated ' + fullDate(ms) + (coverNote ? ' · ' + coverNote : '');
+    return { ms, shortLabel: shortDate(ms), fullTitle, coverNote, earlierDay };
   }
-  /** @description Markup for a job's Prepared cell or phone line. */
+  function isJobGenerating(job) {
+    if (DONE.has(job.status)) return false;
+    const activeGen = root.CareerJobActions?.activeGeneration?.(job.id, job), queueItem = S.queue && S.queue.latest(job.id);
+    return Boolean(activeGen?.active || job.regeneratingState === 'generating' || job.regeneratingState === 'queued' || resumeOf(job).kind === 'running' || (queueItem && queueItem.kind === 'prepare' && ['queued', 'running'].includes(queueItem.state)));
+  }
+  /** @description 3-state row status (`issue` !, `warning` ⚠, `complete` ✓) with sort rank (0=issue, 1=warning, 2=complete). */
+  function rowStatusOf(job) {
+    if (DONE.has(job.status) || job.markedSubmittedInView === true) {
+      return { kind: 'complete', rank: 2, submitted: true, tip: 'Complete — moved to Applications (click to review documents, view-only)' };
+    }
+    const resume = resumeShown(job);
+    if (job.failedApply === true || resume.kind === 'failed' || unread(job)) {
+      const why = job.failedApply ? ('Failed attempt: ' + (job.failedReason || 'Previous attempt was not submitted.')) : resume.kind === 'failed' ? ('Issue: ' + (resume.reason || 'Document generation failed.')) : 'Issue: Job description needed.';
+      return { kind: 'issue', rank: 0, submitted: false, tip: why + ' Click to open.' };
+    }
+    const info = preparedInfo(job), inProg = isJobGenerating(job);
+    if (inProg || !job.has_resume || info.earlierDay) {
+      const why = inProg ? 'Warning: Generating documents…' : !job.has_resume ? 'Warning: Résumé not prepared yet' : 'Warning: ' + info.fullTitle;
+      return { kind: 'warning', rank: 1, submitted: false, tip: why + ' — click to open.' };
+    }
+    return { kind: 'complete', rank: 2, submitted: false, tip: 'Ready — click ✓ to mark Complete, gray out, and move to Applications (view-only)' };
+  }
+  /** @description Compact short-date markup for a job's Prepared column (or live queue status while generating). */
   function preparedCell(job) {
+    const activeGen = root.CareerJobActions?.activeGeneration?.(job.id, job);
+    if (activeGen?.active || job.regeneratingState === 'generating' || job.regeneratingState === 'queued') {
+      const queued = activeGen?.state === 'queued' || job.regeneratingState === 'queued';
+      const dur = activeGen?.startedAt && root.CareerJobActions?.formatDuration ? root.CareerJobActions.formatDuration(activeGen.startedAt) : '';
+      return `<span class="jt-word">${queued ? 'Queued' : 'In progress'}${dur ? ' · ' + esc(dur) : '…'}</span>`;
+    }
+    const item = S.queue && S.queue.latest(job.id);
+    if (item && item.kind === 'prepare' && (['queued', 'running', 'failed'].includes(item.state) || (item.state === 'done' && !job.has_resume))) return resumeCell(job);
+    const resume = resumeOf(job);
+    if (resume.kind === 'running' || resume.kind === 'failed') return resumeCell(job);
     const info = preparedInfo(job);
-    const note = info.coverNote ? `<span class="jt-cover-date" data-cover-updated="true">${esc(info.coverNote)}</span>` : '';
-    return `<span class="jt-prepared-time" data-prepared="${info.ms == null ? 'none' : 'yes'}">${esc(info.label)}</span>${note}`;
+    return `<span class="jt-prepared-time" data-prepared="${info.ms == null && !job.has_resume ? 'none' : 'yes'}"${info.earlierDay ? ' data-cover-updated="true"' : ''} title="${esc(info.fullTitle)}">${esc(info.shortLabel)}</span>`;
   }
 
-  /** @description Whether a job passes the table's own filters (distance, résumé, stage). */
+  /** @description Whether a job passes the table's own filters (distance/local/remote, min match, posted age, attempt status, résumé, stage). */
   function passes(job) {
-    const { within, resume, stage } = S.filter, place = placeOf(job);
+    const { within, resume, stage, attempt, minMatch, days } = S.filter, place = placeOf(job);
+    if (within === 'local' && place.remote) return false;
     if (within === 'remote' && !place.remote) return false;
-    if (within && within !== 'remote' && !(place.miles != null && !place.remote && place.miles <= Number(within))) return false;
+    if (within && within !== 'remote' && within !== 'local' && !(place.miles != null && !place.remote && place.miles <= Number(within))) return false;
+    if (minMatch && !((matchOf(job) ?? -1) >= Number(minMatch))) return false;
+    if (days) { const pt = postedTime(job); if (pt == null || Date.now() - pt > Number(days) * 86400000) return false; }
+    if (attempt === 'ready' && job.failedApply === true) return false;
+    if (attempt === 'failed' && !(job.failedApply === true || rowStatusOf(job).kind === 'issue')) return false;
+    if (attempt === 'warning' && rowStatusOf(job).kind !== 'warning') return false;
     if (resume === 'prepared' && !job.has_resume) return false;
     if (resume === 'none' && job.has_resume) return false;
     if (stage && stageOf(job) !== stage && !(stage === 'Applications' && DONE.has(job.status))) return false;
@@ -182,13 +253,16 @@
   }
   /** @description One column's value for sorting; an empty value sorts last whichever way the column goes. */
   function sortValue(job, key) {
+    if (key === 'status') { const r = job.preSubmitRank ?? rowStatusOf(job).rank, t = preparedInfo(job).ms || 0; return r * 1e13 - t; }
     if (key === 'company') return String(job.company || '').toLowerCase();
     if (key === 'title') return String(job.title || '').toLowerCase();
     if (key === 'location') { const place = placeOf(job); return place.miles != null ? place.miles : place.remote ? 1e7 : null; }
     if (key === 'match') return matchOf(job);
     if (key === 'stage') return STAGE_ORDER.indexOf(stageOf(job));
     if (key === 'saved') return savedTime(job);
+    if (key === 'posted') return postedTime(job);
     if (key === 'prepared') return preparedInfo(job).ms;
+    if (key === 'submitted') return submittedTime(job);
     return ['done', 'running', 'failed', 'none'].indexOf(resumeOf(job).kind);
   }
   /** @description The rows the filters show, in the chosen order. @returns {object[]} */
@@ -220,24 +294,88 @@
     if (!home || home.known !== false || (page && !page.hidden)) return '';
     return `<p class="jt-home" id="jtHome">${esc(home.line || 'Add your home location to see how far each job is.')} <a href="${esc(sameOrigin(home.settingsUrl))}" data-career-tool="${esc(home.settingsTool || 'career-settings')}">${esc(home.linkLabel || 'Set your home location')}</a></p>`;
   }
-  /** @description The table's own filters: distance from home (or Remote), résumé, and on Saved the stage. */
+  const SORT_LABELS = { status: 'Status (! / ⚠ / ✓)', posted: 'Date posted', match: 'Best match', location: 'Distance', saved: 'Date saved', prepared: 'Date prepared', submitted: 'Date submitted', company: 'Company', title: 'Title' };
+  /** @description The table's own filters: sort, distance from home (or Remote), and item count. */
   function filtersMarkup() {
     const pick = (value, current) => (String(value) === String(current) ? ' selected' : '');
     const homeless = S.home && S.home.known === false;
     const within = MILES.map((m) => `<option value="${m}"${pick(m, S.filter.within)}${homeless ? ' disabled' : ''}>Within ${m} miles</option>`).join('');
-    const stage = S.deps.stage === 'saved' ? `<label class="jt-filter"><span>Stage</span><select id="jtStage"><option value="">Any stage</option>${['Saved', 'Getting ready', 'Applications'].map((name) => `<option value="${name}"${pick(name, S.filter.stage)}>${name}</option>`).join('')}</select></label>` : '';
-    return `<div class="jt-filters"><label class="jt-filter"><span>Distance</span><select id="jtWithin"><option value="">Any distance</option>${within}<option value="remote"${pick('remote', S.filter.within)}>Remote</option></select></label>`
-      + `<label class="jt-filter"><span>Résumé</span><select id="jtResume"><option value="">Any résumé</option><option value="prepared"${pick('prepared', S.filter.resume)}>Résumé prepared</option><option value="none"${pick('none', S.filter.resume)}>Not prepared</option></select></label>`
-      + `${stage}<span class="jt-count" id="jtCount" role="status"></span></div>${homeLine()}`;
+    const isQueue = S.deps && S.deps.stage === 'queue', isMatches = isMatchesStage();
+    const sortOpts = activeColumns().map(([k, lbl]) => `<option value="${k}"${pick(k, S.sort.key)}>${esc(SORT_LABELS[k] || lbl)}</option>`).join('');
+    const sortFilter = !phone.matches ? `<label class="jt-filter"><span>Sort:</span><select id="jtSortBar" aria-label="Sort jobs">${sortOpts}</select></label>` : '';
+    const matchFilter = isMatches
+      ? `<label class="jt-filter"><span>Match:</span><select id="jtMinMatch" aria-label="Minimum match"><option value="">Any</option><option value="80"${pick('80', S.filter.minMatch)}>80+</option><option value="70"${pick('70', S.filter.minMatch)}>70+</option><option value="60"${pick('60', S.filter.minMatch)}>60+</option><option value="50"${pick('50', S.filter.minMatch)}>50+</option></select></label>`
+      : '';
+    const daysFilter = isMatches
+      ? `<label class="jt-filter"><span>Posted:</span><select id="jtDays" aria-label="Posted within"><option value="">Any time</option><option value="3"${pick('3', S.filter.days)}>Last 3 days</option><option value="7"${pick('7', S.filter.days)}>Last 7 days</option><option value="14"${pick('14', S.filter.days)}>Last 14 days</option><option value="30"${pick('30', S.filter.days)}>Last 30 days</option></select></label>`
+      : '';
+    const attemptFilter = isQueue
+      ? `<label class="jt-filter"><span>Status:</span><select id="jtAttempt" aria-label="Preparation status"><option value="">All prepared</option><option value="failed"${pick('failed', S.filter.attempt)}>! Issue / Failed</option><option value="warning"${pick('warning', S.filter.attempt)}>⚠ Warning</option><option value="ready"${pick('ready', S.filter.attempt)}>✓ Hide failed</option></select></label>`
+      : '';
+    const showResFilter = !['saved', 'queue', 'matches'].includes(S.deps && S.deps.stage) && S.rows.some((j) => j.has_resume) && S.rows.some((j) => !j.has_resume);
+    const resumeFilter = showResFilter ? `<label class="jt-filter"><span>Résumé:</span><select id="jtResume" aria-label="Résumé status"><option value="">Any résumé</option><option value="prepared"${pick('prepared', S.filter.resume)}>Résumé prepared</option><option value="none"${pick('none', S.filter.resume)}>Not prepared</option></select></label>` : '';
+    return `<div class="jt-filters">${sortFilter}<label class="jt-filter"><span>Distance:</span><select id="jtWithin" aria-label="Distance"><option value="">Any distance</option><option value="local"${pick('local', S.filter.within)}>Local (on-site / hybrid)</option>${within}<option value="remote"${pick('remote', S.filter.within)}>Remote</option></select></label>`
+      + `${daysFilter}${matchFilter}${attemptFilter}${resumeFilter}<span class="jt-count" id="jtCount" role="status"></span></div>${homeLine()}`;
+  }
+  const ARCHIVE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
+  const OPEN_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>';
+  const PROGRESS_SVG = '<svg class="jt-spin" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-opacity=".25"/><path d="M12 3a9 9 0 0 1 9 9"/></svg>';
+  const SAVE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+  const SAVED_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+  const WARN_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+  const CHECK_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+  function statusIconButton(job, archGray) {
+    const st = rowStatusOf(job), who = `${job.title} at ${job.company}`;
+    if (st.submitted) {
+      return `<button type="button" class="jt-status-btn jt-status-complete" data-status-kind="complete" data-status-submitted="true" data-table-review="${job.id}" title="${esc(st.tip)}" aria-label="${esc('Complete — review submitted documents: ' + who)}">${CHECK_SVG}</button>`;
+    }
+    if (st.kind === 'issue') {
+      return `<button type="button" class="jt-status-btn jt-status-issue" data-status-kind="issue"${job.failedApply ? ' data-failed-attempt="true"' : ''} data-table-open="${job.id}" data-done="false"${archGray ? ' disabled' : ''} title="${esc(st.tip)}" aria-label="${esc(st.tip + ' (' + who + ')')}"><span aria-hidden="true">!</span></button>`;
+    }
+    if (st.kind === 'warning') {
+      return `<button type="button" class="jt-status-btn jt-status-warning" data-status-kind="warning" data-table-open="${job.id}" data-done="false"${archGray ? ' disabled' : ''} title="${esc(st.tip)}" aria-label="${esc(st.tip + ' (' + who + ')')}">${WARN_SVG}</button>`;
+    }
+    return `<button type="button" class="jt-status-btn jt-status-ready" data-status-kind="complete" data-status-ready="true" data-table-complete="${job.id}"${archGray ? ' disabled' : ''} title="${esc(st.tip)}" aria-label="${esc('Mark complete and move to Applications: ' + who)}">${CHECK_SVG}</button>`;
   }
   function pinButton(job) {
-    const on = job.pinned === true;
-    return `<button type="button" class="jt-pin-btn" data-table-pin="${job.id}" aria-pressed="${on}" title="${on ? 'Pinned to top — click to unpin' : 'Pin to top of list'}" aria-label="${on ? 'Unpin from top' : 'Pin to top'}: ${esc(job.title)} at ${esc(job.company)}"><span aria-hidden="true">📌</span><span>${on ? 'Pinned' : 'Pin'}</span></button>`;
+    const on = job.pinned === true, gray = job.markedSubmittedInView === true || job.markedArchivedInView === true || job.dismissedInView === true;
+    return `<button type="button" class="jt-pin-btn" data-table-pin="${job.id}" aria-pressed="${on}"${gray ? ' disabled' : ''} title="${on ? 'Pinned to top — click to unpin' : 'Pin to top of list'}" aria-label="${on ? 'Unpin from top' : 'Pin to top'}: ${esc(job.title)} at ${esc(job.company)}"><span aria-hidden="true">📌</span></button>`;
   }
-  /** @description The way into an application already in Getting ready or Applications (a saved job is prepared from the bar). */
+  function progressOrOpenButton(job, archGray) {
+    if (archGray) return '';
+    const isDone = DONE.has(job.status) || job.markedSubmittedInView === true;
+    if (isJobGenerating(job)) {
+      const activeGen = root.CareerJobActions?.activeGeneration?.(job.id, job), queueItem = S.queue && S.queue.latest(job.id);
+      const queued = activeGen?.state === 'queued' || job.regeneratingState === 'queued' || queueItem?.state === 'queued';
+      const dur = activeGen?.startedAt && root.CareerJobActions?.formatDuration ? root.CareerJobActions.formatDuration(activeGen.startedAt) : '';
+      const tip = `${queued ? 'Queued in background' : 'Generating résumé & cover letter'}${dur ? ' (' + dur + ')' : ''} — click to view live status & duration`;
+      return `<button type="button" class="ck-btn jt-sub-btn jt-progress-btn" data-table-open="${job.id}" data-in-progress="true" data-done="false" title="${esc(tip)}" aria-label="${esc(tip + ': ' + job.title + ' at ' + job.company)}">${PROGRESS_SVG}</button>`;
+    }
+    const st = S.deps && S.deps.stage;
+    if (!isDone && !READY.has(job.status) && !job.has_resume && st !== 'saved' && st !== 'matches') return '';
+    const tip = isDone ? 'Review submitted documents (view-only)' : job.has_resume ? 'Open application' : 'Prepare application & generate résumé';
+    return `<button type="button" class="ck-btn jt-sub-btn jt-open-icon" data-table-open="${job.id}" data-done="${isDone}"${isDone ? ' data-review-docs="true"' : ''} title="${tip}" aria-label="Open the application for ${esc(job.title)} at ${esc(job.company)}">${OPEN_SVG}</button>`;
+  }
+  /** @description Compact single-line icon row controls (no wrapped words). */
   function openButton(job) {
-    const open = (!DONE.has(job.status) && !READY.has(job.status)) ? '' : `<button type="button" class="ck-btn jt-open-btn" data-table-open="${job.id}" data-done="${DONE.has(job.status)}" aria-label="Open the application for ${esc(job.title)} at ${esc(job.company)}">Open</button>`;
-    return pinButton(job) + open;
+    if (isMatchesStage()) {
+      const dism = job.dismissedInView === true, saved = job.favorite === true;
+      const saveBtn = `<button type="button" class="ck-btn jt-sub-btn jt-save-btn" data-table-save="${job.id}" data-saved="${saved}"${saved || dism ? ' disabled' : ''} title="${saved ? 'Saved to My jobs' : 'Save to My jobs'}" aria-label="${saved ? 'Saved' : 'Save'}: ${esc(job.title)} at ${esc(job.company)}">${saved ? SAVED_SVG : SAVE_SVG}</button>`;
+      const dismBtn = `<button type="button" class="ck-btn jt-sub-btn jt-arch-btn" data-table-dismiss="${job.id}"${dism ? ' disabled' : ''} title="Not interested — hide from New matches" aria-label="Not interested: ${esc(job.title)} at ${esc(job.company)}"><span aria-hidden="true">✕</span></button>`;
+      return `<div class="jt-row-acts">${pinButton(job)}${saveBtn}${progressOrOpenButton(job, dism)}${dismBtn}</div>`;
+    }
+    const subGray = job.markedSubmittedInView === true, archGray = job.markedArchivedInView === true, gray = subGray || archGray;
+    const canMark = !archGray && !DONE.has(job.status) && job.status !== 'dismissed';
+    const regenBusy = Boolean(root.CareerJobActions?.activeGeneration?.(job.id, job)?.active || job.regeneratingState === 'generating' || job.regeneratingState === 'queued' || resumeOf(job).kind === 'running');
+    const canRegen = !gray && !DONE.has(job.status) && job.status !== 'dismissed' && (Boolean(job.has_resume) || (S.deps && S.deps.stage === 'queue'));
+    const regenBtn = canRegen
+      ? `<button type="button" class="ck-btn jt-sub-btn jt-regen-btn" data-table-regen="${job.id}"${regenBusy ? ' disabled aria-busy="true"' : ''} title="${regenBusy ? 'Regenerating documents…' : 'Regenerate résumé & cover letter (keeps personal project choice)'}" aria-label="Regenerate documents: ${esc(job.title)} at ${esc(job.company)}"><span aria-hidden="true">↻</span></button>`
+      : '';
+    const submitted = subGray
+      ? `<button type="button" class="ck-btn jt-sub-btn jt-sub-done" data-table-submitted="${job.id}" disabled aria-disabled="true" title="Submitted — archived to Applications" aria-label="Submitted: ${esc(job.title)} at ${esc(job.company)}"><span aria-hidden="true">✓</span></button>`
+      : canMark ? `<button type="button" class="ck-btn jt-sub-btn" data-table-submitted="${job.id}" title="Mark as submitted and move to Applications" aria-label="Mark as submitted: ${esc(job.title)} at ${esc(job.company)}"><span aria-hidden="true">✓</span></button>` : '';
+    const archiveBtn = `<button type="button" class="ck-btn jt-sub-btn jt-arch-btn" data-table-archive="${job.id}"${gray ? ' disabled aria-disabled="true"' : ''} title="${archGray ? 'Archived — files removed' : 'Remove & archive — delete résumé files and move to History'}" aria-label="${archGray ? 'Archived' : 'Remove and archive'}: ${esc(job.title)} at ${esc(job.company)}">${ARCHIVE_SVG}</button>`;
+    return `<div class="jt-row-acts">${pinButton(job)}${regenBtn}${submitted}${archiveBtn}${progressOrOpenButton(job, archGray)}</div>`;
   }
   /** @description The words in a job's Résumé cell, with the reason under a failure. */
   function resumeCell(job) {
@@ -245,15 +383,23 @@
     return `<span class="jt-word">${esc(resume.word)}</span>${resume.reason ? `<span class="jt-reason">${esc(resume.reason)}</span>` : ''}`;
   }
   const checkLabel = (job) => `Select ${esc(job.title)} at ${esc(job.company)}`;
-  /** @description One table row. @param {object} job @returns {string} */
-  function rowMarkup(job) {
-    const on = S.selected.has(job.id), place = placeOf(job), match = matchOf(job), resume = resumeShown(job), age = postedAgeLabel(job);
-    return `<tr data-id="${job.id}" data-selected="${on}"><td class="jt-check"><label class="jt-pick"><input type="checkbox" data-select="${job.id}" aria-label="${checkLabel(job)}"${on ? ' checked' : ''}></label></td>`
-      + `<td class="jt-col-company">${esc(job.company)}</td><td class="jt-col-title"><button type="button" class="jt-title" data-posting="${job.id}">${esc(job.title)}</button>${age ? `<span class="jt-age" data-job-age>${esc(age)}</span>` : ''}</td>`
+  /** @description One table row. @param {object} job @param {boolean} withPrep @returns {string} */
+  function rowMarkup(job, withPrep) {
+    const subGray = job.markedSubmittedInView === true, archGray = job.markedArchivedInView === true || job.dismissedInView === true, gray = subGray || archGray;
+    const on = !gray && S.selected.has(job.id), place = placeOf(job), match = matchOf(job), resume = resumeShown(job), age = postedAgeLabel(job), payTxt = isMatchesStage() ? shortPay(job) : '';
+    const sentN = Math.floor(Number(job.companySentCount)), sentChip = sentN >= 1 ? ` <span class="company-sent-badge" title="${sentN} sent">✓ ${sentN}</span>` : '';
+    const move = archGray ? 'Archived' : subGray ? shortDate(Date.now()) : stageNote(job);
+    const statusTd = isMatchesStage() ? '' : `<td class="jt-col-status" data-status-cell>${statusIconButton(job, archGray)}</td>`;
+    const svAt = savedTime(job), psAt = postedTime(job), sbAt = submittedTime(job);
+    const dateTd = isMatchesStage()
+      ? `<td class="jt-col-posted"${psAt != null ? ` title="${esc('Posted ' + fullDate(psAt))}"` : ''}>${esc(postedWords(job))}</td>`
+      : `<td class="jt-col-saved"${svAt != null ? ` title="${esc('Saved ' + fullDate(svAt))}"` : ''}>${esc(savedWords(job))}</td>`;
+    const prepTd = withPrep ? `<td class="jt-col-prepared" data-prepared-cell data-resume="${esc(resume.kind)}" data-resume-cell>${move ? `<span class="jt-word" title="${subGray ? 'Submitted · moved to Applications (view-only)' : esc(move)}">${esc(move)}</span>` : preparedCell(job)}</td>` : '';
+    const subTd = isApplicationsStage() ? `<td class="jt-col-submitted"${sbAt != null ? ` title="${esc('Submitted ' + fullDate(sbAt))}"` : ''}>${esc(submittedWords(job))}</td>` : '';
+    return `<tr data-id="${job.id}" data-selected="${on}"${subGray ? ' data-submitted="true"' : ''}${archGray ? ' data-archived="true"' : ''}><td class="jt-check"><label class="jt-pick"><input type="checkbox" data-select="${job.id}" aria-label="${checkLabel(job)}"${on ? ' checked' : ''}${gray ? ' disabled' : ''}></label></td>`
+      + `${statusTd}<td class="jt-col-company">${esc(job.company)}${sentChip}</td><td class="jt-col-title"><button type="button" class="jt-title" data-posting="${job.id}">${esc(job.title)}</button>${payTxt ? `<span class="jt-pay">${esc(payTxt)}</span>` : ''}${age ? `<span class="jt-age" data-job-age>${esc(age)}</span>` : ''}</td>`
       + `<td class="jt-col-location"${place.remote ? ' data-remote' : ''}>${esc(place.word)}</td><td class="jt-col-match">${match == null ? (unread(job) ? 'Details needed' : '—') : esc(match)}</td>`
-      + `<td class="jt-col-stage" data-stage-cell>${esc(stageNote(job) || stageOf(job))}</td><td class="jt-col-saved">${esc(savedWords(job))}</td>`
-      + `<td class="jt-col-prepared" data-prepared-cell>${preparedCell(job)}</td>`
-      + `<td class="jt-col-resume" data-resume="${esc(resume.kind)}" data-resume-cell>${resumeCell(job)}</td><td class="jt-col-open">${openButton(job)}</td></tr>`;
+      + `${dateTd}${prepTd}${subTd}<td class="jt-col-open">${openButton(job)}</td></tr>`;
   }
   /** @description The header cell of one sortable column. */
   function headCell([key, label]) {
@@ -262,23 +408,28 @@
   }
   /** @description The desktop table. @param {object[]} rows The rows the filters show. @returns {string} */
   function tableMarkup(rows) {
+    const cols = activeColumns(rows), withPrep = showPreparedColumn(rows);
     return `<div class="jt-scroll"><table class="jt-table"><caption class="jt-sr">${esc(S.deps.title || 'Jobs')}, ${rows.length} shown</caption><thead><tr><th scope="col" class="jt-check"><label class="jt-pick"><input type="checkbox" id="jtAll" aria-label="Select all ${rows.length} jobs these filters show"></label></th>`
-      + `${COLUMNS.map(headCell).join('')}<th scope="col" class="jt-col-open"><span class="jt-sr">Open</span></th></tr></thead><tbody>${rows.map(rowMarkup).join('')}</tbody></table></div>`;
+      + `${cols.map(headCell).join('')}<th scope="col" class="jt-col-open"><span class="jt-sr">Actions</span></th></tr></thead><tbody>${rows.map((job) => rowMarkup(job, withPrep)).join('')}</tbody></table></div>`;
   }
   /** @description One card of the phone list: the same facts and the same checkbox. */
-  function cardMarkup(job) {
-    const on = S.selected.has(job.id), place = placeOf(job), match = matchOf(job), resume = resumeShown(job), age = postedAgeLabel(job);
+  function cardMarkup(job, withPrep) {
+    const subGray = job.markedSubmittedInView === true, archGray = job.markedArchivedInView === true, gray = subGray || archGray;
+    const on = !gray && S.selected.has(job.id), place = placeOf(job), match = matchOf(job), resume = resumeShown(job), age = postedAgeLabel(job);
+    const move = archGray ? 'Archived' : subGray ? 'Submitted · Applications' : stageNote(job);
     const facts = [place.word, age, match != null ? 'Match ' + match : unread(job) ? 'Details needed' : '', 'Saved ' + savedWords(job)].filter(Boolean).map(esc).join(' · ');
-    return `<li class="jt-card" data-id="${job.id}" data-selected="${on}"><label class="jt-pick"><input type="checkbox" data-select="${job.id}" aria-label="${checkLabel(job)}"${on ? ' checked' : ''}></label>`
+    const statusChip = isMatchesStage() ? '' : statusIconButton(job, archGray);
+    const prepLine = withPrep ? `<p class="jt-prepared-line" data-prepared-cell data-resume="${esc(resume.kind)}" data-resume-cell>${statusChip}<span>Prepared ${move ? `<span class="jt-word">${esc(move)}</span>` : preparedCell(job)}</span></p>` : '';
+    return `<li class="jt-card" data-id="${job.id}" data-selected="${on}"${subGray ? ' data-submitted="true"' : ''}${archGray ? ' data-archived="true"' : ''}><label class="jt-pick"><input type="checkbox" data-select="${job.id}" aria-label="${checkLabel(job)}"${on ? ' checked' : ''}${gray ? ' disabled' : ''}></label>`
       + `<div class="jt-card-body"><p class="jt-co">${esc(job.company)}</p><button type="button" class="jt-title" data-posting="${job.id}">${esc(job.title)}</button><p class="jt-meta">${facts}</p>`
-      + `<p class="jt-prepared-line" data-prepared-cell>${preparedCell(job)}</p>`
-      + `<p class="jt-chips"><span class="jt-chip" data-stage-cell>${esc(stageNote(job) || stageOf(job))}</span><span class="jt-chip" data-resume="${esc(resume.kind)}" data-resume-cell>${resumeCell(job)}</span></p></div>${openButton(job)}</li>`;
+      + `${prepLine}</div>${openButton(job)}</li>`;
   }
   /** @description The phone list: Select all, a sort, and the cards. */
   function cardsMarkup(rows) {
-    const options = COLUMNS.map(([key, label]) => `<option value="${key}"${S.sort.key === key ? ' selected' : ''}>${esc(label === 'Location' ? 'Distance' : label)}</option>`).join('');
+    const cols = activeColumns(rows), withPrep = showPreparedColumn(rows);
+    const options = cols.map(([key, label]) => `<option value="${key}"${S.sort.key === key ? ' selected' : ''}>${esc(label === 'Location' ? 'Distance' : label)}</option>`).join('');
     return `<div class="jt-phone-tools"><label class="jt-allrow"><input type="checkbox" id="jtAll" aria-label="Select all ${rows.length} jobs these filters show"><span>Select all ${rows.length}</span></label>`
-      + `<label class="jt-sortrow"><span>Sort</span><select id="jtSort">${options}</select></label></div><ul class="jt-list" aria-label="Jobs">${rows.map(cardMarkup).join('')}</ul>`;
+      + `<label class="jt-sortrow"><span>Sort</span><select id="jtSort">${options}</select></label></div><ul class="jt-list" aria-label="Jobs">${rows.map((job) => cardMarkup(job, withPrep)).join('')}</ul>`;
   }
   /** @description What the table says when it has nothing to show. */
   function emptyMarkup() {
@@ -287,7 +438,6 @@
   }
   /** @description Draw the whole table (or the phone list) from the loaded rows. @returns {void} */
   function renderTable() {
-    ensurePreparedStyles();
     const host = $('jobsTable');
     if (!host || S.layout !== 'table') return;
     if (S.error) { host.innerHTML = `<div class="ck-alert" role="alert"><h2>Could not load these jobs</h2><p>${esc(S.error)}</p><button type="button" class="ck-btn" data-table-retry>Retry</button></div>`; return; }
@@ -295,19 +445,33 @@
     const rows = visible();
     host.innerHTML = filtersMarkup() + (rows.length ? (phone.matches ? cardsMarkup(rows) : tableMarkup(rows)) : emptyMarkup());
     syncChecks();
+    scheduleGenPoll();
   }
-  /** @description Bring every Résumé and Stage cell up to date with the queue, without redrawing the rows. */
+  function scheduleGenPoll() {
+    clearTimeout(S.genPollTimer);
+    if (S.layout !== 'table' || !S.rows.some((j) => Boolean(root.CareerJobActions?.activeGeneration?.(j.id, j)?.active))) return;
+    S.genPollTimer = setTimeout(() => {
+      if (S.layout === 'table' && !S.loading && !S.selected.size) void load();
+      else scheduleGenPoll();
+    }, 5000);
+  }
+  /** @description Bring every Prepared / live-status cell up to date with the queue, adding the column when a queue starts on Saved. */
   function refreshCells() {
     const host = $('jobsTable');
     if (!host || S.layout !== 'table') return;
+    if (showPreparedColumn() && !host.querySelector('[data-resume-cell]')) { renderTable(); return; }
     for (const job of S.rows) {
       const row = host.querySelector(`[data-id="${job.id}"]`);
       if (!row) continue;
-      const cell = row.querySelector('[data-resume-cell]'), stage = row.querySelector('[data-stage-cell]'), resume = resumeShown(job);
-      const said = resume.kind + '|' + resume.word + '|' + resume.reason;
-      if (cell && cell.dataset.said !== said) { cell.dataset.said = said; cell.dataset.resume = resume.kind; cell.innerHTML = resumeCell(job); }
-      const where = stageNote(job) || stageOf(job);
-      if (stage && stage.textContent !== where) stage.textContent = where;
+      const cell = row.querySelector('[data-resume-cell]'), resume = resumeShown(job), move = stageNote(job);
+      const said = move ? 'move|' + move : resume.kind + '|' + resume.word + '|' + resume.reason;
+      if (cell && cell.dataset.said !== said) {
+        cell.dataset.said = said;
+        cell.dataset.resume = resume.kind;
+        cell.innerHTML = move ? `<span class="jt-word">${esc(move)}</span>` : preparedCell(job);
+        const stCell = row.querySelector('[data-status-cell]');
+        if (stCell) stCell.innerHTML = statusIconButton(job, job.markedArchivedInView === true);
+      }
     }
   }
 
@@ -347,7 +511,10 @@
   }
   /** @description Choose every row the filters show, or none of them. @param {boolean} on @returns {void} */
   function chooseAll(on) {
-    for (const job of visible()) { if (on) S.selected.add(job.id); else S.selected.delete(job.id); }
+    for (const job of visible()) {
+      if (job.markedSubmittedInView || job.markedArchivedInView) { S.selected.delete(job.id); continue; }
+      if (on) S.selected.add(job.id); else S.selected.delete(job.id);
+    }
     if (S.selected.size && S.deps.say) S.deps.say('');
     syncChecks();
   }
@@ -361,9 +528,19 @@
     root.document.documentElement.toggleAttribute('data-bulk-bar', !bar.hidden);
     if (bar.hidden) { bar.innerHTML = ''; return; }
     const plan = STAGE_ACTIONS[S.deps.stage], list = S.layout !== 'table';
+    const needPrep = chosen.filter((job) => !leftOut('prepare', job)).length;
     const again = chosen.filter((job) => !leftOut('regenerate', job)).length;
-    const names = plan.buttons.filter((name) => (name !== 'send' || S.computer === true) && (name !== 'fill' || S.fill === true) && (name !== 'regenerate' || (again > 0 && Boolean(root.CareerRegenerate))) && (!list || name === 'fill' || name === 'regenerate'));
-    const label = (name) => (name === 'regenerate' ? `${LABELS.regenerate} (${again})` : LABELS[name]);
+    const canMark = chosen.filter((job) => !leftOut('markApplied', job)).length;
+    const canSubmit = chosen.filter((job) => job.has_resume && job.has_cover && !DONE.has(job.status)).length;
+    const names = plan.buttons.filter((name) => {
+      if (name === 'prepare') return !list && (needPrep > 0 || (S.deps.stage === 'saved' && again === 0));
+      if (name === 'regenerate') return again > 0 && Boolean(root.CareerRegenerate);
+      if (name === 'fill') return S.fill === true && (list || canSubmit > 0 || S.deps.stage === 'queue');
+      if (name === 'send') return !list && (S.computer === true || S.deps.stage === 'queue') && (canSubmit > 0 || S.deps.stage === 'queue');
+      if (name === 'markApplied') return !list && canMark > 0;
+      return !list;
+    });
+    const label = (name) => (name === 'regenerate' ? `${LABELS.regenerate} (${again})` : name === 'markApplied' && canMark > 1 ? `Mark ${canMark} as submitted` : LABELS[name]);
     const buttons = names.map((name, index) => `<button type="button" class="${index === 0 ? 'ck-primary' : 'ck-btn'}" data-bulk="${name}">${esc(label(name))}</button>`).join('');
     const anyUnpinned = chosen.some((job) => !job.pinned), anyPinned = chosen.some((job) => job.pinned === true);
     const pinBulk = list ? '' : ((anyUnpinned ? `<button type="button" class="ck-btn" data-bulk="pin">${esc(LABELS.pin)}</button>` : '')
@@ -381,13 +558,16 @@
    */
   function leftOut(name, job) {
     const applied = DONE.has(job.status);
+    if (name === 'save') return job.favorite === true ? 'already saved' : job.dismissedInView ? 'dismissed' : '';
     if (name === 'prepare') return applied ? 'already applied' : job.has_resume ? 'already prepared' : unread(job) ? 'needs the job description pasted' : resumeOf(job).kind === 'running' || pending(job.id, 'prepare') ? 'already being prepared' : '';
     if (name === 'remove') return applied ? 'applied jobs stay in Applications' : job.status === 'dismissed' ? 'already removed' : '';
     if (name === 'putback') return job.status === 'dismissed' ? '' : 'not removed';
     if (name === 'fill') return applied ? 'already applied' : '';
     if (name === 'regenerate') return applied ? 'already applied' : job.status === 'dismissed' ? 'removed' : !job.has_resume ? 'no documents yet' : '';
     if (name === 'send') return applied ? 'already applied' : !(job.has_resume && job.has_cover) ? 'no résumé and cover letter yet' : pending(job.id, 'send') ? 'already being sent' : '';
-    if (name === 'queue') return applied ? 'already applied' : READY.has(job.status) ? 'already in Getting ready' : '';
+    if (name === 'markApplied') return applied ? 'already applied' : job.status === 'dismissed' ? 'removed' : '';
+    if (name === 'archive') return job.markedArchivedInView ? 'already archived' : '';
+    if (name === 'queue') return applied ? 'already applied' : READY.has(job.status) ? 'already in Prepared' : '';
     if (MOVES[name]) return !applied ? 'not applied yet' : job.status === MOVES[name].body.status ? 'already there' : '';
     return 'not available here';
   }
@@ -434,6 +614,92 @@
       if (S.deps.say) S.deps.say('Could not update pin: ' + error.message);
     }
   }
+  let countTimer = null;
+  function scheduleNavCountRefresh() {
+    clearTimeout(countTimer);
+    countTimer = setTimeout(() => { root.CareerNavigation?.refreshCounts?.(); root.CareerFrame?.refresh?.(); }, 250);
+  }
+  async function markJobsSubmitted(jobs) {
+    const active = jobs.filter((j) => !j.markedSubmittedInView);
+    if (!active.length) return;
+    const ids = active.map((j) => j.id), set = new Set(ids);
+    const prevMap = new Map(S.rows.filter((j) => set.has(j.id)).map((j) => [j.id, { ...j }]));
+    const nowIso = new Date().toISOString();
+    S.rows = S.rows.map((j) => (set.has(j.id) ? { ...j, preSubmitRank: rowStatusOf(j).rank, status: 'applied', application_source: 'manual-mark', applied_at: nowIso, markedSubmittedInView: true } : j));
+    for (const id of ids) S.selected.delete(id);
+    renderTable();
+    try {
+      const fn = root.CareerJobActions?.markApplied || ((id) => root.fetch(`${API}/jobs/${id}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'applied' }) }).then((r) => { if (!r.ok) throw Error('HTTP ' + r.status); }));
+      for (const job of active) await fn(job.id);
+      const msg = active.length === 1
+        ? `Marked as submitted: ${active[0].title || 'Application'} at ${active[0].company || 'employer'} · archived and moved to Applications.`
+        : `Marked ${active.length} applications as submitted · archived and moved to Applications.`;
+      if (S.deps.say) S.deps.say(msg);
+      scheduleNavCountRefresh();
+    } catch (error) {
+      S.rows = S.rows.map((j) => (prevMap.has(j.id) ? prevMap.get(j.id) : j));
+      renderTable();
+      if (S.deps.say) S.deps.say('Could not mark as submitted: ' + error.message);
+    }
+  }
+  async function archiveJobsInTable(jobs) {
+    const active = jobs.filter((j) => !j.markedArchivedInView);
+    if (!active.length) return;
+    const ids = active.map((j) => j.id), set = new Set(ids);
+    const prevMap = new Map(S.rows.filter((j) => set.has(j.id)).map((j) => [j.id, { ...j }]));
+    S.rows = S.rows.map((j) => (set.has(j.id) ? { ...j, markedArchivedInView: true, has_resume: 0, has_cover: 0 } : j));
+    for (const id of ids) S.selected.delete(id);
+    renderTable();
+    try {
+      const fn = root.CareerJobActions?.archive
+        ? (() => root.CareerJobActions.archive(ids))
+        : (() => root.fetch(`${API}/history/archive`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ postingIds: ids }) }).then((r) => { if (!r.ok) throw Error('HTTP ' + r.status); }));
+      await fn();
+      const msg = active.length === 1
+        ? `Archived ${active[0].title || 'Application'} at ${active[0].company || 'employer'} · résumé files deleted and record kept in History.`
+        : `Archived ${active.length} jobs · résumé files deleted and records kept in History.`;
+      if (S.deps.say) S.deps.say(msg);
+      scheduleNavCountRefresh();
+    } catch (error) {
+      S.rows = S.rows.map((j) => (prevMap.has(j.id) ? prevMap.get(j.id) : j));
+      renderTable();
+      if (S.deps.say) S.deps.say('Could not archive job: ' + error.message);
+    }
+  }
+  async function regenJobInTable(job) {
+    if (!job || job.regeneratingState) return;
+    const id = job.id;
+    S.rows = S.rows.map((j) => (j.id === id ? { ...j, regeneratingState: 'generating' } : j));
+    renderTable();
+    if (S.deps.say) S.deps.say(`Regenerating résumé & cover letter for ${job.title || 'application'} at ${job.company || 'employer'}…`);
+    try {
+      const fn = root.CareerJobActions?.regenerateOne
+        ? (() => root.CareerJobActions.regenerateOne(id))
+        : (() => root.fetch(`${API}/jobs/${id}/generate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ documents: true, useSavedTailoring: true }) }).then((r) => r.json().then((d) => { if (!r.ok) throw Error(d.error || 'HTTP ' + r.status); return d; })));
+      const out = await fn();
+      if (out?.status === 'queued') {
+        S.rows = S.rows.map((j) => (j.id === id ? { ...j, regeneratingState: 'queued' } : j));
+        renderTable();
+        if (S.deps.say) S.deps.say(`Queued ${job.title || 'application'} at ${job.company || 'employer'} to regenerate next.`);
+        return;
+      }
+      if (out?.requestId && root.CareerJobActions?.poll) {
+        root.CareerJobActions.poll(id, out.requestId, (updated) => {
+          const nowIso = new Date().toISOString();
+          S.rows = S.rows.map((j) => (j.id === id ? { ...j, ...(updated || {}), has_resume: 1, has_cover: 1, resume_generated_at: updated?.resume_generated_at || nowIso, prepared_at: updated?.prepared_at || nowIso, regeneratingState: '' } : j));
+          renderTable();
+          if (S.deps.say) S.deps.say(updated ? `Regenerated résumé & cover letter for ${job.title || 'application'} at ${job.company || 'employer'}.` : `Check ${job.title || 'application'} — generation timed out.`);
+        });
+      } else {
+        S.rows = S.rows.map((j) => (j.id === id ? { ...j, regeneratingState: '' } : j));
+        renderTable();
+      }
+    } catch (error) {
+      S.rows = S.rows.map((j) => (j.id === id ? { ...j, regeneratingState: '' } : j));
+      renderTable();
+      if (S.deps.say) S.deps.say('Could not regenerate documents: ' + error.message);
+    }
+  }
   function act(name) {
     const chosen = selectedRows(), take = [], left = [];
     if (name === 'pin' || name === 'unpin') {
@@ -446,6 +712,9 @@
     if (name === 'regenerate') { void regenerateChosen(chosen); return; }
     for (const job of chosen) { const why = leftOut(name, job); if (why) left.push({ job, why }); else take.push(job); }
     if (!take.length) { S.deps.say(`None of the ${chosen.length} selected can do that.` + leftWords(left)); return; }
+    if (name === 'markApplied') { void markJobsSubmitted(take); return; }
+    if (name === 'save') { void saveMatchesInTable(take); return; }
+    if (name === 'archive') { void archiveJobsInTable(take); return; }
     if (name === 'send') { void confirmSend(take, left); return; }
     if (name === 'prepare') { void confirmPrepare(take, left); return; }
     const result = S.queue.add(take.map((job) => entry(name, job)));
@@ -636,34 +905,38 @@
     const parts = [[sum.done, doneWord], [sum.running, runningWord], [sum.queued, 'queued'], [sum.failed, 'failed'], [sum.skipped, 'skipped'], [sum.cancelled, 'cancelled']];
     return parts.filter(([n]) => n > 0).map(([n, word]) => n + ' ' + word).join(' · ');
   }
-  /** @description The overall line: the preparations, the other changes, a pause or a wait, and what the person can do. */
+  /** @description The overall line: the preparations, named bulk updates, a pause or a wait, and what the person can do. */
   function progressMarkup(items, sum) {
     const p = sum.prepare, other = items.filter((item) => item.kind !== 'prepare'), lines = [];
     if (p.total) lines.push(`<p class="jt-progress-line"><b>Prepare applications</b> <span>${esc(countWords(p, 'prepared', 'preparing'))}</span></p><progress max="${Math.max(1, p.total - p.cancelled)}" value="${p.done + p.failed + p.skipped}" aria-label="Applications prepared"></progress>`);
-    if (other.length) {
+    const activeOther = other.filter((item) => item.kind === 'send' || item.state !== 'done');
+    if (activeOther.length) {
       const o = { done: 0, running: 0, queued: 0, failed: 0, skipped: 0, cancelled: 0 };
       for (const item of other) o[item.state] += 1;
-      lines.push(`<p class="jt-progress-line"><b>Other changes</b> <span>${esc(countWords(o, 'done', 'in progress'))}</span></p>`);
+      const labels = [...new Set(other.map((item) => item.label || (item.kind === 'send' ? 'Send' : 'Update')))].slice(0, 2).join(', ');
+      const names = [...new Set(activeOther.map((item) => item.company || item.title).filter(Boolean))].slice(0, 3).join(', ');
+      lines.push(`<p class="jt-progress-line"><b>${esc(labels || 'Status updates')}</b> <span>${esc(countWords(o, 'done', 'in progress'))}${names ? ' · ' + esc(names) : ''}</span></p>`);
     }
-    // While one of these is preparing, that is what the others wait for; otherwise Career is busy with something else.
     if (sum.paused) lines.push(`<p class="jt-paused" role="alert">Paused: ${esc(sum.paused.reason)}</p>`);
-    else if (p.running || (p.queued && !sum.waiting)) lines.push('<p class="hint">Career prepares them one or two at a time while My jobs is open.</p>');
-    else if (sum.waiting && sum.queued) lines.push('<p class="hint">Waiting for Career to finish what it is doing on your account.</p>');
+    else if (sum.waiting && sum.queued) lines.push('<p class="hint">Waiting for active run…</p>');
     const failed = items.filter((item) => item.state === 'failed'), retry = failed.some((item) => item.kind === 'prepare');
+    const hasTerminal = items.some((item) => ['done', 'failed', 'skipped', 'cancelled'].includes(item.state));
     const buttons = [sum.queued ? `<button type="button" class="ck-btn" data-progress="cancel">Cancel ${sum.queued} queued</button>` : '',
       sum.paused ? '<button type="button" class="ck-btn" data-progress="resume">Resume</button>' : '',
       retry ? '<button type="button" class="ck-btn" data-progress="retry">Prepare the failed ones again</button>' : '',
-      items.some((item) => ['done', 'failed', 'skipped', 'cancelled'].includes(item.state)) ? '<button type="button" class="ck-tertiary" data-progress="clear">Clear finished</button>' : ''].join('');
+      hasTerminal ? '<button type="button" class="ck-tertiary" data-progress="clear">Clear finished</button>' : '',
+      !p.running && activeOther.length && !hasTerminal ? '<button type="button" class="ck-tertiary" data-progress="dismiss">Dismiss</button>' : ''].join('');
     const why = failed.length ? `<details class="jt-failures"><summary>${failed.length} did not finish</summary><ul>${failed.map((item) => `<li><b>${esc(item.company)}</b> · ${esc(item.title)}: ${esc(item.reason)}</li>`).join('')}</ul></details>` : '';
     return lines.join('') + (buttons ? `<div class="jt-progress-actions">${buttons}</div>` : '') + why;
   }
-  /** @description Draw the overall progress, or hide it when the queue is empty. @returns {void} */
+  /** @description Draw the overall progress, or hide it when only completed instant status writes remain. @returns {void} */
   function renderProgress() {
     const box = $('bulkProgress');
     if (!box || !S.queue) return;
     const items = S.queue.items();
-    box.hidden = !items.length;
-    box.innerHTML = items.length ? progressMarkup(items, S.queue.summary()) : '';
+    const visibleItems = items.some((item) => item.kind === 'prepare' || item.kind === 'send' || item.state !== 'done');
+    box.hidden = !visibleItems;
+    box.innerHTML = visibleItems ? progressMarkup(items, S.queue.summary()) : '';
   }
   /** @description A press in the progress panel: cancel what is queued, resume, prepare the failed ones again, or clear. */
   function progressAction(name) {
@@ -671,20 +944,57 @@
     else if (name === 'resume') { S.queue.resume(); S.deps.say('Preparing again.'); }
     else if (name === 'retry') { const n = S.queue.retryFailed(); S.deps.say(`${n} queued again.`); }
     else if (name === 'clear') S.queue.clearFinished();
+    else if (name === 'dismiss' && S.queue.clearAll) S.queue.clearAll();
     renderProgress(); refreshCells();
     void S.queue.tick();
   }
 
-  /** @description Every job of this stage the page's own filters allow, read a page of 300 at a time (2,000 at most). */
+  async function saveMatchesInTable(jobs) {
+    const active = jobs.filter((j) => !j.favorite && !j.dismissedInView);
+    if (!active.length) return;
+    const ids = new Set(active.map((j) => j.id));
+    S.rows = S.rows.map((j) => (ids.has(j.id) ? { ...j, favorite: true } : j));
+    for (const id of ids) S.selected.delete(id);
+    renderTable();
+    try {
+      await Promise.all(active.map((j) => root.CareerJobActions.save(j.id)));
+      if (S.deps.say) S.deps.say(active.length === 1 ? `Saved ${active[0].title || 'job'} to My jobs.` : `Saved ${active.length} matches to My jobs.`);
+      scheduleNavCountRefresh();
+    } catch (err) {
+      S.rows = S.rows.map((j) => (ids.has(j.id) ? { ...j, favorite: false } : j));
+      renderTable();
+      if (S.deps.say) S.deps.say('Could not save job: ' + err.message);
+    }
+  }
+  async function dismissMatchInTable(job) {
+    if (!job || job.dismissedInView) return;
+    const id = job.id;
+    S.rows = S.rows.map((j) => (j.id === id ? { ...j, dismissedInView: true, favorite: false } : j));
+    S.selected.delete(id);
+    renderTable();
+    try {
+      const r = await root.fetch(`${API}/jobs/${id}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'dismissed', favorite: false }) });
+      if (!r.ok) throw Error('HTTP ' + r.status);
+      if (S.deps.say) S.deps.say(`Removed ${job.title || 'match'} from New matches.`);
+      scheduleNavCountRefresh();
+    } catch (err) {
+      S.rows = S.rows.map((j) => (j.id === id ? { ...j, dismissedInView: false } : j));
+      renderTable();
+      if (S.deps.say) S.deps.say('Could not dismiss match: ' + err.message);
+    }
+  }
+  /** @description Every job of this stage the page's own filters allow, read a page of 300 at a time (2,000 at most; 600 on New matches). */
   async function fetchAll(epoch) {
     const params = new URLSearchParams(S.deps.filters());
     // The Table filters and sorts in the page, so it reads the whole stage: no page, sort or distance of the List's own.
     for (const key of ['page', 'per', 'sort', 'view', 'earlier', 'within']) params.delete(key);
-    params.set('status', S.deps.feed);
+    if (isMatchesStage()) { params.set('matches', '1'); params.set('sort', S.sort.key === 'match' ? 'ai' : 'posted'); }
+    else params.set('status', S.deps.feed);
     if (S.deps.current) params.set('current', '1');
     params.set('per', String(PER));
+    const cap = isMatchesStage() ? 600 : MOST;
     const rows = new Map();
-    for (let page = 1; rows.size < MOST; page += 1) {
+    for (let page = 1; rows.size < cap; page += 1) {
       params.set('page', String(page));
       const response = await root.fetch(API + '/jobs?' + params, { cache: 'no-store' }), data = await response.json().catch(() => ({}));
       if (!response.ok) throw Error(data.error || 'HTTP ' + response.status);
@@ -708,18 +1018,22 @@
     } catch (error) { if (epoch === S.epoch) S.error = String(error.message || error); }
     finally { if (epoch === S.epoch) { S.loading = false; renderTable(); } }
   }
-  const FIRST_DIR = { company: 1, title: 1, location: 1, match: -1, stage: 1, saved: -1, prepared: -1, resume: 1 };
-  /** @description Sort by a column: a second press turns it round; nearest first, best match first, newest saved first. */
-  function sortBy(key, turn) {
+  const FIRST_DIR = { status: 1, company: 1, title: 1, location: 1, match: -1, stage: 1, saved: -1, posted: -1, prepared: -1, submitted: -1, resume: 1 };
+  /** @description Sort by a column: a second press turns it round; issues first, nearest first, best match first, newest saved first. */
+  function sortBy(key, turn, focusId) {
     if (!FIRST_DIR[key]) return;
+    const prevKey = S.sort.key;
     S.sort = turn && S.sort.key === key ? { key, dir: -S.sort.dir } : { key, dir: FIRST_DIR[key] };
+    const pageSort = $('sort'), mapped = { status: 'generated', match: 'ai', posted: 'posted', saved: 'recent', company: 'company', prepared: 'generated', submitted: 'applied', location: 'distance' }[key];
+    if (pageSort && mapped && [...pageSort.options].some((o) => o.value === mapped)) pageSort.value = mapped;
     renderTable();
-    const again = $('jobsTable') && $('jobsTable').querySelector(turn ? `[data-sort="${key}"]` : '#jtSort');
+    if (isMatchesStage() && prevKey !== S.sort.key && (S.sort.key === 'posted' || prevKey === 'posted') && S.rows.length >= 600) void load();
+    const again = $('jobsTable') && $('jobsTable').querySelector(turn ? `[data-sort="${key}"]` : '#' + (focusId || 'jtSort'));
     if (again) again.focus();
   }
   /** @description Show the List or the Table, remember it for this person, and load what it shows. */
   function setLayout(layout, first) {
-    const table = layout === 'table' && Boolean(STAGE_ACTIONS[S.deps.stage]);
+    const table = layout === 'table' && tableAllowed();
     S.layout = table ? 'table' : 'list';
     if (!first) keep(viewKey(), S.layout);
     root.document.documentElement.dataset.jobsLayout = S.layout;
@@ -733,26 +1047,36 @@
   /** @description Clicks the table owns: the switch, sorting, the bar, the progress panel, Open, and a tap on a phone card. */
   function onClick(event) {
     const at = (selector) => event.target.closest && event.target.closest(selector);
-    const view = at('[data-jobs-view]'), bulk = at('[data-bulk]'), sort = at('[data-sort]'), open = at('[data-table-open]'), pinBtn = at('[data-table-pin]'), progress = at('[data-progress]');
+    const view = at('[data-jobs-view]'), bulk = at('[data-bulk]'), sort = at('[data-sort]'), open = at('[data-table-open]'), reviewBtn = at('[data-table-review]'), completeBtn = at('[data-table-complete]'), pinBtn = at('[data-table-pin]'), saveBtn = at('[data-table-save]'), dismBtn = at('[data-table-dismiss]'), regenBtn = at('[data-table-regen]'), subBtn = at('[data-table-submitted]'), archBtn = at('[data-table-archive]'), progress = at('[data-progress]');
     if (view) { if (view.dataset.jobsView !== S.layout) setLayout(view.dataset.jobsView); return; }
     if (pinBtn) { const id = Number(pinBtn.dataset.tablePin), row = S.rows.find((j) => j.id === id); if (row) void toggleTablePin([id], row.pinned !== true); return; }
+    if (saveBtn) { const id = Number(saveBtn.dataset.tableSave), row = S.rows.find((j) => j.id === id); if (row) void saveMatchesInTable([row]); return; }
+    if (dismBtn) { const id = Number(dismBtn.dataset.tableDismiss), row = S.rows.find((j) => j.id === id); if (row) void dismissMatchInTable(row); return; }
+    if (regenBtn) { const id = Number(regenBtn.dataset.tableRegen), row = S.rows.find((j) => j.id === id); if (row) void regenJobInTable(row); return; }
+    if (subBtn || completeBtn) { const id = Number((subBtn || completeBtn).dataset.tableSubmitted || (subBtn || completeBtn).dataset.tableComplete), row = S.rows.find((j) => j.id === id); if (row) void markJobsSubmitted([row]); return; }
+    if (reviewBtn) { void Promise.resolve(root.CareerJobActions.openApplication(Number(reviewBtn.dataset.tableReview), true, undefined, { documents: true })).catch((error) => S.deps.say(error.message)); return; }
+    if (archBtn) { const id = Number(archBtn.dataset.tableArchive), row = S.rows.find((j) => j.id === id); if (row) void archiveJobsInTable([row]); return; }
     if (bulk) { if (bulk.dataset.bulk === 'clear') { S.selected.clear(); syncChecks(); } else act(bulk.dataset.bulk); return; }
     if (sort) { sortBy(sort.dataset.sort, true); return; }
-    if (open) { void Promise.resolve(root.CareerJobActions.openApplication(Number(open.dataset.tableOpen), open.dataset.done === 'true')).catch((error) => S.deps.say(error.message)); return; }
+    if (open) { const done = open.dataset.done === 'true'; void Promise.resolve(root.CareerJobActions.openApplication(Number(open.dataset.tableOpen), done, undefined, done ? { documents: true } : undefined)).catch((error) => S.deps.say(error.message)); return; }
     if (progress) { progressAction(progress.dataset.progress); return; }
-    if (at('[data-table-clear]')) { S.filter = { within: '', resume: '', stage: '' }; prune(); renderTable(); return; }
+    if (at('[data-table-clear]')) { S.filter = { within: '', resume: '', stage: '', attempt: '', minMatch: '', days: '' }; prune(); renderTable(); return; }
     if (at('[data-table-retry]')) { void load(); return; }
     const card = at('.jt-card');
     if (card && !at('button, a, input, label, select')) { const id = Number(card.dataset.id); choose(id, !S.selected.has(id), false); }
   }
   /** @description Changes the table owns: a row's checkbox, select all, the filters, the phone sort and Move to. */
   function onChange(event) {
-    const target = event.target, filter = { jtWithin: 'within', jtResume: 'resume', jtStage: 'stage' }[target.id];
+    const target = event.target, filter = { jtWithin: 'within', jtResume: 'resume', jtStage: 'stage', jtAttempt: 'attempt', jtMinMatch: 'minMatch', jtDays: 'days' }[target.id];
     if (target.matches('[data-select]')) { choose(Number(target.dataset.select), target.checked, S.shift === true); S.shift = false; return; }
     if (target.id === 'jtAll') { chooseAll(target.checked); return; }
     if (target.matches('[data-bulk-move]')) { const name = target.value; target.value = ''; if (name) act(name); return; }
     if (filter) { S.filter[filter] = target.value; prune(); renderTable(); const again = $(target.id); if (again) again.focus(); return; }
-    if (target.id === 'jtSort') sortBy(target.value, false);
+    if (target.id === 'jtSort' || target.id === 'jtSortBar') { sortBy(target.value, false, target.id); return; }
+    if (target.id === 'sort' && S.layout === 'table') {
+      const key = { ai: 'match', posted: isMatchesStage() ? 'posted' : 'saved', recent: isMatchesStage() ? 'posted' : 'saved', company: 'company', generated: 'prepared', applied: 'saved', distance: 'location', salary: 'match' }[target.value];
+      if (key) sortBy(key, false, 'jtSortBar');
+    }
   }
   /** @description The queue changed: redraw progress and the rows; when a job's work ended, read the stage again. */
   function queueChanged() {
@@ -794,6 +1118,7 @@
    */
   function attach(deps) {
     S.deps = deps;
+    S.sort = deps.stage === 'matches' ? { key: 'posted', dir: -1 } : deps.stage === 'queue' ? { key: 'status', dir: 1 } : { key: 'match', dir: -1 };
     // The queue's own writes are batch work: it waits on its own while Career is busy, and starts no preparation while a
     // change the person made is waiting to save (tools/career-pending-writes.js), so that change goes first.
     S.queue = root.CareerBulkQueue.create({ owner: deps.owner || '', storage: localStore(), fetch: (url, init) => root.fetch(url, { ...(init || {}), careerBatch: true }),
@@ -804,13 +1129,13 @@
     S.busy = begun.queued + begun.running > 0;
     S.queue.start(1500);
     const switcher = $('jobsViewSwitch');
-    if (switcher) switcher.hidden = !STAGE_ACTIONS[deps.stage];
+    if (switcher) switcher.hidden = !tableAllowed();
     if (!wired) {
       wired = true;
       root.document.addEventListener('click', (event) => { if (event.target.matches && event.target.matches('[data-select]')) S.shift = event.shiftKey; }, true);
       root.document.addEventListener('click', onClick);
       root.document.addEventListener('change', onChange);
-      if (phone.addEventListener) phone.addEventListener('change', () => renderTable());
+      if (phone.addEventListener) phone.addEventListener('change', () => { const sw = $('jobsViewSwitch'); if (sw) sw.hidden = !tableAllowed(); if (!tableAllowed() && S.layout === 'table') setLayout('list'); else renderTable(); });
     }
     setLayout(recall(viewKey()) === 'table' ? 'table' : 'list', true);
     if (deps.stage === 'queue' || LIST_PICKS.has(deps.stage)) void readComputer();

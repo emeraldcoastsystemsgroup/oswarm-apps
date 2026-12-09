@@ -4,6 +4,7 @@
  * SEQ | AUTHOR | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Exercise original-owner match pages and exact counts through the compiled real router with disposable stores, explicit preferences and separate saved/application records.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: seed posting 11 as `generated` for Prepared (`queued`) stage count verification.
  */
 import {test,after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,7 +39,7 @@ function seed(sub,other=false){
   }
   corpus.close();const db=new DatabaseSync(p.userDb);db.exec(schema('USER_SCHEMA'));
   if(other)db.prepare("INSERT INTO user_signals(posting_id,ai_fit_score,status) VALUES(9,55,'new')").run();
-  else{const signal=db.prepare('INSERT INTO user_signals(posting_id,ai_fit_score,status) VALUES(?,?,?)');for(let id=1;id<=11;id++)signal.run(id,id<=7?null:id===9?0:90,id===10?'applied':id===11?'promoted':'new');}
+  else{const signal=db.prepare('INSERT INTO user_signals(posting_id,ai_fit_score,status) VALUES(?,?,?)');for(let id=1;id<=11;id++)signal.run(id,id<=7?null:id===9?0:90,id===10?'applied':id===11?'generated':'new');}
   db.close();if(!other)fs.writeFileSync(path.join(p.userDir,'job-board-state.json'),JSON.stringify({version:1,jobs:{...Object.fromEntries([1,2,3,4,5,6,7].map(id=>[id,{favorite:true}])),11:{workflowEnteredAt:'2026-11-12T12:00:00Z'}}}));
   return p;
 }

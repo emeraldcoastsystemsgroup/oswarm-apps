@@ -10,6 +10,7 @@
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.10: the tick hands Apply for me's step which of its ended jobs a question on Answers to review still holds (parts.questionsHeld, career-answers-review-routes heldJobs over the person's own record), so a job that ended while it waited for an answer is chosen again once none holds it (career-apply-for-me-ends.js). Without it no such job is given back.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.40: every approval now has Career read the employer's posting first (lib/career-posting-check.js), so a list of approvals hands each of them one shared allowance of time for those reads (postingAllowance). Once it is spent the rest of the list is approved without a read, so a list of fifty jobs cannot spend the 60 seconds the kernel gives one package call.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | Refuse or skip unapplied postings older than 60 days in approveJobs() and startOne() using career-job-age.js.
+ * 12 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: update LEFT_OPEN prompt from `Press I applied` to `Press Mark as submitted`.
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto');
@@ -22,7 +23,7 @@ const logger=createChildLogger({module:'career-apply-batch-routes'});
 const {MOST,ON_COMPUTER,fail,end,iso,fromRun}=batch;
 const HASH=/^[a-f0-9]{64}$/;
 const EXPIRED='Your approval of this job ended (an approval lasts 24 hours). Approve it again to fill it in.';
-const LEFT_OPEN='Left open in its Chrome window for you to check and submit. Press I applied on the job when you have.';
+const LEFT_OPEN='Left open in its Chrome window for you to check and submit. Press Mark as submitted on the job when you have.';
 /**
  * @description End a job that was waiting for him with what it waited for (its waiting words, as the queue last read them),
  * on the entry and on its stopped run, so the words outlast this queue. @param {string} dir @param {object} entry @param {object|null} run

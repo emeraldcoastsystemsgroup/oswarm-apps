@@ -15,6 +15,9 @@
   8 | maintainer@emeraldcoastsystemsgroup.com | Refresh progress after confirmed goal persistence, keep a saved target distinct from an unavailable count, and let the latest server goal win without repeating a write.
   9 | maintainer@emeraldcoastsystemsgroup.com | Paint independent Career facts as they arrive and enrich Today from admitted optional apps without holding the résumé, jobs, progress or navigation.
   14 | maintainer@emeraldcoastsystemsgroup.com | 1.81.2: route Home stage/card clicks and job search submission through CareerFrame.navigate() in native /admin shell as well as Cockpit.
+  17 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: surface 1-click "Train & prepare for interview" CTA on Home's #celebrationBanner linking directly to /api/career-hunter/interview?postingId=<id> alongside submitted résumé/application status.
+  16 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: add Interview & Offer celebration banner (#celebrationBanner) and 1-click "Record & celebrate an interview" picker on Home, auto-flush orphaned bulk status writes from localStorage on Home load, and compact #todayMailReview so empty or resolved mail review state takes zero vertical space.
+  15 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: surface application quality metrics (#applyQuality), connected apply device selector (#applyReady), older-document batch maintenance (#regenerate), and fill-in queue summaries (#applyBatch) on Home under Where everything stands so My jobs stays clean and focused on job lists.
   13 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27: Today also reads the recruiter messages the mail check filed (GET /recruiter-leads) for its "new messages from recruiters" line.
   12 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24, build 4 of the Career assessment of 2026-12-01: Today also reads the staffing agencies in the person's area (GET /recruiter-agencies) for its "new recruiters" line when the person can open Recruiters.
 -->
@@ -26,6 +29,8 @@
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
 <script src="/shared/ui/js/surface-theme.js"></script>
 <link rel="stylesheet" href="/api/career-hunter/static/career-theme.css">
+<link rel="stylesheet" href="/api/career-hunter/static/career-kit.css">
+<link rel="stylesheet" href="/api/career-hunter/static/career-apply-batch.css">
 <link rel="stylesheet" href="/api/career-hunter/static/career-frame.css">
 <script src="/api/career-hunter/static/career-frame.js"></script>
 <style>
@@ -55,11 +60,29 @@
     color: var(--text-primary); font: inherit; font-weight: 600; font-size: 15px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
   .quiet:hover { background: var(--bg-card-hover); }
   .purpose { color: var(--text-secondary); font-size: 16px; max-width: 60ch; }
-  /* Today */
+  /* Celebration & Today */
+  .celebrate { padding: 18px 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px;
+    border-color: color-mix(in srgb, var(--status-success) 55%, var(--border-color));
+    background: linear-gradient(115deg, color-mix(in srgb, var(--status-success) 16%, var(--bg-card)) 0%, color-mix(in srgb, var(--accent-primary) 10%, var(--bg-card)) 100%); }
+  .celebrate-body { display: flex; align-items: flex-start; gap: 14px; flex: 1 1 320px; min-width: 0; }
+  .celebrate-mark { width: 46px; height: 46px; flex: 0 0 auto; border-radius: 14px; display: grid; place-items: center; font-size: 24px;
+    background: color-mix(in srgb, var(--status-success) 20%, var(--bg-card)); border: 1px solid color-mix(in srgb, var(--status-success) 45%, var(--border-color)); }
+  .celebrate-copy { min-width: 0; display: grid; gap: 3px; }
+  .celebrate-badge { font-size: 12px; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; color: var(--status-success); }
+  .celebrate h2 { font-size: clamp(18px, 2.2vw, 22px); line-height: 1.25; font-weight: 750; overflow-wrap: anywhere; }
+  .celebrate p { font-size: 14px; color: var(--text-secondary); overflow-wrap: anywhere; }
+  .celebrate-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .celebrate-btn { min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--status-success); color: var(--text-on-accent, #fff); font: inherit; font-weight: 700; font-size: 14.5px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; cursor: pointer; }
+  .record-win { margin-top: 10px; padding: 8px 14px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-card); }
+  .record-win > summary { cursor: pointer; min-height: 36px; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 650; color: var(--accent-primary); }
+  .record-win form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .record-win select { min-height: 44px; flex: 1 1 240px; min-width: 0; max-width: 100%; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); font: inherit; font-size: 14px; }
   .today { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
-  #todayMailReview fieldset { min-width: 0; margin: 10px 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
-  #todayMailReview p { overflow-wrap: anywhere; }
-  #todayMailReview button { max-width: 100%; margin: 6px 8px 0 0; white-space: normal; }
+  #todayMailReview:not(:has(fieldset)):not(:has([role="status"]:not([hidden]))) { display: none; }
+  #todayMailReview fieldset { min-width: 0; margin: 8px 0 0; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-card); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  #todayMailReview legend { font-size: 12px; font-weight: 700; color: var(--text-secondary); padding: 0 4px; }
+  #todayMailReview p { margin: 0; flex: 1 1 220px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  #todayMailReview button { max-width: 100%; margin: 0; padding: 0 12px; font-size: 13.5px; white-space: normal; cursor: pointer; }
   .step { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 14px; min-height: 72px; }
   .step .mark { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-weight: 750; font-size: 18px;
     color: var(--accent-primary); background: color-mix(in srgb, var(--accent-primary) 12%, var(--bg-card)); }
@@ -83,6 +106,29 @@
   .goal [role="status"] { min-height: 21px; }
   /* Pipeline */
   .stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+  .home-ops { display: grid; gap: 10px; margin-top: 12px; }
+  .home-ops .btn { min-height: 44px; padding: 6px 14px; border-radius: 10px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary); font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .home-ops .btn:hover { background: var(--bg-card-hover); }
+  .home-ops .btn.primary { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--text-on-accent, #fff); }
+  .home-ops .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .home-ops .ar-panel:not(:has(.ready-change)) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+  .home-ops .ar-panel p { margin: 0; font-size: 14px; }
+  .home-ops .ar-panel .ready-change { margin-top: 8px; width: 100%; }
+  .home-ops .ar-panel .ready-change ul { margin: 8px 0; padding-left: 20px; display: grid; gap: 6px; }
+  .home-ops .ab-panel.aq-panel { padding: 0; margin: 0; }
+  .home-ops .aq-panel > details > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 44px; padding: 10px 16px; cursor: pointer; }
+  .home-ops .aq-title { font-weight: 700; font-size: 16px; line-height: 22px; }
+  .home-ops .aq-sum { color: var(--text-secondary); font-size: 14px; line-height: 20px; }
+  .home-ops .aq-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 16px; }
+  .home-ops .aq-col { min-width: 0; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-primary); }
+  .home-ops .aq-col h3 { margin: 0 0 6px; font-size: 15px; line-height: 20px; }
+  .home-ops .aq-col ul, .home-ops .aq-days ul { margin: 0; padding: 0 0 0 18px; font-size: 14px; line-height: 20px; }
+  .home-ops .aq-col li + li, .home-ops .aq-days li + li { margin-top: 4px; }
+  .home-ops .aq-days { margin: 10px 16px 0; }
+  .home-ops .aq-days > summary { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; cursor: pointer; color: var(--accent-primary); }
+  .home-ops .aq-note { margin: 8px 16px 12px; font-size: 13px; line-height: 18px; color: var(--text-secondary); }
+  #homeOpsStatus:empty { display: none; }
+  #homeOpsStatus { padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border-color); background: var(--bg-card); font-size: 14px; font-weight: 600; }
   .stage { display: grid; gap: 2px; padding: 16px; text-decoration: none; border-radius: 14px; min-height: 92px; align-content: center; }
   .stage:hover { border-color: var(--accent-primary); }
   .stage b { font-size: 32px; line-height: 1.1; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -137,6 +183,7 @@
     main { padding-top: 16px; gap: 16px; }
     .find { grid-template-columns: minmax(0, 1fr); }
     .stages { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .home-ops .aq-cols { grid-template-columns: 1fr; }
     .stage b { font-size: 24px; }
     .explore { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .panel { padding: 16px; }
@@ -162,6 +209,8 @@
     </form>
   </section>
 
+  <section class="card celebrate" id="celebrationBanner" aria-label="Interview milestone" hidden></section>
+
   <section aria-labelledby="todayTitle" aria-busy="true" id="todayPanel">
     <h2 class="section" id="todayTitle">Today</h2>
     <div id="todayMailReview"></div>
@@ -186,6 +235,20 @@
       <button class="quiet" type="button" id="goalRetry" hidden>Check progress again</button>
     </section>
     <div class="stages" id="stages" style="margin-top:10px"></div>
+    <details class="record-win" id="recordInterviewDetails" hidden>
+      <summary>🎉 Landed an interview? Record &amp; celebrate it</summary>
+      <form id="recordInterviewForm">
+        <select id="recordInterviewSelect" aria-label="Choose the application that invited you to interview"></select>
+        <button class="quiet" type="submit" id="recordInterviewSave" style="min-height:44px;font-size:14px;padding:0 16px">Mark Interviewing</button>
+      </form>
+    </details>
+    <div class="home-ops" id="homeOps">
+      <section class="ab-panel aq-panel" id="applyQuality" aria-label="How your applications went" hidden></section>
+      <section class="ab-panel ar-panel" id="applyReady" aria-labelledby="applyReadyTitle" aria-live="polite" hidden></section>
+      <section class="ab-panel rg-panel" id="regenerate" aria-labelledby="regenerateTitle" aria-live="polite" hidden></section>
+      <section class="ab-panel" id="applyBatch" aria-labelledby="applyBatchTitle" aria-live="polite" hidden></section>
+      <p id="homeOpsStatus" role="status" aria-live="polite"></p>
+    </div>
   </section>
 
   <div class="cols" id="jobsRow" hidden>
@@ -215,6 +278,12 @@
 <script src="/api/career-hunter/static/career-stages.js"></script>
 <script src="/api/career-hunter/static/career-today.js"></script>
 <script src="/api/career-hunter/static/career-mail-review.js"></script>
+<script src="/api/career-hunter/static/career-submit.js"></script>
+<script src="/api/career-hunter/static/career-apply-assist.js"></script>
+<script src="/api/career-hunter/static/career-apply-ready.js"></script>
+<script src="/api/career-hunter/static/career-apply-batch.js"></script>
+<script src="/api/career-hunter/static/career-regenerate.js"></script>
+<script src="/api/career-hunter/static/career-apply-quality.js"></script>
 <script>
 (() => {
   'use strict';
@@ -298,7 +367,8 @@
       + '<span class="go"><a class="' + (step.first ? 'primary' : 'quiet') + '" href="' + esc(hrefFor(step.action)) + '" data-open="' + esc(step.action.view) + '"'
       + (step.action.query ? ' data-query="' + esc(step.action.query) + '"' : '') + '>' + esc(step.action.label) + '</a></span></li>').join('');
     // The pipeline and the person's jobs appear once there is something of theirs to show.
-    $('pipelinePanel').hidden = plan.firstRun && !hasWork;
+    const hasOps = ['applyQuality', 'applyReady', 'regenerate', 'applyBatch'].some((id) => $(id) && !$(id).hidden);
+    $('pipelinePanel').hidden = plan.firstRun && !hasWork && !hasOps;
     $('jobsRow').hidden = plan.firstRun && !hasWork;
   }
   function weekLine(week) {
@@ -451,6 +521,54 @@
       void get(path).then((value) => { input[key] = key === 'recruiters' ? value?.recruiters || [] : value; paint(); });
     }
   }
+  function renderCelebration(input) {
+    const banner = $('celebrationBanner'), pickerBox = $('recordInterviewDetails'), select = $('recordInterviewSelect');
+    if (!banner) return;
+    const tracked = Array.isArray(input.applied) ? input.applied : [];
+    const offers = tracked.filter((j) => j && (j.status === 'offer' || j.board?.manualTracking?.status === 'offer'));
+    const interviews = tracked.filter((j) => j && !offers.includes(j) && (j.status === 'interview' || j.board?.manualTracking?.status === 'interview'));
+    const offerCount = Math.max(offers.length, Number(input.counts?.offer) || 0);
+    const interviewCount = Math.max(interviews.length, Number(input.counts?.interview) || Number(input.stats?.interviewing) || 0);
+    const totalSent = Math.max(tracked.length, (Number(input.counts?.applied) || 0) + interviewCount + offerCount + (Number(input.stats?.tracked) || 0));
+    if (pickerBox && select && !select.matches(':focus')) {
+      const candidates = tracked.filter((j) => j && j.status === 'applied').slice().sort((a, b) => String(a.company || '').localeCompare(String(b.company || '')) || String(a.title || '').localeCompare(String(b.title || '')));
+      pickerBox.hidden = !candidates.length;
+      if (candidates.length) {
+        const cur = select.value;
+        select.innerHTML = candidates.map((j) => '<option value="' + esc(j.id) + '"' + (String(j.id) === cur ? ' selected' : '') + '>' + esc((j.company || 'Employer') + ' — ' + (j.title || 'Application')) + '</option>').join('');
+      }
+    }
+    if (!offerCount && !interviewCount) { banner.hidden = true; banner.innerHTML = ''; return; }
+    const wins = [...offers, ...interviews];
+    const hasOffer = offerCount > 0;
+    const badge = hasOffer ? 'Offer milestone' : 'Interview milestone';
+    let headline = '', detail = '', primaryHref = '/api/career-hunter/board-native?view=' + (hasOffer ? 'offer' : 'interviewing'), primaryQuery = 'view=' + (hasOffer ? 'offer' : 'interviewing'), primaryLabel = hasOffer ? 'Open Offer' : 'Open Interviewing';
+    if (wins.length === 1) {
+      const w = wins[0], when = w.interview_at || w.board?.manualTracking?.interviewAt;
+      const whenTxt = when && Number.isFinite(Date.parse(when)) ? ' · Scheduled ' + new Date(when).toLocaleString() : '';
+      headline = hasOffer ? `Congratulations — job offer from ${w.company || 'your employer'}!` : `Congratulations — you landed an interview with ${w.company || 'your employer'}!`;
+      detail = (w.title || 'Application') + whenTxt + (totalSent > 1 ? ` · Earned across ${totalSent.toLocaleString()} applications tracked.` : '');
+      const wId = Number(w.id ?? w.posting_id ?? w.postingId);
+      if (Number.isInteger(wId) && wId > 0) { primaryQuery = 'application=' + wId; primaryHref = '/api/career-hunter/board-native?' + primaryQuery; primaryLabel = 'Open application'; }
+    } else if (wins.length > 1) {
+      headline = hasOffer ? `Congratulations — ${offerCount} ${offerCount === 1 ? 'offer' : 'offers'} and ${interviewCount} ${interviewCount === 1 ? 'interview' : 'interviews'} active!` : `Congratulations — ${wins.length} interviews in motion!`;
+      detail = wins.slice(0, 3).map((w) => `${w.company || 'Employer'} (${w.title || 'Role'})`).join(' · ');
+    } else {
+      const n = hasOffer ? offerCount : interviewCount;
+      headline = hasOffer ? `Congratulations — ${n} job ${n === 1 ? 'offer' : 'offers'} recorded!` : `Congratulations — ${n} ${n === 1 ? 'interview opportunity' : 'interviews'} in progress!`;
+      detail = totalSent > 1 ? `Active milestone across ${totalSent.toLocaleString()} applications tracked.` : 'Open Interviewing to review your role notes and stories.';
+    }
+    const listQuery = 'view=' + (hasOffer ? 'offer' : 'interviewing');
+    const firstWinId = wins.length === 1 ? Number(wins[0].id ?? wins[0].posting_id ?? wins[0].postingId) : 0;
+    const singleId = Number.isInteger(firstWinId) && firstWinId > 0 ? firstWinId : 0;
+    const trainBtn = singleId ? `<a class="celebrate-btn" href="/api/career-hunter/interview?postingId=${singleId}">Train &amp; prepare for interview</a>` : '';
+    const appBtn = `<a class="${singleId ? 'quiet' : 'celebrate-btn'}" href="${esc(primaryHref)}" data-open="board" data-query="${esc(primaryQuery)}">${esc(singleId ? 'Submitted résumé & status' : primaryLabel)}</a>`;
+    const secondary = wins.length === 1 ? `<a class="quiet" href="/api/career-hunter/board-native?${listQuery}" data-open="board" data-query="${listQuery}">All ${hasOffer ? 'Offers' : 'Interviewing'}</a>` : '';
+    banner.innerHTML = `<div class="celebrate-body"><div class="celebrate-mark" aria-hidden="true">🎉</div><div class="celebrate-copy"><span class="celebrate-badge">${esc(badge)}</span><h2>${esc(headline)}</h2><p>${esc(detail)}</p></div></div>`
+      + `<div class="celebrate-actions">${trainBtn}${appBtn}${secondary}</div>`;
+    banner.hidden = false;
+  }
+
   /** Paint real Career facts independently; an unrelated slow read never holds another card. */
   function day() {
     const C = '/api/career-hunter', input = { resume: null, counts: null, applied: [], saved: [], recruiters: [] };
@@ -463,6 +581,7 @@
       input.progress = progressState;
       if (settled.has('updates') && settled.has('progress')) weekLine(window.CareerToday.week(input, Date.now()));
       const mine = input.saved.length + input.applied.length;
+      renderCelebration(input);
       today(window.CareerToday.plan(input, Date.now(), entries.map((entry) => entry.view)), entries, mine > 0);
       $('todayPanel').setAttribute('aria-busy', String(pending > 0 || !resumeRead));
       if (pending > 0 || !resumeRead || !input.counts) $('calm').hidden = true;
@@ -488,6 +607,48 @@
     read('saved', C + '/jobs?status=saved&page=1&per=6', (value) => { const jobs = value?.jobs || []; jobRows(jobs); return jobs; });
     read('progress', C + '/jobs/progress', (value) => { if (goalSequence === progressSequence) showGoal(value); return value; });
     stageCounts(input, () => { if (live) { stageCards(input.counts); paint(); } });
+    $('recordInterviewForm')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const sel = $('recordInterviewSelect'), btn = $('recordInterviewSave'), id = Number(sel?.value);
+      if (!Number.isSafeInteger(id) || id <= 0 || !btn) return;
+      btn.disabled = true;
+      try {
+        const r = await fetch(`${C}/jobs/${id}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'interview' }) });
+        if (!r.ok) throw Error('Could not record interview');
+        const box = $('recordInterviewDetails'); if (box) box.open = false;
+        const fresh = await get(C + '/jobs?status=tracked&page=1&per=50');
+        if (live && fresh?.jobs) input.applied = fresh.jobs;
+        stageCounts(input, () => { if (live) { stageCards(input.counts); paint(); } });
+        paint();
+      } catch (err) {
+        const el = $('homeOpsStatus'); if (el) el.textContent = err.message || 'Could not record interview.';
+      } finally { btn.disabled = false; }
+    });
+    void get('/api/auth/user').then(async (who) => {
+      greet(who);
+      if (!who?.authenticated || !who?.tenant || !who?.principal_id) return;
+      const owner = `${who.tenant}:${who.principal_id}`, qKey = `career-bulk:v1:${owner}`, lKey = `career-bulk-lead:v1:${owner}`;
+      try {
+        const lead = JSON.parse(localStorage.getItem(lKey) || 'null');
+        if (lead && Number(lead.until) > Date.now()) return;
+        const stored = JSON.parse(localStorage.getItem(qKey) || 'null');
+        if (!stored || !Array.isArray(stored.items)) return;
+        const stuck = stored.items.filter((it) => it && it.kind === 'status' && (it.state === 'running' || it.state === 'queued') && it.id && it.body);
+        if (!stuck.length) return;
+        for (const it of stuck) {
+          const r = await fetch(`${C}/jobs/${encodeURIComponent(it.id)}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(it.body) });
+          if (r.ok) { it.state = 'done'; it.endedAt = Date.now(); }
+        }
+        const now = Date.now();
+        stored.items = stored.items.filter((it) => !(it && it.kind === 'status' && it.state === 'done'));
+        stored.clearedAt = now; stored.updatedAt = now;
+        localStorage.setItem(qKey, JSON.stringify(stored));
+        const fresh = await get(C + '/jobs?status=tracked&page=1&per=50');
+        if (live && fresh?.jobs) input.applied = fresh.jobs;
+        stageCounts(input, () => { if (live) { stageCards(input.counts); paint(); } });
+        paint();
+      } catch (_) { /* storage unavailable */ }
+    });
     void (frame ? frame.entries() : Promise.resolve([])).then((value) => {
       if (!live) return;
       entries = value; explore(entries); paint(); enrichDay(entries, input, paint);
@@ -495,8 +656,12 @@
   }
   greet(null);
   stageCards(null);
-  get('/api/auth/user').then(greet);
   day();
+  const sayHome = (msg) => { const el = $('homeOpsStatus'); if (el) el.textContent = msg || ''; };
+  if (window.CareerApplyQuality && $('applyQuality')) void window.CareerApplyQuality.mount($('applyQuality')).then(() => { if (!$('applyQuality').hidden) $('pipelinePanel').hidden = false; });
+  if (window.CareerApplyReady && window.CareerSubmit && $('applyReady')) window.CareerApplyReady.mount($('applyReady'), { say: sayHome, line: true, onChange: () => { if (!$('applyReady').hidden) $('pipelinePanel').hidden = false; } });
+  if (window.CareerRegenerate && $('regenerate')) window.CareerRegenerate.mount($('regenerate'), { say: sayHome, onChange: () => { if (!$('regenerate').hidden) $('pipelinePanel').hidden = false; } });
+  if (window.CareerApplyBatch && window.CareerSubmit && $('applyBatch')) window.CareerApplyBatch.mount($('applyBatch'), { say: sayHome, compact: true, onChange: () => { if (!$('applyBatch').hidden) $('pipelinePanel').hidden = false; } });
 })();
 </script>
 </body>

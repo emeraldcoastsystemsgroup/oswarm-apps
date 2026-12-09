@@ -1,6 +1,7 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | The smart build of Fill it in on my Chrome (design apply-smart-design-2026-11-26, section 2.4; Roger, 2026-11-26: "it only needs to pull the email to get the key so none of this is public"): POST /apply-code, the lookup of one verification code in the person's own mailbox, for the kernel's assisted application run and nobody else (a browser's request does not carry the kernel's mark and is refused). No model reads anything: it is five fixed steps. (1) The run is the caller's own, is being filled in now, and its approved input, read back from the frozen file, says task.assist.mailCodes with this route; else `off`. (2) The connected Gmail mailbox must be the email fact of that approved input; else `unavailable`. (3) One list request, messages?maxResults=5&q=after:<since in seconds> from:(<the approved senders>), then at most the three newest messages read in full; kept are those that arrived at or after `since` from a sender whose domain is one of the approved input's senders or a subdomain of one. The senders come from the approved input, never from the request. (4) The code is taken by two closed patterns over the subject and the text (a plain-text part, else the HTML with its tags removed; the first 24,000 characters): a token of 4 to 10 letters or digits that ends within 40 characters after the word code, passcode or PIN; else a line that is only such a token. A token counts only when it holds a digit or is six or more capital letters, so an ordinary word is never a code. Two different candidates in one message is `ambiguous`. (5) The answer is {status: found, code, from, at, messageId} or {status: none | ambiguous | off | unavailable, why}. What is logged is the run, the status, the sender's domain and the message's time, never the code. It makes only Gmail GETs through the kernel's egress, which holds the person's connection; Career holds no token.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.80.37 (production, 2026-12-01 to 2026-12-04: Gmail answered Career's application mail check's message list 204 with no body, and parsing it threw "Unexpected end of JSON input"). This lookup parsed its answers the same way, so a list answered so read as a mailbox that could not be read (unavailable). A message list with no body (204 or 205, or a Response whose body is null, as the kernel's egress fetch builds an empty answer) is now an empty list, {}, and answers none. The profile or a message read in full with no body is a mailbox that could not be read: unavailable, "Your mailbox could not be read: Gmail sent an empty answer.", and no code is taken. The rule is written here rather than taken from lib/career-email-scan.js because this lookup requires only the run and help modules.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0 (Chainguard Greenhouse security-code ambiguity fix): strip URLs and copyright years before scanning for codes, exclude duration units (15min, 24hrs) and non-OTP phrases (zip/postal/job/status/promo code), and resolve to a message's sole standalone OTP line when no second candidate is explicitly introduced by `code is/: <token>` or `use code <token>`.
  */
 'use strict';
 const runs=require('./career-apply-runs'),help=require('./career-apply-help');
@@ -12,7 +13,9 @@ const TRIGGER='apply-run';
 const ACTIVE=new Set(['approved','queued','running','waiting','ready']);
 const ID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/,MESSAGE=/^[A-Za-z0-9_-]{1,64}$/;
 const HOST=/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
-const KEYWORD=/\b(?:passcode|code|pin)\b/gi,RUN=/[A-Za-z0-9]+/g;
+const KEYWORD=/(?<![\w-])(?<!\b(?:zip|postal|area|country|status|error|dress|promo|discount|referral|job|req|requisition)\s)(?:passcode|code|pin)\b/gi;
+const EXPLICIT=/\b(?:(?:passcode|code|pin)\s*(?:is|:)\s*|use\s+(?:this\s+)?(?:passcode|code|pin)\s*:?\s*)([A-Za-z0-9]{4,10})\b/gi;
+const DURATION=/^\d+(?:s|sec|secs|m|min|mins|h|hr|hrs|d|day|days)$/i,RUN=/[A-Za-z0-9]+/g;
 const MAX_LIST=5,MAX_READ=3,MAX_TEXT=24000,NEAR=40,TIMEOUT_MS=5500;
 const NOT_NOW='This application is not being filled in now, so Career read no mail.';
 const SWITCH_OFF='This approval does not let Career read a code from your mail.';
@@ -25,21 +28,34 @@ const fromRun=req=>String(req?.headers?.['x-oshal-trigger']||'')===TRIGGER;
  * @description Whether a token is a code as this lookup takes one: 4 to 10 letters or digits, holding a digit or made
  * of six or more capital letters. @param {string} token @returns {boolean}
  */
-const isCode=token=>/^[A-Za-z0-9]{4,10}$/.test(token)&&(/\d/.test(token)||/^[A-Z]{6,10}$/.test(token));
+const isCode=token=>/^[A-Za-z0-9]{4,10}$/.test(token)&&!DURATION.test(token)&&(/\d/.test(token)||/^[A-Z]{6,10}$/.test(token));
+/**
+ * @description Strip URLs and copyright-year footers before scanning for codes so URL path numbers, tracking tokens, and
+ * copyright notices near a second mention of `code` are never mistaken for OTP codes. @param {string} words @returns {string}
+ */
+const stripNoise=words=>String(words||'').replace(/https?:\/\/\S+/gi,' ').replace(/(?:©|&copy;|\bcopyright\b)\s*20\d\d\b/gi,' ');
 /**
  * @description The codes a message's words hold, by the two closed patterns: the first code that ends within 40
- * characters after each code, passcode or PIN; when there is none, each line that is only a code.
+ * characters after each code, passcode or PIN; when there is none, each line that is only a code. When a message holds
+ * one standalone OTP line (such as Greenhouse's 8-character security-code block) and no other candidate was explicitly
+ * introduced as a code, that standalone block wins unambiguously.
  * @param {string} words The subject and the text. @returns {string[]} The different candidates.
  */
 function candidates(words){
- const flat=words.replace(/\s+/g,' '),near=new Set();
+ const clean=stripNoise(words),flat=clean.replace(/\s+/g,' '),near=new Set();
  for(const found of flat.matchAll(KEYWORD)){
   const from=found.index+found[0].length,after=flat.slice(from,from+NEAR+20);
   const first=[...after.matchAll(RUN)].find(run=>isCode(run[0])&&run.index+run[0].length<=NEAR);
   if(first)near.add(first[0]);
  }
+ const standalone=[...new Set(clean.split(/\r?\n/).map(line=>line.trim()).filter(isCode))];
+ if(near.size>1&&standalone.length===1&&near.has(standalone[0])){
+  const explicit=new Set([...flat.matchAll(EXPLICIT)].map(m=>m[1]).filter(isCode));
+  const others=[...near].filter(token=>token!==standalone[0]);
+  if(!others.some(token=>explicit.has(token)))return standalone;
+ }
  if(near.size)return [...near];
- return [...new Set(words.split(/\r?\n/).map(line=>line.trim()).filter(isCode))];
+ return standalone;
 }
 /** @description A part's own text, decoded and bounded. @param {object} part A Gmail message part. @returns {string} */
 const decoded=part=>part?.body?.data?Buffer.from(String(part.body.data),'base64url').toString('utf8').slice(0,MAX_TEXT):'';

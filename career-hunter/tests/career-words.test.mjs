@@ -53,9 +53,9 @@ test('the stages carry the names a job seeker reads', () => {
   // My jobs, then Applications (judge's report, changes 6 and 9): To approve is not a stage and there is no More menu.
   // 1.68.18: Applied filters strictly to status='applied' so Interviewing/Offer/Closed do not stay in Applied.
   assert.deepEqual(STAGES.map((stage) => [stage.id, stage.label, stage.status, stage.side]), [
-    ['matches', 'New matches', '', 'jobs'], ['saved', 'Saved', 'saved', 'jobs'], ['preparing', 'Getting ready', 'queue', 'jobs'], ['didnt-go-through', 'Didn’t go through', 'didnt-go-through', 'jobs'], ['dismissed', 'Removed', 'dismissed', 'jobs'],
+    ['matches', 'New matches', '', 'jobs'], ['saved', 'Saved', 'saved', 'jobs'], ['preparing', 'Prepared', 'queue', 'jobs'], ['didnt-go-through', 'Failed', 'didnt-go-through', 'jobs'], ['dismissed', 'Removed', 'dismissed', 'jobs'],
     ['applied', 'Applied', 'applied', 'applications'], ['interviewing', 'Interviewing', 'interview', 'applications'], ['offer', 'Offer', 'offer', 'applications'], ['closed', 'Closed', 'rejected', 'applications']]);
-  assert.deepEqual(PIPELINE.map((stage) => stage.label), ['New matches', 'Saved', 'Getting ready', 'Applied', 'Interviewing', 'Offer'], 'Home\'s pipeline');
+  assert.deepEqual(PIPELINE.map((stage) => stage.label), ['New matches', 'Saved', 'Prepared', 'Applied', 'Interviewing', 'Offer'], 'Home\'s pipeline');
   assert.equal(globalThis.CareerStages.MORE, undefined);
   for (const name of files) assert.doesNotMatch(shown(name), /To approve|Document records|Queued for documents/, `${name} names a stage that is gone`);
   // "Not selected" is still the word for a reply that turns an application down (the Job Board's reply line); the stage it lands in is Closed.
@@ -67,5 +67,5 @@ test('no page sends a person to a button the application route no longer has', (
   for (const name of files) for (const phrase of retired) assert.doesNotMatch(shown(name), phrase, `${name} still says ${phrase}`);
   const settings = shown('career-settings.html');
   const flow = settings.slice(settings.indexOf('id="nativeWorkflow"'), settings.indexOf('</div>', settings.indexOf('id="nativeWorkflow"')));
-  for (const button of ['Prepare application', 'Open the employer’s form', 'I applied', 'Send it for me from my computer']) assert.ok(flow.includes(`<b>${button}</b>`), `Settings names ${button}`);
+  for (const button of ['Prepare application', 'Open the employer’s form', 'Mark as submitted', 'Submit with Orbit']) assert.ok(flow.includes(`<b>${button}</b>`), `Settings names ${button}`);
 });

@@ -198,10 +198,10 @@ test('career-apply-packet.js validates resume-rtf, carries role location & bulle
   assert.equal('skills' in minimal.task, false);
 });
 
-test('workday.json carries generic Workday Autofill RTF, Location, School alias, Languages, and Skills rules with zero company-specific exceptions', () => {
+test('workday.json carries generic Workday Autofill DOCX, Location, School alias, Languages, and Skills rules with zero company-specific exceptions', () => {
   const workday = sites.siteRules('workday');
   assert.equal(workday.document, 'docx');
-  assert.equal(workday.autofillDocument, 'rtf');
+  assert.equal(workday.autofillDocument, 'docx');
   const exp = workday.groups.find((g) => g.facts === 'roles');
   assert.equal(exp.fields.Location, 'location');
   const edu = workday.groups.find((g) => g.facts === 'education');

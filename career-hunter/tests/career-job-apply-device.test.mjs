@@ -91,7 +91,7 @@ for (const [label, size] of [['phone-412', PHONE], ['desktop-1440', DESKTOP]]) {
       assert.match(await page.locator('#chosenApplyDevice').innerText(), /Applies from:\s*beta-laptop/);
       assert.equal(await page.locator('#chosenApplyDevice a').getAttribute('href'), '/cockpit/?app=job-apply');
 
-      await press(size, page.locator('#sendComputer').getByRole('button', { name: 'Send it for me from my computer', exact: true }));
+      await press(size, page.locator('#sendComputer').getByRole('button', { name: 'Submit with Orbit', exact: true }));
       await page.getByRole('heading', { name: 'Approve this application' }).waitFor();
       assert.match(await page.locator('dl.facts').innerText(), /beta-laptop \(ready\)/);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
@@ -114,7 +114,7 @@ for (const [label, size] of [['phone-412', PHONE], ['desktop-1440', DESKTOP]]) {
     };
     const { page, context } = await openSendStep(size, payload);
     try {
-      assert.equal(await page.getByRole('button', { name: 'Send it for me from my computer' }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: 'Submit with Orbit' }).count(), 0);
       assert.match(await page.locator('#computerNeeded').innerText(), /Your chosen device \(beta-laptop\) is not connected right now/);
     } finally {
       await context.close();

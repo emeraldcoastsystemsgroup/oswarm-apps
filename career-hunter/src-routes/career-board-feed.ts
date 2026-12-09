@@ -1,5 +1,7 @@
 /**
  * CHANGE LOG
+ * 33 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: accept `failedQueueIds` on `fetchBoardPage` so non-submitted Failed postings always join `status=queue` (Prepared) regardless of 60-day posting age or signal status while skipping `idx_user_queue_order` when an OR predicate is active.
+ * 32 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: make `status=saved` and `status=queue` (Prepared) mutually exclusive by generated résumé presence and optional `excludedIds` (Failed postings) so progressed jobs never remain on earlier stage screens.
  * 31 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: support persistent `pinnedOrder` prefix pagination across every stage of `GET /jobs` so pinned jobs stay at the top of each stage across pages until unpinned.
  * 30 | maintainer@emeraldcoastsystemsgroup.com | Enforce the 60-day active age boundary on non-application board feeds, favorites, keyword search, and New matches counts via lib/career-job-age.js while keeping Applications history (tracked/applied/interview/offer/rejected) untouched.
  * 29 | maintainer@emeraldcoastsystemsgroup.com | Normalize SORT_MAP.salary across currencies using annualUsdPayExpr so foreign figures (e.g. INR) never outrank higher USD-equivalent pay on My jobs while preserving raw displayed currency.
@@ -172,10 +174,15 @@ function param(query: BoardQuery, key: string): string {
  * @param query - The board request query.
  * @returns The composed corpus predicate and its positional bind arguments.
  */
-function corpusFilters(query: BoardQuery, scope?: JobSearchScope | null, exclusions?: unknown[]): { sql: string; args: unknown[] } {
+function corpusFilters(query: BoardQuery, scope?: JobSearchScope | null, exclusions?: unknown[], failedQueueIds: number[] = []): { sql: string; args: unknown[] } {
   const g = (k: string) => param(query, k);
   const where = [g('status') ? '1=1' : 'p.active = 1']; const args: unknown[] = [];
-  if (!APPLIED_FEED_STATUS.has(g('status'))) where.push(jobAge.sqlWithinActiveAge('p'));
+  if (!APPLIED_FEED_STATUS.has(g('status'))) {
+    if (g('status') === 'queue' && failedQueueIds.length) {
+      where.push(`(${jobAge.sqlWithinActiveAge('p')} OR p.id IN (${failedQueueIds.map(() => '?').join(',')}))`);
+      args.push(...failedQueueIds);
+    } else where.push(jobAge.sqlWithinActiveAge('p'));
+  }
   if(!g('status')){const hidden=feedback.predicate(exclusions);if(hidden.sql){where.push(hidden.sql);args.push(...hidden.args);}}
   if (scope && !g('status')) where.push(jobSearchScopeSql(scope));
   if (!g('status') && g('lane') !== 'all') where.push('p.target_role = 1');
@@ -210,9 +217,9 @@ function corpusFilters(query: BoardQuery, scope?: JobSearchScope | null, exclusi
  * @param query - The board request query.
  * @returns The three predicate groups with their bind arguments.
  */
-export function splitBoardFilters(query: BoardQuery, scope?: JobSearchScope | null, exclusions?: unknown[]): BoardFilterParts {
+export function splitBoardFilters(query: BoardQuery, scope?: JobSearchScope | null, exclusions?: unknown[], failedQueueIds: number[] = []): BoardFilterParts {
   const g = (k: string) => param(query, k);
-  const corp = corpusFilters(query, scope, exclusions);
+  const corp = corpusFilters(query, scope, exclusions, failedQueueIds);
   const scored: string[] = []; const scoredArgs: unknown[] = [];
   const tail: string[] = []; const tailArgs: unknown[] = [];
 
@@ -221,10 +228,22 @@ export function splitBoardFilters(query: BoardQuery, scope?: JobSearchScope | nu
     scored.push('s.ai_fit_score >= ?'); scoredArgs.push(minScore);
     tail.push('COALESCE(s.fit_score,0) >= ?'); tailArgs.push(minScore);
   }
-  if (g('status') === 'queue' || g('status') === 'tracked') {
-    const states = g('status') === 'queue' ? "'promoted','generated','deferred'" : "'applied','interview','offer','rejected'";
+  if (g('status') === 'queue') {
+    const basePred = "s.status IN ('promoted','generated','deferred') AND CASE WHEN s.status = 'generated' THEN 1 WHEN COALESCE(s.resume_path,'') <> '' THEN 1 ELSE 0 END = 1";
+    if (failedQueueIds.length) {
+      const pred = `((${basePred}) OR (s.posting_id IN (${failedQueueIds.map(() => '?').join(',')}) AND COALESCE(s.status,'') NOT IN ('applied','interview','offer','rejected','dismissed')))`;
+      scored.push(pred); scoredArgs.push(...failedQueueIds);
+      tail.push(pred); tailArgs.push(...failedQueueIds);
+    } else {
+      scored.push(basePred); tail.push(basePred);
+    }
+  } else if (g('status') === 'tracked') {
+    const states = "'applied','interview','offer','rejected'";
     scored.push(`s.status IN (${states})`); tail.push(`s.status IN (${states})`);
-  } else if (g('status') && g('status') !== 'saved') {
+  } else if (g('status') === 'saved') {
+    const pred = "COALESCE(s.status,'') NOT IN ('generated','applied','interview','offer','rejected','dismissed') AND COALESCE(s.resume_path,'') = ''";
+    scored.push(pred); tail.push(pred);
+  } else if (g('status')) {
     scored.push('s.status = ?'); scoredArgs.push(g('status'));
     tail.push('s.status = ?'); tailArgs.push(g('status'));
   } else {
@@ -260,8 +279,8 @@ function savedIds(ids: number[]): number[] { return [...new Set(ids.filter(id=>N
 function actionableMatches(query: BoardQuery): boolean { return param(query,'matches')==='1'&&!param(query,'status'); }
 
 /** @description Compose the same personal eligibility for match pages and counts. @param query Board query. @param scope Saved matching area. @param exclusions Owner feedback. @param favorites Owner saved IDs. @returns Composed predicates and bindings. */
-function feedFilters(query: BoardQuery, scope?: JobSearchScope | null, exclusions?: unknown[], favorites: number[] = []): BoardFilterParts {
-  const parts=splitBoardFilters(query,scope,exclusions);
+function feedFilters(query: BoardQuery, scope?: JobSearchScope | null, exclusions?: unknown[], favorites: number[] = [], failedQueueIds: number[] = []): BoardFilterParts {
+  const parts=splitBoardFilters(query,scope,exclusions,failedQueueIds);
   if(actionableMatches(query)){
     parts.scoredWhere+=" AND COALESCE(s.status,'') IN ('','new')";
     parts.tailWhere+=' AND 0=1';
@@ -488,12 +507,13 @@ interface NearPlan { where: string; order: string; places?: boolean }
  * @returns The page of job cards plus the plan that produced it.
  */
 /** Return eligible pinned postings for the active stage/filters in exact `pinnedOrder` sequence. */
-function stagePinnedRows(db: SqliteDb, query: BoardQuery, scope: JobSearchScope | null | undefined, selectedIds: number[] | undefined, exclusions: unknown[] | undefined, favorites: number[], near: NearPlan, pinnedOrder: number[]): Record<string, unknown>[] {
+function stagePinnedRows(db: SqliteDb, query: BoardQuery, scope: JobSearchScope | null | undefined, selectedIds: number[] | undefined, exclusions: unknown[] | undefined, favorites: number[], near: NearPlan, pinnedOrder: number[], stageExcluded: number[] = [], failedQueueIds: number[] = []): Record<string, unknown>[] {
   if (!pinnedOrder.length) return [];
+  const omitted = stageExcluded.length ? new Set(stageExcluded) : null;
   const allowed = Array.isArray(selectedIds) ? new Set(savedIds(selectedIds)) : null;
-  const candidateIds = allowed ? pinnedOrder.filter((id) => allowed.has(id)) : pinnedOrder;
+  const candidateIds = pinnedOrder.filter((id) => (!allowed || allowed.has(id)) && (!omitted || !omitted.has(id)));
   if (!candidateIds.length) return [];
-  const parts = feedFilters(query, scope, exclusions, favorites);
+  const parts = feedFilters(query, scope, exclusions, favorites, failedQueueIds);
   if (near.where) parts.corpWhere += ' AND ' + near.where;
   const workflow = !!param(query, 'status');
   const unread = actionableMatches(query) && hasNeedsDetailsIndex(db);
@@ -509,13 +529,13 @@ function stagePinnedRows(db: SqliteDb, query: BoardQuery, scope: JobSearchScope 
 }
 
 /** Starred openings are a stable prefix across the entire paginated board, including pending scores. */
-function boardPage(db: SqliteDb, query: BoardQuery, scope: JobSearchScope | null | undefined, selectedIds: number[] | undefined, exclusions: unknown[] | undefined, favorites: number[], near: NearPlan, pinnedOrder: number[] = []): BoardPage {
+function boardPage(db: SqliteDb, query: BoardQuery, scope: JobSearchScope | null | undefined, selectedIds: number[] | undefined, exclusions: unknown[] | undefined, favorites: number[], near: NearPlan, pinnedOrder: number[] = [], stageExcluded: number[] = [], failedQueueIds: number[] = []): BoardPage {
   if ((param(query, 'status') || actionableMatches(query)) && pinnedOrder.length) {
-    const pinnedRows = stagePinnedRows(db, query, scope, selectedIds, exclusions, favorites, near, pinnedOrder);
+    const pinnedRows = stagePinnedRows(db, query, scope, selectedIds, exclusions, favorites, near, pinnedOrder, stageExcluded, failedQueueIds);
     if (pinnedRows.length) {
       const per = Math.min(Math.max(Math.trunc(Number(query.per)) || 120, 1), 300), page = Math.max(1, Math.trunc(Number(query.page)) || 1), offset = (page - 1) * per;
       const head = pinnedRows.slice(offset, offset + per), remaining = per - head.length;
-      const tail = fetchBoardPageRaw(db, query, scope, selectedIds, exclusions, { offset: Math.max(0, offset - pinnedRows.length), per: remaining + 1, exclude: pinnedRows.map((j) => Number(j.id)) }, favorites, near);
+      const tail = fetchBoardPageRaw(db, query, scope, selectedIds, exclusions, { offset: Math.max(0, offset - pinnedRows.length), per: remaining + 1, exclude: [...new Set([...pinnedRows.map((j) => Number(j.id)), ...stageExcluded])] }, favorites, near, failedQueueIds);
       return { ...tail, jobs: [...head, ...tail.jobs.slice(0, remaining)], page, per,
         exhausted: offset + per >= pinnedRows.length && tail.jobs.length <= remaining };
     }
@@ -544,7 +564,7 @@ function boardPage(db: SqliteDb, query: BoardQuery, scope: JobSearchScope | null
       exhausted:offset+per>=pinned.length&&tail.jobs.length<=remaining,
       starredFirst:true,starredCount:pinned.length};
   }
-  return fetchBoardPageRaw(db,query,scope,selectedIds,exclusions,undefined,favorites,near);
+  return fetchBoardPageRaw(db,query,scope,selectedIds,exclusions,stageExcluded.length?{offset:undefined as unknown as number,per:undefined as unknown as number,exclude:stageExcluded}:undefined,favorites,near,failedQueueIds);
 }
 
 /** @description The same database, with every card statement reading the place columns as unknown. @param db Owner database. @returns A prepare-only view of it. */
@@ -560,14 +580,14 @@ function withoutPlaces(db: SqliteDb): SqliteDb {
  * @param scope - The person's saved Matching area: their home for distances, and the hunt scope of new matches.
  * @returns The page of job cards plus the plan that produced it.
  */
-export function fetchBoardPage(db: SqliteDb, query: BoardQuery, scope?: JobSearchScope | null, selectedIds?: number[], exclusions?: unknown[], favoriteIds: number[] = [], pinnedIds: number[] = []): BoardPage {
-  const favorites=savedIds(favoriteIds),pinnedOrder=savedIds(pinnedIds),near=place.nearQuery(query,scope) as NearPlan;
+export function fetchBoardPage(db: SqliteDb, query: BoardQuery, scope?: JobSearchScope | null, selectedIds?: number[], exclusions?: unknown[], favoriteIds: number[] = [], pinnedIds: number[] = [], excludedIds: number[] = [], failedQueueIds: number[] = []): BoardPage {
+  const favorites=savedIds(favoriteIds),pinnedOrder=savedIds(pinnedIds),stageExcluded=savedIds(excludedIds),failedQueue=savedIds(failedQueueIds),near=place.nearQuery(query,scope) as NearPlan;
   let result: BoardPage;
-  try { result=boardPage(db,query,scope,selectedIds,exclusions,favorites,near,pinnedOrder); }
+  try { result=boardPage(db,query,scope,selectedIds,exclusions,favorites,near,pinnedOrder,stageExcluded,failedQueue); }
   catch (err) {
     if(!MISSING_PLACE.test(String((err as Error)?.message)))throw err;
     if(near.places)throw new place.PlaceFilterError('places_unavailable','This installation\'s jobs have no map points yet, so Career cannot tell how far they are.');
-    result=boardPage(withoutPlaces(db),query,scope,selectedIds,exclusions,favorites,near,pinnedOrder);
+    result=boardPage(withoutPlaces(db),query,scope,selectedIds,exclusions,favorites,near,pinnedOrder,stageExcluded,failedQueue);
   }
   result.jobs=result.jobs.map(job=>place.decorate(fit.decorateFit(pay.decoratePay(job,query)),scope));
   return result;
@@ -604,7 +624,7 @@ function keywordPage(db: SqliteDb, parts: BoardFilterParts, plan: PagePlan, expr
 
 /** Use an exact partial ordering index only when this published owner generation has it. */
 function paramWorkflowIndex(db: SqliteDb, plan: PagePlan, parts: BoardFilterParts): string {
-  const index=plan.order.startsWith('MAX(')?'idx_user_queue_order'
+  const index=plan.order.startsWith('MAX(')&&!parts.scoredWhere.includes(' OR ')?'idx_user_queue_order'
     :plan.order===SORT_MAP.applied&&parts.scoredWhere.includes("s.status IN ('applied','interview','offer','rejected')")?'idx_user_tracked_order':'';
   if(!index)return '';
   // An exact partial predicate is required; applied/interview-only tabs keep their existing plans.
@@ -650,13 +670,13 @@ function rankedPage(db: SqliteDb, parts: BoardFilterParts, plan: PagePlan): Boar
 }
 
 /** @description Choose the existing query strategy using one resolved set of caller filters. @param db Owner database. @param query Board query. @param scope Saved matching area. @param selectedIds Explicit history IDs. @param exclusions Owner feedback. @param window Pinned-prefix page offset. @param favorites Owner saved IDs. @returns One exact page. */
-function fetchBoardPageRaw(db: SqliteDb, query: BoardQuery, scope?: JobSearchScope | null, selectedIds?: number[], exclusions?: unknown[], window?: {offset:number;per:number;exclude:number[]}, favorites: number[] = [], near: NearPlan = {where:'',order:''}): BoardPage {
+function fetchBoardPageRaw(db: SqliteDb, query: BoardQuery, scope?: JobSearchScope | null, selectedIds?: number[], exclusions?: unknown[], window?: {offset:number;per:number;exclude:number[]}, favorites: number[] = [], near: NearPlan = {where:'',order:''}, failedQueueIds: number[] = []): BoardPage {
   const requestedSort=String(query.sort||'ai'),sort=['prob','highwin'].includes(requestedSort)?'ai':requestedSort;
   const order=near.order||(param(query,'status')==='queue'&&sort==='generated'?"MAX(COALESCE(julianday(s.promoted_at),0),COALESCE(julianday(s.generated_at),0)) DESC, s.posting_id DESC":SORT_MAP[sort]||SORT_MAP.ai);
   const poolOrder=POOL_ORDER[sort]||POOL_ORDER.ai,per=window?.per??Math.min(Math.max(Number(query.per)||120,1),300),page=Math.max(1,Number(query.page)||1),offset=window?.offset??(page-1)*per;
   const includeUnscored=!actionableMatches(query)&&param(query,'include_unscored')==='1',expression=ftsExpressionFor({q:param(query,'q')});
   const indexedKeywords=!includeUnscored&&!!expression&&hasFullText(db)&&selectedIds==null;
-  const parts=feedFilters(indexedKeywords?{...query,q:''}:query,scope,exclusions,favorites);
+  const parts=feedFilters(indexedKeywords?{...query,q:''}:query,scope,exclusions,favorites,failedQueueIds);
   if(near.where)parts.corpWhere+=' AND '+near.where;
   if(window?.exclude.length){const omit=`s.posting_id NOT IN (${window.exclude.map(()=>'?').join(',')})`;parts.scoredWhere+=' AND '+omit;parts.scoredArgs.push(...window.exclude);parts.tailWhere+=' AND '+omit.replace(/s\.posting_id/g,'p.id');parts.tailArgs.push(...window.exclude);}
   const workflow=!!param(query,'status'),selected=selectedIds==null?null:savedIds(selectedIds);

@@ -2,7 +2,10 @@
   "id": "workday",
   "version": 1,
   "document": "docx",
-  "autofillDocument": "rtf",
+  "autofillDocument": "docx",
+  "mail": [
+    "myworkday.com"
+  ],
   "steps": {
     "Autofill with Resume": "upload",
     "Quick Apply": "upload",

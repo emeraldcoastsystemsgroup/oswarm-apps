@@ -218,7 +218,7 @@ test('completed lanes use neutral labels and wire the provenance renderer', () =
 
 test('manual controls say they are manual and login challenges stay with the operator', () => {
   assert.match(surfaces['career-board.html'], /<summary>Already applied elsewhere\?<\/summary><button[^>]*>Record submitted application<\/button>/);
-  assert.match(readFileSync(new URL('../tools/career-application.js', import.meta.url), 'utf8'), /btn\('I applied','applied'\)/);
+  assert.match(readFileSync(new URL('../tools/career-application.js', import.meta.url), 'utf8'), /btn\('Mark as submitted','applied'\)/);
   assert.match(surfaces['career-mobile.html'], />I applied it manually ✓<\/button>/);
   assert.doesNotMatch(surfaces['career-board.html'], /worker can read|read the one-time verification codes/i);
   assert.match(surfaces['career-board.html'], /Employer questions come back to you\. An uncertain final outcome is held for review and is never automatically retried\./);

@@ -1,5 +1,6 @@
 /** CHANGE LOG
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-CONCURRENT (Roger, 2026-11-25: "when im batch running resumes and trying to look for jobs i cant post them .. hit save... ect.."): the panel's every-five-seconds advance is batch work (careerBatch) and is not sent while a change the person made is waiting to save (tools/career-pending-writes.js): the panel reads the queue instead, so the change goes before the next job starts. His presses (Pause, Go on, Stop, Clear, Generate again) are his own changes and wait to save like any other. Guard: tests/career-concurrent-writes.test.mjs.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: support `options.activeOnly` so My jobs hides idle/finished regeneration summaries and older-document prompts while Home renders the full maintenance & batch summary panel.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-REGEN (Roger, 2026-11-21: 200 applications by Monday; his open jobs were generated before this week's fixes and each needs Generate résumé & cover letter again, 251 presses one at a time): Generate again on My jobs (Saved, Getting ready and New matches). A panel above the jobs says how many of his open jobs have documents from an earlier Career, with Select all with older documents, then Generate again (N); the bar under jobs he selected in the List or the Table offers Generate again (N) too. Both ask once, in words ("Career makes new documents for N jobs, one after another, in the background. Each takes about a minute. Your notes and choices for each job are kept."), put the jobs in his own queue (POST /regenerate, at most 300 in one run) and turn on his career-regenerate background job, so it goes on with no Career page open. While it runs the panel shows done, left and failed with each reason, the job Career is writing, and Pause, Go on and Stop; it moves the queue on every few seconds while the page is open (POST /regenerate/advance). A press Career cannot take while it writes a job waits for that job and is sent again.
  */
 (()=>{'use strict';
@@ -136,15 +137,19 @@
   * @param {{say:Function,onChange?:Function}} options @returns {{refresh:Function,queue:Function}}
   */
  function mount(host,options){
-  const say=options.say||(()=>{});let queue=null,older=null,picked=null,timer=null,busy=false,pressing=false,writing=false,bg=null;
+  const say=options.say||(()=>{}),activeOnly=options.activeOnly===true;let queue=null,older=null,picked=null,timer=null,busy=false,pressing=false,writing=false,bg=null,sawActive=false;
   const going=()=>!!queue&&!['done','stopped'].includes(queue.state),moving=()=>!!queue&&(queue.state==='running'||!!queue.current);
   const draw=()=>{
-   const parts=[queue?queuePanel(queue,{writing,background:bg}):'',!going()&&older?.count?olderPart(older,picked,{first:!queue}):''];
+   if(going())sawActive=true;
+   if(!queue)sawActive=false;
+   const showQueue=!!queue&&(!activeOnly||going()||sawActive);
+   const showOlder=!activeOnly&&!going()&&!!older?.count;
+   const parts=[showQueue?queuePanel(queue,{writing,background:bg}):'',showOlder?(showQueue?'<span class="rg-break" aria-hidden="true"></span>':'')+olderPart(older,picked,{first:!showQueue}):''];
    host.hidden=!parts.join('');host.innerHTML=parts.join('');if(options.onChange)options.onChange(queue);
   };
   async function readAll(){
    queue=(await request('/regenerate')).queue;
-   if(!going())older=await request('/regenerate/older');
+   if(!activeOnly&&!going())older=await request('/regenerate/older');
    if(going()&&!bg)bg=await backgroundState();
   }
   async function tick(){
@@ -155,7 +160,7 @@
     if(moving()&&window.CareerPendingWrites?.waiting()>0)queue=(await request('/regenerate')).queue;
     else if(moving()){try{queue=(await request('/regenerate/advance',{},true)).queue;writing=false;}
      catch(error){if(!error.careerRunInProgress)throw error;writing=true;queue=(await request('/regenerate')).queue;}
-     if(!going())older=await request('/regenerate/older');}
+     if(!activeOnly&&!going())older=await request('/regenerate/older');}
     else await readAll();
    }catch(error){console.warn('career: Generate again unread',error.message);}
    finally{busy=false;}
@@ -168,8 +173,9 @@
     try{queue=(await request('/regenerate/'+name,{})).queue;break;}
     catch(error){if(!error.careerRunInProgress||tries>=180)throw error;say(waiting);await new Promise(resolve=>setTimeout(resolve,EVERY));}
    }
+   if(name==='clear')sawActive=false;
    say({pause:'Paused. Career starts no other job until you press Go on.','go-on':'Going on.',stop:'Stopped. Career starts no other job.',clear:'Cleared.'}[name]);
-   if(!queue)older=await request('/regenerate/older');
+   if(!activeOnly&&!queue)older=await request('/regenerate/older');
   }
   async function act(name){
    if(name==='select'){picked=older.jobs;say('');return;}

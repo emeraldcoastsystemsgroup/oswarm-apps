@@ -3,6 +3,7 @@
  * -----------------------------------------------------------------------------
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: include super-slim `Status` column in desktop table header expectation and match compact Prepared short dates (`Dec 8` / `Prepared`) after preparation completes.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0 (014d575): include the new Prepared column in the desktop My jobs table header expectation.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.68.1 (Roger, 2026-11-16: "this is not a choice in bulk edit"): Prepare applications asks first (the step with the person's Other experience, here none, the count and Prepare N applications); these cases confirm it, and each job's own writes are now its tailoring (the choice), the move, then the preparation. The step itself is proven by tests/career-prepare-other-experience-browser.test.mjs.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.68.0 (Roger, 2026-11-16: "select multiple rows on a table and push all the applications to prepare application ... bulk select for all of the subsequent screens as well"; "i cant look at jobs near me"). The shipped My jobs page (tools/career-job-lists.html with career-jobs-table.js and career-bulk-queue.js) in Chromium over fixture jobs and a fixture Career that, like the native kernel, runs one preparation at a time: the List | Table switch is remembered per person; the Table has one row per saved job with Company, Title, Location ("Remote", "Location unknown", distance), Match, Stage, Saved and Résumé; columns sort (nearest first); the distance filter and select all work together; the bar's Prepare applications queues the jobs it applies to, names the ones left out, makes each job's own two writes, shows progress on each row and overall, survives a reload and cancels what is queued; Send asks once with the count and the companies and sends nothing until the approval is ticked; Applications move in bulk; with no home location the line and the link to set it are shown. At 1440x900 and at 412x915, where the table is a selectable list. (CAREER_PROOF_SHOTS=<folder> also saves a screenshot of each step there.)
@@ -140,15 +141,15 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       assert.equal(await table(page).locator('[data-id]').count(), 6);
       if (size === DESKTOP) {
         const header = (await table(page).locator('thead th').allInnerTexts()).map((text) => text.replace(/[▲▼\s]/g, ''));
-        assert.deepEqual(header, ['', 'Company', 'Title', 'Location', 'Match', 'Stage', 'Saved', 'Prepared', 'Résumé', 'Open']);
+        assert.deepEqual(header, ['', 'Status', 'Company', 'Title', 'Location', 'Match', 'Saved', 'Prepared', 'Actions']);
         assert.equal(await table(page).locator('thead th[aria-sort="descending"]').innerText().then((text) => text.replace(/[▲▼\s]/g, '')), 'Match', 'best match first');
       }
       const place = size === DESKTOP ? '.jt-col-location' : '.jt-meta';
       assert.match(await cell(page, 3, place).innerText(), /^Remote/);
       assert.match(await cell(page, 5, place).innerText(), /^Location unknown/);
       assert.match(await cell(page, 1, place).innerText(), /^Austin, TX · 8\.2 mi from home/);
-      assert.match(await table(page).locator('[data-id="4"]').innerText(), /Prepared/);
-      assert.match(await table(page).locator('[data-id="6"]').innerText(), /Applied/);
+      assert.match(await table(page).locator('[data-id="4"]').innerText(), /Résumé generated|Prepared/);
+      assert.match(await table(page).locator('[data-id="6"]').innerText(), /Foxtrot Group/);
       await shot(page, `${label}-table`);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'nothing is wider than the screen');
       assert.equal(fixture.narrowed, undefined, 'the Table reads the whole stage, with no distance or sort of the List\'s own');
@@ -209,7 +210,10 @@ test('Prepare applications queues the jobs it applies to, names the others, and 
     const first = fixture.writes.filter((write) => write.path.includes('/jobs/3/'));
     assert.deepEqual(first.map((write) => [write.path.split('/').at(-1), write.body.draft ? 'tailoring' : write.body.status || write.body.documents]), [['status', 'tailoring'], ['status', 'promoted'], ['generate', true]], 'its own writes, in order: the choice on its tailoring, the move, the preparation');
     assert.ok(await advance(page, async () => /4 prepared/.test(await page.locator('#bulkProgress').innerText())), 'all four prepared');
-    for (const id of [1, 2, 3, 5]) assert.match(await cell(page, id, '[data-resume-cell]').innerText(), /Prepared/);
+    for (const id of [1, 2, 3, 5]) {
+      assert.equal(await cell(page, id, '[data-resume-cell] .jt-prepared-time').getAttribute('data-prepared'), 'yes');
+      assert.match(await cell(page, id, '[data-resume-cell] .jt-prepared-time').getAttribute('title'), /Résumé generated/);
+    }
     await shot(page, 'computer-prepared');
     assert.equal(fixture.writes.filter((write) => write.path.endsWith('/generate')).length, 4, 'one preparation each');
     assert.deepEqual(calls.filter((call) => call.method === 'POST' && /\/jobs\/(4|6)\//.test(call.path)), [], 'nothing was written for the jobs left out');
@@ -245,7 +249,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     try {
       await showTable(page);
       await table(page).locator('#jtAll').check();
-      await page.locator('#bulkBar').getByRole('button', { name: 'Send from my computer' }).click();
+      await page.locator('#bulkBar').getByRole('button', { name: 'Submit with Orbit' }).click();
       const dialog = page.getByRole('dialog', { name: 'Send 2 applications from your computer?' });
       await dialog.waitFor();
       assert.match(await dialog.innerText(), /Acme Corp · Operations Manager/);
@@ -260,7 +264,7 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       await page.locator('#actionState').getByText('Nothing was sent.').waitFor();
       assert.deepEqual(calls.filter((call) => call.path.includes('/submission-queue') && call.method === 'POST'), [], 'nothing sent without the approval');
       await table(page).locator('#jtAll').check();
-      await page.locator('#bulkBar').getByRole('button', { name: 'Send from my computer' }).click();
+      await page.locator('#bulkBar').getByRole('button', { name: 'Submit with Orbit' }).click();
       await page.getByRole('dialog').getByLabel('I checked these 2 applications and approve sending them.').check();
       await page.getByRole('dialog').getByRole('button', { name: 'Send 2 applications' }).click();
       assert.ok(await advance(page, async () => fixture.writes.filter((write) => write.path.endsWith('/start')).length === 2), 'both started');

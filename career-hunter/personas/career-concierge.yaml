@@ -85,7 +85,7 @@ perspective: |
   ## Jobs, saved jobs and applications
   A selected job moves through saved board, promoted document queue, generated packet, approved submission and
   application status. Use the same private native routes as the UI. To list the person's jobs in one stage (Saved,
-  Getting ready, Removed, Applied, Interviewing, Offer, Closed, or the new matches), call career_jobs (fifteen jobs
+  Prepared, Failed, Removed, Applied, Interviewing, Offer, Closed, or the new matches), call career_jobs (fifteen jobs
   a page; ask for page 2 for more); career_job reads one job. Every job and tracked-application read includes how many
   confirmed applications the person has recorded as sent to that employer, plus today's date, the exact number of days
   since an application was sent and whether it is older than 30 days: rely on those returned day counts and 30-day

@@ -3,8 +3,9 @@
 # SEQ | AUTHOR                                    | DESCRIPTION
 # -----------------------------------------------------------------------------
 # 207 | maintainer@emeraldcoastsystemsgroup.com | Unreleased (lane CAREER-LOCATION): career_resume_patch sets a job's location
-# 262 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27 (CHANGELOG.md 262); entries 166 to 211 (1.67.0 to 1.76.4) archived verbatim in CHANGELOG.md, within the 112 KiB budget
+# 262 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27 (CHANGELOG.md 262); entries 166 to 254 (1.67.0 to 1.80.18) archived verbatim in CHANGELOG.md, within the 112 KiB budget
 # 266 | maintainer@emeraldcoastsystemsgroup.com | 1.80.31 (CHANGELOG.md 266); uses public-web, the kernel's web search and public page reader
+# 282 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0 (CHANGELOG.md 282)
 # 281 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5 (CHANGELOG.md 281)
 # 280 | maintainer@emeraldcoastsystemsgroup.com | 1.81.4 (CHANGELOG.md 280)
 # 279 | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: preserve tailored résumés across days with deterministic submission-date cover-letter stamping, "Résumé generated <date>" display, and Shot::Assess picture verification (CHANGELOG.md 279).
@@ -21,22 +22,6 @@
 # 268 | maintainer@emeraldcoastsystemsgroup.com | 1.80.33 (CHANGELOG.md 268)
 # 267 | maintainer@emeraldcoastsystemsgroup.com | 1.80.32 (CHANGELOG.md 267): the career-recruiter-find schedule, weekly, which does nothing until the person turns on Find recruiters for me every week
 # 259 | maintainer@emeraldcoastsystemsgroup.com | 1.80.24 (CHANGELOG.md 259)
-# 206 | maintainer@emeraldcoastsystemsgroup.com | Unreleased (lane CAREER-CONCURRENT) (CHANGELOG.md, manifest 206)
-# 254 | maintainer@emeraldcoastsystemsgroup.com | 1.80.18 (CHANGELOG.md 254)
-# 252 | maintainer@emeraldcoastsystemsgroup.com | 1.80.16 (CHANGELOG.md 252)
-# 251 | maintainer@emeraldcoastsystemsgroup.com | 1.80.15 (CHANGELOG.md 251)
-# 250 | maintainer@emeraldcoastsystemsgroup.com | 1.80.14 (CHANGELOG.md 250)
-# 249 | maintainer@emeraldcoastsystemsgroup.com | 1.80.13 (CHANGELOG.md 249)
-# 248 | maintainer@emeraldcoastsystemsgroup.com | 1.80.12 (CHANGELOG.md 248)
-# 247 | maintainer@emeraldcoastsystemsgroup.com | 1.80.11: old finished runs move to an archive, so no approval is refused at 500 (CHANGELOG.md 247)
-# 246 | maintainer@emeraldcoastsystemsgroup.com | 1.80.10 (CHANGELOG.md 246)
-# 245 | maintainer@emeraldcoastsystemsgroup.com | 1.80.9: a salary question answered the way best practice says, from the range the employer lists (CHANGELOG.md 245)
-# 244 | maintainer@emeraldcoastsystemsgroup.com | 1.80.8: a question the person's record answers is answered while the form is open (CHANGELOG.md 244)
-# 243 | maintainer@emeraldcoastsystemsgroup.com | 1.80.7 (CHANGELOG.md 243)
-# 242 | maintainer@emeraldcoastsystemsgroup.com | 1.80.6 (CHANGELOG.md 242)
-# 241 | maintainer@emeraldcoastsystemsgroup.com | 1.80.5 (CHANGELOG.md 241)
-# 240 | maintainer@emeraldcoastsystemsgroup.com | 1.80.4 (CHANGELOG.md 240)
-# 239 | maintainer@emeraldcoastsystemsgroup.com | 1.80.3: the record answers more of Answers to review; a list of check boxes is one question (CHANGELOG.md 239)
 # 238 | maintainer@emeraldcoastsystemsgroup.com | 1.80.2: an employer's receipt keeps its job applied, however much of it describes the interviews to come (CHANGELOG.md 238)
 # 237 | maintainer@emeraldcoastsystemsgroup.com | 1.80.1: the résumé's jobs come from the record, each once with its recorded dates, or no résumé is written (CHANGELOG.md 237)
 # 236 | maintainer@emeraldcoastsystemsgroup.com | 1.80.0: Apply for me; every approval checks the documents against the record (CHANGELOG.md 236)
@@ -128,7 +113,7 @@ description: >-
   Your main résumé is one record: edit it as a Word document on the My résumé page or job by job on Work history, and each shows what the other saved. Work history also holds your expanded experience: the client engagements you did under each job, and your client accounts.
   One concierge on every page, and through Jarvis, reads and changes anything in Career for you: your saved jobs and applications, your résumé and work history, your settings, the companies you want and your recruiters. A change to your résumé, and anything that spends or sends, waits for your approval, with Undo.
   The Download my data page lists every role, bullet, skill and history record Career keeps for you, with Download and Print.
-version: 1.81.5
+version: 1.82.0
 
 localEditing:
   itemId: master
@@ -1661,6 +1646,15 @@ schedules:
     method: POST
     timeoutSeconds: 60
     description: While a job waits on a question only you can answer, keep it on Answers to review, have Career's specialist write the written ones from your record, and put jobs back in Fill in several once you answered. Submits nothing.
+  - id: career-ninety-day-archive
+    cron: "35 3 * * *"
+    timezone: America/Chicago
+    runsAs: user
+    target: service-route
+    route: /api/career-hunter/history/sweep
+    method: POST
+    timeoutSeconds: 60
+    description: Archive jobs older than 90 days into your lightweight History record (retaining job ID, requisition number, company, title, and submitted/failed outcome for stats) and clean up generated résumés, cover letters, and run files.
   - id: career-recruiter-find
     cron: "40 7 * * 1"
     timezone: America/Chicago
@@ -2020,6 +2014,7 @@ staticFiles:
       - career-experience-portfolio.js
       - career-frame.css
       - career-frame.js
+      - career-history.js
       - career-hunter.css
       - career-job-actions.js
       - career-mail-review.js
