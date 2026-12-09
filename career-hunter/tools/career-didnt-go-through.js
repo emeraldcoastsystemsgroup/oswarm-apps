@@ -3,6 +3,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.79.0, Answers to review: when questions only the person can answer hold up their jobs (tools/career-answers-review.js read), the list opens with Answers to review and its count, saying how many questions hold up how many jobs; a job that waits on one leads with Answer the question (a 44px link to that page) and says what to do in those words, its other buttons beside it. With none, the tab is as it was.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0, Apply for me: a saved job Apply for me left out reads Not applied with its reason under What went wrong and its next step, with Open the job; a record of Apply for me that cannot be read is named like the others, and so is the record of the check of a job's documents against the person's record.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.5: add persistent Pin to top ([data-dg-pin]) on Didn't go through rows, sorting pinned jobs first until unpinned, and add 1-click RTF, Autofill RTF, Word (.docx), and PDF download links right on failed job rows that have prepared documents.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.1: replace the global mixed `Answers to review` banner workflow on Failed with per-job `Answer N questions` buttons (`button[data-dg-review]`) that open strictly that single job's unique unanswered questions and `Save & submit again` in place via `CareerAnswersReview.openForJobs`.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: add 1-click `Mark as submitted` (`data-dg-applied`) on Failed rows so manually submitted jobs create an Application record, archive their packet, and leave Failed immediately; restructure Failed cards with a clean top header + single-row toolbar (compact `📌` icon button inline with actions), full-width body with inline badge callouts, and `Autofill DOCX` downloads.
  */
 (()=>{'use strict';
@@ -55,6 +56,7 @@
    +'.dg-sub .meta{gap:4px 10px;font-size:12px;line-height:18px}'
    +'.dg-row .row-actions{display:flex;flex:0 0 auto;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:8px;max-width:none}'
    +'.dg-row .row-actions .btn.dg-icon-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border-radius:10px;white-space:nowrap}'
+   +'.dg-row .row-actions .btn.dg-answer-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;min-height:44px;padding:0 12px;border-radius:10px;font-weight:700;white-space:nowrap}'
    +'.dg-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}'
    +'.dg-row .pin-toggle,.dg-row .dg-archive-toggle{display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border-radius:10px;border:1px solid var(--ds-line-control,var(--line));background:var(--ds-surface-2,var(--panel));color:var(--ds-ink-2,var(--muted));font-size:16px;line-height:1;cursor:pointer}'
    +'.dg-row .pin-toggle:hover{border-color:var(--accent)}'
@@ -102,7 +104,8 @@
  function row(item,asked=[]){
   const id=Number(item.postingId),place=[item.site,item.host].filter(Boolean).join(' · '),at=when(item.endedAt),name=`${item.title||'this job'} at ${item.company||'this employer'}`,ask=asked.length>0,sub=item.sessionSubmitted===true,arch=item.sessionArchived===true,done=sub||arch;
   const reqUrl=window.CareerJobActions?.employerUrl?window.CareerJobActions.employerUrl(item.url):safeHttpUrl(item.url);
-  const answer=!done&&ask?`<a class="btn primary dg-icon-btn" href="${REVIEW}" data-dg-review="${id}" title="Answer the question" aria-label="Answer the question">${ICON.answer}<span class="dg-sr">Answer the question</span></a>`:'';
+  const askLabel=asked.length===1?'Answer 1 question':`Answer ${asked.length} questions`;
+  const answer=!done&&ask?`<button type="button" class="btn primary dg-answer-btn" data-dg-review="${id}" title="${esc(askLabel+' for this job & submit again')}" aria-label="${esc(askLabel)}">${ICON.answer}<span>${esc(askLabel)}</span></button>`:'';
   const actTitle=item.action==='go-on'?'Go on — resume on your Chrome':'Approve again — queue on your Chrome';
   const main=BUTTON[item.action]?`<button type="button" class="btn${ask||done?'':' primary'} dg-icon-btn" data-dg-act="${esc(item.action)}" data-dg-job="${id}"${done?' disabled aria-disabled="true"':''} title="${actTitle}" aria-label="${BUTTON[item.action]}">${ICON[item.action]}<span class="dg-sr">${BUTTON[item.action]}</span></button>`:'';
   const openJob=arch?`<button type="button" class="btn dg-icon-btn" data-dg-open-job="${id}" disabled aria-disabled="true" title="Archived — packet removed">${ICON.job}<span class="dg-sr">Open the job</span></button>`
@@ -110,7 +113,7 @@
   const openReq=reqUrl?`<a class="btn dg-icon-btn" href="${esc(reqUrl)}" target="_blank" rel="noopener" data-dg-open-req="${id}" title="Open employer requisition in new tab" aria-label="Open requisition: ${esc(name)}">${ICON.req}<span class="dg-sr">Open req</span></a>`:'';
   const markSub=sub?`<button type="button" class="btn dg-icon-btn" data-dg-applied="${id}" disabled aria-disabled="true" title="Submitted — archived to Applications" aria-label="Submitted: ${esc(name)}">${ICON.submitted}<span class="dg-sr">Submitted</span></button>`
    :`<button type="button" class="btn dg-icon-btn" data-dg-applied="${id}"${arch?' disabled aria-disabled="true"':''} title="Mark as submitted" aria-label="Mark as submitted: ${esc(name)}">${ICON.submitted}<span class="dg-sr">Mark as submitted</span></button>`;
-  const next=arch?'Archived and removed — résumé files deleted; record kept in History.':sub?'Marked as submitted and archived to Applications.':(ask?`Answer “${asked[0]}”${asked.length>1?` and ${asked.length-1} more`:''} on Answers to review: Career keeps your answer and puts this job back in your Chrome queue by itself.`:item.next);
+  const next=arch?'Archived and removed — résumé files deleted; record kept in History.':sub?'Marked as submitted and archived to Applications.':(ask?`Press ${askLabel} to answer “${asked[0]}”${asked.length>1?` and ${asked.length-1} more`:''} for this job and submit again.`:item.next);
   return `<article class="job-row dg-row" data-job-id="dg-${id}" data-dg-row="${id}" data-dg-from="${esc(item.from)}"${item.pinned===true?' data-pinned="true"':''}${sub?' data-submitted="true"':''}${arch?' data-archived="true"':''}>`
    +`<div class="dg-top"><div class="dg-title-block"><a class="job-title dg-title" href="${jobHref(id)}" data-career-tool="career-submissions">${esc(item.title||'Application')}</a>`
    +`<div class="dg-sub"><p class="job-company muted">${esc(item.company)}</p><div class="meta">${place?`<span class="dg-site">${esc(place)}</span>`:''}${at?`<span>Ended <time datetime="${esc(item.endedAt)}">${esc(at)}</time></span>`:''}</div></div></div>`
@@ -121,11 +124,7 @@
   * @description The entry to Answers to review, with its count, when questions only the person can answer hold up jobs.
   * @param {object|null} review GET /answers-to-review, or null. @returns {string} Markup, or ''.
   */
- function reviewEntry(review){
-  const n=Number(review?.count)||0,jobs=Number(review?.jobs)||0;if(n<1)return '';
-  return `<div class="dg-review" role="note"><a class="dg-review-link" href="${REVIEW}">Answers to review <span class="dg-review-n" aria-label="${n} waiting">${n}</span></a>`
-   +`<p>${n===1?'One question':n+' questions'} only you can answer ${n===1?'holds':'hold'} up ${jobs===1?'one job':jobs+' jobs'}. Approve each answer once and the jobs go back in your Chrome queue by themselves.</p></div>`;
- }
+ function reviewEntry(){return '';}
  /** @description The questions only the person can answer, by the job waiting on each; none when that page is not loaded. @returns {Promise<object|null>} */
  async function questions(fresh){try{return window.CareerAnswersReview?await CareerAnswersReview.read({fresh}):null;}catch{return null;}}
  /** @description The questions one job waits on. @param {object|null} review @param {number} id @returns {string[]} */
@@ -191,6 +190,14 @@
    countRefreshTimer=setTimeout(()=>{window.CareerNavigation?.refreshCounts?.();window.CareerFrame?.refresh?.();},250);
   }
   host.addEventListener('click',event=>{
+   const reviewBtn=event.target.closest?.('button[data-dg-review]');
+   if(reviewBtn){
+    const id=Number(reviewBtn.dataset.dgReview),item=items.find(one=>Number(one.postingId)===id);
+    if(item&&window.CareerAnswersReview?.openForJobs){
+     void window.CareerAnswersReview.openForJobs([item],{say,onSubmitted:async()=>{last=null;await refresh(true);scheduleCountRefresh();}});
+    }else if(item)window.location.href=`${REVIEW}?postingId=${encodeURIComponent(id)}`;
+    return;
+   }
    const pinBtn=event.target.closest?.('button[data-dg-pin]');
    if(pinBtn){
     const id=Number(pinBtn.dataset.dgPin),item=items.find(one=>Number(one.postingId)===id);

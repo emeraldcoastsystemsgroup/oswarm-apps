@@ -9,6 +9,7 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | The employer limit on Answers to review (the owner, 2026-11-29: his answer to one question put three jobs at one employer back while a fourth there was applied, his limit 2; employers renamed): with one job applied at a made-up employer and two there paused on the start date, the person's Approve says one job went back in Fill in several and, for the other, Not put back with the jobs that fill the limit (the one sent and the one put back first), at 1440x900 and 412x915. Red on 1.80.5, which put both back.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7: Saved answers lists Sexual orientation (Ask me each time, Heterosexual/Straight, Gay or Lesbian, Bisexual, Another orientation, Prefer not to say), Transgender (Ask me each time, No, Yes, Prefer not to say) and Pronouns (Ask me each time, He/him, She/her, They/them, Prefer not to say); every self-identification answer starts at Ask me each time, ends with Prefer not to say, says what Blank and Prefer not to say do, and none offers Decline on the form; chosen and saved they are kept as sexual_orientation, transgender and pronouns and drawn back after a reload, each a 44px target with nothing wider than the screen, at 1440x900 and 412x915. Red on 1.80.5 (no such answers; blank declined).
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7: Saved answers lists Website and GitHub, open boxes whose notes say what Blank does; typed and saved they are kept as website and github and drawn back after a reload, each a 44px target with nothing wider than the screen, at 1440x900 and 412x915. Red on 1.80.6 (no such boxes).
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.1: Failed replaces the mixed global `Answers to review` banner with per-job `Answer N questions` buttons opening `#careerJobQuestionsDialog` strictly for that single job's unique questions + `Save & submit again`, and selecting errored jobs in Prepared Table opens `Answer 1 question` -> single-job dialog -> `Save & submit again`.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.12 (the owner, 2026-11-29: "i can't update answers if I dont have the context of the question"; employers made up), at 1440x900 and 412x915: each question card has What this question is about, open on a computer and folded under the question on a phone until tapped: the answer box (One choice from the employer's list, Several lines of text, One choice from a list of 3 with its choices), each job's Job posting and Application form links (their own tabs), where the question sits on the form with the field's help words, and the posting's own words in a quote (Crack the code and its sentence, saying the posting shows an encoded block, never drawing it). A question asking a posting's hidden-code result is named a check: it says only the person can do it on the employer's page, has Open the application form and Skip and no box or Approve, and Skip sets it aside. Every summary, link and button is a 44px target and nothing is wider than the screen; an answer under Answered automatically keeps its fold closed until opened. Red on 1.80.11 (the hidden-code question was a written one with a draft; no card had any context).
  */
 import { test, before, after } from 'node:test';
@@ -122,7 +123,10 @@ async function open(sub, size, address) {
     if (p === '/api/auth/user') return json({ authenticated: true, sub, tenant: 'tenant-1', principal_id: sub });
     if (p === '/api/guest/session') return json({ guest: false });
     if (p === `${API}/jobs/stats`) return json({ saved: 0, byStatus: [] });
-    if (p === `${API}/jobs`) return json({ jobs: [], exhausted: true, exclusions: [], home: { known: true, label: 'Springfield, IL', radiusMiles: 50, line: '', settingsUrl: `${API}/settings` } });
+    if (p === `${API}/jobs`) {
+      const jobs = [8, 9].map((id) => ({ id, company: `Sample Freight ${id}`, title: 'Office Manager', location: 'Remote', remote: 1, workplaceType: 'remote', status: 'generated', favorite: true, has_resume: 1, has_cover: 1, active: 1, ai_fit_score: 88, failedApply: true, failedReason: 'Paused: waiting for your answer.' }));
+      return json({ jobs, exhausted: true, exclusions: [], home: { known: true, label: 'Springfield, IL', radiusMiles: 50, line: '', settingsUrl: `${API}/settings` } });
+    }
     if (p === `${API}/resume/state`) return json({ hasResume: true, roles: 3, indexing: false });
     if (p === '/api/apply-operator/workers') return json({ workers: [], selectionConfigured: false, available: false });
     return json({});
@@ -391,29 +395,58 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
     } finally { await context.close(); }
   });
 
-  test(`${label}: Didn’t go through opens with Answers to review and its count, and the waiting job leads with Answer the question`, async () => {
-    const sub = `rowan-didnt-${label}`;
-    await person(sub);
+  test(`${label}: Failed and Prepared Table open strictly the selected job’s unique questions in place and Save & submit again re-queues that job`, async () => {
+    const sub = `rowan-didnt-${label}`, rowan = await person(sub);
     const { page, context } = await open(sub, size, `${API}/board-native?view=didnt-go-through`);
     try {
-      await page.locator('.dg-review').waitFor();
-      assert.equal(await text(page.locator('.dg-review-link')), 'Answers to review 3');
-      assert.equal(await page.locator('.dg-review-link').getAttribute('href'), `${API}/answers-to-review-ui`);
-      assert.match(await text(page.locator('.dg-review p')), /^3 questions only you can answer hold up 4 jobs\./);
       await page.waitForFunction(() => /3 to review/.test(document.querySelector('a[role=tab][data-stage="didnt-go-through"]')?.textContent || ''));
+      assert.equal(await page.locator('.dg-review').count(), 0, 'no overwhelming mixed all-questions banner on Failed');
       const row = page.locator('[data-dg-row="8"]');
       await row.waitFor();
-      assert.deepEqual(await row.locator('.row-actions .btn').allInnerTexts(), ['Answer the question', 'Go on', 'Open the job', 'Open req', 'Mark as submitted'], 'Answer the question leads; Go on, Open job, Open req, and Mark as submitted follow');
+      assert.deepEqual(await row.locator('.row-actions .btn').allInnerTexts(), ['Answer 1 question', 'Go on', 'Open the job', 'Open req', 'Mark as submitted']);
       assert.match(await row.locator('.row-actions .btn').first().getAttribute('class'), /\bprimary\b/);
       assert.equal(await row.locator('.row-actions .btn.primary').count(), 1, 'one filled button');
-      assert.match(await text(row.locator('.dg-next')), new RegExp('^What to do next Answer “' + WRITTEN.replace(/[.?]/g, '\\$&') + '” on Answers to review'));
+      assert.match(await text(row.locator('.dg-next')), new RegExp('^What to do next Press Answer 1 question to answer “' + WRITTEN.replace(/[.?]/g, '\\$&') + '” for this job and submit again\\.'));
       await shot(page, `didnt-go-through-${label}`);
-      assert.ok((await heights(page.locator('.dg-review-link'))).every((height) => height >= 44));
+      assert.ok((await heights(row.locator('.dg-answer-btn'))).every((height) => height >= 44));
       assert.ok(await fits(page));
+
+      await press(size, row.getByRole('button', { name: 'Answer 1 question' }));
+      const dlg = page.locator('#careerJobQuestionsDialog');
+      await dlg.locator('[data-jq-text]').waitFor();
+      assert.equal(await text(dlg.locator('#arJobSheetTitle')), 'Sample Freight 8 · Office Manager');
+      assert.deepEqual(await dlg.locator('.ar-jq-q').allInnerTexts(), [WRITTEN], 'shows ONLY Sample Freight 8’s unique question, never job 9 or job 10');
+      assert.equal(await dlg.locator('[data-jq-text]').inputValue(), DRAFT, 'pre-filled with Career’s draft for immediate 1-click edit/submit');
+      assert.ok((await heights(dlg.locator('.ar-jq-foot button'))).every((height) => height >= 44));
+      assert.ok(await fits(page));
+      await press(size, dlg.getByRole('button', { name: 'Cancel' }));
+      await dlg.waitFor({ state: 'detached' });
     } finally { await context.close(); }
+
+    const prep = await open(sub, size, `${API}/board-native?view=queue`);
+    try {
+      await press(size, prep.page.getByRole('tab', { name: 'Table' }));
+      const item9 = prep.page.locator('[data-id="9"]');
+      await item9.waitFor();
+      await press(size, item9.locator('input[data-select="9"]'));
+      await prep.page.locator('#bulkBar').getByText('1 selected').waitFor();
+      const askBulk = prep.page.locator('#bulkBar button[data-bulk="answerQuestions"]');
+      assert.equal(await text(askBulk), 'Answer 1 question');
+      await press(size, askBulk);
+      const dlg = prep.page.locator('#careerJobQuestionsDialog');
+      await dlg.locator('[data-jq-text]').waitFor();
+      assert.equal(await text(dlg.locator('#arJobSheetTitle')), 'Sample Freight 9 · Office Manager');
+      assert.deepEqual(await dlg.locator('.ar-jq-q').allInnerTexts(), [START], 'selecting job 9 in Prepared opens strictly job 9’s unique question');
+      await dlg.locator('[data-jq-text]').fill('Two weeks after an offer.');
+      await press(size, dlg.getByRole('button', { name: 'Save & submit again' }));
+      await dlg.waitFor({ state: 'detached' });
+      const batchEntries = JSON.parse(readFileSync(join(rowan.dir, 'apply-batch.json'), 'utf8')).entries.map((e) => e.postingId);
+      assert.ok(batchEntries.includes(9), 'Save & submit again saves the answer and queues job 9 right back to submit');
+      assert.ok(await fits(prep.page));
+    } finally { await prep.context.close(); }
   });
 
-  test(`${label}: a job's page says when the job waits on a question only the person can answer, with Answers to review`, async () => {
+  test(`${label}: a job's page says when the job waits on a question only the person can answer, with per-job Answer & submit again`, async () => {
     const sub = `rowan-job-${label}`;
     await person(sub);
     const { page, context } = await open(sub, size, `${API}/board-native?view=queue&application=8`);
@@ -421,7 +454,8 @@ for (const [label, size] of [['computer', DESKTOP], ['phone', PHONE]]) {
       const note = page.locator('#answersReviewNote');
       await note.waitFor({ state: 'visible' });
       assert.equal(await text(note.locator('p').first()), `This job is waiting for your answer to a question only you can answer: “${WRITTEN}”.`);
-      assert.equal(await note.getByRole('link', { name: 'Answers to review' }).getAttribute('href'), `${API}/answers-to-review-ui`);
+      assert.equal(await text(note.locator('button[data-ar-job-sheet="8"]')), 'Answer 1 question & submit again');
+      assert.equal(await note.getByRole('link', { name: 'Answers to review' }).getAttribute('href'), `${API}/answers-to-review-ui?postingId=8`);
       assert.ok((await heights(note.locator('.btn'))).every((height) => height >= 44));
       assert.ok(await fits(page));
     } finally { await context.close(); }

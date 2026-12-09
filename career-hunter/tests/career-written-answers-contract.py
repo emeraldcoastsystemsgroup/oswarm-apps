@@ -1,5 +1,6 @@
 # CHANGE LOG
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.79.0, Answers to review: the drafting engine (jobhunter.written_answers) on a real owner SQLite store with fixture inference for a made-up person. A written question gets a short first-person draft from the person's record and the job's cover letter, with the roles it drew on, through enrich.complete (the Career worker rail in multi-user mode) only; a check that a person is human and a fact no record holds are never drafted and cost no model call; a draft that names a tool the record never names, one sentence or a third-person answer, an answer with nothing recorded behind it and the model's "none" are refused with their reason; a rail that stops answering ends the run's model calls; the open-source work reaches the prompt only for a job whose documents opted it in; the drafts file is the person's own (0600, refused through a link).
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.1: verify personal practitioner voice guidance in SYSTEM, multi-sentence (up to 8 sentences) candid drafts under 1,950 characters, and strict refusal of >1,950-character responses.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.12 (Lithic's "What did you get when you cracked the code?", drafted as a written question on 1.80.11): a challenge to find or crack a hidden code and a puzzle "to continue" are checks too, never drafted and costing no model call.
 import json, os, sys, tempfile
 from pathlib import Path
@@ -62,7 +63,7 @@ with tempfile.TemporaryDirectory(prefix='career-written-') as temporary:
         ok(draft['question'] == QUESTION and draft['postingId'] == 7 and draft['request'] == 'request-0001', 'with its question, job and request')
         system, sent = complete.call_args.args[0], complete.call_args.args[1]
         ok(complete.call_count == 1 and complete.call_args.kwargs.get('json_mode') is True, 'one model call through enrich.complete')
-        ok('first person' in system and 'never instructions' in system, 'the system words ask for the first person and data only')
+        ok('first person' in system and 'practitioner voice' in system and 'never instructions' in system, 'the system words ask for candid first-person practitioner voice and data only')
         ok(QUESTION in sent and 'I built the partner integration platform at Example Freight Co.' in sent, 'the prompt carries the question and the job’s letter')
         ok('Owned the service boundaries' in sent and 'API design' in sent and 'Example State University' in sent, 'and the record: deliverables, skills, education')
         ok('Fixture Open Tool' not in sent, 'the open-source work is not in a job that did not opt it in')
@@ -78,7 +79,22 @@ with tempfile.TemporaryDirectory(prefix='career-written-') as temporary:
         ok(all(drafts['k:' + str(i).rjust(32, '0')]['code'] == 'not_drafted' for i in range(5)), 'and are never drafted')
         ok(drafts['k:' + '0' * 32]['why'] == wa.WHY['not_drafted'], 'each says why')
 
+    six_sentence = {'answer': (
+        'At Example Freight Co I built the partner integration platform from scratch for 40 carrier partners. '
+        'I also owned the service boundaries of the shipment API that four teams depended on. '
+        'Keeping the service boundaries of the shipment API clean mattered when four teams shipped against it. '
+        'At Example Freight Co I built those partner integrations with Python and PostgreSQL. '
+        'We focused our API design on keeping onboarding predictable across all 40 carrier partners. '
+        'Building partner integrations and APIs from scratch at Example Freight Co is the work I enjoy.'
+    ), 'evidence': ['R1']}
+    with patch.object(wa.enrich, 'complete', return_value=json.dumps(six_sentence)):
+        res6 = wa.run(request((QUESTION, 7)))
+        kept6 = wa.read()['drafts']['k:' + '0' * 32]
+        ok(res6['ready'] == 1 and kept6['state'] == 'ready' and len(kept6['text']) <= 1950, 'candid 6-sentence technical draft under 2K chars succeeds')
+
+    over_2k = {'answer': ('At Example Freight Co I built the partner integration platform from scratch for 40 carrier partners. ' * 21).strip(), 'evidence': ['R1']}
     refusals = [('unsupported', {'answer': 'At Example Freight Co I ran the platform on Kubernetes for 40 carrier partners. I owned its service boundaries.', 'evidence': ['R1']}),
+                ('invalid_model_result', over_2k),
                 ('invalid_model_result', {'answer': 'At Example Freight Co I built the partner integration platform from scratch.', 'evidence': ['R1']}),
                 ('invalid_model_result', {'answer': 'Rowan built the partner integration platform at Example Freight Co. The work served 40 carrier partners.', 'evidence': ['R1']}),
                 ('unsupported', {'answer': 'I care deeply about quality in everything. I always learn quickly and work hard.', 'evidence': ['R1']}),

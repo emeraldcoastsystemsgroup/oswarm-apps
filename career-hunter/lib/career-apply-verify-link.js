@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.82.1: extend Gmail inbox link lookup to detect pre-login vendor magic links and "open/continue your application" links across ATS engines (Eightfold, SmartRecruiters, iCIMS, Oracle, SuccessFactors, Lever, Ashby, Greenhouse, Workday, and custom employer domains) alongside account-verification links, returning `kind` (`verify` | `open_application`) and `openInBrowser` without consuming one-time sign-in tokens server-side.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: deterministic, no-LLM Gmail lookup and pre-activation of employer account-verification links (such as Workday "Verify your account" emails from myworkday.com / myworkdayjobs.com) for the signed-in owner's own postings and runs, strictly isolated by approved sender domain and exact employer origin, with zero URL/token logging.
  */
 'use strict';
@@ -9,9 +10,25 @@ const GMAIL='https://gmail.googleapis.com/gmail/v1/users/me/';
 const ID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/,MESSAGE=/^[A-Za-z0-9_-]{1,64}$/;
 const DEFAULT_LOOKBACK_MS=72*60*60*1000,MIN_LOOKBACK_MS=60*1000,MAX_LOOKBACK_MS=7*24*60*60*1000;
 const MAX_LIST=10,MAX_READ=6,MAX_PART_BYTES=64000,TIMEOUT_MS=5500;
+const SITE_SENDERS=Object.freeze({
+ workday:['myworkday.com','myworkdayjobs.com'],
+ smartrecruiters:['smartrecruiters.com'],
+ eightfold:['eightfold.ai'],
+ icims:['icims.com','icims.eu'],
+ oracle:['oraclecloud.com','oracle.com'],
+ successfactors:['successfactors.com','sapsf.com'],
+ lever:['lever.co','hire.lever.co'],
+ ashby:['ashbyhq.com'],
+ greenhouse:['greenhouse-mail.io','greenhouse.io'],
+});
 const VERIFY_TEXT=/\b(?:verify|activate|confirm)\b[\s\S]{0,80}\b(?:account|email|address|registration|candidate)\b/i;
-const VERIFY_PATH=/\/(?:activate|verify|confirm|account[-_]?verification|email[-_]?verification)(?:\/|$|\?)|[?&](?:activate|verify|verification|token|activation)=/i;
+const VERIFY_PATH=/\/(?:activate|verify|confirm|account[-_]?verification|email[-_]?verification)(?:\/|$|\?)|[?&](?:activate|verify|verification|activation)=/i;
 const VERIFY_LABEL=/\b(?:verify|activate|confirm)\b[\s\S]{0,40}\b(?:account|email|address|registration)?\b/i;
+const MAGIC_TEXT=/\b(?:magic\s+link|sign[- ]?in\s+link|log[- ]?in\s+link|(?:use|click|open|follow|select)\s+(?:this|the|below)\s+link[\s\S]{0,48}\b(?:sign\s*in|log\s*in|open|continue|complete|resume|access|start|apply)|(?:sign\s*in|log\s*in|continue|open|complete|resume|access)\s+(?:to\s+)?(?:your\s+)?(?:application|applying|candidate\s+profile|candidate\s+account|candidate\s+portal))\b/i;
+const MAGIC_PATH=/\/(?:magic[-_]?link|sign[-_]?in|login|auth|sso|continue|resume|candidate[-_]?portal|apply)(?:\/|$|\?)|[?&](?:magic|magic_token|auth|auth_token|login_token|ott|jwt|session|ticket|token|code|key)=/i;
+const MAGIC_LABEL=/\b(?:sign\s*in|log\s*in|magic\s+link|open\s+(?:your\s+)?application|continue\s+(?:your\s+)?application|complete\s+(?:your\s+)?application|resume\s+(?:your\s+)?application|access\s+(?:your\s+)?application|start\s+(?:your\s+)?application)\b/i;
+const IGNORE_PATH=/\/(?:unsubscribe|opt[-_]?out|privacy|terms|legal|help|support|preferences|notifications)(?:\/|$|\?)|[?&](?:unsubscribe|optout)=/i;
+const IGNORE_LABEL=/\b(?:unsubscribe|opt\s*out|privacy|terms|preferences|manage\s+notifications|help\s+center|view\s+in\s+browser)\b/i;
 const JOB_ONLY_PATH=/\/job\/[^/]+$/i;
 const CONNECT='Connect the Gmail account you apply with, with mail read access, in Connections.';
 const answer=(status,why)=>({status,why});
@@ -46,7 +63,9 @@ function messageLinks(message){
   const href=decodeHtmlEntities(rawHref).trim().replace(/[)>.,;'"`]+$/,'');
   if(!/^https:\/\//i.test(href)||href.length>2048||!URL.canParse(href))return;
   const u=new URL(href);if(u.username||u.password||seen.has(u.href))return;
-  seen.add(u.href);links.push({href:u.href,label:codes.readable(String(rawLabel||'')).replace(/\s+/g,' ').trim()});
+  const label=codes.readable(String(rawLabel||'')).replace(/\s+/g,' ').trim();
+  if(IGNORE_PATH.test(u.pathname+u.search)||IGNORE_LABEL.test(label))return;
+  seen.add(u.href);links.push({href:u.href,label});
  };
  for(const p of all.filter(item=>String(item.mimeType||'').toLowerCase()==='text/html')){
   const html=partBody(p);
@@ -58,30 +77,39 @@ function messageLinks(message){
  }
  return links;
 }
+function classifyLink(u,label,isVerifyMail,isMagicMail){
+ const pathAndQuery=u.pathname+u.search;
+ if(isVerifyMail&&(VERIFY_PATH.test(pathAndQuery)||(VERIFY_LABEL.test(label)&&!JOB_ONLY_PATH.test(u.pathname)&&u.pathname.length>1)))return 'verify';
+ if(isMagicMail&&(MAGIC_PATH.test(pathAndQuery)||(MAGIC_LABEL.test(label)&&u.pathname.length>1)))return 'open_application';
+ return '';
+}
 /**
- * @description Pick the verification link belonging strictly to `targetOrigin` (or an approved sender wrapper naming this tenant/company).
- * @param {object} message Gmail full-format message. @param {string} targetOrigin Approved HTTPS origin.
- * @param {string[]} senders Approved sender domains. @param {string} company Employer name. @returns {string[]} Matching URLs.
+ * @description Pick verification or pre-login magic application links belonging strictly to `targetOrigin` (or an approved sender wrapper naming this tenant/company).
+ * @returns {{href:string,kind:'verify'|'open_application'}[]}
  */
-function verifyCandidates(message,targetOrigin,senders,company){
- const text=codes.wordsOf(message);
- if(!VERIFY_TEXT.test(text))return [];
- const links=messageLinks(message),originHost=new URL(targetOrigin).hostname.toLowerCase();
- const exact=links.filter(({href,label})=>{
-  const u=new URL(href);if(u.origin!==targetOrigin)return false;
-  if(VERIFY_PATH.test(u.pathname+u.search))return true;
-  return VERIFY_LABEL.test(label)&&!JOB_ONLY_PATH.test(u.pathname)&&u.pathname.length>1;
- });
- if(exact.length)return [...new Set(exact.map(item=>item.href))];
+function linkEntries(message,targetOrigin,senders,company){
+ const text=codes.wordsOf(message),isVerify=VERIFY_TEXT.test(text),isMagic=MAGIC_TEXT.test(text);
+ if(!isVerify&&!isMagic)return [];
+ const links=messageLinks(message),originHost=new URL(targetOrigin).hostname.toLowerCase(),byHref=new Map();
+ for(const {href,label} of links){
+  const u=new URL(href);if(u.origin!==targetOrigin)continue;
+  const kind=classifyLink(u,label,isVerify,isMagic);
+  if(kind&&!byHref.has(href))byHref.set(href,{href,kind});
+ }
+ if(byHref.size)return [...byHref.values()];
  const tenantSlug=originHost.split('.')[0],normText=text.toLowerCase(),normCompany=String(company||'').trim().toLowerCase();
  const mentionsTenant=(tenantSlug.length>=3&&normText.includes(tenantSlug))||(normCompany.length>=3&&normText.includes(normCompany));
  if(!mentionsTenant)return [];
- const wrapped=links.filter(({href,label})=>{
-  const host=new URL(href).hostname.toLowerCase();
-  const allowed=senders.some(s=>host===s||host.endsWith('.'+s));
-  return allowed&&(VERIFY_LABEL.test(label)||VERIFY_PATH.test(href));
- });
- return [...new Set(wrapped.map(item=>item.href))];
+ for(const {href,label} of links){
+  const u=new URL(href),host=u.hostname.toLowerCase();
+  if(!senders.some(s=>host===s||host.endsWith('.'+s)))continue;
+  const kind=classifyLink(u,label,isVerify,isMagic);
+  if(kind&&!byHref.has(href))byHref.set(href,{href,kind});
+ }
+ return [...byHref.values()];
+}
+function verifyCandidates(message,targetOrigin,senders,company){
+ return linkEntries(message,targetOrigin,senders,company).map(item=>item.href);
 }
 function resolveTarget(sub,dir,body,deps){
  const keys=Object.keys(body||{});
@@ -101,11 +129,12 @@ function resolveTarget(sub,dir,body,deps){
  }
  if(!origin||!URL.canParse(origin))return {error:answer('not_found','No employer site origin found for this job.')};
  let rulesMail=[];try{if(siteId)rulesMail=sites.siteRules(siteId).mail||[];}catch{rulesMail=[];}
+ const extraMail=SITE_SENDERS[siteId]||[];
  const applyProf=readJson(path.join(dir,'apply_profile.json'))||{};
  if(!help.read(applyProf).mailCodes)return {error:answer('off','“Read a verification code from my mail” is switched off in Saved answers.')};
  const email=ownerEmail(dir);if(!email)return {error:answer('unavailable','No application email address is saved on your record.')};
  const lookback=Number.isFinite(body.lookbackMs)?Math.min(MAX_LOOKBACK_MS,Math.max(MIN_LOOKBACK_MS,Math.floor(body.lookbackMs))):DEFAULT_LOOKBACK_MS;
- return {postingId,runId:body.runId||null,origin,siteId,company,email,senders:help.senders(origin,rulesMail),
+ return {postingId,runId:body.runId||null,origin,siteId,company,email,senders:help.senders(origin,[...rulesMail,...extraMail]),
   activate:body.activate!==false,sinceFloor,lookback};
 }
 function gmailApi(fetcher){
@@ -119,17 +148,18 @@ function gmailApi(fetcher){
   throw Object.assign(Error('mailbox empty'),{why:'Your mailbox could not be read: Gmail sent an empty answer.'});
  };
 }
-async function tryEgressGet(fetcher,url){
- const host=new URL(url).hostname.toLowerCase();
- if(!host.endsWith('.myworkdayjobs.com'))return null;
+async function tryEgressGet(fetcher,url,kind){
+ if(kind!=='verify')return null;
+ const u=new URL(url),host=u.hostname.toLowerCase();
+ if(!host.endsWith('.myworkdayjobs.com')||!VERIFY_PATH.test(u.pathname+u.search))return null;
  try{
   const res=await fetcher(url,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(TIMEOUT_MS)});
   return res.status;
  }catch{return null;}
 }
 /**
- * @description Look up (and optionally GET-pre-activate on *.myworkdayjobs.com) an account-verification link from the
- * owner's connected Gmail mailbox for one of their own postings or runs. Logs no URL or token.
+ * @description Look up an employer account-verification link or pre-login magic application link from the owner's
+ * connected Gmail mailbox for one of their own postings or runs. Never pre-fetches one-time magic login links.
  */
 async function lookup(sub,dir,body,deps={},how={}){
  const now=how.now??Date.now(),fetcher=how.fetcher||fetch,log=how.log||(()=>{});
@@ -153,15 +183,17 @@ async function lookup(sub,dir,body,deps={},how={}){
   }
   kept.sort((a,b)=>b.at-a.at);
   for(const item of kept){
-   const found=verifyCandidates(item.msg,target.origin,target.senders,target.company);
+   const found=linkEntries(item.msg,target.origin,target.senders,target.company);
    const noted={domain:item.from.domain,at:new Date(item.at).toISOString()};
    if(found.length>1)return said(answer('ambiguous','The newest verification message holds more than one activation link.'),noted);
    if(found.length===1){
-    const activatedHttpStatus=target.activate?await tryEgressGet(fetcher,found[0]):null;
-    return said({status:'found',url:found[0],origin:target.origin,from:item.from.address,at:item.at,messageId:item.id,activatedHttpStatus},noted);
+    const {href,kind}=found[0];
+    const activatedHttpStatus=target.activate?await tryEgressGet(fetcher,href,kind):null;
+    const openInBrowser=kind==='open_application'||activatedHttpStatus===null;
+    return said({status:'found',kind,openInBrowser,url:href,origin:target.origin,from:item.from.address,at:item.at,messageId:item.id,activatedHttpStatus},noted);
    }
   }
-  return said(answer('none','No account-verification email has arrived for this site yet.'));
+  return said(answer('none','No account-verification or sign-in link email has arrived for this site yet.'));
  }catch(error){return said(answer('unavailable',String(error?.why||'Your mailbox could not be read.')));}
 }
 function register(router,run,deps){
@@ -172,4 +204,4 @@ function register(router,run,deps){
   res.json(out);
  }));
 }
-module.exports={lookup,register,messageLinks,verifyCandidates};
+module.exports={lookup,register,messageLinks,verifyCandidates,linkEntries};

@@ -3,6 +3,7 @@
  * -----------------------------------------------------------------------------
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.82.1: test pre-login vendor magic sign-in / open-application links (`kind: 'open_application'`, `openInBrowser: true`, zero server-side GET token consumption, footer Unsubscribe/Privacy exclusion) across Eightfold/SmartRecruiters/custom career origins alongside Workday account verification.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: verify POST /apply-verify-link and lib/career-apply-verify-link.js extract Workday "Verify your account" links strictly isolated by approved sender domain (myworkday.com / myworkdayjobs.com) and exact employer tenant origin, attempt bounded *.myworkdayjobs.com GET pre-activation, refuse cross-tenant links and unauthenticated/mailCodes-off requests, and log zero URLs or tokens.
  */
 import { test, before, after } from 'node:test';
@@ -117,4 +118,30 @@ test('POST /api/career-hunter/apply-verify-link enforces signed-in owner auth, m
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test('extracts pre-login vendor magic application link without burning one-time sign-in token via server-side GET and ignores footer unsubscribe links', async () => {
+  const sub = 'dana-magic-link';
+  const formUrl = 'https://apply.eightfold.ai/careers/apply?pid=881122&domain=examplecorp.com';
+  const person = h.person(sub, { url: 'https://apply.eightfold.ai/careers?pid=881122&domain=examplecorp.com' });
+  const now = Date.now();
+  const magicUrl = 'https://apply.eightfold.ai/careers/apply?pid=881122&magic_token=one-time-magic-xyz987';
+  const messages = [
+    htmlMessage('m-ef', now - 8000, 'ExampleCorp Recruiting <no-reply@eightfold.ai>', 'Use this link to sign in and continue your application',
+      `<p>Check your email before logging in: click below to open your application for ExampleCorp.</p>`
+      + `<p><a href="${magicUrl.replace('&', '&amp;')}">Continue your application</a></p>`
+      + `<p><a href="https://apply.eightfold.ai/unsubscribe?token=unsub-1">Unsubscribe</a> · <a href="https://apply.eightfold.ai/privacy">Privacy Policy</a></p>`),
+  ];
+  const activated = [];
+  const box = fakeFetch('dana@example.test', messages, (u) => { activated.push(u); return new Response('', { status: 200 }); });
+  const logs = [];
+  const deps = { posting: () => ({ id: 7, url: formUrl, company: 'ExampleCorp' }) };
+  const out = await verifyLink.lookup(sub, person.dir, { postingId: 7 }, deps, { now, fetcher: box.fetcher, log: (n) => logs.push(n) });
+  assert.equal(out.status, 'found');
+  assert.equal(out.kind, 'open_application');
+  assert.equal(out.openInBrowser, true);
+  assert.equal(out.url, magicUrl);
+  assert.equal(out.activatedHttpStatus, null, 'never consumes one-time magic sign-in token on server');
+  assert.deepEqual(activated, []);
+  assert.equal(JSON.stringify(logs).includes('one-time-magic-xyz987'), false, 'magic token is never logged');
 });

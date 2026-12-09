@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 15 | maintainer@emeraldcoastsystemsgroup.com | 1.82.1: add per-job question answering + 1-click resubmit on errored rows and bulk selections (`?N` row button `data-table-questions`, `!` issue shortcut, and bulk `Answer questions` `data-bulk="answerQuestions"` opening strictly one job's unique questions at a time via `CareerAnswersReview.openForJobs`).
  * 14 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: add super-slim sortable 3-icon `Status` column (`!` Issue, `⚠` Warning, `✓` Complete), default Prepared Table view to Status order so failed attempts lead, replace verbose multi-line date prose in Table cells with compact `Saved` / `Prepared` / `Submitted` short dates (keeping full details in `title` tooltips), and wire Complete rows to gray out in place while keeping view-only document review (`?documents=1` in Applications) one click away.
  * 13 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: default New matches Table view to Date posted (newest first), add explicit Sort selector (`#jtSortBar`) in the table filter bar and sync `#sort` in "Sort and filter", hide finished-only status clutter in `#bulkProgress`, and show specific action labels + companies instead of vague "Other changes".
  * 12 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: add desktop Table view on New matches (`STAGE_ACTIONS.matches` with Posted column, Min match filter, and compact single-line 📌 / Save / Open / Dismiss icons + bulk Save selected), replace the `Open` word button with a single-line icon button across Table rows, and swap to an animated In-Progress spinner icon (`data-in-progress="true"`) whenever background generation is running or queued.
@@ -38,7 +39,7 @@
     interview: { buttons: ['archive'], moves: ['offer', 'rejected'] }, offer: { buttons: ['archive'], moves: ['interview', 'rejected'] },
     closed: { buttons: ['archive'], moves: ['interview', 'offer'] },
   };
-  const LABELS = { save: 'Save selected', prepare: 'Prepare applications', remove: 'Remove', archive: 'Remove & archive', putback: 'Put back in Saved', send: 'Submit with Orbit', fill: 'Submit with Chrome', markApplied: 'Mark as submitted', regenerate: 'Regenerate résumé', pin: 'Pin', unpin: 'Unpin' };
+  const LABELS = { answerQuestions: 'Answer questions', save: 'Save selected', prepare: 'Prepare applications', remove: 'Remove', archive: 'Remove & archive', putback: 'Put back in Saved', send: 'Submit with Orbit', fill: 'Submit with Chrome', markApplied: 'Mark as submitted', regenerate: 'Regenerate résumé', pin: 'Pin', unpin: 'Unpin' };
   /** The stages whose List rows can be selected, for Fill in several on my Chrome and Generate again. */
   const LIST_PICKS = new Set(['saved', 'queue']);
   const MILES = [10, 25, 50, 100], PER = 300, MOST = 2000;
@@ -62,7 +63,7 @@
   }
   const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (id) => root.document.getElementById(id);
-  const S = { deps: null, layout: 'list', rows: [], selected: new Set(), anchor: null, sort: { key: 'match', dir: -1 },
+  const S = { deps: null, layout: 'list', rows: [], questionsByJob: new Map(), selected: new Set(), anchor: null, sort: { key: 'match', dir: -1 },
     filter: { within: '', resume: '', stage: '', attempt: '', minMatch: '', days: '' }, home: null, epoch: 0, queue: null, error: '', loading: false, reloadTimer: null, genPollTimer: null, ended: new Set(), computer: null, fill: false, availability: null, shift: false, busy: false };
   const phone = typeof root.matchMedia === 'function' ? root.matchMedia('(max-width: 640px)') : { matches: false, addEventListener() {} };
 
@@ -207,9 +208,12 @@
     if (DONE.has(job.status) || job.markedSubmittedInView === true) {
       return { kind: 'complete', rank: 2, submitted: true, tip: 'Complete — moved to Applications (click to review documents, view-only)' };
     }
-    const resume = resumeShown(job);
-    if (job.failedApply === true || resume.kind === 'failed' || unread(job)) {
-      const why = job.failedApply ? ('Failed attempt: ' + (job.failedReason || 'Previous attempt was not submitted.')) : resume.kind === 'failed' ? ('Issue: ' + (resume.reason || 'Document generation failed.')) : 'Issue: Job description needed.';
+    const resume = resumeShown(job), qInfo = S.questionsByJob.get(job.id);
+    if (job.failedApply === true || (qInfo && qInfo.count > 0) || resume.kind === 'failed' || unread(job)) {
+      const qNote = qInfo && qInfo.count > 0 ? `${qInfo.count} ${qInfo.count === 1 ? 'question' : 'questions'} to answer` : '';
+      const why = job.failedApply ? ('Failed attempt: ' + (job.failedReason || 'Previous attempt was not submitted.') + (qNote ? ' · ' + qNote : ''))
+        : qNote ? (`Needs ${qNote}: “${qInfo.first}”`)
+        : resume.kind === 'failed' ? ('Issue: ' + (resume.reason || 'Document generation failed.')) : 'Issue: Job description needed.';
       return { kind: 'issue', rank: 0, submitted: false, tip: why + ' Click to open.' };
     }
     const info = preparedInfo(job), inProg = isJobGenerating(job);
@@ -330,7 +334,9 @@
       return `<button type="button" class="jt-status-btn jt-status-complete" data-status-kind="complete" data-status-submitted="true" data-table-review="${job.id}" title="${esc(st.tip)}" aria-label="${esc('Complete — review submitted documents: ' + who)}">${CHECK_SVG}</button>`;
     }
     if (st.kind === 'issue') {
-      return `<button type="button" class="jt-status-btn jt-status-issue" data-status-kind="issue"${job.failedApply ? ' data-failed-attempt="true"' : ''} data-table-open="${job.id}" data-done="false"${archGray ? ' disabled' : ''} title="${esc(st.tip)}" aria-label="${esc(st.tip + ' (' + who + ')')}"><span aria-hidden="true">!</span></button>`;
+      const hasQ = (S.questionsByJob.get(job.id)?.count || 0) > 0;
+      const actAttr = hasQ || job.failedApply ? `data-table-questions="${job.id}"` : `data-table-open="${job.id}"`;
+      return `<button type="button" class="jt-status-btn jt-status-issue" data-status-kind="issue"${job.failedApply ? ' data-failed-attempt="true"' : ''} ${actAttr} data-done="false"${archGray ? ' disabled' : ''} title="${esc(st.tip)}" aria-label="${esc(st.tip + ' (' + who + ')')}"><span aria-hidden="true">!</span></button>`;
     }
     if (st.kind === 'warning') {
       return `<button type="button" class="jt-status-btn jt-status-warning" data-status-kind="warning" data-table-open="${job.id}" data-done="false"${archGray ? ' disabled' : ''} title="${esc(st.tip)}" aria-label="${esc(st.tip + ' (' + who + ')')}">${WARN_SVG}</button>`;
@@ -375,7 +381,11 @@
       ? `<button type="button" class="ck-btn jt-sub-btn jt-sub-done" data-table-submitted="${job.id}" disabled aria-disabled="true" title="Submitted — archived to Applications" aria-label="Submitted: ${esc(job.title)} at ${esc(job.company)}"><span aria-hidden="true">✓</span></button>`
       : canMark ? `<button type="button" class="ck-btn jt-sub-btn" data-table-submitted="${job.id}" title="Mark as submitted and move to Applications" aria-label="Mark as submitted: ${esc(job.title)} at ${esc(job.company)}"><span aria-hidden="true">✓</span></button>` : '';
     const archiveBtn = `<button type="button" class="ck-btn jt-sub-btn jt-arch-btn" data-table-archive="${job.id}"${gray ? ' disabled aria-disabled="true"' : ''} title="${archGray ? 'Archived — files removed' : 'Remove & archive — delete résumé files and move to History'}" aria-label="${archGray ? 'Archived' : 'Remove and archive'}: ${esc(job.title)} at ${esc(job.company)}">${ARCHIVE_SVG}</button>`;
-    return `<div class="jt-row-acts">${pinButton(job)}${regenBtn}${submitted}${archiveBtn}${progressOrOpenButton(job, archGray)}</div>`;
+    const qCount = !gray && !DONE.has(job.status) ? (S.questionsByJob.get(job.id)?.count || 0) : 0;
+    const askBtn = qCount > 0
+      ? `<button type="button" class="ck-btn jt-sub-btn jt-ask-btn" data-table-questions="${job.id}" title="${esc('Answer ' + qCount + (qCount === 1 ? ' question' : ' questions') + ' for this job & submit again')}" aria-label="${esc('Answer ' + qCount + (qCount === 1 ? ' question' : ' questions') + ': ' + job.title + ' at ' + job.company)}">?${qCount}</button>`
+      : '';
+    return `<div class="jt-row-acts">${pinButton(job)}${askBtn}${regenBtn}${submitted}${archiveBtn}${progressOrOpenButton(job, archGray)}</div>`;
   }
   /** @description The words in a job's Résumé cell, with the reason under a failure. */
   function resumeCell(job) {
@@ -532,15 +542,22 @@
     const again = chosen.filter((job) => !leftOut('regenerate', job)).length;
     const canMark = chosen.filter((job) => !leftOut('markApplied', job)).length;
     const canSubmit = chosen.filter((job) => job.has_resume && job.has_cover && !DONE.has(job.status)).length;
-    const names = plan.buttons.filter((name) => {
-      if (name === 'prepare') return !list && (needPrep > 0 || (S.deps.stage === 'saved' && again === 0));
-      if (name === 'regenerate') return again > 0 && Boolean(root.CareerRegenerate);
-      if (name === 'fill') return S.fill === true && (list || canSubmit > 0 || S.deps.stage === 'queue');
-      if (name === 'send') return !list && (S.computer === true || S.deps.stage === 'queue') && (canSubmit > 0 || S.deps.stage === 'queue');
-      if (name === 'markApplied') return !list && canMark > 0;
-      return !list;
-    });
-    const label = (name) => (name === 'regenerate' ? `${LABELS.regenerate} (${again})` : name === 'markApplied' && canMark > 1 ? `Mark ${canMark} as submitted` : LABELS[name]);
+    const askJobs = chosen.filter((job) => !DONE.has(job.status) && ((S.questionsByJob.get(job.id)?.count || 0) > 0 || job.failedApply === true));
+    const askCount = chosen.reduce((n, job) => n + (S.questionsByJob.get(job.id)?.count || 0), 0);
+    const names = [
+      ...(askJobs.length > 0 && Boolean(root.CareerAnswersReview?.openForJobs) ? ['answerQuestions'] : []),
+      ...plan.buttons.filter((name) => {
+        if (name === 'prepare') return !list && (needPrep > 0 || (S.deps.stage === 'saved' && again === 0));
+        if (name === 'regenerate') return again > 0 && Boolean(root.CareerRegenerate);
+        if (name === 'fill') return S.fill === true && (list || canSubmit > 0 || S.deps.stage === 'queue');
+        if (name === 'send') return !list && (S.computer === true || S.deps.stage === 'queue') && (canSubmit > 0 || S.deps.stage === 'queue');
+        if (name === 'markApplied') return !list && canMark > 0;
+        return !list;
+      }),
+    ];
+    const askLabel = askJobs.length === 1 && askCount > 0 ? `Answer ${askCount} ${askCount === 1 ? 'question' : 'questions'}`
+      : askCount > 0 ? `Answer questions (${askJobs.length})` : `Review error & submit (${askJobs.length})`;
+    const label = (name) => (name === 'answerQuestions' ? askLabel : name === 'regenerate' ? `${LABELS.regenerate} (${again})` : name === 'markApplied' && canMark > 1 ? `Mark ${canMark} as submitted` : LABELS[name]);
     const buttons = names.map((name, index) => `<button type="button" class="${index === 0 ? 'ck-primary' : 'ck-btn'}" data-bulk="${name}">${esc(label(name))}</button>`).join('');
     const anyUnpinned = chosen.some((job) => !job.pinned), anyPinned = chosen.some((job) => job.pinned === true);
     const pinBulk = list ? '' : ((anyUnpinned ? `<button type="button" class="ck-btn" data-bulk="pin">${esc(LABELS.pin)}</button>` : '')
@@ -706,6 +723,13 @@
       const want = name === 'pin', ids = chosen.filter((j) => Boolean(j.pinned) !== want).map((j) => j.id);
       S.selected.clear(); syncChecks();
       if (ids.length) void toggleTablePin(ids, want);
+      return;
+    }
+    if (name === 'answerQuestions') {
+      const targets = chosen.filter((job) => !DONE.has(job.status) && ((S.questionsByJob.get(job.id)?.count || 0) > 0 || job.failedApply === true));
+      if (targets.length && root.CareerAnswersReview?.openForJobs) {
+        void root.CareerAnswersReview.openForJobs(targets, { say: S.deps.say, onSubmitted: async () => { S.selected.clear(); await loadJobQuestions(true); if (S.layout === 'table') await load(); else if (S.deps.reload) S.deps.reload(); } });
+      }
       return;
     }
     if (name === 'fill') { void fillChosen(chosen); return; }
@@ -1005,6 +1029,23 @@
     }
     return [...rows.values()];
   }
+  async function loadJobQuestions(fresh) {
+    if (!root.CareerAnswersReview?.read) return;
+    try {
+      const rev = await root.CareerAnswersReview.read({ fresh: Boolean(fresh) });
+      const map = new Map();
+      for (const q of [...(rev?.written || []), ...(rev?.plain || [])]) {
+        for (const j of (q.jobs || [])) {
+          const pid = Number(j.postingId);
+          if (!Number.isSafeInteger(pid) || pid < 1) continue;
+          const cur = map.get(pid) || { count: 0, first: j.asked || q.text || '' };
+          cur.count += 1;
+          map.set(pid, cur);
+        }
+      }
+      S.questionsByJob = map;
+    } catch (_) { /* optional badge enrichment */ }
+  }
   /** @description Load the stage into the table; a newer load wins. @returns {Promise<void>} */
   async function load() {
     if (S.layout !== 'table') return;
@@ -1012,7 +1053,7 @@
     S.loading = true; S.error = '';
     if (!S.rows.length) renderTable();
     try {
-      const rows = await fetchAll(epoch);
+      const [rows] = await Promise.all([fetchAll(epoch), loadJobQuestions(false)]);
       if (rows === null || epoch !== S.epoch) return;
       S.rows = rows; prune();
     } catch (error) { if (epoch === S.epoch) S.error = String(error.message || error); }
@@ -1047,8 +1088,15 @@
   /** @description Clicks the table owns: the switch, sorting, the bar, the progress panel, Open, and a tap on a phone card. */
   function onClick(event) {
     const at = (selector) => event.target.closest && event.target.closest(selector);
-    const view = at('[data-jobs-view]'), bulk = at('[data-bulk]'), sort = at('[data-sort]'), open = at('[data-table-open]'), reviewBtn = at('[data-table-review]'), completeBtn = at('[data-table-complete]'), pinBtn = at('[data-table-pin]'), saveBtn = at('[data-table-save]'), dismBtn = at('[data-table-dismiss]'), regenBtn = at('[data-table-regen]'), subBtn = at('[data-table-submitted]'), archBtn = at('[data-table-archive]'), progress = at('[data-progress]');
+    const view = at('[data-jobs-view]'), bulk = at('[data-bulk]'), sort = at('[data-sort]'), qBtn = at('[data-table-questions]'), open = at('[data-table-open]'), reviewBtn = at('[data-table-review]'), completeBtn = at('[data-table-complete]'), pinBtn = at('[data-table-pin]'), saveBtn = at('[data-table-save]'), dismBtn = at('[data-table-dismiss]'), regenBtn = at('[data-table-regen]'), subBtn = at('[data-table-submitted]'), archBtn = at('[data-table-archive]'), progress = at('[data-progress]');
     if (view) { if (view.dataset.jobsView !== S.layout) setLayout(view.dataset.jobsView); return; }
+    if (qBtn) {
+      const id = Number(qBtn.dataset.tableQuestions), row = S.rows.find((j) => j.id === id) || { id };
+      if (root.CareerAnswersReview?.openForJobs) {
+        void root.CareerAnswersReview.openForJobs([row], { say: S.deps.say, onSubmitted: async () => { await loadJobQuestions(true); void load(); } });
+      }
+      return;
+    }
     if (pinBtn) { const id = Number(pinBtn.dataset.tablePin), row = S.rows.find((j) => j.id === id); if (row) void toggleTablePin([id], row.pinned !== true); return; }
     if (saveBtn) { const id = Number(saveBtn.dataset.tableSave), row = S.rows.find((j) => j.id === id); if (row) void saveMatchesInTable([row]); return; }
     if (dismBtn) { const id = Number(dismBtn.dataset.tableDismiss), row = S.rows.find((j) => j.id === id); if (row) void dismissMatchInTable(row); return; }
@@ -1138,7 +1186,7 @@
       if (phone.addEventListener) phone.addEventListener('change', () => { const sw = $('jobsViewSwitch'); if (sw) sw.hidden = !tableAllowed(); if (!tableAllowed() && S.layout === 'table') setLayout('list'); else renderTable(); });
     }
     setLayout(recall(viewKey()) === 'table' ? 'table' : 'list', true);
-    if (deps.stage === 'queue' || LIST_PICKS.has(deps.stage)) void readComputer();
+    if (deps.stage === 'queue' || LIST_PICKS.has(deps.stage)) { void readComputer(); void loadJobQuestions(false).then(() => renderBar()); }
     renderProgress();
   }
   /**
