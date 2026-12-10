@@ -6,6 +6,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.79.3 (Roger's Chainguard Greenhouse run, 2026-11-27: after Career's Submit, Greenhouse emailed its security code from no-reply@us.greenhouse-mail.io, and a code may come only from the approved site's own domain, greenhouse.io, so the lookup could never take it): a site's profile may name its job site's own sending domains beside its rules, `mail` (plain host names, ten at most), which the packet keeps out of the rules the kernel reads and adds to the approved senders. Greenhouse's is greenhouse-mail.io. Every other key of a profile is as closed as before.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7 (the owner, 2026-11-28: his submitted applications answered "Prefer not to say" to pronouns, "I don't wish to answer" to transgender and "Prefer not to disclose" to LGBTQ+, from: decline in their receipts): a site's rules no longer carry decline wordings (`decline` is gone from every profile and from the closed shape). The kernel's self-identification planner chose the site's decline option for any such question with no saved answer, card or standing fact; with none listed it asks the person for a required one and leaves an optional one blank.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: allow optional autofillDocument ('rtf'|'docx'|'pdf') and skills ({page, heading, label, max}) inside a site profile's closed shape while keeping decline refused.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.2: allow a generic corporate wrapper posting with a persisted `resolvedFormUrl` on one of Career's named ATS engines (such as `careers.unitedhealthgroup.com` redirecting to `uhg.taleo.net`) to open directly on that engine's single approved origin with its rules and mail senders.
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
@@ -138,6 +139,11 @@ function formFor(posting){
  if(own)return {url:ownForm(own.id,posting.url),site:own};
  const embedded=embeddedForm(posting),engine=embedded&&siteFor(embedded);
  if(engine)return {url:embedded,site:{...engine,embeddedOn:new URL(posting.url).hostname}};
+ const rawResolved=typeof posting?.resolvedFormUrl==='string'?posting.resolvedFormUrl.trim():'';
+ if(rawResolved&&URL.canParse(rawResolved)){
+  const u=new URL(rawResolved),redirected=u.protocol==='https:'&&!u.username&&!u.password?siteFor(u.href):null;
+  if(redirected)return {url:ownForm(redirected.id,u.href),site:{...redirected,embeddedOn:new URL(posting.url).hostname}};
+ }
  return {url:posting.url,site:site('generic')};
 }
 /**

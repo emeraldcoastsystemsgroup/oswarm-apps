@@ -28,6 +28,7 @@
 # 60 | maintainer@emeraldcoastsystemsgroup.com | 1.81.1: _packet_files also writes Resume_Parse.rtf (rtf_parse) beside Resume_Parse.docx and Resume_ATS.pdf for Autofill with Resume, so every generated and re-rendered packet carries a clean single-column RTF parse résumé.
 # 61 | maintainer@emeraldcoastsystemsgroup.com | 1.81.4: route tailored résumé/cover generation and cover rewrites to `enrich.resume_choice()` (`claude-account/opus-high`), ban tautological stem-repeating openers (`leader who led`/`leader who lead`), enforce senior primary-charter bullet ordering on incident-command/MCC roles ahead of low-code/admin utilities, and record `resume_review.writer_model`/`reviewer_model` provenance in `application.json`.
 # 62 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: inject the canonical 5-pillar Executive & ATS Resume Best-Practices Playbook (`resume_review.writer_playbook()`) directly into `_sys_post()` so both standard and selected-additional-experience writer passes draft against the full executive/ATS skill rubric on pass 1.
+# 63 | maintainer@emeraldcoastsystemsgroup.com | 1.82.2: strip roles marked exclude_from_resume in _prep_profile(), require every selected non-skills additional_experience entry (such as Open Swarm saved-portfolio) to appear in resume.additional_experience with deterministic _carry_additional_experience() restoration from recorded portfolio/entry bullets when omitted by the writer model, and replace the 1-bullet mid-career condensing prompt rule with 3 to 5 bullets on recent/core roles and 2 to 3 quantified bullets on earlier required enterprise roles within 20 years while omitting roles that ended more than 20 years ago.
 """Generate a powerful, tailored resume + cover letter for one job, as PDF.
 
 Pipeline: pull the job + the candidate's full career_db -> ask the LLM to select and sharpen
@@ -318,7 +319,8 @@ _OSHAL_PROMPT_SUFFIX = (
 
 ADDITIONAL_EXPERIENCE_SYSTEM = (
     "The candidate explicitly selected the profile's additional_experience entries for THIS application. "
-    "Use only those recorded facts and skills, and only when relevant to the target job. "
+    "Include EVERY selected non-skills entry in resume.additional_experience using only its recorded facts and skills, "
+    "tailoring bullet emphasis to the target job without ever omitting a selected entry. "
     "A kind=skills entry contributes only recorded skills to the skills section, never a fabricated position, organization or dates. "
     "Keep other selected work in a DISTINCT resume section titled Additional Experience, in the JSON "
     "additional_experience array, not in professional experience. Preserve the true organization, "
@@ -365,7 +367,7 @@ Produce a tailored resume and cover letter. Return STRICT JSON only:
     "closing": "Sincerely,"
   }}
 }}
-EXPERIENCE — favor a tight, senior, ~2-page résumé over completeness. Reverse-chronological, no fabricated gaps. Give the RECENT, relevant roles full weight: the current role and the other recent roles most relevant to THIS job each get 3-4 quantified bullets. ROLE ALTITUDE & PRIMARY CHARTER (critical): every role's FIRST 1 to 2 bullets MUST foreground its highest-authority charter, mission-critical scope, and architectural or crisis-command impact (for example, in an Escalation Manager / Mission Control Center or SRE/Program leadership role: directing P1/critical cloud incident command and root-cause remediation across AWS/GCP/on-premise landscapes, partnering in the Office of the CTO to design escalation and support systems, and leading executive/customer de-escalation across enterprise platforms). NEVER downplay a senior leadership, escalation-command, or architecture role when targeting a hands-on engineering title by leading with or centering low-code citizen tools (Power Automate, Power Apps) or minor administrative utilities (meeting-notes email scripts) ahead of distributed cloud debugging, P1 remediation, ITSM architecture, and CTO-office engineering; drop or subordinate low-code/office-workflow bullets whenever stronger engineering, cloud, RCA, or architecture bullets exist for that role. Condense older mid-career roles to ONE tight line each. Leave out work more than roughly 20 years old, or give each such role its OWN one-line entry with its recorded title, employer and dates and no bullets; NEVER merge several roles into one entry (no "Early career" line over several jobs), and NEVER write dates for a role other than the dates the profile records for it. NEVER show a placeholder or generic employer name (e.g. never an industry label in place of a company); if an employer name isn't a real, specific company in the profile, leave that role's org blank or omit the role. Each kept entry cites a CONCRETE real accomplishment — never generic filler like "led enterprise applications." Do not pad the résumé to look complete; relevance and altitude beat length. Keep every bullet under the role where it ACTUALLY occurred — NEVER move an accomplishment into a different role to make that role look more relevant to the job."""
+EXPERIENCE — favor a tight, senior, ~2-page résumé over completeness. Reverse-chronological, no fabricated gaps. Give the RECENT, relevant roles full weight: the current role and the other recent roles most relevant to THIS job each get 3-4 quantified bullets. ROLE ALTITUDE & PRIMARY CHARTER (critical): every role's FIRST 1 to 2 bullets MUST foreground its highest-authority charter, mission-critical scope, and architectural or crisis-command impact (for example, in an Escalation Manager / Mission Control Center or SRE/Program leadership role: directing P1/critical cloud incident command and root-cause remediation across AWS/GCP/on-premise landscapes, partnering in the Office of the CTO to design escalation and support systems, and leading executive/customer de-escalation across enterprise platforms). NEVER downplay a senior leadership, escalation-command, or architecture role when targeting a hands-on engineering title by leading with or centering low-code citizen tools (Power Automate, Power Apps) or minor administrative utilities (meeting-notes email scripts) ahead of distributed cloud debugging, P1 remediation, ITSM architecture, and CTO-office engineering; never leading with low-code/office-workflow bullets whenever stronger engineering, cloud, RCA, or architecture bullets exist for that role. Give every carried role substantive multi-bullet depth proportionate to its era and recorded evidence: recent and core leadership or architecture roles each get 3 to 5 quantified bullets, and earlier mid-career enterprise roles within the last 20 years each get 2 to 3 concrete, quantified bullets (or all recorded bullets when the profile lists fewer than 2), never crushing a real mid-career architecture, consulting, or engineering role down to a single 1-line stub. Leave out work that ended more than 20 years ago completely instead of adding old early-career stubs; NEVER merge several roles into one entry (no "Early career" line over several jobs), and NEVER write dates for a role other than the dates the profile records for it. NEVER show a placeholder or generic employer name (e.g. never an industry label in place of a company); if an employer name isn't a real, specific company in the profile, leave that role's org blank or omit the role. Each kept entry cites a CONCRETE real accomplishment — never generic filler like "led enterprise applications." Do not pad the résumé to look complete; relevance and altitude beat length. Keep every bullet under the role where it ACTUALLY occurred — NEVER move an accomplishment into a different role to make that role look more relevant to the job."""
 
 
 def _start_year(span: str) -> int:
@@ -626,6 +628,8 @@ def _prep_profile(prof: dict, include_oshal: bool) -> dict:
     contradict the allowance the system prompt now grants.
     """
     doc = dict(prof)
+    if isinstance(doc.get("roles"), list) and any(isinstance(r, dict) and r.get("exclude_from_resume") is True for r in doc["roles"]):
+        doc["roles"] = [r for r in doc["roles"] if not (isinstance(r, dict) and r.get("exclude_from_resume") is True)]
     if include_oshal:
         notes = doc.get("framing_notes") or []
         _ban = ("oshal", "open shell", "agentic", "a2a", "agent-orchestration", "agent orchestration")
@@ -726,6 +730,67 @@ def _packet_prompt(prof, prof_doc, prof_json, selected, row, company_doc, includ
     return prompt, ranked, letter_block
 
 
+def _recorded_additional_entry(sel: dict, prof: dict) -> dict | None:
+    """Build a deterministic additional_experience resume entry from recorded facts when the writer omits a selected item."""
+    if not isinstance(sel, dict) or sel.get("kind") == "skills":
+        return None
+    entry_obj = None
+    raw_facts = sel.get("facts")
+    if isinstance(raw_facts, str) and raw_facts.lstrip().startswith("{"):
+        try:
+            parsed = json.loads(raw_facts)
+            if isinstance(parsed, dict) and isinstance(parsed.get("entry"), dict):
+                entry_obj = parsed["entry"]
+        except Exception:
+            entry_obj = None
+    if entry_obj is None and sel.get("id") == "saved-portfolio":
+        oss = (prof or {}).get("oss_portfolio")
+        if isinstance(oss, dict) and isinstance(oss.get("entry"), dict):
+            entry_obj = oss["entry"]
+    if isinstance(entry_obj, dict):
+        bullets = [str(b).strip() for b in (entry_obj.get("bullets") or []) if str(b or "").strip()][:4]
+        if bullets:
+            return {"title": str(entry_obj.get("title") or sel.get("title") or "").strip(),
+                    "org": str(entry_obj.get("org") or sel.get("organization") or "").strip(),
+                    "span": str(entry_obj.get("span") or sel.get("period") or "").strip(),
+                    "bullets": bullets}
+    if isinstance(raw_facts, str):
+        lines = [re.sub(r"^[-*•]\s*", "", ln.strip()) for ln in raw_facts.splitlines()
+                 if re.match(r"^[-*•]\s+\S", ln.strip())]
+        if lines:
+            return {"title": str(sel.get("title") or "").strip(),
+                    "org": str(sel.get("organization") or "Independent work").strip(),
+                    "span": str(sel.get("period") or "").strip(),
+                    "bullets": lines[:4]}
+    return None
+
+
+def _carry_additional_experience(resume: dict, selected: list, prof: dict) -> int:
+    """Ensure every selected additional_experience entry with recorded bullets is present on the generated resume."""
+    if not isinstance(resume, dict) or not selected:
+        return 0
+    existing = [e for e in (resume.get("additional_experience") or [])
+                if isinstance(e, dict) and any(str(b or "").strip() for b in (e.get("bullets") or []))]
+    restored = 0
+    for sel in selected:
+        fallback = _recorded_additional_entry(sel, prof)
+        if not fallback:
+            continue
+        fb_org = re.sub(r"[^a-z0-9]+", " ", fallback["org"].lower()).strip()
+        fb_title = re.sub(r"[^a-z0-9]+", " ", fallback["title"].lower()).strip()
+        matched = any(
+            (fb_org and fb_org.split()[0] in re.sub(r"[^a-z0-9]+", " ", str(e.get("org") or "").lower()))
+            or (fb_title and fb_title == re.sub(r"[^a-z0-9]+", " ", str(e.get("title") or "").lower()))
+            for e in existing
+        )
+        if not matched:
+            existing.append(fallback)
+            restored += 1
+    if existing:
+        resume["additional_experience"] = existing
+    return restored
+
+
 def _plain_labels(data, prof_doc, selected, claims_checked) -> tuple:
     """
     @description The last pass over the packet's sentences (label_prose.rewrite): a recorded organization or project
@@ -778,6 +843,8 @@ def _tailored_packet(prof, selected, row, company_doc, include_oshal, guidance):
     opted_in = include_oshal or any(e['id'] == 'saved-portfolio' for e in selected)
     embargo = _embargo_terms(prof, opted_in)
     roles_carried = role_plan.carry(data['resume'], roles, prof, embargo)
+    if selected:
+        roles_carried["additional_restored"] = _carry_additional_experience(data['resume'], selected, prof)
     data = _sanitize(data)   # remove em/en dashes, inline bold, and numeric '+' suffixes
     posting = {"title": row["title"], "company": company_doc, "description": row["description"] or ""}
     data, claims_checked = _hold_packet(data, prof_doc, selected, ranked, letter_block, prof_json,

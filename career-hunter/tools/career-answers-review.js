@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.2: surface extracted ATS `accessCode` (auto-filling any open `[data-jq-code]` security-code box) and temporary login credentials (`tempUsername` / `tempCode`) on `Check email for login / verify link`.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.1: add per-job question sheet (`forJob`, `openForJobs`) and `?postingId=<id>` single-job scoping so clicking Answer on any errored job row/card or selecting errored jobs in Prepared opens strictly one job's unique unanswered questions at a time with editable drafts/choices, optional inbox magic/verification link lookup, and a 1-click `Save & submit again` action.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.79.0, Answers to review (the owner, 2026-11-27: "i would like to review them for now.. so when we have those there will need to have an approval page or on the review page or something .. make it nice"). The page (tools/career-answers-review.html): it reads GET /answers-to-review and draws it at once, then reads the person's waiting question cards from the kernel in their own session (GET /api/apply/cards, Career's only) and hands them to POST /answers-to-review/refresh, which learns them and asks Career's specialist for the drafts still missing; while a draft is being written it reads again every few seconds, never redrawing a card the person is typing in.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.79.1: Answered automatically also lists what the person's record and Saved answers answered (how: record), with a line saying where it came from and, when the jobs' answers differ, each job's own.
@@ -308,7 +309,13 @@
      .then(r=>r.json()).then(out=>{
       if(out.status==='found'){
        if(out.openInBrowser&&out.url)window.open(out.url,'_blank','noopener');
-       if(s)s.textContent=out.kind==='open_application'?'Opened the employer’s sign-in / application link from your email.':'Account verified from your Gmail inbox. Press Submit again.';
+       if(out.accessCode){const codeInp=dlg.querySelector('input[data-jq-code]');if(codeInp&&!codeInp.value)codeInp.value=out.accessCode;}
+       const notes=[];
+       if(out.kind==='open_application')notes.push('Opened the employer’s sign-in / setup link from your email.');
+       else if(out.kind==='verify')notes.push('Account verified from your Gmail inbox. Press Submit again.');
+       if(out.tempUsername||out.tempCode)notes.push(`Temp user: ${out.tempUsername||'—'} · Temp code: ${out.tempCode||'—'}`);
+       if(out.accessCode)notes.push(`Access code: ${out.accessCode}`);
+       if(s)s.textContent=notes.join(' ')||'Found employer email credentials.';
       }else if(s)s.textContent=out.why||out.error||'No verification or sign-in link found yet.';
      }).catch(err=>{if(s)s.textContent=err.message;}).finally(()=>{if(emailBtn.isConnected)emailBtn.disabled=false;});
    }

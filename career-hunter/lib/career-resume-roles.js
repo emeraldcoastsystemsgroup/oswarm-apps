@@ -4,6 +4,7 @@
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.67.3 (Roger, 2026-11-16: "it would leave out my active role ... i cant submit any resimes untill this is taken care of"): which recorded roles a prepared résumé must carry, read the same way the engine's role_plan.py reads them (a current role, no end or an end of Present/current, and every role that ended within 20 years), so a résumé prepared before the engine checked it is named as leaving a role out instead of reading as ready. tests/career-resume-roles-parity.test.mjs holds this file and role_plan.py to one answer.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Preserve recorded month/year precision and restore dates on a cloned saved packet only from its own uniquely matched profile snapshot.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.82.2: skip roles marked exclude_from_resume in plan() in parity with engine/jobhunter/role_plan.py.
  */
 'use strict';
 const YEARS_CARRIED=20;
@@ -70,7 +71,7 @@ function required(role,current,year){if(current)return true;const dated=month(ro
 function plan(profile,now=new Date()){
  const year=now.getFullYear(),entries=[];
  (Array.isArray(profile?.roles)?profile.roles:[]).forEach((role,index)=>{
-  if(!role||typeof role!=='object'||Array.isArray(role)||!(text(role.title)||text(role.org)))return;
+  if(!role||typeof role!=='object'||Array.isArray(role)||role.exclude_from_resume===true||!(text(role.title)||text(role.org)))return;
   const current=isCurrent(role);
   entries.push({key:`R${index+1}`,index,title:text(role.title),org:text(role.org),span:span(role,current),current,required:required(role,current,year),rank:rank(role,current)});
  });

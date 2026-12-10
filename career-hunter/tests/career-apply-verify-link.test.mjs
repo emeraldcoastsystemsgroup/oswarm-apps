@@ -3,6 +3,7 @@
  * -----------------------------------------------------------------------------
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.82.2: test Gmail Spam inclusion (`includeSpamTrash=true` + `-in:trash`), corporate-wrapper -> Taleo redirected `targetUrl` resolution + `resolvedFormUrl` persistence, temporary username/code extraction, and generated access-code extraction without logging secrets.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.82.1: test pre-login vendor magic sign-in / open-application links (`kind: 'open_application'`, `openInBrowser: true`, zero server-side GET token consumption, footer Unsubscribe/Privacy exclusion) across Eightfold/SmartRecruiters/custom career origins alongside Workday account verification.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: verify POST /apply-verify-link and lib/career-apply-verify-link.js extract Workday "Verify your account" links strictly isolated by approved sender domain (myworkday.com / myworkdayjobs.com) and exact employer tenant origin, attempt bounded *.myworkdayjobs.com GET pre-activation, refuse cross-tenant links and unauthenticated/mailCodes-off requests, and log zero URLs or tokens.
  */
@@ -144,4 +145,61 @@ test('extracts pre-login vendor magic application link without burning one-time 
   assert.equal(out.activatedHttpStatus, null, 'never consumes one-time magic sign-in token on server');
   assert.deepEqual(activated, []);
   assert.equal(JSON.stringify(logs).includes('one-time-magic-xyz987'), false, 'magic token is never logged');
+});
+
+test('supports redirected Taleo targetUrl with Gmail Spam inclusion, persists resolvedFormUrl on generic wrapper postings, and extracts temp user/code + generated access code without logging secrets', async () => {
+  const sub = 'dana-uhg-taleo';
+  const wrapperUrl = 'https://careers.examplehealth.com/job/eden-prairie/director-software-engineering-remote/34088/104035819920';
+  const taleoUrl = 'https://ehg.taleo.net/careersection/10000/jobapply.ftl?job=2388914';
+  const person = h.person(sub, { url: wrapperUrl });
+  const now = Date.now();
+  const setupLink = 'https://ehg.taleo.net/careersection/iam/accessmanagement/login.jsf?guest_email=enc123&redirectionURI=jobapply';
+  const setupMsg = htmlMessage(
+    'm-taleo-setup',
+    now - 15_000,
+    'Talent Acquisition <notify@taleo.net>',
+    'Create a User Name and Password',
+    `<p>Click below to create a user name and password for your candidate account.</p>`
+    + `<p>Temporary User Name: temp_dana_99</p><p>Temporary Password: Tmp#8842!</p>`
+    + `<p><a href="${setupLink.replace('&', '&amp;')}">Create a User Name and Password</a></p>`,
+  );
+  const box = fakeFetch('dana@example.test', [setupMsg]);
+  const logs = [];
+  const deps = { posting: () => ({ id: 7, url: wrapperUrl, company: 'ExampleHealth Group' }) };
+  const out = await verifyLink.lookup(sub, person.dir, { postingId: 7, targetUrl: taleoUrl }, deps, { now, fetcher: box.fetcher, log: (n) => logs.push(n) });
+  assert.equal(out.status, 'found');
+  assert.equal(out.kind, 'open_application');
+  assert.equal(out.openInBrowser, true);
+  assert.equal(out.url, setupLink);
+  assert.equal(out.origin, 'https://ehg.taleo.net');
+  assert.equal(out.tempUsername, 'temp_dana_99');
+  assert.equal(out.tempCode, 'Tmp#8842!');
+  const listReq = box.requests.find((r) => r.url.includes('messages?'));
+  assert.ok(listReq.url.includes('includeSpamTrash=true'), 'searches Gmail Spam');
+  assert.ok(decodeURIComponent(listReq.url).includes('-in:trash'), 'excludes Gmail Trash');
+  assert.equal(JSON.stringify(logs).includes('Tmp#8842!'), false, 'temp code never logged');
+  assert.equal(JSON.stringify(logs).includes('temp_dana_99'), false, 'temp username never logged');
+
+  // Subsequent review packet for job 7 now resolves directly to ehg.taleo.net (`taleo`) via persisted resolvedFormUrl!
+  const rev = await h.call('GET', '/apply-review/7', null, sub);
+  assert.equal(rev.code, 200);
+  assert.equal(rev.body.site.id, 'taleo');
+  assert.equal(rev.body.url, taleoUrl);
+
+  // Subsequent login MFA generated access code email from taleo.net (no link) resolves cleanly as access_code.
+  const mfaMsg = htmlMessage(
+    'm-taleo-mfa',
+    now - 2_000,
+    'Talent Acquisition <notify@taleo.net>',
+    'Your generated access code',
+    '<p>Use the generated access code below to finish signing in:</p><p>Generated Access Code: 739204</p>',
+  );
+  const mfaBox = fakeFetch('dana@example.test', [mfaMsg, setupMsg]);
+  const mfaLogs = [];
+  const mfaOut = await verifyLink.lookup(sub, person.dir, { postingId: 7 }, deps, { now, fetcher: mfaBox.fetcher, log: (n) => mfaLogs.push(n) });
+  assert.equal(mfaOut.status, 'found');
+  assert.equal(mfaOut.kind, 'access_code');
+  assert.equal(mfaOut.openInBrowser, false);
+  assert.equal(mfaOut.accessCode, '739204');
+  assert.equal(JSON.stringify(mfaLogs).includes('739204'), false, 'access code never logged');
 });

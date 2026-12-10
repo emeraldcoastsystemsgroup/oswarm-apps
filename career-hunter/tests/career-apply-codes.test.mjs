@@ -7,6 +7,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.79.3 (Roger's Chainguard Greenhouse run, 2026-11-27): Greenhouse's security code came from no-reply@us.greenhouse-mail.io. On a Greenhouse job the lookup takes that message, because the packet's senders now name greenhouse-mail.io beside greenhouse.io; the 1.79.0 packet named greenhouse.io alone, and the lookup answered none. The message's body here is a stand-in: Greenhouse's own words were not seen.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.80.37 (production, 2026-12-01 to 2026-12-04: Gmail answered Career's application mail check's message list 204 with no body, and parsing it threw "Unexpected end of JSON input"): the stand-in Gmail can answer the list the same way, a Response with a null body as the kernel's egress fetch builds it. Proved: the lookup answers none ("No message with a code has arrived from this site yet."), not unavailable, after the profile and the one list; and a profile, or the newest message, answered with no body is unavailable, "Your mailbox could not be read: Gmail sent an empty answer.", with no code taken from an older message. The two cases share one started run, since the harness's ticket stand-in names at most nine tickets.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: verify Workday's approved senders include myworkday.com alongside myworkdayjobs.com, and prove Greenhouse security-code emails with tracking URLs, job IDs, postal codes, duration tokens (15min), and copyright years resolve unambiguously to the standalone 8-character security code.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.82.2: verify Gmail message list query passes `includeSpamTrash=true` with `-in:trash` so OTP and generated access codes routed to Spam are read while excluding Trash.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -90,8 +91,8 @@ test('the lookup makes only the listed Gmail GETs, asks no model, and answers th
   const [profile, list, ...reads] = box.requests.map((r) => r.url.slice(GMAIL.length));
   assert.equal(profile, 'profile');
   const asked = new URLSearchParams(list.replace(/^messages\?/, ''));
-  assert.deepEqual([...asked.keys()], ['maxResults', 'q']);
-  assert.deepEqual([asked.get('maxResults'), asked.get('q')], ['5', `after:${Math.floor(since / 1000)} from:(myworkdayjobs.com OR myworkday.com)`], 'bounded by the asked moment and the approved senders');
+  assert.deepEqual([...asked.keys()], ['maxResults', 'includeSpamTrash', 'q']);
+  assert.deepEqual([asked.get('maxResults'), asked.get('includeSpamTrash'), asked.get('q')], ['5', 'true', `after:${Math.floor(since / 1000)} -in:trash from:(myworkdayjobs.com OR myworkday.com)`], 'bounded by the asked moment, Spam included, Trash excluded, and the approved senders');
   assert.ok(reads.length >= 1 && reads.length <= 3 && reads.every((path) => /^messages\/[A-Za-z0-9_-]+\?format=full$/.test(path)), reads.join(' '));
   const required = [...fs.readFileSync(new URL('../lib/career-apply-codes.js', import.meta.url), 'utf8').matchAll(/require\('([^']+)'\)/g)].map((found) => found[1]);
   assert.deepEqual(required, ['./career-apply-runs', './career-apply-help'], 'it requires nothing that could ask a model');

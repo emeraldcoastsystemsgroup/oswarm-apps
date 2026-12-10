@@ -6,6 +6,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | The default reviewer reads the native bot turn's {response} shape (no success flag).
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Forward research calls (frozen from the locked strategy over the live contract, owner-scoped, graded later by directional ticks), the grading rules, the native Schwab check, and capture/catch-up/import answering not needed.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Through a router double with the native bridge's mount rules (array mounted at '/', prefix use(), no baseUrl), GET/POST /futures, predictions, the Schwab check, capture and archive all reach the native study; 1.33.34 answered 500 on all of them.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Compare the live router probe's front ES contract against /^ES[HMUZ]\d{2}$/ instead of pinning pre-roll 'ESZ26' against wall-clock Date.now() after the December 2026 -> March 2027 quarterly roll on 2026-12-10 UTC.
  */
 'use strict';
 const test = require('node:test');
@@ -290,7 +291,7 @@ test('through a router with the native bridge\'s mount rules, every Futures rout
   assert.equal(get.body && get.body.native, true, JSON.stringify(get));
   assert.equal((await call('POST', '/futures', { roots: ['ES'], start: '2026-03-01T00:00:00Z' })).code, 201);
   assert.ok(Array.isArray((await call('GET', '/futures/predictions')).body.predictions));
-  assert.equal((await call('GET', '/futures/sources/schwab/probe')).body.roots[0].datedContract, 'ESZ26');
+  assert.match((await call('GET', '/futures/sources/schwab/probe')).body.roots[0].datedContract, /^ES[HMUZ]\d{2}$/);
   assert.equal((await call('GET', '/futures/sources/schwab/capture')).body.native, true);
   assert.equal((await call('POST', '/futures/archive/imports')).body.error, 'futures_capture_not_needed');
   assert.ok(stack.every((l) => !Array.isArray(l.path)), 'no array mounts');

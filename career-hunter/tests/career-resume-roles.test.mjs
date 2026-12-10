@@ -5,6 +5,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.67.3 (Roger, 2026-11-16: "it would leave out my active role 'Co-Founder / Principal ...' which is clearly labeled on my main resume"): the current-role guard on made-up candidates. (1) The engine contract (tests/career-resume-roles-contract.py): the prompt carries the whole profile past every suspected limit and lists the roles to carry, current first, and the real generate_for and prepare_job write that role first when a scripted model leaves it out, as production's did. (2) lib/career-resume-roles.js and the engine's role_plan.py give one answer on the same profiles (parity). (3) A résumé prepared before the check that leaves the current role out is not ready: the application draft names the role, asks for generation and refuses review and sending in words that name it; a résumé that carries it, and a submitted application, are left alone.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Preserve recorded month/year precision in role plans and pure saved-packet date restoration without inventing dates or assigning ambiguous employers one period.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.69.1: the engine contract has 38 checks (a role or client engagement whose record has " - " is written once, through the reviewer's revision).
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.82.2: verify exclude_from_resume parity across JS/Python and strict reverse-chronological ordering of same-employer roles written out of order.
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -140,4 +141,49 @@ test('a résumé that carries every required role, and a submitted application, 
  const none=store(t,LEFT_OUT);writeFileSync(join(none.dir,'career_db.json'),JSON.stringify({profile:{},roles:[]}));
  assert.deepEqual(draft.view(none.dir,81,none.job).missingRoles,[],'a main résumé with no roles asks nothing');
  assert.equal(bank.read(none.dir).entries.length,0);
+});
+
+test('exclude_from_resume omits flagged early roles in JS/Python parity and carry() sorts same-employer roles reverse-chronologically',()=>{
+ const prof={roles:[
+  {title:'Principal Architect',org:'Acme Cloud',start:'2020-01',end:null,deliverables:['Led cloud platform']},
+  {title:'Systems Administrator',org:'Early Mfg, AR',start:'2000',end:'2001',exclude_from_resume:true,deliverables:['Installed servers']},
+  {title:'Inventory Team Lead',org:'Early Mfg, AR',start:'2001',end:'2002',exclude_from_resume:true,deliverables:['Ran QA analysis']},
+ ]};
+ assert.deepEqual(roles.plan(prof,NOW).map(e=>e.title),['Principal Architect']);
+ const program=['import json,sys,datetime',`sys.path.insert(0,${JSON.stringify(ENGINE)})`,'from jobhunter import role_plan,generate',
+  'prof=json.loads(sys.stdin.read())',
+  'plan_titles=[e["title"] for e in role_plan.plan(prof,datetime.date(2026,11,16))]',
+  'gated_titles=[r["title"] for r in generate._prep_profile(prof,False)["roles"]]',
+  'unflagged={"roles":[{k:v for k,v in r.items() if k!="exclude_from_resume"} for r in prof["roles"]]}',
+  'resume={"experience":[{"title":"Principal Architect","org":"Acme Cloud","span":"Jan 2020 to Present","bullets":["Led"]},',
+  ' {"title":"Systems Administrator","org":"Early Mfg, AR","span":"2000 to 2001","bullets":["Servers"]},',
+  ' {"title":"Inventory Team Lead","org":"Early Mfg, AR","span":"2001 to 2002","bullets":["QA"]}]}',
+  'res=role_plan.carry(resume,role_plan.plan(unflagged,datetime.date(2026,11,16)),unflagged)',
+  'print(json.dumps({"plan":plan_titles,"gated":gated_titles,"ordered":[e["span"] for e in resume["experience"]],"reordered":res["reordered"],"prompt":generate.PROMPT}))'].join('\n');
+ const run=spawnSync(PYTHON,['-c',program],{encoding:'utf8',input:JSON.stringify(prof),timeout:30000});
+ assert.equal(run.status,0,run.stderr);
+ const out=JSON.parse(run.stdout);
+ assert.deepEqual(out.plan,['Principal Architect']);
+ assert.deepEqual(out.gated,['Principal Architect']);
+ assert.deepEqual(out.ordered,['Jan 2020 to Present','2001 to 2002','2000 to 2001']);
+ assert.equal(out.reordered,true);
+ assert.ok(!out.prompt.includes('Condense older mid-career roles to ONE tight line each'));
+ assert.ok(out.prompt.includes('2 to 3 concrete, quantified bullets'));
+});
+
+test('selected saved-portfolio (Open Swarm) is deterministically restored into resume.additional_experience when writer omits it',()=>{
+ const program=['import json,sys',`sys.path.insert(0,${JSON.stringify(ENGINE)})`,'from jobhunter import generate',
+  'prof={"oss_portfolio":{"entry":{"title":"Founder / Principal Engineer (Independent)","org":"Open Swarm (oswarm.ai) | independent product","span":"2024 to Present","bullets":["Built 34-crate Rust kernel.","Shipped Bubblewrap package sandboxing."]}}}',
+  'selected=[{"id":"saved-portfolio","title":"Open Swarm (oswarm.ai) | independent product","kind":"project","organization":"Open Swarm (oswarm.ai) | independent product","period":"2024 to Present","facts":json.dumps(prof["oss_portfolio"])}]',
+  'resume={"experience":[]}',
+  'n=generate._carry_additional_experience(resume,selected,prof)',
+  'print(json.dumps({"restored":n,"items":resume.get("additional_experience"),"sys":generate.ADDITIONAL_EXPERIENCE_SYSTEM}))'].join('\n');
+ const run=spawnSync(PYTHON,['-c',program],{encoding:'utf8',timeout:30000});
+ assert.equal(run.status,0,run.stderr);
+ const out=JSON.parse(run.stdout);
+ assert.equal(out.restored,1);
+ assert.equal(out.items.length,1);
+ assert.equal(out.items[0].title,'Founder / Principal Engineer (Independent)');
+ assert.equal(out.items[0].bullets.length,2);
+ assert.ok(out.sys.includes('Include EVERY selected non-skills entry in resume.additional_experience'));
 });

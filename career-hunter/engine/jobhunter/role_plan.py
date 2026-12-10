@@ -7,6 +7,7 @@
 # 3 | maintainer@emeraldcoastsystemsgroup.com | Preserve recorded month/year precision and restore dates only for uniquely anchored roles without changing legacy role-carry or sorting policy.
 # 4 | maintainer@emeraldcoastsystemsgroup.com | 1.76.1 (Roger, 2026-11-25: his Honeycomb résumé listed "Technical Quality Manager (TQM), SAP MaxAttention, embedded at ExxonMobil" and "...(Embedded at ExxonMobil)" as two jobs, both Jun 2011 to Dec 2013): drop_repeats keeps one entry per job when the model writes the same title at the same employer for the same span twice, the one bound to the recorded role first.
 # 5 | maintainer@emeraldcoastsystemsgroup.com | Production 1.79.3, 2026-11-28 (documents written by Generate again): one résumé listed a job twice, another gave two early jobs one "Early career" line dated 2000 to 2002 where the record holds 2000 to 2001 and 2001 to 2002. carry bound a written entry to its recorded job only by an exact title and employer (the hierarchy's anchors, whenever the profile links a client engagement), so a title the model shortened (its parenthesis left off) or an employer written without its city bound nothing: the job read as left out and was restored from the record beside the model's tailored copy, which drop_repeats did not see as the same job; and only such an exact entry had its dates written from the record, so a line over several jobs kept the span the model made up. stands_for now says which recorded jobs an entry is, by what it writes (the same title and employer; else, at the same employer, its title shortened or lengthened, the recorded years deciding between several; else, for a line over several jobs or an employer written as recorded, the jobs there its span holds, a line also those it touches), and as_recorded writes their recorded title, employer and dates over the entry's own, keeping its bullets, or writes an entry over several jobs as one entry each. _recorded_spans and _date_matches are gone: as_recorded does what they did for every bound entry. The ROLES TO CARRY rule asks for the listed dates too.
+# 6 | maintainer@emeraldcoastsystemsgroup.com | 1.82.2: skip roles marked exclude_from_resume in plan(), match same-employer roles by stands_for() ahead of employer-wide matching in _ordered() so multiple roles at one employer always sort strictly reverse-chronological, and raise RESTORED_OLDER_BULLETS from 2 to 3.
 """Which recorded roles a generated résumé carries, in which order, and the check that holds every generation to it.
 
 The model writes the words; this module decides which roles are on the page. A role the candidate holds now (no end
@@ -23,7 +24,7 @@ from . import role_hierarchy
 
 YEARS_CARRIED = 20
 RESTORED_BULLETS = 4          # a current role the model left out comes back with up to this many recorded bullets
-RESTORED_OLDER_BULLETS = 2    # an ended one with fewer: the prompt condenses older roles
+RESTORED_OLDER_BULLETS = 3    # an ended required role comes back with substantive 3-bullet depth
 _CURRENT_WORDS = ("present", "current", "currently", "now", "today", "ongoing")
 _SAYS_CURRENT = re.compile(r"\b(present|current|currently|now|today|ongoing)\b", re.I)
 _MONTH_NAMES = (("jan", "january"), ("feb", "february"), ("mar", "march"), ("apr", "april"), ("may",),
@@ -125,7 +126,7 @@ def plan(prof: dict, today: datetime.date | None = None) -> list:
     year = (today or datetime.date.today()).year
     entries = []
     for index, role in enumerate((prof or {}).get("roles") or []):
-        if not isinstance(role, dict) or not (_text(role.get("title")) or _text(role.get("org"))):
+        if not isinstance(role, dict) or role.get("exclude_from_resume") is True or not (_text(role.get("title")) or _text(role.get("org"))):
             continue
         current = is_current(role)
         entries.append({"key": f"R{index + 1}", "index": index, "title": _text(role.get("title")),
@@ -229,7 +230,7 @@ def _ordered(experience: list, entries: list, written: int, matching=roles_of):
     such as an "Early career" line, stays last."""
     found = []
     for item in experience:
-        roles = matching(item, entries)
+        roles = stands_for(item, entries) or matching(item, entries)
         found.append(max(entry["rank"] for entry in roles) if roles else _span_rank(item.get("span")))
     last = max((position for position, rank in enumerate(found[:written]) if rank is not None), default=-1)
     ranks, previous = [], _UNPLACED

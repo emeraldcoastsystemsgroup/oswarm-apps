@@ -10,6 +10,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7: no profile, and no rules the kernel reads, names a decline wording (the kernel chose a site's decline option for every self-identification question the person had not answered, from: decline in the owner's receipts); a profile that names `decline` again does not match the closed shape. Red on 1.80.5.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: allow optional autofillDocument and skills in the closed profile shape check and verify Workday's autofillDocument: rtf, Work Experience Location, Languages group, and skills rule.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: verify Workday's sending domain (myworkday.com) rides with the approved senders alongside myworkdayjobs.com and stays excluded from the closed rules object sent to the kernel.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.2: verify Oracle Taleo packet approves `taleo.net` from its host origin and keeps `mail` out of the closed kernel rules.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -217,4 +218,7 @@ test('Greenhouse’s sending domain rides with the approved senders, and the rul
   const wd = await approve('dana-workday-mail', { url: 'https://allstate.wd5.myworkdayjobs.com/en-US/allstate_careers/job/Remote/SWE_R37166' });
   assert.deepEqual(wd.input.task.assist.mailCodes, { route: '/api/career-hunter/apply-code', senders: ['myworkdayjobs.com', 'myworkday.com'] });
   assert.equal('mail' in wd.input.task.rules, false);
+  const tl = await approve('dana-taleo-mail', { url: 'https://ehg.taleo.net/careersection/10000/jobapply.ftl?job=2388914' });
+  assert.deepEqual(tl.input.task.assist.mailCodes, { route: '/api/career-hunter/apply-code', senders: ['taleo.net'] });
+  assert.equal('mail' in tl.input.task.rules, false);
 });

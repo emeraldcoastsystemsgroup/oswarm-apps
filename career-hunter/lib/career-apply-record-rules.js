@@ -11,6 +11,7 @@
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.14 (the application-quality plan of 2026-11-30, item 5: the record answered Samsara's "[Compensation] Do you accept the listed salary range for this position?" with the posted range while its list showed no options, ServiceNow's "Is your current employer a customer of ServiceNow?" with the employer, Fireworks' "Which office location(s) are you interested in?" with No, Honeycomb's "What is the source of your right to work ...?" and Benchling's "U.S. Work Authorization Status" with Yes, each listed under Answered automatically, which hid it from the person): settle() takes a family's answer in words only when it fits the shape its question asks for (career-answers-shape.js misfit: a yes-or-no question a yes or a no, a question that asks which or what, or a heading that names a value, never a bare yes or no); one that does not is no answer, and the next family is asked, so a question no family answers in its own shape stays the person's. An answer that is one of the form's options is the form's own and is taken as before. The salary-range question with a leading tag ("[Compensation] Do you accept the listed salary range for this position?") is a yes or no to the pay rule (career-apply-salary.js asked), so it takes Yes from the range the employer lists while its list shows no options, as it did once the list showed Yes and No.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.15 (the quality plan of 2026-11-30, item 2: the person's own answers in other words). How they heard about the job, when their standing answer is the employer's own site ("Company website"), takes the form's own words for it (ownSiteOption): an option saying a website or careers page as before, else one naming a careers or jobs page or portal ("Careers", "Career portal", "Company careers"), else one naming the employer with careers, jobs or its site ("Form Energy Careers"), never a job board. Past or present employment at the asking employer also reads "Are you currently an employee or contractor at <X>?" and "Are you an employee of <X>?", and is answered from the person's roles only when <X> is the asking employer, however the form spells it ("Form Energy" for Formenergy, "Abnormal" for Abnormal Security) or "us"; a question naming only other employers is the person's. "What college/university did you attend?" takes the highest degree's school, and inside an Education block (settleEducation) its start year and month take that degree's start where the record holds them; alone they stay the person's.
  * 12 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.0: extracted career-fact derivation helpers to lib/career-apply-record-facts.js (keeping this file under 1,000 lines), removed asksAboutEmployer restriction so any past/current employment question naming an employer checks p.roles with role dates in why, and replaced bare-only years regex with field-aware yearsAnswer() (years_by_skill first, then merged role spans, never inventing).
+ * 13 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.2 (Snowflake export-control radio fix): defer `sanctioned()` to `usPerson()` when a U.S. citizen's form lists a positive U.S.-person/citizen option, require negation before the sanctioned country name so multi-clause options (`"I am a citizen of Cuba... AND I am NOT a U.S. person"`) are never misread as `'no'`, and match positive `"I am a U.S. person"` options in `usPerson()`.
  */
 'use strict';
 const salary=require('./career-apply-salary'),check=require('./career-answers-check'),shape=require('./career-answers-shape'),facts=require('./career-apply-record-facts');
@@ -342,10 +343,18 @@ const US_PERSON=/\b(u s|us|united states) persons?\b|\bprotected individuals?\b|
  * status that is not citizenship ("U.S. permanent resident (Green Card holder)", "Individual granted asylum in the U.S.", a
  * non-citizen national): no. Anyone else's status is theirs to give. @returns {object|null}
  */
+function positiveUsOptionIndex(options){
+ return (options||[]).findIndex(opt=>{
+  const w=norm(opt);
+  return !any(w,['not','non',...SANCTIONED])&&(/\b(u s|us|united states|american) (citizens?|persons?)\b/.test(w)||w==='citizen');
+ });
+}
 function usPerson(q,options,p){
  if(usCitizen(p)!==true)return null;
  const statusList=options.some(option=>/\bcitizens?\b/.test(norm(option)));
  if(US_PERSON.test(q)){
+  const posIdx=positiveUsOptionIndex(options);
+  if(posIdx>=0)return {option:posIdx,rule:'eligibility-us-person'};
   if(statusList)return say(options,'eligibility-us-person',...CITIZEN_WORDS);
   return asksYesNo(q,options,p.question)?yesNo(options,true,'eligibility-us-person'):null;
  }
@@ -662,12 +671,21 @@ const BELONGS=/\b(citizen|citizens|citizenship|resident|residents|residency|resi
  * Belarus and not willing to relocate for a role", "Individual granted citizenship in a country other than Cuba, Iran ..."):
  * no, unless the person's own country or citizenship is one of them (then theirs). Asked before relocation. @returns {object|null}
  */
+function negatesSanctioned(option){
+ const w=norm(option),positions=SANCTIONED.map(s=>w.indexOf(norm(s))).filter(i=>i>=0);
+ if(!positions.length)return true;
+ return /\b(not|no|none|never|other than|outside|except|neither)\b/.test(w.slice(0,Math.min(...positions)));
+}
 function sanctioned(q,options,p){
  const listed=/(citizen|resident|national) of any of the following countries|following (sanctioned|embargoed) countries/.test(q);
  if(!listed&&!(SANCTIONED.some(name=>has(q,name))&&BELONGS.test(q)))return null;
  const mine=[p.country,p.standing?.citizenship].map(norm).filter(Boolean);
  if(!mine.length||SANCTIONED.some(name=>mine.some(own=>has(own,name))))return null;
- return options.length?(yesNo(options,false,'location-sanctioned')||say(options,'location-sanctioned','none of the above','none','i am not','no')):{answer:'No',rule:'location-sanctioned'};
+ if(usCitizen(p)===true&&US_PERSON.test(q)&&positiveUsOptionIndex(options)>=0)return null;
+ if(!options.length)return {answer:'No',rule:'location-sanctioned'};
+ const safe=options.map((opt,idx)=>({opt,idx})).filter(({opt})=>negatesSanctioned(opt));
+ const hit=yesNo(safe.map(s=>s.opt),false,'location-sanctioned')||say(safe.map(s=>s.opt),'location-sanctioned','none of the above','none','i am not','no');
+ return hit&&Number.isInteger(hit.option)?{option:safe[hit.option].idx,rule:'location-sanctioned'}:null;
 }
 /** The country the person lives in: "What country are you based in?", "Please choose the country in which you are located.", "Country of Residence". */
 const RESIDENCE=/(which|what) country (do you (currently )?(live|reside|work)|are you (currently )?(based|located|living|residing|working|applying))|country (in which|where) you (are )?(currently )?(located|based|live|reside|residing|living)|country of (current )?(residence|location)|country you (live|reside|are located|are based) in|applying from which country|current country( of residence)?|^(your )?country( region)?$|^(choose|select) (the |your )?country$/;

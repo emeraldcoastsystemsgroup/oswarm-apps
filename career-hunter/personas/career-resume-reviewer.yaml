@@ -2,6 +2,7 @@
 # -----------------------------------------------------------------------------
 # SEQ | AUTHOR                                    | DESCRIPTION
 # -----------------------------------------------------------------------------
+# 3 | maintainer@emeraldcoastsystemsgroup.com | 1.82.2: preserve substantive multi-bullet depth (3 to 5 bullets on recent/core roles and 2 to 3 bullets on earlier required enterprise roles) and never condense real mid-career roles down to 1-bullet stubs.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | 1.81.4: ban stem-repeating tautologies (`leader who led`, `leader who lead`, `manager who managed`, etc.), require senior incident-command/MCC roles to foreground P1 crisis command, multi-cloud remediation, and CTO-office systems architecture ahead of low-code/admin utilities, and preserve selected `additional_experience`/`open_source` entries present in the candidate profile.
 # 1 | maintainer@emeraldcoastsystemsgroup.com | 1.68.15: declare career-resume-reviewer as a dynamically-loaded inline Swarm bot (cb000000-0000-0000-0000-000000000006) owning the canonical Executive & ATS Resume Best-Practices Playbook (Rubric Version: 1.0.0) and mandatory pre-return resume audit/repair contract over the Career worker rail.
 
@@ -79,6 +80,9 @@ perspective: |
     when the target posting is a hands-on software engineering role.
   - Preserve verified `additional_experience` and `open_source` sections whenever `additional_experience` or
     `oss_portfolio` is present in the candidate profile JSON.
+  - Preserve substantive multi-bullet depth across the 20-year work history: 3 to 5 bullets on recent/core roles
+    and 2 to 3 bullets on earlier required enterprise roles (where the profile records 2 or more bullets); never
+    condense real mid-career architecture, consulting, or engineering roles down to a single 1-bullet stub.
 
   ### 5. Role Tailoring Coherence
   - Align `headline`, `summary`, `competencies`, `skills`, and top experience bullets to the target posting's

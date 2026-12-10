@@ -31,6 +31,7 @@
  * 30 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: treat corpus postings already closed nightly (active = 0) as posting_closed (kept, Moved to Removed) with no second site read in approve(), start(), and goOn(); verify open/closed posting status inside goOn() (both direct and batch) so resumed runs whose posting closed stop without reopening tabs; forward `missing` on profile_incomplete, expose record contact on savedView(), and add POST /apply-contact to save validated name/email via `resume base-patch` and queue document regeneration cleanly.
  * 31 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: stamp and serve today's submission date on unsubmitted cover letters across material(), approve(), checkDocuments(), and refreshAnswers() via career-cover-letter.js without modifying tailored résumés or invoking any LLM, and expose resumeGeneratedAt and coverLetterDate on review packets.
  * 32 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: mount POST /apply-verify-link (lib/career-apply-verify-link.js) for owner-scoped Workday account-verification link lookup and *.myworkdayjobs.com pre-activation from Gmail.
+ * 33 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.2: forward persisted `resolvedFormUrl` from `job-board-state.json` into `material()` so redirected ATS postings open on their real ATS origin, and refuse approving a second posting that duplicates an already-applied requisition (`company_id` + `ats_job_id` or exact URL).
  */
 'use strict';
 const {Router}=require('express'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -93,10 +94,21 @@ function rtfResume(folder,dir,record,careerDb){
 function postingRow(sub,id){
  if(!Number.isSafeInteger(id)||id<1)fail('invalid_posting','Select one job.',400);
  const db=openUserDb(sub);if(!db)fail('no_data','Prepare an application first.',404);
- try{return db.prepare(`SELECT p.id,p.title,p.url,p.active,p.posted_date,p.posted_at,p.first_seen_at,p.ats_job_id AS atsJobId,p.location,p.lat,p.lon,p.remote,c.name AS company,c.ats_type AS atsType,c.ats_token AS atsToken,s.status,s.applied_at,s.resume_path,s.cover_path,s.generated_at,
+ try{return db.prepare(`SELECT p.id,p.company_id AS companyId,p.title,p.url,p.active,p.posted_date,p.posted_at,p.first_seen_at,p.ats_job_id AS atsJobId,p.location,p.lat,p.lon,p.remote,c.name AS company,c.ats_type AS atsType,c.ats_token AS atsToken,s.status,s.applied_at,s.resume_path,s.cover_path,s.generated_at,
   p.city AS jobCity,p.state AS jobState,substr(p.description,1,200000) AS description,p.salary_min AS salaryMin,p.salary_max AS salaryMax,p.salary_currency AS salaryCurrency,
   p.salary_period AS salaryPeriod,p.salary_raw AS salaryRaw,p.salary_source AS salarySource
   FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id JOIN corpus.companies c ON c.id=p.company_id WHERE s.posting_id=?`).get(id);}finally{db.close();}
+}
+function duplicateSubmittedRow(sub,posting){
+ if(!posting?.companyId)return null;
+ const atsId=String(posting.atsJobId||'').trim(),url=String(posting.url||'').trim();
+ if(!atsId&&!url)return null;
+ const db=openUserDb(sub);if(!db)return null;
+ try{return db.prepare(`SELECT s.posting_id AS id FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id
+  WHERE s.posting_id<>? AND s.status IN ('applied','interview','offer') AND p.company_id=?
+  AND ((?<>'' AND p.ats_job_id=?) OR (?<>'' AND p.url=?)) LIMIT 1`).get(posting.id,posting.companyId,atsId,atsId,url,url)||null;}
+ catch{return null;}
+ finally{db.close();}
 }
 /**
  * @description Everything one approval covers, read by the server from the person's own store: never from the page.
@@ -105,17 +117,18 @@ function postingRow(sub,id){
 async function material(sub,id){
  const posting=postingRow(sub,id);
  if(!posting||!posting.active)fail('posting_unavailable','This employer posting is unavailable.');
- if(DONE.includes(posting.status))fail('already_submitted','This application is already recorded.');
+ if(DONE.includes(posting.status)||duplicateSubmittedRow(sub,posting))fail('already_submitted','This application is already recorded.');
  const {userDir}=userPaths(sub);drafts.assertReady(userDir,id,{status:posting.status,has_resume:!!posting.resume_path,has_cover:!!posting.cover_path});
  const resumePdf=contained(posting.resume_path,userDir);if(!resumePdf)fail('packet_unavailable','Generate and review both the résumé and cover letter first.');
  const folder=path.dirname(resolveContainedRegularFile(posting.resume_path,userDir)),record=json(path.join(folder,'application.json'),userDir);
  const saved=answers.read(userDir),profile=await loadAutofillProfile(sub),careerDb=json(path.join(userDir,'career_db.json'),userDir)||{};
  const rawCoverPdf=posting.cover_path?contained(posting.cover_path,userDir):null,savedJob=board.readBoardState(userDir).jobs[id]||null;
+ const effectivePosting=savedJob?.resolvedFormUrl?{...posting,resolvedFormUrl:savedJob.resolvedFormUrl}:posting;
  const madeMs=turn.madeAt(posting,savedJob),resumeGeneratedAt=Number.isFinite(madeMs)?new Date(madeMs).toISOString():(posting.generated_at||null);
  const ensured=(rawCoverPdf||record?.generated?.cover)?coverLetter.ensureCurrentCoverLetter({folder,row:posting,receipt:savedJob,record,careerDb,persist:false}):null;
  const cover=ensured?ensured.cover:(record?.generated?.cover||null);
- return {posting,folder,profile,standing:answers.standingFacts(saved),answers:written.forJob(saved,posting.id,posting.company||''),careerDb,resume:record?.generated?.resume||{},cover,
-  attest:saved.attest,flags:saved.flags,help:saved.help,recordAnswers:recordAnswers(userDir,{profile,saved,careerDb,cover,posting}),
+ return {posting:effectivePosting,folder,profile,standing:answers.standingFacts(saved),answers:written.forJob(saved,posting.id,posting.company||''),careerDb,resume:record?.generated?.resume||{},cover,
+  attest:saved.attest,flags:saved.flags,help:saved.help,recordAnswers:recordAnswers(userDir,{profile,saved,careerDb,cover,posting:effectivePosting}),
   resumeDocx:await wordResume(folder,userDir),resumeRtf:rtfResume(folder,userDir,record,careerDb),resumePdf,coverPdf:rawCoverPdf?ensured.pdf:null,
   packetRecord:record||{},resumeGeneratedAt,coverLetterDate:rawCoverPdf?ensured.dateWords:null};
 }
