@@ -9,6 +9,7 @@
 # 5 | maintainer@emeraldcoastsystemsgroup.com | claims_fix._retime, which wrote a count worked out from the roles' dates over a years claim ("20+ years" became "11 years"), is gone; the check now proves the figure is taken out and no number written (claims_fix._untime).
 # 6 | maintainer@emeraldcoastsystemsgroup.com | 1.81.4: contract checks for `claude-account/opus-high` `choice` routing on resume generation and review, valid priority-ordered JSON compaction of >58 KB profiles keeping tail `additional_experience`/`framing_notes`/`years_by_skill` intact, selected portfolio preservation across reviewer rewrites, stem-repeating tautology elimination (`leader who led`/`leader who lead`), and MCC/incident-command role altitude downplay detection.
 # 7 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: contract checks verifying the 5-pillar Executive & ATS Resume Best-Practices Playbook (`Rubric Version: 1.0.0`) is injected directly into the writer bot prompt (`build_system` and `_sys_post`) and verifying `enrich.parse_json` recovers JSON objects even when trailing braces appear in prose.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.82.6: update default `resume_choice()` contract assertions from `claude-account/opus-high` to `antigravity-account/gemini-3.8-flash-low`.
 """Resume quality & career-resume-reviewer Swarm bot contract tests."""
 from __future__ import annotations
 
@@ -503,10 +504,10 @@ def _bad_mcc_resume() -> dict:
 
 
 def test_opus_choice_and_large_profile_compaction() -> None:
-    """Verify opus-high choice routing and >128 KB story-heavy profile compaction keeping tail Open Swarm intact."""
+    """Verify gemini-3.8-flash-low choice routing and >128 KB story-heavy profile compaction keeping tail Open Swarm intact."""
     with patch.dict(os.environ, {"CAREER_RESUME_PROVIDER": "   ", "CAREER_RESUME_MODEL": "   "}):
-        check("resume_choice defaults to claude-account/opus-high even on whitespace env",
-              generate.enrich.resume_choice() == {"provider": "claude-account", "model": "opus-high"})
+        check("resume_choice defaults to antigravity-account/gemini-3.8-flash-low even on whitespace env",
+              generate.enrich.resume_choice() == {"provider": "antigravity-account", "model": "gemini-3.8-flash-low"})
     big_prof = _large_mcc_profile()
     raw_bytes = len(json.dumps(big_prof, separators=(",", ":")).encode("utf-8"))
     check("synthetic story-heavy profile exceeds 128 KB raw", raw_bytes > 128000)
@@ -558,8 +559,8 @@ def test_tautology_mcc_altitude_and_portfolio_guard() -> None:
         {"resume": bad_resume, "cover": {"paragraphs": ["Ok."]}},
         big_prof, big_prof["additional_experience"], posting, roles, (), [], today=TODAY, complete_fn=reviewer_drops_portfolio,
     )
-    check("reviewer bot receives claude-account/opus-high choice",
-          seen_choices and seen_choices[0] == ("career-resume-reviewer", {"provider": "claude-account", "model": "opus-high"}))
+    check("reviewer bot receives antigravity-account/gemini-3.8-flash-low choice",
+          seen_choices and seen_choices[0] == ("career-resume-reviewer", {"provider": "antigravity-account", "model": "gemini-3.8-flash-low"}))
     check("selected additional_experience restores verified bullets when reviewer/claims_fix strips them",
           "34-crate Rust platform" in json.dumps(reviewed["resume"].get("additional_experience") or [])
           and receipt["status"] == "passed")

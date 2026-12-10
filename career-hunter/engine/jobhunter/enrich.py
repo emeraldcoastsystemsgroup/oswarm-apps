@@ -1,4 +1,5 @@
 # CHANGE LOG
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.82.6: switch `resume_choice()` default provider/model from `claude-account/opus-high` to `antigravity-account/gemini-3.8-flash-low` while keeping `CAREER_RESUME_PROVIDER` and `CAREER_RESUME_MODEL` environment overrides intact.
 # 7 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: harden `parse_json()` with `JSONDecoder.raw_decode()` scanning `{` offsets so valid JSON objects followed by trailing prose or extra braces still parse cleanly.
 # 6 | maintainer@emeraldcoastsystemsgroup.com | 1.81.4: forward optional explicit `{ provider, model }` `choice` (with `resume_choice()` defaulting to `claude-account/opus-high`) through `complete()` and `_rail_completion()`, and record last completion model metadata per thread so resume generation and review never route through `vllm/bot-fast`.
 # 5 | maintainer@emeraldcoastsystemsgroup.com | 1.68.15: accept optional bot selector ('career-hunter' | 'career-resume-reviewer') in complete() and forward it in the Career worker rail payload so pre-return resume reviews run on the dynamically-loaded career-resume-reviewer Swarm bot.
@@ -43,10 +44,10 @@ _LAST_META = threading.local()
 
 
 def resume_choice() -> dict[str, str]:
-    """Preferred high-capability model rail for tailored résumé/cover writing and review."""
+    """Preferred model rail for tailored résumé/cover writing and review."""
     return {
-        "provider": (os.environ.get("CAREER_RESUME_PROVIDER") or "").strip() or "claude-account",
-        "model": (os.environ.get("CAREER_RESUME_MODEL") or "").strip() or "opus-high",
+        "provider": (os.environ.get("CAREER_RESUME_PROVIDER") or "").strip() or "antigravity-account",
+        "model": (os.environ.get("CAREER_RESUME_MODEL") or "").strip() or "gemini-3.8-flash-low",
     }
 
 
